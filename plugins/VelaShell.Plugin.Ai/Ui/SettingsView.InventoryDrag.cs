@@ -50,10 +50,11 @@ public partial class SettingsView
         if (_inventoryPress is not { } press || e.Pointer != press.Pointer || sender != press.Grip
             || e.InitialPressMouseButton != MouseButton.Left) return;
         if (_inventoryDragging) UpdateInventoryTarget(press, e.GetPosition(this));
+        var target = _inventoryTarget?.DataContext as WorkspaceModelRow;
         bool after = _inventoryTarget?.Classes.Contains("dropAfter") == true;
         EndInventoryDrag();
         e.Handled = true;
-        if (_inventoryTarget?.DataContext is not WorkspaceModelRow target) return;
+        if (target is null) return;
 
         int run = _editorRun;
         _savingInventoryOrder = true;

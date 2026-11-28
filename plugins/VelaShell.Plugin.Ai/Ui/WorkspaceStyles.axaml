@@ -60,6 +60,12 @@
   <Style Selector="Button.workspaceTab:focus-visible /template/ Border#TabFocus"><Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" /></Style>
   <Style Selector="Border.tabCount"><Setter Property="Background" Value="{DynamicResource VelaBgSurface}" /></Style>
   <Style Selector="Button.workspaceTab.current Border.tabCount"><Setter Property="Background" Value="{DynamicResource VelaAccentDim}" /></Style>
+  <Style Selector="Grid.inventoryDropRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+  </Style>
+  <Style Selector="Button.inventoryRow:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
   <Style Selector="Border.gripSurface, Button.inventoryDelete">
     <Setter Property="Opacity" Value="0.55" />
   </Style>
@@ -76,7 +82,8 @@
   <Style Selector="Button.inventoryRow">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Padding" Value="40,8,48,8" />
+    <Setter Property="Cursor" Value="Hand" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="MinHeight" Value="37" />
   </Style>

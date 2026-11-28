@@ -181,8 +181,8 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="ui:WorkspaceModelRow">
-                      <Grid Classes="inventoryDropRow" ColumnDefinitions="28,*,36" Background="Transparent">
-                        <Border Classes="inventoryGrip" Background="Transparent" Cursor="SizeAll" IsVisible="{Binding CanReorder}"
+                      <Grid Classes="inventoryDropRow" ColumnDefinitions="28,*,36">
+                        <Border Classes="inventoryGrip" ZIndex="1" Background="Transparent" Cursor="SizeNorthSouth" IsVisible="{Binding CanReorder}"
                                 PointerPressed="OnInventoryGripPressed" PointerMoved="OnInventoryGripMoved"
                                 PointerReleased="OnInventoryGripReleased" PointerCaptureLost="OnInventoryGripCaptureLost">
                           <Border Classes="gripSurface" Width="24" Height="26" CornerRadius="4" IsHitTestVisible="False">
@@ -191,7 +191,7 @@
                             </Viewbox>
                           </Border>
                         </Border>
-                        <Button Grid.Column="1" Classes="workspaceFlat inventoryRow" Click="OnWorkspaceModelClick"
+                        <Button Grid.ColumnSpan="3" Classes="workspaceFlat inventoryRow" Click="OnWorkspaceModelClick"
                                 AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
                           <Grid Background="Transparent" ColumnDefinitions="1.45*,1.3*,0.7*,15" ColumnSpacing="10">
                             <TextBlock Foreground="{DynamicResource VelaTextPrimary}" FontWeight="SemiBold" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -206,8 +206,8 @@
                           </Grid>
                         </Button>
                         <Button Grid.Column="2" Classes="workspaceFlat inventoryDelete" Click="OnInventoryDeleteClick"
-                                Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
-                                Padding="0" CornerRadius="4" BorderThickness="0"
+                                Width="24" Height="24" VerticalAlignment="Center" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                                Padding="0" CornerRadius="3" BorderThickness="0"
                                 AutomationProperties.Name="{Binding DeleteLabel}" ToolTip.Tip="{Binding DeleteLabel}">
                           <Viewbox Width="12" Height="12">
                             <Path Width="24" Height="24" Data="{DynamicResource Icon.trash-2}" Stroke="{Binding $parent[Button].Foreground}"
