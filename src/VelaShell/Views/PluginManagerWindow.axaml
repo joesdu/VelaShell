@@ -37,29 +37,23 @@
 
     <Style Selector="Button.row-action">
       <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Height" Value="26" />
       <Setter Property="Padding" Value="10,0" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.row-action:pointerover">
+    <Style Selector="Button.row-more:pointerover">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
-    <Style Selector="Button.row-action:pressed">
+    <Style Selector="Button.row-more:pressed">
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
     <!-- 「更多」按钮:与行内按钮同高的方块,只放一个省略号图标。 -->
     <Style Selector="Button.row-more">
+      <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Width" Value="26" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />

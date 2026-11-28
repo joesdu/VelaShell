@@ -433,7 +433,7 @@ public sealed partial class ToolPickerView : UserControl
     private static bool? Aggregate(int on, int total) => on == total ? true : on == 0 ? false : null;
 
     /// <summary>页头 / 行尾的描边小按钮。</summary>
-    private static Button HeaderButton(string name, string text)
+    private static Button HeaderButton(string name, string text, TextActionRole role = TextActionRole.Secondary)
     {
         var button = new Button
         {
@@ -444,7 +444,7 @@ public sealed partial class ToolPickerView : UserControl
             [!FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11"),
             VerticalAlignment = VerticalAlignment.Center
         };
-        button[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+        TextActionStyle.Apply(button, role);
         return button;
     }
 

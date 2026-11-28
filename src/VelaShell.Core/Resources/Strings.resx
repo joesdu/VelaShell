@@ -3639,6 +3639,9 @@ Keep it somewhere only you control and delete it when you are done; do not put i
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>Export anyway</value>
   </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>Generate</value>
+  </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>Generate key</value>
   </data>

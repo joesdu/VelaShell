@@ -418,6 +418,9 @@
       <Setter Property="Height" Value="22" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button#SendButton:not(:focus)">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
     <Style Selector="Grid#InputToolbar ComboBox">
       <Setter Property="Padding" Value="8,0,0,0" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -751,14 +754,14 @@
         </ToggleButton>
         <!-- 三枚动作统一 26×30 图标钮:原来「新会话」带文字,面板一窄就把会话名挤没了;
              文案走 ToolTip(见 ApplyLoc)。 -->
-        <Button x:Name="NewChatButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
+        <Button x:Name="NewChatButton" CornerRadius="3" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
           <Viewbox Width="13" Height="13">
             <Path Width="24" Height="24" Data="{DynamicResource Icon.plus}"
                   Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
                   StrokeLineCap="Round" StrokeJoin="Round" />
           </Viewbox>
         </Button>
-        <Button x:Name="CollaborationButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
+        <Button x:Name="CollaborationButton" CornerRadius="3" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
           <Viewbox Width="13" Height="13">
             <Path Width="24" Height="24" Data="{StaticResource AiIcon.cable}"
                   Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
@@ -766,7 +769,7 @@
           </Viewbox>
         </Button>
         <!-- 设置:独立窗口(以前是挤在面板中间和聊天流三选一) -->
-        <Button x:Name="SettingsButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
+        <Button x:Name="SettingsButton" CornerRadius="3" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
           <Viewbox Width="13" Height="13">
             <Path Width="24" Height="24" Data="{StaticResource AiIcon.brain}"
                   Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
@@ -979,7 +982,7 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <Button x:Name="SendButton" Grid.Column="3" Theme="{DynamicResource VelaAccentPillButtonTheme}"
+          <Button x:Name="SendButton" CornerRadius="3" Grid.Column="3" Theme="{DynamicResource VelaAccentPillButtonTheme}"
                   Width="22" MinWidth="0" Margin="4,0,0,0" Padding="0">
             <Panel>
               <Viewbox x:Name="SendIcon" Width="15" Height="15">

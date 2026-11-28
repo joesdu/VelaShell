@@ -3386,6 +3386,9 @@
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>エクスポートする</value>
   </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>生成</value>
+  </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>鍵を生成</value>
   </data>

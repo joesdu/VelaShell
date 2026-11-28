@@ -110,7 +110,7 @@ public sealed partial class ToolPickerView
 
     private void AddServerActions()
     {
-        Button add = HeaderButton("McpAddButton", _loc["McpAdd"]);
+        Button add = HeaderButton("McpAddButton", _loc["McpAdd"], TextActionRole.Primary);
         add.Click += (_, _) => _openServerEditor(null);
         _pageActions.Children.Add(add);
     }

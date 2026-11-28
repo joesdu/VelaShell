@@ -555,20 +555,11 @@
     </Style>
     <!-- 错误信息旁的「复制」小按钮:比页脚按钮矮一圈,免得抢走测试/保存的分量 -->
     <Style Selector="Button.copy-chip">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="24" />
       <Setter Property="Padding" Value="8,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
       <Setter Property="VerticalAlignment" Value="Top" />
-    </Style>
-    <Style Selector="Button.copy-chip:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
     </Style>
   </Window.Styles>
 
@@ -1159,7 +1150,7 @@
                           </DataTemplate>
                         </ComboBox.SelectionBoxItemTemplate>
                       </ComboBox>
-                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32" Width="32" Padding="0"
+                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" CornerRadius="3" Height="32" Width="32" Padding="0"
                               Command="{Binding RefreshSystemKeysCommand}"
                               AutomationProperties.Name="{loc:Localize Profile_KeyStoreRefresh}"
                               ToolTip.Tip="{loc:Localize Profile_KeyStoreRefresh}">
@@ -1702,10 +1693,7 @@
                   Margin="23,2,0,0"
                   IsVisible="{Binding HasAlgorithmRemedy}"
                   Command="{Binding AllowAlgorithmsCommand}"
-                  Background="Transparent"
-                  BorderBrush="{DynamicResource VelaBorderSecondary}"
-                  BorderThickness="1"
-                  CornerRadius="4" Padding="12,4"
+                  Theme="{StaticResource VelaOutlineButtonTheme}" Padding="12,0"
                   ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                   AutomationProperties.Name="{loc:Localize SshAlgoFix_ButtonRetest}">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1713,7 +1701,6 @@
                              Data="{StaticResource Icon.triangle-alert}"
                              Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
               <TextBlock Text="{loc:Localize SshAlgoFix_ButtonRetest}"
-                         Foreground="{DynamicResource VelaTextSecondary}"
                          FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>

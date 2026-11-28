@@ -535,16 +535,15 @@
                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
         <StackPanel Name="FormActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button Padding="12,5" CornerRadius="3" Background="Transparent"
-                  BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1"
+          <Button Padding="12,0" Theme="{StaticResource VelaOutlineButtonTheme}"
                   Command="{Binding ResetFormCommand}">
             <TextBlock Text="{loc:Localize Cancel}"
                        Foreground="{DynamicResource VelaTextSecondary}"
                        FontFamily="{DynamicResource VelaUiFont}" FontSize="{DynamicResource VelaFontSize12}" />
           </Button>
           <!-- 主操作按钮沿用 SFTP「上传」的强调药丸方案:半透明 VelaAccentDim 底 + 强调色描边/图标/文字,
-               而非实心 VelaAccent(过于突兀、且不与背景图融合)。Padding 与左侧取消按钮一致(12,5),两者等高。 -->
-          <Button Padding="12,5" Cursor="Hand"
+               而非实心 VelaAccent。两侧按钮沿用主题的动作栏高度。 -->
+          <Button Padding="12,0"
                   Theme="{DynamicResource VelaAccentPillButtonTheme}"
                   Command="{Binding CreateTunnelCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">

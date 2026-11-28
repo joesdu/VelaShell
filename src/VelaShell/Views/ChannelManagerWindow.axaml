@@ -31,21 +31,10 @@
       <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
     </Style>
     <Style Selector="Button.action">
-      <Setter Property="Background" Value="{DynamicResource VelaBgSurface}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="25" />
       <Setter Property="Padding" Value="7,0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
-    </Style>
-    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.action:disabled /template/ ContentPresenter">
-      <Setter Property="Opacity" Value="0.45" />
     </Style>
     <Style Selector="RadioButton.channel">
       <Setter Property="HorizontalAlignment" Value="Stretch" />

@@ -105,36 +105,23 @@
       <Setter Property="MinWidth" Value="0" />
     </Style>
     <!-- 按钮 -->
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
+    <Style Selector="Button.dlg-outline, Button.dlg-primary">
       <Setter Property="Height" Value="30" />
       <Setter Property="Padding" Value="12,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    </Style>
+    <Style Selector="Button.dlg-outline">
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
     </Style>
     <Style Selector="Button.dlg-primary">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccentForeground}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Theme" Value="{StaticResource VelaAccentPillButtonTheme}" />
     </Style>
     <Style Selector="Button.dlg-danger">
-      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
       <Setter Property="Height" Value="30" />
       <Setter Property="Padding" Value="12,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
     </Style>
     <!-- keycap(快捷键页) -->
@@ -254,11 +241,12 @@
             <!-- 破坏性操作:点击后先弹确认框(代码后置),确认才执行 ResetCommand(设置审计 C-11)。 -->
             <Button Grid.Column="0" Classes="dlg-outline" Content="{loc:Localize Settings_RestoreDefaults}"
                     Click="ResetToDefaults_Click" VerticalAlignment="Center" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                        VerticalAlignment="Center">
-              <Button Classes="dlg-outline" Content="{loc:Localize Cancel}" Command="{Binding CancelCommand}" />
-              <Button Classes="dlg-primary" Content="{loc:Localize Settings_SaveSettings}" Command="{Binding SaveCommand}" />
-            </StackPanel>
+            <UniformGrid Grid.Column="2" Rows="1" VerticalAlignment="Center">
+              <Button Classes="dlg-outline" Margin="0,0,4,0" HorizontalAlignment="Stretch"
+                      Content="{loc:Localize Cancel}" Command="{Binding CancelCommand}" />
+              <Button Classes="dlg-primary" Margin="4,0,0,0" HorizontalAlignment="Stretch"
+                      Content="{loc:Localize Save}" ToolTip.Tip="{loc:Localize Settings_SaveSettings}" Command="{Binding SaveCommand}" />
+            </UniformGrid>
           </Grid>
         </Border>
       </Grid>

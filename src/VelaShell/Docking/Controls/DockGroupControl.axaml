@@ -29,19 +29,10 @@
     </Style>
     <!-- 空窗格上的"关闭窗格":安静的次要按钮,别抢那句拖放提示的戏。 -->
     <Style Selector="Button.pane-action">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Padding" Value="10,4" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-    </Style>
-    <Style Selector="Button.pane-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="TextElement.Foreground" Value="{DynamicResource VelaTextSecondary}" />
     </Style>
   </UserControl.Styles>
 

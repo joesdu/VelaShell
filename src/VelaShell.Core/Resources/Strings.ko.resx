@@ -3386,6 +3386,9 @@
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>그래도 내보내기</value>
   </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>생성</value>
+  </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>키 생성</value>
   </data>

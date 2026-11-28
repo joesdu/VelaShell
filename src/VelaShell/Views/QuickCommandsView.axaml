@@ -11,10 +11,9 @@
 
   <UserControl.Styles>
     <Style Selector="Button.quick-action">
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="24" />
       <Setter Property="Padding" Value="7,0" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
     </Style>
 
@@ -73,14 +72,10 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Button.target-button">
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="26" />
       <Setter Property="Padding" Value="8,0" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
     </Style>
   </UserControl.Styles>
 

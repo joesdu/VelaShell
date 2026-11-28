@@ -566,6 +566,7 @@ public partial class GlobalSettingsView : UserControl
         {
             Name = name,
             Classes = { "host" },
+            CornerRadius = new CornerRadius(3),
             Content = icon,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };

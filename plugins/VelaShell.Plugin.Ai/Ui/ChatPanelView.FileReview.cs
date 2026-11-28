@@ -74,10 +74,10 @@ public partial class ChatPanelView
         }
     }
 
-    private Button ReviewButton(string name, string label, Action click)
+    private Button ReviewButton(string name, string label, TextActionRole role, Action click)
     {
         var button = new Button { Name = name, Content = _loc[label], Height = 24, Padding = new Thickness(6, 0), VerticalAlignment = VerticalAlignment.Center };
-        button[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+        TextActionStyle.Apply(button, role);
         button[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
         AutomationProperties.SetName(button, _loc[label]);
         button.Click += (_, e) => { e.Handled = true; click(); };
@@ -89,13 +89,13 @@ public partial class ChatPanelView
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, IsEnabled = !_batchReviews.Contains(list) };
         if (_confirmDiscardList == list)
         {
-            actions.Children.Add(ReviewButton("ChangedFilesConfirmDiscard", "DiffConfirmDiscard", () => _ = ReviewAllAsync(list, _confirmDiscardEntries, keep: false)));
-            actions.Children.Add(ReviewButton("ChangedFilesCancelDiscard", "Cancel", () => { _confirmDiscardList = null; _confirmDiscardEntries = []; RefreshChangedFiles(); }));
+            actions.Children.Add(ReviewButton("ChangedFilesConfirmDiscard", "DiffConfirmDiscard", TextActionRole.Danger, () => _ = ReviewAllAsync(list, _confirmDiscardEntries, keep: false)));
+            actions.Children.Add(ReviewButton("ChangedFilesCancelDiscard", "Cancel", TextActionRole.Secondary, () => { _confirmDiscardList = null; _confirmDiscardEntries = []; RefreshChangedFiles(); }));
         }
         else
         {
-            actions.Children.Add(ReviewButton("ChangedFilesKeepAll", "DiffKeepAll", () => _ = ReviewAllAsync(list, [.. list.Entries.Select(e => (e, e.Revision))], keep: true)));
-            actions.Children.Add(ReviewButton("ChangedFilesDiscardAll", "DiffDiscardAll", () =>
+            actions.Children.Add(ReviewButton("ChangedFilesKeepAll", "DiffKeepAll", TextActionRole.Primary, () => _ = ReviewAllAsync(list, [.. list.Entries.Select(e => (e, e.Revision))], keep: true)));
+            actions.Children.Add(ReviewButton("ChangedFilesDiscardAll", "DiffDiscardAll", TextActionRole.Danger, () =>
             {
                 _confirmDiscardList = list;
                 _confirmDiscardEntries = [.. list.Entries.Select(e => (e, e.Revision))];

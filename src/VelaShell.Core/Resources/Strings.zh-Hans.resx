@@ -3747,6 +3747,9 @@
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>仍然导出</value>
   </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>生成</value>
+  </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>生成密钥</value>
   </data>

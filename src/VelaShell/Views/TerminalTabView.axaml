@@ -16,15 +16,10 @@
 
   <UserControl.Styles>
     <Style Selector="Button.sync-banner">
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="22" />
       <Setter Property="Padding" Value="8,0" />
-      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="3" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
 
@@ -439,12 +434,8 @@
                        HorizontalAlignment="Center" />
             <Button Command="{Binding CloseTabCommand}"
                     HorizontalAlignment="Center"
-                    Background="Transparent"
-                    BorderBrush="{DynamicResource VelaBorderSecondary}"
-                    BorderThickness="1"
-                    CornerRadius="4" Padding="16,8">
+                    Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
               <TextBlock Text="{loc:Localize CloseTab}"
-                         Foreground="{DynamicResource VelaTextSecondary}"
                          FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                          VerticalAlignment="Center" />
             </Button>
@@ -507,11 +498,8 @@
             <Button HorizontalAlignment="Center"
                     IsVisible="{Binding HasConnectionError}"
                     Command="{Binding CopyErrorCommand}"
-                    Background="Transparent"
-                    Foreground="{DynamicResource VelaTextSecondary}"
-                    BorderBrush="{DynamicResource VelaBorderPrimary}"
-                    BorderThickness="1"
-                    Height="24" Padding="8,0" CornerRadius="4" Cursor="Hand"
+                    Theme="{StaticResource VelaOutlineButtonTheme}"
+                    Height="24" Padding="8,0"
                     FontSize="{DynamicResource VelaFontSize10}"
                     ToolTip.Tip="{loc:Localize Profile_CopyErrorTip}"
                     ToolTip.Placement="Top">
@@ -540,10 +528,7 @@
                     HorizontalAlignment="Center"
                     IsVisible="{Binding HasAlgorithmRemedy}"
                     Command="{Binding AllowAlgorithmsCommand}"
-                    Background="Transparent"
-                    BorderBrush="{DynamicResource VelaBorderSecondary}"
-                    BorderThickness="1"
-                    CornerRadius="4" Padding="14,6"
+                    Theme="{StaticResource VelaOutlineButtonTheme}" Padding="14,0"
                     ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                     AutomationProperties.Name="{loc:Localize SshAlgoFix_Button}">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -551,40 +536,29 @@
                                Data="{StaticResource Icon.triangle-alert}"
                                Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
                 <TextBlock Text="{loc:Localize SshAlgoFix_Button}"
-                           Foreground="{DynamicResource VelaTextSecondary}"
                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
 
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
               <Button Command="{Binding ReconnectCommand}"
-                      Background="{DynamicResource VelaAccent}"
-                      CornerRadius="4" Padding="16,8"
-                      BorderThickness="0">
+                      Theme="{StaticResource VelaAccentPillButtonTheme}" Padding="16,0">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <pc:LucideIcon Width="13" Height="13"
                                  Data="{StaticResource Icon.refresh-cw}"
-                                 Foreground="{DynamicResource VelaAccentForeground}" VerticalAlignment="Center" />
-                  <TextBlock Text="{loc:Localize Reconnect}" Foreground="{DynamicResource VelaAccentForeground}"
+                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                  <TextBlock Text="{loc:Localize Reconnect}"
                              FontSize="{DynamicResource VelaFontSize12}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
               <Button Command="{Binding DismissDisconnectedOverlayCommand}"
-                      Background="Transparent"
-                      BorderBrush="{DynamicResource VelaBorderSecondary}"
-                      BorderThickness="1"
-                      CornerRadius="4" Padding="16,8">
+                      Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
                 <TextBlock Text="{loc:Localize DismissOverlay}"
-                           Foreground="{DynamicResource VelaTextSecondary}"
                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
               </Button>
               <Button Command="{Binding CloseTabCommand}"
-                      Background="Transparent"
-                      BorderBrush="{DynamicResource VelaBorderSecondary}"
-                      BorderThickness="1"
-                      CornerRadius="4" Padding="16,8">
+                      Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
                 <TextBlock Text="{loc:Localize CloseTab}"
-                           Foreground="{DynamicResource VelaTextSecondary}"
                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
               </Button>
             </StackPanel>
