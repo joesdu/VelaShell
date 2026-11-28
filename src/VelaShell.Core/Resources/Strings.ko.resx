@@ -10061,6 +10061,13 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="PluginMarket_Downloading" xml:space="preserve"><value>플러그인 패키지 다운로드 중…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>다운로드가 취소되었습니다.</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>다운로드 취소</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>업데이트 다운로드 중 · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>플러그인 다운로드 중 · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>다운로드한 용량: {0} / {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>다운로드한 용량: {0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>다운로드 속도: {0}/초</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>예상 남은 시간: {0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>설치 중 · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>웹사이트에서 보기</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>다운로드한 패키지가 선택한 플러그인 또는 버전과 일치하지 않아 설치를 중지했습니다.</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>이 패키지에는 {0}이(가) 필요합니다. VelaShell을 먼저 업데이트하세요.</value></data>

@@ -10061,6 +10061,13 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="PluginMarket_Downloading" xml:space="preserve"><value>プラグインをダウンロード中…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>ダウンロードをキャンセルしました。</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>ダウンロードをキャンセル</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>更新をダウンロード中 · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>プラグインをダウンロード中 · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>ダウンロード済み：{0} / {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>ダウンロード済み：{0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>ダウンロード速度：{0}/秒</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>残り時間：{0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>インストール中 · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>Web サイトで表示</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>ダウンロードしたパッケージが選択したプラグインまたはバージョンと一致しないため、インストールを停止しました。</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>このパッケージには {0} が必要です。先に VelaShell を更新してください。</value></data>

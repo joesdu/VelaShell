@@ -51,7 +51,7 @@ public sealed class PluginManagerWindowLayoutTests
         public Task<IReadOnlyDictionary<string, PluginMarketVersion>> GetLatestAsync(IReadOnlyCollection<string> pluginIds,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, PluginMarketVersion>>(latest);
-        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<int>? progress = null,
+        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<PluginDownloadProgress>? progress = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException("not used");
     }
 

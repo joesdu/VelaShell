@@ -421,7 +421,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     }
 
     private void UpdateHasStatus() =>
-        HasStatus = Notice is not null || IsPackageBusy || !string.IsNullOrEmpty(Store.OperationNotice);
+        HasStatus = Notice is not null || IsPackageBusy || Store.IsDownloading || !string.IsNullOrEmpty(Store.OperationNotice);
 
     /// <summary>是否无插件(空态)。</summary>
     public bool IsEmpty
@@ -447,7 +447,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         Store = new(manager, market);
         Store.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PluginMarketViewModel.OperationNotice)) UpdateHasStatus();
+            if (e.PropertyName is nameof(PluginMarketViewModel.OperationNotice) or nameof(PluginMarketViewModel.IsDownloading)) UpdateHasStatus();
         };
         _onChanged = () => Dispatcher.UIThread.Post(() => _ = ReloadAsync());
         // 等待调试器的隔离插件:把 pid 摆到管理页上。它同时进日志、落 pid 文件,
@@ -603,29 +603,12 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// </remarks>
     /// <param name="row">要更新的那一行。</param>
     /// <param name="cancellationToken">取消下载并清理本次临时包。</param>
-    public async Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
+    public Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (_market is null || row.AvailableVersion is not { Length: > 0 } version)
-        {
-            return null;
-        }
-        string? destination = null;
-        SetNotice(Strings.Format("PluginManager_Updating", row.DisplayName));
-        try
-        {
-            destination = PluginPackageDownloads.CreatePath(
-                new Infrastructure.Persistence.VelaShellStoragePaths().PluginUpdateDirectory);
-            await _market.DownloadAsync(row.Id, version, destination, cancellationToken: cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return destination;
-        }
-        catch (Exception ex)
-        {
-            if (destination is not null) PluginPackageDownloads.Discard(destination);
-            SetNotice(Strings.Format("PluginManager_UpdateFailed", ex.Message), error: true);
-            return null;
-        }
+        return row.AvailableVersion is { Length: > 0 } version
+            ? Store.DownloadAsync(new() { Id = row.Id, Version = version }, row.DisplayName, cancellationToken)
+            : Task.FromResult<string?>(null);
     }
 
     /// <summary>删掉 <see cref="DownloadUpdateAsync" /> 下的那个包(装上了、没装、用户取消都删);删不掉只记一行。</summary>
@@ -677,11 +660,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            string id = await _manager
-                              .InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
-                                  expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version,
-                                  beforeReplace: beforeReplace)
-                              .ConfigureAwait(false);
+            if (expectedPackage is not null) Store.SetInstallingNotice(true);
+            string id = await _manager.InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
+                expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version, beforeReplace: beforeReplace);
             SetNotice(Strings.Format("PluginManager_Installed", id));
             return true;
         }
@@ -693,6 +674,10 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         {
             SetNotice(Strings.Format("PluginManager_InstallFailed", ex.Message), error: true);
             return false;
+        }
+        finally
+        {
+            if (expectedPackage is not null) Store.SetInstallingNotice(false);
         }
     }
 

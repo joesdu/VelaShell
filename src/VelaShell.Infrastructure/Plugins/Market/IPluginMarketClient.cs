@@ -30,7 +30,7 @@ public interface IPluginMarketClient
     /// <param name="pluginId">插件 id。</param>
     /// <param name="version">版本号。</param>
     /// <param name="destinationPath">落盘路径。</param>
-    /// <param name="progress">下载进度(0–100)。</param>
+    /// <param name="progress">按时间节流的下载快照;读完时报告最后的字节数,不要求预先知道包大小。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <exception cref="InvalidOperationException">
     /// 商店上没有这个版本;商店地址或下载地址不是 https;商店没给 SHA-256 摘要(没摘要就不下);
@@ -40,6 +40,6 @@ public interface IPluginMarketClient
         string pluginId,
         string version,
         string destinationPath,
-        IProgress<int>? progress = null,
+        IProgress<PluginDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default);
 }

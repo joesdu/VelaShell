@@ -420,31 +420,66 @@
         </TabControl>
 
         <!-- 状态栏:只在有话要说时出现(进度、结果、商店操作提示);失败用错误色,可手动收起。 -->
-        <Border Grid.Row="3" BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,1,0,0" Padding="14,8"
-                IsVisible="{Binding HasStatus}">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-            <Panel VerticalAlignment="Top">
-              <pc:CircularProgressRing IsVisible="{Binding IsPackageBusy}" IsIndeterminate="{Binding !Store.HasDownloadProgress}"
-                                       Value="{Binding Store.DownloadFraction}" Width="16" Height="16" StrokeThickness="2" />
-              <pc:LucideIcon Width="14" Height="14" Data="{StaticResource Icon.circle-alert}" Margin="0,1,0,0"
-                             Foreground="{DynamicResource VelaError}" IsVisible="{Binding IsNoticeError}" />
-            </Panel>
-            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{DynamicResource VelaTextSecondary}"
-                         FontSize="{DynamicResource VelaFontSize11}"
-                         IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <TextBlock Text="{Binding Store.OperationNotice}" TextWrapping="Wrap" Foreground="{DynamicResource VelaTextSecondary}"
-                         FontSize="{DynamicResource VelaFontSize11}"
-                         IsVisible="{Binding Store.OperationNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
-            <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Content="{loc:Localize PluginMarket_CancelDownload}"
-                    Click="CancelDownload_Click" IsVisible="{Binding Store.IsDownloading}" />
-            <Button Grid.Column="3" Theme="{StaticResource VelaTitleActionButtonTheme}" VerticalAlignment="Top"
-                    Click="DismissNotice_Click" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
-                    ToolTip.Tip="{Binding DismissNoticeText}" AutomationProperties.Name="{Binding DismissNoticeText}">
-              <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.x}" Foreground="{DynamicResource VelaTextMuted}" />
-            </Button>
-          </Grid>
+        <Border x:Name="PluginStatusFooter" Grid.Row="3" BorderBrush="{DynamicResource VelaBorderPrimary}"
+                BorderThickness="0,1,0,0" Padding="14,8">
+          <Border.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+              <Binding Path="HasStatus" />
+              <Binding Path="Store.IsDownloading" />
+            </MultiBinding>
+          </Border.IsVisible>
+          <StackPanel>
+            <Grid x:Name="TransferFooter" RowDefinitions="Auto,Auto,Auto" RowSpacing="8"
+                  IsVisible="{Binding Store.IsDownloading}">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <pc:LucideIcon Width="16" Height="16" Data="{StaticResource Icon.download}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource VelaAccent}" />
+                <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Store.TransferTitle}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                             Foreground="{DynamicResource VelaTextPrimary}" ToolTip.Tip="{Binding Store.TransferTitle}" />
+                  <TextBlock Text="{Binding Store.TransferVersion}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                             FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextMuted}" />
+                </WrapPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Store.TransferPercentText}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource VelaAccent}" FontWeight="SemiBold" />
+                <Button x:Name="CancelTransferButton" Grid.Column="3" Classes="row-action" VerticalAlignment="Center"
+                        Content="{loc:Localize PluginMarket_CancelDownload}" Click="CancelDownload_Click" />
+              </Grid>
+              <ProgressBar x:Name="TransferProgressBar" Grid.Row="1" Height="4" CornerRadius="2" Minimum="0" Maximum="100"
+                           Value="{Binding Store.DownloadProgress, Mode=OneWay}" IsIndeterminate="{Binding !Store.HasDownloadProgress}"
+                           Foreground="{DynamicResource VelaAccent}" Background="{DynamicResource VelaBgActive}"
+                           AutomationProperties.Name="{Binding Store.TransferTitle}" />
+              <WrapPanel Grid.Row="2" ItemSpacing="20" LineSpacing="3" TextElement.FontSize="{DynamicResource VelaFontSize11}"
+                         TextElement.Foreground="{DynamicResource VelaTextSecondary}">
+                <TextBlock Text="{Binding Store.TransferSizeText}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Store.TransferSpeedText}" TextWrapping="Wrap"
+                           IsVisible="{Binding Store.TransferSpeedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding Store.TransferEtaText}" TextWrapping="Wrap"
+                           IsVisible="{Binding Store.TransferEtaText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </WrapPanel>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding !Store.IsDownloading}">
+              <Panel VerticalAlignment="Top">
+                <pc:CircularProgressRing IsVisible="{Binding IsPackageBusy}" IsIndeterminate="True"
+                                         Width="16" Height="16" StrokeThickness="2" />
+                <pc:LucideIcon Width="14" Height="14" Data="{StaticResource Icon.circle-alert}" Margin="0,1,0,0"
+                               Foreground="{DynamicResource VelaError}" IsVisible="{Binding IsNoticeError}" />
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{DynamicResource VelaTextSecondary}"
+                           FontSize="{DynamicResource VelaFontSize11}"
+                           IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="{Binding Store.OperationNotice}" TextWrapping="Wrap" Foreground="{DynamicResource VelaTextSecondary}"
+                           FontSize="{DynamicResource VelaFontSize11}"
+                           IsVisible="{Binding Store.OperationNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <Button Grid.Column="2" Theme="{StaticResource VelaTitleActionButtonTheme}" VerticalAlignment="Top"
+                      Click="DismissNotice_Click" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
+                      ToolTip.Tip="{Binding DismissNoticeText}" AutomationProperties.Name="{Binding DismissNoticeText}">
+                <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.x}" Foreground="{DynamicResource VelaTextMuted}" />
+              </Button>
+            </Grid>
+          </StackPanel>
         </Border>
       </Grid>
     </Border>

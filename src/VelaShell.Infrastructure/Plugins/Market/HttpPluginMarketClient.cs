@@ -36,6 +36,8 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
     private static readonly HttpClient Shared = new() { Timeout = TimeSpan.FromMinutes(10) };
 
     private readonly HttpClient _http = httpClient ?? Shared;
+    private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(250);
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <inheritdoc />
     public string BaseUrl { get; } = (baseUrl ?? DefaultBaseUrl).TrimEnd('/');
@@ -128,7 +130,7 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
         string pluginId,
         string version,
         string destinationPath,
-        IProgress<int>? progress = null,
+        IProgress<PluginDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
@@ -229,7 +231,8 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
 
     /// <summary>流式下载到 <c>*.partial</c>、边下边算 SHA-256,完整后才改名到位。返回整包摘要。</summary>
     private async Task<string> DownloadToFileAsync(
-        Uri url, string destinationPath, long declaredSize, IProgress<int>? progress, CancellationToken cancellationToken)
+        Uri url, string destinationPath, long declaredSize, IProgress<PluginDownloadProgress>? progress,
+        CancellationToken cancellationToken)
     {
         string partial = destinationPath + ".partial";
         string directory = Path.GetDirectoryName(destinationPath)!;
@@ -263,33 +266,41 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
                    .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
-            long total = response.Content.Headers.ContentLength ?? declaredSize;
+            long? total = response.Content.Headers.ContentLength ?? (declaredSize > 0 ? declaredSize : null);
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             await using FileStream target = new(partial, options);
             byte[] buffer = new byte[81920];
             long copied = 0;
-            int lastPercent = -1;
+            long lastTimestamp = Clock.GetTimestamp();
+            long lastBytes = 0;
             int read;
             while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 sha.AppendData(buffer, 0, read);
                 copied += read;
-                if (total > 0 && progress is not null)
-                {
-                    int percent = (int)Math.Min(copied * 100 / total, 100);
-                    if (percent != lastPercent)
-                    {
-                        lastPercent = percent;
-                        progress.Report(percent);
-                    }
-                }
+                ReportProgress(final: false);
             }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (copied != lastBytes || copied == 0)
+                ReportProgress(final: true);
             hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+
+            void ReportProgress(bool final)
+            {
+                if (progress is null) return;
+                long now = Clock.GetTimestamp();
+                TimeSpan elapsed = Clock.GetElapsedTime(lastTimestamp, now);
+                if (!final && elapsed < ProgressInterval) return;
+                double rate = elapsed > TimeSpan.Zero ? (copied - lastBytes) / elapsed.TotalSeconds : 0;
+                progress.Report(new(copied, total, rate));
+                lastTimestamp = now;
+                lastBytes = copied;
+            }
         }
+        cancellationToken.ThrowIfCancellationRequested();
         File.Move(partial, destinationPath, true);
-        progress?.Report(100);
         return hash;
     }
 

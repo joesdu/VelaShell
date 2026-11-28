@@ -61,21 +61,49 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
     public string? DetailError { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     /// <summary>下载、取消或失败的本地化提示。</summary>
     public string? OperationNotice { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
-    /// <summary>下载进度,范围 0–100。</summary>
-    public int DownloadProgress
+    private PluginDownloadProgress _transfer;
+    private string _transferName = "";
+    /// <summary>正在下载的插件与操作名称，不跟随列表选择变化。</summary>
+    public string TransferTitle { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = "";
+    /// <summary>更新的版本变化，或新装版本。</summary>
+    public string TransferVersion { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = "";
+    /// <summary>服务端已提供包大小时，从零字节起就可显示确定进度。</summary>
+    public bool HasDownloadProgress => IsDownloading && _transfer.TotalBytes is > 0;
+    /// <summary>当前下载进度，范围 0–100。</summary>
+    public int DownloadProgress => _transfer.TotalBytes is > 0 and long total
+        ? (int)Math.Clamp(100d * _transfer.BytesReceived / total, 0, 100) : 0;
+    /// <summary>确定进度的百分比；未知总大小时不显示。</summary>
+    public string TransferPercentText => HasDownloadProgress ? $"{DownloadProgress}%" : "";
+    /// <summary>已接收大小和服务端提供的总大小。</summary>
+    public string TransferSizeText => _transfer.TotalBytes is > 0 and long total
+        ? Strings.Format("PluginTransfer_SizeKnown", TransferItemViewModel.FormatBytes(_transfer.BytesReceived), TransferItemViewModel.FormatBytes(total))
+        : Strings.Format("PluginTransfer_SizeUnknown", TransferItemViewModel.FormatBytes(_transfer.BytesReceived));
+    /// <summary>最近一个采样区间的实际下载速度。</summary>
+    public string TransferSpeedText => Strings.Format("PluginTransfer_Speed", TransferItemViewModel.FormatBytes((long)_transfer.BytesPerSecond));
+    /// <summary>根据剩余字节数和当前速度估算的时间；无法估算时不显示。</summary>
+    public string TransferEtaText
     {
-        get;
-        private set
+        get
         {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(HasDownloadProgress));
-            this.RaisePropertyChanged(nameof(DownloadFraction));
+            if (!HasDownloadProgress || _transfer.BytesPerSecond <= 0) return "";
+            double seconds = Math.Ceiling((_transfer.TotalBytes!.Value - _transfer.BytesReceived) / _transfer.BytesPerSecond);
+            if (seconds <= 0 || seconds >= TimeSpan.MaxValue.TotalSeconds) return "";
+            var eta = TimeSpan.FromSeconds(seconds);
+            string time = eta.TotalHours >= 1 ? $"{(long)eta.TotalHours}:{eta.Minutes:D2}:{eta.Seconds:D2}" : $"{eta.Minutes:D2}:{eta.Seconds:D2}";
+            return Strings.Format("PluginTransfer_Eta", time);
         }
     }
-    /// <summary>仅活动下载有确定进度;安装阶段恢复不定进度。</summary>
-    public bool HasDownloadProgress => IsDownloading && DownloadProgress > 0;
-    /// <summary>圆环绑定的进度,范围 0–1。</summary>
-    public double DownloadFraction => DownloadProgress / 100d;
+
+    private void ReportTransfer(PluginDownloadProgress value)
+    {
+        _transfer = value;
+        this.RaisePropertyChanged(nameof(HasDownloadProgress));
+        this.RaisePropertyChanged(nameof(DownloadProgress));
+        this.RaisePropertyChanged(nameof(TransferPercentText));
+        this.RaisePropertyChanged(nameof(TransferSizeText));
+        this.RaisePropertyChanged(nameof(TransferSpeedText));
+        this.RaisePropertyChanged(nameof(TransferEtaText));
+    }
     /// <summary>取消活动下载,不打断已开始的安装事务。</summary>
     public void CancelDownload() => _download?.Cancel();
     /// <summary>是否存在可取消的下载。</summary>
@@ -253,21 +281,29 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
         : null;
 
     /// <summary>下载到独立临时包;成功后由调用方负责删除,失败或取消返回空。</summary>
-    public async Task<string?> DownloadAsync(PluginMarketVersion package)
+    public async Task<string?> DownloadAsync(PluginMarketVersion package, string? displayName = null,
+        CancellationToken cancellationToken = default)
     {
         if (market is null || _disposed || IsDownloading) return null;
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
         _download = request;
         string? path = null;
+        PluginDescriptor? installed = manager.Plugins.FirstOrDefault(p => p.Id == package.Id);
+        _transferName = displayName ?? installed?.Manifest?.DisplayName ?? package.Id;
+        TransferTitle = Strings.Format(installed is null ? "PluginTransfer_InstallTitle" : "PluginTransfer_UpdateTitle", _transferName);
+        TransferVersion = installed?.Manifest?.Version is { } previous ? $"v{previous} → v{package.Version}" : $"v{package.Version}";
+        OperationNotice = null;
+        ReportTransfer(default);
         IsDownloading = true;
-        DownloadProgress = 0;
-        OperationNotice = Strings.Get("PluginMarket_Downloading");
         try
         {
             path = PluginPackageDownloads.CreatePath(
                 downloadDirectory ?? new Infrastructure.Persistence.VelaShellStoragePaths().PluginUpdateDirectory);
             await market.DownloadAsync(package.Id, package.Version, path,
-                new Progress<int>(value => { if (!_disposed && ReferenceEquals(_download, request)) DownloadProgress = value; }), request.Token);
+                new Progress<PluginDownloadProgress>(value =>
+                {
+                    if (!_disposed && !request.IsCancellationRequested && ReferenceEquals(_download, request)) ReportTransfer(value);
+                }), request.Token);
             request.Token.ThrowIfCancellationRequested();
             OperationNotice = null;
             return path;
@@ -290,6 +326,9 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
             IsDownloading = false;
         }
     }
+
+    internal void SetInstallingNotice(bool active) => OperationNotice = active
+        ? Strings.Format("PluginTransfer_Installing", _transferName) : null;
 
     private string[] GetInstalledIds() => [.. manager.Plugins.Select(plugin => plugin.Id).Order(StringComparer.Ordinal)];
 

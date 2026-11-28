@@ -10550,6 +10550,13 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="PluginMarket_Downloading" xml:space="preserve"><value>正在下載外掛套件…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>已取消下載。</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>取消下載</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>正在下載更新 · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>正在下載外掛套件 · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>已下載 {0} / {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>已下載 {0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>下載速度：{0}/秒</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>預估剩餘時間：{0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>正在安裝 · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>在網站查看</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>下載的套件與所選外掛或版本不符，已停止安裝。</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>此外掛套件需要 {0}，請先更新 VelaShell。</value></data>

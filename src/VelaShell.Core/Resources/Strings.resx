@@ -10067,6 +10067,13 @@ Send anyway?</value>
   <data name="PluginMarket_Downloading" xml:space="preserve"><value>Downloading plugin package…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>Download cancelled.</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>Cancel download</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>Downloading update · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>Downloading plugin · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>Downloaded {0} of {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>Downloaded {0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>Download speed: {0}/s</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>Time remaining: {0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>Installing · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>View on website</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>The downloaded package does not match the selected plugin and version. Installation was stopped.</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>This package requires {0}. Update VelaShell before installing it.</value></data>
