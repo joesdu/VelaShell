@@ -6,7 +6,9 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Bridge;
 using VelaShell.Plugin.Ai.Configuration;
@@ -99,6 +101,29 @@ public sealed class CollaborationViewUiTests
             });
         });
     }
+
+    [TestMethod]
+    public void McpFormatTabs_OnlyUnderlineTheDisplayedFormat() => OnUi(async () =>
+    {
+        using var context = new TestPluginContext();
+        await WithViewAsync(context, async view =>
+        {
+            TabControl tabs = view.FindControl<TabControl>("McpFormatTabs")!;
+            tabs.Resources["VelaAccent"] = Brushes.Magenta;
+            TabItem[] formats = [.. tabs.Items.Cast<TabItem>()];
+            foreach (TabItem format in formats)
+            {
+                tabs.SelectedItem = format;
+                await PumpAsync();
+                foreach (TabItem item in formats)
+                {
+                    Border line = item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "TabIndicator");
+                    Assert.AreEqual(item == format, line.Background == Brushes.Magenta);
+                }
+                Assert.Contains((Control)format.Content!, tabs.GetVisualDescendants());
+            }
+        });
+    });
 
     /// <summary>默认开着,但默认只给只读工具 —— "开箱可用"不等于"开箱可写"。</summary>
     [TestMethod]

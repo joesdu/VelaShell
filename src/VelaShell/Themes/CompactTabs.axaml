@@ -1,0 +1,48 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="TabControl.compactTabs">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+    </Setter>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid RowDefinitions="Auto,*">
+          <Panel>
+            <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource VelaBorderSecondary}" />
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Panel>
+          <ContentPresenter Name="PART_SelectedContentHost" Grid.Row="1" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TabControl.compactTabs > TabItem">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="TabFocus" Margin="1,2,1,3" CornerRadius="4" BorderThickness="1" />
+          <ContentPresenter Name="TabLabel" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" Foreground="{DynamicResource VelaTextSecondary}"
+                            Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          <Border Name="TabIndicator" Height="2" Margin="6,0" VerticalAlignment="Bottom" CornerRadius="1" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TabControl.compactTabs > TabItem:pointerover /template/ ContentPresenter#TabLabel">
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+  </Style>
+  <Style Selector="TabControl.compactTabs > TabItem:selected /template/ ContentPresenter#TabLabel">
+    <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+  </Style>
+  <Style Selector="TabControl.compactTabs > TabItem:selected /template/ Border#TabIndicator">
+    <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
+  </Style>
+  <Style Selector="TabControl.compactTabs > TabItem:focus-visible /template/ Border#TabFocus">
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+  </Style>
+</Styles>

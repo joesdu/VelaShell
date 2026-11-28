@@ -16,6 +16,7 @@
 
   <UserControl.Styles>
     <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/DialogStyles.axaml" />
+    <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/WorkspaceStyles.axaml" />
     <!-- 卡片里的字段:标签只跟自己的框留 4px,不带上边距 —— 行与行之间的距离由卡片的 Spacing 管。
          共用样式里 label 的 0,8,0,4 是给单列长表单准备的,放进这页的两列/三列网格会把每一格顶出一截。 -->
     <Style Selector="StackPanel.field > TextBlock.label">
@@ -25,32 +26,30 @@
 
   <!-- 版式对齐宿主设置页:左边一条 bg-sidebar 导航(贴着窗口边,跟着卡片左下圆角),
        右边留足内边距的可滚动内容区,内容按"节"分块。
-       左栏是"供应商 › 模型"两层:供应商一行、其下模型缩进一档;右侧表单随选中的是哪一层切换。 -->
-  <Panel x:Name="WorkspacePages">
+       左栏只列供应商，模型从右侧清单进入。 -->
   <Grid x:Name="SettingsLayout">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="230" MinWidth="120" MaxWidth="420" />
+      <ColumnDefinition Width="248" MinWidth="120" MaxWidth="420" />
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="*" MinWidth="400" />
     </Grid.ColumnDefinitions>
-    <!-- 左:供应商/模型树 + 新增 -->
+    <!-- 左:供应商列表 + 新增 -->
     <Border Grid.Column="0"
             Background="{DynamicResource VelaBgSidebar}"
-            BorderBrush="{DynamicResource VelaBorderPrimary}"
-            BorderThickness="0,0,1,0"
             CornerRadius="0,0,0,7">
       <!-- 内圆角 7 = 外框 8 − 1px 描边:照抄 8 会让方角背景盖掉外框那段弧线,看起来像断线 -->
       <DockPanel>
         <!-- 栏头不再压一道分隔线(设计图 E):左栏本身已经比表单区亮一档,再加一条横线就是两重界。 -->
-        <Border DockPanel.Dock="Top" Height="36" Padding="14,0">
+        <Border DockPanel.Dock="Top" Padding="18,20,10,12">
           <TextBlock x:Name="ProvidersHeader" VerticalAlignment="Center"
                      FontSize="{DynamicResource VelaFontSize11}" FontWeight="SemiBold"
                      Foreground="{DynamicResource VelaTextSecondary}" />
         </Border>
-        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="10,8,10,10">
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="10,8,10,12">
+          <ContentControl x:Name="PolicyNotice" HorizontalContentAlignment="Stretch" />
           <!-- 「新增供应商」不再是一个只有名字的预设下拉,而是打开「连接供应商」那一页:
                哪家能直接登账号、哪家要填 Key、走什么协议,在下拉里一个字都放不下。 -->
-          <Button x:Name="AddButton" Theme="{DynamicResource VelaOutlineButtonTheme}"
+          <Button x:Name="AddButton" Classes="workspaceFlat workspacePill"
                   HorizontalAlignment="Stretch" Height="26">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Viewbox Width="11" Height="11" VerticalAlignment="Center">
@@ -66,47 +65,18 @@
         <ListBox x:Name="ProvidersList" Classes="nav">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="ui:ProviderNavItem">
-              <!-- 供应商行加粗、亮一档,模型行缩进一档:一眼分清层级。
-                   文字的三档颜色写在 DialogStyles 的 nav 样式里(.provider / :selected),
-                   图标要比同一行的文字再暗一档,那一档只能逐项算 —— 见 ApplyTints。
-                   行尾那颗点是本次窗口内测出来的连通性(灰=未测 / 绿=通过 / 红=失败)——
-                   哪个接入能用,不该靠一个个点开测。 -->
-              <!-- 供应商行<b>整行</b>都是折叠热区(Background 透明也要有:不然名字右边的空白
-                   点不中),不是只有那枚小箭头 —— 文件树里点文件夹名就该折叠,只让一枚 10px 的
-                   三角管这件事是把功能藏起来。模型行不受影响,照常只是选中。见 OnNavRowPressed。 -->
-              <Grid ColumnDefinitions="15,Auto,*,Auto,Auto" Margin="{Binding Indent}"
-                    Background="Transparent" PointerPressed="OnNavRowPressed">
-                <!-- 折叠箭头:展开朝下、折起朝右(与 ToolPickerView 的分组同一个写法)。
-                     这一列宽度写死而不是 Auto —— 没有箭头的模型行也得占住这 15,
-                     否则它的图标会往左窜,两层缩进就对不齐了。
-                     它自己不接事件:点它命中的是整行那个热区,结果一样。 -->
-                <Border IsVisible="{Binding CanCollapse}" Cursor="Hand" VerticalAlignment="Stretch"
-                        ToolTip.Tip="{Binding ToggleTip}">
-                  <Panel VerticalAlignment="Center">
-                    <Viewbox Width="10" Height="10" IsVisible="{Binding Expanded}">
-                      <Path Width="24" Height="24" Data="{DynamicResource Icon.chevron-down}"
-                            Stroke="{DynamicResource VelaTextTertiary}"
-                            StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
-                    </Viewbox>
-                    <Viewbox Width="10" Height="10" IsVisible="{Binding !Expanded}">
-                      <Path Width="24" Height="24" Data="{DynamicResource Icon.chevron-right}"
-                            Stroke="{DynamicResource VelaTextTertiary}"
-                            StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
-                    </Viewbox>
-                  </Panel>
+              <Grid ColumnDefinitions="30,*,Auto,Auto" ColumnSpacing="6" Background="Transparent" PointerPressed="OnCurrentProviderPressed">
+                <Border Width="30" Height="30" CornerRadius="5" Background="{DynamicResource VelaBgTerminal}" BorderThickness="1" BorderBrush="{DynamicResource VelaBorderSecondary}">
+                  <TextBlock Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{Binding Tint}" FontFamily="{DynamicResource VelaUiMonoFont}" />
                 </Border>
-                <Viewbox Grid.Column="1" Width="12" Height="12" Margin="0,0,7,0" VerticalAlignment="Center">
-                  <Path Width="24" Height="24" Data="{Binding Icon}" Stroke="{Binding Tint}"
-                        StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
-                </Viewbox>
-                <TextBlock Grid.Column="2" Classes.provider="{Binding IsProvider}"
-                           Text="{Binding Text}" VerticalAlignment="Center"
-                           FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" />
-                <!-- 折起来时也得看得出这一家有多少个模型 -->
-                <TextBlock Grid.Column="3" Classes="count" Text="{Binding CountText}"
-                           Margin="8,0,0,0" VerticalAlignment="Center"
-                           FontSize="{DynamicResource VelaFontSize11}" />
-                <Ellipse Grid.Column="4" Width="6" Height="6" Margin="8,0,0,0"
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Classes="provider" Text="{Binding Text}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" />
+                  <TextBlock Text="{Binding ProtocolCaption}" FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border Grid.Column="2" Classes="workspaceTag">
+                  <TextBlock Text="{Binding CountText}" FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}" />
+                </Border>
+                <Ellipse Grid.Column="3" Width="5" Height="5" IsVisible="{Binding HasTestResult}"
                          VerticalAlignment="Center" Fill="{Binding Dot}"
                          ToolTip.Tip="{Binding DotTip}" />
               </Grid>
@@ -117,8 +87,9 @@
     </Border>
 
     <!-- 左右栏之间的分隔条支持拖动,让较长的模型名称获得更多显示空间。 -->
-    <Border x:Name="ModelListSplitterLine" Grid.Column="1" Width="1" HorizontalAlignment="Center"
-            Background="{DynamicResource VelaBorderPrimary}" />
+    <Border Grid.Column="1" Background="{DynamicResource VelaBgPage}" IsHitTestVisible="False">
+      <Border x:Name="ModelListSplitterLine" Width="1" HorizontalAlignment="Center" Background="{DynamicResource VelaBorderPrimary}" />
+    </Border>
     <GridSplitter x:Name="ModelListSplitter" Grid.Column="1" Background="Transparent"
                   ResizeDirection="Columns" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                   Cursor="SizeWestEast" />
@@ -129,56 +100,74 @@
          避免悬停展开的覆盖式滚动条压住输入框右缘。
          左右都是 24:滚动条是<b>浮在</b>内容上的(不占布局),所以左右留白就等于这里写的数,
          右边不需要为它另外扣一块。它会飘在这 24 的空档里,压不到卡片。 -->
-    <Border Grid.Column="2" Background="{DynamicResource VelaBgTerminal}" CornerRadius="0,0,7,0">
+    <Border Grid.Column="2" CornerRadius="0,0,7,0" ClipToBounds="True">
+    <Panel x:Name="WorkspacePages">
+    <Border x:Name="SettingsEditorPane" Background="{DynamicResource VelaBgTerminal}">
       <Grid RowDefinitions="*,Auto">
         <ScrollViewer x:Name="EditorScroller" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="24,18" Spacing="14">
+          <StackPanel Margin="19,18,24,18" Spacing="16">
 
-          <!-- 面包屑:正在编辑的是谁。左栏是两层树,模型行只写模型名 ——
-               滚到表单中段时"这是哪家的模型"就没了着落,所以在表单顶上钉一行。
-               右边那枚徽章是本次窗口内的测试结果(没测过就不显示,不假装知道)。 -->
-          <Grid ColumnDefinitions="Auto,*,Auto">
-            <Button x:Name="BackToProviderButton" IsVisible="False" Margin="0,0,8,0" Width="28" Height="26"
-                    Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="0">
-              <Viewbox Width="12" Height="12">
-                <Path Width="24" Height="24" Data="M19 12H5m7-7-7 7 7 7" StrokeThickness="2"
-                      Stroke="{DynamicResource VelaTextPrimary}" StrokeLineCap="Round" StrokeJoin="Round" />
-              </Viewbox>
-            </Button>
-            <TextBlock Grid.Column="1" x:Name="BreadcrumbText" VerticalAlignment="Center"
-                       FontSize="{DynamicResource VelaFontSize13}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource VelaTextPrimary}" TextTrimming="CharacterEllipsis" />
-            <!-- 只有淡底、没有描边(设计图 E):它紧挨着面包屑,描一圈边会让这枚小标签看起来像个可点的按钮 -->
-            <Border x:Name="TestBadge" Grid.Column="2" IsVisible="False" CornerRadius="3"
-                    Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Viewbox Width="10" Height="10" VerticalAlignment="Center">
-                  <Path x:Name="TestBadgeIcon" Width="24" Height="24" StrokeThickness="2"
-                        StrokeLineCap="Round" StrokeJoin="Round" />
-                </Viewbox>
-                <TextBlock x:Name="TestBadgeText" VerticalAlignment="Center"
-                           FontSize="{DynamicResource VelaFontSize11}" />
+          <StackPanel x:Name="WorkspaceHeading" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock x:Name="BreadcrumbText" VerticalAlignment="Center" FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" />
+              <Button x:Name="BackToProviderButton" Classes="workspaceFlat" IsVisible="False" Padding="1,0" MinHeight="18" Foreground="{DynamicResource VelaAccent}" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="4">
+                <LayoutTransformControl HorizontalAlignment="Left">
+                  <LayoutTransformControl.LayoutTransform><ScaleTransform ScaleX="1.15" ScaleY="1.15" /></LayoutTransformControl.LayoutTransform>
+                  <TextBlock x:Name="WorkspaceTitle" FontSize="{DynamicResource VelaFontSize20}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                </LayoutTransformControl>
+                <TextBlock x:Name="WorkspaceDescription" TextWrapping="Wrap" FontSize="{DynamicResource VelaFontSize12}" Foreground="{DynamicResource VelaTextSecondary}" />
               </StackPanel>
-            </Border>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <Border Classes="workspaceTag"><TextBlock x:Name="WorkspaceType" FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" /></Border>
+                <Border x:Name="TestBadge" IsVisible="False" CornerRadius="3" Padding="7,2" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Viewbox Width="10" Height="10" VerticalAlignment="Center">
+                      <Path x:Name="TestBadgeIcon" Width="24" Height="24" StrokeThickness="2"
+                            StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Viewbox>
+                    <TextBlock x:Name="TestBadgeText" VerticalAlignment="Center" FontSize="{DynamicResource VelaFontSize11}" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
           </Grid>
 
-          <StackPanel x:Name="ProviderModelsWorkspace" Spacing="8" IsVisible="False">
-            <TextBlock x:Name="ProviderModelsTitle" Classes="section-title" />
-            <Border Classes="section">
-              <StackPanel Spacing="8">
-                <WrapPanel>
-                  <Button x:Name="AddModelButton" Theme="{DynamicResource VelaOutlineButtonTheme}"
-                          Height="26" Padding="12,0" Margin="0,0,8,0">
-                    <TextBlock x:Name="AddModelText" FontSize="{DynamicResource VelaFontSize11}" />
-                  </Button>
-                  <StackPanel x:Name="PullModelsPanel">
-                    <Button x:Name="PullModelsButton" Theme="{DynamicResource VelaOutlineButtonTheme}"
-                            Height="26" Padding="12,0">
-                      <TextBlock x:Name="PullModelsText" FontSize="{DynamicResource VelaFontSize11}" />
-                    </Button>
-                  </StackPanel>
-                </WrapPanel>
-                <ItemsControl x:Name="ProviderModelsList" MaxHeight="172">
+          </StackPanel>
+          <Grid x:Name="ProviderTabs" IsVisible="False">
+            <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource VelaBorderSecondary}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button x:Name="ConnectionTabButton" Classes="workspaceTab" />
+              <Button x:Name="ModelsTabButton" Classes="workspaceTab">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock x:Name="ModelsTabLabel" VerticalAlignment="Center" Foreground="{Binding $parent[Button].Foreground}" />
+                  <Border Classes="tabCount" CornerRadius="8" Padding="5,0" MinWidth="18" VerticalAlignment="Center">
+                    <TextBlock x:Name="InventoryTabCount" HorizontalAlignment="Center" Foreground="{Binding $parent[Button].Foreground}" FontSize="{DynamicResource VelaFontSize11}" />
+                  </Border>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+          <StackPanel x:Name="ProviderModelsWorkspace" Spacing="10" IsVisible="False">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+              <DockPanel LastChildFill="False"><TextBox x:Name="ModelSearchBox" DockPanel.Dock="Left" Width="235" VerticalAlignment="Center" /></DockPanel>
+              <StackPanel x:Name="PullModelsPanel" Grid.Column="1" VerticalAlignment="Center">
+                <Button x:Name="PullModelsButton" Classes="workspaceFlat workspacePill" Height="28" Padding="10,0"><TextBlock x:Name="PullModelsText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
+              </StackPanel>
+              <Button x:Name="AddModelButton" Grid.Column="2" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="28" Padding="10,0"><TextBlock x:Name="AddModelText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
+            </Grid>
+            <Border BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+              <StackPanel>
+                <Border Background="{DynamicResource VelaBgSurface}" Padding="40,8,48,8">
+                  <Grid ColumnDefinitions="1.45*,1.3*,0.7*,15" ColumnSpacing="10">
+                    <TextBlock x:Name="InventoryNameHeader" Classes="section-title" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="InventoryIdHeader" Grid.Column="1" Classes="section-title" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="InventoryCapacityHeader" Grid.Column="2" Classes="section-title" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </Border>
+                <TextBlock x:Name="InventoryEmptyText" Classes="hint" Margin="12,14" TextAlignment="Center" TextWrapping="Wrap" />
+                <ItemsControl x:Name="ProviderModelsList" MaxHeight="520">
                   <ItemsControl.Template>
                     <ControlTemplate>
                       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -191,60 +180,114 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="ui:WorkspaceModelRow">
-                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              Theme="{DynamicResource VelaOutlineButtonTheme}" Height="30" Margin="0,1" Padding="10,0"
-                              Click="OnWorkspaceModelClick" AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
-                        <Grid ColumnDefinitions="*,Auto">
-                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                          <Viewbox Grid.Column="1" Width="10" Height="10" Margin="8,0,0,0">
-                            <Path Width="24" Height="24" Data="{DynamicResource Icon.chevron-right}"
-                                  Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2" StrokeLineCap="Round" />
+                      <Grid Classes="inventoryDropRow" ColumnDefinitions="28,*,36" Background="Transparent">
+                        <Border Classes="inventoryGrip" Background="Transparent" Cursor="SizeAll" IsVisible="{Binding CanReorder}"
+                                PointerPressed="OnInventoryGripPressed" PointerMoved="OnInventoryGripMoved"
+                                PointerReleased="OnInventoryGripReleased" PointerCaptureLost="OnInventoryGripCaptureLost">
+                          <Border Classes="gripSurface" Width="24" Height="26" CornerRadius="4" IsHitTestVisible="False">
+                            <Viewbox Width="14" Height="14">
+                              <Path Width="24" Height="24" Data="{DynamicResource Icon.grip-vertical}" Fill="{DynamicResource VelaTextSecondary}" />
+                            </Viewbox>
+                          </Border>
+                        </Border>
+                        <Button Grid.Column="1" Classes="workspaceFlat inventoryRow" Click="OnWorkspaceModelClick"
+                                AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
+                          <Grid Background="Transparent" ColumnDefinitions="1.45*,1.3*,0.7*,15" ColumnSpacing="10">
+                            <TextBlock Foreground="{DynamicResource VelaTextPrimary}" FontWeight="SemiBold" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Model.Model}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       FontFamily="{DynamicResource VelaUiMonoFont}" Foreground="{DynamicResource VelaTextSecondary}" />
+                            <TextBlock Grid.Column="2" Text="{Binding InputLimit}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       FontFamily="{DynamicResource VelaUiMonoFont}" Foreground="{DynamicResource VelaTextSecondary}" />
+                            <Viewbox Grid.Column="3" Width="11" Height="11">
+                              <Path Width="24" Height="24" Data="{DynamicResource Icon.chevron-right}"
+                                    Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2" StrokeLineCap="Round" />
+                            </Viewbox>
+                          </Grid>
+                        </Button>
+                        <Button Grid.Column="2" Classes="workspaceFlat inventoryDelete" Click="OnInventoryDeleteClick"
+                                Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                                Padding="0" CornerRadius="4" BorderThickness="0"
+                                AutomationProperties.Name="{Binding DeleteLabel}" ToolTip.Tip="{Binding DeleteLabel}">
+                          <Viewbox Width="12" Height="12">
+                            <Path Width="24" Height="24" Data="{DynamicResource Icon.trash-2}" Stroke="{Binding $parent[Button].Foreground}"
+                                  StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
                           </Viewbox>
-                        </Grid>
-                      </Button>
+                        </Button>
+                        <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Top" Background="{DynamicResource VelaBorderSecondary}" IsHitTestVisible="False" />
+                        <Border Grid.ColumnSpan="3" Classes="inventoryDropLine" Height="2" Background="{DynamicResource VelaAccent}" IsHitTestVisible="False" />
+                      </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
+                  <ItemsControl.Styles>
+                    <Style Selector="Border.inventoryDropLine"><Setter Property="IsVisible" Value="False" /></Style>
+                    <Style Selector="Grid.dropBefore > Border.inventoryDropLine"><Setter Property="IsVisible" Value="True" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
+                    <Style Selector="Grid.dropAfter > Border.inventoryDropLine"><Setter Property="IsVisible" Value="True" /><Setter Property="VerticalAlignment" Value="Bottom" /></Style>
+                  </ItemsControl.Styles>
                 </ItemsControl>
               </StackPanel>
             </Border>
+            <TextBlock x:Name="InventoryFooterHint" Classes="hint" TextWrapping="Wrap" />
           </StackPanel>
 
           <!-- ═══ 供应商编辑器:选中左栏供应商行时显示 ═══ -->
-          <StackPanel x:Name="ProviderEditor" Spacing="8">
-            <TextBlock x:Name="SectionProviderTitle" Classes="section-title" />
-            <Border Classes="section">
-              <StackPanel Spacing="10">
-                <!-- 名称 | 基地址 并排:两个都是一行短文本,上下叠着白白拉长这一页(设计图 E) -->
-                <Grid ColumnDefinitions="*,12,*">
+          <StackPanel x:Name="ProviderEditor" Spacing="14">
+            <StackPanel.Styles>
+              <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/ModelWorkspaceEditorStyles.axaml" />
+            </StackPanel.Styles>
+            <Grid x:Name="ProviderConnectionCards" RowDefinitions="Auto" ColumnDefinitions="1.12*,*" ColumnSpacing="12">
+              <Border x:Name="ProviderEndpointCard" Classes="editorCard">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Viewbox Width="16" Height="16">
+                      <Path Width="24" Height="24" Data="{StaticResource AiIcon.link}"
+                            Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Viewbox>
+                    <TextBlock x:Name="ProviderConnectionTitle" Grid.Column="1" Classes="sectionLabel" TextWrapping="Wrap" />
+                    <Border Grid.Column="2" Classes="editorTag"><TextBlock x:Name="SectionProviderTitle" /></Border>
+                  </Grid>
                   <StackPanel Classes="field">
                     <TextBlock x:Name="ProviderNameLabel" Classes="label" />
                     <TextBox x:Name="ProviderNameBox" />
                   </StackPanel>
-                  <StackPanel Grid.Column="2" Classes="field">
+                  <StackPanel Classes="field">
                     <TextBlock x:Name="ProviderBaseUrlLabel" Classes="label" />
                     <TextBox x:Name="ProviderBaseUrlBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
                   </StackPanel>
-                </Grid>
-                <StackPanel Classes="field">
-                  <TextBlock x:Name="ProviderProtocolLabel" Classes="label" />
-                  <ComboBox x:Name="ProviderProtocolCombo" HorizontalAlignment="Stretch" />
-                  <TextBlock x:Name="ProviderProtocolHintText" Classes="hint" />
+                  <StackPanel Classes="field">
+                    <TextBlock x:Name="ProviderProtocolLabel" Classes="label" />
+                    <ComboBox x:Name="ProviderProtocolCombo" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="{Binding #ProviderProtocolHintText.Text}" AutomationProperties.HelpText="{Binding #ProviderProtocolHintText.Text}" />
+                    <TextBlock x:Name="ProviderProtocolHintText" Classes="hint" IsVisible="False" />
+                  </StackPanel>
+                  <StackPanel x:Name="ProviderStorePanel" Classes="field" IsVisible="False">
+                    <Border Classes="sep" Margin="0,3,0,10" />
+                    <CheckBox x:Name="ProviderStoreCheck" IsChecked="False" ToolTip.Tip="{Binding #ProviderStoreHintText.Text}" AutomationProperties.HelpText="{Binding #ProviderStoreHintText.Text}"
+                              Theme="{StaticResource AiCheckBoxTheme}"
+                              FontSize="{DynamicResource VelaFontSize12}"
+                              Foreground="{DynamicResource VelaTextPrimary}" />
+                    <TextBlock x:Name="ProviderStoreHintText" Classes="hint" IsVisible="False" />
+                  </StackPanel>
                 </StackPanel>
-                <!-- 自定义接入的 Responses store 开关:默认关,只在用户自己接的端点上出现(目录里的具名供应商以目录为准) -->
-                <StackPanel x:Name="ProviderStorePanel" Classes="field" IsVisible="False">
-                  <CheckBox x:Name="ProviderStoreCheck" IsChecked="False"
-                            Theme="{StaticResource AiCheckBoxTheme}"
-                            FontSize="{DynamicResource VelaFontSize12}"
-                            Foreground="{DynamicResource VelaTextPrimary}" />
-                  <TextBlock x:Name="ProviderStoreHintText" Classes="hint" TextWrapping="Wrap" />
-                </StackPanel>
-                <!-- 鉴权二选一:填 Key 的看下面这块,订阅登录的换成状态 + 一个通往目录页的入口。
-                     两块同时摆着会让人以为登录之后还得再填一把 Key。 -->
-                <!-- 填 Key 的这一刻正是用户最想知道"它会被存到哪儿"的时刻,徽章就贴在标签边上 -->
-                <StackPanel x:Name="ProviderKeyPanel" Classes="field">
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock x:Name="ProviderApiKeyLabel" Classes="label" Margin="0"
-                               VerticalAlignment="Center" />
+              </Border>
+              <Border x:Name="ProviderCredentialsCard" Grid.Column="1" Classes="editorCard">
+                <StackPanel x:Name="ProviderKeyPanel" Classes="field" Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                    <Viewbox Width="16" Height="16">
+                      <Path Width="24" Height="24" Data="{StaticResource AiIcon.lock}"
+                            Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Viewbox>
+                    <TextBlock x:Name="ProviderCredentialsTitle" Grid.Column="1" Classes="sectionLabel" TextWrapping="Wrap" />
+                    <Border Grid.Column="2" Classes="editorTag"><TextBlock x:Name="ProviderApiKeyLabel" /></Border>
+                  </Grid>
+                  <StackPanel x:Name="ProviderApiKeyRows" Spacing="8" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="ProviderNewApiKeyBox" PasswordChar="●" />
+                    <Button x:Name="ProviderAddApiKeyButton" Grid.Column="1"
+                            Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="28" />
+                  </Grid>
+                  <WrapPanel>
+                    <Button x:Name="ProviderProbeAllKeysButton" Margin="0,0,8,0"
+                            Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="27" />
                     <Border Background="{DynamicResource VelaAccentDim}" CornerRadius="3" Padding="6,1"
                             VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="4">
@@ -258,216 +301,316 @@
                                    Foreground="{DynamicResource VelaAccent}" />
                       </StackPanel>
                     </Border>
-                  </StackPanel>
-                  <Button x:Name="ProviderProbeAllKeysButton"
-                          Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="28" />
+                  </WrapPanel>
                   <TextBlock x:Name="ProviderAllKeysHintText" Classes="hint" TextWrapping="Wrap" IsVisible="False" />
                   <ComboBox x:Name="ProviderAllKeysModelPicker" IsVisible="False" SelectedIndex="-1"
                             HorizontalAlignment="Stretch" />
-                  <StackPanel x:Name="ProviderApiKeyRows" Spacing="8" />
-                  <Grid ColumnDefinitions="*,6,Auto" Margin="0,8,0,0">
-                    <TextBox x:Name="ProviderNewApiKeyBox" PasswordChar="●"
-                             FontFamily="{DynamicResource VelaUiMonoFont}" />
-                    <Button x:Name="ProviderAddApiKeyButton" Grid.Column="2"
-                            Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="28" />
-                  </Grid>
                   <TextBlock x:Name="ProviderApiKeyHintText" Classes="hint" />
-                  <Decorator x:Name="ProviderPolicyNotice" />
-                  <CheckBox x:Name="BalanceApiKeysCheck" IsChecked="False" Margin="0,8,0,0"
+                  <Border Classes="sep" Margin="0,5" />
+                  <CheckBox x:Name="BalanceApiKeysCheck" IsChecked="False"
+                            ToolTip.Tip="{Binding #BalanceApiKeysHintText.Text}" AutomationProperties.HelpText="{Binding #BalanceApiKeysHintText.Text}"
                             Theme="{StaticResource AiCheckBoxTheme}"
                             FontSize="{DynamicResource VelaFontSize12}"
                             Foreground="{DynamicResource VelaTextPrimary}" />
-                  <TextBlock x:Name="BalanceApiKeysHintText" Classes="hint" TextWrapping="Wrap" />
+                  <TextBlock x:Name="BalanceApiKeysHintText" Classes="hint" IsVisible="False" />
                   <!-- 哪些模型的覆盖地址跨源、又没自带 Key:它们不再借这里的 Key(迁移提示,点名) -->
                   <TextBlock x:Name="CrossOriginModelsHintText" Classes="hint" TextWrapping="Wrap" IsVisible="False"
                              Foreground="{DynamicResource VelaWarning}" />
+                  <TextBlock x:Name="ProviderCredentialInheritanceHint" Classes="hint" />
                 </StackPanel>
-
-
-              </StackPanel>
-            </Border>
+              </Border>
+            </Grid>
+            <StackPanel Spacing="11">
+              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <Viewbox Width="16" Height="16">
+                  <Path Width="24" Height="24" Data="{StaticResource AiIcon.square-terminal}"
+                        Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="ProviderPreviewTitle" Grid.Column="1" Classes="sectionLabel" />
+                <TextBlock x:Name="ProviderPreviewHint" Grid.Column="2" Classes="hint" Margin="0"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" />
+              </Grid>
+              <Border Padding="12,10" CornerRadius="5" BorderThickness="1"
+                      BorderBrush="{DynamicResource VelaBorderSecondary}" Background="{DynamicResource VelaBgPage}">
+                <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                  <Grid.Styles>
+                    <Style Selector="TextBlock">
+                      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+                      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+                      <Setter Property="TextWrapping" Value="Wrap" />
+                    </Style>
+                  </Grid.Styles>
+                  <TextBlock Text="01" Margin="0,0,4,0" VerticalAlignment="Center" FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" />
+                  <TextBlock Grid.Row="1" Text="02" VerticalAlignment="Center" FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" />
+                  <TextBlock Grid.Column="1" Text="POST" FontWeight="SemiBold" Foreground="{DynamicResource VelaInfo}" />
+                  <TextBlock x:Name="ProviderPreviewRoute" Grid.Column="2" Foreground="{DynamicResource VelaTextPrimary}" />
+                  <TextBlock x:Name="ProviderPreviewHeader" Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2"
+                             Foreground="{DynamicResource VelaAccentText}" />
+                </Grid>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
-          <!-- ═══ 模型编辑器:选中左栏模型行时显示 ═══ -->
-          <!-- 三节之间的 14 由外层 Spacing 给,节内"标题 → 卡片"是 8(设计图 E) -->
+          <!-- One model draft across tabs; only Save writes it back. -->
           <StackPanel x:Name="ModelEditor" Spacing="14">
-            <!-- 一、接入:叫什么、模型 id、走什么协议、拿什么鉴权(默认全继承供应商) -->
-            <StackPanel Spacing="8">
-              <TextBlock x:Name="SectionEndpointTitle" Classes="section-title" />
-              <Border Classes="section">
-                <StackPanel Spacing="10">
-                  <!-- 设计图 E 的两列网格:显示名称 | 模型 id,协议 | 覆盖基地址。
-                       这四个都是一行的短值,一列纵着堆会把这一节拉成一条长带子。 -->
-                  <Grid ColumnDefinitions="*,12,*">
-                    <StackPanel Classes="field">
-                      <TextBlock x:Name="NameLabel" Classes="label" />
-                      <TextBox x:Name="NameBox" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Classes="field">
-                      <TextBlock x:Name="ModelLabel" Classes="label" />
-                      <TextBox x:Name="ModelBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
-                      <!-- 接上供应商时拉回来的可用模型(models.dev);拉到过才露出来。
-                           挑一个就填进上面那个框 —— 手动输入的路照留,中转站的私有型号还得靠它。 -->
-                      <StackPanel x:Name="ModelPickPanel" IsVisible="False">
-                        <TextBlock x:Name="ModelPickLabel" Classes="label" />
-                        <ComboBox x:Name="ModelPickCombo" HorizontalAlignment="Stretch" />
-                      </StackPanel>
-                    </StackPanel>
+            <StackPanel.Styles>
+              <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/ModelWorkspaceEditorStyles.axaml" />
+            </StackPanel.Styles>
+            <TabControl x:Name="ModelDetailTabs" SelectedIndex="0" Padding="0" HorizontalContentAlignment="Stretch">
+              <TabControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </TabControl.ItemsPanel>
+              <TabControl.Template>
+                <ControlTemplate>
+                  <Grid RowDefinitions="Auto,Auto" RowSpacing="16">
+                    <Panel>
+                      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource VelaBorderSecondary}" />
+                      <ItemsPresenter Name="PART_ItemsPresenter" Margin="0" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </Panel>
+                    <ContentPresenter Name="PART_SelectedContentHost" Grid.Row="1" HorizontalContentAlignment="Stretch" />
                   </Grid>
-                  <StackPanel>
-                    <Grid ColumnDefinitions="*,12,*">
-                      <StackPanel Classes="field">
-                        <TextBlock x:Name="ProtocolLabel" Classes="label" />
-                        <!-- 第 0 项 = 继承供应商默认;其后与 ChatProtocol 枚举一一对应 -->
-                        <ComboBox x:Name="ProtocolCombo" HorizontalAlignment="Stretch" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock x:Name="BaseUrlLabel" Classes="label" />
-                        <TextBox x:Name="BaseUrlBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
-                      </StackPanel>
-                    </Grid>
-                    <TextBlock x:Name="BaseUrlHintText" Classes="hint" />
-                  </StackPanel>
-
-                  <!-- 密钥块:勾选框自己就是这一行的标签,加密徽章贴在它右边(设计图 E)。
-                       不勾 = 沿用供应商的 Key,下面的输入框整块收起来。 -->
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <CheckBox x:Name="OwnKeyCheck" Theme="{StaticResource AiCheckBoxTheme}"
-                                FontSize="{DynamicResource VelaFontSize12}"
-                                Foreground="{DynamicResource VelaTextPrimary}" />
-                      <Border Background="{DynamicResource VelaAccentDim}" CornerRadius="3" Padding="6,1"
-                              VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Viewbox Width="9" Height="9" VerticalAlignment="Center">
-                            <Path Width="24" Height="24" Data="{StaticResource AiIcon.lock}"
-                                  Stroke="{DynamicResource VelaAccent}" StrokeThickness="2"
-                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                </ControlTemplate>
+              </TabControl.Template>
+              <TabControl.Styles>
+                <Style Selector="TabItem">
+                  <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+                  <Setter Property="MinHeight" Value="32" />
+                  <Setter Property="Padding" Value="2,7" />
+                  <Setter Property="Margin" Value="0,0,18,0" />
+                  <Setter Property="Background" Value="Transparent" />
+                  <Setter Property="BorderThickness" Value="0,0,0,2" />
+                  <Setter Property="BorderBrush" Value="Transparent" />
+                  <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+                  <Setter Property="Template">
+                    <ControlTemplate>
+                      <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                        Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                        Padding="{TemplateBinding Padding}" VerticalContentAlignment="Center" />
+                    </ControlTemplate>
+                  </Setter>
+                </Style>
+                <Style Selector="TabItem:pointerover, TabItem:focus-visible">
+                  <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+                  <Setter Property="Foreground" Value="{DynamicResource VelaAccentText}" />
+                </Style>
+                <Style Selector="TabItem:selected">
+                  <Setter Property="Background" Value="Transparent" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+                  <Setter Property="Foreground" Value="{DynamicResource VelaAccentText}" />
+                  <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+              </TabControl.Styles>
+              <TabItem x:Name="ModelCallTab">
+                <StackPanel Spacing="14">
+                  <Grid x:Name="ModelCallCards" ColumnDefinitions="1.12*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+                    <Border Classes="editorCard">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <Viewbox Width="16" Height="16">
+                            <Path Width="24" Height="24" Data="{StaticResource AiIcon.box}"
+                                  Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
                           </Viewbox>
-                          <TextBlock x:Name="ModelKeyBadgeText" VerticalAlignment="Center"
-                                     FontSize="{DynamicResource VelaFontSize11}"
-                                     Foreground="{DynamicResource VelaAccent}" />
+                          <TextBlock Grid.Column="1" x:Name="ModelIdentityTitle" Classes="sectionLabel" TextWrapping="Wrap" />
+                        </Grid>
+                        <StackPanel Classes="field">
+                          <TextBlock x:Name="NameLabel" Classes="label" />
+                          <TextBox x:Name="NameBox" />
                         </StackPanel>
-                      </Border>
-                    </StackPanel>
-                    <TextBlock x:Name="OwnKeyHintText" Classes="hint" />
-                    <!-- 覆盖地址与供应商不同源又没勾自带 Key:供应商的 Key 不跟去(以前借第 1 把)。
-                         存量配置升级上来就是这样,得在这儿说清楚,并给一个照旧用第 1 把的入口(只填进表单,保存才生效) -->
-                    <StackPanel x:Name="CrossOriginKeyPanel" IsVisible="False" Spacing="6" Margin="0,6,0,0">
-                      <TextBlock x:Name="CrossOriginKeyHintText" Classes="hint" Margin="0"
-                                 Foreground="{DynamicResource VelaWarning}" />
-                      <Button x:Name="CrossOriginKeyFillButton" Classes="host" HorizontalAlignment="Left" />
-                    </StackPanel>
-                    <StackPanel x:Name="OwnKeyPanel" Margin="0,8,0,0">
-                      <Grid ColumnDefinitions="*,6,Auto">
-                        <TextBox x:Name="ApiKeyBox" PasswordChar="●" FontFamily="{DynamicResource VelaUiMonoFont}" />
-                        <ToggleButton x:Name="RevealKeyToggle" Grid.Column="2" Theme="{StaticResource AiChipToggleTheme}"
-                                      Width="30" Height="28" Padding="0" CornerRadius="4" VerticalAlignment="Center">
-                          <Viewbox Width="12" Height="12">
-                            <Path Width="24" Height="24" Data="{DynamicResource Icon.eye}"
-                                  Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="2"
-                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                        <StackPanel Classes="field">
+                          <TextBlock x:Name="ModelLabel" Classes="label" />
+                          <TextBox x:Name="ModelBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
+                          <TextBlock x:Name="ModelIdentityHint" Classes="hint" />
+                        </StackPanel>
+                        <StackPanel x:Name="ModelPickPanel" Classes="field" IsVisible="False">
+                          <TextBlock x:Name="ModelPickLabel" Classes="label" />
+                          <ComboBox x:Name="ModelPickCombo" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <Border Classes="editorCard" Grid.Column="1">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <Viewbox Width="16" Height="16">
+                            <Path Width="24" Height="24" Data="{StaticResource AiIcon.brain}"
+                                  Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
                           </Viewbox>
-                        </ToggleButton>
-                      </Grid>
-                      <TextBlock x:Name="ApiKeyHintText" Classes="hint" />
-                    </StackPanel>
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-
-            <!-- 二、模型能力:上下限与思考 -->
-            <StackPanel Spacing="8">
-              <TextBlock x:Name="SectionCapacityTitle" Classes="section-title" />
-              <Border Classes="section">
-                <StackPanel Spacing="10">
-                  <!-- 输出上限随请求下发;上下文窗口用于占比、压缩与历史裁剪。
-                       思考档位跟它们是同一类"这个模型能到哪儿"的设置。 -->
-                  <StackPanel>
-                    <Grid ColumnDefinitions="*,12,*,12,*">
-                      <StackPanel Classes="field">
-                        <TextBlock x:Name="MaxTokensLabel" Classes="label" />
-                        <TextBox x:Name="MaxTokensBox" />
+                          <TextBlock Grid.Column="1" x:Name="SectionCapacityTitle" Classes="sectionLabel" TextWrapping="Wrap" />
+                        </Grid>
+                        <Grid x:Name="CapacityFields" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                          <StackPanel Classes="field">
+                            <TextBlock x:Name="MaxInputTokensLabel" Classes="label" TextWrapping="Wrap" />
+                            <TextBox x:Name="MaxInputTokensBox" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Classes="field">
+                            <TextBlock x:Name="MaxTokensLabel" Classes="label" TextWrapping="Wrap" />
+                            <TextBox x:Name="MaxTokensBox" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="MaxInputTokensHintText" Classes="hint" />
+                        <StackPanel Classes="field">
+                          <TextBlock x:Name="ReasoningLabel" Classes="label" />
+                          <ComboBox x:Name="ReasoningCombo" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding #ReasoningHintText.Text}"
+                                    AutomationProperties.HelpText="{Binding #ReasoningHintText.Text}" />
+                          <TextBlock x:Name="ReasoningHintText" Classes="hint" IsVisible="False" />
+                        </StackPanel>
                       </StackPanel>
-                      <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock x:Name="MaxInputTokensLabel" Classes="label" />
-                        <TextBox x:Name="MaxInputTokensBox" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="4" Classes="field">
-                        <TextBlock x:Name="ReasoningLabel" Classes="label" />
-                        <ComboBox x:Name="ReasoningCombo" HorizontalAlignment="Stretch" />
-                      </StackPanel>
-                    </Grid>
-                    <TextBlock x:Name="MaxInputTokensHintText" Classes="hint" />
-                    <TextBlock x:Name="ReasoningHintText" Classes="hint" />
-                  </StackPanel>
-                  <!-- 提示词缓存:只有 Anthropic 协议吃这个标记,解出的协议不是它时整块隐藏 -->
-                  <StackPanel x:Name="PromptCachePanel">
-                    <CheckBox x:Name="PromptCacheCheck" Theme="{StaticResource AiCheckBoxTheme}"
-                              FontSize="{DynamicResource VelaFontSize12}"
-                              Foreground="{DynamicResource VelaTextPrimary}" />
-                    <TextBlock x:Name="PromptCacheHintText" Classes="hint" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-
-            <!-- 三、采样、计费与本模型专用提示词 -->
-            <StackPanel Spacing="8">
-              <TextBlock x:Name="SectionSamplingTitle" Classes="section-title" />
-              <Border Classes="section">
-                <StackPanel Spacing="10">
-                  <!-- 采样参数:留空 = 不发这个参数,用服务端默认 -->
-                  <Grid ColumnDefinitions="*,12,*,12,*">
-                    <StackPanel Classes="field">
-                      <TextBlock x:Name="TemperatureLabel" Classes="label" />
-                      <TextBox x:Name="TemperatureBox" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Classes="field">
-                      <TextBlock x:Name="TopPLabel" Classes="label" />
-                      <TextBox x:Name="TopPBox" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="4" Classes="field">
-                      <TextBlock x:Name="StopLabel" Classes="label" />
-                      <TextBox x:Name="StopBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
-                    </StackPanel>
+                    </Border>
                   </Grid>
-
-                  <!-- 单价(用户自填,用于用量提示里的花费估算);留 0 就不估。
-                       与上面那排之间不再压分隔线:设计图 E 里这两排同属一张卡,10px 的行距已经断得开。 -->
-                  <StackPanel>
-                    <Grid ColumnDefinitions="*,12,*,12,*">
+                  <Border Classes="editorCard">
+                    <StackPanel Spacing="11">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Viewbox Width="16" Height="16">
+                          <Path Width="24" Height="24" Data="{StaticResource AiIcon.terminal}"
+                                Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                        </Viewbox>
+                        <TextBlock Grid.Column="1" x:Name="ProviderPromptLabel" Classes="sectionLabel" TextWrapping="Wrap" />
+                      </Grid>
+                      <TextBox x:Name="ProviderPromptBox" AcceptsReturn="True" MinHeight="124" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource VelaUiFont}" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </TabItem>
+              <TabItem x:Name="ModelSamplingTab">
+                <Grid x:Name="ModelSamplingCards" ColumnDefinitions="1.12*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+                  <Border Classes="editorCard">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Viewbox Width="16" Height="16">
+                          <Path Width="24" Height="24" Data="{StaticResource AiIcon.activity}"
+                                Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                        </Viewbox>
+                        <TextBlock Grid.Column="1" x:Name="SectionSamplingTitle" Classes="sectionLabel" TextWrapping="Wrap" />
+                      </Grid>
+                      <Grid x:Name="SamplingFields" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                        <StackPanel Classes="field">
+                          <TextBlock x:Name="TemperatureLabel" Classes="label" />
+                          <TextBox x:Name="TemperatureBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Classes="field">
+                          <TextBlock x:Name="TopPLabel" Classes="label" />
+                          <TextBox x:Name="TopPBox" />
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock x:Name="SamplingHintText" Classes="hint" />
+                      <TextBlock x:Name="SamplingAnthropicHintText" Classes="hint" IsVisible="False" />
+                      <StackPanel Classes="field">
+                        <TextBlock x:Name="StopLabel" Classes="label" />
+                        <TextBox x:Name="StopBox" AcceptsReturn="True" MinHeight="62" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel x:Name="PromptCachePanel">
+                        <CheckBox x:Name="PromptCacheCheck" Theme="{StaticResource AiCheckBoxTheme}"
+                                  FontSize="{DynamicResource VelaFontSize12}" Foreground="{DynamicResource VelaTextPrimary}" />
+                        <TextBlock x:Name="PromptCacheHintText" Classes="hint" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="editorCard" Grid.Column="1">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Viewbox Width="16" Height="16">
+                          <Path Width="24" Height="24" Data="{StaticResource AiIcon.layers}"
+                                Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                        </Viewbox>
+                        <TextBlock Grid.Column="1" x:Name="ModelPricingTitle" Classes="sectionLabel" TextWrapping="Wrap" />
+                      </Grid>
                       <StackPanel Classes="field">
                         <TextBlock x:Name="PriceInLabel" Classes="label" />
                         <TextBox x:Name="PriceInBox" />
                       </StackPanel>
-                      <StackPanel Grid.Column="2" Classes="field">
+                      <StackPanel Classes="field">
                         <TextBlock x:Name="PriceOutLabel" Classes="label" />
                         <TextBox x:Name="PriceOutBox" />
                       </StackPanel>
-                      <StackPanel Grid.Column="4" Classes="field">
+                      <StackPanel Classes="field">
                         <TextBlock x:Name="PriceCachedLabel" Classes="label" />
                         <TextBox x:Name="PriceCachedBox" />
                       </StackPanel>
+                      <TextBlock x:Name="PriceHintText" Classes="hint" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </TabItem>
+              <TabItem x:Name="ModelConnectionTab">
+                <Border Classes="editorCard">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <Viewbox Width="16" Height="16">
+                        <Path Width="24" Height="24" Data="{StaticResource AiIcon.link}"
+                              Stroke="{DynamicResource VelaAccent}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                      </Viewbox>
+                      <TextBlock Grid.Column="1" x:Name="SectionEndpointTitle" Classes="sectionLabel" TextWrapping="Wrap" />
                     </Grid>
-                    <!-- 两句说明落在网格末尾(设计图 E):它们讲的是"这一整块怎么用",
-                         夹在两排输入框中间会把网格切断。 -->
-                    <TextBlock x:Name="SamplingHintText" Classes="hint" />
-                    <!-- 解出的协议是 Anthropic 时温度 / Top-P 两格禁用(SDK 13.x 起不发),这一句说明为什么 -->
-                    <TextBlock x:Name="SamplingAnthropicHintText" Classes="hint" IsVisible="False" />
-                    <TextBlock x:Name="PriceHintText" Classes="hint" />
+                    <Border Background="{DynamicResource VelaBgPage}" BorderBrush="{DynamicResource VelaBorderSecondary}"
+                            BorderThickness="1" CornerRadius="5" Padding="12,10">
+                      <StackPanel Spacing="6">
+                        <TextBlock x:Name="ModelInheritedFrom" Foreground="{DynamicResource VelaInfo}" FontSize="{DynamicResource VelaFontSize12}"
+                                   FontFamily="{DynamicResource VelaUiMonoFont}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ModelInheritedEndpoint" Foreground="{DynamicResource VelaTextPrimary}" FontSize="{DynamicResource VelaFontSize12}"
+                                   FontFamily="{DynamicResource VelaUiMonoFont}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                    <Border Classes="sep" Margin="0,3" />
+                    <CheckBox x:Name="ModelOverrideCheck" Theme="{StaticResource AiCheckBoxTheme}"
+                              FontSize="{DynamicResource VelaFontSize12}" Foreground="{DynamicResource VelaTextPrimary}" />
+                    <TextBlock x:Name="ModelInheritanceHint" Classes="hint" IsVisible="{Binding !#ModelOverrideCheck.IsChecked}" />
+                    <StackPanel x:Name="ModelOverrideFields" Spacing="10" IsVisible="{Binding #ModelOverrideCheck.IsChecked}">
+                      <StackPanel Classes="field">
+                        <TextBlock x:Name="ProtocolLabel" Classes="label" />
+                        <ComboBox x:Name="ProtocolCombo" HorizontalAlignment="Stretch" />
+                      </StackPanel>
+                      <StackPanel Classes="field">
+                        <TextBlock x:Name="BaseUrlLabel" Classes="label" />
+                        <TextBox x:Name="BaseUrlBox" FontFamily="{DynamicResource VelaUiMonoFont}" />
+                        <TextBlock x:Name="BaseUrlHintText" Classes="hint" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <CheckBox x:Name="OwnKeyCheck" Theme="{StaticResource AiCheckBoxTheme}"
+                                  FontSize="{DynamicResource VelaFontSize12}"
+                                  Foreground="{DynamicResource VelaTextPrimary}" />
+                        <Border Background="{DynamicResource VelaAccentDim}" CornerRadius="3" Padding="6,1"
+                                VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Viewbox Width="9" Height="9" VerticalAlignment="Center">
+                              <Path Width="24" Height="24" Data="{StaticResource AiIcon.lock}"
+                                    Stroke="{DynamicResource VelaAccent}" StrokeThickness="2"
+                                    StrokeLineCap="Round" StrokeJoin="Round" />
+                            </Viewbox>
+                            <TextBlock x:Name="ModelKeyBadgeText" VerticalAlignment="Center"
+                                       FontSize="{DynamicResource VelaFontSize11}"
+                                       Foreground="{DynamicResource VelaAccent}" />
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock x:Name="OwnKeyHintText" Classes="hint" />
+                      <!-- 覆盖地址与供应商不同源又没勾自带 Key:供应商的 Key 不跟去(以前借第 1 把)。
+                           存量配置升级上来就是这样,得在这儿说清楚,并给一个照旧用第 1 把的入口(只填进表单,保存才生效) -->
+                      <StackPanel x:Name="CrossOriginKeyPanel" IsVisible="False" Spacing="6" Margin="0,6,0,0">
+                        <TextBlock x:Name="CrossOriginKeyHintText" Classes="hint" Margin="0"
+                                   Foreground="{DynamicResource VelaWarning}" />
+                        <Button x:Name="CrossOriginKeyFillButton" Classes="host" HorizontalAlignment="Left" />
+                      </StackPanel>
+                      <StackPanel x:Name="OwnKeyPanel" Margin="0,8,0,0">
+                        <Grid ColumnDefinitions="*,6,Auto">
+                          <TextBox x:Name="ApiKeyBox" PasswordChar="●" FontFamily="{DynamicResource VelaUiMonoFont}" />
+                          <ToggleButton x:Name="RevealKeyToggle" Grid.Column="2" Theme="{StaticResource AiChipToggleTheme}"
+                                        Width="30" Height="28" Padding="0" CornerRadius="4" VerticalAlignment="Center">
+                            <Viewbox Width="12" Height="12">
+                              <Path Width="24" Height="24" Data="{DynamicResource Icon.eye}"
+                                    Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="2"
+                                    StrokeLineCap="Round" StrokeJoin="Round" />
+                            </Viewbox>
+                          </ToggleButton>
+                        </Grid>
+                        <TextBlock x:Name="ApiKeyHintText" Classes="hint" />
+                      </StackPanel>
+                    </StackPanel>
                   </StackPanel>
-
-                  <StackPanel Classes="field">
-                    <TextBlock x:Name="ProviderPromptLabel" Classes="label" />
-                    <TextBox x:Name="ProviderPromptBox" AcceptsReturn="True" MinHeight="60" TextWrapping="Wrap" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </StackPanel>
+                </Border>
+              </TabItem>
+            </TabControl>
           </StackPanel>
-
           <!-- 全局设置(系统提示词 / 上下文压缩 / 后续提问)不在这页了:从窗口标题栏的 ⚙ 进 GlobalSettingsView,
                省得跟着长表单一起滚才找得到。 -->
 
@@ -477,38 +620,19 @@
           </StackPanel>
         </ScrollViewer>
         <Border Grid.Row="1" BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,1,0,0"
-                Padding="16,8">
+                Background="{DynamicResource VelaBgSidebar}" MinHeight="49" Padding="20,10">
             <!-- 侧栏宽度不在这儿(也不在任何一节里):它跟着用户拖分割条走,拖完就记住,
                  下次打开还是那个宽度。让人来填一个百分比,不如直接把他拖出来的结果记下来。 -->
             <Grid ColumnDefinitions="*,Auto">
               <ScrollViewer MaxHeight="80" Margin="0,0,12,0" VerticalAlignment="Center"
                             HorizontalScrollBarVisibility="Disabled">
-                <TextBlock x:Name="StatusText" Classes="dim" TextWrapping="Wrap" />
+                <Panel>
+                  <TextBlock x:Name="IdleFooterText" Classes="dim" IsVisible="{Binding !#StatusText.Text.Length}" />
+                  <TextBlock x:Name="StatusText" Classes="dim" TextWrapping="Wrap" />
+                </Panel>
               </ScrollViewer>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="SaveButton" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="26" Padding="12,0">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Viewbox Width="11" Height="11" VerticalAlignment="Center">
-                      <Path Width="24" Height="24" Data="{DynamicResource Icon.save}"
-                            Stroke="{DynamicResource VelaAccent}" StrokeThickness="2"
-                            StrokeLineCap="Round" StrokeJoin="Round" />
-                    </Viewbox>
-                    <TextBlock x:Name="SaveText" VerticalAlignment="Center"
-                               FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="TestButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Padding="12,0">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Viewbox Width="11" Height="11" VerticalAlignment="Center">
-                      <Path Width="24" Height="24" Data="{DynamicResource Icon.play}"
-                            Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
-                            StrokeLineCap="Round" StrokeJoin="Round" />
-                    </Viewbox>
-                    <TextBlock x:Name="TestText" VerticalAlignment="Center"
-                               FontSize="{DynamicResource VelaFontSize11}" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="DeleteButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Padding="12,0"
+                <Button x:Name="DeleteButton" Classes="workspaceFlat workspacePill" Height="26" Padding="12,0"
                         Foreground="{DynamicResource VelaError}" BorderBrush="{DynamicResource VelaError}">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
@@ -520,14 +644,37 @@
                                FontSize="{DynamicResource VelaFontSize11}" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="TestButton" Classes="workspaceFlat workspacePill" Height="26" Padding="12,0">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Viewbox Width="11" Height="11" VerticalAlignment="Center">
+                      <Path Width="24" Height="24" Data="{DynamicResource Icon.play}"
+                            Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
+                            StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Viewbox>
+                    <TextBlock x:Name="TestText" VerticalAlignment="Center"
+                               FontSize="{DynamicResource VelaFontSize11}" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SaveButton" Classes="workspaceFlat workspacePill primary" Height="26" Padding="12,0">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Viewbox Width="11" Height="11" VerticalAlignment="Center">
+                      <Path Width="24" Height="24" Data="{DynamicResource Icon.save}"
+                            Stroke="{DynamicResource VelaAccent}" StrokeThickness="2"
+                            StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Viewbox>
+                    <TextBlock x:Name="SaveText" VerticalAlignment="Center"
+                               FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Grid>
         </Border>
       </Grid>
     </Border>
+    </Panel>
+    </Border>
 
     <!-- 会删东西的确认(换源清 Key)用独立的确认框,盖住左右两栏;不再靠同一个按钮点两下 -->
     <ui:ConfirmOverlay x:Name="KeyResetConfirm" Grid.ColumnSpan="3" ScrimCornerRadius="0,0,7,7" />
   </Grid>
-  </Panel>
 </UserControl>

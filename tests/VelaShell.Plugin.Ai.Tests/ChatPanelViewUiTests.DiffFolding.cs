@@ -28,12 +28,12 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.HasCount(2, collapsed);
                 RaiseClick(diff.Rows.Children.OfType<ToggleButton>().First());
                 int[] expanded = [.. collapsed.Select(i => i + 8)];
-                Assert.AreSequenceEqual(expanded, view.ChangeStarts.ToArray());
+                Assert.AreSequenceEqual(expanded, [.. view.ChangeStarts]);
 
                 window.RequestedThemeVariant = ThemeVariant.Dark;
                 await PumpAsync(3);
-                Assert.AreSequenceEqual(expanded, view.ChangeStarts.ToArray());
-                Assert.AreEqual(true, diff.Rows.Children.OfType<ToggleButton>().First().IsChecked);
+                Assert.AreSequenceEqual(expanded, [.. view.ChangeStarts]);
+                Assert.IsTrue(diff.Rows.Children.OfType<ToggleButton>().First().IsChecked);
                 TextBlock firstLine = diff.Rows.Children[1].GetVisualDescendants().OfType<TextBlock>().Last();
                 Assert.AreEqual("int value1 = 1;", string.Concat(firstLine.Inlines!.OfType<Run>().Select(r => r.Text)));
                 Assert.Contains(r => r.Foreground is not null, firstLine.Inlines!.OfType<Run>());
@@ -45,7 +45,7 @@ public sealed partial class ChatPanelViewUiTests
                 }
 
                 RaiseClick(diff.Rows.Children.OfType<ToggleButton>().First());
-                Assert.AreSequenceEqual(collapsed, view.ChangeStarts.ToArray());
+                Assert.AreSequenceEqual(collapsed, [.. view.ChangeStarts]);
             }
             finally { window.Close(); }
         });

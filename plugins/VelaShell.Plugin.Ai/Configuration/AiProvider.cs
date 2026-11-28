@@ -145,6 +145,20 @@ public sealed class AiProvider
     /// <summary>该供应商下的模型。</summary>
     public List<AiModelConfig> Models { get; set; } = [];
 
+    /// <summary>Presentation order only. Models retains its configuration order for default selection and failover.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? InventoryModelOrder { get; set; }
+
+    internal IEnumerable<AiModelConfig> InventoryModels()
+    {
+        if (InventoryModelOrder is not { Count: > 0 }) return Models;
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string id in InventoryModelOrder)
+            if (!string.IsNullOrEmpty(id)) ranks.TryAdd(id, ranks.Count);
+        // Stable sort appends newly added models in their original order; deleted IDs simply have no row.
+        return Models.OrderBy(m => ranks.GetValueOrDefault(m.Id, int.MaxValue));
+    }
+
     /// <summary>
     /// 这一家的可用模型 id(见 <see cref="ModelsDevCatalog" />);空 = 还没拉过或那边没收录。
     /// </summary>

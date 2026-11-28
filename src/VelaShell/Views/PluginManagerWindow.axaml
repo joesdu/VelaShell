@@ -17,6 +17,7 @@
        标题栏下面那一行只留副标题(安全须知)。 -->
 
   <Window.Styles>
+    <StyleInclude Source="avares://VelaShell/Themes/CompactTabs.axaml" />
     <Style Selector="Button.caption">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -232,7 +233,7 @@
           </Grid>
         </Border>
 
-        <TabControl x:Name="ManagerTabs" Grid.Row="2" SelectionChanged="ManagerTabs_SelectionChanged">
+        <TabControl x:Name="ManagerTabs" Classes="compactTabs" Grid.Row="2" SelectionChanged="ManagerTabs_SelectionChanged">
           <TabItem Header="{loc:Localize PluginMarket_InstalledTab}" FontSize="{DynamicResource VelaFontSize11}">
             <Grid RowDefinitions="Auto,*" IsEnabled="{Binding !IsPackageBusy}">
               <!-- 工具条:筛选 + 概况 | 全部更新 -->

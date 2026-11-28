@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using VelaShell.Plugin.Ai.Auth;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
@@ -43,39 +44,31 @@ public sealed class SubscriptionProviderTests
     [TestMethod]
     public void Catalog_OnlyOffersTheTwoCustomApiKeyProviders()
     {
-        CollectionAssert.AreEquivalent(new[] { "custom-openai", "custom-anthropic" }, ProviderCatalog.All.Select(e => e.Id).ToArray());
+        Assert.AreSequenceEqual(["custom-openai", "custom-anthropic"], [.. ProviderCatalog.All.Select(e => e.Id)], Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
         Assert.IsNull(ProviderCatalog.Find("custom-oauth"));
         Assert.IsNull(ProviderCatalog.Find("openai-codex"));
         Assert.IsNull(ProviderCatalog.Find("github-copilot"));
-        foreach (var entry in ProviderCatalog.All)
+        foreach (ProviderCatalogEntry entry in ProviderCatalog.All)
         {
-            var draft = entry.CreateProvider();
+            AiProvider draft = entry.CreateProvider();
             Assert.AreEqual(AuthMethod.ApiKey, draft.Auth);
             Assert.IsNull(draft.OAuth);
         }
     }
 
     [TestMethod]
-    public async Task LegacyTokenEntryPointsCannotReturnOrPersistAnAccount()
+    public async Task AccountProviderIsRejectedWithoutAccessingLegacyTokens()
     {
         using var backing = new TestPluginContext();
         var secrets = new GuardedSecrets(backing.Secrets);
         using var context = new TestPluginContext { Secrets = secrets };
         var store = new AiSettingsStore(context);
-        var (provider, model) = Subscription(OAuthCredential.AccessToken);
+        (AiProvider? provider, ResolvedModel? model) = Subscription(OAuthCredential.AccessToken);
         var tokens = new OAuthTokens { AccessToken = "legacy-token" };
         string slot = $"oauth:{provider.Id}";
         await backing.Secrets.SetAsync(slot, JsonSerializer.Serialize(tokens));
         var settings = new AiSettings { Providers = [] };
-        await Assert.ThrowsAsync<NotSupportedException>(() => store.SaveTokensAsync(provider.Id, tokens));
         await Assert.ThrowsAsync<NotSupportedException>(() => store.CreateProviderAsync(settings, provider));
-        await Assert.ThrowsAsync<NotSupportedException>(() => store.CreateProviderAsync(settings, ProviderCatalog.Custom.CreateProvider(), tokens: tokens));
-        await Assert.ThrowsAsync<NotSupportedException>(() => store.SaveProviderOAuthFormAsync(settings, provider, provider, JsonSerializer.Serialize(provider), tokens));
-        Assert.IsNull(await store.GetTokensAsync(provider.Id));
-        var snapshot = await store.GetTokenSnapshotAsync(provider.Id, default);
-        Assert.IsNull(snapshot.Tokens);
-        Assert.AreEqual(0L, snapshot.Version);
-        await store.ClearTokensAsync(provider.Id);
         Assert.IsNull((await store.ResolveCredentialAsync(model)).Value);
         Assert.IsEmpty(settings.Providers);
         Assert.IsEmpty(secrets.OAuthAccesses);
@@ -222,7 +215,7 @@ public sealed class SubscriptionProviderTests
                 }
             ]
         };
-        var raw = JsonSerializer.SerializeToNode(settings)!;
+        JsonNode raw = JsonSerializer.SerializeToNode(settings)!;
         raw["Providers"]![0]!["OAuth"] = new System.Text.Json.Nodes.JsonObject { ["TokenUrl"] = "https://old.example/token" };
         await context.Storage.SetAsync("settings", raw.Deserialize<JsonElement>());
         await backing.Secrets.SetAsync($"oauth:{providerId}", "{not-readable-legacy-token}");
@@ -235,10 +228,10 @@ public sealed class SubscriptionProviderTests
         await new AiSettingsStore(context).LoadAsync();
         bool subscription = auth == AuthMethod.Subscription;
         Assert.AreEqual(subscription ? null : "{not-readable-legacy-token}", await backing.Secrets.GetAsync($"oauth:{providerId}"));
-        CollectionAssert.AreEqual(subscription ? new[] { $"delete oauth:{providerId}" } : Array.Empty<string>(), secrets.OAuthAccesses);
+        Assert.AreSequenceEqual(subscription ? [$"delete oauth:{providerId}"] : Array.Empty<string>(), secrets.OAuthAccesses);
         JsonElement persisted = await context.Storage.GetAsync<JsonElement>("settings");
         JsonElement saved = persisted.GetProperty("Providers")[0];
         Assert.AreEqual("ApiKey", saved.GetProperty("Auth").GetString());
-        Assert.IsFalse(saved.TryGetProperty("OAuth", out var oauth) && oauth.ValueKind != JsonValueKind.Null);
+        Assert.IsFalse(saved.TryGetProperty("OAuth", out JsonElement oauth) && oauth.ValueKind != JsonValueKind.Null);
     }
 }

@@ -846,7 +846,7 @@ public sealed partial class ChatPanelViewUiTests
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(settings);
                 await PumpAsync(10);
-                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 3;
+                await OpenWorkspaceModelAsync(settings, 1);
                 await PumpAsync(10);
                 FindIn<TextBox>(settings, "ModelBox").Text = "m2";
                 RaiseClick(FindIn<Button>(settings, "SaveButton"));
@@ -1030,15 +1030,15 @@ public sealed partial class ChatPanelViewUiTests
                     Assert.IsTrue(await WaitForAsync(() => FindIn<TextBlock>(editor, "StatusText").Text == "Saved."));
                 }
 
-                await SaveAddressAsync(2, broken.BaseUrl); // B 变坏；真实保存通知清掉旧健康缓存
+                await SaveAddressAsync(1, broken.BaseUrl); // B 变坏；真实保存通知清掉旧健康缓存
                 sessions.SelectedIndex = 1;
                 panel.SendExternal("对话1由C回答");
                 Assert.IsTrue(await WaitForAsync(() => models.SelectedIndex == 2 && !Find<Viewbox>(panel, "StopIcon").IsVisible));
                 Assert.HasCount(2, healthyC.Requests, "对话1确实探活C并由C正式回答");
                 Assert.AreEqual("回答", AnswerRenderers(Find<StackPanel>(panel, "MessagesPanel")).Single().MarkdownBuilder.ToString());
 
-                await SaveAddressAsync(2, healthyB.BaseUrl);
-                await SaveAddressAsync(4, broken.BaseUrl); // C 变坏；B 重新健康且清掉失败冷却
+                await SaveAddressAsync(1, healthyB.BaseUrl);
+                await SaveAddressAsync(2, broken.BaseUrl); // C 变坏；B 重新健康且清掉失败冷却
                 sessions.SelectedIndex = 2;
                 panel.SendExternal("对话2由B回答");
                 Assert.IsTrue(await WaitForAsync(() => models.SelectedIndex == 1 && !Find<Viewbox>(panel, "StopIcon").IsVisible));
@@ -1441,7 +1441,7 @@ public sealed partial class ChatPanelViewUiTests
                 host = Host(settings);
                 await PumpAsync(10);
                 // 行序为 alpha、alpha/m、beta、beta/m。
-                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 2;
+                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 1;
                 await PumpAsync(10);
                 await StageProviderApiKeyAsync(settings, "new-key");
                 if (changeEndpoint)
@@ -1511,10 +1511,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                ListBox list = FindIn<ListBox>(editor, "ProvidersList");
-                list.SelectedIndex = 3;
-                await PumpAsync(10);
-                ((ProviderNavItem)list.SelectedItem!).Model!.SupportsReasoning = false;
+                (await OpenWorkspaceModelAsync(editor, 1)).SupportsReasoning = false;
                 RaiseClick(FindIn<Button>(editor, "SaveButton"));
                 Assert.IsTrue(await WaitForAsync(() => FindIn<TextBlock>(editor, "StatusText").Text == "Saved."));
                 Assert.IsFalse((await store.LoadAsync()).Providers[1].Models[0].SupportsReasoning);
@@ -1587,10 +1584,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                ListBox list = FindIn<ListBox>(editor, "ProvidersList");
-                list.SelectedIndex = 3;
-                await PumpAsync(10);
-                ((ProviderNavItem)list.SelectedItem!).Model!.SupportsReasoning = true;
+                (await OpenWorkspaceModelAsync(editor, 1)).SupportsReasoning = true;
                 RaiseClick(FindIn<Button>(editor, "SaveButton"));
                 Assert.IsTrue(await WaitForAsync(() => FindIn<TextBlock>(editor, "StatusText").Text == "Saved."));
                 Assert.IsTrue((await store.LoadAsync()).Providers[1].Models[0].SupportsReasoning);
@@ -1661,7 +1655,7 @@ public sealed partial class ChatPanelViewUiTests
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(settings);
                 await PumpAsync(10);
-                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 3; // alpha、alpha/m、beta、beta/model
+                await OpenWorkspaceModelAsync(settings, 1);
                 await PumpAsync(10);
                 FindIn<TextBox>(settings, "ModelBox").Text = "new-model";
                 RaiseClick(FindIn<Button>(settings, "SaveButton"));
@@ -1727,7 +1721,7 @@ public sealed partial class ChatPanelViewUiTests
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(settings);
                 await PumpAsync(10);
-                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 2;
+                FindIn<ListBox>(settings, "ProvidersList").SelectedIndex = 1;
                 await PumpAsync(10);
                 TextBox address = FindIn<TextBox>(settings, "ProviderBaseUrlBox");
                 TextBlock status = FindIn<TextBlock>(settings, "StatusText");
@@ -1838,7 +1832,8 @@ public sealed partial class ChatPanelViewUiTests
                     var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                     editorHost = Host(editor);
                     await PumpAsync(10);
-                    FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = change == "config" ? 0 : change == "model" ? 1 : 2;
+                    if (change == "model") await OpenWorkspaceModelAsync(editor);
+                    else FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = change == "config" ? 0 : 1;
                     await PumpAsync(10);
                     if (change == "config")
                     {
@@ -1984,7 +1979,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = 2;
+                FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = 1;
                 await StageProviderApiKeyAsync(editor, "new-key");
                 if (moveEndpoint) FindIn<TextBox>(editor, "ProviderBaseUrlBox").Text = newTarget.BaseUrl;
                 RaiseClick(FindIn<Button>(editor, "SaveButton"));

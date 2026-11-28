@@ -138,7 +138,7 @@ internal sealed class AgentRunSnapshotProjector : IDisposable
     {
         ArgumentNullException.ThrowIfNull(items);
         ThrowIfDisposed();
-        AgentRunEvent[] ordered = items.OrderBy(item => item.Sequence).ToArray();
+        AgentRunEvent[] ordered = [.. items.OrderBy(item => item.Sequence)];
         lock (_gate)
         {
             foreach (AgentRunEvent item in ordered) ApplyOrderedLocked(item);

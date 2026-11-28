@@ -328,9 +328,7 @@ public sealed class AiSettingsStoreTests
         }
 
         Assert.AreEqual("primary-old", await new AiSettingsStore(context).GetApiKeyAsync(provider.Id));
-        Assert.IsNull(await new AiSettingsStore(context).GetTokensAsync(provider.Id));
         Assert.AreEqual(0L, AiSettingsStore.ProviderConfigurationVersion(provider));
-        Assert.AreEqual(0L, store.TokenLoginVersion(provider.Id));
         (Exception? error, _) = await HealthProbe.ProbeAsync(new AiSettingsStore(context), settings.FindModel(model.Id)!);
         Assert.IsNull(error, error?.ToString());
         Assert.AreEqual("Bearer " + (model.HasOwnApiKey ? "model-old" : "primary-old"), oldHost.Authorizations.Single());
@@ -385,7 +383,6 @@ public sealed class AiSettingsStoreTests
         Assert.AreEqual("supplementary", credential.Value);
         Assert.AreEqual(extra, keyId);
     }
-
 
     [TestMethod]
     public async Task CrossOriginOverride_WithoutOwnKey_SendsNoProviderKey_AndExistingConfigLoadsThatWay()
@@ -536,7 +533,6 @@ public sealed class AiSettingsStoreTests
             secrets.HoldReadName = "apikey:" + ownerId;
             Task<string?> lateRawRead = new AiSettingsStore(context).GetApiKeyAsync(ownerId);
             await secrets.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            Assert.IsNull(await store.GetTokensAsync(ownerId), "原始令牌读取也不能缓存删除窗口中的空值");
             await Assert.ThrowsAsync<AiSettingsStore.ApiKeySlotChangedException>(() =>
                 store.ResolveCredentialAsync(retained).WaitAsync(TimeSpan.FromSeconds(15)));
             await Assert.ThrowsAsync<AiSettingsStore.ApiKeySlotChangedException>(() =>
@@ -555,13 +551,11 @@ public sealed class AiSettingsStoreTests
             {
                 await Assert.ThrowsAsync<AiSettingsStore.ApiKeySlotChangedException>(() => store.ResolveCredentialAsync(retained));
                 Assert.IsNull(await store.GetApiKeyAsync(ownerId));
-                Assert.IsNull(await store.GetTokensAsync(ownerId));
                 Assert.IsEmpty(host.Requests);
             }
             else
             {
                 Assert.AreEqual(originalKey, await store.GetApiKeyAsync(ownerId));
-                Assert.IsNull(await store.GetTokensAsync(ownerId));
                 (Exception? error, _) = await HealthProbe.ProbeAsync(store, retained);
                 Assert.IsNull(error);
                 Assert.AreEqual("Bearer " + originalKey, host.Authorizations.Single(), "失败恢复后必须真正携带原 Key 发出探活");
@@ -642,7 +636,7 @@ public sealed class AiSettingsStoreTests
         var originals = new Dictionary<string, string?>();
         foreach (string id in new[] { provider.Id, extra, model.Id })
             foreach (string prefix in new[] { "apikey:", "oauth:" }) originals[prefix + id] = await context.Secrets.GetAsync(prefix + id);
-        long epoch = AiSettingsStore.ProviderConfigurationVersion(provider), login = store.TokenLoginVersion(provider.Id);
+        long epoch = AiSettingsStore.ProviderConfigurationVersion(provider);
         if (failure == "conflict")
         {
             var external = new AiSettingsStore(context);
@@ -659,7 +653,6 @@ public sealed class AiSettingsStoreTests
         Assert.AreSame(provider, live.Providers[0]);
         Assert.AreSame(model, provider.Models[0]);
         Assert.AreEqual(epoch, AiSettingsStore.ProviderConfigurationVersion(provider));
-        Assert.AreEqual(login, store.TokenLoginVersion(provider.Id));
         foreach (KeyValuePair<string, string?> original in originals) Assert.AreEqual(original.Value, await context.Secrets.GetAsync(original.Key), original.Key);
         Assert.AreEqual("primary", await store.GetApiKeyAsync(provider.Id));
         Assert.AreEqual("supplementary", await store.GetApiKeyAsync(extra));
@@ -1048,7 +1041,6 @@ public sealed class AiSettingsStoreTests
         await Assert.ThrowsAsync<AiSettingsStore.ApiKeySlotChangedException>(() => pending);
         Assert.IsEmpty(live.Providers);
         Assert.IsNull(await store.GetApiKeyAsync(draft.Id));
-        Assert.IsNull(await store.GetTokensAsync(draft.Id));
         AiSettings saved = await store.LoadAsync();
         Assert.IsEmpty(saved.Providers);
         Assert.AreEqual(63, saved.PanelWidthPercent);
@@ -1152,8 +1144,6 @@ public sealed class AiSettingsStoreTests
         Assert.IsNull(live.ActiveModelId);
         Assert.IsNull(await context.Secrets.GetAsync(secretName));
         Assert.IsNull(await store.GetApiKeyAsync(draft.Id));
-        Assert.IsNull(await store.GetTokensAsync(draft.Id));
-        Assert.AreEqual(0L, store.TokenLoginVersion(draft.Id));
         storage.Fail = false;
         await Create().WaitAsync(TimeSpan.FromSeconds(15));
         Assert.AreSame(draft, live.Providers.Single());
@@ -1163,7 +1153,6 @@ public sealed class AiSettingsStoreTests
         string json = (await context.Storage.GetAsync<System.Text.Json.JsonElement>("settings")).GetRawText();
         Assert.DoesNotContain("creation-key", json);
         Assert.DoesNotContain("creation-token", json);
-        Assert.AreEqual(0L, store.TokenLoginVersion(draft.Id));
     }
 
     [TestMethod]

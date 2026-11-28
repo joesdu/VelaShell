@@ -30,7 +30,7 @@ public class TerminalEmulatorTests
         Assert.IsFalse(e.IsAlternateScreen);
         Assert.IsFalse(e.Modes.BracketedPaste);
         Assert.AreEqual(0, e.Screen.ScrollTop);
-        Assert.AreSequenceEqual(["history", "first", "", "old", "new session", "ready", ""], Enumerable.Range(0, e.Screen.TotalRows).Select(i => e.Screen.ViewLine(i).GetText()).ToArray());
+        Assert.AreSequenceEqual(["history", "first", "", "old", "new session", "ready", ""], [.. Enumerable.Range(0, e.Screen.TotalRows).Select(i => e.Screen.ViewLine(i).GetText())]);
         Assert.AreEqual("https://example.org", e.Hyperlinks.UriOf(e.Screen.ViewLine(3).LinkAt(0)));
         Assert.AreEqual(0, e.Screen.ActiveLine(1).LinkAt(0));
         Feed(e, "\ec");

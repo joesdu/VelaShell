@@ -18,6 +18,7 @@
 
   <UserControl.Styles>
     <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/DialogStyles.axaml" />
+    <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/CompactTabs.axaml" />
   </UserControl.Styles>
 
   <Border Background="{DynamicResource VelaBgTerminal}" CornerRadius="0,0,7,7">
@@ -197,7 +198,7 @@
                 <StackPanel>
                   <TextBlock x:Name="McpCommandLabel" Classes="label" />
                   <TextBlock x:Name="McpCommandHint" Classes="hint" TextWrapping="Wrap" Margin="0,2,0,6" />
-                  <TabControl x:Name="McpFormatTabs">
+                  <TabControl x:Name="McpFormatTabs" Classes="compactTabs">
                     <TabItem x:Name="McpClaudeTab">
                       <TabItem.Header>Claude Code</TabItem.Header>
                       <StackPanel Margin="0,6,0,0">

@@ -542,10 +542,9 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
 
     private static bool Accepts(HttpListenerRequest request, params string[] mediaTypes)
     {
-        string[] accepted = (request.Headers["Accept"] ?? "")
+        string[] accepted = [.. (request.Headers["Accept"] ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(static item => item.Split(';', 2)[0].Trim())
-            .ToArray();
+            .Select(static item => item.Split(';', 2)[0].Trim())];
         return mediaTypes.All(mediaType => accepted.Any(item => item == "*/*"
             || item.Equals(mediaType, StringComparison.OrdinalIgnoreCase)));
     }

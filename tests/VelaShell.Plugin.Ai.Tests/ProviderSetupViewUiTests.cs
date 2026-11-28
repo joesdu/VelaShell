@@ -4,11 +4,13 @@ using System.Reflection;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Plugin.Ai.Configuration;
@@ -24,13 +26,13 @@ namespace VelaShell.Plugin.Ai.Tests;
 /// 「连接供应商」那一页的 headless 装载。
 /// </summary>
 /// <remarks>
-/// 这一页的交互约定就两条,两条都在这儿钉着:
+/// 这一页的交互约定:
 /// <list type="number">
-/// <item><b>点行只展开,绝不自动干事</b> —— 尤其不能一点就把浏览器弹出去。</item>
-/// <item><b>展开后只问程序确实不知道的那几样</b> —— 其余收进「高级设置」。</item>
+/// <item><b>点行只切换配置表单,绝不自动干事</b> —— 尤其不能一点就把浏览器弹出去。</item>
+/// <item><b>供应商配置只编辑连接和凭据</b>；创建不生成模型或发起发现。</item>
 /// <item><b>同一家可加多把 Key</b> —— 纯 Key 草稿不复制地址、模型或机密。</item>
 /// </list>
-/// 整页是代码搭的,没有 XAML 名字域,所以按控件的 <c>Name</c> 走逻辑树找。
+/// 动态表单按控件的 <c>Name</c> 走逻辑树找。
 /// </remarks>
 [TestClass]
 [TestCategory("Plugins")]
@@ -47,14 +49,12 @@ public sealed class ProviderSetupViewUiTests
             {
                 var loc = new Loc(locale);
                 string text = loc["SetupApiKeyOnlyNotice"];
-                var notice = ProviderProxyLinks.CreateNotice(loc);
-                var blocks = notice.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+                Border notice = ProviderProxyLinks.CreateNotice(loc);
+                TextBlock[] blocks = [.. notice.GetLogicalDescendants().OfType<TextBlock>()];
                 Assert.Contains(block => block.Text == loc["NoticeTitle"], blocks);
-                var inlines = blocks.Single(block => block.Inlines?.Count > 0).Inlines!;
-                var links = inlines.OfType<Avalonia.Controls.Documents.InlineUIContainer>()
-                    .Select(item => (HyperlinkButton)item.Child!).ToArray();
-                CollectionAssert.AreEqual(new[] { "https://usemagpie.ai/", "https://astra-gate.si/" },
-                    links.Select(link => link.NavigateUri!.AbsoluteUri).ToArray());
+                InlineCollection inlines = blocks.Single(block => block.Inlines?.Count > 0).Inlines!;
+                HyperlinkButton[] links = [.. inlines.OfType<Avalonia.Controls.Documents.InlineUIContainer>().Select(item => (HyperlinkButton)item.Child!)];
+                Assert.AreSequenceEqual(["https://usemagpie.ai/", "https://astra-gate.si/"], [.. links.Select(link => link.NavigateUri!.AbsoluteUri)]);
                 Assert.AreEqual(text, string.Concat(inlines.Select(item => item switch
                 {
                     Avalonia.Controls.Documents.Run run => run.Text,
@@ -80,15 +80,15 @@ public sealed class ProviderSetupViewUiTests
             {
                 window.Show();
                 window.UpdateLayout();
-                var lines = hint.TextLayout.TextLines;
-                var links = hint.GetVisualDescendants().OfType<HyperlinkButton>().ToArray();
+                IReadOnlyList<TextLine> lines = hint.TextLayout.TextLines;
+                HyperlinkButton[] links = [.. hint.GetVisualDescendants().OfType<HyperlinkButton>()];
                 Assert.HasCount(2, links);
-                foreach (var link in links)
+                foreach (HyperlinkButton? link in links)
                 {
-                    var label = link.GetVisualDescendants().OfType<TextBlock>().Single();
+                    TextBlock label = link.GetVisualDescendants().OfType<TextBlock>().Single();
                     double actual = label.TranslatePoint(new Point(0, label.TextLayout.TextLines[0].Baseline), hint)!.Value.Y;
                     double top = 0;
-                    var line = lines.First(l => (top += l.Height) > actual);
+                    TextLine line = lines.First(l => (top += l.Height) > actual);
                     Assert.AreEqual(top - line.Height + line.Baseline, actual, 1.0, $"{link.Content} baseline");
                 }
             }
@@ -123,23 +123,23 @@ public sealed class ProviderSetupViewUiTests
             health.Record(model.Id, false);
             health.Record(unchanged.Id, false);
             health.RecordKey(source.Id, false);
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings { Providers = [source], ActiveModelId = model.Id }, "custom-openai", health);
+            using var index = new HttpClient(new EmptySpecIndex());
+            (Window window, SettingsView view, AiSettings settings, AiSettingsStore store) =
+                await ShowInventoryAsync(context, new AiSettings { Providers = [source], ActiveModelId = model.Id }, index, source.Id, health);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             int notifications = 0;
             view.ModelsChanged += () => notifications++;
             Task? pull = null;
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                TextBox nameBox = Find<TextBox>(view, "SetupNameBox");
-                TextBox modelBox = Find<TextBox>(view, "SetupModelBox");
+                pull = (Task)typeof(SettingsView).GetMethod("PullModelsAsync", flags)!.Invoke(view, null)!;
+                await catalogue.Requested.WaitAsync(TimeSpan.FromSeconds(15));
+                typeof(SettingsView).GetMethod("ReloadList", flags)!.Invoke(view, [model.Id, true]);
+                await PumpAsync();
+                TextBox nameBox = view.GetControl<TextBox>("NameBox");
+                TextBox modelBox = view.GetControl<TextBox>("ModelBox");
                 nameBox.Text = "unsaved-name";
                 modelBox.Text = "unsaved-model";
-                string formBaseline = (string)typeof(ProviderSetupView).GetField("_providerFormBaseline", flags)!.GetValue(view)!;
-                pull = (Task)typeof(ProviderSetupView).GetMethod("PullModelsAsync", flags)!
-                    .Invoke(view, [ProviderCatalog.Find("custom-openai")!, source, false])!;
-                await catalogue.Requested.WaitAsync(TimeSpan.FromSeconds(15));
                 source.Name = "saved-during-network";
                 model.MaxTokens = 2000;
                 await store.SaveAsync(settings).WaitAsync(TimeSpan.FromSeconds(15));
@@ -151,7 +151,6 @@ public sealed class ProviderSetupViewUiTests
                 await storage.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.AreEqual(providerBefore, System.Text.Json.JsonSerializer.Serialize(source), "等待 JSON 时不得发布新 GUID、来源或窗口");
                 Assert.AreEqual(diskBefore, System.Text.Json.JsonSerializer.Serialize(await context.Storage.GetAsync<System.Text.Json.JsonElement>("settings")));
-                Assert.AreEqual(formBaseline, typeof(ProviderSetupView).GetField("_providerFormBaseline", flags)!.GetValue(view));
                 Assert.AreEqual(epoch, AiSettingsStore.ProviderConfigurationVersion(source));
                 Assert.IsTrue(health.IsCooling(model.Id));
                 Assert.AreEqual(0, notifications);
@@ -165,12 +164,11 @@ public sealed class ProviderSetupViewUiTests
                 }
                 storage.Failure = outcome is "json" or "cancel" ? outcome : null;
                 storage.Release.TrySetResult();
-                if (outcome == "cancel") await Assert.ThrowsAsync<OperationCanceledException>(() => pull);
-                else await pull.WaitAsync(TimeSpan.FromSeconds(15));
+                await pull.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.AreSame(source, settings.Providers.Single());
                 Assert.AreSame(model, source.Models[0]);
-                Assert.AreSame(nameBox, Find<TextBox>(view, "SetupNameBox"));
-                Assert.AreSame(modelBox, Find<TextBox>(view, "SetupModelBox"));
+                Assert.AreSame(nameBox, view.GetControl<TextBox>("NameBox"));
+                Assert.AreSame(modelBox, view.GetControl<TextBox>("ModelBox"));
                 Assert.AreEqual("unsaved-name", nameBox.Text);
                 Assert.AreEqual("unsaved-model", modelBox.Text);
                 Assert.IsTrue(health.IsCooling(unchanged.Id), "目录不能清除未改模型的健康证据");
@@ -190,11 +188,6 @@ public sealed class ProviderSetupViewUiTests
                     Assert.AreEqual(epoch + 1, AiSettingsStore.ProviderConfigurationVersion(source));
                     Assert.IsFalse(health.IsCooling(model.Id));
                     Assert.AreEqual(1, notifications);
-                    AiProvider accepted = System.Text.Json.JsonSerializer.Deserialize<AiProvider>((string)typeof(ProviderSetupView)
-                        .GetField("_providerFormBaseline", flags)!.GetValue(view)!)!;
-                    Assert.AreEqual(65536, accepted.Models[0].MaxInputTokens);
-                    Assert.AreEqual(1000, accepted.Models[0].MaxTokens, "用户网络等待编辑不应吸收为目录表单基线");
-                    Assert.AreNotEqual(source.Name, accepted.Name);
                     AiProvider saved = (await store.LoadAsync()).Providers.Single();
                     Assert.AreEqual(System.Text.Json.JsonSerializer.Serialize(source), System.Text.Json.JsonSerializer.Serialize(saved));
                 }
@@ -202,7 +195,6 @@ public sealed class ProviderSetupViewUiTests
                 {
                     Assert.AreEqual(liveBeforeRelease, System.Text.Json.JsonSerializer.Serialize(source));
                     Assert.AreEqual(diskBefore, System.Text.Json.JsonSerializer.Serialize(await context.Storage.GetAsync<System.Text.Json.JsonElement>("settings")));
-                    Assert.AreEqual(formBaseline, typeof(ProviderSetupView).GetField("_providerFormBaseline", flags)!.GetValue(view));
                     Assert.AreEqual(128000, model.LastFetchedSpec?.ContextTokens);
                     Assert.IsFalse(model.DefaultContextWindow);
                     Assert.AreEqual(outcome == "live-conflict", model.ContextWindowIsManual);
@@ -322,10 +314,10 @@ public sealed class ProviderSetupViewUiTests
     private static T? FindOrNull<T>(Control root, string name) where T : Control
         => root.GetLogicalDescendants().OfType<T>().FirstOrDefault(c => c.Name == name);
 
-    /// <summary>展开区里此刻<b>真正露在外面</b>的输入框(收在「高级设置」里的不算)。</summary>
+    /// <summary>配置区里此刻<b>真正露在外面</b>的输入框(收在「高级设置」里的不算)。</summary>
     private static List<string> VisibleBoxes(Control root)
         => [.. root.GetLogicalDescendants().OfType<TextBox>()
-                   .Where(box => box.Name is not (null or "SetupSearch") && IsShown(box))
+                   .Where(box => box.Name is not null && IsShown(box))
                    .Select(box => box.Name!)];
 
     private static bool IsShown(Control control)
@@ -396,47 +388,33 @@ public sealed class ProviderSetupViewUiTests
         if (!ConfirmBox(view).IsOpen) await WaitForEnabledAsync(Find<Button>(view, "SetupPrimaryButton"));
     }
 
-    /// <summary>照用户的操作展开一行:真点在行上(命中测试、冒泡都真跑)。</summary>
     private static async Task ClickRowAsync(Window window, ProviderSetupView view, string entryId)
     {
-        Border card = Find<Border>(view, $"SetupRow.{entryId}");
-        if (!IsShown(card))
-        {
-            Click(Find<Button>(view, "SetupBack"));
-            await PumpAsync();
-            if (ConfirmBox(view).IsOpen)
-            {
-                Click(Find<Button>(ConfirmBox(view), "ConfirmAcceptButton"));
-                await PumpAsync();
-            }
-        }
-        // 从详情返回时先等目录重新排版，再把长列表中的目标行滚到视口。
-        await PumpAsync(2);
-        card.BringIntoView();
-        await PumpAsync(10);
-        // 点行的左上角一带:那儿是字母牌/标题,肯定落在行内
-        Point spot = card.TranslatePoint(new Point(20, 18), window)!.Value;
-        Assert.IsTrue(spot.Y > 0 && spot.Y < window.Height,
-            $"{entryId} 那一行没滚进可见区(y={spot.Y}),这一点会落空");
+        Border row = Find<Border>(view, $"SetupRow.{entryId}");
+        Assert.IsTrue(IsShown(row), entryId);
+        var header = (Grid)row.Child!;
+        Point spot = header.TranslatePoint(new Point(header.Bounds.Width / 2, header.Bounds.Height / 2), window)!.Value;
+        Assert.IsTrue(new Rect(window.ClientSize).Contains(spot), $"{entryId}: {spot}");
         window.MouseDown(spot, MouseButton.Left);
         window.MouseUp(spot, MouseButton.Left);
-        await PumpAsync(20);
-        if (ConfirmBox(view).IsOpen)
-        {
-            Click(Find<Button>(ConfirmBox(view), "ConfirmAcceptButton"));
-            await PumpAsync();
-        }
+        await PumpAsync();
+    }
+
+    private static async Task DiscardAndSwitchAsync(Window window, ProviderSetupView view, string entryId)
+    {
+        await ClickRowAsync(window, view, entryId);
+        Assert.AreEqual(new Loc("en")["SetupLeaveBody"], await WaitForConfirmAsync(view));
+        await AnswerConfirmAsync(view, true);
     }
 
     private static async Task<(Window Window, ProviderSetupView View, AiSettings Settings, AiSettingsStore Store)>
-        ShowAsync(TestPluginContext context, AiSettings? seed = null, string? focus = null, ProviderHealth? health = null)
+        ShowAsync(TestPluginContext context, AiSettings? seed = null, string? focus = null)
     {
-        // 自动拉取只读新鲜规格缓存;已有自定义规格必须原样保留。
         EnsureFreshModelCache(context);
         AiSettings settings = seed ?? new AiSettings();
         var store = new AiSettingsStore(context);
         await store.SaveAsync(settings);
-        var view = new ProviderSetupView(context, store, settings, new Loc("en"), focus, health: health);
+        var view = new ProviderSetupView(context, store, settings, new Loc("en"), focus);
         var window = new Window { Width = 720, Height = 720, Content = view };
         window.Show();
         await PumpAsync(40);
@@ -474,6 +452,28 @@ public sealed class ProviderSetupViewUiTests
         }
     }
 
+    private sealed class EmptySpecIndex : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
+    }
+
+    private static async Task<(Window Window, SettingsView View, AiSettings Settings, AiSettingsStore Store)> ShowInventoryAsync(
+        TestPluginContext context, AiSettings settings, HttpClient index, string providerId, ProviderHealth? health = null)
+    {
+        EnsureFreshModelCache(context);
+        var store = new AiSettingsStore(context);
+        await store.SaveAsync(settings);
+        var view = new SettingsView(context, store, settings, new Loc("en"), () => { }, health, index);
+        var window = new Window { Width = 900, Height = 720, Content = view };
+        window.Show();
+        view.ReloadFromCatalog(providerId);
+        await PumpAsync();
+        Click(view.GetControl<Button>("ModelsTabButton"));
+        await PumpAsync();
+        return (window, view, settings, store);
+    }
+
     private sealed class HeldModelsEndpoint : IDisposable
     {
         private readonly HttpListener _listener;
@@ -498,7 +498,6 @@ public sealed class ProviderSetupViewUiTests
             CancellationToken shutdown = _shutdown.Token;
             try
             {
-                // 保存供应商也会刷新清单,放行后仍需应答同一用例中的后续请求。
                 while (await _listener.AcceptAsync(shutdown) is { } request)
                 {
                     Authorization = request.Request.Headers["Authorization"];
@@ -590,7 +589,7 @@ public sealed class ProviderSetupViewUiTests
     // ---- 交互约定 ----
 
     [TestMethod]
-    public void FirstConnection_UsesOneWindowAndLandsOnTheCreatedProviderBeforeModelDiscoveryFinishes()
+    public void FirstConnection_UsesOneWindowAndLandsOnTheCreatedProviderWithoutCreatingModelsOrContactingTheEndpoint()
     {
         OnUi(async () =>
         {
@@ -600,12 +599,10 @@ public sealed class ProviderSetupViewUiTests
             var store = new AiSettingsStore(context);
             var settings = new AiSettings { Providers = [] };
             await store.SaveAsync(settings);
-            var discovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var workspace = new SettingsView(context, store, settings, new Loc("en"), () => { });
-            workspace.ModelsChanged += () => discovered.TrySetResult();
             workspace.EnableProviderSetup();
             Panel pages = workspace.GetControl<Panel>("WorkspacePages");
-            Grid editor = workspace.GetControl<Grid>("SettingsLayout");
+            Border editor = workspace.GetControl<Border>("SettingsEditorPane");
             var window = new Window { Width = 900, Height = 700, Content = workspace };
             window.Show();
             try
@@ -613,27 +610,36 @@ public sealed class ProviderSetupViewUiTests
                 await PumpAsync();
                 ProviderSetupView setup = pages.Children.OfType<ProviderSetupView>().Single();
                 Assert.IsFalse(editor.IsVisible);
+                Assert.IsTrue(IsShown(workspace.GetControl<ListBox>("ProvidersList")));
+                Assert.IsTrue(IsShown(workspace.GetControl<Button>("AddButton")));
+                Assert.IsTrue(IsShown(workspace.GetControl<ContentControl>("PolicyNotice")));
+                await ClickRowAsync(window, setup, "custom-anthropic");
+                Assert.AreEqual((int)ChatProtocol.AnthropicMessages, Find<ComboBox>(setup, "SetupProtocolCombo").SelectedIndex);
                 await ClickRowAsync(window, setup, "custom-openai");
-                Assert.IsFalse(IsShown(Find<Border>(setup, "SetupRow.custom-anthropic")));
+                Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, Find<ComboBox>(setup, "SetupProtocolCombo").SelectedIndex);
                 Find<TextBox>(setup, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
-                Find<TextBox>(setup, "SetupKeyBox").Text = "test-only";
-                Click(Find<Button>(setup, "SetupPrimaryButton"));
-                await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
+                Button create = Find<Button>(setup, "SetupPrimaryButton");
+                await ClickVisibleAsync(window, create);
+                await WaitForEnabledAsync(create);
                 Assert.IsTrue(editor.IsVisible);
+                Assert.IsTrue(IsShown(workspace.GetControl<TextBlock>("InventoryEmptyText")));
                 Assert.IsFalse(pages.Children.Contains(setup));
                 ListBox list = workspace.GetControl<ListBox>("ProvidersList");
                 Assert.AreSame(settings.Providers.Single(), ((ProviderNavItem)list.SelectedItem!).Provider);
-                Assert.IsNull(((ProviderNavItem)list.SelectedItem!).Model);
-                endpoint.Release();
-                await discovered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.Contains("old-model", settings.Providers.Single().AvailableModels);
+                Assert.HasCount(1, list.Items);
+                AiSettings persisted = await store.LoadAsync();
+                Assert.IsEmpty(persisted.Providers.Single().Models);
+                Assert.IsEmpty(persisted.Providers.Single().AvailableModels);
+                Assert.IsNull(persisted.ActiveModelId);
+                Assert.IsNull(await store.GetApiKeyAsync(persisted.Providers.Single().Id));
+                Assert.IsFalse(endpoint.Requested.IsCompleted);
             }
             finally { endpoint.Release(); window.Close(); }
         });
     }
 
     [TestMethod]
-    public void CatalogSearch_FiltersPresetsAndBackProtectsTheDraft()
+    public void NewEntry_ShowsBothRowsBesideTheOpenAiForm()
     {
         OnUi(async () =>
         {
@@ -641,39 +647,27 @@ public sealed class ProviderSetupViewUiTests
             (Window window, ProviderSetupView view, _, _) = await ShowAsync(context);
             try
             {
-                TextBox search = Find<TextBox>(view, "SetupSearch");
-                Border anthropic = Find<Border>(view, "SetupRow.custom-anthropic");
-                Border other = Find<Border>(view, "SetupRow.custom-openai");
-                search.Text = "  ANTHROPIC  ";
-                await PumpAsync();
-                Assert.IsTrue(anthropic.IsVisible);
-                Assert.IsFalse(other.IsVisible);
-                await ClickRowAsync(window, view, "custom-anthropic");
-                Assert.IsFalse(IsShown(search));
                 TextBox key = Find<TextBox>(view, "SetupKeyBox");
-                key.Text = "test-draft";
-                Click(Find<Button>(view, "SetupBack"));
-                await WaitForConfirmAsync(view);
-                await AnswerConfirmAsync(view, false);
-                Assert.AreSame(key, Find<TextBox>(view, "SetupKeyBox"));
-                Assert.AreEqual("test-draft", key.Text);
-                Click(Find<Button>(view, "SetupBack"));
-                await WaitForConfirmAsync(view);
-                Click(Find<Button>(ConfirmBox(view), "ConfirmAcceptButton"));
-                await PumpAsync();
-                Assert.IsTrue(IsShown(search));
-                Assert.IsFalse(other.IsVisible);
-                Assert.IsNull(FindOrNull<TextBox>(view, "SetupKeyBox"));
-                search.Text = "no-such-preset";
-                await PumpAsync();
-                Assert.IsTrue(Find<TextBlock>(view, "SetupNoMatch").IsVisible);
+                Assert.IsTrue(IsShown(key));
+                Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex);
+                Assert.AreEqual("Add", Find<Button>(view, "SetupPrimaryButton").Content);
+                Assert.IsNull(FindOrNull<TextBox>(view, "SetupSearch"));
+                Assert.AreSequenceEqual(["SetupRow.custom-openai", "SetupRow.custom-anthropic"], view.GetLogicalDescendants().OfType<Border>().Select(border => border.Name)
+                        .Where(name => name?.StartsWith("SetupRow.", StringComparison.Ordinal) == true).ToArray(), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+                foreach (ProviderCatalogEntry entry in ProviderCatalog.All)
+                {
+                    Border row = Find<Border>(view, $"SetupRow.{entry.Id}");
+                    Assert.IsTrue(IsShown(row), entry.Id);
+                    Assert.IsEmpty(row.GetLogicalDescendants().OfType<Button>(), entry.Id);
+                    Assert.IsLessThanOrEqualTo(key.TranslatePoint(default, window)!.Value.X, row.TranslatePoint(new Point(row.Bounds.Width, 0), window)!.Value.X, entry.Id);
+                }
             }
             finally { window.Close(); }
         });
     }
 
     [TestMethod]
-    public void RowsCarryNoActionButtonAndStartCollapsed()
+    public void RequestPreview_UpdatesRouteAndAuthHeaderWithoutEchoingCredentials()
     {
         OnUi(async () =>
         {
@@ -681,52 +675,184 @@ public sealed class ProviderSetupViewUiTests
             (Window window, ProviderSetupView view, _, _) = await ShowAsync(context);
             try
             {
-                CollectionAssert.AreEquivalent(new[] { "SetupRow.custom-openai", "SetupRow.custom-anthropic" },
-                    view.GetLogicalDescendants().OfType<Border>().Select(border => border.Name)
-                        .Where(name => name?.StartsWith("SetupRow.", StringComparison.Ordinal) == true).ToArray());
-                foreach (ProviderCatalogEntry entry in ProviderCatalog.All)
-                {
-                    Assert.IsNotNull(FindOrNull<Border>(view, $"SetupRow.{entry.Id}"), entry.Id);
-                    // 行上不摆按钮:登录/添加一律在展开区里点
-                    Assert.IsNull(FindOrNull<Button>(view, $"SetupAction.{entry.Id}"), entry.Id);
-                }
-                Assert.IsEmpty(VisibleBoxes(view), "一上来全是收起的");
-                Assert.IsNull(FindOrNull<Button>(view, "SetupPrimaryButton"));
+                var loc = new Loc("en");
+                TextBlock route = Find<TextBlock>(view, "SetupPreviewRoute");
+                TextBlock header = Find<TextBlock>(view, "SetupPreviewHeader");
+                TextBlock status = Find<TextBlock>(view, "SetupPreviewStatus");
+                Assert.AreEqual(loc["SetupPreviewExample"], status.Text);
+                Assert.AreEqual("Authorization: Bearer <API_KEY>", header.Text);
+
+                Find<TextBox>(view, "SetupBaseUrlBox").Text = "https://user:password@relay.example/v1?token=private#fragment";
+                TextBox key = Find<TextBox>(view, "SetupKeyBox");
+                key.Text = "preview-test-secret";
+                await PumpAsync();
+                Assert.AreEqual(loc["SetupPreviewLocal"], status.Text);
+                Assert.AreEqual("https://relay.example/v1/chat/completions", route.Text);
+                Assert.AreEqual("Authorization: Bearer ••••••••", header.Text);
+
+                Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex = (int)ChatProtocol.AnthropicMessages;
+                await PumpAsync();
+                Assert.AreEqual("https://relay.example/v1/messages", route.Text);
+                Assert.AreEqual("x-api-key: ••••••••", header.Text);
+                key.Text = "";
+                await PumpAsync();
+                Assert.AreEqual("x-api-key: <API_KEY>", header.Text);
             }
-            finally
-            {
-                window.Close();
-            }
+            finally { window.Close(); }
         });
     }
 
     [TestMethod]
-    public void ClickingTheSameRowTwice_CollapsesIt()
+    public void SwitchingRows_ProtectsDirtyInputButNotCleanForms()
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            (Window window, ProviderSetupView view, _, _) = await ShowAsync(context);
+            (Window window, ProviderSetupView view, AiSettings settings, _) = await ShowAsync(context);
             try
             {
-                await ClickRowAsync(window, view, "custom-anthropic");
-                Assert.IsNotNull(FindOrNull<Button>(view, "SetupPrimaryButton"));
+                TextBox key = Find<TextBox>(view, "SetupKeyBox");
+                key.Text = "test-draft";
+                await ClickRowAsync(window, view, "custom-openai");
+                Assert.IsFalse(ConfirmBox(view).IsOpen);
+                Assert.AreSame(key, Find<TextBox>(view, "SetupKeyBox"));
+                Assert.AreEqual("test-draft", key.Text);
 
                 await ClickRowAsync(window, view, "custom-anthropic");
+                Assert.AreEqual(new Loc("en")["SetupLeaveBody"], await WaitForConfirmAsync(view));
+                await AnswerConfirmAsync(view, false);
+                Assert.AreSame(key, Find<TextBox>(view, "SetupKeyBox"));
+                Assert.AreEqual("test-draft", key.Text);
 
-                Assert.IsNull(FindOrNull<Button>(view, "SetupPrimaryButton"), "再点一次该收起来");
+                await DiscardAndSwitchAsync(window, view, "custom-anthropic");
+                Assert.AreEqual((int)ChatProtocol.AnthropicMessages, Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex);
+                await ClickRowAsync(window, view, "custom-openai");
+                Assert.IsFalse(ConfirmBox(view).IsOpen);
+                Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex);
+                Assert.IsTrue(string.IsNullOrEmpty(Find<TextBox>(view, "SetupKeyBox").Text));
+                Assert.IsEmpty(settings.Providers);
             }
-            finally
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Back_ReturnsDirectlyToSettingsAfterAnyDiscardDecision(bool dirty)
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            EnsureFreshModelCache(context);
+            var settings = new AiSettings { Providers = [] };
+            var store = new AiSettingsStore(context);
+            await store.SaveAsync(settings);
+            var workspace = new SettingsView(context, store, settings, new Loc("en"), () => { });
+            workspace.EnableProviderSetup();
+            Panel pages = workspace.GetControl<Panel>("WorkspacePages");
+            Border editor = workspace.GetControl<Border>("SettingsEditorPane");
+            var window = new Window { Width = 900, Height = 700, Content = workspace };
+            window.Show();
+            try
             {
-                window.Close();
+                await PumpAsync();
+                ProviderSetupView view = pages.Children.OfType<ProviderSetupView>().Single();
+                Button back = Find<Button>(view, "SetupBack");
+                if (dirty)
+                {
+                    TextBox key = Find<TextBox>(view, "SetupKeyBox");
+                    key.Text = "test-draft";
+                    Click(back);
+                    await WaitForConfirmAsync(view);
+                    await AnswerConfirmAsync(view, false);
+                    Assert.IsFalse(editor.IsVisible);
+                    Assert.AreEqual("test-draft", Find<TextBox>(view, "SetupKeyBox").Text);
+                }
+                Click(back);
+                if (dirty)
+                {
+                    await WaitForConfirmAsync(view);
+                    Click(Find<Button>(ConfirmBox(view), "ConfirmAcceptButton"));
+                }
+                await PumpAsync();
+                Assert.IsTrue(editor.IsVisible);
+                Assert.IsFalse(pages.Children.Contains(view));
+                Assert.IsEmpty(settings.Providers);
             }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void HostedDraft_SurvivesRepeatAddAndCatalogRefresh_AndGuardsRailNavigation()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            EnsureFreshModelCache(context);
+            AiProvider original = ProviderCatalog.Find("custom-openai")!.CreateProvider();
+            var settings = new AiSettings { Providers = [original] };
+            var store = new AiSettingsStore(context);
+            await store.SaveAsync(settings);
+            var workspace = new SettingsView(context, store, settings, new Loc("en"), () => { });
+            workspace.EnableProviderSetup();
+            var window = new Window { Width = 900, Height = 700, Content = workspace };
+            window.Show();
+            try
+            {
+                await PumpAsync();
+                ListBox rail = workspace.GetControl<ListBox>("ProvidersList");
+                Button add = workspace.GetControl<Button>("AddButton");
+                Panel pages = workspace.GetControl<Panel>("WorkspacePages");
+                Click(add);
+                await PumpAsync();
+                ProviderSetupView setup = pages.Children.OfType<ProviderSetupView>().Single();
+                TextBox key = Find<TextBox>(setup, "SetupKeyBox");
+                key.Text = "unsaved-draft";
+                Click(add);
+                AiProvider incoming = ProviderCatalog.Find("custom-anthropic")!.CreateProvider();
+                settings.Providers.Add(incoming);
+                workspace.ReloadFromCatalog(incoming.Id);
+                workspace.RefreshCatalogModels();
+                await PumpAsync();
+                Assert.AreSame(setup, pages.Children.OfType<ProviderSetupView>().Single());
+                Assert.AreSame(key, Find<TextBox>(setup, "SetupKeyBox"));
+                Assert.AreEqual("unsaved-draft", key.Text);
+                Assert.HasCount(2, rail.Items);
+                Assert.IsNull(rail.SelectedItem);
+
+                rail.SelectedIndex = 0;
+                await WaitForConfirmAsync(setup);
+                await AnswerConfirmAsync(setup, false);
+                Assert.IsNull(rail.SelectedItem);
+                Assert.AreEqual("unsaved-draft", key.Text);
+
+                // An external deletion while the discard prompt is open cancels the navigation.
+                rail.SelectedIndex = 1;
+                await WaitForConfirmAsync(setup);
+                settings.Providers.Remove(incoming);
+                workspace.RefreshCatalogModels();
+                await AnswerConfirmAsync(setup, true);
+                Assert.IsTrue(pages.Children.Contains(setup));
+                Assert.AreEqual("unsaved-draft", key.Text);
+
+                rail.SelectedIndex = 0;
+                await WaitForConfirmAsync(setup);
+                await AnswerConfirmAsync(setup, true);
+                Assert.IsFalse(pages.Children.Contains(setup));
+                Assert.AreSame(original, ((ProviderNavItem)rail.SelectedItem!).Provider);
+                Assert.IsTrue(IsShown(workspace.GetControl<TextBox>("ProviderNameBox")));
+                Assert.IsNull(await store.GetApiKeyAsync(original.Id));
+            }
+            finally { window.Close(); }
         });
     }
 
     // ---- 只问缺的那几样 ----
 
     [TestMethod]
-    public void AnApiKeyProvider_AsksForTheKeyAndNothingElse()
+    public void AnApiKeyProvider_SavesConnectionAndEncryptedKeyWithoutModelDiscovery()
     {
         OnUi(async () =>
         {
@@ -736,7 +862,7 @@ public sealed class ProviderSetupViewUiTests
                 await ShowAsync(context, focus: "custom-anthropic");
             try
             {
-                CollectionAssert.AreEquivalent(new[] { "SetupBaseUrlBox", "SetupKeyBox" }, VisibleBoxes(view));
+                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
                 Assert.IsTrue(string.IsNullOrEmpty(Find<TextBox>(view, "SetupBaseUrlBox").Text));
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
 
@@ -746,8 +872,10 @@ public sealed class ProviderSetupViewUiTests
                 Assert.HasCount(1, settings.Providers);
                 AiProvider added = settings.Providers[0];
                 Assert.AreEqual("custom-anthropic", added.CatalogId);
-                Assert.AreEqual(endpoint.BaseUrl + "/v1", added.BaseUrl, "实际保存并拉取的是环回接入");
-                Assert.AreEqual(added.Models[0].Id, settings.ActiveModelId);
+                Assert.AreEqual(endpoint.BaseUrl + "/v1", added.BaseUrl);
+                Assert.IsNull(settings.ActiveModelId);
+                Assert.IsEmpty(added.Models);
+                Assert.IsEmpty(endpoint.Requests);
                 Assert.AreEqual("sk-deepseek", await store.GetApiKeyAsync(added.Id));
                 Assert.AreEqual("Ready", Find<TextBlock>(view, "SetupPill.custom-anthropic").Text);
             }
@@ -759,7 +887,7 @@ public sealed class ProviderSetupViewUiTests
     }
 
     [TestMethod]
-    public void Advanced_StaysFoldedUntilAsked()
+    public void ConnectionFields_AreVisibleWithoutModelOrAdvancedControls()
     {
         OnUi(async () =>
         {
@@ -767,16 +895,11 @@ public sealed class ProviderSetupViewUiTests
             (Window window, ProviderSetupView view, _, _) = await ShowAsync(context, focus: "custom-anthropic");
             try
             {
-                CollectionAssert.AreEquivalent(new[] { "SetupBaseUrlBox", "SetupKeyBox" }, VisibleBoxes(view));
-
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                await PumpAsync();
-
-                List<string> boxes = VisibleBoxes(view);
-                Assert.Contains("SetupNameBox", boxes);
-                Assert.Contains("SetupModelBox", boxes);
-                Assert.Contains("SetupBaseUrlBox", boxes);
-                Assert.AreEqual("", Find<TextBox>(view, "SetupBaseUrlBox").Text);
+                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+                Assert.IsTrue(IsShown(Find<ComboBox>(view, "SetupProtocolCombo")));
+                Assert.IsNull(FindOrNull<TextBox>(view, "SetupModelBox"));
+                Assert.IsNull(FindOrNull<ToggleButton>(view, "SetupAdvancedToggle"));
+                Assert.IsNull(FindOrNull<Button>(view, "SetupPullButton"));
             }
             finally
             {
@@ -810,51 +933,34 @@ public sealed class ProviderSetupViewUiTests
     // ---- 拉回来的模型 ----
 
     [TestMethod]
-    public void PulledModels_ShowUpAsAPickerInAdvanced()
+    public void ExistingConnection_UsesProviderDefaultsAndPreservesModelOverridesAndCandidates()
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
             AiProvider provider = ProviderCatalog.Find("custom-openai")!.CreateProvider();
             provider.Models[0].Model = "llama-3.3-70b-versatile";
+            provider.BaseUrl = "https://example.test/v1";
+            provider.Models[0].Protocol = ChatProtocol.AnthropicMessages;
+            provider.Models[0].BaseUrlOverride = "https://model.example.test";
+            provider.Models[0].HasOwnApiKey = true;
+            string modelJson = System.Text.Json.JsonSerializer.Serialize(provider.Models);
             provider.AvailableModels = ["llama-3.3-70b-versatile", "mixtral-8x7b"];
             var seed = new AiSettings { Providers = [provider] };
-            (Window window, ProviderSetupView view, _, _) = await ShowAsync(context, seed, focus: "custom-openai");
+            (Window window, ProviderSetupView view, _, AiSettingsStore store) = await ShowAsync(context, seed, focus: "custom-openai");
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                await PumpAsync();
-
-                ComboBox picker = Find<ComboBox>(view, "SetupModelPicker");
-                Assert.AreSequenceEqual(provider.AvailableModels, (System.Collections.ICollection)picker.ItemsSource!);
-                // 出厂示例正好在列表里,应当已经选中
-                Assert.AreEqual("llama-3.3-70b-versatile", picker.SelectedItem);
-
-                picker.SelectedItem = "mixtral-8x7b";
-                await PumpAsync();
-                Assert.AreEqual("mixtral-8x7b", Find<TextBox>(view, "SetupModelBox").Text,
-                    "从下拉里挑一个就该填进模型框");
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void WithoutAPulledList_ThereIsNoEmptyPicker()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, ProviderSetupView view, _, _) = await ShowAsync(context, focus: "custom-openai");
-            try
-            {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                await PumpAsync();
-
-                Assert.IsNull(FindOrNull<ComboBox>(view, "SetupModelPicker"), "没拉到过就别摆一个空下拉");
+                Assert.IsNull(FindOrNull<ComboBox>(view, "SetupModelPicker"));
+                ComboBox protocol = Find<ComboBox>(view, "SetupProtocolCombo");
+                Assert.AreEqual((int)provider.DefaultProtocol, protocol.SelectedIndex);
+                Assert.AreEqual("https://example.test/v1/chat/completions", Find<TextBlock>(view, "SetupPreviewRoute").Text);
+                Assert.AreEqual("Authorization: Bearer <API_KEY>", Find<TextBlock>(view, "SetupPreviewHeader").Text);
+                protocol.SelectedIndex = (int)ChatProtocol.OpenAiResponses;
+                await ClickPrimaryAsync(view);
+                AiProvider saved = (await store.LoadAsync()).Providers.Single();
+                Assert.AreEqual(ChatProtocol.OpenAiResponses, saved.DefaultProtocol);
+                Assert.AreEqual(modelJson, System.Text.Json.JsonSerializer.Serialize(saved.Models));
+                Assert.AreSequenceEqual(["llama-3.3-70b-versatile", "mixtral-8x7b"], saved.AvailableModels);
             }
             finally
             {
@@ -911,9 +1017,8 @@ public sealed class ProviderSetupViewUiTests
 
     // ---- 协议可选 / 同一家加多份 ----
 
-    /// <summary>openai 那一条出厂钉的是 Responses,但用户得能在添加时改成 Chat Completions。</summary>
     [TestMethod]
-    public void AnApiKeyEntry_ExposesTheProtocolPickerInAdvanced()
+    public void AnApiKeyEntry_PersistsTheVisibleDefaultProtocol()
     {
         OnUi(async () =>
         {
@@ -924,12 +1029,8 @@ public sealed class ProviderSetupViewUiTests
             try
             {
                 ComboBox protocol = Find<ComboBox>(view, "SetupProtocolCombo");
-                Assert.IsFalse(IsShown(protocol), "「高级设置」没展开,它就不该露在外面");
+                Assert.IsTrue(IsShown(protocol));
                 Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, protocol.SelectedIndex);
-
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                await PumpAsync();
-                Assert.IsTrue(IsShown(Find<ComboBox>(view, "SetupProtocolCombo")));
 
                 protocol.SelectedIndex = (int)ChatProtocol.OpenAiResponses;
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
@@ -976,32 +1077,27 @@ public sealed class ProviderSetupViewUiTests
                     Find<TextBox>(view, "SetupNameBox").Text = "discarded-edit";
                     view.StartNewProvider();
                 }
-                await ClickRowAsync(window, view, "custom-openai");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Assert.AreEqual("relay 2", Find<TextBox>(view, "SetupNameBox").Text);
                 Assert.AreEqual(source.BaseUrl, Find<TextBox>(view, "SetupBaseUrlBox").Text);
-                Assert.AreEqual("configured-model", Find<TextBox>(view, "SetupModelBox").Text);
+                Assert.IsNull(FindOrNull<TextBox>(view, "SetupModelBox"));
                 Assert.IsTrue(string.IsNullOrEmpty(Find<TextBox>(view, "SetupKeyBox").Text));
-                Assert.IsFalse(Find<Button>(view, "SetupPullButton").IsVisible);
+                Assert.IsNull(FindOrNull<Button>(view, "SetupPullButton"));
                 Assert.IsFalse(Find<Button>(view, "SetupAddAnotherButton").IsVisible);
                 Find<TextBox>(view, "SetupNameBox").Text = "new-relay";
-                Find<TextBox>(view, "SetupModelBox").Text = "new-model";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-new";
                 await ClickPrimaryAsync(view);
 
                 Assert.HasCount(3, settings.Providers);
                 AiProvider created = settings.Providers.Single(p => p.Name == "new-relay");
                 Assert.AreNotEqual(source.Id, created.Id);
-                Assert.AreNotEqual(source.Models[0].Id, created.Models[0].Id);
-                Assert.AreEqual("new-model", created.Models[0].Model);
-                Assert.AreEqual(source.Models[0].Temperature, created.Models[0].Temperature);
+                Assert.IsEmpty(created.Models);
                 Assert.IsEmpty(created.AdditionalApiKeyIds);
                 Assert.AreEqual("sk-new", await store.GetApiKeyAsync(created.Id));
                 Assert.AreEqual("sk-source", await store.GetApiKeyAsync(source.Id));
                 Assert.AreEqual("sk-extra", await store.GetApiKeyAsync("source-extra"));
                 Assert.AreEqual(sourceJson, System.Text.Json.JsonSerializer.Serialize(source));
                 Assert.AreEqual(source.Models[0].Id, settings.ActiveModelId);
-                Assert.AreEqual("Bearer sk-new", endpoint.Authorizations.Single());
+                Assert.IsEmpty(endpoint.Requests);
 
                 Find<TextBox>(view, "SetupNameBox").Text = "saved-again";
                 await ClickPrimaryAsync(view);
@@ -1040,25 +1136,21 @@ public sealed class ProviderSetupViewUiTests
             string sourceJson = System.Text.Json.JsonSerializer.Serialize(source);
             try
             {
-                await ClickRowAsync(window, view, "custom-openai");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Assert.IsNull(FindOrNull<ComboBox>(view, "SetupModelPicker"), "同地址但不同 Key 也不能借用旧实例候选");
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-new";
                 await ClickPrimaryAsync(view);
 
                 AiProvider created = settings.Providers.Single(provider => provider.Id != source.Id);
-                Assert.AreSequenceEqual(["new-only", "shared"], created.AvailableModels);
-                Assert.AreSequenceEqual(["new-only", "shared"], [.. created.Models.Select(model => model.Model)]);
-                Assert.AreSequenceEqual(created.AvailableModels, [.. Find<ComboBox>(view, "SetupModelPicker").Items.Cast<string>()]);
-                Assert.AreEqual("Bearer sk-new", endpoint.Authorization);
+                Assert.IsEmpty(created.AvailableModels);
+                Assert.IsEmpty(created.Models);
+                Assert.IsFalse(endpoint.Requested.IsCompleted);
                 Assert.AreEqual(sourceJson, System.Text.Json.JsonSerializer.Serialize(source));
                 AiSettings persisted = await store.LoadAsync();
-                Assert.AreSequenceEqual(["new-only", "shared"], [.. persisted.Providers.Single(provider => provider.Id == created.Id).Models.Select(model => model.Model)]);
+                Assert.IsEmpty(persisted.Providers.Single(provider => provider.Id == created.Id).Models);
                 Assert.AreEqual(sourceJson, System.Text.Json.JsonSerializer.Serialize(persisted.Providers.Single(provider => provider.Id == source.Id)));
                 view.FocusEntry(source.CatalogId, source.Id);
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                Assert.AreSequenceEqual(source.AvailableModels, [.. Find<ComboBox>(view, "SetupModelPicker").Items.Cast<string>()]);
+                Assert.IsNull(FindOrNull<ComboBox>(view, "SetupModelPicker"));
             }
             finally { window.Close(); }
         });
@@ -1084,17 +1176,17 @@ public sealed class ProviderSetupViewUiTests
             ModelsDevCatalog.Materialise(other, catalog.Describe(null, [("other-model", 0)]));
             string otherJson = System.Text.Json.JsonSerializer.Serialize(other);
             await context.Secrets.SetAsync($"apikey:{provider.Id}", "sk-instance");
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings
+            using var index = new HttpClient(new EmptySpecIndex());
+            (Window window, SettingsView view, AiSettings settings, AiSettingsStore store) =
+                await ShowInventoryAsync(context, new AiSettings
                 {
                     Providers = [provider, other],
                     ActiveModelId = other.Models[0].Id,
                     FailoverChain = [new FailoverEntry { ModelId = other.Models[0].Id }]
-                });
+                }, index, provider.Id);
             try
             {
-                view.FocusEntry(provider.CatalogId, provider.Id);
-                Button primary = Find<Button>(view, "SetupPrimaryButton");
+                Button primary = view.GetControl<Button>("PullModelsButton");
                 Click(primary);
                 await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
                 if (editDuringPull)
@@ -1146,17 +1238,19 @@ public sealed class ProviderSetupViewUiTests
             {
                 await new Bridge.BridgeSettingsStore(context).SaveAsync(new Bridge.BridgeSettings { ModelId = referenced.Id });
             }
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings
+            using var index = new HttpClient(new EmptySpecIndex());
+            (Window window, SettingsView view, AiSettings settings, AiSettingsStore store) =
+                await ShowInventoryAsync(context, new AiSettings
                 {
                     Providers = [provider],
                     ActiveModelId = reference == "active" ? referenced.Id : local.Id,
                     FailoverChain = reference == "failover" ? [new FailoverEntry { ModelId = referenced.Id }] : []
-                });
+                }, index, provider.Id);
             try
             {
-                view.FocusEntry(provider.CatalogId, provider.Id);
-                await ClickPrimaryAsync(view);
+                Button pull = view.GetControl<Button>("PullModelsButton");
+                Click(pull);
+                await WaitForEnabledAsync(pull);
 
                 Assert.AreSequenceEqual(["local-model", "referenced-model"], [.. provider.Models.Select(model => model.Model)],
                     "没人引用的过期自动模型照常清理,被引用的留下");
@@ -1190,7 +1284,7 @@ public sealed class ProviderSetupViewUiTests
                 await ClickRowAsync(window, view, catalogId);
                 Find<TextBox>(view, "SetupNameBox").Text = "cancelled";
                 Click(Find<Button>(view, "SetupSecondaryButton"));
-                Assert.IsNull(FindOrNull<Button>(view, "SetupPrimaryButton"));
+                Assert.AreEqual("Add", Find<Button>(view, "SetupPrimaryButton").Content);
                 await ClickRowAsync(window, view, catalogId);
                 Assert.AreEqual("original 2", Find<TextBox>(view, "SetupNameBox").Text);
                 Assert.IsFalse(Find<Button>(view, "SetupAddAnotherButton").IsVisible);
@@ -1221,7 +1315,6 @@ public sealed class ProviderSetupViewUiTests
             string oldJson = System.Text.Json.JsonSerializer.Serialize(old);
             try
             {
-                await ClickRowAsync(window, view, "custom-openai");
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-relay";
                 await ClickPrimaryAsync(view);
@@ -1229,7 +1322,6 @@ public sealed class ProviderSetupViewUiTests
                 Assert.AreEqual("Save", (string?)Find<Button>(view, "SetupPrimaryButton").Content, "刚加的那一行转入编辑");
 
                 await ClickRowAsync(window, view, "custom-anthropic");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 await PumpAsync(20);
                 Assert.AreEqual("old-deepseek 2", Find<TextBox>(view, "SetupNameBox").Text, "换到已有实例的类型仍以它为底稿新建");
                 Assert.AreEqual("", Find<TextBox>(view, "SetupKeyBox").Text ?? "", "新建不能预填旧实例的 Key");
@@ -1244,7 +1336,7 @@ public sealed class ProviderSetupViewUiTests
 
                 await ClickRowAsync(window, view, "custom-openai");
                 Assert.AreEqual("Add", (string?)Find<Button>(view, "SetupPrimaryButton").Content,
-                    "收起后重开刚加过的那一类,同样是再新建一份");
+                    "切回刚加过的那一类,同样是再新建一份");
             }
             finally { window.Close(); }
         });
@@ -1262,8 +1354,7 @@ public sealed class ProviderSetupViewUiTests
             (Window window, ProviderSetupView view, _, _) = await ShowAsync(context);
             try
             {
-                await ClickRowAsync(window, view, "custom-openai");
-                var key = Find<TextBox>(view, "SetupKeyBox");
+                TextBox key = Find<TextBox>(view, "SetupKeyBox");
                 key.Text = "sk-half-filled";
                 view.StartNewProvider();
                 await PumpAsync();
@@ -1297,7 +1388,6 @@ public sealed class ProviderSetupViewUiTests
                 await ShowAsync(context, new AiSettings { Providers = [source] });
             try
             {
-                await ClickRowAsync(window, view, "custom-openai");
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-new";
                 settings.Providers.Remove(source);
                 await store.SaveAsync(settings);
@@ -1458,7 +1548,7 @@ public sealed class ProviderSetupViewUiTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public void ExistingProvider_ModelKeysClearedStillPullsTheNewModelList(bool newProviderKey)
+    public void ExistingProvider_ReportsClearedModelKeysWithoutContactingEitherHost(bool newProviderKey)
     {
         OnUi(async () =>
         {
@@ -1488,8 +1578,7 @@ public sealed class ProviderSetupViewUiTests
                 await AnswerConfirmAsync(view, accept: true);
                 Assert.AreEqual(newProviderKey ? "sk-new" : null, await store.GetApiKeyAsync(provider.Id));
                 Assert.IsNull(await store.GetApiKeyAsync(own.Id));
-                // 照常拉新地址的模型清单,点名提示仍在
-                Assert.IsNotEmpty(newEndpoint.Requests, "换了地址要拉新地址的模型清单");
+                Assert.IsEmpty(newEndpoint.Requests);
                 string named = "\n" + loc.F("SetupModelKeysCleared", "own-model");
                 Assert.IsTrue((progress.Text ?? "").EndsWith(named, StringComparison.Ordinal), progress.Text);
                 Assert.IsEmpty(oldEndpoint.Requests);
@@ -1533,62 +1622,8 @@ public sealed class ProviderSetupViewUiTests
     }
 
     [TestMethod]
-    public void ExistingProvider_ClearedModelsNoteDoesNotLandOnAnotherCard()
-    {
-        OnUi(async () =>
-        {
-            using var endpoint = new HeldModelsEndpoint();
-            var storage = new KeySaveStorage(new InMemoryStorage());
-            using var context = new TestPluginContext { Storage = storage };
-            await using var oldEndpoint = new SseStub("");
-            AiProvider provider = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            provider.BaseUrl = oldEndpoint.BaseUrl + "/v1";
-            provider.Models[0].Model = "inherits";
-            var own = new AiModelConfig { Model = "own-model", HasOwnApiKey = true };
-            provider.Models.Add(own);
-            await context.Secrets.SetAsync($"apikey:{provider.Id}", "sk-first");
-            await context.Secrets.SetAsync($"apikey:{own.Id}", "own-old");
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings { Providers = [provider], ActiveModelId = provider.Models[0].Id },
-                    focus: "custom-openai");
-            var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => pulled.TrySetResult();
-            try
-            {
-                var loc = new Loc("en");
-                // 换到新主机并填好新 Key:只清模型自带的那把,保存后照常拉新地址的模型清单
-                Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
-                Find<TextBox>(view, "SetupKeyBox").Text = "sk-new";
-                Assert.AreEqual(loc.F("SetupBaseUrlKeyResetConfirm", 1) + "\n" + loc.F("SetupBaseUrlKeyResetModels", "own-model"),
-                    await ClickPrimaryUntilConfirmAsync(view));
-
-                // 点了确认、写盘途中,用户打开了另一张卡片
-                storage.Hold = true;
-                Click(ConfirmBox(view).GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
-                await storage.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                view.FocusEntry("custom-anthropic");
-                TextBlock other = Find<TextBlock>(view, "SetupProgressText");
-                storage.Release.TrySetResult();
-                await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
-                endpoint.Release();
-                await pulled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await PumpAsync(10);
-                Assert.IsNull(await store.GetApiKeyAsync(own.Id), "前提:这次保存确实清了模型自带的 Key");
-                // 「这些模型要重填 Key」是刚才那张卡片的保存结果,不能接到另一张卡片的进度行上
-                Assert.DoesNotContain(loc.F("SetupModelKeysCleared", "own-model"), other.Text ?? "");
-            }
-            finally
-            {
-                storage.Release.TrySetResult();
-                endpoint.Release();
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
     [DataRow("cancel")]
-    [DataRow("collapse")]
+    [DataRow("switch")]
     [DataRow("close")]
     public void ProviderApiKey_InFlightCancelledDraftNeverWritesToSourceOrAnotherInstance(string action)
     {
@@ -1614,7 +1649,7 @@ public sealed class ProviderSetupViewUiTests
                 var saving = (Task)typeof(ProviderSetupView).GetMethod("PrimaryAsync", flags)!.Invoke(view, [row])!;
                 Assert.IsFalse(Find<Button>(view, "SetupPrimaryButton").IsEnabled);
                 if (action == "cancel") Click(Find<Button>(view, "SetupSecondaryButton"));
-                else if (action == "collapse") await ClickRowAsync(window, view, "custom-openai");
+                else if (action == "switch") await DiscardAndSwitchAsync(window, view, "custom-anthropic");
                 else window.Close();
                 await saving.WaitAsync(TimeSpan.FromSeconds(10));
                 gate.Release();
@@ -1675,13 +1710,8 @@ public sealed class ProviderSetupViewUiTests
         });
     }
 
-    /// <summary>
-    /// 首次添加一落库,「再添加一个」就得露出来 —— 主按钮的收尾排在「拉取模型」的网络
-    /// 请求后面,慢网下要等约 30 秒,期间用户想加第二份却没钮可按。
-    /// 用 hold 住的端点把拉取钉在天上,断言就不靠时序。
-    /// </summary>
     [TestMethod]
-    public void AddAnother_AppearsAsSoonAsItIsPersisted_WhileTheModelPullIsStillInFlight()
+    public void AddAnother_AppearsAfterSavingWithoutARequest()
     {
         OnUi(async () =>
         {
@@ -1693,16 +1723,15 @@ public sealed class ProviderSetupViewUiTests
             {
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = $"{stub.BaseUrl}/v1";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-relay";
-                Click(Find<Button>(view, "SetupPrimaryButton"));
-                await stub.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(10));
+                await ClickPrimaryAsync(view);
+                Assert.IsEmpty(stub.Requests);
 
                 Assert.HasCount(1, settings.Providers, "前提:已经落库");
-                Assert.IsTrue(Find<Button>(view, "SetupAddAnotherButton").IsVisible,
-                    "已落库就露出「再添加一个」—— 收尾等网络拉取回来的话,慢网下要 30 秒才加得了第二份");
+                Assert.IsTrue(Find<Button>(view, "SetupAddAnotherButton").IsVisible);
             }
             finally
             {
-                stub.Release(); // 兜底放行,免得在途的拉取挂到测试之后
+                stub.Release();
                 await WaitForEnabledAsync(Find<Button>(view, "SetupPrimaryButton"));
                 window.Close();
             }
@@ -1802,10 +1831,8 @@ public sealed class ProviderSetupViewUiTests
             view.ProviderChanged += _ => notifications++;
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Find<TextBox>(view, "SetupNameBox").Text = "new provider";
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = changed.BaseUrl + "/v1";
-                Find<TextBox>(view, "SetupModelBox").Text = "new-model";
                 Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex = (int)ChatProtocol.AnthropicMessages;
                 TextBox keyBox = Find<TextBox>(view, "SetupKeyBox");
                 string draftKey = failure == "duplicate" ? "sk-additional" : "sk-new";
@@ -1837,7 +1864,7 @@ public sealed class ProviderSetupViewUiTests
                 Assert.AreSame(keyBox, Find<TextBox>(view, "SetupKeyBox"));
                 Assert.AreEqual(draftKey, keyBox.Text, "保留本次 Key 草稿供重试");
                 Assert.AreEqual(changed.BaseUrl + "/v1", Find<TextBox>(view, "SetupBaseUrlBox").Text);
-                Assert.AreEqual("new-model", Find<TextBox>(view, "SetupModelBox").Text);
+                Assert.AreEqual((int)ChatProtocol.AnthropicMessages, Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex);
                 Assert.IsTrue(Find<Button>(view, "SetupPrimaryButton").IsEnabled);
 
                 (Exception? error, _) = await HealthProbe.ProbeAsync(store, new ResolvedModel(provider, model));
@@ -1869,10 +1896,8 @@ public sealed class ProviderSetupViewUiTests
                 await ShowAsync(context, new AiSettings { Providers = [provider] }, "custom-openai");
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Find<TextBox>(view, "SetupNameBox").Text = "saved provider";
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = changed.BaseUrl + "/v1";
-                Find<TextBox>(view, "SetupModelBox").Text = "saved-model";
                 TextBox keyBox = Find<TextBox>(view, "SetupKeyBox");
                 keyBox.Text = "sk-typed";
                 keyBox.Text = sameKey ? "sk-original" : "sk-new";
@@ -1880,13 +1905,14 @@ public sealed class ProviderSetupViewUiTests
                 AiProvider persisted = (await store.LoadAsync()).Providers.Single();
                 Assert.AreEqual("saved provider", persisted.Name);
                 Assert.AreEqual(changed.BaseUrl + "/v1", persisted.BaseUrl);
-                Assert.AreEqual("saved-model", persisted.Models[0].Model);
+                Assert.AreEqual("original-model", persisted.Models[0].Model);
+                Assert.IsEmpty(changed.Requests);
                 (Exception? error, _) = await HealthProbe.ProbeAsync(store, new ResolvedModel(provider, provider.Models[0]));
                 Assert.IsNull(error, error?.ToString());
                 Assert.IsEmpty(original.Requests);
                 Assert.IsNotEmpty(changed.Requests);
                 Assert.IsTrue(changed.Authorizations.All(auth => auth == (sameKey ? "Bearer sk-original" : "Bearer sk-new")),
-                    "成功后模型拉取与正式消费者必须使用保存后的 URL/Key 配对");
+                    "正式消费者必须使用保存后的 URL/Key 配对");
             }
             finally { window.Close(); }
         });
@@ -1979,7 +2005,6 @@ public sealed class ProviderSetupViewUiTests
     [TestMethod]
     [DataRow("name")]
     [DataRow("url")]
-    [DataRow("model")]
     [DataRow("protocol")]
     [DataRow("key")]
     public void ProviderApiKey_UnsavedProviderEditsPreventEnteringKeyDraft(string field)
@@ -1994,12 +2019,10 @@ public sealed class ProviderSetupViewUiTests
             try
             {
                 TextBox original = Find<TextBox>(view, "SetupKeyBox");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 switch (field)
                 {
                     case "name": Find<TextBox>(view, "SetupNameBox").Text = "unsaved"; break;
                     case "url": Find<TextBox>(view, "SetupBaseUrlBox").Text = "https://new.example/v1"; break;
-                    case "model": Find<TextBox>(view, "SetupModelBox").Text = "new-model"; break;
                     case "protocol": Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex = 1; break;
                     case "key": original.Text = "sk-unsaved"; break;
                 }
@@ -2009,42 +2032,6 @@ public sealed class ProviderSetupViewUiTests
                 Assert.IsEmpty(provider.AdditionalApiKeyIds);
             }
             finally { window.Close(); }
-        });
-    }
-
-    [TestMethod]
-    public void ProviderApiKey_LateModelsNeverOverwriteEmptyKeyDraftOrTriggerAnotherPull()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            using var endpoint = new HeldModelsEndpoint();
-            AiProvider provider = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            provider.BaseUrl = endpoint.BaseUrl + "/v1";
-            await context.Secrets.SetAsync($"apikey:{provider.Id}", "sk-first");
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings { Providers = [provider] }, focus: "custom-openai");
-            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => arrived.TrySetResult();
-            try
-            {
-                Click(Find<Button>(view, "SetupPrimaryButton"));
-                await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
-                Click(Find<Button>(view, "SetupAddAnotherButton"));
-                TextBox draft = Find<TextBox>(view, "SetupKeyBox");
-                draft.Text = "sk-second";
-                endpoint.Release();
-                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.AreSame(draft, Find<TextBox>(view, "SetupKeyBox"));
-                Assert.AreEqual("sk-second", draft.Text);
-                Assert.IsNull(FindOrNull<TextBox>(view, "SetupModelBox"));
-                await ClickPrimaryAsync(view);
-                Assert.HasCount(1, settings.Providers);
-                Assert.HasCount(1, provider.AdditionalApiKeyIds);
-                Assert.AreEqual("sk-second", await store.GetApiKeyAsync(provider.AdditionalApiKeyIds[0]));
-                Assert.Contains("old-model", provider.AvailableModels);
-            }
-            finally { endpoint.Release(); window.Close(); }
         });
     }
 
@@ -2080,116 +2067,6 @@ public sealed class ProviderSetupViewUiTests
         });
     }
 
-    /// <summary>
-    /// #582 复审⑤:拉模型把首模型自动填成清单里的型号之后,型号框要跟上;再点保存不能把它写回空串。
-    /// </summary>
-    /// <remarks>
-    /// 自定义接入的出厂首模型型号是空的(规格来源也是空 id),拉到清单时由 <c>Materialise</c> 对齐成清单里的头一个。
-    /// 改前型号框还是空的,表单的输入基线也还是空 —— 用户什么都没改,再点一次保存,<c>ApplyForm</c>
-    /// 就把空的型号框写回首模型,刚填进去的型号没了。用户自己改过的型号框不在此列(见下一条用例)。
-    /// </remarks>
-    [TestMethod]
-    [DataRow("save", DisplayName = "保存后自动拉取")]
-    [DataRow("pull", DisplayName = "点「拉取模型」")]
-    public void PulledModels_RefreshTheUntouchedModelBoxAndSaveKeepsIt(string trigger)
-    {
-        OnUi(async () =>
-        {
-            using var endpoint = new HeldModelsEndpoint();
-            endpoint.Release();
-            using var context = new TestPluginContext();
-            AiProvider provider = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            provider.BaseUrl = endpoint.BaseUrl + "/v1";
-            Assert.AreEqual("", provider.Models[0].Model, "前提:出厂首模型的型号是空的");
-            (Window window, ProviderSetupView view, _, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings { Providers = [provider] }, focus: "custom-openai");
-            int pulls = 0;
-            view.ModelsChanged += () => pulls++;
-            try
-            {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
-                Assert.AreEqual("", model.Text);
-                if (trigger == "save")
-                {
-                    await ClickPrimaryAsync(view);
-                }
-                else
-                {
-                    Button pull = Find<Button>(view, "SetupPullButton");
-                    Click(pull);
-                    await WaitForEnabledAsync(pull);
-                }
-                for (int i = 0; i < 400 && pulls == 0; i++) await PumpAsync(2);
-                Assert.IsGreaterThan(0, pulls, "清单应当已经拉到并落库");
-                await PumpAsync(2);
-                Assert.AreEqual("old-model", provider.Models[0].Model, "前提:拉取把首模型对齐到了清单里的型号");
-                Assert.AreSame(model, Find<TextBox>(view, "SetupModelBox"), "不该为此重建表单");
-                Assert.AreEqual("old-model", model.Text, "用户没碰过的型号框要跟上自动填入的型号");
-
-                await ClickPrimaryAsync(view);
-                Assert.AreEqual(2, pulls, "再次保存应完成第二次模型清单刷新,不能靠请求超时才返回");
-                Assert.AreEqual("old-model", provider.Models[0].Model, "再点保存不能把空的型号框写回去");
-                Assert.AreEqual("old-model", (await store.LoadAsync()).Providers.Single().Models[0].Model);
-            }
-            finally
-            {
-                await WaitForEnabledAsync(Find<Button>(view, "SetupPrimaryButton"));
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void CurrentProviderLateModels_KeepUnsavedDraftAndOfferNewModelInPicker()
-    {
-        OnUi(async () =>
-        {
-            using var endpoint = new HeldModelsEndpoint();
-            using var context = new TestPluginContext();
-            AiProvider provider = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            provider.BaseUrl = endpoint.BaseUrl + "/v1";
-            (Window window, ProviderSetupView view, _, _) =
-                await ShowAsync(context, new AiSettings { Providers = [provider] }, focus: "custom-openai");
-            var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => pulled.TrySetResult();
-            try
-            {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                Assert.IsNull(FindOrNull<ComboBox>(view, "SetupModelPicker"), "一开始还没有清单");
-                Click(Find<Button>(view, "SetupPrimaryButton")); // 保存已有接入会自动拉模型,不强制刷新外网规格库
-                await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
-                TextBox name = Find<TextBox>(view, "SetupNameBox");
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
-                TextBox key = Find<TextBox>(view, "SetupKeyBox");
-                name.Text = "unsaved-name";
-                model.Text = "unsaved-model";
-                key.Text = "sk-unsaved";
-                endpoint.Release();
-                await pulled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await PumpAsync(2);
-
-                Assert.Contains("old-model", provider.AvailableModels);
-                Assert.AreSame(name, Find<TextBox>(view, "SetupNameBox"));
-                Assert.AreEqual("unsaved-name", name.Text);
-                Assert.AreEqual("unsaved-model", model.Text);
-                Assert.AreEqual("sk-unsaved", key.Text);
-                Assert.AreNotEqual("unsaved-name", provider.Name, "未保存的表单不能被拉取落库");
-                ComboBox picker = Find<ComboBox>(view, "SetupModelPicker");
-                Assert.IsTrue(IsShown(picker));
-                picker.SelectedItem = "old-model";
-                Assert.AreEqual("old-model", model.Text, "新型号可从刚刷新的候选中选中");
-            }
-            finally
-            {
-                endpoint.Release();
-                await pulled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await WaitForEnabledAsync(Find<Button>(view, "SetupPrimaryButton"));
-                window.Close();
-            }
-        });
-    }
-
     [TestMethod]
     public void OldSaveCompletion_CannotRevealAnotherOrEnableSecondaryOnANewerDraft()
     {
@@ -2210,8 +2087,6 @@ public sealed class ProviderSetupViewUiTests
             var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var view = new ProviderSetupView(context, store, seed, new Loc("en"), "custom-openai");
             view.ProviderChanged += id => { if (id == old.Id) saved.TrySetResult(); };
-            var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => pulled.TrySetResult();
             var window = new Window { Width = 720, Height = 720, Content = view };
             window.Show();
             try
@@ -2243,7 +2118,7 @@ public sealed class ProviderSetupViewUiTests
             {
                 storage.Release.TrySetResult();
                 endpoint.Release();
-                await pulled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.IsFalse(endpoint.Requested.IsCompleted);
                 window.Close();
             }
         });
@@ -2291,8 +2166,8 @@ public sealed class ProviderSetupViewUiTests
                     Find<TextBlock>(view, "SetupProgressText").Text);
                 Assert.IsEmpty(endpoint.Requests, "失效的旧表单不能保存或拉取幸存实例");
 
-                await ClickRowAsync(window, view, "custom-anthropic"); // 收起失效表单
-                await ClickRowAsync(window, view, "custom-anthropic"); // 新展开默认幸存实例
+                await DiscardAndSwitchAsync(window, view, "custom-openai");
+                await ClickRowAsync(window, view, "custom-anthropic");
                 Assert.AreEqual("survivor", Find<TextBox>(view, "SetupNameBox").Text);
                 Find<TextBox>(view, "SetupNameBox").Text = "survivor-edited";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-survivor-edited";
@@ -2352,7 +2227,7 @@ public sealed class ProviderSetupViewUiTests
                 Button secondary = Find<Button>(view, "SetupSecondaryButton");
                 ListBox nav = editor.GetControl<ListBox>("ProvidersList");
                 nav.SelectedItem = ((IEnumerable<ProviderNavItem>)nav.ItemsSource!).First(item =>
-                    item.Provider.Id == displayed.Id && item.Model is null);
+                    item.Provider.Id == displayed.Id);
                 await PumpAsync(5);
                 Click(editor.GetControl<Button>("DeleteButton"));
                 Click(editor.GetControl<Button>("DeleteButton"));
@@ -2362,7 +2237,7 @@ public sealed class ProviderSetupViewUiTests
                 Click(Find<Button>(view, "SetupAddAnotherButton"));
                 await PumpAsync();
                 Assert.AreSame(oldName, Find<TextBox>(view, "SetupNameBox"), "失效来源不能被重建成无法提交且没有取消的草稿");
-                Assert.AreEqual("removed-unsaved", oldName.Text, "保留旧表单,让用户通过折叠展开恢复");
+                Assert.AreEqual("removed-unsaved", oldName.Text, "保留旧表单,让用户通过切换接入类型恢复");
                 Assert.AreSame(primary, Find<Button>(view, "SetupPrimaryButton"));
                 Assert.AreSame(secondary, Find<Button>(view, "SetupSecondaryButton"));
                 Assert.IsTrue(IsShown(secondary));
@@ -2381,14 +2256,12 @@ public sealed class ProviderSetupViewUiTests
                     Assert.AreEqual("sk-survivor-model", await store.GetApiKeyAsync(survivor.Models[0].Id));
                 }
 
-                await ClickRowAsync(window, view, "custom-anthropic");
-                Assert.IsNull(FindOrNull<Button>(view, "SetupPrimaryButton"));
+                await DiscardAndSwitchAsync(window, view, "custom-openai");
                 await ClickRowAsync(window, view, "custom-anthropic");
                 Assert.AreEqual("", Find<TextBlock>(view, "SetupProgressText").Text ?? "");
                 if (hasSurvivor) Assert.AreEqual("survivor", Find<TextBox>(view, "SetupNameBox").Text);
                 Find<TextBox>(view, "SetupNameBox").Text = "recovered";
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-recovered";
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
                 var saved = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
                 view.ProviderChanged += id => saved.TrySetResult(id);
@@ -2471,61 +2344,9 @@ public sealed class ProviderSetupViewUiTests
     }
 
     [TestMethod]
-    public void LateModelPull_ReopenedInstance_RefreshesChoicesWithoutReplacingDraft()
-    {
-        OnUi(async () =>
-        {
-            using var endpoint = new HeldModelsEndpoint();
-            await using var savedEndpoint = new SseStub(KeySaveProbeSse);
-            using var context = new TestPluginContext();
-            AiProvider source = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            source.BaseUrl = endpoint.BaseUrl + "/v1";
-            (Window window, ProviderSetupView view, _, _) =
-                await ShowAsync(context, new AiSettings { Providers = [source] }, focus: "custom-openai");
-            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => arrived.TrySetResult();
-            Task saving = Task.CompletedTask;
-            try
-            {
-                BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                object row = ((System.Collections.IEnumerable)typeof(ProviderSetupView).GetField("_cards", flags)!.GetValue(view)!)
-                    .Cast<object>().Single(card => ((ProviderCatalogEntry)card.GetType().GetProperty("Entry")!.GetValue(card)!).Id == "custom-openai");
-                saving = (Task)typeof(ProviderSetupView).GetMethod("PrimaryAsync", flags)!.Invoke(view, [row])!;
-                await Task.WhenAny(endpoint.Requested, saving).WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.IsTrue(endpoint.Requested.IsCompleted, Find<TextBlock>(view, "SetupProgressText").Text);
-                view.FocusEntry("custom-openai");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
-                TextBox name = Find<TextBox>(view, "SetupNameBox");
-                model.Text = "my-unsaved-model";
-                name.Text = "my-unsaved-name";
-                endpoint.Release();
-                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await saving.WaitAsync(TimeSpan.FromSeconds(10));
-                await PumpAsync(2);
-                ComboBox choices = Find<ComboBox>(view, "SetupModelPicker");
-                Assert.IsTrue(IsShown(choices), "当前表单必须看到晚到的候选");
-                Assert.Contains("old-model", choices.Items.Cast<string>());
-                Assert.AreEqual("my-unsaved-model", model.Text);
-                Assert.AreEqual("my-unsaved-name", name.Text);
-                Assert.AreSame(model, Find<TextBox>(view, "SetupModelBox"));
-                Find<TextBox>(view, "SetupBaseUrlBox").Text = savedEndpoint.BaseUrl + "/v1";
-                await ClickPrimaryAsync(view);
-                Assert.AreEqual("my-unsaved-name", source.Name);
-                Assert.AreEqual("my-unsaved-model", source.Models[0].Model);
-            }
-            finally
-            {
-                endpoint.Release();
-                await saving.WaitAsync(TimeSpan.FromSeconds(40));
-                window.Close();
-            }
-        });
-    }
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void ProviderApiKey_CollapsingOrCancellingDiscardsDraft(bool cancel)
+    public void ProviderApiKey_SwitchingOrCancellingDiscardsDraft(bool cancel)
     {
         OnUi(async () =>
         {
@@ -2540,7 +2361,7 @@ public sealed class ProviderSetupViewUiTests
                 Click(Find<Button>(view, "SetupAddAnotherButton"));
                 Find<TextBox>(view, "SetupKeyBox").Text = "sk-abandoned";
                 if (cancel) Click(Find<Button>(view, "SetupSecondaryButton"));
-                else await ClickRowAsync(window, view, "custom-openai");
+                else await DiscardAndSwitchAsync(window, view, "custom-anthropic");
                 Assert.HasCount(1, settings.Providers);
                 Assert.IsEmpty(source.AdditionalApiKeyIds);
                 Assert.AreEqual("sk-source", await store.GetApiKeyAsync(source.Id));
@@ -2625,47 +2446,6 @@ public sealed class ProviderSetupViewUiTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void LateModels_ChangedFullAddressNeverShowsOldEndpointCandidates(bool sameOrigin)
-    {
-        OnUi(async () =>
-        {
-            using var endpoint = new HeldModelsEndpoint();
-            using var context = new TestPluginContext();
-            AiProvider source = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            source.BaseUrl = endpoint.BaseUrl + "/tenant-a";
-            (Window window, ProviderSetupView view, _, _) =
-                await ShowAsync(context, new AiSettings { Providers = [source] }, focus: "custom-openai");
-            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => arrived.TrySetResult();
-            try
-            {
-                Click(Find<Button>(view, "SetupPrimaryButton"));
-                await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                TextBox address = Find<TextBox>(view, "SetupBaseUrlBox");
-                address.Text = sameOrigin ? endpoint.BaseUrl + "/tenant-b" : "https://other.invalid/v1";
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
-                model.Text = "unsaved-model";
-                endpoint.Release();
-                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.Contains("old-model", source.AvailableModels, "源端点仍正确落库");
-                ComboBox? choices = FindOrNull<ComboBox>(view, "SetupModelPicker");
-                Assert.IsTrue(choices is null || !IsShown(choices)
-                    || !choices.Items.Cast<string>().Contains("old-model"), "新完整地址不能显示旧端点候选");
-                Assert.AreSame(address, Find<TextBox>(view, "SetupBaseUrlBox"));
-                Assert.AreEqual("unsaved-model", model.Text);
-            }
-            finally
-            {
-                endpoint.Release();
-                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                window.Close();
-            }
-        });
-    }
-    [TestMethod]
     [DataRow("secret")]
     [DataRow("json")]
     [DataRow("cancel")]
@@ -2686,10 +2466,8 @@ public sealed class ProviderSetupViewUiTests
             view.ProviderChanged += _ => notifications++;
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 Find<TextBox>(view, "SetupNameBox").Text = "my retry provider";
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
-                Find<TextBox>(view, "SetupModelBox").Text = "my-retry-model";
                 TextBox key = Find<TextBox>(view, "SetupKeyBox");
                 key.Text = "sk-new";
                 BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -2718,16 +2496,14 @@ public sealed class ProviderSetupViewUiTests
                 await ClickPrimaryAsync(view);
                 AiProvider created = settings.Providers.Single(provider => provider.Id == draftId);
                 Assert.AreEqual("my retry provider", created.Name);
-                Assert.AreEqual("my-retry-model", created.Models[0].Model);
+                Assert.IsEmpty(created.Models);
                 Assert.AreEqual(survivor.Models[0].Id, settings.ActiveModelId);
                 Assert.AreEqual(1, notifications);
                 if (failure == "conflict") Assert.AreEqual("external prompt", settings.SystemPrompt);
                 System.Text.Json.JsonElement savedJson = await context.Storage.GetAsync<System.Text.Json.JsonElement>("settings");
                 Assert.IsFalse(savedJson.GetRawText().Contains("sk-new", StringComparison.Ordinal), "API Key不得进入JSON");
-                (Exception? error, _) = await HealthProbe.ProbeAsync(store, new ResolvedModel(created, created.Models[0]));
-                Assert.IsNull(error, error?.ToString());
-                Assert.IsTrue(endpoint.Authorizations.All(header => header == "Bearer sk-new"));
-                Assert.Contains(body => body.Contains("\"model\":\"my-retry-model\"", StringComparison.Ordinal), endpoint.Requests);
+                Assert.AreEqual("sk-new", await store.GetApiKeyAsync(created.Id));
+                Assert.IsEmpty(endpoint.Requests);
             }
             finally { window.Close(); }
         });
@@ -2754,11 +2530,8 @@ public sealed class ProviderSetupViewUiTests
             view.ProviderChanged += _ => notifications++;
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 TextBox name = Find<TextBox>(view, "SetupNameBox");
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
                 name.Text = "my-draft-name";
-                model.Text = "my-draft-model";
                 AiSettings external = mode == "shared" ? settings : await store.LoadAsync();
                 AiProvider latest = external.Providers.Single();
                 latest.Name = "external-name";
@@ -2782,29 +2555,27 @@ public sealed class ProviderSetupViewUiTests
                 Assert.AreEqual("external-model", currentModel.Model);
                 Assert.AreEqual("external global prompt", settings.SystemPrompt);
                 Assert.AreSame(name, Find<TextBox>(view, "SetupNameBox"));
-                Assert.AreSame(model, Find<TextBox>(view, "SetupModelBox"));
                 Assert.AreEqual("my-draft-name", name.Text);
-                Assert.AreEqual("my-draft-model", model.Text);
                 TextBlock conflict = Find<TextBlock>(view, "SetupConflictValues");
                 Assert.IsTrue(IsShown(conflict));
                 Assert.Contains("external-name", conflict.Text!);
-                Assert.Contains("external-model", conflict.Text!);
+                Assert.DoesNotContain("external-model", conflict.Text!);
                 Assert.AreEqual(0, notifications);
                 Assert.IsEmpty(endpoint.Requests);
                 await ClickPrimaryAsync(view);
                 Assert.AreEqual("my-draft-name", current.Name);
-                Assert.AreEqual("my-draft-model", currentModel.Model);
+                Assert.AreEqual("external-model", currentModel.Model);
                 Assert.AreEqual(4321, currentModel.MaxTokens);
                 Assert.AreEqual("external model prompt", currentModel.SystemPrompt);
                 Assert.AreEqual("external global prompt", settings.SystemPrompt);
                 Assert.AreEqual(1, notifications);
                 AiProvider saved = (await store.LoadAsync()).Providers.Single();
-                Assert.AreEqual("my-draft-model", saved.Models[0].Model);
+                Assert.AreEqual("external-model", saved.Models[0].Model);
                 Assert.AreEqual(4321, saved.Models[0].MaxTokens);
                 (Exception? error, _) = await HealthProbe.ProbeAsync(store, new ResolvedModel(current, currentModel));
                 Assert.IsNull(error, error?.ToString());
                 Assert.AreEqual("Bearer sk-original", endpoint.Authorizations[^1]);
-                Assert.Contains("\"model\":\"my-draft-model\"", endpoint.Requests[^1]);
+                Assert.Contains("\"model\":\"external-model\"", endpoint.Requests[^1]);
                 if (mode == "replacement")
                 {
                     Assert.AreEqual("opened-model", opened.Models[0].Model,
@@ -2812,101 +2583,6 @@ public sealed class ProviderSetupViewUiTests
                 }
             }
             finally { window.Close(); }
-        });
-    }
-
-    [TestMethod]
-    [DataRow("model")]
-    [DataRow("matching-model")]
-    [DataRow("protocol")]
-    public void LateCatalogue_OnlyAbsorbsItsOwnChangesAndStillRejectsAnExternalModelEdit(string field)
-    {
-        OnUi(async () =>
-        {
-            using var catalogue = new HeldModelsEndpoint();
-            await using var endpoint = new SseStub(KeySaveProbeSse);
-            using var context = new TestPluginContext();
-            AiProvider source = ProviderCatalog.Find("custom-openai")!.CreateProvider();
-            source.BaseUrl = catalogue.BaseUrl + "/v1";
-            source.Models[0].Model = "opened-model";
-            await context.Secrets.SetAsync($"apikey:{source.Id}", "sk-original");
-            (Window window, ProviderSetupView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, new AiSettings { Providers = [source] }, "custom-openai");
-            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.ModelsChanged += () => arrived.TrySetResult();
-            int notifications = 0;
-            view.ProviderChanged += _ => notifications++;
-            Button originalPrimary = Find<Button>(view, "SetupPrimaryButton");
-            Task? saving = null;
-            try
-            {
-                BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                object row = ((System.Collections.IEnumerable)typeof(ProviderSetupView)
-                    .GetField("_cards", flags)!.GetValue(view)!).Cast<object>().Single(item =>
-                        ((ProviderCatalogEntry)item.GetType().GetProperty("Entry")!.GetValue(item)!).Id == "custom-openai");
-                saving = (Task)typeof(ProviderSetupView).GetMethod("PrimaryAsync", flags)!.Invoke(view, [row])!;
-                Assert.IsFalse(originalPrimary.IsEnabled);
-                await catalogue.Requested.WaitAsync(TimeSpan.FromSeconds(10));
-                view.FocusEntry("custom-openai");
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
-                TextBox name = Find<TextBox>(view, "SetupNameBox");
-                TextBox model = Find<TextBox>(view, "SetupModelBox");
-                name.Text = "my-draft-name";
-                model.Text = "my-draft-model";
-                string externalModel = field == "matching-model" ? "old-model" : "external-model";
-                if (field != "protocol") source.Models[0].Model = externalModel;
-                else source.Models[0].Protocol = ChatProtocol.AnthropicMessages;
-                catalogue.Release();
-                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await saving.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.AreEqual("my-draft-name", name.Text);
-                Assert.AreEqual("my-draft-model", model.Text);
-                Assert.Contains("old-model", source.AvailableModels);
-                if (field == "matching-model")
-                {
-                    Assert.HasCount(1, source.Models.Where(item => item.Model == "old-model").ToArray(),
-                    "等待目录期间已添加或改名为该型号,不能再生成同型号配置");
-                }
-
-                if (field != "protocol") Assert.AreEqual(externalModel, source.Models[0].Model);
-                else Assert.AreEqual(ChatProtocol.AnthropicMessages, source.Models[0].Protocol);
-                Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
-                await ClickPrimaryAsync(view);
-                Assert.AreEqual(1, notifications, "晚到目录不能把外部模型修改当成可覆盖基线");
-                Assert.IsEmpty(endpoint.Requests);
-                Assert.AreEqual(catalogue.BaseUrl + "/v1", source.BaseUrl);
-                Assert.AreEqual("my-draft-model", model.Text);
-                Assert.AreEqual(new Loc("en")["SetupConfigChanged"], Find<TextBlock>(view, "SetupProgressText").Text);
-                if (field == "protocol")
-                {
-                    ComboBox protocol = Find<ComboBox>(view, "SetupProtocolCombo");
-                    Assert.AreEqual((int)ChatProtocol.AnthropicMessages, protocol.SelectedIndex,
-                        "未编辑协议先跟随外部生效值");
-                    protocol.SelectedIndex = (int)ChatProtocol.OpenAiChatCompletions;
-                }
-                // 换到了另一台主机:旧 Key 不跟过去,为新主机填一把(只有这一把要换,不用二次确认)
-                Find<TextBox>(view, "SetupKeyBox").Text = "sk-for-new-host";
-                await ClickPrimaryAsync(view);
-                Assert.AreEqual(2, notifications);
-                Assert.AreEqual("my-draft-name", source.Name);
-                Assert.AreEqual("my-draft-model", source.Models[0].Model);
-                Assert.AreEqual(ChatProtocol.OpenAiChatCompletions, new ResolvedModel(source, source.Models[0]).Protocol);
-                Assert.AreSame(source, settings.Providers.Single());
-                (Exception? error, _) = await HealthProbe.ProbeAsync(store, new ResolvedModel(source, source.Models[0]));
-                Assert.IsNull(error, error?.ToString());
-                Assert.AreEqual("Bearer sk-for-new-host", endpoint.Authorizations[^1]);
-                Assert.DoesNotContain("Bearer sk-original", endpoint.Authorizations);
-                Assert.Contains("\"model\":\"my-draft-model\"", endpoint.Requests[^1]);
-            }
-            finally
-            {
-                catalogue.Release();
-                try
-                {
-                    if (saving is not null) await saving.WaitAsync(TimeSpan.FromSeconds(40));
-                }
-                finally { window.Close(); }
-            }
         });
     }
 
@@ -2946,7 +2622,6 @@ public sealed class ProviderSetupViewUiTests
                 Assert.AreSame(model, provider.Models[0]);
                 Assert.AreEqual("latest-name", Find<TextBox>(view, "SetupNameBox").Text);
                 Assert.AreEqual(latest.BaseUrl + "/v1", Find<TextBox>(view, "SetupBaseUrlBox").Text);
-                Assert.AreEqual("latest-model", Find<TextBox>(view, "SetupModelBox").Text);
                 Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, Find<ComboBox>(view, "SetupProtocolCombo").SelectedIndex);
                 Assert.AreEqual("sk-latest", Find<TextBox>(view, "SetupKeyBox").Text);
                 Assert.IsEmpty(original.Requests);
@@ -2989,7 +2664,6 @@ public sealed class ProviderSetupViewUiTests
             Button primary = Find<Button>(view, "SetupPrimaryButton");
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 await PumpAsync(2);
                 TextBox name = Find<TextBox>(view, "SetupNameBox");
                 TextBox key = Find<TextBox>(view, "SetupKeyBox");
@@ -3149,13 +2823,11 @@ public sealed class ProviderSetupViewUiTests
                 await ShowAsync(context, new AiSettings { Providers = creating ? [] : [seed] }, "custom-openai");
             try
             {
-                Find<ToggleButton>(view, "SetupAdvancedToggle").IsChecked = true;
                 TextBox name = Find<TextBox>(view, "SetupNameBox");
                 TextBox key = Find<TextBox>(view, "SetupKeyBox");
                 Button primary = Find<Button>(view, "SetupPrimaryButton");
                 name.Text = "  submitted-name  ";
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
-                Find<TextBox>(view, "SetupModelBox").Text = "submitted-model";
                 key.Text = "sk-submitted";
                 storage.Hold = true;
                 Click(primary);

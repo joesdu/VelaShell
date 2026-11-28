@@ -33,7 +33,6 @@ public sealed class BridgeEndpointQuirksTests
     private static InboundMessage Message(string text = "服务器磁盘满了")
         => new("ch1", "chat-1", false, "u1", "Ann", text, "m1", true);
 
-
     /// <summary>跑一个回合,把 runner 真正发出去的请求体抓回来。</summary>
     private static async Task<string> WireBodyAsync(BridgeSettings bridge)
     {

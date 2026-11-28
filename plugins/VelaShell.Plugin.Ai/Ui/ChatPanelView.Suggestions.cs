@@ -105,7 +105,7 @@ public partial class ChatPanelView
                 return;
             }
             (ProviderCredential latestCredential, string? latestKeyId) = await _store.ResolveCredentialWithKeyIdAsync(provider,
-                refreshTokens: false, keyId: selectedKeyId, cancellationToken: token);
+                keyId: selectedKeyId, cancellationToken: token);
             if (latestKeyId != selectedKeyId || !SameCredential(credential, latestCredential)
                 || !await StillVerifiedAsync(provider, latestCredential, token, sentModel, selectedKeyId, verifiedProviderVersion)
                 || !IsCurrent())
