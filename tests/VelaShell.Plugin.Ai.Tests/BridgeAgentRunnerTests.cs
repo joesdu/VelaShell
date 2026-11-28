@@ -1,3 +1,4 @@
+using System.Text.Json;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Bridge;
 using VelaShell.Plugin.Ai.Chat;
@@ -48,6 +49,35 @@ public sealed class BridgeAgentRunnerTests
         BridgeTurn turn = await Create(context).RunAsync(new BridgeConversation("ch1", "chat-1"),
             new BridgeSettings(), Message(), Deny, English, null, null, CancellationToken.None);
         Assert.AreEqual(English["ImageDesktopOnly"], turn.Text);
+    }
+
+    [TestMethod]
+    public async Task GroupSpeakerChange_PreservesThePreviousWirePrefix()
+    {
+        await using var endpoint = new SseStub("data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+        using var context = new TestPluginContext();
+        var provider = new AiProvider
+        {
+            BaseUrl = endpoint.BaseUrl,
+            DefaultProtocol = ChatProtocol.OpenAiChatCompletions,
+            Models = [new AiModelConfig { Model = "m" }]
+        };
+        await new AiSettingsStore(context).SaveAsync(new AiSettings { Providers = [provider], ActiveModelId = provider.Models[0].Id });
+        BridgeAgentRunner runner = Create(context);
+        var conversation = new BridgeConversation("ch1", "chat-1");
+        var settings = new BridgeSettings { Mode = ChatMode.Chat };
+        InboundMessage first = Message("first") with { IsGroup = true };
+        await runner.RunAsync(conversation, settings, first, Deny, English, null, null, CancellationToken.None);
+        await runner.RunAsync(conversation, settings, first with { UserId = "u2", UserName = "Bob", Text = "second", MessageId = "m2" }, Deny, English, null, null, CancellationToken.None);
+        Assert.HasCount(2, endpoint.Requests);
+        using var cold = JsonDocument.Parse(endpoint.Requests[0]);
+        using var warm = JsonDocument.Parse(endpoint.Requests[1]);
+        JsonElement previous = cold.RootElement.GetProperty("messages");
+        JsonElement next = warm.RootElement.GetProperty("messages");
+        for (int i = 0; i < previous.GetArrayLength(); i++)
+            Assert.AreEqual(previous[i].GetRawText(), next[i].GetRawText(), $"Prefix differs at message {i}");
+        Assert.DoesNotContain("Ann", previous[0].GetRawText());
+        Assert.Contains("Bob", next[next.GetArrayLength() - 1].GetRawText());
     }
 
     [TestMethod]

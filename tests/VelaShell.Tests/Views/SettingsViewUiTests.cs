@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -42,8 +43,8 @@ public class SettingsViewUiTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                var actions = window.GetVisualDescendants().OfType<Button>().ToArray();
-                foreach (var command in new System.Windows.Input.ICommand[] { vm.SaveCommand, vm.SshKeys.GenerateCommand })
+                Button[] actions = window.GetVisualDescendants().OfType<Button>().ToArray();
+                foreach (ICommand command in new System.Windows.Input.ICommand[] { vm.SaveCommand, vm.SshKeys.GenerateCommand })
                 {
                     Button primary = actions.Single(b => b.Command == command);
                     Button secondary = ((Panel)primary.Parent!).Children.OfType<Button>().Single(b => b.Classes.Contains("dlg-outline"));

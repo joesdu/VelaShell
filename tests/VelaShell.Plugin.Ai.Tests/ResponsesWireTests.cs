@@ -242,7 +242,7 @@ public sealed class ResponsesWireTests
     }
 
     /// <summary>每一步都让模型调一次 <c>peek</c> 的 Responses 流(response id 是真的会被拿去续接的那种)。</summary>
-    private const string FunctionCallSse =
+    internal const string FunctionCallSse =
         """
         event: response.created
         data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_stub","object":"response","created_at":1,"status":"in_progress","model":"m","output":[]}}

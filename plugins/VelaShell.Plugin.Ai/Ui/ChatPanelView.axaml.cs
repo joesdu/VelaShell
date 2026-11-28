@@ -1117,6 +1117,7 @@ public partial class ChatPanelView : UserControl
             conv.Breakdown = breakdown;
             if (ReferenceEquals(conv, _active)) UpdateUsageText();
         });
+        _context.Log.Debug(conv.CacheDiagnostics.Observe(outgoing, options, conv.SummarizedThrough, conv.DroppedFromContext));
     }
 
     /// <summary>用量悬停面板(第一次有用量时建,之后就地刷新)。</summary>
@@ -2113,7 +2114,7 @@ public partial class ChatPanelView : UserControl
                 SteeringChatClient steering = WrapForSteering(inner);
                 client = steering;
                 await BeginSteering(steering);
-                options = CreateRequestOptions(current);
+                options = CreateRequestOptions(current, turnConversationId);
                 // 检索优先走供应商自带的服务端工具:它跑在模型那一侧,不经本机,结果自带引用。
                 // 但只有 Anthropic Messages 与 OpenAI Responses 认这套,其余协议(Chat Completions、
                 // Ollama、多数中转站)解不出来,回落到插件自带的 web_search。用户可以在全局设置里关掉。
@@ -2207,7 +2208,7 @@ public partial class ChatPanelView : UserControl
                         steering = WrapForSteering(inner);
                         client = steering;
                         await BeginSteering(steering);
-                        options = CreateRequestOptions(current);
+                        options = CreateRequestOptions(current, turnConversationId);
                     }
                     if (nativeSearch)
                     {
@@ -2257,7 +2258,7 @@ public partial class ChatPanelView : UserControl
                     steering = WrapForSteering(inner);
                     client = steering;
                     await BeginSteering(steering);
-                    options = CreateRequestOptions(current);
+                    options = CreateRequestOptions(current, turnConversationId);
                 }
                 if (!AiSettingsStore.IsImageModel(current))
                 {
@@ -2271,7 +2272,7 @@ public partial class ChatPanelView : UserControl
                 string systemPrompt = new SystemPromptBuilder()
                     .Add(SystemPromptBuilder.Base, BuildSystemPrompt(mode, nativeSearch))
                     .AddToolGuidance(options.Tools)
-                    .Add(SystemPromptBuilder.Images, imageToolsEnabled ? ImageGuidance + ImagesFor(conv).Describe() : null)
+                    .Add(SystemPromptBuilder.Images, imageToolsEnabled ? ImageGuidance : null)
                     .AddSkills(options.Tools, turnSkills)
                     // 记忆清单:三种模式都放(对话 / 计划模式只读);关了记忆就不放
                     .Add(SystemPromptBuilder.Memory, _settings.MemoryEnabled ? MemoryToolSource.Index(Memories.List()) : null)
@@ -2291,16 +2292,6 @@ public partial class ChatPanelView : UserControl
                 }
                 // 这一段(系统提示词、历史、这次的用户消息)运行内压缩不清不折
                 runCompactor?.PrefixCount = requestMessages.Count;
-                // Anthropic 的提示词缓存断点(其它协议不认这个标记,打了也只是多一个被忽略的字段)
-                if (current.Protocol == ChatProtocol.AnthropicMessages && current.PromptCaching)
-                {
-                    PromptCache.Apply(requestMessages);
-                }
-                else
-                {
-                    // 关掉之后要把历史上残留的标记抹干净,否则一直挂着(内容对象跨轮复用)
-                    PromptCache.Clear(History);
-                }
             }
 
             // ── 站与站之间:开口之前断掉或空结先原地重来一次,再换一家 ──
@@ -3063,6 +3054,7 @@ public partial class ChatPanelView : UserControl
         TotalCachedInputTokens = 0;
         TotalCacheWriteTokens = 0;
         Cur.Breakdown = null;
+        Cur.CacheDiagnostics = new();
         UpdateUsageText();
     }
 
@@ -3218,7 +3210,7 @@ public partial class ChatPanelView : UserControl
     /// 按这一站的模型配置建请求参数:输出上限、温度、top-p、停止序列,再套上思考档位与端点怪癖。
     /// 开跑、MCP 连接后复验到配置变化、对话模式复验到配置变化,三处都用它(ai-plan §12.2 的 1e)。
     /// </summary>
-    private static ChatOptions CreateRequestOptions(ResolvedModel current)
+    internal static ChatOptions CreateRequestOptions(ResolvedModel current, string conversationId)
     {
         var options = new ChatOptions
         {
@@ -3234,13 +3226,14 @@ public partial class ChatPanelView : UserControl
         // 这一家端点不认的参数在这儿摘掉(私有后端常常只是标准协议的受限子集,
         // 多发一个字段就整轮 400)。差异全在目录数据里,见 UnsupportedParameters。
         AiSettingsStore.ApplyEndpointQuirks(options, current);
+        OpenAiPromptAffinity.Apply(options, current, conversationId);
         return options;
     }
 
-    /// <summary>作图指引的固定部分(本轮启用了作图工具时追加,后面接上这段对话里图片的清单)。</summary>
+    /// <summary>图片 ID 随消息传递；找不到较早的 ID 时按需查清单，不改写系统前缀。</summary>
     internal const string ImageGuidance =
         "\nImage tools are available. For explicit image creation requests, use generate_image with a standalone prompt incorporating the relevant conversation details. " +
-        "For changes to an existing image use edit_image with its exact conversation image ID. Do not claim success before the tool succeeds. " +
+        "For changes to an existing image use edit_image with its exact conversation image ID. If an earlier ID is missing from context, use list_image_references. Do not claim success before the tool succeeds. " +
         "Never automatically retry failed image operations. Do not include unrelated terminal content or secrets in image prompts.\n";
 
     /// <summary>

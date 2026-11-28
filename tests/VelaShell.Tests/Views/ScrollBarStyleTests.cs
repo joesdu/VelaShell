@@ -173,7 +173,7 @@ public sealed class ScrollBarStyleTests
 
     private static void AssertTransparentTrack(ScrollBar bar)
     {
-        var track = bar.GetVisualDescendants().OfType<Rectangle>().Single(r => r.Name == "TrackRect");
+        Rectangle track = bar.GetVisualDescendants().OfType<Rectangle>().Single(r => r.Name == "TrackRect");
         Assert.IsTrue(track.Fill is ISolidColorBrush { Color.A: 0 }, "展开时滑道背景应保持透明");
     }
 

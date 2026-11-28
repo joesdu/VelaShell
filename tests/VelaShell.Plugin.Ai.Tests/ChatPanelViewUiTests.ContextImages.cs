@@ -154,6 +154,11 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsTrue(await WaitForAsync(() => images.Requests.Count == 2 && !Find<Viewbox>(panel, "StopIcon").IsVisible));
                 Assert.Contains("name=\"image[]\"", images.Requests[1].Body);
                 Assert.Contains("Keep the cat unchanged", images.Requests[1].Body);
+                using var before = JsonDocument.Parse(chat.Requests[0].Body);
+                using var after = JsonDocument.Parse(chat.Requests[^1].Body);
+                JsonElement system = before.RootElement.GetProperty("messages")[0];
+                Assert.AreEqual(system.GetRawText(), after.RootElement.GetProperty("messages")[0].GetRawText(),
+                    "An image receipt must not rewrite the system prefix, including after a history reload.");
                 Assert.HasCount(2, Find<StackPanel>(panel, "MessagesPanel").GetVisualDescendants().OfType<Image>().Where(i => i.Source is not null).ToList());
                 Assert.AreEqual(text.Models[0].Id, PanelSettings(panel).ActiveModelId);
             }
@@ -257,6 +262,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsTrue(await WaitForAsync(() => chat.Requests.Count > 0 && !Find<Viewbox>(panel, "StopIcon").IsVisible));
                 Assert.DoesNotContain("generate_image", chat.Requests[0].Body);
                 Assert.DoesNotContain("edit_image", chat.Requests[0].Body);
+                Assert.DoesNotContain("list_image_references", chat.Requests[0].Body);
             }
             finally { panel.Detach(); window.Close(); }
         });

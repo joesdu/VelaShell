@@ -405,6 +405,9 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
         {
             _gate.Release();
         }
+        // MCP discovery need not preserve order between connections. Sort after name resolution
+        // so an unchanged authorized catalog renders the same prefix without rebinding any tool.
+        tools.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Name, b.Name));
         return (tools, errors);
     }
 

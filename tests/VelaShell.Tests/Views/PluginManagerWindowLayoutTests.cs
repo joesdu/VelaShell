@@ -78,8 +78,10 @@ public sealed class PluginManagerWindowLayoutTests
         DropPlugin(user, "acme.redis", "Redis", "inProcess");
         await using PluginManager manager = new(new()
         {
-            PluginRoots = [user, bundled], UserPluginRoot = user,
-            DataRootDirectory = Path.Combine(_root, "data"), HostVersion = "2.0.0"
+            PluginRoots = [user, bundled],
+            UserPluginRoot = user,
+            DataRootDirectory = Path.Combine(_root, "data"),
+            HostVersion = "2.0.0"
         });
         await manager.StartAsync();
         await manager.DisableAsync("acme.redis");
