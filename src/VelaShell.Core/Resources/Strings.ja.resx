@@ -281,7 +281,7 @@
 繰り返し発生する場合は、他の VelaShell ウィンドウを閉じてから再試行してください。</value>
   </data>
   <data name="BrowseKeyFile" xml:space="preserve">
-    <value>参照…</value>
+    <value>参照</value>
   </data>
   <data name="Cancel" xml:space="preserve">
     <value>キャンセル</value>
@@ -830,10 +830,10 @@
     <value>レイアウト テンプレート</value>
   </data>
   <data name="LayoutTemplate_SaveCurrent" xml:space="preserve">
-    <value>現在のレイアウトをテンプレートとして保存…</value>
+    <value>現在のレイアウトをテンプレートとして保存</value>
   </data>
   <data name="LayoutTemplate_Manage" xml:space="preserve">
-    <value>レイアウト テンプレートの管理…</value>
+    <value>レイアウト テンプレートの管理</value>
   </data>
   <data name="LayoutTemplate_None" xml:space="preserve">
     <value>レイアウト テンプレートはまだありません</value>
@@ -926,10 +926,10 @@
     <value>無題のタブ</value>
   </data>
   <data name="LayoutTemplate_Export" xml:space="preserve">
-    <value>エクスポート…</value>
+    <value>エクスポート</value>
   </data>
   <data name="LayoutTemplate_Import" xml:space="preserve">
-    <value>インポート…</value>
+    <value>インポート</value>
   </data>
   <data name="LayoutTemplate_ExportDialogTitle" xml:space="preserve">
     <value>レイアウト テンプレートのエクスポート</value>
@@ -1055,7 +1055,7 @@
     <value>ダウンロード</value>
   </data>
   <data name="DownloadAs" xml:space="preserve">
-    <value>名前を付けてダウンロード…</value>
+    <value>名前を付けてダウンロード</value>
   </data>
   <data name="DualSftp_CannotReceive" xml:space="preserve">
     <value>{0} は別のサーバーからストリームで送られるファイルを受け取れません(プラグインがストリームアップロードに対応していません)。</value>
@@ -1734,7 +1734,7 @@
     <value>データを取得できません</value>
   </data>
   <data name="MoveTo" xml:space="preserve">
-    <value>移動…</value>
+    <value>移動</value>
   </data>
   <data name="MoveToGroup" xml:space="preserve">
     <value>グループへ移動</value>
@@ -1752,7 +1752,7 @@
     <value>{0} 件が失敗しました。最初のエラー: {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
-    <value>コピー先…</value>
+    <value>コピー先</value>
   </data>
   <data name="SftpCopyToPrompt" xml:space="preserve">
     <value>コピー先のパスを入力</value>
@@ -2364,7 +2364,7 @@
     <value>ファイル</value>
   </data>
   <data name="Profile_MoreProtocols" xml:space="preserve">
-    <value>プロトコルを追加…</value>
+    <value>プロトコルを追加</value>
   </data>
   <data name="Profile_PickTypeHeading" xml:space="preserve">
     <value>接続の種類を選択</value>
@@ -3217,7 +3217,7 @@
     <value>「{0}」には以下のカテゴリが含まれています。チェックしたものだけを置き換え、それ以外の設定はそのままです。確認してから保存してください。</value>
   </data>
   <data name="SetTransfer_ExportButton" xml:space="preserve">
-    <value>エクスポート…</value>
+    <value>エクスポート</value>
   </data>
   <data name="SetTransfer_ImportButton" xml:space="preserve">
     <value>インポート</value>
@@ -3370,10 +3370,10 @@
     <value>鍵をエクスポート</value>
   </data>
   <data name="SetKeys_ExportPublicKey" xml:space="preserve">
-    <value>公開鍵をエクスポート…</value>
+    <value>公開鍵をエクスポート</value>
   </data>
   <data name="SetKeys_ExportPrivateKey" xml:space="preserve">
-    <value>秘密鍵をエクスポート…</value>
+    <value>秘密鍵をエクスポート</value>
   </data>
   <data name="SetKeys_ExportPrivateKeyTitle" xml:space="preserve">
     <value>秘密鍵をエクスポート</value>
@@ -3468,10 +3468,10 @@
     <value>// known_hosts をインポートしてコマンドラインの ssh と信頼の基準を共有します（@cert-authority と @revoked の行は下の信頼済みホスト CA へ）。信頼済みホストを OpenSSH 形式でエクスポートすることもできます</value>
   </data>
   <data name="KnownHosts_Import" xml:space="preserve">
-    <value>インポート…</value>
+    <value>インポート</value>
   </data>
   <data name="KnownHosts_Export" xml:space="preserve">
-    <value>エクスポート…</value>
+    <value>エクスポート</value>
   </data>
   <data name="KnownHosts_HashOnExport" xml:space="preserve">
     <value>エクスポート時にホスト名をハッシュ化</value>
@@ -4096,7 +4096,7 @@
     <value>// ファイル転送の最大帯域を制限</value>
   </data>
   <data name="SetTransfer_Browse" xml:space="preserve">
-    <value>参照…</value>
+    <value>参照</value>
   </data>
   <data name="SetTransfer_ConflictAsk" xml:space="preserve">
     <value>確認する</value>
@@ -5380,7 +5380,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>ログフォルダーを開く</value>
   </data>
   <data name="SetAbout_ExportDiagnostics" xml:space="preserve">
-    <value>診断パッケージを書き出す…</value>
+    <value>診断パッケージを書き出す</value>
   </data>
   <data name="SetAbout_ExportDiagnosticsTip" xml:space="preserve">
     <value>診断ログ、クラッシュ記録、バージョン、プラグイン一覧を集め（転送記録やプラグインのログなどは追加で選べます）、ホスト名・ユーザー名・IP などを規則に従って伏せてから zip としてこのコンピューターに保存します。アップロードはしません。伏せ漏れがありうるので、送る前に中身を確認してください。</value>
@@ -5416,7 +5416,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>ほかに含められるログはありません。</value>
   </data>
   <data name="DiagBundle_PickConfirm" xml:space="preserve">
-    <value>エクスポート…</value>
+    <value>エクスポート</value>
   </data>
   <data name="DiagBundle_OptionTransfer" xml:space="preserve">
     <value>転送記録</value>
@@ -5770,7 +5770,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>背景画像</value>
   </data>
   <data name="SetAppear_BackgroundImageBrowse" xml:space="preserve">
-    <value>参照…</value>
+    <value>参照</value>
   </data>
   <data name="SetAppear_BackgroundImageClear" xml:space="preserve">
     <value>クリア</value>
@@ -5800,7 +5800,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>パスを編集 (Ctrl+L)</value>
   </data>
   <data name="Sftp_SearchOpen" xml:space="preserve">
-    <value>リモートファイルを検索…</value>
+    <value>リモートファイルを検索</value>
   </data>
   <data name="Sftp_FilterToggle" xml:space="preserve">
     <value>このフォルダーを絞り込む</value>
@@ -5809,7 +5809,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>名前で絞り込み</value>
   </data>
   <data name="Sftp_SearchHere" xml:space="preserve">
-    <value>このフォルダーで検索…</value>
+    <value>このフォルダーで検索</value>
   </data>
   <data name="Sftp_OpenTerminalHere" xml:space="preserve">
     <value>ここでターミナルを開く</value>
@@ -6124,7 +6124,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>データベースをダウンロード</value>
   </data>
   <data name="Trace_GeoPick" xml:space="preserve">
-    <value>ローカルファイルを選択…</value>
+    <value>ローカルファイルを選択</value>
   </data>
   <data name="Trace_GeoFileType" xml:space="preserve">
     <value>IP 位置データベース (*.mmdb, *.gz)</value>
@@ -6139,7 +6139,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>IP 位置データ提供: DB-IP.com (CC BY 4.0)</value>
   </data>
   <data name="XImport_Browse" xml:space="preserve">
-    <value>参照…</value>
+    <value>参照</value>
   </data>
   <data name="XImport_Rescan" xml:space="preserve">
     <value>再スキャン</value>
@@ -6286,7 +6286,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="PluginPermDownload_Preview"><value>リモートソース: {0}&#10;サイズ: {3}&#10;ローカル保存先: {1}&#10;保存先の方針: {2}</value></data>
   <data name="PluginPermSession_Title"><value>接続要求</value></data>
   <data name="PluginPermSession_Message"><value>プラグイン「{0}」が {1} への接続を要求しています。プラグインが示した理由:</value></data>
-  <data name="PluginManager_Install"><value>.vpx をインストール…</value></data>
+  <data name="PluginManager_Install"><value>.vpx をインストール</value></data>
   <data name="PluginManager_Uninstall"><value>アンインストール</value></data>
   <data name="PluginManager_Reload"><value>再読み込み</value></data>
   <data name="PluginManager_ViewLog" xml:space="preserve">
@@ -6403,7 +6403,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>信頼して接続</value>
   </data>
   <data name="XImport_MenuItemAll" xml:space="preserve">
-    <value>他のツールからセッションをインポート…</value>
+    <value>他のツールからセッションをインポート</value>
   </data>
   <data name="XImport_TitleAll" xml:space="preserve">
     <value>セッションのインポート</value>
@@ -6652,7 +6652,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>接続設定 {0} が見つかりません(削除された可能性があります)。何も変更していません。</value>
   </data>
   <data name="SshInfo_Menu" xml:space="preserve">
-    <value>接続情報…</value>
+    <value>接続情報</value>
   </data>
   <data name="SshInfo_Title" xml:space="preserve">
     <value>接続情報</value>
@@ -7241,7 +7241,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>両ペインの現在のフォルダーで異なる項目を選択します(現在の階層のみ)</value>
   </data>
   <data name="Sync_SynchronizeEllipsis" xml:space="preserve">
-    <value>同期…</value>
+    <value>同期</value>
   </data>
   <data name="Sync_SynchronizeTip" xml:space="preserve">
     <value>2 つのディレクトリツリーを比較して同期するか、リモートディレクトリを最新に保ちます</value>
@@ -7259,7 +7259,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>リモートディレクトリ</value>
   </data>
   <data name="Sync_Browse" xml:space="preserve">
-    <value>参照…</value>
+    <value>参照</value>
   </data>
   <data name="Sync_Direction" xml:space="preserve">
     <value>方向</value>
@@ -8429,7 +8429,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>スクリーンショットをコピー</value>
   </data>
   <data name="XServer_SaveScreenshot" xml:space="preserve">
-    <value>スクリーンショットを保存…</value>
+    <value>スクリーンショットを保存</value>
   </data>
   <data name="XServer_SaveScreenshotTitle" xml:space="preserve">
     <value>スクリーンショットを保存</value>
@@ -9105,7 +9105,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>(参照している共有資格情報は存在しません)</value>
   </data>
   <data name="Profile_CredNew" xml:space="preserve">
-    <value>新規…</value>
+    <value>新規</value>
   </data>
   <data name="Profile_CredNewTip" xml:space="preserve">
     <value>このフォームのユーザー名とパスワード / 鍵から共有資格情報を作成し、この接続で使います</value>
@@ -9262,13 +9262,13 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>その他</value>
   </data>
   <data name="Tree_ImportFile" xml:space="preserve">
-    <value>ファイルから接続をインポート…</value>
+    <value>ファイルから接続をインポート</value>
   </data>
   <data name="Tree_ExportAll" xml:space="preserve">
-    <value>すべての接続をエクスポート…</value>
+    <value>すべての接続をエクスポート</value>
   </data>
   <data name="Tree_SaveCsvTemplate" xml:space="preserve">
-    <value>CSV インポート用テンプレートを保存…</value>
+    <value>CSV インポート用テンプレートを保存</value>
   </data>
   <data name="Tree_SortGroupsByName" xml:space="preserve">
     <value>グループを名前順に並べ替え</value>
@@ -9301,10 +9301,10 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>下へ移動</value>
   </data>
   <data name="Tree_ExportGroup" xml:space="preserve">
-    <value>このグループをエクスポート…</value>
+    <value>このグループをエクスポート</value>
   </data>
   <data name="Tree_ImportIntoGroup" xml:space="preserve">
-    <value>このグループにインポート…</value>
+    <value>このグループにインポート</value>
   </data>
   <data name="Tree_OpenSelected" xml:space="preserve">
     <value>{0} 件の接続を開く</value>
@@ -9319,10 +9319,10 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>選択した {0} 件の接続を削除しますか？この操作は元に戻せません。</value>
   </data>
   <data name="Tree_BatchEdit" xml:space="preserve">
-    <value>一括編集…</value>
+    <value>一括編集</value>
   </data>
   <data name="Tree_ExportSelected" xml:space="preserve">
-    <value>選択した接続をエクスポート…</value>
+    <value>選択した接続をエクスポート</value>
   </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>接続を開く</value>
@@ -9625,7 +9625,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>2 回入力したパスフレーズが一致しません。</value>
   </data>
   <data name="SessExport_ExportButton" xml:space="preserve">
-    <value>エクスポート…</value>
+    <value>エクスポート</value>
   </data>
   <data name="SessExport_Failed" xml:space="preserve">
     <value>エクスポートに失敗しました：{0}</value>
@@ -10013,11 +10013,11 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="SetGeneral_MasterPasswordStatusLocked" xml:space="preserve"><value>有効 · ロック中</value></data>
   <data name="SetGeneral_MasterPasswordRecovery" xml:space="preserve"><value>回復コードあり</value></data>
   <data name="SetGeneral_MasterPasswordNoRecovery" xml:space="preserve"><value>回復コードなし</value></data>
-  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>有効にする…</value></data>
-  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>ロック解除…</value></data>
+  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>有効にする</value></data>
+  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>ロック解除</value></data>
   <data name="SetGeneral_MasterPasswordLockNow" xml:space="preserve"><value>今すぐロック</value></data>
-  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>変更…</value></data>
-  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>無効にする…</value></data>
+  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>変更</value></data>
+  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>無効にする</value></data>
   <data name="SetGeneral_AutoLock" xml:space="preserve"><value>無操作で自動ロック(分)</value></data>
   <data name="SetGeneral_AutoLockDesc" xml:space="preserve"><value>// VelaShell のウィンドウでこの分数キーボード・マウス操作がないとロックします。0 = 自動ロックしない。マスターパスワード有効時のみ働きます</value></data>
   <data name="SetGeneral_LockOnSystemLock" xml:space="preserve"><value>システムのロック時にロック</value></data>
@@ -10112,7 +10112,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="ChannelManager_ResumeSelected" xml:space="preserve"><value>選択を再開</value></data>
   <data name="ChannelManager_LeaveSelected" xml:space="preserve"><value>選択をチャンネルから退出</value></data>
   <data name="ChannelManager_Search" xml:space="preserve"><value>ターミナルを検索</value></data>
-  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>参加 / 移動先…</value></data>
+  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>参加 / 移動先</value></data>
   <data name="ChannelManager_MatrixHint" xml:space="preserve"><value>各ターミナルは1つのチャンネルに参加</value></data>
   <data name="ChannelManager_ColumnSelection" xml:space="preserve"><value>選択</value></data>
   <data name="ChannelManager_ChannelA" xml:space="preserve"><value>チャンネル A</value></data>

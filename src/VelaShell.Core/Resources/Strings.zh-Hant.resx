@@ -946,7 +946,7 @@
     <value>下載</value>
   </data>
   <data name="DownloadAs" xml:space="preserve">
-    <value>下載為…</value>
+    <value>下載為</value>
   </data>
   <data name="Refresh" xml:space="preserve">
     <value>重新整理</value>
@@ -985,7 +985,7 @@
     <value>編輯路徑 (Ctrl+L)</value>
   </data>
   <data name="Sftp_SearchOpen" xml:space="preserve">
-    <value>搜尋遠端檔案…</value>
+    <value>搜尋遠端檔案</value>
   </data>
   <data name="Sftp_FilterToggle" xml:space="preserve">
     <value>篩選目前的目錄</value>
@@ -994,7 +994,7 @@
     <value>依名稱篩選</value>
   </data>
   <data name="Sftp_SearchHere" xml:space="preserve">
-    <value>在此目錄中搜尋…</value>
+    <value>在此目錄中搜尋</value>
   </data>
   <data name="Sftp_OpenTerminalHere" xml:space="preserve">
     <value>在此處開啟終端機</value>
@@ -1225,7 +1225,7 @@
     <value>主機金鑰驗證</value>
   </data>
   <data name="BrowseKeyFile" xml:space="preserve">
-    <value>瀏覽…</value>
+    <value>瀏覽</value>
   </data>
   <data name="ConnectionProfile" xml:space="preserve">
     <value>連線設定</value>
@@ -1306,7 +1306,7 @@
     <value>重新命名</value>
   </data>
   <data name="MoveTo" xml:space="preserve">
-    <value>移動到…</value>
+    <value>移動到</value>
   </data>
   <data name="MoveToPrompt" xml:space="preserve">
     <value>移動到(目的地完整路徑)</value>
@@ -1321,7 +1321,7 @@
     <value>{0} 項失敗,首個錯誤:{1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
-    <value>複製到…</value>
+    <value>複製到</value>
   </data>
   <data name="SftpCopyToPrompt" xml:space="preserve">
     <value>輸入複製目標路徑</value>
@@ -1957,10 +1957,10 @@
     <value>版面配置範本</value>
   </data>
   <data name="LayoutTemplate_SaveCurrent" xml:space="preserve">
-    <value>將目前的版面配置存為範本…</value>
+    <value>將目前的版面配置存為範本</value>
   </data>
   <data name="LayoutTemplate_Manage" xml:space="preserve">
-    <value>管理版面配置範本…</value>
+    <value>管理版面配置範本</value>
   </data>
   <data name="LayoutTemplate_None" xml:space="preserve">
     <value>還沒有版面配置範本</value>
@@ -2053,10 +2053,10 @@
     <value>未命名分頁</value>
   </data>
   <data name="LayoutTemplate_Export" xml:space="preserve">
-    <value>匯出…</value>
+    <value>匯出</value>
   </data>
   <data name="LayoutTemplate_Import" xml:space="preserve">
-    <value>匯入…</value>
+    <value>匯入</value>
   </data>
   <data name="LayoutTemplate_ExportDialogTitle" xml:space="preserve">
     <value>匯出版面配置範本</value>
@@ -2777,7 +2777,7 @@
     <value>檔案</value>
   </data>
   <data name="Profile_MoreProtocols" xml:space="preserve">
-    <value>取得更多協定…</value>
+    <value>取得更多協定</value>
   </data>
   <data name="Profile_PickTypeHeading" xml:space="preserve">
     <value>選擇連線類型</value>
@@ -3275,7 +3275,7 @@
     <value>// 鋪在應用程式背後的圖片,可搭配下方的不透明度滑桿調整</value>
   </data>
   <data name="SetAppear_BackgroundImageBrowse" xml:space="preserve">
-    <value>瀏覽…</value>
+    <value>瀏覽</value>
   </data>
   <data name="SetAppear_BackgroundImageClear" xml:space="preserve">
     <value>清除</value>
@@ -3578,7 +3578,7 @@
     <value>「{0}」裡帶著下面這些分類。只覆蓋勾選的,其餘設定保持不變;匯入後確認無誤再儲存。</value>
   </data>
   <data name="SetTransfer_ExportButton" xml:space="preserve">
-    <value>匯出…</value>
+    <value>匯出</value>
   </data>
   <data name="SetTransfer_ImportButton" xml:space="preserve">
     <value>匯入</value>
@@ -3731,10 +3731,10 @@
     <value>匯出金鑰</value>
   </data>
   <data name="SetKeys_ExportPublicKey" xml:space="preserve">
-    <value>匯出公鑰…</value>
+    <value>匯出公鑰</value>
   </data>
   <data name="SetKeys_ExportPrivateKey" xml:space="preserve">
-    <value>匯出私鑰…</value>
+    <value>匯出私鑰</value>
   </data>
   <data name="SetKeys_ExportPrivateKeyTitle" xml:space="preserve">
     <value>匯出私鑰</value>
@@ -3829,10 +3829,10 @@
     <value>// 匯入 known_hosts，與命令列 ssh 共用一份信任基準（@cert-authority 與 @revoked 行進下面的受信主機 CA）；或把已信任主機匯出成 OpenSSH 格式</value>
   </data>
   <data name="KnownHosts_Import" xml:space="preserve">
-    <value>匯入…</value>
+    <value>匯入</value>
   </data>
   <data name="KnownHosts_Export" xml:space="preserve">
-    <value>匯出…</value>
+    <value>匯出</value>
   </data>
   <data name="KnownHosts_HashOnExport" xml:space="preserve">
     <value>匯出時雜湊主機名稱</value>
@@ -4424,7 +4424,7 @@
     <value>// 限制檔案傳輸的最大頻寬</value>
   </data>
   <data name="SetTransfer_Browse" xml:space="preserve">
-    <value>瀏覽…</value>
+    <value>瀏覽</value>
   </data>
   <data name="SetTransfer_ConflictAsk" xml:space="preserve">
     <value>詢問</value>
@@ -5645,7 +5645,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>開啟日誌目錄</value>
   </data>
   <data name="SetAbout_ExportDiagnostics" xml:space="preserve">
-    <value>匯出診斷包…</value>
+    <value>匯出診斷包</value>
   </data>
   <data name="SetAbout_ExportDiagnosticsTip" xml:space="preserve">
     <value>收集診斷日誌、當機記錄、版本與外掛清單（傳輸記錄、外掛日誌等可另外勾選），依規則遮蓋主機名稱、使用者名稱、IP 等後打包成 zip 存到本機，不會上傳。遮蓋無法面面俱到，傳送前請先開啟檢查。</value>
@@ -5681,7 +5681,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>沒有其他可收的日誌。</value>
   </data>
   <data name="DiagBundle_PickConfirm" xml:space="preserve">
-    <value>匯出…</value>
+    <value>匯出</value>
   </data>
   <data name="DiagBundle_OptionTransfer" xml:space="preserve">
     <value>傳輸記錄</value>
@@ -6266,7 +6266,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>下載資料庫</value>
   </data>
   <data name="Trace_GeoPick" xml:space="preserve">
-    <value>選擇本機檔案…</value>
+    <value>選擇本機檔案</value>
   </data>
   <data name="Trace_GeoFileType" xml:space="preserve">
     <value>IP 歸屬地資料庫 (*.mmdb, *.gz)</value>
@@ -6281,7 +6281,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>IP 歸屬地資料由 DB-IP.com 提供 (CC BY 4.0)</value>
   </data>
   <data name="XImport_Browse" xml:space="preserve">
-    <value>瀏覽…</value>
+    <value>瀏覽</value>
   </data>
   <data name="XImport_Rescan" xml:space="preserve">
     <value>重新掃描</value>
@@ -6474,7 +6474,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>外掛「{0}」請求連線 {1}。它給出的理由:</value>
   </data>
   <data name="PluginManager_Install" xml:space="preserve">
-    <value>安裝 .vpx…</value>
+    <value>安裝 .vpx</value>
   </data>
   <data name="PluginManager_Uninstall" xml:space="preserve">
     <value>解除安裝</value>
@@ -6633,7 +6633,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>信任並連線</value>
   </data>
   <data name="XImport_MenuItemAll" xml:space="preserve">
-    <value>從其他工具匯入工作階段…</value>
+    <value>從其他工具匯入工作階段</value>
   </data>
   <data name="XImport_TitleAll" xml:space="preserve">
     <value>匯入工作階段</value>
@@ -6882,7 +6882,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>連線設定 {0} 已經不在了(可能剛被刪除),沒有變更。</value>
   </data>
   <data name="SshInfo_Menu" xml:space="preserve">
-    <value>連線資訊…</value>
+    <value>連線資訊</value>
   </data>
   <data name="SshInfo_Title" xml:space="preserve">
     <value>連線資訊</value>
@@ -7730,7 +7730,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>在兩欄各自選取目前目錄中不同的項目(僅目前一層)</value>
   </data>
   <data name="Sync_SynchronizeEllipsis" xml:space="preserve">
-    <value>同步…</value>
+    <value>同步</value>
   </data>
   <data name="Sync_SynchronizeTip" xml:space="preserve">
     <value>比較兩棵目錄樹並同步,或保持遠端目錄最新</value>
@@ -7748,7 +7748,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>遠端目錄</value>
   </data>
   <data name="Sync_Browse" xml:space="preserve">
-    <value>瀏覽…</value>
+    <value>瀏覽</value>
   </data>
   <data name="Sync_Direction" xml:space="preserve">
     <value>方向</value>
@@ -8918,7 +8918,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>複製螢幕擷取畫面</value>
   </data>
   <data name="XServer_SaveScreenshot" xml:space="preserve">
-    <value>螢幕擷取畫面另存為…</value>
+    <value>螢幕擷取畫面另存為</value>
   </data>
   <data name="XServer_SaveScreenshotTitle" xml:space="preserve">
     <value>儲存螢幕擷取畫面</value>
@@ -9594,7 +9594,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>(參照的共用憑證已不存在)</value>
   </data>
   <data name="Profile_CredNew" xml:space="preserve">
-    <value>新增…</value>
+    <value>新增</value>
   </data>
   <data name="Profile_CredNewTip" xml:space="preserve">
     <value>用表單裡現有的使用者名稱與密碼 / 金鑰新增一條共用憑證,並讓這條連線使用它</value>
@@ -9751,13 +9751,13 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>更多</value>
   </data>
   <data name="Tree_ImportFile" xml:space="preserve">
-    <value>匯入連線檔案…</value>
+    <value>匯入連線檔案</value>
   </data>
   <data name="Tree_ExportAll" xml:space="preserve">
-    <value>匯出全部連線…</value>
+    <value>匯出全部連線</value>
   </data>
   <data name="Tree_SaveCsvTemplate" xml:space="preserve">
-    <value>儲存 CSV 匯入範本…</value>
+    <value>儲存 CSV 匯入範本</value>
   </data>
   <data name="Tree_SortGroupsByName" xml:space="preserve">
     <value>分組依名稱排序</value>
@@ -9790,10 +9790,10 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>下移</value>
   </data>
   <data name="Tree_ExportGroup" xml:space="preserve">
-    <value>匯出此分組…</value>
+    <value>匯出此分組</value>
   </data>
   <data name="Tree_ImportIntoGroup" xml:space="preserve">
-    <value>匯入到此分組…</value>
+    <value>匯入到此分組</value>
   </data>
   <data name="Tree_OpenSelected" xml:space="preserve">
     <value>開啟 {0} 個連線</value>
@@ -9808,10 +9808,10 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>確定要刪除選取的 {0} 個連線嗎？此操作無法復原。</value>
   </data>
   <data name="Tree_BatchEdit" xml:space="preserve">
-    <value>批次修改…</value>
+    <value>批次修改</value>
   </data>
   <data name="Tree_ExportSelected" xml:space="preserve">
-    <value>匯出所選…</value>
+    <value>匯出所選</value>
   </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>開啟連線</value>
@@ -10114,7 +10114,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>兩次輸入的口令不一致。</value>
   </data>
   <data name="SessExport_ExportButton" xml:space="preserve">
-    <value>匯出…</value>
+    <value>匯出</value>
   </data>
   <data name="SessExport_Failed" xml:space="preserve">
     <value>匯出失敗：{0}</value>
@@ -10502,11 +10502,11 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="SetGeneral_MasterPasswordStatusLocked" xml:space="preserve"><value>已開啟 · 鎖著</value></data>
   <data name="SetGeneral_MasterPasswordRecovery" xml:space="preserve"><value>有復原碼</value></data>
   <data name="SetGeneral_MasterPasswordNoRecovery" xml:space="preserve"><value>沒有復原碼</value></data>
-  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>開啟…</value></data>
-  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>解鎖…</value></data>
+  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>開啟</value></data>
+  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>解鎖</value></data>
   <data name="SetGeneral_MasterPasswordLockNow" xml:space="preserve"><value>立即鎖定</value></data>
-  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>修改…</value></data>
-  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>關閉…</value></data>
+  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>修改</value></data>
+  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>關閉</value></data>
   <data name="SetGeneral_AutoLock" xml:space="preserve"><value>閒置後自動鎖定(分鐘)</value></data>
   <data name="SetGeneral_AutoLockDesc" xml:space="preserve"><value>// VelaShell 的視窗這麼多分鐘沒有鍵盤、滑鼠操作就鎖定;0 = 不自動鎖。只在開了主密碼時起作用</value></data>
   <data name="SetGeneral_LockOnSystemLock" xml:space="preserve"><value>系統鎖定畫面時鎖定</value></data>
@@ -10601,7 +10601,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="ChannelManager_ResumeSelected" xml:space="preserve"><value>恢復所選</value></data>
   <data name="ChannelManager_LeaveSelected" xml:space="preserve"><value>離開所選頻道</value></data>
   <data name="ChannelManager_Search" xml:space="preserve"><value>搜尋終端</value></data>
-  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>加入 / 移至…</value></data>
+  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>加入 / 移至</value></data>
   <data name="ChannelManager_MatrixHint" xml:space="preserve"><value>每個終端僅加入一個頻道</value></data>
   <data name="ChannelManager_ColumnSelection" xml:space="preserve"><value>選取</value></data>
   <data name="ChannelManager_ChannelA" xml:space="preserve"><value>頻道A</value></data>

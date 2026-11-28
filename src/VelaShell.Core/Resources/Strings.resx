@@ -893,7 +893,7 @@
     <value>Download</value>
   </data>
   <data name="DownloadAs" xml:space="preserve">
-    <value>Download as…</value>
+    <value>Download as</value>
   </data>
   <data name="Refresh" xml:space="preserve">
     <value>Refresh</value>
@@ -932,7 +932,7 @@
     <value>Edit path (Ctrl+L)</value>
   </data>
   <data name="Sftp_SearchOpen" xml:space="preserve">
-    <value>Search remote files…</value>
+    <value>Search remote files</value>
   </data>
   <data name="Sftp_FilterToggle" xml:space="preserve">
     <value>Filter this folder</value>
@@ -941,7 +941,7 @@
     <value>Filter by name</value>
   </data>
   <data name="Sftp_SearchHere" xml:space="preserve">
-    <value>Search in this folder…</value>
+    <value>Search in this folder</value>
   </data>
   <data name="Sftp_OpenTerminalHere" xml:space="preserve">
     <value>Open terminal here</value>
@@ -1160,7 +1160,7 @@
   </data>
   <!-- Settings Dialog -->
   <data name="BrowseKeyFile" xml:space="preserve">
-    <value>Browse...</value>
+    <value>Browse</value>
   </data>
   <data name="ConnectionProfile" xml:space="preserve">
     <value>Connection Profile</value>
@@ -1242,7 +1242,7 @@
     <value>Rename</value>
   </data>
   <data name="MoveTo" xml:space="preserve">
-    <value>Move To…</value>
+    <value>Move To</value>
   </data>
   <data name="MoveToPrompt" xml:space="preserve">
     <value>Move to (full destination path)</value>
@@ -1257,7 +1257,7 @@
     <value>{0} item(s) failed. First error — {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
-    <value>Copy To…</value>
+    <value>Copy To</value>
   </data>
   <data name="SftpCopyToPrompt" xml:space="preserve">
     <value>Enter destination path for copy</value>
@@ -1848,10 +1848,10 @@ If this keeps happening, close any other VelaShell windows and try again.</value
     <value>Layout templates</value>
   </data>
   <data name="LayoutTemplate_SaveCurrent" xml:space="preserve">
-    <value>Save current layout as template…</value>
+    <value>Save current layout as template</value>
   </data>
   <data name="LayoutTemplate_Manage" xml:space="preserve">
-    <value>Manage layout templates…</value>
+    <value>Manage layout templates</value>
   </data>
   <data name="LayoutTemplate_None" xml:space="preserve">
     <value>No layout templates yet</value>
@@ -1944,10 +1944,10 @@ If this keeps happening, close any other VelaShell windows and try again.</value
     <value>Untitled tab</value>
   </data>
   <data name="LayoutTemplate_Export" xml:space="preserve">
-    <value>Export…</value>
+    <value>Export</value>
   </data>
   <data name="LayoutTemplate_Import" xml:space="preserve">
-    <value>Import…</value>
+    <value>Import</value>
   </data>
   <data name="LayoutTemplate_ExportDialogTitle" xml:space="preserve">
     <value>Export layout templates</value>
@@ -2668,7 +2668,7 @@ Paste anyway?</value>
     <value>Files</value>
   </data>
   <data name="Profile_MoreProtocols" xml:space="preserve">
-    <value>Get more protocols…</value>
+    <value>Get more protocols</value>
   </data>
   <data name="Profile_PickTypeHeading" xml:space="preserve">
     <value>Choose a connection type</value>
@@ -3167,7 +3167,7 @@ Paste anyway?</value>
     <value>// Image shown behind the app; tune with the opacity sliders below</value>
   </data>
   <data name="SetAppear_BackgroundImageBrowse" xml:space="preserve">
-    <value>Browse…</value>
+    <value>Browse</value>
   </data>
   <data name="SetAppear_BackgroundImageClear" xml:space="preserve">
     <value>Clear</value>
@@ -3470,7 +3470,7 @@ Paste anyway?</value>
     <value>“{0}” carries the categories below. Only the ticked ones are replaced; everything else stays as it is. Review the result, then save.</value>
   </data>
   <data name="SetTransfer_ExportButton" xml:space="preserve">
-    <value>Export…</value>
+    <value>Export</value>
   </data>
   <data name="SetTransfer_ImportButton" xml:space="preserve">
     <value>Import</value>
@@ -3623,10 +3623,10 @@ Paste anyway?</value>
     <value>Export key</value>
   </data>
   <data name="SetKeys_ExportPublicKey" xml:space="preserve">
-    <value>Export public key…</value>
+    <value>Export public key</value>
   </data>
   <data name="SetKeys_ExportPrivateKey" xml:space="preserve">
-    <value>Export private key…</value>
+    <value>Export private key</value>
   </data>
   <data name="SetKeys_ExportPrivateKeyTitle" xml:space="preserve">
     <value>Export private key</value>
@@ -3721,10 +3721,10 @@ Keep it somewhere only you control and delete it when you are done; do not put i
     <value>// Import a known_hosts file to share one trust baseline with the command-line ssh (@cert-authority and @revoked lines go to Trusted host CAs below), or export the trusted hosts in OpenSSH format</value>
   </data>
   <data name="KnownHosts_Import" xml:space="preserve">
-    <value>Import…</value>
+    <value>Import</value>
   </data>
   <data name="KnownHosts_Export" xml:space="preserve">
-    <value>Export…</value>
+    <value>Export</value>
   </data>
   <data name="KnownHosts_HashOnExport" xml:space="preserve">
     <value>Hash host names on export</value>
@@ -4316,7 +4316,7 @@ Rerun anyway?</value>
     <value>// Cap the maximum bandwidth used by file transfers</value>
   </data>
   <data name="SetTransfer_Browse" xml:space="preserve">
-    <value>Browse…</value>
+    <value>Browse</value>
   </data>
   <data name="SetTransfer_ConflictAsk" xml:space="preserve">
     <value>Ask</value>
@@ -5509,7 +5509,7 @@ Overwrite it?</value>
     <value>Open logs folder</value>
   </data>
   <data name="SetAbout_ExportDiagnostics" xml:space="preserve">
-    <value>Export diagnostics…</value>
+    <value>Export diagnostics</value>
   </data>
   <data name="SetAbout_ExportDiagnosticsTip" xml:space="preserve">
     <value>Collects the diagnostic logs, crash reports, the version and the plugin list (transfer, plugin and a few other logs can be ticked as well), masks host names, user names, IPs and the like by rule, and saves a zip on this computer. Nothing is uploaded. The masking cannot catch everything, so open it and check before sending.</value>
@@ -5545,7 +5545,7 @@ Overwrite it?</value>
     <value>There are no other logs to include.</value>
   </data>
   <data name="DiagBundle_PickConfirm" xml:space="preserve">
-    <value>Export…</value>
+    <value>Export</value>
   </data>
   <data name="DiagBundle_OptionTransfer" xml:space="preserve">
     <value>Transfer records</value>
@@ -6130,7 +6130,7 @@ Overwrite it?</value>
     <value>Download database</value>
   </data>
   <data name="Trace_GeoPick" xml:space="preserve">
-    <value>Choose local file…</value>
+    <value>Choose local file</value>
   </data>
   <data name="Trace_GeoFileType" xml:space="preserve">
     <value>IP location database (*.mmdb, *.gz)</value>
@@ -6145,7 +6145,7 @@ Overwrite it?</value>
     <value>IP location data by DB-IP.com (CC BY 4.0)</value>
   </data>
   <data name="XImport_Browse" xml:space="preserve">
-    <value>Browse…</value>
+    <value>Browse</value>
   </data>
   <data name="XImport_Rescan" xml:space="preserve">
     <value>Rescan</value>
@@ -6292,7 +6292,7 @@ Overwrite it?</value>
   <data name="PluginPermDownload_Preview"><value>Remote source: {0}&#10;Size: {3}&#10;Local destination: {1}&#10;Destination policy: {2}</value></data>
   <data name="PluginPermSession_Title"><value>Connection request</value></data>
   <data name="PluginPermSession_Message"><value>Plugin "{0}" wants to open a connection to {1}. Its stated reason:</value></data>
-  <data name="PluginManager_Install"><value>Install .vpx…</value></data>
+  <data name="PluginManager_Install"><value>Install .vpx</value></data>
   <data name="PluginManager_Uninstall"><value>Uninstall</value></data>
   <data name="PluginManager_Reload"><value>Reload</value></data>
   <data name="PluginManager_ViewLog" xml:space="preserve">
@@ -6409,7 +6409,7 @@ Overwrite it?</value>
     <value>Trust and connect</value>
   </data>
   <data name="XImport_MenuItemAll" xml:space="preserve">
-    <value>Import sessions from another tool…</value>
+    <value>Import sessions from another tool</value>
   </data>
   <data name="XImport_TitleAll" xml:space="preserve">
     <value>Import Sessions</value>
@@ -6658,7 +6658,7 @@ Only these are added; the other legacy algorithms stay off. They are weaker than
     <value>The saved connection {0} is no longer there (it may have just been deleted); nothing was changed.</value>
   </data>
   <data name="SshInfo_Menu" xml:space="preserve">
-    <value>Connection info…</value>
+    <value>Connection info</value>
   </data>
   <data name="SshInfo_Title" xml:space="preserve">
     <value>Connection info</value>
@@ -7247,7 +7247,7 @@ Choose how much to clean up. Every option rebuilds the store so the space is gen
     <value>Select the items that differ between the two current folders (this level only)</value>
   </data>
   <data name="Sync_SynchronizeEllipsis" xml:space="preserve">
-    <value>Synchronize…</value>
+    <value>Synchronize</value>
   </data>
   <data name="Sync_SynchronizeTip" xml:space="preserve">
     <value>Compare the two directory trees and synchronize them, or keep the remote directory up to date</value>
@@ -7265,7 +7265,7 @@ Choose how much to clean up. Every option rebuilds the store so the space is gen
     <value>Remote directory</value>
   </data>
   <data name="Sync_Browse" xml:space="preserve">
-    <value>Browse…</value>
+    <value>Browse</value>
   </data>
   <data name="Sync_Direction" xml:space="preserve">
     <value>Direction</value>
@@ -8435,7 +8435,7 @@ Choose how much to clean up. Every option rebuilds the store so the space is gen
     <value>Copy Screenshot</value>
   </data>
   <data name="XServer_SaveScreenshot" xml:space="preserve">
-    <value>Save Screenshot…</value>
+    <value>Save Screenshot</value>
   </data>
   <data name="XServer_SaveScreenshotTitle" xml:space="preserve">
     <value>Save Screenshot</value>
@@ -9111,7 +9111,7 @@ Choose how much to clean up. Every option rebuilds the store so the space is gen
     <value>(shared credential no longer exists)</value>
   </data>
   <data name="Profile_CredNew" xml:space="preserve">
-    <value>New…</value>
+    <value>New</value>
   </data>
   <data name="Profile_CredNewTip" xml:space="preserve">
     <value>Create a shared credential from the username and password / key in this form, and make this connection use it</value>
@@ -9268,13 +9268,13 @@ Send anyway?</value>
     <value>More</value>
   </data>
   <data name="Tree_ImportFile" xml:space="preserve">
-    <value>Import connections from file…</value>
+    <value>Import connections from file</value>
   </data>
   <data name="Tree_ExportAll" xml:space="preserve">
-    <value>Export all connections…</value>
+    <value>Export all connections</value>
   </data>
   <data name="Tree_SaveCsvTemplate" xml:space="preserve">
-    <value>Save CSV import template…</value>
+    <value>Save CSV import template</value>
   </data>
   <data name="Tree_SortGroupsByName" xml:space="preserve">
     <value>Sort groups by name</value>
@@ -9307,10 +9307,10 @@ Send anyway?</value>
     <value>Move down</value>
   </data>
   <data name="Tree_ExportGroup" xml:space="preserve">
-    <value>Export group…</value>
+    <value>Export group</value>
   </data>
   <data name="Tree_ImportIntoGroup" xml:space="preserve">
-    <value>Import into this group…</value>
+    <value>Import into this group</value>
   </data>
   <data name="Tree_OpenSelected" xml:space="preserve">
     <value>Open {0} connections</value>
@@ -9325,10 +9325,10 @@ Send anyway?</value>
     <value>Delete the {0} selected connections? This cannot be undone.</value>
   </data>
   <data name="Tree_BatchEdit" xml:space="preserve">
-    <value>Batch edit…</value>
+    <value>Batch edit</value>
   </data>
   <data name="Tree_ExportSelected" xml:space="preserve">
-    <value>Export selected…</value>
+    <value>Export selected</value>
   </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>Open connections</value>
@@ -9631,7 +9631,7 @@ Send anyway?</value>
     <value>The two passphrases do not match.</value>
   </data>
   <data name="SessExport_ExportButton" xml:space="preserve">
-    <value>Export…</value>
+    <value>Export</value>
   </data>
   <data name="SessExport_Failed" xml:space="preserve">
     <value>Export failed: {0}</value>
@@ -10019,11 +10019,11 @@ Send anyway?</value>
   <data name="SetGeneral_MasterPasswordStatusLocked" xml:space="preserve"><value>On · locked</value></data>
   <data name="SetGeneral_MasterPasswordRecovery" xml:space="preserve"><value>recovery code created</value></data>
   <data name="SetGeneral_MasterPasswordNoRecovery" xml:space="preserve"><value>no recovery code</value></data>
-  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>Turn on…</value></data>
-  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>Unlock…</value></data>
+  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>Turn on</value></data>
+  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>Unlock</value></data>
   <data name="SetGeneral_MasterPasswordLockNow" xml:space="preserve"><value>Lock now</value></data>
-  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>Change…</value></data>
-  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>Turn off…</value></data>
+  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>Change</value></data>
+  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>Turn off</value></data>
   <data name="SetGeneral_AutoLock" xml:space="preserve"><value>Lock after idle (minutes)</value></data>
   <data name="SetGeneral_AutoLockDesc" xml:space="preserve"><value>// Lock when VelaShell&apos;s windows get no keyboard or mouse input for this many minutes; 0 = never. Only takes effect with a master password</value></data>
   <data name="SetGeneral_LockOnSystemLock" xml:space="preserve"><value>Lock when the system locks</value></data>
@@ -10118,7 +10118,7 @@ Send anyway?</value>
   <data name="ChannelManager_ResumeSelected" xml:space="preserve"><value>Resume selected</value></data>
   <data name="ChannelManager_LeaveSelected" xml:space="preserve"><value>Leave selected</value></data>
   <data name="ChannelManager_Search" xml:space="preserve"><value>Search terminals</value></data>
-  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>Join / move to…</value></data>
+  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>Join / move to</value></data>
   <data name="ChannelManager_MatrixHint" xml:space="preserve"><value>Each terminal joins one channel</value></data>
   <data name="ChannelManager_ColumnSelection" xml:space="preserve"><value>Select</value></data>
   <data name="ChannelManager_ChannelA" xml:space="preserve"><value>Channel A</value></data>
