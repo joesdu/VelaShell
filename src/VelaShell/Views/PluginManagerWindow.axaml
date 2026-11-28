@@ -261,7 +261,7 @@
                        只有 14 时展开的滑道会压住卡片右沿的按钮。这 6 走内容的 Margin
                        而不是把 ScrollViewer.Padding 改成不对称值 —— 后者会让子项按视口宽排布、
                        按视口宽减留白报告宽度,右边反而被裁。 -->
-                  <ItemsControl x:Name="PluginList" ItemsSource="{Binding Plugins}" Margin="0,0,6,0">
+                  <ItemsControl x:Name="PluginList" Grid.IsSharedSizeScope="True" ItemsSource="{Binding Plugins}" Margin="0,0,6,0">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:PluginRowViewModel">
                         <Border Classes="plugin-card">
@@ -345,8 +345,43 @@
                               </Grid>
                             </StackPanel>
 
-                            <!-- 操作随卡片折行,不挤占插件名称。 -->
-                            <WrapPanel Grid.Column="2" MaxWidth="390" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                            <!-- 共用列宽；插件缺少某项操作时，其他按钮仍与上下行对齐。 -->
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                              <Grid ColumnSpacing="6" HorizontalAlignment="Right">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="Auto" SharedSizeGroup="Revoke" />
+                                  <ColumnDefinition Width="Auto" SharedSizeGroup="ViewLog" />
+                                  <ColumnDefinition Width="Auto" SharedSizeGroup="Toggle" />
+                                  <ColumnDefinition Width="Auto" SharedSizeGroup="Uninstall" />
+                                </Grid.ColumnDefinitions>
+                                <Button Classes="row-action" IsVisible="{Binding HasTerminalGrant}" Click="Revoke_Click"
+                                        AutomationProperties.Name="{Binding RevokeText}">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.lock}"
+                                                   Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding RevokeText}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                                <Button Grid.Column="1" Classes="row-action" IsVisible="{Binding CanViewLog}" Click="ViewLog_Click"
+                                        AutomationProperties.Name="{Binding ViewLogText}">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-text}"
+                                                   Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ViewLogText}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                                <Button Grid.Column="2" Classes="row-action" Content="{Binding ToggleText}"
+                                        IsVisible="{Binding CanToggle}" Click="Toggle_Click" />
+                                <Button Grid.Column="3" Classes="row-action danger" IsVisible="{Binding CanUninstall}" Click="Uninstall_Click"
+                                        AutomationProperties.Name="{Binding UninstallText}">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
+                                                   Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding UninstallText}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                              </Grid>
+                              <WrapPanel MaxWidth="390" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
                               <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
                                       FontSize="{DynamicResource VelaFontSize11}"
                                       IsVisible="{Binding CanUpdate}" Click="Update_Click">
@@ -359,16 +394,6 @@
                               <!-- 开发内环:重编后点这里就跑上新代码(开发期挂载的插件才有)。 -->
                               <Button Classes="row-action" Content="{Binding ReloadText}"
                                       IsVisible="{Binding CanReload}" Click="Reload_Click" />
-                              <Button Classes="row-action" Content="{Binding ToggleText}"
-                                      IsVisible="{Binding CanToggle}" Click="Toggle_Click" />
-                              <Button Classes="row-action" IsVisible="{Binding CanViewLog}" Click="ViewLog_Click"
-                                      AutomationProperties.Name="{Binding ViewLogText}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-text}"
-                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-                                  <TextBlock Text="{Binding ViewLogText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                              </Button>
                               <Button Classes="row-action" IsVisible="{Binding CanToggleNotifications}" Click="ToggleNotifications_Click" ToolTip.Tip="{Binding NotificationsToggleTip}"
                                       AutomationProperties.Name="{Binding NotificationsToggleText}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
@@ -377,23 +402,8 @@
                                   <TextBlock Text="{Binding NotificationsToggleText}" VerticalAlignment="Center" />
                                 </StackPanel>
                               </Button>
-                              <Button Classes="row-action" IsVisible="{Binding HasTerminalGrant}" Click="Revoke_Click"
-                                      AutomationProperties.Name="{Binding RevokeText}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.lock}"
-                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-                                  <TextBlock Text="{Binding RevokeText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                              </Button>
-                              <Button Classes="row-action danger" IsVisible="{Binding CanUninstall}" Click="Uninstall_Click"
-                                      AutomationProperties.Name="{Binding UninstallText}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
-                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-                                  <TextBlock Text="{Binding UninstallText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                              </Button>
-                            </WrapPanel>
+                              </WrapPanel>
+                            </StackPanel>
                           </Grid>
                         </Border>
                       </DataTemplate>

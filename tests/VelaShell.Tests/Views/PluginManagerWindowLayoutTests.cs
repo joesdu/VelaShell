@@ -115,13 +115,27 @@ public sealed class PluginManagerWindowLayoutTests
                                                 && b.Theme == window.FindResource("VelaAccentPillButtonTheme"));
             Point position = update.TranslatePoint(default, window)!.Value;
             Assert.IsLessThanOrEqualTo(window.Bounds.Width, position.X + update.Bounds.Width, "更新按钮不该被挤出窗口。");
+            vm.Plugins[0].HasTerminalGrant = true;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            double? logColumn = null;
             foreach (PluginRowViewModel row in vm.Plugins)
             {
                 Button[] actions = [.. buttons.Where(b => b.DataContext == row)];
                 Button toggle = actions.Single(b => Equals(b.Content, row.ToggleText));
                 Button log = actions.Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.ViewLogText);
-                Assert.IsGreaterThan(toggle.TranslatePoint(default, window)!.Value.X, log.TranslatePoint(default, window)!.Value.X);
-                Assert.AreEqual(row.Id != "vela.builtin", actions.Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.UninstallText));
+                double logX = log.TranslatePoint(default, window)!.Value.X;
+                double toggleX = toggle.TranslatePoint(default, window)!.Value.X;
+                Assert.AreEqual(logColumn ??= logX, logX);
+                Assert.IsGreaterThan(logX, toggleX);
+                if (row.HasTerminalGrant)
+                {
+                    Button revoke = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.DataContext == row && Avalonia.Automation.AutomationProperties.GetName(b) == row.RevokeText);
+                    Assert.IsLessThan(logX, revoke.TranslatePoint(default, window)!.Value.X);
+                }
+                Button? uninstall = actions.SingleOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.UninstallText);
+                Assert.AreEqual(row.Id != "vela.builtin", uninstall is not null);
+                if (uninstall is not null) Assert.IsGreaterThan(toggleX, uninstall.TranslatePoint(default, window)!.Value.X);
             }
 
             vm.FilterText = "redis";
