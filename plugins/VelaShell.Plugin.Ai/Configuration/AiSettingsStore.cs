@@ -1479,7 +1479,8 @@ public sealed class AiSettingsStore(IPluginContext context)
                         Handlers = handlers,
                         MaxRetries = callerCountsRetries && HasProviderKeyPool(provider) ? 0 : null
                     };
-                    return anthropic.AsIChatClient(provider.Model, provider.MaxTokens);
+                    IChatClient client = anthropic.AsIChatClient(provider.Model, provider.MaxTokens);
+                    return provider.PromptCaching ? new PromptCache(client) : client;
                 }
 
             default:

@@ -218,8 +218,8 @@ public sealed class PluginMarketTests
             Task<string?> pending = vm.Store.DownloadAsync(new() { Id = "acme.test", Version = "2.2.0" }, "Remote Desktop");
             feed!.Report(new(4096, null, 1024));
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            var footer = window.FindControl<Control>("TransferFooter")!;
-            var bar = window.FindControl<ProgressBar>("TransferProgressBar")!;
+            Control footer = window.FindControl<Control>("TransferFooter")!;
+            ProgressBar bar = window.FindControl<ProgressBar>("TransferProgressBar")!;
             Assert.IsTrue(footer.IsEffectivelyVisible);
             Assert.IsTrue(bar.IsIndeterminate);
             Assert.Contains("Remote Desktop", vm.Store.TransferTitle);

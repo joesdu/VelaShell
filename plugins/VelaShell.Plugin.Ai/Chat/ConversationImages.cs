@@ -92,7 +92,9 @@ internal sealed class ImageToolTurn(ConversationImages conversation, GeneratedIm
             AIFunctionFactory.Create(EditAsync, "edit_image",
             "Edit or combine one to three images supplied in this conversation. Use exact imageIds from the conversation, never file paths. " +
             "Specify the numbered source roles, requested changes and everything that must stay unchanged. " +
-            "This sends source images to the configured image provider and bills separately. Never retry a failed edit automatically." + selection)
+            "This sends source images to the configured image provider and bills separately. Never retry a failed edit automatically." + selection),
+            AIFunctionFactory.Create(conversation.Describe, "list_image_references",
+                "List exact editable image IDs from this conversation when the original attachment or receipt is no longer in context.")
         ];
     }
 

@@ -24,6 +24,23 @@ public sealed class McpHttpTransportTests
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
 
     [TestMethod]
+    public async Task ModelToolOrder_IsStableAcrossServerEnumerationOrder()
+    {
+        await using var server = new McpTestServer(McpTestServer.Kind.StreamableStateless, 400);
+        using var context = new TestPluginContext();
+        await using var manager = new McpManager(context);
+        using var timeout = new CancellationTokenSource(Budget);
+        McpServerConfig Config(string name) => new() { Name = name, Transport = McpTransportType.Http, Url = server.BaseUrl + "/mcp" };
+        McpServerConfig a = Config("alpha");
+        McpServerConfig z = Config("zeta");
+        var approval = new McpApproval(null, ApprovalMode.Bypass);
+        await using McpManager.ToolLease first = await manager.AcquireToolsAsync([z, a], approval, timeout.Token);
+        await using McpManager.ToolLease next = await manager.AcquireToolsAsync([a, z], approval, timeout.Token);
+        Assert.HasCount(2, first.Tools);
+        Assert.AreSequenceEqual(first.Tools.Select(t => t.Name), next.Tools.Select(t => t.Name));
+    }
+
+    [TestMethod]
     public async Task Lifecycle_ProtocolErrorIsDegraded_StopCancelsPendingApproval()
     {
         await using var server = new McpTestServer(McpTestServer.Kind.StreamableStateless, 400);

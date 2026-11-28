@@ -96,10 +96,10 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 // 顶栏三件套 + 输入区 + 新增的历史区都应在可视树里
-                var history = Find<ToggleButton>(panel, "HistoryToggle");
+                ToggleButton history = Find<ToggleButton>(panel, "HistoryToggle");
                 foreach (string name in new[] { "NewChatButton", "CollaborationButton", "SettingsButton" })
                 {
-                    var action = Find<Button>(panel, name);
+                    Button action = Find<Button>(panel, name);
                     Assert.AreEqual(history.Bounds.Size, action.Bounds.Size, name);
                     Assert.AreEqual(history.BorderBrush, action.BorderBrush, name);
                     Assert.AreEqual(history.BorderThickness, action.BorderThickness, name);

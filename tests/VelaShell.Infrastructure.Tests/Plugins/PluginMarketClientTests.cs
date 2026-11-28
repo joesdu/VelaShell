@@ -198,7 +198,7 @@ public class PluginMarketClientTests : IDisposable
     public async Task DownloadAsync_ReportsThrottledStreamBytesAndIntervalRate(int? contentLength, int ticketSize, int? expectedTotal)
     {
         byte[] payload = "abcdefg"u8.ToArray();
-        var client = MeteredClient(payload, contentLength, ticketSize);
+        HttpPluginMarketClient client = MeteredClient(payload, contentLength, ticketSize);
         string destination = Path.Combine(_dir, "metered.vpx");
         List<PluginDownloadProgress> snapshots = [];
 
@@ -215,7 +215,7 @@ public class PluginMarketClientTests : IDisposable
     [DataRow(5, 20d)]
     public async Task DownloadAsync_ReportsShortOrEmptyTransferExactlyOnce(int size, double rate)
     {
-        var client = MeteredClient(new byte[size], size, 0);
+        HttpPluginMarketClient client = MeteredClient(new byte[size], size, 0);
         List<PluginDownloadProgress> snapshots = [];
         await client.DownloadAsync("acme.test", "1.0", Path.Combine(_dir, "short.vpx"), new InlineProgress(snapshots.Add));
         Assert.AreEqual(new PluginDownloadProgress(size, size, rate), snapshots.Single());
@@ -224,7 +224,7 @@ public class PluginMarketClientTests : IDisposable
     [TestMethod]
     public async Task DownloadAsync_CancelledDuringProgress_RemovesPartialPackage()
     {
-        var client = MeteredClient(new byte[7], null, 0);
+        HttpPluginMarketClient client = MeteredClient(new byte[7], null, 0);
         string destination = Path.Combine(_dir, "cancelled.vpx");
         using var cancellation = new CancellationTokenSource();
         var progress = new InlineProgress(_ => cancellation.Cancel());
