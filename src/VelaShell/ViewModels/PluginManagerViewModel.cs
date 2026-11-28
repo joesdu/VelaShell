@@ -125,11 +125,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public bool HasTerminalGrant
     {
         get;
-        internal set
-        {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(HasMoreActions));
-        }
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
     } = hasTerminalGrant;
 
     /// <summary>撤销敏感能力授权按钮文案。</summary>
@@ -137,7 +133,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public string RevokeText => Strings.Get("PluginManager_RevokePermission");
 
     /// <summary>
-    /// 「已授予敏感权限」标签。撤销入口收进了「更多」菜单,授权这件事本身却不能跟着藏起来 ——
+    /// 「已授予敏感权限」标签。
     /// 用户扫一眼列表就该知道哪个插件此刻拿着终端 / 上传这类能力。
     /// </summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
@@ -146,13 +142,6 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     /// <summary>「已授予敏感权限」标签的悬停说明(去哪里撤销)。</summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
     public string GrantBadgeTip => Strings.Get("PluginManager_GrantBadgeTip");
-
-    /// <summary>「更多」菜单按钮的悬停说明与无障碍名。</summary>
-    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
-    public string MoreActionsText => Strings.Get("PluginManager_MoreActions");
-
-    /// <summary>「更多」菜单里是否有东西(没有就不摆那个按钮)。</summary>
-    public bool HasMoreActions => CanViewLog || HasTerminalGrant || CanToggleNotifications || CanUninstall;
 
     /// <summary>
     /// 是否可"重新加载"。只对开发期挂载的插件出现:它的意义是"我刚重编了,跑新代码",
@@ -292,7 +281,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// <summary>插件行集合(按 <see cref="FilterText" /> 过滤后的;UI 线程更新)。</summary>
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
 
-    /// <summary>全部插件行(未过滤),按显示名排好序。</summary>
+    /// <summary>筛选前的插件列表:内置在前,只有用户安装的插件按显示名排序。</summary>
     private List<PluginRowViewModel> _allRows = [];
 
     /// <summary>列表过滤词:按显示名、id、作者做不区分大小写的包含匹配。</summary>
@@ -432,7 +421,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     }
 
     private void UpdateHasStatus() =>
-        HasStatus = Notice is not null || IsPackageBusy || !string.IsNullOrEmpty(Store.OperationNotice);
+        HasStatus = Notice is not null || IsPackageBusy || Store.IsDownloading || !string.IsNullOrEmpty(Store.OperationNotice);
 
     /// <summary>是否无插件(空态)。</summary>
     public bool IsEmpty
@@ -458,7 +447,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         Store = new(manager, market);
         Store.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PluginMarketViewModel.OperationNotice)) UpdateHasStatus();
+            if (e.PropertyName is nameof(PluginMarketViewModel.OperationNotice) or nameof(PluginMarketViewModel.IsDownloading)) UpdateHasStatus();
         };
         _onChanged = () => Dispatcher.UIThread.Post(() => _ = ReloadAsync());
         // 等待调试器的隔离插件:把 pid 摆到管理页上。它同时进日志、落 pid 文件,
@@ -614,29 +603,12 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// </remarks>
     /// <param name="row">要更新的那一行。</param>
     /// <param name="cancellationToken">取消下载并清理本次临时包。</param>
-    public async Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
+    public Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (_market is null || row.AvailableVersion is not { Length: > 0 } version)
-        {
-            return null;
-        }
-        string? destination = null;
-        SetNotice(Strings.Format("PluginManager_Updating", row.DisplayName));
-        try
-        {
-            destination = PluginPackageDownloads.CreatePath(
-                new Infrastructure.Persistence.VelaShellStoragePaths().PluginUpdateDirectory);
-            await _market.DownloadAsync(row.Id, version, destination, cancellationToken: cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return destination;
-        }
-        catch (Exception ex)
-        {
-            if (destination is not null) PluginPackageDownloads.Discard(destination);
-            SetNotice(Strings.Format("PluginManager_UpdateFailed", ex.Message), error: true);
-            return null;
-        }
+        return row.AvailableVersion is { Length: > 0 } version
+            ? Store.DownloadAsync(new() { Id = row.Id, Version = version }, row.DisplayName, cancellationToken)
+            : Task.FromResult<string?>(null);
     }
 
     /// <summary>删掉 <see cref="DownloadUpdateAsync" /> 下的那个包(装上了、没装、用户取消都删);删不掉只记一行。</summary>
@@ -688,11 +660,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            string id = await _manager
-                              .InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
-                                  expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version,
-                                  beforeReplace: beforeReplace)
-                              .ConfigureAwait(false);
+            if (expectedPackage is not null) Store.SetInstallingNotice(true);
+            string id = await _manager.InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
+                expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version, beforeReplace: beforeReplace);
             SetNotice(Strings.Format("PluginManager_Installed", id));
             return true;
         }
@@ -704,6 +674,10 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         {
             SetNotice(Strings.Format("PluginManager_InstallFailed", ex.Message), error: true);
             return false;
+        }
+        finally
+        {
+            if (expectedPackage is not null) Store.SetInstallingNotice(false);
         }
     }
 
@@ -750,8 +724,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         void Apply()
         {
             if (_disposed) return;
-            Store.RefreshInstalledState();
-            _allRows = [.. rows.OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
+            Store.OnPluginsChanged();
+            _allRows = [.. rows.OrderBy(r => r.CanUninstall ? 2 : r.IsDevelopment ? 1 : 0)
+                .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
             IsEmpty = _allRows.Count == 0;
             int updates = _allRows.Count(p => p.CanUpdate);
             HasUpdates = updates > 0;

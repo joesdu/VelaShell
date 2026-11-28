@@ -14,19 +14,10 @@
     <!-- 文档级工具条上的「图标 + 文字」按钮:比两栏各自的 24px 图标按钮多一段文字,
          因为「比较目录」「同步」光看图标认不出来。 -->
     <Style Selector="Button.doc-tool">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
       <Setter Property="Height" Value="24" />
-      <Setter Property="MinHeight" Value="24" />
       <Setter Property="Padding" Value="8,0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.doc-tool:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
   </UserControl.Styles>
   <!-- 外层包裹用 VelaBgDockDocument(有背景图时置透明),避免与内部 LocalFilePaneView/FileBrowserView

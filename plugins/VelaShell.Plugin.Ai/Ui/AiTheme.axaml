@@ -116,7 +116,7 @@
        选中态换 VelaAccentDim 半透明底 + 强调色描边(与宿主"强调药丸"同一配方)。
        之所以自带 ControlTheme 而不是依赖宿主资源:隔离进程宿主只下发 Vela* 令牌,
        不下发宿主的 ControlTheme;令牌缺失时属性回落默认值,依然可用。 -->
-  <ControlTheme x:Key="AiChipToggleTheme" TargetType="ToggleButton">
+  <ControlTheme x:Key="AiChipButtonTheme" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
@@ -150,6 +150,15 @@
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="AiChipToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource AiChipButtonTheme}">
     <Style Selector="^:checked">
       <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />

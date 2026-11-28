@@ -96,7 +96,15 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 // 顶栏三件套 + 输入区 + 新增的历史区都应在可视树里
-                Assert.IsNotNull(Find<ToggleButton>(panel, "HistoryToggle"));
+                var history = Find<ToggleButton>(panel, "HistoryToggle");
+                foreach (string name in new[] { "NewChatButton", "CollaborationButton", "SettingsButton" })
+                {
+                    var action = Find<Button>(panel, name);
+                    Assert.AreEqual(history.Bounds.Size, action.Bounds.Size, name);
+                    Assert.AreEqual(history.BorderBrush, action.BorderBrush, name);
+                    Assert.AreEqual(history.BorderThickness, action.BorderThickness, name);
+                    Assert.AreEqual(history.CornerRadius, action.CornerRadius, name);
+                }
                 // 设置与"配置工具"按钮分别位于顶栏和模型入口右侧,均打开独立窗口
                 Assert.IsNotNull(Find<Button>(panel, "SettingsButton"));
                 Assert.IsNotNull(Find<Button>(panel, "ToolsButton"));

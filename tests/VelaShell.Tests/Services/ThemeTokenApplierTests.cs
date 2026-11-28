@@ -200,23 +200,15 @@ public sealed class ThemeTokenApplierTests
         Assert.IsEmpty(failures, string.Join(Environment.NewLine, failures));
     }
 
-    /// <summary>滚动条滑道要跟着主题走 —— 12 套主题不该共用两个值。</summary>
     [TestMethod]
-    public void ScrollBarTrack_FollowsEachTheme()
+    public void ScrollBarTrack_RemainsTransparentAcrossThemes()
     {
-        var byTrack = new Dictionary<Color, List<string>>();
+        var resources = new ResourceDictionary();
         foreach (UiTheme theme in UiThemeCatalog.All)
         {
-            var resources = new ResourceDictionary();
             ThemeTokenApplier.Fill(resources, theme);
-            Color track = ColorOf(resources, "VelaScrollBarTrackFill")!.Value;
-            (byTrack.TryGetValue(track, out List<string>? names) ? names : byTrack[track] = []).Add(theme.Name);
-            // 槽必须与它所在的正文底分得开,否则未填充段看不见,滚动条变成一颗孤零零的胶囊。
-            Assert.AreNotEqual(Color.Parse(theme.Palette.BgTerminal), track,
-                $"{theme.Name} 的滚动条滑道与终端底同色。");
+            Assert.AreEqual((byte)0, ColorOf(resources, "VelaScrollBarTrackFill")!.Value.A, theme.Name);
         }
-        Assert.HasCount(UiThemeCatalog.All.Length, byTrack,
-            "各主题的滚动条滑道应互不相同(说明它是派生的,不是写死的两个值)。");
     }
 
     /// <summary>把半透明色压在不透明底色上(源覆盖合成)。</summary>

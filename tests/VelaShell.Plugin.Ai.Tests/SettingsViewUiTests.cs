@@ -1773,7 +1773,16 @@ public sealed partial class SettingsViewUiTests
                 await ((Task)typeof(SettingsView).GetField("_editorLoad", flags)!.GetValue(view)!).WaitAsync(TimeSpan.FromSeconds(15));
                 TextBox name = view.GetControl<TextBox>(modelOnly ? "NameBox" : "ProviderNameBox");
                 name.Text = "retain name draft";
-                Task Delete() => (Task)typeof(SettingsView).GetMethod("DeleteAsync", flags)!.Invoke(view, null)!;
+                async Task Delete()
+                {
+                    Task deletion = (Task)typeof(SettingsView).GetMethod("DeleteAsync", flags)!.Invoke(view, null)!;
+                    if (modelOnly)
+                    {
+                        await WaitForConfirmAsync(view);
+                        AnswerConfirm(view, accept: true);
+                    }
+                    await deletion;
+                }
                 if (!modelOnly) await Delete();
                 if (failure == "conflict")
                 {

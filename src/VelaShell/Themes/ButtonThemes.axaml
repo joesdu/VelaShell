@@ -19,9 +19,14 @@
     <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
     <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
     <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="3" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Template">
@@ -42,28 +47,13 @@
       </ControlTemplate>
     </Setter>
     <Style Selector="^:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
-    <Style Selector="^:pressed">
-      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    <Style Selector="^:pressed /template/ Border#PART_PillRoot">
+      <Setter Property="Opacity" Value="0.8" />
     </Style>
-    <Style Selector="^:focus">
-      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-    <Style Selector="^:focus:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="BorderThickness" Value="1" />
-    </Style>
-    <Style Selector="^:focus:pressed">
-      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="BorderThickness" Value="1" />
+    <Style Selector="^:focus-visible /template/ Border#PART_PillRoot">
+      <Setter Property="BorderThickness" Value="2" />
     </Style>
     <Style Selector="^:disabled">
       <Setter Property="Background" Value="{DynamicResource VelaBgSurface}" />
@@ -77,9 +67,9 @@
   <ControlTheme x:Key="VelaOutlineButtonTheme" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaTextTertiary}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Padding" Value="14,0" />
     <Setter Property="Height" Value="28" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -107,16 +97,16 @@
     </Setter>
     <Style Selector="^:pointerover">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
     <Style Selector="^:pressed">
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
-    <!-- 键盘焦点:描边换成强调色。次操作不抢视觉重心,故只动描边、不动底色。 -->
-    <Style Selector="^:focus">
+    <Style Selector="^:focus-visible /template/ Border#PART_OutlineRoot">
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="^:focus-visible">
       <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
     </Style>
     <Style Selector="^:disabled">

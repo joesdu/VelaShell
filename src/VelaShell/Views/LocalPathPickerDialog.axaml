@@ -340,7 +340,7 @@
               <ItemsControl Name="MappingList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:UploadMappingItem">
-                    <Button Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnMappingClick"
+                    <Button Theme="{DynamicResource VelaOutlineButtonTheme}" CornerRadius="3" Click="OnMappingClick"
                             Height="72" Padding="8,4" Margin="0,0,0,6" HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding LocalPath}">
                       <StackPanel Spacing="3">

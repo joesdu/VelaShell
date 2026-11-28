@@ -211,13 +211,13 @@ internal sealed class FileDiffDocumentView : DockPanel
         Grid.SetColumn(_removed, 5);
         toolbar.Children.Add(_removed);
 
-        _loadFull = TextButton("DiffLoadFull", _loc["DiffLoadFull"], () => _ = LoadFullFileAsync());
+        _loadFull = TextButton("DiffLoadFull", _loc["DiffLoadFull"], TextActionRole.Secondary, () => _ = LoadFullFileAsync());
         Grid.SetColumn(_loadFull, 6);
         toolbar.Children.Add(_loadFull);
-        _revert = TextButton("DiffRevert", _loc["DiffRevert"], () => _ = RevertOrDiscardAsync());
+        _revert = TextButton("DiffRevert", _loc["DiffRevert"], TextActionRole.Danger, () => _ = RevertOrDiscardAsync());
         Grid.SetColumn(_revert, 7);
         toolbar.Children.Add(_revert);
-        _save = TextButton("DiffSave", _loc["DiffSave"], () => _ = SaveAsync());
+        _save = TextButton("DiffSave", _loc["DiffSave"], TextActionRole.Primary, () => _ = SaveAsync());
         ToolTip.SetTip(_save, _loc["DiffSaveTip"]);
         _save.Margin = new Thickness(4, 0, 12, 0);
         Grid.SetColumn(_save, 8);
@@ -919,9 +919,9 @@ internal sealed class FileDiffDocumentView : DockPanel
     {
         TextBlock message = DiffView.Text(_loc["DiffConflict"], "VelaWarning");
         message.TextWrapping = TextWrapping.Wrap;
-        Button overwrite = TextButton("DiffConflictOverwrite", _loc["DiffOverwrite"], () => _ = OverwriteAsync());
-        Button reload = TextButton("DiffConflictReload", _loc["DiffReload"], ReloadFromDisk);
-        Button cancel = TextButton("DiffConflictCancel", _loc["Cancel"], () =>
+        Button overwrite = TextButton("DiffConflictOverwrite", _loc["DiffOverwrite"], TextActionRole.Danger, () => _ = OverwriteAsync());
+        Button reload = TextButton("DiffConflictReload", _loc["DiffReload"], TextActionRole.Secondary, ReloadFromDisk);
+        Button cancel = TextButton("DiffConflictCancel", _loc["Cancel"], TextActionRole.Secondary, () =>
         {
             _conflict.IsVisible = false;
             _pendingOverwrite = null;
@@ -1020,6 +1020,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         {
             Name = name,
             Content = DiffView.Icon(icon, "VelaTextSecondary", 12),
+            CornerRadius = new CornerRadius(3),
             Width = 26,
             Height = 24,
             Padding = new Thickness(0),
@@ -1034,7 +1035,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         return button;
     }
 
-    private static Button TextButton(string name, string text, Action click)
+    private static Button TextButton(string name, string text, TextActionRole role, Action click)
     {
         var button = new Button
         {
@@ -1045,7 +1046,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center
         };
-        button[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+        TextActionStyle.Apply(button, role);
         button[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();

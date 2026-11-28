@@ -166,11 +166,7 @@ public partial class ChatPanelView
         {
             _clearHistoryArmed = true;
             ClearHistoryText.Text = _loc["ConfirmClear"];
-            if (FindBrush("VelaError") is { } warn)
-            {
-                ClearHistoryButton.Foreground = warn;
-                ClearHistoryButton.BorderBrush = warn;
-            }
+            TextActionStyle.MarkDanger(ClearHistoryButton);
             return;
         }
         ResetClearHistoryButton();

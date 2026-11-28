@@ -1313,6 +1313,7 @@ public partial class SettingsView : UserControl
             Name = "ProviderKeyRevealButton",
             Tag = row.Id,
             Content = row.Label,
+            CornerRadius = new CornerRadius(3),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             MinWidth = 0,
@@ -1392,6 +1393,7 @@ public partial class SettingsView : UserControl
         {
             Name = name,
             Classes = { "host" },
+            CornerRadius = new CornerRadius(3),
             Content = new Viewbox { Width = 11, Height = 11, Child = icon },
             Margin = new Thickness(2, 0),
             Width = 26,

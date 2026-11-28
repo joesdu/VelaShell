@@ -338,6 +338,7 @@ public partial class CollaborationView : UserControl
         title.Classes.Add("section-title");
         Button test = HostButton(_loc["ChannelTest"], 72);
         Button remove = HostButton(_loc["ChannelRemove"], 72);
+        TextActionStyle.MarkDanger(remove);
         remove.Margin = new Thickness(8, 0, 0, 0);
         var header = new Grid { ColumnDefinitions = [with("*,Auto,Auto")] };
         header.Children.Add(title);

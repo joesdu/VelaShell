@@ -115,7 +115,9 @@ VelaShell connects to the network only in these situations:
    <https://market.easilynet.top> for updates using **the ids of user-installed plugins**; bundled
    plugins and development mounts are excluded. You can also check again manually. Opening the
    **Plugin Store** tab loads its catalog; searching, sorting and paging send the entered search
-   text, sort order, page number and page size. Selecting an entry (including the first result
+   text, sort order, page number and page size. Catalog requests also send the ids of locally present
+   plugins (including disabled, bundled and development plugins) so the store can exclude them before
+   paging. After the catalog has been opened, installing or removing a plugin refreshes it. Selecting an entry (including the first result
    selected automatically) requests details using its plugin id. These requests contain no account,
    token or installation identifier; the server also sees your IP address. Requests happen through
    these actions, not at startup or on a background timer. Store descriptions do not load remote
@@ -328,7 +330,8 @@ VelaShell 仅在以下情形联网:
 5. **插件商店浏览、安装与更新检查。** 打开「插件管理」时,向
    <https://market.easilynet.top> 查询**用户安装插件的 id** 是否有新版;不包含应用自带与开发挂载的插件,
    也可手动再次检查。切换到「插件商店」才加载目录;搜索、排序、翻页会发送输入的关键词、排序方式、
-   页码与每页条数。选择条目(包括自动选中的首个结果)时,用插件 id 请求详情。这些请求不带账号、
+   页码与每页条数。目录请求还会发送本机已有的插件 ID（含已禁用、内置和开发挂载的插件），供服务端在分页前排除。
+   商店打开后，安装或卸载插件会重新加载目录。选择条目(包括自动选中的首个结果)时,用插件 id 请求详情。这些请求不带账号、
    令牌或安装标识符;服务器也会看到你的 IP 地址。请求由上述操作触发,不在启动时或后台定时发生。
    商店描述不加载远程图片,链接只有点击后才在浏览器打开。只有点「安装」「更新到 …」「全部更新」
    才按所选插件 id 与版本请求下载;只走 https,且商店必须声明 SHA-256 摘要,安装前核对。

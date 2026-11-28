@@ -6,7 +6,6 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using LiveMarkdown.Avalonia;
 using Microsoft.Extensions.AI;
@@ -812,7 +811,7 @@ public partial class ChatPanelView : UserControl
                 Padding = new Thickness(14, 0),
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
             };
-            ApplyThemeResource(cta, "VelaAccentPillButtonTheme");
+            TextActionStyle.Apply(cta, TextActionRole.Primary);
             cta.Click += (_, _) => OpenSettingsDialog();
             EmptyStateHost.Children.Add(cta);
         }
@@ -3620,13 +3619,8 @@ public partial class ChatPanelView : UserControl
         // 主/次操作对齐宿主按钮方案:批准 = 强调药丸,拒绝 = 描边换危险色
         var approveButton = new Button { Content = _loc["Approve"], Height = 24, Padding = new Thickness(12, 0) };
         var denyButton = new Button { Content = _loc["Deny"], Height = 24, Padding = new Thickness(12, 0) };
-        ApplyThemeResource(approveButton, "VelaAccentPillButtonTheme");
-        ApplyThemeResource(denyButton, "VelaOutlineButtonTheme");
-        if (FindBrush("VelaError") is { } error)
-        {
-            denyButton.Foreground = error;
-            denyButton.BorderBrush = error;
-        }
+        TextActionStyle.Apply(approveButton, TextActionRole.Primary);
+        TextActionStyle.Apply(denyButton, TextActionRole.Danger);
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
         buttons.Children.Add(approveButton);
 
@@ -3644,7 +3638,7 @@ public partial class ChatPanelView : UserControl
                 Height = 24,
                 Padding = new Thickness(12, 0)
             };
-            ApplyThemeResource(alwaysButton, "VelaOutlineButtonTheme");
+            TextActionStyle.Apply(alwaysButton, TextActionRole.Secondary);
             ToolTip.SetTip(alwaysButton, _loc.F("ApproveAlwaysTip", repeatKey));
             buttons.Children.Add(alwaysButton);
         }
@@ -3771,11 +3765,11 @@ public partial class ChatPanelView : UserControl
     }
 
     /// <summary>消息上的一枚小图标按钮(编辑/删除/重新生成共用)。</summary>
-    private Button IconAction(string iconKey, string tip, Action onClick)
+    private static Button IconAction(string iconKey, string tip, Action onClick)
     {
         var host = new Decorator { Child = MakeIcon(iconKey, "VelaTextMuted", 12) };
         var button = new Button { Content = host };
-        ApplyThemeResource(button, "AiGhostIconButtonTheme");
+        button[!ThemeProperty] = new DynamicResourceExtension("AiGhostIconButtonTheme");
         ToolTip.SetTip(button, tip);
         button.Click += (_, _) => onClick();
         return button;
@@ -3799,15 +3793,6 @@ public partial class ChatPanelView : UserControl
 
     private static string Truncate(string text, int max)
         => text.Length <= max ? text : text[..max] + "…";
-
-    /// <summary>套用宿主 ControlTheme(进程内可查;隔离进程缺失时保持默认外观)。</summary>
-    private void ApplyThemeResource(Avalonia.Controls.Primitives.TemplatedControl control, string themeKey)
-    {
-        if (this.TryFindResource(themeKey, ActualThemeVariant, out object? value) && value is ControlTheme theme)
-        {
-            control.Theme = theme;
-        }
-    }
 
     /// <summary>
     /// 按当前主题变体查资源。<b>必须带 <see cref="StyledElement.ActualThemeVariant" /></b>:
@@ -4251,13 +4236,13 @@ public partial class ChatPanelView : UserControl
             };
             var copyIcon = new Decorator { Child = MakeIcon("Icon.copy", "VelaTextMuted", 12) };
             var copy = new Button { Content = copyIcon };
-            _owner.ApplyThemeResource(copy, "AiGhostIconButtonTheme");
+            copy[!ThemeProperty] = new DynamicResourceExtension("AiGhostIconButtonTheme");
             ToolTip.SetTip(copy, _owner._loc["CopyReply"]);
             copy.Click += (_, _) => _owner.CopyToClipboard(_replyText.ToString(), copy, copyIcon);
             buttons.Children.Add(copy);
             // 重新生成只挂在<b>最后一条</b>回复上:重跑中间那条,后面的全都作废了,
             // 与其悄悄连坐,不如让用户走"编辑上一条"这条明确的路。
-            buttons.Children.Add(_owner.IconAction("Icon.refresh-cw", _owner._loc["Regenerate"],
+            buttons.Children.Add(IconAction("Icon.refresh-cw", _owner._loc["Regenerate"],
                 () => _ = _owner.RegenerateIfLastAsync(Root)));
             Grid.SetColumn(buttons, 1);
             grid.Children.Add(buttons);

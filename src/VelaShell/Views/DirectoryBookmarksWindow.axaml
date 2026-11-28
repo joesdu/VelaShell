@@ -101,12 +101,12 @@
                        FontSize="{DynamicResource VelaFontSize10}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding BookmarkErrorMessage}" />
-            <Button Grid.Column="1" Classes="action"
+            <Button Grid.Column="1" Theme="{StaticResource VelaAccentPillButtonTheme}" Height="24" Padding="9,0"
                     Click="OnAddClick"
                     AutomationProperties.Name="{loc:Localize Bookmark_Add}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.star}"
-                               Foreground="{DynamicResource VelaAccent}" />
+                               Foreground="{Binding $parent[Button].Foreground}" />
                 <TextBlock Text="{loc:Localize Bookmark_Add}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>

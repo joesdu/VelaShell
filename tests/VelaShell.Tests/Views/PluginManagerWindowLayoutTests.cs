@@ -11,7 +11,7 @@ using VelaShell.Views;
 
 namespace VelaShell.Tests.Views;
 
-/// <summary>插件管理窗口「已安装」页的布局:卡片动作、更多菜单、筛选与状态栏。</summary>
+/// <summary>插件管理窗口「已安装」页的布局:行内动作、安装来源排序与筛选。</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class PluginManagerWindowLayoutTests
@@ -39,15 +39,19 @@ public sealed class PluginManagerWindowLayoutTests
     private sealed class LatestOnlyMarket(Dictionary<string, PluginMarketVersion> latest) : IPluginMarketClient
     {
         public string BaseUrl => "https://market.test";
+        public string[]? InstalledIds { get; private set; }
         public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
+            string[]? installedIds = null, CancellationToken cancellationToken = default)
+        {
+            InstalledIds = installedIds;
+            return Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
+        }
         public Task<PluginMarketDetail> GetDetailAsync(string pluginId, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("not used");
         public Task<IReadOnlyDictionary<string, PluginMarketVersion>> GetLatestAsync(IReadOnlyCollection<string> pluginIds,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, PluginMarketVersion>>(latest);
-        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<int>? progress = null,
+        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<PluginDownloadProgress>? progress = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException("not used");
     }
 
@@ -66,15 +70,45 @@ public sealed class PluginManagerWindowLayoutTests
     }
 
     [TestMethod]
-    public Task InstalledTab_ShowsUpdateAsPrimaryAction_FoldsTheRestIntoMore_AndFilters() => _session.RunOnUiAsync(async () =>
+    public Task Store_ExcludesInstalledIdsAndRefreshesAfterUninstall() => _session.RunOnUiAsync(async () =>
     {
         string user = Path.Combine(_root, "plugins");
+        string bundled = Path.Combine(_root, "bundled");
+        DropPlugin(bundled, "vela.builtin", "Builtin", "inProcess");
+        DropPlugin(user, "acme.redis", "Redis", "inProcess");
+        await using PluginManager manager = new(new()
+        {
+            PluginRoots = [user, bundled], UserPluginRoot = user,
+            DataRootDirectory = Path.Combine(_root, "data"), HostVersion = "2.0.0"
+        });
+        await manager.StartAsync();
+        await manager.DisableAsync("acme.redis");
+        var market = new LatestOnlyMarket(new());
+        using var vm = new PluginManagerViewModel(manager, null, market);
+        Assert.IsNull(market.InstalledIds);
+        await vm.Store.EnsureLoadedAsync();
+        Assert.AreSequenceEqual(["acme.redis", "vela.builtin"], market.InstalledIds!);
+        Assert.IsTrue(await manager.UninstallAsync("acme.redis"));
+        for (int i = 0; i < 100 && market.InstalledIds?.Length != 1; i++)
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.AreSequenceEqual(["vela.builtin"], market.InstalledIds!);
+    });
+
+    [TestMethod]
+    public Task InstalledTab_PinsBundledPlugins_ShowsActionsInline_AndFilters() => _session.RunOnUiAsync(async () =>
+    {
+        string user = Path.Combine(_root, "plugins");
+        string bundled = Path.Combine(_root, "bundled");
+        DropPlugin(bundled, "vela.builtin", "Zeta Assistant", "inProcess");
         DropPlugin(user, "acme.rdp", "Remote Desktop", "inProcess", "2.1.4");
-        DropPlugin(user, "acme.redis", "Redis Client", "isolated", "2.1.5");
+        DropPlugin(user, "acme.redis", "Redis Client", "inProcess", "2.1.5");
         DropPlugin(user, "acme.mongo", "MongoDB Workbench", "inProcess", "2.1.5");
         await using PluginManager manager = new(new()
         {
-            PluginRoots = [user],
+            PluginRoots = [user, bundled],
             DataRootDirectory = Path.Combine(_root, "data"),
             UserPluginRoot = user,
             HostVersion = "2.0.0"
@@ -98,9 +132,9 @@ public sealed class PluginManagerWindowLayoutTests
             }
             window.UpdateLayout();
 
-            Assert.HasCount(3, vm.Plugins);
+            Assert.AreSequenceEqual(["vela.builtin", "acme.mongo", "acme.redis", "acme.rdp"], [.. vm.Plugins.Select(p => p.Id)]);
             Assert.IsTrue(vm.HasUpdates, string.Join("; ", vm.Plugins.Select(p => $"{p.Id}: {p.Error}")));
-            Assert.Contains("3", vm.SummaryText);
+            Assert.Contains("4", vm.SummaryText);
             PluginRowViewModel blocked = vm.Plugins.Single(p => p.Id == "acme.mongo");
             Assert.IsTrue(blocked.IsUpdateBlocked);
             Assert.IsFalse(blocked.CanUpdate);
@@ -113,8 +147,28 @@ public sealed class PluginManagerWindowLayoutTests
                                                 && b.Theme == window.FindResource("VelaAccentPillButtonTheme"));
             Point position = update.TranslatePoint(default, window)!.Value;
             Assert.IsLessThanOrEqualTo(window.Bounds.Width, position.X + update.Bounds.Width, "更新按钮不该被挤出窗口。");
-            Assert.HasCount(3, buttons.Where(b => b.Classes.Contains("row-more")),
-                "每一行都应有「更多」按钮(查看日志、卸载都收在里面)。");
+            vm.Plugins[0].HasTerminalGrant = true;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            double? logColumn = null;
+            foreach (PluginRowViewModel row in vm.Plugins)
+            {
+                Button[] actions = [.. buttons.Where(b => b.DataContext == row)];
+                Button toggle = actions.Single(b => Equals(b.Content, row.ToggleText));
+                Button log = actions.Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.ViewLogText);
+                double logX = log.TranslatePoint(default, window)!.Value.X;
+                double toggleX = toggle.TranslatePoint(default, window)!.Value.X;
+                Assert.AreEqual(logColumn ??= logX, logX);
+                Assert.IsGreaterThan(logX, toggleX);
+                if (row.HasTerminalGrant)
+                {
+                    Button revoke = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.DataContext == row && Avalonia.Automation.AutomationProperties.GetName(b) == row.RevokeText);
+                    Assert.IsLessThan(logX, revoke.TranslatePoint(default, window)!.Value.X);
+                }
+                Button? uninstall = actions.SingleOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.UninstallText);
+                Assert.AreEqual(row.Id != "vela.builtin", uninstall is not null);
+                if (uninstall is not null) Assert.IsGreaterThan(toggleX, uninstall.TranslatePoint(default, window)!.Value.X);
+            }
 
             vm.FilterText = "redis";
             Dispatcher.UIThread.RunJobs();
@@ -124,7 +178,8 @@ public sealed class PluginManagerWindowLayoutTests
             Assert.IsTrue(vm.HasNoMatches);
             Assert.IsFalse(vm.IsEmpty, "过滤无结果不是「一个插件都没装」。");
             vm.FilterText = null;
-            Assert.HasCount(3, vm.Plugins);
+            Assert.HasCount(4, vm.Plugins);
+            Assert.AreEqual("vela.builtin", vm.Plugins[0].Id);
         }
         finally { window.Close(); }
     });

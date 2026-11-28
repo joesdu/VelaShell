@@ -6,9 +6,9 @@ public interface IPluginMarketClient
     /// <summary>商店根地址(展示与日志用)。</summary>
     string BaseUrl { get; }
 
-    /// <summary>分页浏览与搜索;请求失败抛错,与成功但无结果区分。</summary>
+    /// <summary>分页浏览与搜索。可传入已安装插件 ID,在统计和分页前排除;为空时不过滤。</summary>
     Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-        CancellationToken cancellationToken = default);
+        string[]? installedIds = null, CancellationToken cancellationToken = default);
 
     /// <summary>读取详情与已发布版本;请求失败或条目下架时抛错。</summary>
     Task<PluginMarketDetail> GetDetailAsync(string pluginId, CancellationToken cancellationToken = default);
@@ -30,7 +30,7 @@ public interface IPluginMarketClient
     /// <param name="pluginId">插件 id。</param>
     /// <param name="version">版本号。</param>
     /// <param name="destinationPath">落盘路径。</param>
-    /// <param name="progress">下载进度(0–100)。</param>
+    /// <param name="progress">按时间节流的下载快照;读完时报告最后的字节数,不要求预先知道包大小。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <exception cref="InvalidOperationException">
     /// 商店上没有这个版本;商店地址或下载地址不是 https;商店没给 SHA-256 摘要(没摘要就不下);
@@ -40,6 +40,6 @@ public interface IPluginMarketClient
         string pluginId,
         string version,
         string destinationPath,
-        IProgress<int>? progress = null,
+        IProgress<PluginDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default);
 }

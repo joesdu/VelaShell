@@ -107,12 +107,8 @@
         <Button IsVisible="{Binding IsConnecting}"
                 HorizontalAlignment="Center"
                 Click="Cancel_Click"
-                Background="Transparent"
-                BorderBrush="{DynamicResource VelaBorderSecondary}"
-                BorderThickness="1"
-                CornerRadius="4" Padding="16,8">
+                Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
           <TextBlock Text="{loc:Localize Cancel}"
-                     Foreground="{DynamicResource VelaTextSecondary}"
                      FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                      VerticalAlignment="Center" />
         </Button>
@@ -123,10 +119,7 @@
                 HorizontalAlignment="Center"
                 IsVisible="{Binding HasAlgorithmRemedy}"
                 Click="AllowAlgorithms_Click"
-                Background="Transparent"
-                BorderBrush="{DynamicResource VelaBorderSecondary}"
-                BorderThickness="1"
-                CornerRadius="4" Padding="14,6"
+                Theme="{StaticResource VelaOutlineButtonTheme}" Padding="14,0"
                 ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                 AutomationProperties.Name="{loc:Localize SshAlgoFix_Button}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -134,7 +127,6 @@
                            Data="{StaticResource Icon.triangle-alert}"
                            Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
             <TextBlock Text="{loc:Localize SshAlgoFix_Button}"
-                       Foreground="{DynamicResource VelaTextSecondary}"
                        FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
@@ -143,24 +135,18 @@
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"
                     IsVisible="{Binding HasError}">
           <Button Click="Retry_Click"
-                  Background="{DynamicResource VelaAccent}"
-                  CornerRadius="4" Padding="16,8"
-                  BorderThickness="0">
+                  Theme="{StaticResource VelaAccentPillButtonTheme}" Padding="16,0">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <pc:LucideIcon Width="13" Height="13"
                              Data="{StaticResource Icon.refresh-cw}"
-                             Foreground="{DynamicResource VelaAccentForeground}" VerticalAlignment="Center" />
-              <TextBlock Text="{loc:Localize Reconnect}" Foreground="{DynamicResource VelaAccentForeground}"
+                             Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Localize Reconnect}"
                          FontSize="{DynamicResource VelaFontSize12}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Click="Close_Click"
-                  Background="Transparent"
-                  BorderBrush="{DynamicResource VelaBorderSecondary}"
-                  BorderThickness="1"
-                  CornerRadius="4" Padding="16,8">
+                  Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
             <TextBlock Text="{loc:Localize CloseTab}"
-                       Foreground="{DynamicResource VelaTextSecondary}"
                        FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
           </Button>
         </StackPanel>

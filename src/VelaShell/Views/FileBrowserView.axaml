@@ -1086,7 +1086,7 @@
                  Background="{DynamicResource VelaBorderPrimary}"
                  Foreground="{DynamicResource VelaAccent}" />
           <!-- 取消进行中的删除;已移除的条目保持移除状态。 -->
-          <Button IsVisible="{Binding IsDeleteProgressVisible}"
+          <Button Theme="{StaticResource VelaOutlineButtonTheme}" IsVisible="{Binding IsDeleteProgressVisible}"
                   Content="{loc:Localize Cancel}"
                   Command="{Binding CancelDeleteCommand}"
                   HorizontalAlignment="Center"

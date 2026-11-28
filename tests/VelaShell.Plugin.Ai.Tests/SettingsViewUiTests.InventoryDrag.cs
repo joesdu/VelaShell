@@ -54,7 +54,9 @@ public sealed partial class SettingsViewUiTests
                 Assert.IsNull(saved.Providers[1].InventoryModelOrder);
 
                 Button button = InventoryButton(view, "gpt-5");
-                Point edit = InventoryPoint(button, window);
+                // Even the space beside the inline delete action belongs to the detail link.
+                Grid row = button.GetVisualAncestors().OfType<Grid>().First(g => g.Classes.Contains("inventoryDropRow"));
+                Point edit = row.TranslatePoint(new Point(row.Bounds.Width - 2, row.Bounds.Height / 2), window)!.Value;
                 window.MouseMove(edit);
                 window.MouseDown(edit, MouseButton.Left);
                 window.MouseUp(edit, MouseButton.Left);

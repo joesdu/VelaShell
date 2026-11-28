@@ -361,10 +361,7 @@
                           Margin="0,4,0,0"
                           IsVisible="{Binding HasAlgorithmRemedy}"
                           Command="{Binding AllowAlgorithmsCommand}"
-                          Background="Transparent"
-                          BorderBrush="{DynamicResource VelaBorderSecondary}"
-                          BorderThickness="1"
-                          CornerRadius="4" Padding="12,5"
+                          Theme="{StaticResource VelaOutlineButtonTheme}" Padding="12,0"
                           ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                           AutomationProperties.Name="{loc:Localize SshAlgoFix_ButtonRediagnose}">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -372,7 +369,6 @@
                                      Data="{StaticResource Icon.triangle-alert}"
                                      Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
                       <TextBlock Text="{loc:Localize SshAlgoFix_ButtonRediagnose}"
-                                 Foreground="{DynamicResource VelaTextSecondary}"
                                  FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>

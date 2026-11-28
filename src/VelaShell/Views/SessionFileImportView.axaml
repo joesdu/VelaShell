@@ -37,13 +37,10 @@
     <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
     </Style>
-    <Style Selector="Button.link">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    <Style Selector="Button.compact-action">
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="10,0" />
     </Style>
     <Style Selector="TextBlock.field-label">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
@@ -218,9 +215,9 @@
       </Grid>
 
       <!-- 全选 / 全不选 -->
-      <StackPanel Grid.Row="5" Margin="20,0,14,4" Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button Classes="link" Content="{loc:Localize XImport_SelectAll}" Command="{Binding SelectAllCommand}" />
-        <Button Classes="link" Content="{loc:Localize XImport_SelectNone}" Command="{Binding SelectNoneCommand}" />
+      <StackPanel Grid.Row="5" Margin="20,0,14,4" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+        <Button Classes="compact-action" Content="{loc:Localize XImport_SelectAll}" Command="{Binding SelectAllCommand}" />
+        <Button Classes="compact-action" Content="{loc:Localize XImport_SelectNone}" Command="{Binding SelectNoneCommand}" />
       </StackPanel>
 
       <!-- 预览列表 -->

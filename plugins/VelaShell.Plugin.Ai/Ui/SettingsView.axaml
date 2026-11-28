@@ -17,6 +17,7 @@
   <UserControl.Styles>
     <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/DialogStyles.axaml" />
     <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/WorkspaceStyles.axaml" />
+    <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/CompactTabs.axaml" />
     <!-- 卡片里的字段:标签只跟自己的框留 4px,不带上边距 —— 行与行之间的距离由卡片的 Spacing 管。
          共用样式里 label 的 0,8,0,4 是给单列长表单准备的,放进这页的两列/三列网格会把每一格顶出一截。 -->
     <Style Selector="StackPanel.field > TextBlock.label">
@@ -49,7 +50,7 @@
           <ContentControl x:Name="PolicyNotice" HorizontalContentAlignment="Stretch" />
           <!-- 「新增供应商」不再是一个只有名字的预设下拉,而是打开「连接供应商」那一页:
                哪家能直接登账号、哪家要填 Key、走什么协议,在下拉里一个字都放不下。 -->
-          <Button x:Name="AddButton" Classes="workspaceFlat workspacePill"
+          <Button x:Name="AddButton" Classes="host"
                   HorizontalAlignment="Stretch" Height="26">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Viewbox Width="11" Height="11" VerticalAlignment="Center">
@@ -153,7 +154,7 @@
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
               <DockPanel LastChildFill="False"><TextBox x:Name="ModelSearchBox" DockPanel.Dock="Left" Width="235" VerticalAlignment="Center" /></DockPanel>
               <StackPanel x:Name="PullModelsPanel" Grid.Column="1" VerticalAlignment="Center">
-                <Button x:Name="PullModelsButton" Classes="workspaceFlat workspacePill" Height="28" Padding="10,0"><TextBlock x:Name="PullModelsText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
+                <Button x:Name="PullModelsButton" Classes="host" Height="28" Padding="10,0"><TextBlock x:Name="PullModelsText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
               </StackPanel>
               <Button x:Name="AddModelButton" Grid.Column="2" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="28" Padding="10,0"><TextBlock x:Name="AddModelText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
             </Grid>
@@ -180,8 +181,8 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="ui:WorkspaceModelRow">
-                      <Grid Classes="inventoryDropRow" ColumnDefinitions="28,*,36" Background="Transparent">
-                        <Border Classes="inventoryGrip" Background="Transparent" Cursor="SizeAll" IsVisible="{Binding CanReorder}"
+                      <Grid Classes="inventoryDropRow" ColumnDefinitions="28,*,36">
+                        <Border Classes="inventoryGrip" ZIndex="1" Background="Transparent" Cursor="SizeNorthSouth" IsVisible="{Binding CanReorder}"
                                 PointerPressed="OnInventoryGripPressed" PointerMoved="OnInventoryGripMoved"
                                 PointerReleased="OnInventoryGripReleased" PointerCaptureLost="OnInventoryGripCaptureLost">
                           <Border Classes="gripSurface" Width="24" Height="26" CornerRadius="4" IsHitTestVisible="False">
@@ -190,7 +191,7 @@
                             </Viewbox>
                           </Border>
                         </Border>
-                        <Button Grid.Column="1" Classes="workspaceFlat inventoryRow" Click="OnWorkspaceModelClick"
+                        <Button Grid.ColumnSpan="3" Classes="workspaceFlat inventoryRow" Click="OnWorkspaceModelClick"
                                 AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
                           <Grid Background="Transparent" ColumnDefinitions="1.45*,1.3*,0.7*,15" ColumnSpacing="10">
                             <TextBlock Foreground="{DynamicResource VelaTextPrimary}" FontWeight="SemiBold" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -205,8 +206,8 @@
                           </Grid>
                         </Button>
                         <Button Grid.Column="2" Classes="workspaceFlat inventoryDelete" Click="OnInventoryDeleteClick"
-                                Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
-                                Padding="0" CornerRadius="4" BorderThickness="0"
+                                Width="24" Height="24" VerticalAlignment="Center" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                                Padding="0" CornerRadius="3" BorderThickness="0"
                                 AutomationProperties.Name="{Binding DeleteLabel}" ToolTip.Tip="{Binding DeleteLabel}">
                           <Viewbox Width="12" Height="12">
                             <Path Width="24" Height="24" Data="{DynamicResource Icon.trash-2}" Stroke="{Binding $parent[Button].Foreground}"
@@ -356,51 +357,7 @@
             <StackPanel.Styles>
               <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/ModelWorkspaceEditorStyles.axaml" />
             </StackPanel.Styles>
-            <TabControl x:Name="ModelDetailTabs" SelectedIndex="0" Padding="0" HorizontalContentAlignment="Stretch">
-              <TabControl.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-              </TabControl.ItemsPanel>
-              <TabControl.Template>
-                <ControlTemplate>
-                  <Grid RowDefinitions="Auto,Auto" RowSpacing="16">
-                    <Panel>
-                      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource VelaBorderSecondary}" />
-                      <ItemsPresenter Name="PART_ItemsPresenter" Margin="0" ItemsPanel="{TemplateBinding ItemsPanel}" />
-                    </Panel>
-                    <ContentPresenter Name="PART_SelectedContentHost" Grid.Row="1" HorizontalContentAlignment="Stretch" />
-                  </Grid>
-                </ControlTemplate>
-              </TabControl.Template>
-              <TabControl.Styles>
-                <Style Selector="TabItem">
-                  <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
-                  <Setter Property="MinHeight" Value="32" />
-                  <Setter Property="Padding" Value="2,7" />
-                  <Setter Property="Margin" Value="0,0,18,0" />
-                  <Setter Property="Background" Value="Transparent" />
-                  <Setter Property="BorderThickness" Value="0,0,0,2" />
-                  <Setter Property="BorderBrush" Value="Transparent" />
-                  <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-                  <Setter Property="Template">
-                    <ControlTemplate>
-                      <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
-                                        Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
-                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                        Padding="{TemplateBinding Padding}" VerticalContentAlignment="Center" />
-                    </ControlTemplate>
-                  </Setter>
-                </Style>
-                <Style Selector="TabItem:pointerover, TabItem:focus-visible">
-                  <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
-                  <Setter Property="Foreground" Value="{DynamicResource VelaAccentText}" />
-                </Style>
-                <Style Selector="TabItem:selected">
-                  <Setter Property="Background" Value="Transparent" />
-                  <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
-                  <Setter Property="Foreground" Value="{DynamicResource VelaAccentText}" />
-                  <Setter Property="FontWeight" Value="SemiBold" />
-                </Style>
-              </TabControl.Styles>
+            <TabControl x:Name="ModelDetailTabs" Classes="compactTabs" SelectedIndex="0" Padding="0,16,0,0" HorizontalContentAlignment="Stretch">
               <TabItem x:Name="ModelCallTab">
                 <StackPanel Spacing="14">
                   <Grid x:Name="ModelCallCards" ColumnDefinitions="1.12*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
@@ -632,7 +589,7 @@
                 </Panel>
               </ScrollViewer>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="DeleteButton" Classes="workspaceFlat workspacePill" Height="26" Padding="12,0"
+                <Button x:Name="DeleteButton" Classes="host" Height="26" Padding="12,0"
                         Foreground="{DynamicResource VelaError}" BorderBrush="{DynamicResource VelaError}">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
@@ -644,7 +601,7 @@
                                FontSize="{DynamicResource VelaFontSize11}" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="TestButton" Classes="workspaceFlat workspacePill" Height="26" Padding="12,0">
+                <Button x:Name="TestButton" Classes="host" Height="26" Padding="12,0">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                       <Path Width="24" Height="24" Data="{DynamicResource Icon.play}"
@@ -655,7 +612,7 @@
                                FontSize="{DynamicResource VelaFontSize11}" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="SaveButton" Classes="workspaceFlat workspacePill primary" Height="26" Padding="12,0">
+                <Button x:Name="SaveButton" Classes="primary" Height="26" Padding="12,0">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                       <Path Width="24" Height="24" Data="{DynamicResource Icon.save}"

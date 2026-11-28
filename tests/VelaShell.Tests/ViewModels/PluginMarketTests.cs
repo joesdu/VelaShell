@@ -53,7 +53,7 @@ public sealed class PluginMarketTests
             Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
         public Func<string, CancellationToken, Task<PluginMarketDetail>> ReadDetail { get; set; } = (id, _) =>
             Task.FromResult(Detail(id));
-        public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1, CancellationToken cancellationToken = default)
+        public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1, string[]? installedIds = null, CancellationToken cancellationToken = default)
         {
             SearchCalls++;
             return Search(query, page, cancellationToken);
@@ -61,10 +61,10 @@ public sealed class PluginMarketTests
         public Task<PluginMarketDetail> GetDetailAsync(string pluginId, CancellationToken cancellationToken = default) => ReadDetail(pluginId, cancellationToken);
         public Task<IReadOnlyDictionary<string, PluginMarketVersion>> GetLatestAsync(IReadOnlyCollection<string> pluginIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, PluginMarketVersion>>(new Dictionary<string, PluginMarketVersion>());
-        public Func<IProgress<int>?, CancellationToken, Task> Download { get; set; } = (_, _) =>
+        public Func<IProgress<PluginDownloadProgress>?, CancellationToken, Task> Download { get; set; } = (_, _) =>
             throw new InvalidOperationException("No test should download a production plugin.");
         public string? DownloadPath { get; private set; }
-        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
+        public Task DownloadAsync(string pluginId, string version, string destinationPath, IProgress<PluginDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
         {
             DownloadPath = destinationPath;
             File.WriteAllText(destinationPath + ".partial", "partial download");
@@ -179,7 +179,7 @@ public sealed class PluginMarketTests
         {
             Download = async (progress, token) =>
             {
-                progress!.Report(50);
+                progress!.Report(new(512, 1024, 128));
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
         };
@@ -188,7 +188,10 @@ public sealed class PluginMarketTests
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         Assert.IsTrue(vm.IsDownloading);
         Assert.IsTrue(vm.HasDownloadProgress);
-        Assert.AreEqual(0.5, vm.DownloadFraction);
+        Assert.AreEqual(50, vm.DownloadProgress);
+        Assert.Contains("512 B", vm.TransferSizeText);
+        Assert.Contains("128 B", vm.TransferSpeedText);
+        Assert.Contains("00:04", vm.TransferEtaText);
         vm.CancelDownload();
         Assert.IsNull(await download);
         Assert.IsFalse(File.Exists(market.DownloadPath + ".partial"));
@@ -198,6 +201,45 @@ public sealed class PluginMarketTests
         Assert.IsNotNull(vm.OperationNotice);
         vm.IsInstalling = true;
         Assert.IsNull(vm.OperationNotice, "A new operation must not retain the previous cancellation notice.");
+    });
+
+    [TestMethod]
+    public Task TransferFooter_FollowsDownloadAcrossTabsAndHandlesUnknownSize() => _session.RunOnUiAsync(async () =>
+    {
+        await using PluginManager manager = Manager();
+        IProgress<PluginDownloadProgress>? feed = null;
+        var market = new Market { Download = (progress, token) => { feed = progress; return Task.Delay(Timeout.InfiniteTimeSpan, token); } };
+        using var vm = new PluginManagerViewModel(manager, null, market);
+        var window = new PluginManagerWindow { DataContext = vm, Width = 740, Height = 520 };
+        window.Show();
+        try
+        {
+            vm.IsPackageBusy = true;
+            Task<string?> pending = vm.Store.DownloadAsync(new() { Id = "acme.test", Version = "2.2.0" }, "Remote Desktop");
+            feed!.Report(new(4096, null, 1024));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            var footer = window.FindControl<Control>("TransferFooter")!;
+            var bar = window.FindControl<ProgressBar>("TransferProgressBar")!;
+            Assert.IsTrue(footer.IsEffectivelyVisible);
+            Assert.IsTrue(bar.IsIndeterminate);
+            Assert.Contains("Remote Desktop", vm.Store.TransferTitle);
+            Assert.AreEqual("v2.2.0", vm.Store.TransferVersion);
+            Assert.Contains("KB", vm.Store.TransferSizeText);
+            Assert.IsEmpty(vm.Store.TransferEtaText);
+            Assert.IsEmpty(vm.Store.TransferPercentText);
+            window.FindControl<TabControl>("ManagerTabs")!.SelectedIndex = 1;
+            feed.Report(new(5120, 10240, 1024));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.IsTrue(footer.IsEffectivelyVisible);
+            Assert.IsFalse(bar.IsIndeterminate);
+            Assert.AreEqual(50d, bar.Value);
+            Assert.Contains("00:05", vm.Store.TransferEtaText);
+            vm.Store.CancelDownload();
+            Assert.IsNull(await pending);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsFalse(footer.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
     });
 
     [TestMethod]

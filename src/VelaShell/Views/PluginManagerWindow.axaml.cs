@@ -337,7 +337,7 @@ public partial class PluginManagerWindow : Window
             return;
         }
         PluginMarketVersion expected = new() { Id = row.Id, Version = version };
-        if (await vm.Store.DownloadAsync(expected) is not { } package)
+        if (await vm.DownloadUpdateAsync(row) is not { } package)
         {
             return;
         }
@@ -440,11 +440,12 @@ public partial class PluginManagerWindow : Window
 
     private void MarketInstall_Click(object? sender, EventArgs e)
     {
-        if (ViewModel?.Store.CreateInstallRequest() is not { } selected) return;
+        if (ViewModel?.Store is not { } store || store.CreateInstallRequest() is not { } selected) return;
+        string displayName = store.DetailDisplayName;
         RunPackageOperation(async vm =>
         {
             if (!await EnsureTrustStoreUsableAsync(vm) || !IsVisible) return;
-            if (await vm.Store.DownloadAsync(selected) is not { } path) return;
+            if (await vm.Store.DownloadAsync(selected, displayName) is not { } path) return;
             try { await InstallWithPromptsAsync(vm, path, selected); }
             finally { PluginManagerViewModel.DiscardDownloadedUpdate(path); }
         });

@@ -70,7 +70,7 @@ public sealed partial class ToolPickerView
 
     private Border BuildPackRow(InstalledPack pack)
     {
-        Button uninstall = HeaderButton("ExtensionUninstall", _loc["ExtensionUninstall"]);
+        Button uninstall = HeaderButton("ExtensionUninstall", _loc["ExtensionUninstall"], TextActionRole.Danger);
         uninstall.Click += async (_, _) => await UninstallAsync(pack.Id, pack.Manifest?.Name ?? pack.Id);
 
         if (pack.Manifest is not { } manifest)

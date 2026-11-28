@@ -84,6 +84,14 @@ public class DialogButtonStyleTests
 
                 // 两个按钮等高,否则一条动作条上高低不齐。
                 Assert.AreEqual(confirm.Bounds.Height, cancel.Bounds.Height);
+                foreach (Button action in new[] { confirm, cancel })
+                {
+                    Border outline = action.GetVisualDescendants().OfType<Border>()
+                        .First(b => b.TemplatedParent == action);
+                    Assert.IsTrue(outline.CornerRadius.TopLeft >= outline.Bounds.Height / 2,
+                        "确认和取消都应画出完整的半圆端点，而不是小圆角矩形");
+                    Assert.AreEqual(new Thickness(1), outline.BorderThickness);
+                }
             }
             finally
             {

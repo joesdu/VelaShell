@@ -44,13 +44,13 @@ public sealed partial class ToolPickerView
 
     private void AddMemoryActions()
     {
-        Button add = HeaderButton("MemoryAdd", _loc["MemoryAdd"]);
+        Button add = HeaderButton("MemoryAdd", _loc["MemoryAdd"], TextActionRole.Primary);
         add.Click += (_, _) =>
         {
             _editingMemory = NewMemoryKey;
             RenderContent();
         };
-        Button clear = HeaderButton("MemoryClearAll", _loc["MemoryClearAll"]);
+        Button clear = HeaderButton("MemoryClearAll", _loc["MemoryClearAll"], TextActionRole.Danger);
         clear.IsEnabled = Memories.List().Count > 0;
         clear.Click += async (_, _) =>
         {
@@ -109,7 +109,7 @@ public sealed partial class ToolPickerView
             _editingMemory = entry.Id;
             RenderContent();
         };
-        Button delete = HeaderButton("MemoryDelete", _loc["MemoryDelete"]);
+        Button delete = HeaderButton("MemoryDelete", _loc["MemoryDelete"], TextActionRole.Danger);
         delete.Click += async (_, _) =>
         {
             if (!await _confirm.AskAsync(_loc.F("MemoryDeleteTitle", entry.Title), entry.Content, _loc["MemoryDelete"], _loc["Cancel"])) return;
@@ -160,7 +160,7 @@ public sealed partial class ToolPickerView
         var error = new TextBlock { Name = "MemoryEditError", Classes = { "sourceSub" }, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, IsVisible = false };
         error[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("VelaError");
 
-        Button save = HeaderButton("MemorySave", _loc["MemorySave"]);
+        Button save = HeaderButton("MemorySave", _loc["MemorySave"], TextActionRole.Primary);
         save.Click += (_, _) =>
         {
             try

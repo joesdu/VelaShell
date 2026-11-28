@@ -136,16 +136,16 @@
                 <TextBlock Text="{loc:Localize Sftp_SearchIgnoreCase}" FontSize="{DynamicResource VelaFontSize11}" />
               </CheckBox>
               <Panel Grid.Column="1">
-                <Button Classes="action" Command="{Binding SearchCommand}"
+                <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="24" Padding="9,0" Command="{Binding SearchCommand}"
                         IsVisible="{Binding !IsSearching}"
                         AutomationProperties.Name="{loc:Localize Sftp_SearchStart}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.search}"
-                                   Foreground="{DynamicResource VelaAccent}" />
+                                   Foreground="{Binding $parent[Button].Foreground}" />
                     <TextBlock Text="{loc:Localize Sftp_SearchStart}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Classes="action" Command="{Binding StopCommand}"
+                <Button Theme="{StaticResource VelaOutlineButtonTheme}" Height="24" Padding="9,0" Command="{Binding StopCommand}"
                         IsVisible="{Binding IsSearching}"
                         AutomationProperties.Name="{loc:Localize Sftp_SearchStop}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
