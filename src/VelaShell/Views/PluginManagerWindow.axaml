@@ -41,25 +41,8 @@
       <Setter Property="Padding" Value="10,0" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
     </Style>
-    <Style Selector="Button.row-more:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-    </Style>
-    <Style Selector="Button.row-more:pressed">
-      <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-    </Style>
-    <!-- 「更多」按钮:与行内按钮同高的方块,只放一个省略号图标。 -->
-    <Style Selector="Button.row-more">
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="MenuItem.danger">
+    <Style Selector="Button.row-action.danger">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
     </Style>
 
@@ -307,7 +290,7 @@
                                 <Border Classes="tag warn" IsVisible="{Binding IsDevelopment}">
                                   <TextBlock Text="DEV" FontFamily="{DynamicResource VelaUiMonoFont}" />
                                 </Border>
-                                <!-- 撤销入口收进了「更多」菜单,授权本身不能跟着藏起来。 -->
+                                <!-- 授权徽标与行内撤销操作同步显示。 -->
                                 <Border Classes="tag warn" IsVisible="{Binding HasTerminalGrant}" ToolTip.Tip="{Binding GrantBadgeTip}">
                                   <TextBlock Text="{Binding GrantBadgeText}" />
                                 </Border>
@@ -362,8 +345,8 @@
                               </Grid>
                             </StackPanel>
 
-                            <!-- 动作:更新(主操作,强调)/ 重新加载(开发期)/ 启停,其余收进「更多」。 -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <!-- 操作随卡片折行,不挤占插件名称。 -->
+                            <WrapPanel Grid.Column="2" MaxWidth="390" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
                               <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
                                       FontSize="{DynamicResource VelaFontSize11}"
                                       IsVisible="{Binding CanUpdate}" Click="Update_Click">
@@ -378,46 +361,39 @@
                                       IsVisible="{Binding CanReload}" Click="Reload_Click" />
                               <Button Classes="row-action" Content="{Binding ToggleText}"
                                       IsVisible="{Binding CanToggle}" Click="Toggle_Click" />
-                              <Button Classes="row-action row-more" IsVisible="{Binding HasMoreActions}"
-                                      ToolTip.Tip="{Binding MoreActionsText}"
-                                      AutomationProperties.Name="{Binding MoreActionsText}">
-                                <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.ellipsis}"
-                                               Foreground="{Binding $parent[Button].Foreground}" />
-                                <Button.Flyout>
-                                  <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <!-- 用户报「插件不工作」时第一件要看的:这个插件自己那份日志的尾部(只读窗口)。 -->
-                                    <MenuItem Header="{Binding ViewLogText}" IsVisible="{Binding CanViewLog}" Click="ViewLog_Click">
-                                      <MenuItem.Icon>
-                                        <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-text}"
-                                                       Foreground="{DynamicResource VelaTextSecondary}" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <!-- 插件往消息中心发通知的开关:只在它发过(列表里还有)或已经静音时出现。 -->
-                                    <MenuItem Header="{Binding NotificationsToggleText}" IsVisible="{Binding CanToggleNotifications}"
-                                              ToolTip.Tip="{Binding NotificationsToggleTip}" Click="ToggleNotifications_Click">
-                                      <MenuItem.Icon>
-                                        <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.bell}"
-                                                       Foreground="{DynamicResource VelaTextSecondary}" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <MenuItem Header="{Binding RevokeText}" IsVisible="{Binding HasTerminalGrant}" Click="Revoke_Click">
-                                      <MenuItem.Icon>
-                                        <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.lock}"
-                                                       Foreground="{DynamicResource VelaTextSecondary}" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <Separator IsVisible="{Binding CanUninstall}" />
-                                    <MenuItem Classes="danger" Header="{Binding UninstallText}" IsVisible="{Binding CanUninstall}"
-                                              Click="Uninstall_Click">
-                                      <MenuItem.Icon>
-                                        <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
-                                                       Foreground="{DynamicResource VelaError}" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                  </MenuFlyout>
-                                </Button.Flyout>
+                              <Button Classes="row-action" IsVisible="{Binding CanViewLog}" Click="ViewLog_Click"
+                                      AutomationProperties.Name="{Binding ViewLogText}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-text}"
+                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding ViewLogText}" VerticalAlignment="Center" />
+                                </StackPanel>
                               </Button>
-                            </StackPanel>
+                              <Button Classes="row-action" IsVisible="{Binding CanToggleNotifications}" Click="ToggleNotifications_Click" ToolTip.Tip="{Binding NotificationsToggleTip}"
+                                      AutomationProperties.Name="{Binding NotificationsToggleText}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.bell}"
+                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding NotificationsToggleText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                              <Button Classes="row-action" IsVisible="{Binding HasTerminalGrant}" Click="Revoke_Click"
+                                      AutomationProperties.Name="{Binding RevokeText}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.lock}"
+                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding RevokeText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                              <Button Classes="row-action danger" IsVisible="{Binding CanUninstall}" Click="Uninstall_Click"
+                                      AutomationProperties.Name="{Binding UninstallText}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
+                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding UninstallText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </WrapPanel>
                           </Grid>
                         </Border>
                       </DataTemplate>

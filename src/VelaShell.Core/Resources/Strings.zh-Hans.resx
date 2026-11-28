@@ -10559,8 +10559,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="PluginManager_HostModeInProcessTip" xml:space="preserve"><value>在 VelaShell 进程内运行:启动最快,但插件崩溃或泄漏会影响 VelaShell 本身。</value></data>
   <data name="PluginManager_HostModeIsolatedTip" xml:space="preserve"><value>在独立进程中运行:插件崩溃不会拖垮 VelaShell,并会自动重启。</value></data>
   <data name="PluginManager_GrantBadge" xml:space="preserve"><value>敏感权限</value></data>
-  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>该插件当前持有敏感能力授权(终端输入或上传)。可在「…」菜单中撤销。</value></data>
-  <data name="PluginManager_MoreActions" xml:space="preserve"><value>更多操作</value></data>
+  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>该插件当前持有敏感能力授权(终端输入或上传)。可在该插件行内撤销授权。</value></data>
   <data name="PluginManager_FilterHint" xml:space="preserve"><value>按名称、ID 或作者筛选</value></data>
   <data name="PluginManager_NoMatches" xml:space="preserve"><value>没有与「{0}」匹配的插件。</value></data>
   <data name="PluginManager_Summary" xml:space="preserve"><value>共 {0} 个插件 · {1} 个运行中</value></data>

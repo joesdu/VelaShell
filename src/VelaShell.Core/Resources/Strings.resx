@@ -10076,8 +10076,7 @@ Send anyway?</value>
   <data name="PluginManager_HostModeInProcessTip" xml:space="preserve"><value>Runs inside the VelaShell process: starts fastest, but a crash or leak in the plugin affects VelaShell itself.</value></data>
   <data name="PluginManager_HostModeIsolatedTip" xml:space="preserve"><value>Runs in its own process: a crash in the plugin cannot take VelaShell down, and it is restarted automatically.</value></data>
   <data name="PluginManager_GrantBadge" xml:space="preserve"><value>Sensitive access</value></data>
-  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>This plugin currently holds sensitive access (terminal input or uploads). Revoke it from the &quot;…&quot; menu.</value></data>
-  <data name="PluginManager_MoreActions" xml:space="preserve"><value>More actions</value></data>
+  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>This plugin currently holds sensitive access (terminal input or uploads). You can revoke access directly from this row.</value></data>
   <data name="PluginManager_FilterHint" xml:space="preserve"><value>Filter by name, ID or author</value></data>
   <data name="PluginManager_NoMatches" xml:space="preserve"><value>No plugins match &quot;{0}&quot;.</value></data>
   <data name="PluginManager_Summary" xml:space="preserve"><value>{0} plugins · {1} running</value></data>

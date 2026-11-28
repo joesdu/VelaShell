@@ -125,11 +125,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public bool HasTerminalGrant
     {
         get;
-        internal set
-        {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(HasMoreActions));
-        }
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
     } = hasTerminalGrant;
 
     /// <summary>撤销敏感能力授权按钮文案。</summary>
@@ -137,7 +133,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public string RevokeText => Strings.Get("PluginManager_RevokePermission");
 
     /// <summary>
-    /// 「已授予敏感权限」标签。撤销入口收进了「更多」菜单,授权这件事本身却不能跟着藏起来 ——
+    /// 「已授予敏感权限」标签。
     /// 用户扫一眼列表就该知道哪个插件此刻拿着终端 / 上传这类能力。
     /// </summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
@@ -146,13 +142,6 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     /// <summary>「已授予敏感权限」标签的悬停说明(去哪里撤销)。</summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
     public string GrantBadgeTip => Strings.Get("PluginManager_GrantBadgeTip");
-
-    /// <summary>「更多」菜单按钮的悬停说明与无障碍名。</summary>
-    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
-    public string MoreActionsText => Strings.Get("PluginManager_MoreActions");
-
-    /// <summary>「更多」菜单里是否有东西(没有就不摆那个按钮)。</summary>
-    public bool HasMoreActions => CanViewLog || HasTerminalGrant || CanToggleNotifications || CanUninstall;
 
     /// <summary>
     /// 是否可"重新加载"。只对开发期挂载的插件出现:它的意义是"我刚重编了,跑新代码",
@@ -292,7 +281,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// <summary>插件行集合(按 <see cref="FilterText" /> 过滤后的;UI 线程更新)。</summary>
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
 
-    /// <summary>全部插件行(未过滤),按显示名排好序。</summary>
+    /// <summary>筛选前的插件列表:内置在前,只有用户安装的插件按显示名排序。</summary>
     private List<PluginRowViewModel> _allRows = [];
 
     /// <summary>列表过滤词:按显示名、id、作者做不区分大小写的包含匹配。</summary>
@@ -751,7 +740,8 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         {
             if (_disposed) return;
             Store.RefreshInstalledState();
-            _allRows = [.. rows.OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
+            _allRows = [.. rows.OrderBy(r => r.CanUninstall ? 2 : r.IsDevelopment ? 1 : 0)
+                .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
             IsEmpty = _allRows.Count == 0;
             int updates = _allRows.Count(p => p.CanUpdate);
             HasUpdates = updates > 0;
