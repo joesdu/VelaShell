@@ -39,9 +39,13 @@ public sealed class PluginManagerWindowLayoutTests
     private sealed class LatestOnlyMarket(Dictionary<string, PluginMarketVersion> latest) : IPluginMarketClient
     {
         public string BaseUrl => "https://market.test";
+        public string[]? InstalledIds { get; private set; }
         public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
+            string[]? installedIds = null, CancellationToken cancellationToken = default)
+        {
+            InstalledIds = installedIds;
+            return Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
+        }
         public Task<PluginMarketDetail> GetDetailAsync(string pluginId, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("not used");
         public Task<IReadOnlyDictionary<string, PluginMarketVersion>> GetLatestAsync(IReadOnlyCollection<string> pluginIds,
@@ -64,6 +68,34 @@ public sealed class PluginManagerWindowLayoutTests
               "activationEvents": ["onWorkspace:{{id}}"] }
             """);
     }
+
+    [TestMethod]
+    public Task Store_ExcludesInstalledIdsAndRefreshesAfterUninstall() => _session.RunOnUiAsync(async () =>
+    {
+        string user = Path.Combine(_root, "plugins");
+        string bundled = Path.Combine(_root, "bundled");
+        DropPlugin(bundled, "vela.builtin", "Builtin", "inProcess");
+        DropPlugin(user, "acme.redis", "Redis", "inProcess");
+        await using PluginManager manager = new(new()
+        {
+            PluginRoots = [user, bundled], UserPluginRoot = user,
+            DataRootDirectory = Path.Combine(_root, "data"), HostVersion = "2.0.0"
+        });
+        await manager.StartAsync();
+        await manager.DisableAsync("acme.redis");
+        var market = new LatestOnlyMarket(new());
+        using var vm = new PluginManagerViewModel(manager, null, market);
+        Assert.IsNull(market.InstalledIds);
+        await vm.Store.EnsureLoadedAsync();
+        Assert.AreSequenceEqual(["acme.redis", "vela.builtin"], market.InstalledIds!);
+        Assert.IsTrue(await manager.UninstallAsync("acme.redis"));
+        for (int i = 0; i < 100 && market.InstalledIds?.Length != 1; i++)
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.AreSequenceEqual(["vela.builtin"], market.InstalledIds!);
+    });
 
     [TestMethod]
     public Task InstalledTab_PinsBundledPlugins_ShowsActionsInline_AndFilters() => _session.RunOnUiAsync(async () =>

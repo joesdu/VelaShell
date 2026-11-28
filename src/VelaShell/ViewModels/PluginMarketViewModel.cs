@@ -19,6 +19,7 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
     private int _page = 1;
     private long _total;
     private bool _loaded;
+    private string[]? _requestedInstalledIds;
     private bool _disposed;
     private string _appliedQuery = "";
     private string _appliedSort = "updated";
@@ -171,7 +172,8 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
         NotifySearchState();
         try
         {
-            PluginMarketPage result = await market.SearchAsync(query, sort, page, request.Token);
+            _requestedInstalledIds = GetInstalledIds();
+            PluginMarketPage result = await market.SearchAsync(query, sort, page, _requestedInstalledIds, request.Token);
             if (request.IsCancellationRequested || _disposed) return;
             _total = result.Total;
             foreach (PluginMarketEntry entry in result.Items) Entries.Add(entry);
@@ -289,8 +291,17 @@ public sealed class PluginMarketViewModel(PluginManager manager, IPluginMarketCl
         }
     }
 
-    /// <summary>安装目录变化或操作锁变化后刷新按钮与本机版本。</summary>
-    public void RefreshInstalledState()
+    private string[] GetInstalledIds() => [.. manager.Plugins.Select(plugin => plugin.Id).Order(StringComparer.Ordinal)];
+
+    internal void OnPluginsChanged()
+    {
+        RefreshInstalledState();
+        // 首次进入前不请求；安装或卸载改变了分页边界，从当前搜索的第一页重新加载。
+        if (_requestedInstalledIds is not null && !_requestedInstalledIds.SequenceEqual(GetInstalledIds()))
+            FireAndForget.Run(() => LoadPageAsync(1, _appliedQuery, _appliedSort));
+    }
+
+    private void RefreshInstalledState()
     {
         this.RaisePropertyChanged(nameof(CanInstall));
         this.RaisePropertyChanged(nameof(InstallText));

@@ -66,6 +66,17 @@ public class PluginMarketClientTests : IDisposable
     }
 
     [TestMethod]
+    public async Task SearchAsync_SendsDistinctInstalledIdsAsOptionalRepeatedKeys()
+    {
+        StubHandler handler = new(_ => Json("""{"total":0,"page":1,"size":20,"items":[]}"""));
+        HttpPluginMarketClient client = new("https://market.test", new(handler));
+        await client.SearchAsync(installedIds: []);
+        await client.SearchAsync(installedIds: ["acme.one", "", "acme.two&three", "acme.one"]);
+        Assert.DoesNotContain("installedIds", handler.Requested[0]);
+        Assert.EndsWith("&installedIds=acme.one&installedIds=acme.two%26three", handler.Requested[1]);
+    }
+
+    [TestMethod]
     public async Task SearchAsync_DistinguishesAnEmptyCatalogFromNetworkFailure()
     {
         HttpPluginMarketClient empty = new("https://market.test", new(new StubHandler(_ => Json("""{"total":0,"page":1,"size":20,"items":[]}"""))));

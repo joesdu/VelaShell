@@ -53,7 +53,7 @@ public sealed class PluginMarketTests
             Task.FromResult(new PluginMarketPage { Total = 0, Page = page, Size = 20, Items = [] });
         public Func<string, CancellationToken, Task<PluginMarketDetail>> ReadDetail { get; set; } = (id, _) =>
             Task.FromResult(Detail(id));
-        public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1, CancellationToken cancellationToken = default)
+        public Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1, string[]? installedIds = null, CancellationToken cancellationToken = default)
         {
             SearchCalls++;
             return Search(query, page, cancellationToken);

@@ -739,7 +739,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         void Apply()
         {
             if (_disposed) return;
-            Store.RefreshInstalledState();
+            Store.OnPluginsChanged();
             _allRows = [.. rows.OrderBy(r => r.CanUninstall ? 2 : r.IsDevelopment ? 1 : 0)
                 .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
             IsEmpty = _allRows.Count == 0;

@@ -44,12 +44,15 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
 
     /// <inheritdoc />
     public async Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-        CancellationToken cancellationToken = default)
+        string[]? installedIds = null, CancellationToken cancellationToken = default)
     {
         if (sort is not ("updated" or "downloads" or "rating" or "created"))
             throw new ArgumentOutOfRangeException(nameof(sort));
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         string url = $"{BaseUrl}/api/plugins/?q={Uri.EscapeDataString(query?.Trim() ?? "")}&sort={sort}&page={page}&size=20";
+        if (installedIds is { Length: > 0 })
+            url += string.Concat(installedIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
+                .Select(id => "&installedIds=" + Uri.EscapeDataString(id)));
         PluginMarketPage result = await ReadCatalogAsync<PluginMarketPage>(url, cancellationToken).ConfigureAwait(false);
         if (result.Items is null || result.Total < 0 || result.Page != page || result.Size is < 1 or > 100
             || result.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Id)

@@ -6,9 +6,9 @@ public interface IPluginMarketClient
     /// <summary>商店根地址(展示与日志用)。</summary>
     string BaseUrl { get; }
 
-    /// <summary>分页浏览与搜索;请求失败抛错,与成功但无结果区分。</summary>
+    /// <summary>分页浏览与搜索。可传入已安装插件 ID,在统计和分页前排除;为空时不过滤。</summary>
     Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-        CancellationToken cancellationToken = default);
+        string[]? installedIds = null, CancellationToken cancellationToken = default);
 
     /// <summary>读取详情与已发布版本;请求失败或条目下架时抛错。</summary>
     Task<PluginMarketDetail> GetDetailAsync(string pluginId, CancellationToken cancellationToken = default);
