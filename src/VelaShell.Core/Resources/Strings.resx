@@ -6329,8 +6329,6 @@ Overwrite it?</value>
   <data name="PluginManager_CheckingUpdates"><value>Checking for plugin updates…</value></data>
   <data name="PluginManager_NoUpdates"><value>All plugins are up to date.</value></data>
   <data name="PluginManager_UpdatesFound"><value>{0} plugin(s) have a newer version.</value></data>
-  <data name="PluginManager_Updating"><value>Updating “{0}”…</value></data>
-  <data name="PluginManager_UpdateFailed"><value>Update failed: {0}</value></data>
   <data name="PluginManager_ActiveConnectionsTitle"><value>Active plugin connections</value></data>
   <data name="PluginManager_ActiveConnectionsWarning"><value>{0} has {1} active connection(s). Updating will disconnect them. Continue?</value></data>
   <data name="PluginManager_DisconnectAndUpdate"><value>Disconnect and update</value></data>
@@ -10064,7 +10062,6 @@ Send anyway?</value>
   <data name="PluginMarket_NoStableRelease" xml:space="preserve"><value>No stable release is available.</value></data>
   <data name="PluginMarket_InstalledVersion" xml:space="preserve"><value>Installed: {0}</value></data>
   <data name="PluginMarket_Ready" xml:space="preserve"><value>Compatible with this VelaShell version.</value></data>
-  <data name="PluginMarket_Downloading" xml:space="preserve"><value>Downloading plugin package…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>Download cancelled.</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>Cancel download</value></data>
   <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>Downloading update · {0}</value></data>

@@ -6530,12 +6530,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="PluginManager_UpdatesFound" xml:space="preserve">
     <value>{0} 个插件有新版本。</value>
   </data>
-  <data name="PluginManager_Updating" xml:space="preserve">
-    <value>正在更新“{0}”…</value>
-  </data>
-  <data name="PluginManager_UpdateFailed" xml:space="preserve">
-    <value>更新失败：{0}</value>
-  </data>
   <data name="PluginManager_ActiveConnectionsTitle" xml:space="preserve">
     <value>插件存在活动连接</value>
   </data>
@@ -10547,7 +10541,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="PluginMarket_NoStableRelease" xml:space="preserve"><value>暂无可安装的正式版。</value></data>
   <data name="PluginMarket_InstalledVersion" xml:space="preserve"><value>已安装：{0}</value></data>
   <data name="PluginMarket_Ready" xml:space="preserve"><value>与当前 VelaShell 版本兼容。</value></data>
-  <data name="PluginMarket_Downloading" xml:space="preserve"><value>正在下载插件包…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>已取消下载。</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>取消下载</value></data>
   <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>正在下载更新 · {0}</value></data>
