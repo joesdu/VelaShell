@@ -332,14 +332,7 @@ internal static class ThemeTokenApplier
             ["VelaHeat5"] = WithAlpha(error, dark ? (byte)0x66 : (byte)0x55),
 
             // ——— 滚动条(ScrollBarThemes.axaml 的控件模板按这几个键取色) ———
-            // 滑道是**唯一**带主题色的一支:它是正文底上凹下去的一道槽,必须跟着底色走。
-            // 原先它在 axaml 里按明暗写死两个值(Dracula 的 #232532 / Alucard 的 #EDE7D0),
-            // 于是 Tokyo Night、Nord、Sakura… 的滚动条槽都顶着别人的颜色。
-            // 取法:正文底压暗一档(暗色 15%、亮色 7%)。
-            // 不从窗口铬色/描边色去推 —— 那两支与正文底的关系逐主题不同,Gruvbox 的
-            // 铬色掺描边正好等于它自己的正文底 #282828,槽就此消失。压暗才是与底色**恒定**
-            // 的关系,十二套主题一视同仁。亮色那一档更浅是照 Windows 的比例(#FFFFFF → #F0F0F0)。
-            ["VelaScrollBarTrackFill"] = Blend(bgTerminal, Colors.Black, dark ? 0.85 : 0.93),
+            ["VelaScrollBarTrackFill"] = Parse("#00000000"),
             // 滑块与箭头**故意**不跟主题:它们是 Windows 滚动条那套中性灰(逐像素量的,
             // 见 ScrollBarThemes.axaml 的文件头)。滚动条是覆盖在内容之上的系统级构件,
             // 染上主题色反而会跟正文抢注意力 —— 这里只按明暗分两套。

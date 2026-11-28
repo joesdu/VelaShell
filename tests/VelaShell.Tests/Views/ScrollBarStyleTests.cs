@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Core.Localization;
@@ -60,15 +61,16 @@ public sealed class ScrollBarStyleTests
     }
 
     [TestMethod]
-    public void Expanded_ShowsTrackAndArrowsWithACenteredSlimThumb()
+    public void Expanded_ShowsArrowsAndCenteredThumbOnTransparentTrack()
     {
         OnUi(() =>
         {
             WithScrollBar(Orientation.Vertical, allowAutoHide: false, (bar, thumb) =>
             {
                 Assert.IsTrue(bar.IsExpanded);
+                AssertTransparentTrack(bar);
                 Assert.IsTrue(ArrowsAndTrack(bar).All(part => part.Opacity == 1),
-                    "展开态要显出滑道与两端箭头(Windows 资源管理器的那套)");
+                    "展开态要显示两端箭头");
 
                 // 滑块比滑道窄、且左右等宽 —— Fluent 默认是铺满(左右内缩都是 0),那正是要改掉的。
                 Assert.AreEqual(thumb.Padding.Left, thumb.Padding.Right, "展开后的滑块没居中");
@@ -79,8 +81,9 @@ public sealed class ScrollBarStyleTests
                 Assert.IsGreaterThan(0, thumb.CornerRadius.TopLeft);
             });
 
-            WithScrollBar(Orientation.Horizontal, allowAutoHide: false, (_, thumb) =>
+            WithScrollBar(Orientation.Horizontal, allowAutoHide: false, (bar, thumb) =>
             {
+                AssertTransparentTrack(bar);
                 Assert.AreEqual(thumb.Padding.Top, thumb.Padding.Bottom, "展开后的滑块没居中");
                 Assert.IsGreaterThan(0, thumb.Padding.Top, "展开后的滑块仍铺满滑道");
                 Assert.IsLessThan(BarSize / 2, ThumbVisualThickness(thumb, Orientation.Horizontal),
@@ -168,7 +171,13 @@ public sealed class ScrollBarStyleTests
             ? BarSize - thumb.Padding.Left - thumb.Padding.Right
             : BarSize - thumb.Padding.Top - thumb.Padding.Bottom;
 
-    /// <summary>展开时该一起淡入的部件:滑道底 + 两端箭头按钮。</summary>
+    private static void AssertTransparentTrack(ScrollBar bar)
+    {
+        var track = bar.GetVisualDescendants().OfType<Rectangle>().Single(r => r.Name == "TrackRect");
+        Assert.IsTrue(track.Fill is ISolidColorBrush { Color.A: 0 }, "展开时滑道背景应保持透明");
+    }
+
+    /// <summary>展开时该一起淡入的部件:透明滑道底 + 两端箭头按钮。</summary>
     private static IEnumerable<Visual> ArrowsAndTrack(ScrollBar bar) =>
         bar.GetVisualDescendants()
            .Where(v => v is Shape { Name: "TrackRect" }
