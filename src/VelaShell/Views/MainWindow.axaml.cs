@@ -1780,7 +1780,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        (PluginDescriptor Plugin, string? Blocker)[] blockedPlugins = pluginManager.Plugins
+        (PluginDescriptor Plugin, string? Blocker)[] blockedPlugins = [.. pluginManager.Plugins
             .Where(static plugin => plugin.State == PluginState.Incompatible && plugin.Manifest is not null)
             .Select(plugin =>
             {
@@ -1789,8 +1789,7 @@ public partial class MainWindow : Window
                     manifest.ApiLevel, manifest.MinHostVersion, manifest.MinSdkVersion));
             })
             .Where(static item => item.Blocker is not null)
-            .OrderBy(static item => item.Plugin.Manifest!.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            .ToArray();
+            .OrderBy(static item => item.Plugin.Manifest!.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
         if (blockedPlugins.Length == 0)
         {
             return;

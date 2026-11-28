@@ -10,8 +10,10 @@ public sealed class ApiKeyEndpointTests
     // A saved API-key endpoint may specify restrictions independently of a template.
     internal static AiProvider RestrictedResponsesProvider() => new()
     {
-        BaseUrl = "https://relay.example/v1", DefaultProtocol = ChatProtocol.OpenAiResponses,
-        AllowSystemMessages = false, StoreResponses = false,
+        BaseUrl = "https://relay.example/v1",
+        DefaultProtocol = ChatProtocol.OpenAiResponses,
+        AllowSystemMessages = false,
+        StoreResponses = false,
         UnsupportedParameters = "max_output_tokens\ntemperature\ntop_p\nstop\nfrequency_penalty\npresence_penalty\nseed",
         Models = [new AiModelConfig { Model = "m" }]
     };

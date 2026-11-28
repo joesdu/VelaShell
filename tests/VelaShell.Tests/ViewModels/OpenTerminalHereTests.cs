@@ -111,7 +111,7 @@ public sealed class OpenTerminalHereTests
         shellStream.CanRead.Returns(true);
         shellStream.CanWrite.Returns(true);
         shellStream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-                   .Returns(TestSupport.FakeShellReads.UntilCancelled);
+                   .Returns(FakeShellReads.UntilCancelled);
         List<string> writes = [];
         var injected = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         shellStream.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
@@ -306,7 +306,7 @@ public sealed class OpenTerminalHereTests
         shellStream.CanWrite.Returns(true);
         // 先吐提示符:吐过、静下来就注入,不必等 3 秒上限(兜底路径由上面那条静默用例守着)
         shellStream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-                   .Returns(TestSupport.FakeShellReads.PromptThenUntilCancelled());
+                   .Returns(FakeShellReads.PromptThenUntilCancelled());
         List<byte[]> writes = [];
         var marker = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         shellStream.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())

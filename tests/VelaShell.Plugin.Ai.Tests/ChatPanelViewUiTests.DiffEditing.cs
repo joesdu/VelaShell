@@ -185,17 +185,17 @@ public sealed partial class ChatPanelViewUiTests
 
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragStartedEvent,
+                    RoutedEvent = Thumb.DragStartedEvent,
                     Vector = default
                 });
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragDeltaEvent,
+                    RoutedEvent = Thumb.DragDeltaEvent,
                     Vector = new Avalonia.Vector(200, 0)
                 });
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragCompletedEvent,
+                    RoutedEvent = Thumb.DragCompletedEvent,
                     Vector = new Avalonia.Vector(200, 0)
                 });
                 await PumpAsync(5);

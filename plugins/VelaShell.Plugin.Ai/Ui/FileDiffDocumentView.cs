@@ -504,7 +504,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         editor[!TextEditor.LineNumbersForegroundProperty] = new DynamicResourceExtension("VelaTextMuted");
         if (!readOnly)
         {
-            if (System.IO.Path.GetExtension(Document.Path).ToLowerInvariant() is ".cs" or ".csx")
+            if (Path.GetExtension(Document.Path).ToLowerInvariant() is ".cs" or ".csx")
                 editor.TextArea.IndentationStrategy = new AvaloniaEdit.Indentation.CSharp.CSharpIndentationStrategy(editor.Options);
             editor.Options.HighlightCurrentLine = true;
             editor.TextArea.TextView[!AvaloniaEdit.Rendering.TextView.CurrentLineBackgroundProperty] = new DynamicResourceExtension("VelaBgHover");

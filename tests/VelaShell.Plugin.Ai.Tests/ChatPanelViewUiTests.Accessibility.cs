@@ -274,6 +274,7 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var modelSettings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(modelSettings);
+                await OpenWorkspaceModelAsync(modelSettings);
                 await PumpAsync(5);
                 context.FakeUi.LastPanel.Options.TitleActions.Single().OnClick();
                 await PumpAsync(5);
@@ -421,6 +422,7 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var modelSettings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(modelSettings);
+                await OpenWorkspaceModelAsync(modelSettings);
                 await PumpAsync(5);
                 modelSettings.GetControl<TextBox>("NameBox").Text = "keep model draft";
                 context.FakeUi.LastPanel.Options.TitleActions.Single().OnClick();
@@ -470,7 +472,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsFalse(FindIn<TextBlock>(view, "FailoverRowStatus").IsVisible, "恢复发布后旧红灯必须熄灭");
                 Assert.HasCount(1, Find<ListBox>(panel, "ProviderList").Items, "父模型下拉必须删除外部已移除项");
                 Assert.AreEqual("keep model draft", modelSettings.GetControl<TextBox>("NameBox").Text);
-                Assert.HasCount(2, modelSettings.GetControl<ListBox>("ProvidersList").Items);
+                Assert.HasCount(1, modelSettings.GetControl<ListBox>("ProvidersList").Items);
                 RaiseClick(save);
                 Assert.IsTrue(await WaitForAsync(() => save.IsEnabled && status.Text == loc["Saved"]));
                 AiSettings saved = await store.LoadAsync();
@@ -887,10 +889,13 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var modelSettings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(modelSettings);
+                await OpenWorkspaceModelAsync(modelSettings);
                 Assert.IsTrue(await WaitForAsync(() => modelSettings.GetControl<TextBox>("ApiKeyBox").Text == "original-own-key"));
                 modelSettings.GetControl<TextBox>("NameBox").Text = "keep A name draft";
                 modelSettings.GetControl<TextBox>("MaxTokensBox").Text = "3333";
                 modelSettings.GetControl<TextBox>("ApiKeyBox").Text = "keep A own-key draft";
+                modelSettings.GetControl<TabControl>("ModelDetailTabs").SelectedIndex = 2;
+                await PumpAsync(3);
                 Assert.IsTrue(modelSettings.GetControl<TextBox>("ApiKeyBox").Focus());
                 context.FakeUi.LastPanel.Options.TitleActions.Single().OnClick();
                 await PumpAsync(5);
@@ -945,7 +950,7 @@ public sealed partial class ChatPanelViewUiTests
                     RaiseClick(modelSettings.GetControl<Button>("SaveButton"));
                     await PumpAsync(5);
                     Assert.AreEqual("B", (await store.LoadAsync()).Providers[0].Models.Single().Name);
-                    nav.SelectedItem = nav.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Model?.Id == second.Id);
+                    await OpenWorkspaceModelAsync(modelSettings);
                     await PumpAsync(5);
                     Assert.AreEqual("B", modelSettings.GetControl<TextBox>("NameBox").Text);
                     Assert.AreEqual("", modelSettings.GetControl<TextBox>("ApiKeyBox").Text);

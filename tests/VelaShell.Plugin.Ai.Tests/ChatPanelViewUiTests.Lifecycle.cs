@@ -109,7 +109,7 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     [TestMethod]
-    public void Catalog_LateAutomaticModelsPreserveCooling_ConfigurationSaveClearsIt()
+    public void Inventory_PulledModelsPreserveCooling_ConnectionSaveClearsIt()
     {
         OnUi(async () =>
         {
@@ -128,6 +128,7 @@ public sealed partial class ChatPanelViewUiTests
                 ActiveModelId = modelId,
                 SuggestFollowUps = false
             });
+            await store.SetApiKeyAsync(provider.Id, "initial-local-key");
             (Window window, ChatPanelView panel) = await ShowAsync(context);
             Window? settingsHost = null;
             try
@@ -140,24 +141,18 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(settings);
-                settings.GetControl<Button>("AddButton")
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await PumpAsync(5);
-                ProviderSetupView catalog = settings.GetLogicalDescendants().OfType<ProviderSetupView>().Single();
-                catalog.FocusEntry(provider.CatalogId, provider.Id);
-                await PumpAsync(5);
-                T CatalogControl<T>(string name) where T : Control => catalog.GetLogicalDescendants()
-                    .OfType<T>().Single(control => control.Name == name);
-                int saves = 0;
+                using HttpClient indexClient = UseLocalCatalogue(settings);
+                await StageProviderApiKeyAsync(settings, "sk-first");
+                RaiseClick(settings.GetControl<Button>("SaveButton"));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<TextBlock>("StatusText").Text == new Loc("en")["Saved"]));
+                Assert.AreEqual(0, endpoint.Requests, "Saving connection settings does not discover models.");
                 var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                catalog.ProviderChanged += _ => saves++;
-                catalog.ModelsChanged += () => pulled.TrySetResult();
-                CatalogControl<TextBox>("SetupKeyBox").Text = "sk-first";
-                CatalogControl<Button>("SetupPrimaryButton")
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                settings.ModelsChanged += () => pulled.TrySetResult();
+                RaiseClick(settings.GetControl<Button>("ModelsTabButton"));
+                RaiseClick(settings.GetControl<Button>("PullModelsButton"));
                 await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
                 Assert.AreEqual("GET /v1/models HTTP/1.1", endpoint.RequestLine);
-                Assert.AreEqual(1, saves, "先完成真实配置保存,再进入自动型号拉取");
+
                 Assert.IsFalse(health.IsCooling(modelId), "ProviderChanged 必须先清除旧配置冷却");
                 health.Record(modelId, false);
                 int evidenceVersion = health.Version;
@@ -165,10 +160,7 @@ public sealed partial class ChatPanelViewUiTests
 
                 endpoint.Release();
                 await pulled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.IsTrue(await WaitForAsync(() => CatalogControl<Button>("SetupPrimaryButton").IsEnabled));
-                ComboBox picker = CatalogControl<ComboBox>("SetupModelPicker");
-                Assert.Contains("configured-model", [.. picker.ItemsSource!.Cast<string>()],
-                    "真实目录窗口必须展示晚到的型号清单");
+                Assert.Contains(row => row.Model.Model == "configured-model", settings.GetControl<ItemsControl>("ProviderModelsList").Items.Cast<WorkspaceModelRow>());
                 AiProvider persisted = (await store.LoadAsync()).Providers.Single();
                 Assert.AreEqual(provider.Id, persisted.Id);
                 Assert.AreEqual(modelId, persisted.Models[0].Id);
@@ -177,21 +169,16 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.AreEqual(evidenceVersion, health.Version, "ModelsChanged 不得推进健康证据代数");
                 Assert.IsTrue(health.IsCooling(modelId), "晚到的型号目录不能抹掉共享失败冷却");
 
-                CatalogControl<TextBox>("SetupNameBox").Text = "saved configuration";
-                CatalogControl<TextBox>("SetupKeyBox").Text = "sk-second";
-                var secondPull = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                catalog.ModelsChanged += () => secondPull.TrySetResult();
-                CatalogControl<Button>("SetupPrimaryButton")
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                Assert.IsTrue(await WaitForAsync(() => saves == 2));
-                Assert.IsFalse(health.IsCooling(modelId), "下一次真实配置保存仍须清除共享冷却");
+                RaiseClick(settings.GetControl<Button>("ConnectionTabButton"));
+                await StageProviderApiKeyAsync(settings, "sk-second");
+                settings.GetControl<TextBox>("ProviderNameBox").Text = "saved configuration";
+                RaiseClick(settings.GetControl<Button>("SaveButton"));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<TextBlock>("StatusText").Text == new Loc("en")["Saved"]));
+                Assert.IsFalse(health.IsCooling(modelId));
                 Assert.IsGreaterThan(evidenceVersion, health.Version);
                 Assert.AreEqual("saved configuration", (await store.LoadAsync()).Providers.Single().Name);
                 Assert.AreEqual("sk-second", await store.GetApiKeyAsync(provider.Id));
-                await secondPull.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.AreEqual(2, endpoint.Requests, "第二次真实型号请求已完成并应用结果");
-                Assert.IsTrue(await WaitForAsync(() => CatalogControl<Button>("SetupPrimaryButton").IsEnabled),
-                    "后续配置保存的自动型号拉取也须完成,不能留下在途请求");
+                Assert.AreEqual(1, endpoint.Requests, "Only explicit discovery contacts /models.");
             }
             finally
             {
@@ -222,6 +209,7 @@ public sealed partial class ChatPanelViewUiTests
             string editedId = provider.Models[0].Id;
             var store = new AiSettingsStore(context);
             await store.SaveAsync(new AiSettings { Providers = [provider], ActiveModelId = editedId });
+            await store.SetApiKeyAsync(provider.Id, "initial-local-key");
             (Window window, ChatPanelView panel) = await ShowAsync(context);
             Window? settingsHost = null;
             try
@@ -232,17 +220,14 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(settings);
-                RaiseClick(settings.GetControl<Button>("AddButton"));
-                await PumpAsync(5);
-                ProviderSetupView catalog = settings.GetLogicalDescendants().OfType<ProviderSetupView>().Single();
-                catalog.FocusEntry(provider.CatalogId, provider.Id);
-                await PumpAsync(5);
-                T CatalogControl<T>(string name) where T : Control => catalog.GetLogicalDescendants()
-                    .OfType<T>().Single(control => control.Name == name);
+                using HttpClient indexClient = UseLocalCatalogue(settings);
                 var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                catalog.ModelsChanged += () => pulled.TrySetResult();
-                CatalogControl<TextBox>("SetupKeyBox").Text = "sk-local";
-                RaiseClick(CatalogControl<Button>("SetupPrimaryButton"));
+                settings.ModelsChanged += () => pulled.TrySetResult();
+                await StageProviderApiKeyAsync(settings, "sk-local");
+                RaiseClick(settings.GetControl<Button>("SaveButton"));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<TextBlock>("StatusText").Text == new Loc("en")["Saved"]));
+                RaiseClick(settings.GetControl<Button>("ModelsTabButton"));
+                RaiseClick(settings.GetControl<Button>("PullModelsButton"));
                 await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
                 int version = health.Version;
                 long oldRequest = health.BeginObservation();
@@ -260,7 +245,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsFalse(health.IsCooling(editedId), "晚到的旧型号失败不能写回新型号");
                 health.Record(editedId, false, version, health.BeginObservation());
                 Assert.IsTrue(health.IsCooling(editedId), "新请求的失败仍须冷却");
-                Assert.IsTrue(await WaitForAsync(() => CatalogControl<Button>("SetupPrimaryButton").IsEnabled));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<Button>("PullModelsButton").IsEnabled));
             }
             finally
             {
@@ -284,6 +269,7 @@ public sealed partial class ChatPanelViewUiTests
             provider.Models[0].SupportsReasoning = false;
             var store = new AiSettingsStore(context);
             await store.SaveAsync(new AiSettings { Providers = [provider], ActiveModelId = provider.Models[0].Id });
+            await store.SetApiKeyAsync(provider.Id, "initial-local-key");
             (Window window, ChatPanelView panel) = await ShowAsync(context);
             Window? settingsHost = null;
             try
@@ -294,20 +280,17 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 settingsHost = Host(settings);
-                RaiseClick(settings.GetControl<Button>("AddButton"));
-                await PumpAsync(5);
-                ProviderSetupView catalog = settings.GetLogicalDescendants().OfType<ProviderSetupView>().Single();
-                catalog.FocusEntry(provider.CatalogId, provider.Id);
-                await PumpAsync(5);
-                T CatalogControl<T>(string name) where T : Control => catalog.GetLogicalDescendants()
-                    .OfType<T>().Single(control => control.Name == name);
+                using HttpClient indexClient = UseLocalCatalogue(settings);
                 var pulled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                catalog.ModelsChanged += () => pulled.TrySetResult();
-                CatalogControl<TextBox>("SetupKeyBox").Text = "sk-local";
-                RaiseClick(CatalogControl<Button>("SetupPrimaryButton"));
+                settings.ModelsChanged += () => pulled.TrySetResult();
+                await StageProviderApiKeyAsync(settings, "sk-local");
+                RaiseClick(settings.GetControl<Button>("SaveButton"));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<TextBlock>("StatusText").Text == new Loc("en")["Saved"]));
+                RaiseClick(settings.GetControl<Button>("ModelsTabButton"));
+                RaiseClick(settings.GetControl<Button>("PullModelsButton"));
                 await endpoint.Requested.WaitAsync(TimeSpan.FromSeconds(10));
 
-                settings.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                await OpenWorkspaceModelAsync(settings);
                 Assert.IsTrue(await WaitForAsync(() => settings.GetControl<TextBox>("ModelBox").Text == "configured-model"));
                 settings.GetControl<TextBox>("MaxTokensBox").Text = "1000";
                 RaiseClick(settings.GetControl<Button>("SaveButton"));
@@ -321,13 +304,27 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsTrue(health.IsCooling(provider.Models[0].Id),
                     "目录没有改请求字段时，不能把请求在途期间保存后记录的新失败当旧证据抹掉");
                 Assert.AreEqual(version, health.Version);
-                Assert.IsTrue(await WaitForAsync(() => CatalogControl<Button>("SetupPrimaryButton").IsEnabled));
+                Assert.IsTrue(await WaitForAsync(() => settings.GetControl<Button>("PullModelsButton").IsEnabled));
             }
             finally
             {
                 endpoint.Release(); settingsHost?.Close(); panel.Detach(); window.Close();
             }
         });
+    }
+
+    // Keep discovery's specification index offline; the provider endpoint remains real loopback HTTP.
+    private static HttpClient UseLocalCatalogue(SettingsView editor)
+    {
+        var client = new HttpClient(new EmptySpecIndex());
+        typeof(SettingsView).GetField("_catalogueHttp", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(editor, client);
+        return client;
+    }
+
+    private sealed class EmptySpecIndex : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
     }
 
     private sealed class HeldLifecycleModelsEndpoint : IDisposable
@@ -549,9 +546,11 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = 3; // c,c/m,a,a/m,b,b/m
+                await OpenWorkspaceModelAsync(editor, 1);
                 await PumpAsync(5);
                 RaiseClick(FindIn<Button>(editor, "DeleteButton"));
+                Assert.IsTrue(editor.GetControl<ConfirmOverlay>("KeyResetConfirm").IsOpen);
+                RaiseClick(FindIn<Button>(editor, "ConfirmAcceptButton"));
                 Assert.IsTrue(await WaitForAsync(() => Find<ListBox>(panel, "ProviderList").ItemCount == 2));
                 Assert.AreEqual(b.Models[0].Id, (await store.LoadAsync()).ActiveModelId);
                 Click(panel, "SendButton");
@@ -641,7 +640,6 @@ public sealed partial class ChatPanelViewUiTests
         Assert.IsTrue(await WaitForAsync(() => task.IsCompleted), "必须等整个建议任务收尾,不能只等 HTTP handler 返回");
         await task;
     }
-
 
     public class DelayedHistoryApi : DispatchProxy
     {

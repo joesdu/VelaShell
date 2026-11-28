@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Anthropic;
 using Anthropic.Models.Messages;
 using Microsoft.Extensions.AI;
@@ -248,6 +249,7 @@ public sealed class AiSettingsStore(IPluginContext context)
         target.OAuth = null;
         target.AvailableModels = source.AvailableModels;
         target.ModelsExpanded = source.ModelsExpanded;
+        target.InventoryModelOrder = source.InventoryModelOrder;
         target.StoreResponses = source.StoreResponses;
         target.CustomResponsesStore = source.CustomResponsesStore;
         target.AllowSystemMessages = source.AllowSystemMessages;
@@ -339,14 +341,14 @@ public sealed class AiSettingsStore(IPluginContext context)
 
     /// <summary>在共享写闸内提交新供应商及机密；落盘成功前不发布供应商或活跃模型。</summary>
     public Task CreateProviderAsync(AiSettings settings, AiProvider draft, string? apiKey = null,
-        OAuthTokens? tokens = null, CancellationToken cancellationToken = default)
-        => CommitProviderConfigurationAsync(settings, null, draft, null, apiKey, tokens, cancellationToken);
+        CancellationToken cancellationToken = default)
+        => CommitProviderConfigurationAsync(settings, null, draft, null, apiKey, cancellationToken);
 
     /// <summary>提交供应商表单；换源清除旧 API Key 仍须用户确认。</summary>
     internal async Task<(IReadOnlyList<string> Cleared, bool SignedOut)> SaveProviderFormAsync(AiSettings settings,
         AiProvider provider, AiProvider draft, string expectedProviderJson,
         IReadOnlyCollection<string>? confirmedKeyReset = null, CancellationToken cancellationToken = default)
-        => await CommitProviderConfigurationAsync(settings, provider, draft, expectedProviderJson, null, null,
+        => await CommitProviderConfigurationAsync(settings, provider, draft, expectedProviderJson, null,
             cancellationToken, confirmedKeyReset).ConfigureAwait(false);
 
     /// <summary>仅保存分离的目录合并稿；JSON 落盘前不发布型号、规格、来源或请求代次，也不改写机密。</summary>
@@ -416,12 +418,11 @@ public sealed class AiSettingsStore(IPluginContext context)
     }
 
     private async Task<(IReadOnlyList<string> Cleared, bool SignedOut)> CommitProviderConfigurationAsync(AiSettings settings,
-        AiProvider? provider, AiProvider draft, string? expectedProviderJson, string? apiKey, OAuthTokens? tokens,
+        AiProvider? provider, AiProvider draft, string? expectedProviderJson, string? apiKey,
         CancellationToken cancellationToken, IReadOnlyCollection<string>? confirmedKeyReset = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(draft);
-        if (tokens is not null) throw AccountSignInNotSupported();
         EnsureApiKeyProvider(draft);
         AiProvider frozen = JsonSerializer.Deserialize<AiProvider>(JsonSerializer.Serialize(draft))!;
         await ProviderKeyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -602,6 +603,37 @@ public sealed class AiSettingsStore(IPluginContext context)
             _providerKeys.Updating.TryRemove(provider.Id, out _);
             ProviderKeyGate.Release();
         }
+    }
+
+    internal async Task MoveInventoryModelAsync(AiSettings settings, AiProvider provider, AiModelConfig source,
+        AiModelConfig target, bool after, CancellationToken cancellationToken = default)
+    {
+        await ProviderKeyGate.WaitAsync(cancellationToken);
+        try
+        {
+            await ValidateSettingsBaselineAsync(settings, cancellationToken);
+            if (!settings.Providers.Contains(provider) || !provider.Models.Contains(source) || !provider.Models.Contains(target)
+                || _providerKeys.SettingsBaselines.GetValue(settings, static _ => new()).Json is not { } json)
+                throw new ApiKeySlotChangedException();
+
+            // Start from storage, not the live settings: a drag must not commit other in-memory edits.
+            JsonNode snapshot = JsonNode.Parse(json)!;
+            JsonObject? saved = snapshot[nameof(AiSettings.Providers)]?.AsArray().OfType<JsonObject>()
+                .FirstOrDefault(p => (string?)p[nameof(AiProvider.Id)] == provider.Id);
+            List<string> ids = [.. provider.InventoryModels().Select(m => m.Id)];
+            if (saved?.Deserialize<AiProvider>() is not { } owner || !owner.InventoryModels().Select(m => m.Id).SequenceEqual(ids))
+                throw new ApiKeySlotChangedException();
+            int from = ids.IndexOf(source.Id);
+            int insertion = ids.IndexOf(target.Id) + (after ? 1 : 0);
+            if (from < insertion) insertion--;
+            if (from == insertion) return;
+            ids.RemoveAt(from);
+            ids.Insert(insertion, source.Id);
+            saved[nameof(AiProvider.InventoryModelOrder)] = JsonSerializer.SerializeToNode(ids);
+            await WriteSettingsSnapshotAsync(settings, snapshot.ToJsonString(), cancellationToken);
+            provider.InventoryModelOrder = ids;
+        }
+        finally { ProviderKeyGate.Release(); }
     }
 
     /// <summary>与 Key 事务共用写闸；仅允许 Load/前次成功写入的基线仍匹配落盘快照时提交。</summary>
@@ -1050,9 +1082,6 @@ public sealed class AiSettingsStore(IPluginContext context)
     internal static string KeyResetToken(string ownerId, string key)
         => ownerId + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    // 旧调用方保留的兼容入口；不再读取或散列旧令牌，也不会生成有效的 Key 确认凭据。
-    internal static string LoginResetToken(string providerId, string tokenJson) => "";
-
     private static void RequireKeyResetConfirmed(List<(string Id, string Key)> cleared, IReadOnlyCollection<string>? confirmed)
     {
         if (cleared.Count == 0) return;
@@ -1204,39 +1233,15 @@ public sealed class AiSettingsStore(IPluginContext context)
         if (provider.Auth != AuthMethod.ApiKey || provider.OAuth is not null) throw AccountSignInNotSupported();
     }
 
-#pragma warning disable CA1822 // 保留旧实例方法签名，禁止为访问旧状态而创建缓存或读取存储。
-    /// <summary>兼容旧调用方；不再接受登录凭据，也不改动设置或机密。</summary>
-    public Task<IReadOnlyList<string>> SaveProviderOAuthFormAsync(AiSettings settings, AiProvider provider, AiProvider draft,
-        string expectedProviderJson, OAuthTokens tokens, IReadOnlyCollection<string>? confirmedKeyReset = null,
-        CancellationToken cancellationToken = default)
-        => Task.FromException<IReadOnlyList<string>>(AccountSignInNotSupported());
-
-    // 兼容旧调用方；不创建客户端、不访问令牌、不刷新。
-    internal long TokenLoginVersion(string providerId) => 0;
-
-    /// <summary>账号登录已移除;旧令牌不会被读取。</summary>
-    public Task<OAuthTokens?> GetTokensAsync(string providerId, CancellationToken cancellationToken = default)
-        => Task.FromResult<OAuthTokens?>(null);
-
-    internal Task<(OAuthTokens? Tokens, long Version)> GetTokenSnapshotAsync(string providerId, CancellationToken token)
-        => Task.FromResult<(OAuthTokens? Tokens, long Version)>((null, 0));
-
-    /// <summary>账号登录已移除;不再写入旧 OAuth 令牌。</summary>
-    public Task SaveTokensAsync(string providerId, OAuthTokens tokens, CancellationToken cancellationToken = default)
-        => Task.FromException(AccountSignInNotSupported());
-
-    /// <summary>兼容旧退出登录入口；不读取或删除任何机密。</summary>
-    public Task ClearTokensAsync(string providerId, CancellationToken cancellationToken = default) => Task.CompletedTask;
-#pragma warning restore CA1822
-
-    /// <summary>解出模型自带或继承的 API Key；兼容参数 refreshTokens 不再触发登录刷新。</summary>
+    /// <summary>解出模型自带或继承的 API Key。</summary>
     public async Task<ProviderCredential> ResolveCredentialAsync(ResolvedModel model,
-        bool refreshTokens = true, CancellationToken cancellationToken = default)
-        => (await ResolveCredentialWithKeyIdAsync(model, refreshTokens, cancellationToken: cancellationToken).ConfigureAwait(false)).Credential;
+        CancellationToken cancellationToken = default)
+        => (await ResolveCredentialWithKeyIdAsync(model, cancellationToken: cancellationToken).ConfigureAwait(false)).Credential;
 
-    internal async Task<(ProviderCredential Credential, string? KeyId)> ResolveCredentialWithKeyIdAsync(
-        ResolvedModel model, bool refreshTokens = true, string? keyId = null, CancellationToken cancellationToken = default)
-        => await ResolveSavedCredentialAsync(model, false, cancellationToken, keyId).ConfigureAwait(false);
+    internal Task<(ProviderCredential Credential, string? KeyId)> ResolveCredentialWithKeyIdAsync(
+        ResolvedModel model, string? keyId = null, CancellationToken cancellationToken = default)
+        => ResolveSavedCredentialAsync(model, false, cancellationToken, keyId);
+
     internal Task<(ProviderCredential Credential, string? KeyId)> ResolveProviderCredentialWithKeyIdAsync(
         AiProvider provider, string? keyId = null, CancellationToken cancellationToken = default)
         => ResolveSavedCredentialAsync(new ResolvedModel(provider, new AiModelConfig()), true, cancellationToken, keyId: keyId);

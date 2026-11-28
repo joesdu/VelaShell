@@ -1,0 +1,95 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="ListBox.nav ListBoxItem">
+    <Setter Property="Padding" Value="8,9" />
+    <Setter Property="Margin" Value="0,1,0,2" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="Border.workspaceTag">
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.workspaceFlat">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                          Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                          CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="{TemplateBinding BorderThickness}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="Center" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.workspaceFlat:pointerover, Button.workspaceFlat:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+  </Style>
+  <Style Selector="Button.workspacePill">
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.workspacePill.primary">
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+  </Style>
+  <Style Selector="Button.workspacePill:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
+  <Style Selector="Button.workspaceTab">
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="TabFocus" Margin="1,2,1,3" CornerRadius="4" BorderThickness="1" />
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          <Border Name="TabIndicator" Height="2" Margin="6,0" VerticalAlignment="Bottom" CornerRadius="1" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.workspaceTab:pointerover"><Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" /></Style>
+  <Style Selector="Button.workspaceTab.current"><Setter Property="Foreground" Value="{DynamicResource VelaAccent}" /></Style>
+  <Style Selector="Button.workspaceTab.current /template/ Border#TabIndicator"><Setter Property="Background" Value="{DynamicResource VelaAccent}" /></Style>
+  <Style Selector="Button.workspaceTab:focus-visible /template/ Border#TabFocus"><Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" /></Style>
+  <Style Selector="Border.tabCount"><Setter Property="Background" Value="{DynamicResource VelaBgSurface}" /></Style>
+  <Style Selector="Button.workspaceTab.current Border.tabCount"><Setter Property="Background" Value="{DynamicResource VelaAccentDim}" /></Style>
+  <Style Selector="Border.gripSurface, Button.inventoryDelete">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Grid.inventoryDropRow:pointerover Border.gripSurface, Grid.inventoryDropRow:pointerover Button.inventoryDelete, Button.inventoryDelete:focus-visible">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.inventoryGrip:pointerover > Border.gripSurface">
+    <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+  </Style>
+  <Style Selector="Button.inventoryDelete:pointerover, Button.inventoryDelete:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+  </Style>
+  <Style Selector="Button.inventoryRow">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="37" />
+  </Style>
+</Styles>

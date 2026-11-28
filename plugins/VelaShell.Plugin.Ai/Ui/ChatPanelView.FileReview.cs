@@ -23,7 +23,7 @@ public partial class ChatPanelView
     {
         ChangedFileList list = entry.Owner;
         if (!list.Entries.Contains(entry) || revision != entry.Revision || !_reviewing.Add(entry)) return "DiffReviewConflict";
-        FileDiffDocumentView[] views = ReviewViews().Where(view => view.Document.RawLocation == entry.Location && view.Document.Path == entry.Path).ToArray();
+        FileDiffDocumentView[] views = [.. ReviewViews().Where(view => view.Document.RawLocation == entry.Location && view.Document.Path == entry.Path)];
         bool locked = false;
         try
         {

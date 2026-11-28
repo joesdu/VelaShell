@@ -2802,7 +2802,7 @@ public partial class ChatPanelView : UserControl
                     {
                         try
                         {
-                            ProviderCredential latest = await _store.ResolveCredentialAsync(fresh, refreshTokens: false, cancellationToken: token);
+                            ProviderCredential latest = await _store.ResolveCredentialAsync(fresh, cancellationToken: token);
                             if (!SameCredential(previous, latest))
                             {
                                 break;
@@ -2975,7 +2975,7 @@ public partial class ChatPanelView : UserControl
         try
         {
             ResolvedModel fresh = _settings.FindModel(target.Id)!;
-            (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, refreshTokens: false, keyId: selectedKeyId, cancellationToken: token);
+            (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, keyId: selectedKeyId, cancellationToken: token);
             token.ThrowIfCancellationRequested();
             return (probedModel is null || string.Equals(probedModel, target.Model, StringComparison.Ordinal))
                 && SameEndpoint(target, _settings.FindModel(target.Id))

@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
@@ -87,8 +86,9 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 await PumpAsync();
+                EnableConnectionOverrides(view);
                 view.GetControl<CheckBox>("OwnKeyCheck").IsChecked = false;
                 view.GetControl<TextBox>("BaseUrlBox").Text = draftHost.BaseUrl;
                 await StartTestAsync(view).WaitAsync(TimeSpan.FromSeconds(15));
@@ -139,7 +139,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual(loc.F("CrossOriginModelsNoKey", "Elsewhere"), listed.Text);
 
                 // 模型页说明请求不带 Key;测试也不带
-                list.SelectedIndex = 2;
+                ForceSelect(view, elsewhere.Id);
                 await PumpAsync();
                 Assert.IsTrue(view.GetControl<StackPanel>("CrossOriginKeyPanel").IsVisible);
                 await StartTestAsync(view).WaitAsync(TimeSpan.FromSeconds(15));
@@ -162,7 +162,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual("Bearer primary", elsewhereHost.Authorizations[^1], "明确交给它之后才带");
                 Assert.IsEmpty(providerHost.Requests);
 
-                list.SelectedIndex = 0;
+                ForceSelect(view, provider.Id);
                 await PumpAsync();
                 Assert.IsFalse(view.GetControl<TextBlock>("CrossOriginModelsHintText").IsVisible);
             }
@@ -182,8 +182,10 @@ public sealed partial class SettingsViewUiTests
                 await ShowAsync(context, new AiSettings { Providers = [provider], ActiveModelId = model.Id });
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 StackPanel panel = view.GetControl<StackPanel>("CrossOriginKeyPanel");
                 TextBox url = view.GetControl<TextBox>("BaseUrlBox");
+                EnableConnectionOverrides(view);
                 Assert.IsFalse(panel.IsVisible);
                 url.Text = "https://other.example/v1";
                 await PumpAsync();
@@ -351,7 +353,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 TextBox key = view.GetControl<TextBox>("ApiKeyBox");
                 await WaitUntilAsync(() => key.Text == "own-key");
                 TextBox url = view.GetControl<TextBox>("BaseUrlBox");
@@ -426,7 +428,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 TextBox key = view.GetControl<TextBox>("ApiKeyBox");
                 await WaitUntilAsync(() => key.Text == "own-key");
                 TextBlock status = view.GetControl<TextBlock>("StatusText");
@@ -1266,6 +1268,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 TextBox input = view.GetControl<TextBox>("MaxInputTokensBox");
                 TextBlock hint = view.GetControl<TextBlock>("MaxInputTokensHintText");
                 Assert.Contains(loc["ContextWindowDefaultHint"], hint.Text!);
@@ -1336,6 +1339,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 TextBox input = view.GetControl<TextBox>("MaxInputTokensBox");
                 TextBlock hint = view.GetControl<TextBlock>("MaxInputTokensHintText");
                 Assert.Contains(loc["ContextWindowDefaultHint"], hint.Text!);
@@ -1364,11 +1368,11 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual("name only", saved.Name);
                 if (editWindow) Assert.DoesNotContain(loc["ContextWindowDefaultHint"], hint.Text!);
                 else Assert.Contains(loc["ContextWindowDefaultHint"], hint.Text!);
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Model?.Id == other.Id);
+
+                ForceSelect(view, other.Id);
                 await PumpAsync();
                 Assert.Contains(loc["ContextWindowDefaultHint"], hint.Text!, "上一模型的手动意图不能串到下一页");
-                list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Model?.Id == model.Id);
+                ForceSelect(view, model.Id);
                 await PumpAsync();
                 ModelsDevCatalog.Materialise(provider, catalog.Describe(null, [("private-same-number", 262144)]));
                 await store.SaveAsync(settings);
@@ -1407,6 +1411,7 @@ public sealed partial class SettingsViewUiTests
             window.Show();
             try
             {
+                ForceSelect(view, model.Id);
                 await secrets.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 TextBox input = view.GetControl<TextBox>("MaxInputTokensBox");
                 input.Text = ""; input.Text = "128000";
@@ -1452,6 +1457,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 TextBox input = view.GetControl<TextBox>("MaxInputTokensBox");
                 TextBox name = view.GetControl<TextBox>("NameBox");
                 if (editedBeforeSave) { input.Text = ""; input.Text = "128000"; }
@@ -1526,7 +1532,7 @@ public sealed partial class SettingsViewUiTests
                 await WaitUntilAsync(() => endpoint.Requests.Count == 1);
                 Assert.AreEqual("Bearer saved-model-list-key", endpoint.Requests.Single().Auth);
                 Assert.AreEqual(before, System.Text.Json.JsonSerializer.Serialize(provider), "网络期间不可先发布目录");
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 await PumpAsync();
                 TextBox input = view.GetControl<TextBox>("MaxInputTokensBox");
                 input.Text = ""; input.Text = "128000";
@@ -1601,6 +1607,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 view.GetControl<ComboBox>("ModelPickCombo").SelectedItem = "known-model";
                 await WaitUntilAsync(() => view.GetControl<TextBox>("ModelBox").Text == "known-model");
                 Assert.AreEqual("128000", view.GetControl<TextBox>("MaxInputTokensBox").Text);
@@ -1683,7 +1690,7 @@ public sealed partial class SettingsViewUiTests
             try
             {
                 System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = action == "own" ? 1 : 0;
+                ForceSelect(view, action == "own" ? model.Id : provider.Id);
                 await ((Task)typeof(SettingsView).GetField("_editorLoad", flags)!.GetValue(view)!).WaitAsync(TimeSpan.FromSeconds(15));
                 TextBox name = view.GetControl<TextBox>(action == "own" ? "NameBox" : "ProviderNameBox");
                 name.Text = "retain draft";
@@ -1762,7 +1769,7 @@ public sealed partial class SettingsViewUiTests
             {
                 System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                list.SelectedIndex = modelOnly ? 1 : 0;
+                ForceSelect(view, modelOnly ? model.Id : provider.Id);
                 await ((Task)typeof(SettingsView).GetField("_editorLoad", flags)!.GetValue(view)!).WaitAsync(TimeSpan.FromSeconds(15));
                 TextBox name = view.GetControl<TextBox>(modelOnly ? "NameBox" : "ProviderNameBox");
                 name.Text = "retain name draft";
@@ -1780,7 +1787,8 @@ public sealed partial class SettingsViewUiTests
                 await Delete().WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.AreSame(provider, live.Providers.Single());
                 Assert.AreSame(model, provider.Models.Single());
-                Assert.AreEqual(modelOnly ? 1 : 0, list.SelectedIndex);
+                Assert.AreEqual(0, list.SelectedIndex);
+                Assert.AreEqual(modelOnly, view.GetControl<StackPanel>("ModelEditor").IsVisible);
                 Assert.AreEqual("retain name draft", name.Text);
                 Assert.AreEqual(model.Id, live.ActiveModelId);
                 Assert.AreEqual(model.Id, live.FailoverChain.Single().ModelId);
@@ -1843,7 +1851,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual("must-not-bind-to-second", key.Text);
                 Assert.IsFalse(view.GetControl<Button>("SaveButton").IsEnabled);
                 Assert.AreEqual("second-key", await store.GetApiKeyAsync(second.Id));
-                nav.SelectedIndex = 0;
+                ForceSelect(view, second.Id);
                 await ((Task)typeof(SettingsView).GetField("_editorLoad", flags)!.GetValue(view)!).WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.AreEqual("second", view.GetControl<TextBox>("ProviderNameBox").Text);
                 Assert.IsTrue(HasKeyRow(view, second.Id));
@@ -1945,6 +1953,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 view.GetControl<TextBox>("NameBox").Text = "model draft";
                 if (ownKey) view.GetControl<TextBox>("ApiKeyBox").Text = "confirmed-own";
                 var otherStore = new AiSettingsStore(context);
@@ -1996,6 +2005,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                if (modelPage) await SelectDetailAsync(view, model.Id);
                 TextBox name = view.GetControl<TextBox>(modelPage ? "NameBox" : "ProviderNameBox");
                 name.Text = "earlier draft";
                 var external = new AiSettingsStore(context);
@@ -2047,6 +2057,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, first.Id);
                 view.GetControl<TextBox>("NameBox").Text = "A earlier draft";
                 var external = new AiSettingsStore(context);
                 AiSettings newer = await external.LoadAsync();
@@ -2058,8 +2069,7 @@ public sealed partial class SettingsViewUiTests
                 await secrets.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 if (navigateAway)
                 {
-                    ListBox list = view.GetControl<ListBox>("ProvidersList");
-                    list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Model?.Id == second.Id);
+                    ForceSelect(view, second.Id);
                     await PumpAsync();
                 }
                 TextBox name = view.GetControl<TextBox>("NameBox");
@@ -2112,6 +2122,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 view.GetControl<TextBox>("NameBox").Text = "true name draft";
                 view.GetControl<TextBox>("MaxTokensBox").Text = "3333";
                 ModelsDevCatalog.Materialise(provider, [new ModelSpec("catalog-m1", "catalog", 20000, 2000, 2, 3, 1, true)]);
@@ -2176,6 +2187,7 @@ public sealed partial class SettingsViewUiTests
             window.Show(); await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, a.Id);
                 view.GetControl<TextBox>("NameBox").Text = "must never copy A draft";
                 var external = new AiSettingsStore(context);
                 AiSettings newer = await external.LoadAsync();
@@ -2189,9 +2201,9 @@ public sealed partial class SettingsViewUiTests
                 storage.SettingsReadsUntilHold = 2;
                 Task recovering = StartTestAsync(view);
                 await storage.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Provider.Id == second.Id
-                    && (modelPage ? row.Model?.Id == b.Id : row.Model is null));
+
+                ForceSelect(view, modelPage ? b.Id : second.Id);
+
                 await PumpAsync();
                 TextBox name = view.GetControl<TextBox>(modelPage ? "NameBox" : "ProviderNameBox");
                 name.Text = "B own draft while Reload waits";
@@ -2204,7 +2216,7 @@ public sealed partial class SettingsViewUiTests
                     view.GetControl<TextBox>("ApiKeyBox").Text = "B current own key draft";
                     if (navigateAfterKeyRead)
                     {
-                        list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Model?.Id == c.Id);
+                        ForceSelect(view, c.Id);
                         await PumpAsync();
                         name = view.GetControl<TextBox>("NameBox");
                         name.Text = "C current draft";
@@ -2449,6 +2461,28 @@ public sealed partial class SettingsViewUiTests
     private static Task StartTestAsync(SettingsView view) =>
         (Task)(typeof(SettingsView).GetMethod("TestAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
             ?? throw new InvalidOperationException("SettingsView.TestAsync is gone")).Invoke(view, null)!;
+    // Programmatic reloads deliberately bypass the discard dialog when arranging a specific detail
+    // or switching a page while its old save/secret read is still pending. Navigation tests click the UI.
+    private static void ForceSelect(SettingsView view, string id) =>
+        typeof(SettingsView).GetMethod("ReloadList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(view, [id, false]);
+
+    private static async Task SelectDetailAsync(SettingsView view, string id)
+    {
+        ForceSelect(view, id);
+        await PumpAsync();
+        Assert.IsTrue(view.GetControl<StackPanel>("ModelEditor").IsVisible);
+    }
+
+    private static Button InventoryButton(SettingsView view, string label) => view.GetControl<ItemsControl>("ProviderModelsList")
+        .GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == label);
+
+    private static void EnableConnectionOverrides(SettingsView view)
+    {
+        view.GetControl<TabControl>("ModelDetailTabs").SelectedIndex = 2;
+        view.GetControl<CheckBox>("ModelOverrideCheck").IsChecked = true;
+    }
+
     private static void Click(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
     private static ConfirmOverlay ConfirmBox(Control view) => view.GetLogicalDescendants().OfType<ConfirmOverlay>().Single();
@@ -2549,11 +2583,11 @@ public sealed partial class SettingsViewUiTests
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            (Window window, SettingsView view, _, _) = await ShowAsync(context, TwoProviders());
+            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
             try
             {
                 window.Height = 420;
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 1;
+                ForceSelect(view, settings.Providers[0].Models[0].Id);
                 await PumpAsync();
                 ScrollViewer scroller = view.GetControl<ScrollViewer>("EditorScroller");
                 Button save = view.GetControl<Button>("SaveButton");
@@ -2590,61 +2624,46 @@ public sealed partial class SettingsViewUiTests
     }
 
     [TestMethod]
-    public void List_ShowsProvidersWithIndentedModels_AndSelectsActiveModel()
+    public void Sidebar_SelectsActiveOwnerAndModelsKeepTheirOwnProtocolAndKeySettings()
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
+            (Window window, SettingsView view, _, _) = await ShowAsync(context, TwoProviders());
             try
             {
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.HasCount(5, rows, "2 个供应商 + 3 个模型");
-                Assert.IsTrue(rows[0].IsProvider);
-                Assert.AreEqual("Routin", rows[0].Text);
-                Assert.IsFalse(rows[1].IsProvider);
-                Assert.AreEqual("gpt-5", rows[1].Text, "没填名称的模型显示模型 id");
-                Assert.AreEqual("Claude", rows[2].Text);
-                Assert.IsGreaterThan(rows[0].Indent.Left, rows[1].Indent.Left, "模型行缩进");
-                Assert.IsTrue(rows[3].IsProvider);
-                Assert.AreEqual("Ollama", rows[3].Text);
-                // 起手选中的是当前活跃模型,右侧是模型表单
-                Assert.AreEqual(2, list.SelectedIndex);
-                Assert.IsTrue(view.GetControl<StackPanel>("ModelEditor").IsVisible);
-                Assert.IsFalse(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-                Assert.AreEqual("claude-opus-5", view.GetControl<TextBox>("ModelBox").Text);
-                // 协议下拉:0 = 继承,Anthropic 覆盖 = 枚举值 + 1
-                Assert.AreEqual((int)ChatProtocol.AnthropicMessages + 1, view.GetControl<ComboBox>("ProtocolCombo").SelectedIndex);
-                Assert.IsTrue(view.GetControl<CheckBox>("OwnKeyCheck").IsChecked);
-                Assert.IsTrue(view.GetControl<StackPanel>("OwnKeyPanel").IsVisible);
-                Assert.IsTrue(view.GetControl<StackPanel>("PromptCachePanel").IsVisible, "解出的协议是 Anthropic,提示词缓存要露出来");
-
-                // 切到供应商行:表单换成供应商那套
-                list.SelectedIndex = 0;
-                await PumpAsync();
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-                Assert.IsFalse(view.GetControl<StackPanel>("ModelEditor").IsVisible);
+                Assert.HasCount(2, list.Items);
+                Assert.AreEqual(0, list.SelectedIndex);
+                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsEffectivelyVisible);
                 Assert.AreEqual("Routin", view.GetControl<TextBox>("ProviderNameBox").Text);
                 Assert.AreEqual("https://routin.example/v1", view.GetControl<TextBox>("ProviderBaseUrlBox").Text);
                 Assert.AreEqual((int)ChatProtocol.OpenAiChatCompletions, view.GetControl<ComboBox>("ProviderProtocolCombo").SelectedIndex);
 
-                // 切到继承协议的模型:下拉在第 0 项,且缓存开关随供应商默认协议(OpenAI)隐藏
-                list.SelectedIndex = 1;
+                Click(view.GetControl<Button>("ModelsTabButton"));
+                await PumpAsync();
+                Click(InventoryButton(view, "Claude · claude-opus-5"));
+                await PumpAsync();
+                Assert.AreEqual("claude-opus-5", view.GetControl<TextBox>("ModelBox").Text);
+                Assert.AreEqual((int)ChatProtocol.AnthropicMessages + 1, view.GetControl<ComboBox>("ProtocolCombo").SelectedIndex);
+                Assert.IsTrue(view.GetControl<CheckBox>("OwnKeyCheck").IsChecked);
+                Assert.IsTrue(view.GetControl<StackPanel>("OwnKeyPanel").IsVisible);
+                Assert.IsTrue(view.GetControl<StackPanel>("PromptCachePanel").IsVisible);
+
+                Click(view.GetControl<Button>("BackToProviderButton"));
+                await PumpAsync();
+                Click(InventoryButton(view, "gpt-5"));
                 await PumpAsync();
                 Assert.AreEqual(0, view.GetControl<ComboBox>("ProtocolCombo").SelectedIndex);
                 Assert.IsFalse(view.GetControl<StackPanel>("OwnKeyPanel").IsVisible);
                 Assert.IsFalse(view.GetControl<StackPanel>("PromptCachePanel").IsVisible);
             }
-            finally
-            {
-                window.Close();
-            }
+            finally { window.Close(); }
         });
     }
 
     [TestMethod]
-    public void ModelListSplitter_ChangesNavigationWidthForLongModelNames()
+    public void ModelListSplitter_ChangesNavigationWidthForLongProviderNames()
     {
         OnUi(async () =>
         {
@@ -2701,6 +2720,7 @@ public sealed partial class SettingsViewUiTests
                 await ShowAsync(context, new AiSettings { Providers = [provider], ActiveModelId = claude.Id });
             try
             {
+                await SelectDetailAsync(view, claude.Id);
                 var loc = new Loc("en");
                 TextBox temperature = view.GetControl<TextBox>("TemperatureBox");
                 TextBox topP = view.GetControl<TextBox>("TopPBox");
@@ -2741,7 +2761,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual(ChatProtocol.AnthropicMessages, saved.Protocol);
 
                 // 走 OpenAI 协议的模型:照常可填
-                view.GetControl<ListBox>("ProvidersList").SelectedIndex = 2;
+                ForceSelect(view, provider.Models[1].Id);
                 await PumpAsync();
                 Assert.AreEqual("gpt-5", view.GetControl<TextBox>("ModelBox").Text);
                 Assert.IsTrue(temperature.IsEnabled);
@@ -2756,7 +2776,7 @@ public sealed partial class SettingsViewUiTests
         });
     }
 
-    // ---- 折叠 ----
+    // ---- 供应商侧栏与模型清单 ----
 
     /// <summary>一家挂 <paramref name="count" /> 个模型;端点能报上几百个,左栏得受得住。</summary>
     private static AiSettings ManyModels(int count, bool selectAModel)
@@ -2774,352 +2794,154 @@ public sealed partial class SettingsViewUiTests
         };
     }
 
-    /// <summary>某一行上那枚折叠箭头(模板里带手型光标的那个 Border)。</summary>
-    private static Border Chevron(ListBox list, ProviderNavItem row)
-        => list.GetVisualDescendants().OfType<Border>()
-               .First(b => ReferenceEquals(b.DataContext, row) && b.Cursor is not null);
-
-    /// <summary>某一行上的名字(那一行还有一个显示模型个数的 TextBlock,按文字认)。</summary>
-    private static TextBlock RowName(ListBox list, ProviderNavItem row)
-        => list.GetVisualDescendants().OfType<TextBlock>()
-               .First(t => ReferenceEquals(t.DataContext, row) && t.Text == row.Text);
-
-    /// <summary>在某个控件上按一下左键(事件照常往上冒泡)。</summary>
-    private static void Press(Control control)
-        => control.RaiseEvent(new PointerPressedEventArgs(
-            control, new Pointer(0, PointerType.Mouse, true), control, default, 0,
-            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
-            KeyModifiers.None));
-
-    private static void PressKey(ListBox list, Key key)
-        => list.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
-
-    [TestMethod]
-    public void Collapse_TakesTheModelRowsOutOfTheListAndIsRemembered()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, AiSettingsStore store) =
-                await ShowAsync(context, TwoProviders());
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                Assert.HasCount(5, (List<ProviderNavItem>)list.ItemsSource!);
-
-                // 供应商行上的 ← 折起这一家
-                list.SelectedIndex = 0;
-                await PumpAsync();
-                PressKey(list, Key.Left);
-                await PumpAsync();
-
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.HasCount(3, rows, "Routin 的两个模型收起来了,它自己那一行留着");
-                Assert.AreEqual("Routin", rows[0].Text);
-                Assert.IsFalse(rows[0].Expanded);
-                Assert.AreEqual("2", rows[0].CountText, "折起来也得看得出这一家有几个模型");
-                Assert.AreEqual("Ollama", rows[1].Text);
-                Assert.AreEqual(0, list.SelectedIndex, "折的是自己这一家,选中项不动");
-                Assert.IsFalse(settings.Providers[0].ModelsExpanded!.Value);
-
-                // 落盘了:重开设置页还是折着的
-                AiSettings reloaded = await store.LoadAsync();
-                Assert.IsFalse(reloaded.Providers[0].ModelsExpanded!.Value);
-
-                // → 再展开
-                PressKey(list, Key.Right);
-                await PumpAsync();
-                Assert.HasCount(5, (List<ProviderNavItem>)list.ItemsSource!);
-                Assert.IsTrue(settings.Providers[0].ModelsExpanded!.Value);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void Collapse_WithOneOfItsModelsSelected_MovesTheSelectionUpToTheProvider()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.AreEqual(2, list.SelectedIndex, "起手选中的是活跃模型 Claude");
-
-                // 点那家供应商行上的箭头 —— 选中的模型正在里面
-                Press(Chevron(list, rows[0]));
-                await PumpAsync();
-
-                rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.HasCount(3, rows);
-                Assert.AreEqual(0, list.SelectedIndex, "选中项上移到供应商行,而不是留在一个看不见的模型上");
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-                Assert.IsFalse(settings.Providers[0].ModelsExpanded!.Value);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void ClickingTheProviderName_FoldsItJustLikeTheChevron()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-
-                // 点的是名字那几个字,不是那枚 10px 的三角
-                Press(RowName(list, rows[0]));
-                await PumpAsync();
-
-                rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.HasCount(3, rows, "点名字也折起来");
-                Assert.IsFalse(settings.Providers[0].ModelsExpanded!.Value);
-                Assert.AreEqual(0, list.SelectedIndex, "顺带选中这一行");
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-
-                // 再点一下展开回来
-                Press(RowName(list, rows[0]));
-                await PumpAsync();
-                Assert.HasCount(5, (List<ProviderNavItem>)list.ItemsSource!);
-                Assert.IsTrue(settings.Providers[0].ModelsExpanded!.Value);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void ClickingAModelName_JustSelectsIt()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-
-                int before = list.SelectedIndex;
-
-                // 模型行不在折叠热区之列:这一下该被原样放过去,交给 ListBox 自己选
-                // (真正的选中要靠命中测试,合成事件驱不动 —— 这里守的是"我们没插手")
-                Press(RowName(list, rows[1]));
-                await PumpAsync();
-
-                Assert.HasCount(5, (List<ProviderNavItem>)list.ItemsSource!, "列表一行不少");
-                Assert.IsTrue(settings.Providers[0].ModelsExpanded, "模型行不改变原有展开状态");
-                Assert.AreEqual(before, list.SelectedIndex, "更没有被收到供应商行上去");
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
     [TestMethod]
     [DataRow(1, false)]
-    [DataRow(12, false)]
-    [DataRow(40, false)]
-    [DataRow(40, true)]
-    public void ModelListsStartCollapsed_RegardlessOfCountOrActiveModel(int count, bool selectAModel)
+    [DataRow(300, true)]
+    public void Sidebar_ShowsOnlyProvidersAndCountsRegardlessOfLegacyExpansion(int count, bool activeInFirst)
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            AiSettings seed = ManyModels(count, selectAModel);
-            string? activeModelId = seed.ActiveModelId;
-            (Window window, SettingsView view, AiSettings settings, AiSettingsStore store) = await ShowAsync(context, seed);
+            AiSettings seed = ManyModels(count, activeInFirst);
+            seed.Providers[0].ModelsExpanded = true;
+            seed.Providers[1].ModelsExpanded = false;
+            (Window window, SettingsView view, _, AiSettingsStore store) = await ShowAsync(context, seed);
             try
             {
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.HasCount(2, rows, "长短模型列表都默认折叠");
-                Assert.AreEqual("Relay", rows[0].Text);
-                Assert.AreEqual(count.ToString(), rows[0].CountText);
-                Assert.AreEqual("Ollama", rows[1].Text);
-                Assert.AreEqual("1", rows[1].CountText);
-                Assert.IsTrue(rows.All(row => row.IsProvider && !row.Expanded));
-                Assert.AreEqual(selectAModel ? 0 : 1, list.SelectedIndex, "选中活跃模型所属供应商，不自动展开");
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-                Assert.IsFalse(view.GetControl<StackPanel>("ModelEditor").IsVisible);
-                Assert.AreEqual(activeModelId, settings.ActiveModelId, "导航不切换聊天模型");
-                Assert.IsTrue(settings.Providers.All(provider => provider.ModelsExpanded is null));
-
-                // 手动展开后再打开设置，仍保留用户的选择。
-                string providerId = rows[list.SelectedIndex].Provider.Id;
-                PressKey(list, Key.Right);
+                ProviderNavItem[] rows = [.. list.Items.Cast<ProviderNavItem>()];
+                Assert.AreSequenceEqual(["Relay", "Ollama"], [.. rows.Select(row => row.Text)]);
+                Assert.AreSequenceEqual([count.ToString(), "1"], [.. rows.Select(row => row.CountText)]);
+                Assert.IsTrue(rows.All(row => row.Model is null));
+                Assert.AreEqual(activeInFirst ? 0 : 1, list.SelectedIndex);
+                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsEffectivelyVisible);
+                list.SelectedIndex = 0;
+                Click(view.GetControl<Button>("ModelsTabButton"));
                 await PumpAsync();
-                AiSettings reloaded = await store.LoadAsync();
-                var reopened = new SettingsView(context, store, reloaded, new Loc("en"), () => { });
-                var reopenedRows = (List<ProviderNavItem>)reopened.GetControl<ListBox>("ProvidersList").ItemsSource!;
-                Assert.IsTrue(reopenedRows.Single(row => row.IsProvider && row.Provider.Id == providerId).Expanded);
-                Assert.AreEqual(activeModelId, reloaded.ActiveModelId);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void SavedCollapse_IsNotOverriddenByTheActiveModel()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            AiSettings seed = ManyModels(40, selectAModel: true);
-            seed.Providers[0].ModelsExpanded = false;
-            (Window window, SettingsView view, _, _) = await ShowAsync(context, seed);
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                Assert.HasCount(2, (List<ProviderNavItem>)list.ItemsSource!);
-                Assert.AreEqual(0, list.SelectedIndex);
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
-                Assert.IsFalse(seed.Providers[0].ModelsExpanded!.Value);
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void LeftOnAModelRow_GoesBackToItsProviderWithoutCollapsing()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
-            try
-            {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                Assert.AreEqual(2, list.SelectedIndex);
-
-                PressKey(list, Key.Left);
-                await PumpAsync();
-
-                Assert.HasCount(5, (List<ProviderNavItem>)list.ItemsSource!, "一次按键只做一件事:回到父行,不顺手折起来");
-                Assert.AreEqual(0, list.SelectedIndex);
-                Assert.IsTrue(settings.Providers[0].ModelsExpanded, "回到父行不改变原有展开状态");
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
-    }
-
-    [TestMethod]
-    public void ProviderWorkspace_OpensConfiguredModelAndReturnsToItsOwner()
-    {
-        OnUi(async () =>
-        {
-            using var context = new TestPluginContext();
-            var active = new AiModelConfig { Name = "Alias", Model = "other-account" };
-            var first = new AiProvider { Name = "First", Models = [active] };
-            var second = new AiProvider
-            {
-                Name = "Second",
-                BaseUrl = "https://example.test/v1",
-                ModelsExpanded = false,
-                Models = [new() { Name = "Alias", Model = "a" }, new() { Name = "Alias", Model = "b" }],
-                AvailableModels = ["candidate-only"]
-            };
-            var settings = new AiSettings { Providers = [first, second], ActiveModelId = active.Id };
-            (Window window, SettingsView view, _, _) = await ShowAsync(context, settings);
-            try
-            {
-                ListBox tree = view.GetControl<ListBox>("ProvidersList");
-                ItemsControl models = view.GetControl<ItemsControl>("ProviderModelsList");
-                Button add = view.GetControl<Button>("AddModelButton");
-                Button pull = view.GetControl<Button>("PullModelsButton");
-                Button back = view.GetControl<Button>("BackToProviderButton");
-                Assert.HasCount(1, models.Items);
-                tree.SelectedIndex = 1;
-                await PumpAsync();
-                Assert.HasCount(2, tree.Items);
-                Assert.HasCount(2, models.Items);
-                Assert.IsTrue(add.IsEffectivelyVisible && pull.IsEffectivelyVisible && !back.IsEffectivelyVisible);
-                Button[] rows = models.GetVisualDescendants().OfType<Button>().ToArray();
-                Button target = rows.Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Alias · b");
-                Click(target);
-                await PumpAsync();
-                Assert.AreSame(second.Models[1], ((ProviderNavItem)tree.SelectedItem!).Model);
-                Assert.AreEqual("b", view.GetControl<TextBox>("ModelBox").Text);
-                Assert.IsFalse(add.IsEffectivelyVisible || pull.IsEffectivelyVisible);
-                Assert.IsTrue(back.IsEffectivelyVisible);
-                Click(back);
-                await PumpAsync();
-                Assert.AreSame(second, ((ProviderNavItem)tree.SelectedItem!).Provider);
-                Assert.IsNull(((ProviderNavItem)tree.SelectedItem!).Model);
-                Assert.AreEqual(active.Id, settings.ActiveModelId);
-                Assert.HasCount(2, tree.Items, "Opening a model does not persist branch expansion.");
+                Assert.HasCount(count, view.GetControl<ItemsControl>("ProviderModelsList").Items);
+                Assert.HasCount(2, list.Items);
+                AiSettings saved = await store.LoadAsync();
+                Assert.AreEqual(seed.ActiveModelId, saved.ActiveModelId);
+                Assert.IsTrue(saved.Providers[0].ModelsExpanded);
+                Assert.IsFalse(saved.Providers[1].ModelsExpanded);
             }
             finally { window.Close(); }
         });
     }
 
     [TestMethod]
-    public void ProviderWorkspace_BlocksNavigationWithUnsavedProviderAndModelDrafts()
+    public void ProviderWorkspace_FiltersConfiguredModelsAndReturnsToTheirOwner()
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            var provider = new AiProvider { Name = "Account", Models = [new() { Model = "model" }] };
-            (Window window, SettingsView view, _, _) = await ShowAsync(context, new AiSettings { Providers = [provider] });
+            var first = new AiProvider { Name = "First", Models = [new() { Model = "other-account" }] };
+            var second = new AiProvider
+            {
+                Name = "Second",
+                BaseUrl = "https://example.test/v1",
+                Models = [new() { Name = "Alias", Model = "alpha" }, new() { Name = "Alias", Model = "beta" }],
+                AvailableModels = ["candidate-only"]
+            };
+            string active = first.Models.Single().Id;
+            (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context,
+                new AiSettings { Providers = [first, second], ActiveModelId = active });
+            try
+            {
+                ListBox list = view.GetControl<ListBox>("ProvidersList");
+                ItemsControl models = view.GetControl<ItemsControl>("ProviderModelsList");
+                TextBox search = view.GetControl<TextBox>("ModelSearchBox");
+                list.SelectedIndex = 1;
+                await PumpAsync();
+                Assert.IsFalse(models.IsEffectivelyVisible);
+                Click(view.GetControl<Button>("ModelsTabButton"));
+                await PumpAsync();
+                Assert.IsTrue(models.IsEffectivelyVisible);
+                Assert.IsTrue(view.GetControl<Button>("AddModelButton").IsEffectivelyVisible);
+                Assert.IsTrue(view.GetControl<Button>("PullModelsButton").IsEffectivelyVisible);
+                search.Text = "ALIAS";
+                await PumpAsync();
+                Assert.HasCount(2, models.Items);
+                search.Text = "candidate-only";
+                await PumpAsync();
+                Assert.IsEmpty(models.Items);
+                Assert.IsTrue(view.GetControl<TextBlock>("InventoryEmptyText").IsEffectivelyVisible);
+                search.Text = "BET";
+                await PumpAsync();
+                Assert.HasCount(1, models.Items);
+                Click(InventoryButton(view, "Alias · beta"));
+                await PumpAsync();
+                Assert.IsTrue(view.GetControl<StackPanel>("ModelEditor").IsEffectivelyVisible);
+                Assert.AreEqual("beta", view.GetControl<TextBox>("ModelBox").Text);
+                Assert.AreSame(second, ((ProviderNavItem)list.SelectedItem!).Provider);
+                Assert.IsNull(((ProviderNavItem)list.SelectedItem!).Model);
+                Assert.IsFalse(models.IsEffectivelyVisible);
+                Click(view.GetControl<Button>("BackToProviderButton"));
+                await PumpAsync();
+                Assert.IsTrue(models.IsEffectivelyVisible);
+                Assert.AreEqual(1, list.SelectedIndex);
+                Click(view.GetControl<Button>("ConnectionTabButton"));
+                await PumpAsync();
+                Assert.IsTrue(view.GetControl<TextBox>("ProviderNameBox").IsEffectivelyVisible);
+                Assert.AreEqual("Second", view.GetControl<TextBox>("ProviderNameBox").Text);
+                Assert.AreEqual(active, settings.ActiveModelId);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void ProviderWorkspace_DirtyTabSidebarBackAndAddPromptBeforeDiscarding()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            var first = new AiProvider { Name = "Account", Models = [new() { Model = "model" }] };
+            var second = new AiProvider { Name = "Other" };
+            (Window window, SettingsView view, _, AiSettingsStore store) = await ShowAsync(context, new AiSettings { Providers = [first, second] });
             try
             {
                 int requests = 0;
                 view.ProviderCatalogRequested += _ => ++requests;
-                Button addProvider = view.GetControl<Button>("AddButton");
-                ItemsControl models = view.GetControl<ItemsControl>("ProviderModelsList");
-                Button ModelRow() => models.GetVisualDescendants().OfType<Button>()
-                    .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "model");
+                ListBox list = view.GetControl<ListBox>("ProvidersList");
                 TextBox key = view.GetControl<TextBox>("ProviderNewApiKeyBox");
                 key.Text = "unfinished";
-                Click(addProvider);
-                Click(view.GetControl<Button>("AddModelButton"));
-                Click(ModelRow());
-                Assert.AreEqual(0, requests);
-                Assert.HasCount(1, provider.Models);
-                Assert.IsTrue(view.GetControl<StackPanel>("ProviderEditor").IsVisible);
+                Click(view.GetControl<Button>("ModelsTabButton"));
+                await AnswerLeaveAsync(false);
+                Assert.IsTrue(key.IsEffectivelyVisible);
                 Assert.AreEqual("unfinished", key.Text);
-                Assert.AreEqual(new Loc("en")["WorkspaceUnsavedChanges"], view.GetControl<TextBlock>("StatusText").Text);
-
-                key.Text = "";
-                Click(ModelRow());
+                Click(view.GetControl<Button>("AddButton"));
+                await AnswerLeaveAsync(false);
+                Assert.AreEqual(0, requests);
+                list.SelectedIndex = 1;
+                await AnswerLeaveAsync(false);
+                Assert.AreEqual(0, list.SelectedIndex);
+                Assert.AreEqual("unfinished", key.Text);
+                Click(view.GetControl<Button>("ModelsTabButton"));
+                await AnswerLeaveAsync(true);
+                Click(InventoryButton(view, "model"));
                 await PumpAsync();
                 TextBox model = view.GetControl<TextBox>("ModelBox");
-                model.Text = "edited";
-                Click(addProvider);
+                model.Text = "unsaved-model";
                 Click(view.GetControl<Button>("BackToProviderButton"));
-                Assert.AreEqual(0, requests);
-                Assert.IsTrue(view.GetControl<StackPanel>("ModelEditor").IsVisible);
-                Assert.AreEqual("edited", model.Text);
-                model.Text = "model";
-                Click(addProvider);
+                await AnswerLeaveAsync(false);
+                Assert.IsTrue(model.IsEffectivelyVisible);
+                Assert.AreEqual("unsaved-model", model.Text);
+                list.SelectedIndex = 1;
+                await AnswerLeaveAsync(true);
+                Assert.AreEqual(1, list.SelectedIndex);
+                Assert.AreEqual("Other", view.GetControl<TextBox>("ProviderNameBox").Text);
+                Assert.AreEqual("model", (await store.LoadAsync()).Providers[0].Models.Single().Model);
+                Assert.IsNull(await store.GetApiKeyAsync(first.Id));
+                Click(view.GetControl<Button>("AddButton"));
                 Assert.AreEqual(1, requests);
+
+                async Task AnswerLeaveAsync(bool accept)
+                {
+                    Assert.AreEqual(new Loc("en")["SetupLeaveBody"], await WaitForConfirmAsync(view));
+                    AnswerConfirm(view, accept);
+                    await PumpAsync();
+                }
             }
             finally { window.Close(); }
         });
@@ -3167,12 +2989,14 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual("sk-shared", await store.GetApiKeyAsync(settings.Providers[0].Id));
 
                 // 加第二个模型:挂在选中供应商下,并选中它
+                Click(view.GetControl<Button>("ModelsTabButton"));
                 view.GetControl<Button>("AddModelButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await PumpAsync();
                 Assert.HasCount(2, settings.Providers[0].Models);
-                Assert.AreEqual(2, list.SelectedIndex);
+                Assert.AreEqual(0, list.SelectedIndex);
                 Assert.IsTrue(view.GetControl<StackPanel>("ModelEditor").IsVisible);
                 view.GetControl<TextBox>("ModelBox").Text = "claude-opus-5";
+                EnableConnectionOverrides(view);
                 view.GetControl<ComboBox>("ProtocolCombo").SelectedIndex = (int)ChatProtocol.AnthropicMessages + 1;
                 view.GetControl<Button>("SaveButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await PumpAsync();
@@ -3197,6 +3021,56 @@ public sealed partial class SettingsViewUiTests
             {
                 window.Close();
             }
+        });
+    }
+
+    [TestMethod]
+    public void DeleteModel_CancelPreservesDraftAndStorage_ConfirmDeletesOnlyNamedTarget()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            AiSettings seed = TwoProviders();
+            AiProvider provider = seed.Providers[0];
+            AiModelConfig sibling = provider.Models[0], target = provider.Models[1];
+            sibling.Name = target.Name; // 显示名相同,仍应只删用户打开的那一份配置。
+            seed.ActiveModelId = target.Id;
+            await context.Secrets.SetAsync($"apikey:{target.Id}", "target-key");
+            await context.Secrets.SetAsync($"apikey:{provider.Id}", "shared-key");
+            int notifications = 0;
+            (Window window, SettingsView view, _, AiSettingsStore store) = await ShowAsync(context, seed, () => notifications++);
+            try
+            {
+                await SelectDetailAsync(view, target.Id);
+                TextBox name = view.GetControl<TextBox>("NameBox");
+                name.Text = "unsaved draft";
+                Button delete = view.GetControl<Button>("DeleteButton");
+                Click(delete);
+                Assert.Contains(target.DisplayName, await WaitForConfirmAsync(view) ?? "");
+                Click(delete); // 连点原按钮不算确认。
+                Assert.IsTrue(ConfirmBox(view).IsOpen);
+                AnswerConfirm(view, accept: false);
+                await PumpAsync();
+
+                AiSettings stored = await store.LoadAsync();
+                Assert.AreEqual(target.Id, stored.ActiveModelId);
+                Assert.AreEqual(target.Name, stored.Providers[0].Models[1].Name);
+                Assert.AreEqual("target-key", await store.GetApiKeyAsync(target.Id));
+                Assert.HasCount(2, provider.Models);
+                Assert.AreEqual("unsaved draft", name.Text);
+                Assert.AreEqual(0, notifications);
+
+                Click(delete);
+                await WaitForConfirmAsync(view);
+                AnswerConfirm(view, accept: true);
+                await WaitUntilAsync(() => notifications == 1);
+                stored = await store.LoadAsync();
+                Assert.AreEqual(sibling.Id, stored.Providers[0].Models.Single().Id);
+                Assert.AreEqual(seed.Providers[1].Models[0].Id, stored.Providers[1].Models.Single().Id);
+                Assert.IsNull(await store.GetApiKeyAsync(target.Id));
+                Assert.AreEqual("shared-key", await store.GetApiKeyAsync(provider.Id));
+            }
+            finally { window.Close(); }
         });
     }
 
@@ -3270,8 +3144,7 @@ public sealed partial class SettingsViewUiTests
             await PumpAsync();
             try
             {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                Assert.AreEqual(1, list.SelectedIndex, "前提:起手选中活跃模型那一行");
+                await SelectDetailAsync(view, model.Id);
                 Button test = view.GetControl<Button>("TestButton");
                 TextBlock status = view.GetControl<TextBlock>("StatusText");
 
@@ -3280,12 +3153,13 @@ public sealed partial class SettingsViewUiTests
                 Assert.HasCount(1, held.Requests, "前提:第一轮探活已打到 held 端点并挂住");
 
                 // 切走再切回:LoadEditorAsync 把按钮重新启用 —— 旧一轮还在跑也拦不住再点一次
-                list.SelectedIndex = 0;
+                ForceSelect(view, provider.Id);
                 await PumpAsync();
-                list.SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 await PumpAsync();
                 Assert.IsTrue(test.IsEnabled, "前提:切行把「测试」重新放了出来");
 
+                EnableConnectionOverrides(view);
                 view.GetControl<TextBox>("BaseUrlBox").Text = quick.BaseUrl; // 第二轮改打能通的地址
                 test.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await quick.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
@@ -3345,7 +3219,7 @@ public sealed partial class SettingsViewUiTests
             try
             {
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
+
                 list.SelectedIndex = 0;
                 await WaitUntilAsync(() => HasKeyRow(view, provider.Id));
 
@@ -3354,7 +3228,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.Contains("m1", oldBody, "供应商行确实探测首模型 id");
                 Assert.HasCount(1, held.Requests, "供应商行实际探测首模型的已保存地址");
 
-                list.SelectedIndex = 1;
+                ForceSelect(view, model.Id);
                 await PumpAsync();
                 Task newRun = StartTestAsync(view);
                 await WaitUntilAsync(() => held.Requests.Count == 2);
@@ -3368,9 +3242,9 @@ public sealed partial class SettingsViewUiTests
                 held.Release();
                 await oldRun.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.IsFalse(health.IsCooling(model.Id), "同一模型的新探测已起跑,旧供应商行失败不能再冷却它");
-                Assert.AreEqual(loc["DotFailed"], rows[0].DotTip, "旧供应商行仍要显示自己的失败点");
-                Assert.AreEqual(loc["DotPassed"], rows[1].DotTip, "首模型行仍要显示自己的成功点");
-                Assert.AreEqual(loc.F("TestOk", "OK"), status.Text, "未选中的旧行不能覆盖模型行状态");
+                Assert.AreEqual(loc.F("TestOk", "OK"), status.Text, "未选中的旧页不能覆盖模型探测状态");
+                Assert.AreEqual(loc["DotFailed"], ((ProviderNavItem)list.SelectedItem!).DotTip, "供应商仍显示自己的失败点");
+                Assert.Contains(loc["DotPassed"], view.GetControl<TextBlock>("TestBadgeText").Text!);
             }
             finally
             {
@@ -3428,6 +3302,7 @@ public sealed partial class SettingsViewUiTests
             await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 Task manual = StartTestAsync(view);
                 string first = await endpoint.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.IsTrue(first.Contains("\"stream\":true", StringComparison.Ordinal), "先挂住设置页的真实流式手测请求");
@@ -3468,6 +3343,7 @@ public sealed partial class SettingsViewUiTests
             (Window window, SettingsView view, _, _) = await ShowAsync(context, settings);
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
                 var oldRows = (List<ProviderNavItem>)list.ItemsSource!;
                 TextBox modelBox = view.GetControl<TextBox>("ModelBox");
@@ -3481,15 +3357,15 @@ public sealed partial class SettingsViewUiTests
                 provider.AvailableModels = ["new-catalog-model"];
                 view.RefreshCatalogModels(); // 目录拉取完成的同一入口
                 var currentRows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.AreNotSame(oldRows[1], currentRows[1], "目录确实重建了导航行");
-                Assert.AreEqual(1, list.SelectedIndex, "被动刷新不能抢走正在编辑的模型");
+                Assert.AreNotSame(oldRows[0], currentRows[0], "目录确实重建了供应商行");
+                Assert.AreEqual(0, list.SelectedIndex);
+                Assert.IsTrue(modelBox.IsEffectivelyVisible, "被动刷新不能抢走正在编辑的模型");
                 Assert.AreEqual("draft-model", modelBox.Text);
                 Assert.AreEqual("unfinished name", nameBox.Text);
 
                 endpoint.Release();
                 await run.WaitAsync(TimeSpan.FromSeconds(15));
-                Assert.AreEqual(new Loc("en")["DotPassed"], currentRows[1].DotTip,
-                    "在途探活必须点亮重建后的当前行,而非已经脱离列表的旧行");
+                Assert.Contains(new Loc("en")["DotPassed"], view.GetControl<TextBlock>("TestBadgeText").Text!);
                 Assert.IsTrue(view.GetControl<Border>("TestBadge").IsVisible);
                 Assert.AreEqual("draft-model", modelBox.Text, "晚到的探活也不重填草稿");
             }
@@ -3510,6 +3386,7 @@ public sealed partial class SettingsViewUiTests
             (Window window, SettingsView view, AiSettings settings, _) = await ShowAsync(context, TwoProviders());
             try
             {
+                await SelectDetailAsync(view, settings.Providers[0].Models[1].Id);
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
                 AiProvider provider = settings.Providers[0];
                 TextBox modelBox = view.GetControl<TextBox>("ModelBox");
@@ -3527,9 +3404,8 @@ public sealed partial class SettingsViewUiTests
                 Assert.IsNull(picker.SelectedItem, "未保存的自由输入不应被强制替换为首个候选");
                 Assert.AreEqual("draft-model", modelBox.Text);
                 Assert.AreEqual("12.34", priceBox.Text);
-                string? breadcrumb = view.GetControl<TextBlock>("BreadcrumbText").Text;
-                Assert.Contains(provider.Name, breadcrumb!);
-                Assert.Contains(settings.Providers[0].Models[1].DisplayName, breadcrumb!);
+                Assert.Contains(provider.Name, view.GetControl<Button>("BackToProviderButton").Content!.ToString()!);
+                Assert.AreEqual(settings.Providers[0].Models[1].DisplayName, view.GetControl<TextBlock>("WorkspaceTitle").Text);
                 Assert.IsFalse(view.GetControl<Control>("PullModelsPanel").IsVisible, "模型行不能显示整家拉取入口");
 
                 provider.AvailableModels = ["draft-model", "another-model"];
@@ -3541,7 +3417,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.IsFalse(panel.IsVisible, "目录无候选时应收起空下拉");
                 Assert.AreEqual("draft-model", modelBox.Text);
 
-                list.SelectedIndex = 0;
+                ForceSelect(view, provider.Id);
                 await PumpAsync();
                 TextBox providerName = view.GetControl<TextBox>("ProviderNameBox");
                 providerName.Text = "unsaved provider";
@@ -3586,6 +3462,7 @@ public sealed partial class SettingsViewUiTests
             (Window window, SettingsView view, _, AiSettingsStore store) = await ShowAsync(context, settings);
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 if (draftMode > 0)
                 {
                     view.GetControl<TextBox>("ModelBox").Text = "draft-model";
@@ -3661,6 +3538,7 @@ public sealed partial class SettingsViewUiTests
             (Window window, SettingsView view, _, AiSettingsStore store) = await ShowAsync(context, settings);
             try
             {
+                ForceSelect(view, first.Id);
                 await secrets.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 for (int round = 1; round <= 2; round++)
                 {
@@ -3672,8 +3550,7 @@ public sealed partial class SettingsViewUiTests
                 }
                 if (navigateAway)
                 {
-                    ListBox list = view.GetControl<ListBox>("ProvidersList");
-                    list.SelectedItem = ((List<ProviderNavItem>)list.ItemsSource!).Single(row => row.Model == second);
+                    ForceSelect(view, second.Id);
                 }
                 view.GetControl<TextBox>("NameBox").Text = "pending draft";
                 secrets.Release();
@@ -3692,8 +3569,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual(navigateAway ? 7000 : 4000, saved.MaxTokens);
                 if (navigateAway)
                 {
-                    ListBox list = view.GetControl<ListBox>("ProvidersList");
-                    list.SelectedItem = ((List<ProviderNavItem>)list.ItemsSource!).Single(row => row.Model == first);
+                    ForceSelect(view, first.Id);
                     await PumpAsync();
                     ModelsDevCatalog.Materialise(provider,
                         [new ModelSpec("new-model-3", "new", 60000, 6000, 3, 4, 2, true)]);
@@ -3749,9 +3625,7 @@ public sealed partial class SettingsViewUiTests
             await PumpAsync();
             try
             {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                Assert.AreEqual(1, list.SelectedIndex, "前提:起手选中活跃模型 m1 那一行");
+                await SelectDetailAsync(view, m1.Id);
                 Button test = view.GetControl<Button>("TestButton");
                 TextBlock status = view.GetControl<TextBlock>("StatusText");
 
@@ -3759,7 +3633,7 @@ public sealed partial class SettingsViewUiTests
                 await held.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.HasCount(1, held.Requests, "前提:m1 那一轮探活挂住了");
 
-                list.SelectedIndex = 2; // 切到 m2 行
+                ForceSelect(view, m2.Id);
                 await PumpAsync();
                 Assert.IsTrue(test.IsEnabled, "前提:切行把「测试」重新放了出来");
                 Assert.AreEqual(quick.BaseUrl, view.GetControl<TextBox>("BaseUrlBox").Text,
@@ -3778,10 +3652,11 @@ public sealed partial class SettingsViewUiTests
                 Assert.IsTrue(health.IsCooling(m1.Id),
                     "迟到的失败归 m1 自己:换行测试不许把它吞掉(review⑥#8)");
                 Assert.IsFalse(health.IsCooling(m2.Id), "m2 测通了,不许被牵连冷却");
-                Assert.AreEqual(loc["DotFailed"], rows[1].DotTip, "m1 的迟到失败仍点亮它自己的红点");
-                Assert.AreEqual(loc["DotPassed"], rows[2].DotTip, "m2 的成功点不受另一模型影响");
+                Assert.Contains(loc["DotPassed"], view.GetControl<TextBlock>("TestBadgeText").Text!);
                 Assert.AreEqual(passed, status.Text, "状态行归最后跑完的那一轮,迟到的旧一轮不许改写");
                 Assert.IsTrue(test.IsEnabled, "按钮归最后跑完的那一轮,不许被旧一轮锁死");
+                await SelectDetailAsync(view, m1.Id);
+                Assert.Contains(loc["DotFailed"], view.GetControl<TextBlock>("TestBadgeText").Text!);
             }
             finally
             {
@@ -3831,7 +3706,7 @@ public sealed partial class SettingsViewUiTests
     }
 
     /// <summary>
-    /// 故障转移链引用的是模型 id:删模型(首击即删)与删供应商(两击确认、连带模型)都会让
+    /// 故障转移链引用的是模型 id:删模型(弹框确认)与删供应商(两击确认、连带模型)都会让
     /// 链上条目变成死引用 —— 不剪掉,链会把流量递给一个已经不存在的模型,切换永远失败(review⑥#9)。
     /// </summary>
     [TestMethod]
@@ -3854,12 +3729,12 @@ public sealed partial class SettingsViewUiTests
                 await ShowAsync(context, seed);
             try
             {
-                ListBox list = view.GetControl<ListBox>("ProvidersList");
-                Assert.AreEqual(2, list.SelectedIndex, "前提:起手选中活跃模型 Claude 那一行");
+                await SelectDetailAsync(view, claudeId);
                 Button delete = view.GetControl<Button>("DeleteButton");
 
-                // 模型行首击即删:删掉 Claude,链上它那条成了死引用
-                delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Click(delete);
+                await WaitForConfirmAsync(view);
+                AnswerConfirm(view, accept: true);
                 await PumpAsync(40);
                 Assert.HasCount(2, settings.FailoverChain, "删模型把死条目剪掉(review⑥#9)");
                 Assert.AreEqual(gpt5Id, settings.FailoverChain[0].ModelId, "活着的条目按原序保留");
@@ -3870,7 +3745,7 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual(llamaId, reloaded.FailoverChain[1].ModelId);
 
                 // 供应商行两击才删:第一击只是提示,Routin 连带 gpt-5 一起没,链上再剪一条
-                list.SelectedIndex = 0; // Routin 行
+                ForceSelect(view, settings.Providers[0].Id);
                 await PumpAsync();
                 delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await PumpAsync();
@@ -3894,12 +3769,12 @@ public sealed partial class SettingsViewUiTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void ChatSettings_CatalogSaveRefreshesContextAndOffersRetryWithoutReplacingDraft(bool dirty)
+    public void ChatSettings_CatalogSaveRefreshesContextWithoutDiscoveryOrReplacingDraft(bool dirty)
     {
         OnUi(async () =>
         {
             using var context = new TestPluginContext();
-            // 目录规格不参与本例:端点拒绝后应保留原模型,仍显示手动重试入口。
+            // 保存只更新连接,不发模型发现请求。
             File.WriteAllText(Path.Combine(context.DataDirectory, "models-dev.json"), "{}");
             await using var endpoint = new ErrorStub();
             AiProvider provider = ProviderCatalog.Custom.CreateProvider();
@@ -3930,7 +3805,7 @@ public sealed partial class SettingsViewUiTests
                 await PumpAsync();
                 TextBox name = editor.GetControl<TextBox>("ProviderNameBox");
                 TextBox address = editor.GetControl<TextBox>("ProviderBaseUrlBox");
-                Assert.AreEqual(provider.Name, editor.GetControl<TextBlock>("BreadcrumbText").Text);
+                Assert.AreEqual(provider.Name, editor.GetControl<TextBlock>("WorkspaceTitle").Text);
                 Assert.IsFalse(editor.GetControl<Control>("PullModelsPanel").IsVisible);
                 editor.GetControl<Button>("AddButton")
                     .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -3951,7 +3826,6 @@ public sealed partial class SettingsViewUiTests
                 string savedKey = "catalog-key";
                 Find<TextBox>("SetupNameBox").Text = savedName;
                 Find<TextBox>("SetupKeyBox").Text = savedKey;
-                Find<ToggleButton>("SetupAdvancedToggle").IsChecked = true;
                 Find<TextBox>("SetupBaseUrlBox").Text = endpoint.BaseUrl;
                 var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 catalog.ProviderChanged += _ => saved.TrySetResult();
@@ -3961,9 +3835,9 @@ public sealed partial class SettingsViewUiTests
                 AiProvider persisted = (await store.LoadAsync()).Providers.Single();
                 Assert.AreEqual(savedName, persisted.Name);
                 Assert.AreEqual(endpoint.BaseUrl, persisted.BaseUrl);
-                Assert.IsGreaterThan(0, endpoint.Requests, "目录保存后确实尝试过自动拉取");
-                Assert.IsEmpty(persisted.AvailableModels, "拒绝请求不能伪造成功的型号清单");
-                Assert.AreEqual(savedName, editor.GetControl<TextBlock>("BreadcrumbText").Text);
+                Assert.AreEqual(0, endpoint.Requests, "只保存连接,不自动请求型号清单");
+                Assert.IsEmpty(persisted.AvailableModels);
+                Assert.AreEqual(savedName, editor.GetControl<TextBlock>("WorkspaceTitle").Text);
                 Assert.IsTrue(editor.GetControl<Control>("PullModelsPanel").IsVisible);
                 Assert.AreEqual(dirty ? "unfinished account" : savedName, name.Text);
                 Assert.AreEqual(dirty ? "https://unfinished.example/v1" : endpoint.BaseUrl, address.Text);
@@ -3978,7 +3852,7 @@ public sealed partial class SettingsViewUiTests
                     Assert.Contains(savedKey, ((TextBlock)reveal.Content!).Text ?? "");
                 }
                 Assert.IsTrue(editor.GetControl<Button>("PullModelsButton").IsEnabled,
-                    "自动拉取失败后手动重试入口必须可用");
+                    "连接可用后应保留手动拉取入口");
             }
             finally
             {
@@ -4021,15 +3895,15 @@ public sealed partial class SettingsViewUiTests
                 TextBox name = view.GetControl<TextBox>("ProviderNameBox");
                 TextBlock status = view.GetControl<TextBlock>("StatusText");
                 Assert.AreEqual(new Loc("en")["NoModels"], status.Text);
-                ItemsControl workspace = view.GetControl<ItemsControl>("ProviderModelsList");
-                Assert.IsEmpty(workspace.Items);
+                ListBox list = view.GetControl<ListBox>("ProvidersList");
+                Assert.AreEqual("0", ((ProviderNavItem)list.SelectedItem!).CountText);
                 name.Text = "unsaved provider draft";
                 provider.Models.Add(new AiModelConfig { Model = "first-model" });
                 view.ReloadFromCatalog(provider.Id);
                 Assert.AreEqual("", status.Text);
                 Assert.AreEqual("unsaved provider draft", name.Text);
                 Assert.AreEqual(provider.Id, ((ProviderNavItem)view.GetControl<ListBox>("ProvidersList").SelectedItem!).Provider.Id);
-                Assert.HasCount(1, workspace.Items);
+                Assert.AreEqual("1", ((ProviderNavItem)list.SelectedItem!).CountText);
                 status.Text = new Loc("en")["NoModels"];
                 view.RefreshCatalogModels();
                 Assert.AreEqual("", status.Text);
@@ -4067,6 +3941,7 @@ public sealed partial class SettingsViewUiTests
             await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 view.GetControl<ComboBox>("ReasoningCombo").SelectedIndex = (int)level;
                 Task draftProbe = StartTestAsync(view);
                 string firstRequest = await endpoint.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
@@ -4123,18 +3998,21 @@ public sealed partial class SettingsViewUiTests
             try
             {
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                list.SelectedItem = rows.Single(row => providerRow ? row.Provider == first && row.IsProvider : row.Model == model);
+                ForceSelect(view, providerRow ? first.Id : model.Id);
                 await PumpAsync();
                 view.GetControl<TextBox>(providerRow ? "ProviderNameBox" : "NameBox").Text = "saved A draft";
-                if (!providerRow) view.GetControl<CheckBox>("OwnKeyCheck").IsChecked = keepKey;
+                if (!providerRow)
+                {
+                    EnableConnectionOverrides(view);
+                    view.GetControl<CheckBox>("OwnKeyCheck").IsChecked = keepKey;
+                }
                 if (providerRow) EditProviderKey(view, first.Id).Text = "new-key";
                 else view.GetControl<TextBox>("ApiKeyBox").Text = keepKey ? "new-key" : "";
                 view.GetControl<Button>("SaveButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await secrets.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.AreEqual(0, notifications, "机密尚未完成,不能提前通知消费者");
 
-                list.SelectedItem = rows.Single(row => row.Provider == second && row.IsProvider);
+                ForceSelect(view, second.Id);
                 await WaitUntilAsync(() => HasKeyRow(view, second.Id));
                 view.GetControl<TextBox>("ProviderNameBox").Text = "unsaved B draft";
                 view.GetControl<TextBox>("ProviderBaseUrlBox").Text = "https://draft-b.example/v1";
@@ -4189,9 +4067,8 @@ public sealed partial class SettingsViewUiTests
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(view, [null])!;
                 Assert.IsFalse(saving.IsCompleted, "保存确实在等首次机密读取");
                 ListBox list = view.GetControl<ListBox>("ProvidersList");
-                var rows = (List<ProviderNavItem>)list.ItemsSource!;
-                list.SelectedItem = rows.Single(row => row.Provider == second && row.IsProvider);
-                list.SelectedItem = rows.Single(row => row.Provider == first && row.IsProvider);
+                ForceSelect(view, second.Id);
+                ForceSelect(view, first.Id);
                 Assert.AreEqual("A", view.GetControl<TextBox>("ProviderNameBox").Text);
                 view.GetControl<TextBox>("ProviderNameBox").Text = "revisited A draft";
                 secrets.Release();
@@ -4283,7 +4160,7 @@ public sealed partial class SettingsViewUiTests
                     view.RefreshCatalogModels();
                     Assert.AreEqual(-1, view.GetControl<ListBox>("ProvidersList").SelectedIndex,
                         "第二次被动刷新仍不能自动丢弃草稿并转选");
-                    view.GetControl<ListBox>("ProvidersList").SelectedIndex = 0;
+                    ForceSelect(view, second.Id);
                 }
                 await WaitUntilAsync(() => HasKeyRow(view, second.Id));
                 Assert.AreEqual("B", view.GetControl<TextBox>("ProviderNameBox").Text);
@@ -4367,6 +4244,7 @@ public sealed partial class SettingsViewUiTests
             await PumpAsync();
             try
             {
+                await SelectDetailAsync(view, model.Id);
                 Task oldProbe = StartTestAsync(view);
                 string request = await endpoint.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
                 using (var body = System.Text.Json.JsonDocument.Parse(request))
@@ -5136,6 +5014,7 @@ public sealed partial class SettingsViewUiTests
                 other.SystemPrompt = "saved elsewhere";
                 await new AiSettingsStore(context).SaveAsync(other);
 
+                Click(view.GetControl<Button>("ModelsTabButton"));
                 Click(view.GetControl<Button>("AddModelButton"));
                 await WaitUntilAsync(() => view.GetControl<TextBlock>("StatusText").Text == loc["SetupConfigChanged"]);
                 Assert.AreEqual("saved elsewhere", settings.SystemPrompt, "冲突后重载到最新落盘,而不是留一份只活在内存里的改动");
@@ -5494,8 +5373,7 @@ public sealed partial class SettingsViewUiTests
                 await delayed.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 if (navigateAway)
                 {
-                    ListBox list = view.GetControl<ListBox>("ProvidersList");
-                    list.SelectedItem = list.ItemsSource!.Cast<ProviderNavItem>().Single(row => row.Provider == second);
+                    ForceSelect(view, second.Id);
                     await PumpAsync();
                     view.GetControl<TextBox>("ProviderNameBox").Text = "B current draft";
                     Assert.IsTrue(view.GetControl<TextBox>("ProviderNameBox").Focus());

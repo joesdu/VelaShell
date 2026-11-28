@@ -13,6 +13,25 @@ namespace VelaShell.Plugin.Ai.Tests;
 /// </summary>
 public sealed partial class ChatPanelViewUiTests
 {
+    private static async Task<AiModelConfig> OpenWorkspaceModelAsync(SettingsView view, int owner = 0, int model = 0)
+    {
+        ListBox providers = view.GetControl<ListBox>("ProvidersList");
+        providers.SelectedIndex = owner;
+        if (view.GetControl<ConfirmOverlay>("KeyResetConfirm").IsOpen)
+        {
+            RaiseClick(view.GetControl<ConfirmOverlay>("KeyResetConfirm").GetVisualDescendants()
+                .OfType<Button>().Single(b => b.Name == "ConfirmAcceptButton"));
+            await PumpAsync(5);
+        }
+        RaiseClick(view.GetControl<Button>("ModelsTabButton"));
+        await PumpAsync(5);
+        ItemsControl list = view.GetControl<ItemsControl>("ProviderModelsList");
+        WorkspaceModelRow row = list.Items.Cast<WorkspaceModelRow>().ElementAt(model);
+        RaiseClick(list.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("inventoryRow") && ReferenceEquals(b.DataContext, row)));
+        await PumpAsync(5);
+        return row.Model;
+    }
+
     /// <summary>一个供应商挂两个模型,用来验"换模型会不会把上一个的临时档位带过去"。</summary>
     private static AiProvider TwoModels(ReasoningLevel first, ReasoningLevel second)
         => new()
@@ -318,10 +337,11 @@ public sealed partial class ChatPanelViewUiTests
                 host = Host(settings);
                 await PumpAsync(10);
 
-                ListBox list = FindIn<ListBox>(settings, "ProvidersList");
-                list.SelectedIndex = 1; // 导航表:第 0 行是供应商,1 起是它的模型 —— 当前选中的那份
+                await OpenWorkspaceModelAsync(settings);
                 await PumpAsync(10);
                 RaiseClick(FindIn<Button>(settings, "DeleteButton"));
+                Assert.IsTrue(settings.GetControl<ConfirmOverlay>("KeyResetConfirm").IsOpen);
+                RaiseClick(FindIn<Button>(settings, "ConfirmAcceptButton"));
                 await PumpAsync(20);
 
                 AiSettings reloaded = await new AiSettingsStore(context).LoadAsync();
@@ -362,7 +382,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = 0;
+                RaiseClick(editor.GetControl<Button>("ModelsTabButton"));
                 RaiseClick(FindIn<Button>(editor, "AddModelButton"));
                 Assert.IsTrue(await WaitForAsync(() => Find<ListBox>(panel, "ProviderList").SelectedIndex == 0));
                 Assert.AreEqual((int)ReasoningLevel.Default, tier.SelectedIndex,
@@ -407,10 +427,7 @@ public sealed partial class ChatPanelViewUiTests
                 var settings = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(settings);
                 await PumpAsync(10);
-                ListBox list = FindIn<ListBox>(settings, "ProvidersList");
-                list.SelectedIndex = 1;
-                await PumpAsync(10);
-                ((ProviderNavItem)list.SelectedItem!).Model!.SupportsReasoning = false;
+                (await OpenWorkspaceModelAsync(settings)).SupportsReasoning = false;
                 RaiseClick(FindIn<Button>(settings, "SaveButton"));
                 Assert.IsTrue(await WaitForAsync(() => !combo.IsEnabled), "同一模型新规格明确不支持思考,下拉必须变灰");
                 Assert.DoesNotContain("overridden", combo.Classes, "旧临时档位也必须作废,不能留一个隐藏的 High");
@@ -451,7 +468,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                FindIn<ListBox>(editor, "ProvidersList").SelectedIndex = 1;
+                await OpenWorkspaceModelAsync(editor);
                 await PumpAsync(10);
                 ComboBox savedTier = FindIn<ComboBox>(editor, "ReasoningCombo");
                 savedTier.SelectedIndex = (int)ReasoningLevel.High;
@@ -510,10 +527,7 @@ public sealed partial class ChatPanelViewUiTests
                 var editor = (SettingsView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(editor);
                 await PumpAsync(10);
-                ListBox list = FindIn<ListBox>(editor, "ProvidersList");
-                list.SelectedIndex = 1;
-                await PumpAsync(10);
-                ((ProviderNavItem)list.SelectedItem!).Model!.SupportsReasoning = false;
+                (await OpenWorkspaceModelAsync(editor)).SupportsReasoning = false;
                 RaiseClick(FindIn<Button>(editor, "SaveButton"));
                 Assert.IsTrue(await WaitForAsync(() => FindIn<TextBlock>(editor, "StatusText").Text == "Saved."));
                 mcp.Release();

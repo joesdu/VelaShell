@@ -667,7 +667,7 @@ public partial class GlobalSettingsView : UserControl
                 {
                     try
                     {
-                        (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, refreshTokens: false, cancellationToken: token);
+                        (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, cancellationToken: token);
                         token.ThrowIfCancellationRequested();
                         if (currentKeyId != sent.KeyId
                             || !string.Equals(currentCredential.Value, sent.Credential.Value, StringComparison.Ordinal)
@@ -773,7 +773,7 @@ public partial class GlobalSettingsView : UserControl
                 {
                     try
                     {
-                        (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(model!, refreshTokens: false);
+                        (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(model!);
                         matches = currentKeyId == result.KeyId && currentCredential.Value == sent.Value
                             && currentCredential.IsBearerToken == sent.IsBearerToken
                             && currentCredential.BaseUrl == sent.BaseUrl
