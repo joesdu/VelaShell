@@ -329,7 +329,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
     /// web_fetch 照给:原生检索给的是它自己挑好的结果,用户点名要读某个 URL 时还得靠它。
     /// </param>
     /// <param name="runScope">显式绑定入口所有者的运行作用域;不作为模型可见参数。</param>
-    /// <param name="interactiveLocal">Only set by a user-initiated desktop turn bound to the local target.</param>
+    /// <param name="interactiveLocal">Only set by a user-initiated desktop turn; the selected local workspace remains the command target even when the conversation also has a remote session.</param>
     /// <param name="workspaceGate">Runs a synchronous check/action against the current desktop workspace selection.</param>
     public IList<AITool> CreateTools(ChatMode mode, bool nativeWebSearch = false, CommandJobRunScope? runScope = null,
         bool interactiveLocal = false, LocalWorkspaceGate? workspaceGate = null)
