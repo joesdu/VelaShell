@@ -33,6 +33,48 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
     private readonly byte[]? _ed25519Public;
     private readonly ECDsa? _ecdsa;
     private readonly RSA? _rsa;
+    private readonly Crypto.CompositeEd25519Key? _composite;
+
+    private InMemorySshSigner(Crypto.CompositeEd25519Key key, SshPublicKey identity)
+        : this(identity, identity.SignatureAlgorithms, null, null, null, null, 0) => _composite = key;
+
+    /// <summary>生成 ML-DSA-44 / Ed25519 复合密钥（draft-ietf-sshm-composite-sigs-01 §4.1）。</summary>
+    public static InMemorySshSigner GenerateMlDsa44Ed25519()
+    {
+        Span<byte> seeds = stackalloc byte[Crypto.CompositeEd25519Key.SeedSize];
+        try
+        {
+            RandomNumberGenerator.Fill(seeds);
+            return FromCompositeSeeds(seeds);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seeds);
+        }
+    }
+
+    internal static InMemorySshSigner FromCompositeSeeds(ReadOnlySpan<byte> seeds, SshPublicKey? certificate = null)
+    {
+        Crypto.CompositeEd25519Key key = new(seeds);
+        try
+        {
+            var plain = SshPublicKey.Decode(BuildBlob(w =>
+            {
+                w.WriteUtf8String(SshAlgorithmNames.MlDsa44Ed25519);
+                w.WriteString(key.PublicBytes);
+            }));
+            if (certificate is not null && (certificate.KeyType != SshAlgorithmNames.MlDsa44Ed25519Cert || !certificate.PlainKey.Equals(plain)))
+            {
+                throw new ArgumentException("Certificate does not match composite private key.", nameof(certificate));
+            }
+            return new InMemorySshSigner(key, certificate ?? plain);
+        }
+        catch
+        {
+            key.Dispose();
+            throw;
+        }
+    }
 
     /// <summary>释放时是否一并释放 <see cref="_rsa"/> / <see cref="_ecdsa"/>（<see cref="FromRsa"/> / <see cref="FromEcdsa"/> 的 <c>ownsKey</c>）。</summary>
     private readonly bool _ownsKey;
@@ -67,6 +109,9 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
 
     /// <inheritdoc />
     public bool IsLocalAndCheap => true;
+
+    /// <inheritdoc />
+    public bool CanSignWithoutInteraction { get; private init; } = true;
 
     /// <summary>用一把 Ed25519 私钥构造。</summary>
     public static InMemorySshSigner FromEd25519(ReadOnlySpan<byte> privateKeySeed)
@@ -105,7 +150,7 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
         var rsa = RSA.Create(bits);
         try
         {
-            return FromRsa(rsa);
+            return FromSoftwareKey(rsa);
         }
         catch
         {
@@ -130,7 +175,7 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
         var ecdsa = ECDsa.Create(curve);
         try
         {
-            return FromEcdsa(ecdsa);
+            return FromSoftwareKey(ecdsa);
         }
         catch
         {
@@ -150,6 +195,11 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
     internal void WriteOpenSshPrivateFields(ref SshDataWriter writer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_composite is not null)
+        {
+            WriteCompositeFields(ref writer, PublicKey.IsCertificate ? PublicKey : null);
+            return;
+        }
 
         if (_ed25519Seed is not null)
         {
@@ -232,7 +282,12 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
     /// <summary>用一把 RSA 私钥构造。</summary>
     /// <param name="rsa">私钥。</param>
     /// <param name="ownsKey">释放签名器时是否一并释放 <paramref name="rsa"/>。默认 <see langword="true"/>：交进来就归它；还要接着用的传 <see langword="false"/>。</param>
-    public static InMemorySshSigner FromRsa(RSA rsa, bool ownsKey = true)
+    public static InMemorySshSigner FromRsa(RSA rsa, bool ownsKey = true) => CreateRsa(rsa, ownsKey, false);
+
+    // 只有本库生成或从私钥文件导入的句柄才保证不提示；外部句柄可能在签名时要求 PIN。
+    internal static InMemorySshSigner FromSoftwareKey(RSA rsa) => CreateRsa(rsa, true, true);
+
+    private static InMemorySshSigner CreateRsa(RSA rsa, bool ownsKey, bool unattended)
     {
         ArgumentNullException.ThrowIfNull(rsa);
         RSAParameters p = rsa.ExportParameters(false);
@@ -251,14 +306,21 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
         return new InMemorySshSigner(
             SshPublicKey.Decode(blob),
             [SshAlgorithmNames.RsaSha512, SshAlgorithmNames.RsaSha256, SshAlgorithmNames.SshRsa],
-            null, null, null, rsa, 0, ownsKey);
+            null, null, null, rsa, 0, ownsKey)
+        {
+            CanSignWithoutInteraction = unattended,
+        };
     }
 
     /// <summary>用一把 ECDSA 私钥构造。</summary>
     /// <param name="ecdsa">私钥。</param>
     /// <param name="ownsKey">释放签名器时是否一并释放 <paramref name="ecdsa"/>。默认 <see langword="true"/>：交进来就归它；还要接着用的传 <see langword="false"/>。</param>
     /// <exception cref="ArgumentException">曲线不是 NIST P-256 / P-384 / P-521（SSH 只定义了这三条，RFC 5656 §10.1）。</exception>
-    public static InMemorySshSigner FromEcdsa(ECDsa ecdsa, bool ownsKey = true)
+    public static InMemorySshSigner FromEcdsa(ECDsa ecdsa, bool ownsKey = true) => CreateEcdsa(ecdsa, ownsKey, false);
+
+    internal static InMemorySshSigner FromSoftwareKey(ECDsa ecdsa) => CreateEcdsa(ecdsa, true, true);
+
+    private static InMemorySshSigner CreateEcdsa(ECDsa ecdsa, bool ownsKey, bool unattended)
     {
         ArgumentNullException.ThrowIfNull(ecdsa);
         ECParameters p = ecdsa.ExportParameters(false);
@@ -281,7 +343,10 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
             w.WriteString(point);
         });
 
-        return new InMemorySshSigner(SshPublicKey.Decode(blob), [name], null, null, ecdsa, null, coordinate, ownsKey);
+        return new InMemorySshSigner(SshPublicKey.Decode(blob), [name], null, null, ecdsa, null, coordinate, ownsKey)
+        {
+            CanSignWithoutInteraction = unattended,
+        };
     }
 
     /// <summary>
@@ -328,6 +393,11 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
 
         byte[] signature = algorithm switch
         {
+            SshAlgorithmNames.MlDsa44Ed25519 or SshAlgorithmNames.MlDsa44Ed25519Cert => BuildBlob(w =>
+            {
+                w.WriteUtf8String(SshAlgorithmNames.MlDsa44Ed25519);
+                w.WriteString(_composite!.Sign(data.Span));
+            }),
             SshAlgorithmNames.SshEd25519 => SignEd25519(data.Span),
             SshAlgorithmNames.EcdsaSha2Nistp256 => SignEcdsa(data.Span, HashAlgorithmName.SHA256, algorithm),
             SshAlgorithmNames.EcdsaSha2Nistp384 => SignEcdsa(data.Span, HashAlgorithmName.SHA384, algorithm),
@@ -355,6 +425,11 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         SshDataWriter writer = new(output);
+        if (_composite is not null)
+        {
+            WriteCompositeFields(ref writer, certificate ?? (PublicKey.IsCertificate ? PublicKey : null));
+            return;
+        }
 
         // 带证书时（draft-miller-ssh-agent「私钥格式」的证书那几行）：类型串换成证书的，紧跟整张证书；
         // 之后只放证书里没有的私钥部分 —— 公钥那几项已经在证书里了（ed25519 除外，它的两项照旧）。
@@ -436,6 +511,17 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
                 CryptographicOperations.ZeroMemory(e.D);
             }
         }
+    }
+
+    private void WriteCompositeFields(ref SshDataWriter writer, SshPublicKey? certificate)
+    {
+        // draft-ietf-sshm-composite-sigs-01 §5.2: the certificate replaces both public fields.
+        if (certificate is not null)
+        {
+            writer.WriteUtf8String(certificate.KeyType);
+            writer.WriteString(certificate.Blob.Span);
+        }
+        _composite!.WritePrivateFields(ref writer, certificate is not null);
     }
 
     private static void ClearRsa(RSAParameters p)
@@ -533,6 +619,7 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
             return;
         }
         _disposed = true;
+        _composite?.Dispose();
         if (_ed25519Seed is not null)
         {
             CryptographicOperations.ZeroMemory(_ed25519Seed);
@@ -546,5 +633,5 @@ public sealed class InMemorySshSigner : ISshSigner, IDisposable
 
     /// <summary>私钥材料是否已经清零（测试用）。</summary>
     internal bool IsKeyMaterialCleared =>
-        _disposed && (_ed25519Seed is null || _ed25519Seed.AsSpan().IndexOfAnyExcept((byte)0) < 0);
+        _disposed && (_composite?.IsCleared ?? true) && (_ed25519Seed is null || _ed25519Seed.AsSpan().IndexOfAnyExcept((byte)0) < 0);
 }

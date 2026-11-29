@@ -140,6 +140,7 @@ public sealed partial class SshConnection
                 // ② 裁决用自己的计时器（见方法说明）：连接计时器在裁决期间停表，
                 //    裁决与持久化只认调用方的取消。
                 HostKeyDecisionTimeout = options.HostKeyDecisionTimeout,
+                BatchMode = options.BatchMode,
                 ConnectDeadline = connect,
                 DecisionCancellationToken = cancellationToken,
             };
@@ -167,6 +168,7 @@ public sealed partial class SshConnection
                 BannerHandler = options.BannerHandler,
                 DebugMessageHandler = options.DebugMessageHandler,
                 AllowSha1RsaSignatures = options.AllowSha1RsaSignatures,
+                BatchMode = options.BatchMode,
                 SessionProof = kex.CreateSessionProof(),
                 PeerKexInitHandler = async (peerKexInit, ct) =>
                 {

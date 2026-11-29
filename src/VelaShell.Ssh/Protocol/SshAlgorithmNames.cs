@@ -105,6 +105,12 @@ internal static class SshAlgorithmNames
 
     // ---------------------------------------------------------------- 主机密钥
 
+    /// <summary>ML-DSA-44 / Ed25519，draft-ietf-sshm-composite-sigs-01 §4。</summary>
+    public const string MlDsa44Ed25519 = "ssh-mldsa44-ed25519";
+
+    /// <summary>ML-DSA-44 / Ed25519 证书，同草案 §5。</summary>
+    public const string MlDsa44Ed25519Cert = MlDsa44Ed25519 + "-cert";
+
     /// <summary>Ed25519。RFC 8709。</summary>
     public const string SshEd25519 = "ssh-ed25519";
 

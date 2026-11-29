@@ -42,6 +42,10 @@ public sealed class PinnedFingerprintHostKeyPolicy : IHostKeyPolicy
                 $"对端出示：{actual}（{context.Key.KeyType}, {context.Key.KeyBits} 位）。"));
     }
 
+    /// <inheritdoc />
+    public ValueTask<SshHostKeyVerdict> EvaluateNonInteractiveAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        EvaluateAsync(context, cancellationToken);
+
     // 〔AU-D3〕指纹按 SshPublicKey.NormalizeFingerprint 归一之后比：曾经只补前缀，带 = 填充的指纹永远比对不上 ——
     // 钉住的主机一个也连不上，报的却是「指纹不在允许列表里」。
 }

@@ -52,6 +52,7 @@ public sealed class AgentAddIdentityTests
     public static IEnumerable<object[]> Keys()
     {
         yield return ["ed25519"];
+        yield return ["composite"];
         yield return ["rsa-2048"];
         yield return ["ecdsa-256"];
         yield return ["ecdsa-384"];
@@ -61,6 +62,7 @@ public sealed class AgentAddIdentityTests
     private static InMemorySshSigner Create(string kind) => kind switch
     {
         "ed25519" => InMemorySshSigner.GenerateEd25519(),
+        "composite" => InMemorySshSigner.GenerateMlDsa44Ed25519(),
         "rsa-2048" => InMemorySshSigner.FromRsa(RSA.Create(2048)),
         "ecdsa-256" => InMemorySshSigner.FromEcdsa(ECDsa.Create(ECCurve.NamedCurves.nistP256)),
         "ecdsa-384" => InMemorySshSigner.FromEcdsa(ECDsa.Create(ECCurve.NamedCurves.nistP384)),

@@ -44,7 +44,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     // Windows 上是 CNG 句柄，而这个类型不可释放，只能等终结器回收。
     private readonly LazyNativeKey<RSA>? _rsa;
     private readonly LazyNativeKey<ECDsa>? _ecdsa;
-    private readonly byte[]? _ed25519;
+    private readonly byte[]? _rawPublicKey;
 
     /// <summary>验签用的原生钥建出来了没有（测试用：只解析、不验签的实例不该有）。</summary>
     internal bool HasNativeKey => _rsa?.IsCreated == true || _ecdsa?.IsCreated == true;
@@ -64,7 +64,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
         _blob = blob;
         _rsa = rsa;
         _ecdsa = ecdsa;
-        _ed25519 = ed25519;
+        _rawPublicKey = ed25519;
         KeyBits = keyBits;
         PlainKey = plain;
         Certificate = certificate;
@@ -83,7 +83,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     /// </remarks>
     internal static SshPublicKey ForCertificate(
         SshPublicKey key, string algorithm, byte[] certificateBlob, OpenSshCertificate? certificate) =>
-        new(algorithm, key.PlainKeyType, certificateBlob, key._rsa, key._ecdsa, key._ed25519, key.KeyBits,
+        new(algorithm, key.PlainKeyType, certificateBlob, key._rsa, key._ecdsa, key._rawPublicKey, key.KeyBits,
             key.PlainKey, certificate);
 
     /// <summary>这把钥是一张证书时,证书的内容(签发 CA、有效期、主体……);不是证书时为 <see langword="null"/>。</summary>
@@ -329,8 +329,12 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
             return false;   // 交给 DecodePlain 报格式错误
         }
 
-        return blob.Slice(4, (int)length).EndsWith(CertificateSuffixBytes);
+        ReadOnlySpan<byte> name = blob.Slice(4, (int)length);
+        return name.EndsWith(CertificateSuffixBytes) || name.SequenceEqual(CompositeCertificateBytes);
     }
+
+    private static readonly byte[] CompositeCertificateBytes =
+        System.Text.Encoding.ASCII.GetBytes(SshAlgorithmNames.MlDsa44Ed25519Cert);
 
     private static readonly byte[] CertificateSuffixBytes =
         System.Text.Encoding.ASCII.GetBytes(SshAlgorithmNames.CertificateSuffix);
@@ -360,7 +364,8 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
         {
             return keyType switch
             {
-                SshAlgorithmNames.SshEd25519 => ParseEd25519(ref reader, keyType, copy),
+                SshAlgorithmNames.SshEd25519 => ParseRawKey(ref reader, keyType, copy, 32),
+                SshAlgorithmNames.MlDsa44Ed25519 => ParseRawKey(ref reader, keyType, copy, Crypto.CompositeEd25519Key.PublicSize),
                 SshAlgorithmNames.EcdsaSha2Nistp256 => ParseEcdsa(ref reader, keyType, copy, ECCurve.NamedCurves.nistP256, "nistp256", 256),
                 SshAlgorithmNames.EcdsaSha2Nistp384 => ParseEcdsa(ref reader, keyType, copy, ECCurve.NamedCurves.nistP384, "nistp384", 384),
                 SshAlgorithmNames.EcdsaSha2Nistp521 => ParseEcdsa(ref reader, keyType, copy, ECCurve.NamedCurves.nistP521, "nistp521", 521),
@@ -428,6 +433,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
         return algorithm switch
         {
             SshAlgorithmNames.SshEd25519 => VerifyEd25519(signatureBytes, signedData),
+            SshAlgorithmNames.MlDsa44Ed25519 => Crypto.CompositeEd25519Key.Verify(_rawPublicKey, signatureBytes, signedData),
             SshAlgorithmNames.EcdsaSha2Nistp256 => VerifyEcdsa(signatureBytes, signedData, HashAlgorithmName.SHA256, 32),
             SshAlgorithmNames.EcdsaSha2Nistp384 => VerifyEcdsa(signatureBytes, signedData, HashAlgorithmName.SHA384, 48),
             SshAlgorithmNames.EcdsaSha2Nistp521 => VerifyEcdsa(signatureBytes, signedData, HashAlgorithmName.SHA512, 66),
@@ -453,9 +459,13 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
 
     /// <summary>去掉证书算法名的 <c>-cert-v01@openssh.com</c> 后缀；不是证书名就原样返回。</summary>
     internal static string StripCertificateSuffix(string algorithm) =>
-        algorithm.EndsWith(SshAlgorithmNames.CertificateSuffix, StringComparison.Ordinal)
-            ? algorithm[..^SshAlgorithmNames.CertificateSuffix.Length]
-            : algorithm;
+        algorithm == SshAlgorithmNames.MlDsa44Ed25519Cert ? SshAlgorithmNames.MlDsa44Ed25519 :
+        IsCertificateAlgorithm(algorithm) ? algorithm[..^SshAlgorithmNames.CertificateSuffix.Length] : algorithm;
+
+    internal static bool IsCertificateAlgorithm(string algorithm) =>
+        algorithm == SshAlgorithmNames.MlDsa44Ed25519Cert ||
+        (algorithm.EndsWith(SshAlgorithmNames.CertificateSuffix, StringComparison.Ordinal) &&
+         algorithm != SshAlgorithmNames.MlDsa44Ed25519 + SshAlgorithmNames.CertificateSuffix);
 
     /// <summary>这把密钥能用的签名算法名，按偏好排序。</summary>
     /// <remarks>
@@ -475,21 +485,21 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
 
             // 证书出示时用的是带后缀的名字 —— 它才是认证请求里那个「公钥算法名」字段。
             return IsCertificate
-                ? [.. plain.Select(static a => a + SshAlgorithmNames.CertificateSuffix)]
+                ? PlainKeyType == SshAlgorithmNames.SshRsa ? [.. plain.Select(static a => a + SshAlgorithmNames.CertificateSuffix)] : [KeyType]
                 : plain;
         }
     }
 
     // ------------------------------------------------------------------ 解析
 
-    private static SshPublicKey ParseEd25519(ref SshDataReader reader, string keyType, byte[] blob)
+    private static SshPublicKey ParseRawKey(ref SshDataReader reader, string keyType, byte[] blob, int size)
     {
-        byte[] key = reader.ReadStringAsArray(MaxFieldBytes);
-        if (key.Length != 32)
+        byte[] key = reader.ReadStringAsArray(size);
+        if (key.Length != size)
         {
-            throw new SshPublicKeyException(SshFailureReason.KeyFormatInvalid, $"ssh-ed25519 公钥必须是 32 字节，收到 {key.Length} 字节。");
+            throw new SshPublicKeyException(SshFailureReason.KeyFormatInvalid, $"{keyType} 公钥必须是 {size} 字节，收到 {key.Length} 字节。");
         }
-        reader.ExpectEnd("ssh-ed25519 公钥");
+        reader.ExpectEnd(keyType);
         return new SshPublicKey(keyType, blob, null, null, key, 256);
     }
 
@@ -655,7 +665,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
 
     private bool VerifyEd25519(byte[] signature, ReadOnlySpan<byte> data)
     {
-        if (_ed25519 is null || signature.Length != 64)
+        if (_rawPublicKey is null || signature.Length != 64)
         {
             return false;
         }
@@ -663,7 +673,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
         try
         {
             Ed25519Signer signer = new();
-            signer.Init(forSigning: false, new Ed25519PublicKeyParameters(_ed25519));
+            signer.Init(forSigning: false, new Ed25519PublicKeyParameters(_rawPublicKey));
             signer.BlockUpdate(data);
             return signer.VerifySignature(signature);
         }

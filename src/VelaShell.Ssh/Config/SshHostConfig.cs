@@ -258,6 +258,9 @@ public sealed class SshHostConfig
         return true;
     }
 
+    /// <summary><c>BatchMode yes</c>：这台主机的验证与认证不询问用户；默认关闭。</summary>
+    public bool BatchMode => IsYes(First("BatchMode"));
+
     /// <summary><c>StrictHostKeyChecking</c> 的原文（<c>yes</c> / <c>no</c> / <c>ask</c> / <c>accept-new</c>）。</summary>
     public string? StrictHostKeyChecking => First("StrictHostKeyChecking");
 

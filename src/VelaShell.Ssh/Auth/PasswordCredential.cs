@@ -18,7 +18,7 @@ public sealed class PasswordCredential : SshCredential
     private readonly Func<CancellationToken, ValueTask<string>> _provider;
 
     /// <summary>用一个固定密码构造。</summary>
-    public PasswordCredential(string password)
+    public PasswordCredential(string password) : base(canAuthenticateWithoutInteraction: true)
     {
         ArgumentNullException.ThrowIfNull(password);
         _provider = _ => ValueTask.FromResult(password);

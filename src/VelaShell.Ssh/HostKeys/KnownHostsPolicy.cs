@@ -201,8 +201,15 @@ public sealed class KnownHostsPolicy(
     }
 
     /// <inheritdoc />
-    public async ValueTask<SshHostKeyVerdict> EvaluateAsync(
-        SshHostKeyContext context, CancellationToken cancellationToken = default)
+    public ValueTask<SshHostKeyVerdict> EvaluateAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        EvaluateCoreAsync(context, UnknownHost, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SshHostKeyVerdict> EvaluateNonInteractiveAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        EvaluateCoreAsync(context, UnknownHost == UnknownHostBehavior.Ask ? UnknownHostBehavior.Reject : UnknownHost, cancellationToken);
+
+    private async ValueTask<SshHostKeyVerdict> EvaluateCoreAsync(
+        SshHostKeyContext context, UnknownHostBehavior unknown, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -231,7 +238,7 @@ public sealed class KnownHostsPolicy(
             KnownHostStatus.OtherKeyTypesKnown => DangerousAcceptChangedKeys
                                 ? SshHostKeyVerdict.Accept
                                 : SshHostKeyVerdict.RejectChanged(BuildOtherTypeMessage(context, lookup)),
-            _ => await HandleUnknownAsync(context, cancellationToken).ConfigureAwait(false),
+            _ => await HandleUnknownAsync(context, unknown, cancellationToken).ConfigureAwait(false),
         };
     }
 
@@ -278,9 +285,9 @@ public sealed class KnownHostsPolicy(
     }
 
     private async ValueTask<SshHostKeyVerdict> HandleUnknownAsync(
-        SshHostKeyContext context, CancellationToken cancellationToken)
+        SshHostKeyContext context, UnknownHostBehavior unknown, CancellationToken cancellationToken)
     {
-        switch (UnknownHost)
+        switch (unknown)
         {
             case UnknownHostBehavior.AcceptAndPersist:
                 return SshHostKeyVerdict.AcceptAndPersist;

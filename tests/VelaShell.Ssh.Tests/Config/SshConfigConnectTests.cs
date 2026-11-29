@@ -497,6 +497,39 @@ public sealed class SshConfigConnectTests
     }
 
     [TestMethod]
+    public async Task BatchMode逐跳取首值且跳过加密钥不妨碍其他跳询问()
+    {
+        string key = Path.Combine(AppContext.BaseDirectory, "Keys", "Fixtures", "ed25519-aes256ctr");
+        var blocks = SshConfigFile.Parse($"""
+            Host target
+                ProxyJump interactive,inner
+                BatchMode YES
+            Host interactive
+                BatchMode no
+            Host target interactive inner
+                BatchMode yes
+                IdentityFile "{key}"
+            Host *
+                BatchMode no
+            """);
+        int asked = 0;
+        SshConnectionOptions target = await SshConfigFile.CreateConnectionOptionsAsync(blocks, "target", new()
+        {
+            PassphraseProvider = (_, _) => { asked++; return ValueTask.FromResult<string?>("correct horse battery staple"); },
+        });
+        SshConnectionOptions inner = ((SshJumpDialer)target.Dialer).JumpHost;
+        SshConnectionOptions interactive = ((SshJumpDialer)inner.Dialer).JumpHost;
+        Assert.IsTrue(target.BatchMode);
+        Assert.IsFalse(interactive.BatchMode);
+        Assert.IsTrue(inner.BatchMode);
+        Assert.IsEmpty(target.Credentials);
+        var unlocked = (Ssh.Auth.PublicKeyCredential)interactive.Credentials.Single();
+        using var signer = (Ssh.Auth.InMemorySshSigner)unlocked.Signer;
+        Assert.AreSame(signer, ((Ssh.Auth.PublicKeyCredential)inner.Credentials.Single()).Signer);
+        Assert.AreEqual(1, asked);
+    }
+
+    [TestMethod]
     public async Task IdentityFile读成凭据且不存在的文件跳过()
     {
         string key = Path.Combine(AppContext.BaseDirectory, "Keys", "Fixtures", "ed25519-plain");

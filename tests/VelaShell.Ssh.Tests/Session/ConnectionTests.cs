@@ -21,7 +21,7 @@ namespace VelaShell.Ssh.Tests.Session;
 
 [TestClass]
 [TestCategory("Session")]
-public sealed class ConnectionTests
+public sealed partial class ConnectionTests
 {
     /// <summary>把整台测试服务端跑起来，并给出一个指向它的拨号器。</summary>
     private sealed class FakeServer : IAsyncDisposable

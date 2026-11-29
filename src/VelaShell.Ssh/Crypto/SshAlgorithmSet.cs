@@ -197,6 +197,7 @@ public sealed record SshAlgorithmSet
                 SshAlgorithmNames.EcdsaSha2Nistp521,
                 SshAlgorithmNames.RsaSha512,
                 SshAlgorithmNames.RsaSha256,
+                .. CompositeEd25519Key.IsSupported ? (string[])[SshAlgorithmNames.MlDsa44Ed25519] : [],
 
                 // 主机证书排在普通算法之后（velashell-docs/zh/ssh/spec/03 §5.5）：没给这台主机配 CA 时，
                 // 谈成证书得不到任何额外的保证，排在后面就保证这类连接与以前完全一样。
@@ -208,6 +209,7 @@ public sealed record SshAlgorithmSet
                 SshAlgorithmNames.EcdsaSha2Nistp521CertV01,
                 SshAlgorithmNames.RsaSha512CertV01,
                 SshAlgorithmNames.RsaSha256CertV01,
+                .. CompositeEd25519Key.IsSupported ? (string[])[SshAlgorithmNames.MlDsa44Ed25519Cert] : [],
             ],
             EncryptionClientToServer = encryption,
             EncryptionServerToClient = encryption,
@@ -405,7 +407,8 @@ public sealed record SshAlgorithmSet
                 $"算法清单的 KeyExchange 里不要写指示符 {indicator}：它不是算法，库会在首次 KEXINIT 里自己加上。",
                 nameof(KeyExchange));
         }
-        Check(HostKey, nameof(HostKey), static _ => true);
+        Check(HostKey, nameof(HostKey), static n =>
+            n is not (SshAlgorithmNames.MlDsa44Ed25519 or SshAlgorithmNames.MlDsa44Ed25519Cert) || CompositeEd25519Key.IsSupported);
         Check(EncryptionClientToServer, nameof(EncryptionClientToServer), SshSessionKeys.IsSupportedEncryption);
         Check(EncryptionServerToClient, nameof(EncryptionServerToClient), SshSessionKeys.IsSupportedEncryption);
         Check(MacClientToServer, nameof(MacClientToServer), SshSessionKeys.IsSupportedMac);

@@ -32,6 +32,10 @@ public interface IHostKeyPolicy
     /// <param name="cancellationToken">取消令牌（连接被中止时触发）。</param>
     ValueTask<SshHostKeyVerdict> EvaluateAsync(SshHostKeyContext context, CancellationToken cancellationToken = default);
 
+    /// <summary>在 <c>BatchMode</c> 下用同一信任策略裁决，但不得询问用户。未提供无人值守裁决的策略默认拒绝。</summary>
+    ValueTask<SshHostKeyVerdict> EvaluateNonInteractiveAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(SshHostKeyVerdict.Reject("当前主机密钥策略不支持无人值守验证。"));
+
     /// <summary>
     /// 裁决为 <see cref="SshHostKeyDecision.AcceptAndPersist"/> 时把密钥记下来。
     /// </summary>

@@ -45,6 +45,9 @@ public interface ISshSigner
     /// </remarks>
     bool IsLocalAndCheap { get; }
 
+    /// <summary>签名不等用户输入 PIN、触碰设备或确认。无法保证时为假；与签名快慢无关。</summary>
+    bool CanSignWithoutInteraction => false;
+
     /// <summary>对数据签名，产出 SSH 格式的签名 blob。</summary>
     /// <param name="data">被签名的数据。</param>
     /// <param name="algorithm">签名算法名，取自 <see cref="SignatureAlgorithms"/>。</param>

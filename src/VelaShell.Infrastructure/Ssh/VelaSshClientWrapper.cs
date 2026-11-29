@@ -77,6 +77,9 @@ public sealed class VelaSshClientWrapper : ISshClientWrapper
         ConnectionTimeout = connectTimeout;
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<ShellStreamNotice> TakeServerNotices() => _banners?.TakeNotices() ?? [];
+
     /// <summary>底层连接;SFTP 要在同一条会话上开通道,所以要拿得到它。</summary>
     internal SshConnection? InnerConnection => _connection;
 
@@ -174,7 +177,7 @@ public sealed class VelaSshClientWrapper : ISshClientWrapper
             };
 
             // 服务端认证时发来的横幅排在最前面(法律声明、「密码将于 3 天后过期」);只在第一个 shell 上显示一次。
-            List<ShellStreamNotice> notices = [.. _banners?.TakeNotices() ?? []];
+            List<ShellStreamNotice> notices = [.. TakeServerNotices()];
             XServerDisplayResolution? localServer = await ResolveLocalXServerAsync(notices, cancellationToken).ConfigureAwait(false);
             // 连接器带上这个会话的来历(user@host:port)与信任级别:内置 X 服务端的日志与客户端清单据此说得出是哪个会话的程序,
             // 非受信的会话按 SECURITY 的语义受限(见 X11ChannelSource)。

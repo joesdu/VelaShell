@@ -4,6 +4,7 @@
 using VelaShell.Ssh.Auth;
 using VelaShell.Ssh.Crypto;
 using VelaShell.Ssh.HostKeys;
+using VelaShell.Ssh.Protocol;
 using VelaShell.Ssh.Session;
 using VelaShell.Ssh.Transport;
 
@@ -77,6 +78,8 @@ internal sealed class TestSshServerHost : IAsyncDisposable
     /// <param name="serverAlgorithms">服务端首次提议，默认沿用客户端清单。</param>
     /// <param name="serverRekeyAlgorithms">服务端重协商提议，默认沿用首次提议。</param>
     /// <param name="rekeyDuringAuth">在成功消息之前再交换一次密钥。</param>
+    /// <param name="hostKey">服务端出示的身份；默认使用测试桩的 Ed25519 身份。</param>
+    /// <param name="userKey">用公钥而不是口令认证时，两侧约定的用户身份。</param>
     public static async Task<TestSshServerHost> StartAsync(
         TestChannelScript? script = null,
         SshAlgorithmSet? algorithms = null,
@@ -91,7 +94,9 @@ internal sealed class TestSshServerHost : IAsyncDisposable
         TimeProvider? timeProvider = null,
         SshAlgorithmSet? serverAlgorithms = null,
         SshAlgorithmSet? serverRekeyAlgorithms = null,
-        bool rekeyDuringAuth = false)
+        bool rekeyDuringAuth = false,
+        TestHostKey? hostKey = null,
+        ISshSigner? userKey = null)
     {
         CancellationTokenSource cts = new(TimeSpan.FromSeconds(25));
 
@@ -106,6 +111,7 @@ internal sealed class TestSshServerHost : IAsyncDisposable
         TestSshServer server = new(serverStream, new TestSshServerOptions
         {
             Algorithms = serverAlgorithms ?? algorithms,
+            HostKey = hostKey,
             RekeyAlgorithms = serverRekeyAlgorithms,
             RekeyHostKeyType = rekeyHostKeyType,
             CorruptRekeySignature = corruptRekeySignature,
@@ -121,7 +127,8 @@ internal sealed class TestSshServerHost : IAsyncDisposable
 
             TestAuthServer auth = new(
                 server.Transport, handshake.ExchangeHash,
-                new TestAuthPolicy { AcceptPassword = "hunter2", RekeyBeforeSuccess = rekeyDuringAuth })
+                userKey is null ? new TestAuthPolicy { AcceptPassword = "hunter2", RekeyBeforeSuccess = rekeyDuringAuth }
+                    : new TestAuthPolicy { RequiredMethods = [SshProtocolNames.AuthPublicKey], AcceptedPublicKeys = [userKey.PublicKey.Blob.ToArray()] })
             {
                 SshServer = server,
             };
@@ -136,7 +143,7 @@ internal sealed class TestSshServerHost : IAsyncDisposable
         {
             Dialer = new FixedStreamDialer(wrapClient?.Invoke(clientStream) ?? clientStream),
             HostKeyPolicy = hostKeyPolicy ?? new DangerousAcceptAnyHostKeyPolicy(),
-            Credentials = [new PasswordCredential("hunter2")],
+            Credentials = userKey is null ? [new PasswordCredential("hunter2")] : [new PublicKeyCredential(userKey)],
             Algorithms = algorithms ?? SshAlgorithmSet.Default,
 
             // 默认关掉主动发起：只验「接住对端发起」的用例不该被一个

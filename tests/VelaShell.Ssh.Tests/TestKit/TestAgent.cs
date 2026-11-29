@@ -417,6 +417,18 @@ internal sealed class TestAgent
     {
         string type = reader.ReadUtf8String(MaxMessage);
 
+        if (type == SshAlgorithmNames.MlDsa44Ed25519)
+        {
+            var publicField = reader.ReadString(1344);
+            var signer = InMemorySshSigner.FromCompositeSeeds(reader.ReadString(64).FirstSpan);
+            if (!publicField.FirstSpan.SequenceEqual(signer.PublicKey.Blob.Span[^1344..]))
+            {
+                signer.Dispose();
+                throw new InvalidDataException("复合 agent 身份的公私钥不匹配。");
+            }
+            return signer;
+        }
+
         if (type == SshAlgorithmNames.SshEd25519)
         {
             byte[] publicKey = reader.ReadStringAsArray(MaxMessage);
