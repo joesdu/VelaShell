@@ -11,7 +11,6 @@ using VelaShell.Ssh.Crypto;
 using VelaShell.Ssh.Diagnostics;
 
 using VelaShell.Ssh.HostKeys;
-using VelaShell.Ssh.Protocol;
 using VelaShell.Ssh.Transport;
 
 namespace VelaShell.Ssh.Session;
@@ -155,7 +154,7 @@ public sealed partial class SshConnection
         string[] sameType =
         [
             .. algorithms.HostKey.Where(a => pinned.SupportsSignatureAlgorithm(a)
-                && a.EndsWith(SshAlgorithmNames.CertificateSuffix, StringComparison.Ordinal) == pinned.IsCertificate),
+                && SshPublicKey.IsCertificateAlgorithm(a) == pinned.IsCertificate),
         ];
 
         return sameType.Length > 0 ? algorithms with { HostKey = sameType } : algorithms;

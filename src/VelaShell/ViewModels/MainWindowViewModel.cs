@@ -5223,6 +5223,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             document.Title = tabTitle;
         }
         ui.HandOver(document);
+        ShowFileSessionNotice(connection);
         // 与 FTP 同理:连接续体可能落在后台线程上,树节点是绑定属性,必须回主线程再改。
         TrackDocumentSession(connection.SessionId, connection.Profile.Id, SessionStatus.Connected);
         return document;
@@ -5254,6 +5255,55 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <see cref="Message" /> 非 null 时原样作为失败文案(用户自己拒绝了证书,原因他清楚,不再套话)。
     /// </summary>
     private readonly record struct DocumentConnectFailure(SessionProfile Profile, Exception? Error, string? Message = null);
+
+    // 只在独占 SSH 连接的文件标签成功接手之后取走提示;侧栏与命令探针不能抢在 shell 前面取。
+    private void ShowFileSessionNotice(DocumentSessionConnection connection)
+    {
+        if (connection.Session is not { } session ||
+            _sshConnectionService?.GetClient(session.SessionId)?.TakeServerNotices() is not { Count: > 0 } notices)
+        {
+            return;
+        }
+
+        string preview = FileNoticePreview(string.Join('\n', notices.Select(n => n.Text)), session.ConnectionInfo, 256);
+        if (preview.Length == 0)
+        {
+            return;
+        }
+        string source = FileNoticePreview(ProfileDisplayName(connection.Profile), session.ConnectionInfo, 64);
+        string message = $"{source}\n{Strings.Format("SshErr_TailscaleServerMessage", preview)}";
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Toasts.Info(message);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => Toasts.Info(message));
+        }
+    }
+
+    // 与终端不同,这是应用的全局浮层:不转述链接,凭据形状按宿主的输出遮盖规则处理。
+    private static string FileNoticePreview(string text, ConnectionInfo connection, int maxLength)
+    {
+        text = TailscaleSshCheckUri.RemoveLinks(text);
+        using MemoryStream masked = new();
+        var masker = new SessionOutputMasker(bytes => masked.Write(bytes));
+        masker.Write(Encoding.UTF8.GetBytes(text));
+        masker.Flush();
+        string preview = Encoding.UTF8.GetString(masked.ToArray());
+        for (ConnectionInfo? hop = connection; hop is not null; hop = hop.JumpHost)
+        {
+            foreach (string? secret in new[] { hop.Password, hop.PrivateKeyPassphrase })
+            {
+                if (!string.IsNullOrEmpty(secret))
+                {
+                    preview = preview.Replace(secret, "***", StringComparison.Ordinal);
+                }
+            }
+        }
+        preview = preview.ReplaceLineEndings(" ").Trim();
+        return preview.Length <= maxLength ? preview : string.Concat(preview.AsSpan(0, maxLength - 1), "…");
+    }
 
     /// <summary>把一次没连上的结局落到界面上:取消 → 撤占位;失败 → 浮层 + 失败卡片。</summary>
     private void FinishFailedDocumentConnect(DocumentConnectUi ui, DocumentConnectFailure failure)
@@ -5662,6 +5712,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             WireOpenTerminalHere(dualViewModel.RightFiles, () => dualViewModel.RightProfile);
             var document = new DualSftpDocument(dualViewModel);
             ui.HandOver(document);
+            foreach (DocumentSessionConnection connection in connections)
+            {
+                ShowFileSessionNotice(connection);
+            }
             // 树上两条配置各自点亮(登记用原始配置的 Id,理由见 TrackDocumentSession)。
             TrackDocumentSession(connections[0].SessionId, left.Id, SessionStatus.Connected);
             TrackDocumentSession(connections[1].SessionId, right.Id, SessionStatus.Connected);

@@ -711,7 +711,7 @@ internal static class PuttyPrivateKeyFile
 
             var rsa = RSA.Create();
             rsa.ImportParameters(parameters);
-            return InMemorySshSigner.FromRsa(rsa);
+            return InMemorySshSigner.FromSoftwareKey(rsa);
         }
         catch (CryptographicException ex)
         {
@@ -772,7 +772,7 @@ internal static class PuttyPrivateKeyFile
 
             var ecdsa = ECDsa.Create();
             ecdsa.ImportParameters(parameters);
-            return InMemorySshSigner.FromEcdsa(ecdsa);
+            return InMemorySshSigner.FromSoftwareKey(ecdsa);
         }
         catch (CryptographicException ex)
         {

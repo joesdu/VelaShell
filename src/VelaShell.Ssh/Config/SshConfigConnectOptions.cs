@@ -24,13 +24,13 @@ public sealed record SshConfigConnectOptions
 
     /// <summary>
     /// 加密的 <c>IdentityFile</c> 向谁要口令；参数是文件路径。
-    /// 返回 <see langword="null"/> 表示跳过这把钥。<see langword="null"/>（不给回调）时加密的钥一律跳过。
+    /// 返回 <see langword="null"/> 表示跳过这把钥。没给回调、或这一跳开启 <c>BatchMode</c> 时不询问。
     /// </summary>
     public Func<string, CancellationToken, ValueTask<string?>>? PassphraseProvider { get; init; }
 
     /// <summary>
-    /// 配置里没有 <c>StrictHostKeyChecking</c> / <c>UserKnownHostsFile</c> 时用的主机密钥策略；
-    /// <see langword="null"/> 时用 <see cref="SshConnectionOptions"/> 的默认（按 known_hosts，没见过就拒绝）。
+    /// <c>StrictHostKeyChecking</c> 缺省或为 <c>ask</c> 时优先用的主机密钥策略。
+    /// <c>BatchMode yes</c> 用该策略的 <see cref="IHostKeyPolicy.EvaluateNonInteractiveAsync"/>，不改用别的信任库。
     /// </summary>
     public IHostKeyPolicy? HostKeyPolicy { get; init; }
 

@@ -30,9 +30,14 @@ public abstract class SshCredential
     /// 〔velashell-docs/zh/ssh/spec/04 §2.2〕<c>private protected</c>：认证器只认识库里的几种（口令、公钥、键盘交互），
     /// 外部的子类曾经能写、也能放进凭据列表，却会被当成「取不到材料」静默跳过 —— 写了一条永远不会生效的凭据，没有任何提示。
     /// </remarks>
-    private protected SshCredential()
+    private protected SshCredential(bool canAuthenticateWithoutInteraction = false)
     {
+        CanAuthenticateWithoutInteraction = canAuthenticateWithoutInteraction;
     }
+
+    /// <summary>这条凭据取值、签名或应答时不用询问用户，可在 <c>BatchMode</c> 下尝试。</summary>
+    /// <remarks>回调默认按可能询问处理；确定是无人值守的回调（例如只读保险库）可以明确打开。改密码的回调仍不调用。</remarks>
+    public bool CanAuthenticateWithoutInteraction { get; init; }
 
     /// <summary>这条凭据用哪种认证方法。</summary>
     public abstract string MethodName { get; }

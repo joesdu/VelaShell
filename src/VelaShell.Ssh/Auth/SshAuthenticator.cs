@@ -113,6 +113,9 @@ internal sealed class SshAuthenticator(SshPacketTransport transport, string user
     /// </remarks>
     public bool AllowSha1RsaSignatures { get; init; }
 
+    /// <summary>〔spec/09 BatchMode〕只尝试不询问用户的凭据，密码过期时不问新密码。</summary>
+    internal bool BatchMode { get; init; }
+
     /// <summary>横幅回调。文本来自**未认证**的对端，是注入面。</summary>
     public Func<string, CancellationToken, ValueTask>? BannerHandler { get; init; }
 
@@ -189,6 +192,11 @@ internal sealed class SshAuthenticator(SshPacketTransport transport, string user
                 if (credential is NoneCredential || tried.Contains(credential))
                 {
                     continue;   // none 已经试过了；别的试过一次就够
+                }
+
+                if (BatchMode && !credential.CanAuthenticateWithoutInteraction)
+                {
+                    continue;
                 }
 
                 SshCredential effective = credential;
@@ -430,7 +438,7 @@ internal sealed class SshAuthenticator(SshPacketTransport transport, string user
 
             // 记下来：方法都试完时据此报 PasswordExpired，而不是笼统的「方法用尽」。
             _passwordChangeRequested = true;
-            if (credential.NewPasswordProvider is not { } provider)
+            if (BatchMode || credential.NewPasswordProvider is not { } provider)
             {
                 return new AuthStepResult(SshAuthOutcome.Failure,
                     [new SshAuthDetail(SshAuthDetailKind.PasswordChangeNotConfigured)]);

@@ -352,6 +352,7 @@ public static class KnownHostsFile
     /// <summary>本库验得了的主机证书类型（blob 里的类型串）。</summary>
     private static readonly string[] CertificateKeyTypes =
     [
+        SshAlgorithmNames.MlDsa44Ed25519Cert,
         SshAlgorithmNames.SshEd25519CertV01,
         SshAlgorithmNames.EcdsaSha2Nistp256CertV01,
         SshAlgorithmNames.EcdsaSha2Nistp384CertV01,

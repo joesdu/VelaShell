@@ -278,17 +278,17 @@ public sealed class OpenSshCertificate
         try
         {
             string algorithm = reader.ReadUtf8String(MaxFieldBytes, strict: true);
-            if (!algorithm.EndsWith(SshAlgorithmNames.CertificateSuffix, StringComparison.Ordinal))
+            if (!SshPublicKey.IsCertificateAlgorithm(algorithm))
             {
                 throw new SshCertificateException(SshFailureReason.KeyFormatInvalid,
-                    $"{algorithm} 不是证书类型 —— 证书的类型串以 {SshAlgorithmNames.CertificateSuffix} 结尾。")
+                    $"{algorithm} 不是证书类型 —— 传统证书名以 {SshAlgorithmNames.CertificateSuffix} 结尾，复合证书使用 {SshAlgorithmNames.MlDsa44Ed25519Cert}。")
                 {
                     ProblemKind = SshKeyProblemKind.NotACertificate,
                     AlgorithmName = algorithm,
                 };
             }
 
-            string plainType = algorithm[..^SshAlgorithmNames.CertificateSuffix.Length];
+            string plainType = SshPublicKey.StripCertificateSuffix(algorithm);
 
             _ = reader.ReadString(MaxFieldBytes);                    // nonce:防碰撞用,解析时不关心
             SshPublicKey key = ReadEmbeddedKey(ref reader, plainType);
@@ -348,6 +348,7 @@ public sealed class OpenSshCertificate
 
         switch (plainType)
         {
+            case SshAlgorithmNames.MlDsa44Ed25519:
             case SshAlgorithmNames.SshEd25519:
                 writer.WriteString(reader.ReadString(MaxFieldBytes).ToArray());
                 break;
@@ -393,6 +394,7 @@ public sealed class OpenSshCertificate
     /// </remarks>
     private static readonly string[] HostCaSignatureAlgorithms =
     [
+        SshAlgorithmNames.MlDsa44Ed25519,
         SshAlgorithmNames.SshEd25519,
         SshAlgorithmNames.EcdsaSha2Nistp256,
         SshAlgorithmNames.EcdsaSha2Nistp384,
