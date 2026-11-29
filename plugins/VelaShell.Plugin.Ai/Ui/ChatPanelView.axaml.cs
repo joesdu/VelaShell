@@ -2181,8 +2181,9 @@ public partial class ChatPanelView : UserControl
                     {
                         tools = await new TurnToolAssembly(mode, _toolbox.DisabledTools)
                             .Add(m => m != ChatMode.Chat, () => _toolbox.CreateTools(mode, nativeSearch, runScope,
-                                // 本机命令只给用户本人发起的轮次:键入、排队、编辑重发、继续都算;外部注入(SendExternal)不算
-                                interactiveLocal: (userInitiated ?? fromUser) && CurrentToolSessionId() is null,
+                                // 本机命令只给用户本人发起的轮次:键入、排队、编辑重发、继续都算;外部注入(SendExternal)不算。
+                                // 本机工作区与远端会话是两套目标;即使当前对话绑定 SSH,也允许用户明确批准本机 shell 命令。
+                                interactiveLocal: userInitiated ?? fromUser,
                                 workspaceGate: async action => await Dispatcher.UIThread.InvokeAsync(() => action(GetActiveLocalWorkspaces()))))
                             // 作图:是否启用在开跑时已定(bubble.ImageTools 只在启用时有),对话模式也给
                             .Add(_ => bubble?.ImageTools is not null, () => bubble!.ImageTools!.CreateTools(_settings, current.Provider.Id))
