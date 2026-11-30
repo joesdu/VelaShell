@@ -10136,4 +10136,12 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
 정보를 열고 업데이트를 확인하시겠습니까?</value></data>
   <data name="PluginUpgrade_Requirement" xml:space="preserve"><value>• {0}에는 {1}이(가) 필요합니다</value></data>
   <data name="PluginUpgrade_CheckUpdates" xml:space="preserve"><value>업데이트 확인</value></data>
+
+  <data name="Tray_HiddenToTray" xml:space="preserve">
+    <value>VelaShell이 시스템 트레이에서 계속 실행 중입니다. 트레이 아이콘을 클릭하여 창을 표시하세요.</value>
+  </data>
+
+  <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
+    <value>이 데이터 디렉터리는 이미 사용 중입니다. 별도 창을 열려면 다른 --data-root를 지정하세요.</value>
+  </data>
 </root>

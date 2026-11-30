@@ -229,7 +229,7 @@ AI 插件与宿主同仓构建、同版发布，原因见 [`plugins/README.md`](
 <details>
 <summary><b>数据位置、密钥与迁移</b></summary>
 
-普通发行版默认使用 `~/.velashell`；开发时可通过 `--data-root <目录>` 指定独立数据根。
+普通发行版默认使用 `~/.velashell`；开发时可通过 `--data-root <目录>` 指定独立数据根。便携模式仅在可执行文件旁存在 `data\.portable` 标记时启用，并使用同目录的 `data\` 作为根；仅有 `data\` 目录不会触发便携模式。需要第二个窗口时使用未被占用的独立 `--data-root` 配合 `--newwin`；同一数据根仍受 SonnetDB WAL 单写者与单实例管道限制。
 
 | 内容 | 默认位置 |
 | --- | --- |

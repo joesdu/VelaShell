@@ -229,7 +229,7 @@ See **[PRIVACY.md](PRIVACY.md)** for outbound requests, AI data flows and third-
 <details>
 <summary><b>Data locations, keys and migration</b></summary>
 
-Standard distributions default to `~/.velashell`. During development, use `--data-root <directory>` to select a separate data root.
+Standard distributions default to `~/.velashell`. Portable mode is enabled only when `data\.portable` exists beside the executable, and then uses that adjacent `data\` directory; an unrelated `data\` directory alone does not switch profiles. During development, use `--data-root <directory>` to select a separate data root. To request a second window, combine `--newwin` with an unused separate `--data-root`; the same root remains single-writer because of the SonnetDB WAL and launch pipe.
 
 | Content | Default location |
 | --- | --- |
