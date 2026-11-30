@@ -177,6 +177,14 @@ Docker 与 `docker-compose.test.yml`,`CrossPlatformPublishTests` 需 `VELASHELL_
 - **<变化名称>**：<详细说明>。
   - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
 
+## 🧩 插件更新
+
+- **<插件仓库> `<插件版本>`**：<本次插件发布为用户带来的直接价值>。
+  - <插件名称、版本号、发布页、安装 / 更新方式、适用范围或兼容性>
+  - **<插件功能或修复>**：<用户可感知的变化、默认行为和限制>。
+    - 变更：`<commit-sha>` · [<插件仓库> PR #<number>](https://github.com/<owner>/<repo>/pull/<number>)
+  - 发布：[`<插件仓库> <插件版本>`](https://github.com/<owner>/<repo>/releases/tag/<version>)
+
 ## 🔐 安全与隐私
 
 - **<安全改进>**：<说明保护了什么、何时生效，以及用户是否需要采取行动>。
@@ -214,7 +222,7 @@ Docker 与 `docker-compose.test.yml`,`CrossPlatformPublishTests` 需 `VELASHELL_
 Release Changelog 编写规则：
 
 1. 标题只写版本号，正文首段先给出本版本的一句话主题总结。
-2. 章节顺序固定为「重点更新 → 功能领域 → 安全与隐私 → 修复与稳定性 → 升级说明 → 文档与生态 → 验证 → 相关变更」；没有内容的章节可以省略，但不能改变剩余章节的顺序。
+2. 章节顺序固定为「重点更新 → 功能领域 → 插件更新 → 安全与隐私 → 修复与稳定性 → 升级说明 → 文档与生态 → 验证 → 相关变更」；没有内容的章节可以省略，但不能改变剩余章节的顺序。
 3. 功能说明优先写用户收益，再写操作方式、默认值、适用范围、限制和兼容性；不要把内部实现细节当作唯一说明。
 4. 每个重要功能或修复至少附一个真实提交短 ID；涉及多个 PR 时，逐项列出对应 PR，不要只在文末堆一串无法对应的链接。
 5. PR 链接统一使用 `https://github.com/joesdu/VelaShell/pull/<number>`；跨仓库变更使用对应仓库的真实链接，并在文字中注明仓库名。
