@@ -265,7 +265,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:PluginRowViewModel">
                         <Border Classes="plugin-card">
-                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
                             <Border Classes="avatar" Classes.idle="{Binding !IsOk}">
                               <TextBlock Text="{Binding Initial}" />
                             </Border>
@@ -345,8 +345,21 @@
                               </Grid>
                             </StackPanel>
 
+                            <!-- 更新按钮独占一列,与常用操作同一行;插件缺少某项操作时,其他按钮仍与上下行对齐。 -->
+                            <Grid Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                              <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
+                                      FontSize="{DynamicResource VelaFontSize11}"
+                                      IsVisible="{Binding CanUpdate}" Click="Update_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.download}"
+                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding UpdateText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </Grid>
+
                             <!-- 共用列宽；插件缺少某项操作时，其他按钮仍与上下行对齐。 -->
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
                               <Grid ColumnSpacing="6" HorizontalAlignment="Right">
                                 <Grid.ColumnDefinitions>
                                   <ColumnDefinition Width="Auto" SharedSizeGroup="Revoke" />
@@ -382,15 +395,6 @@
                                 </Button>
                               </Grid>
                               <WrapPanel MaxWidth="390" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
-                              <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
-                                      FontSize="{DynamicResource VelaFontSize11}"
-                                      IsVisible="{Binding CanUpdate}" Click="Update_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.download}"
-                                                 Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-                                  <TextBlock Text="{Binding UpdateText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                              </Button>
                               <!-- 开发内环:重编后点这里就跑上新代码(开发期挂载的插件才有)。 -->
                               <Button Classes="row-action" Content="{Binding ReloadText}"
                                       IsVisible="{Binding CanReload}" Click="Reload_Click" />

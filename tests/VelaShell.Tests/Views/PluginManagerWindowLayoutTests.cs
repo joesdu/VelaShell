@@ -149,6 +149,7 @@ public sealed class PluginManagerWindowLayoutTests
                                                 && b.Theme == window.FindResource("VelaAccentPillButtonTheme"));
             Point position = update.TranslatePoint(default, window)!.Value;
             Assert.IsLessThanOrEqualTo(window.Bounds.Width, position.X + update.Bounds.Width, "更新按钮不该被挤出窗口。");
+            double updateY = position.Y;
             vm.Plugins[0].HasTerminalGrant = true;
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
@@ -158,9 +159,15 @@ public sealed class PluginManagerWindowLayoutTests
                 Button[] actions = [.. buttons.Where(b => b.DataContext == row)];
                 Button toggle = actions.Single(b => Equals(b.Content, row.ToggleText));
                 Button log = actions.Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == row.ViewLogText);
-                double logX = log.TranslatePoint(default, window)!.Value.X;
+                Point logPosition = log.TranslatePoint(default, window)!.Value;
+                double logX = logPosition.X;
                 double toggleX = toggle.TranslatePoint(default, window)!.Value.X;
                 Assert.AreEqual(logColumn ??= logX, logX);
+                if (row.Id == "acme.rdp")
+                {
+                    Assert.IsLessThan(logX, position.X, "更新按钮应位于常用操作列左侧。");
+                    Assert.IsLessThan(logPosition.Y + log.Bounds.Height, updateY, "更新按钮不应落在其他行内操作下方。");
+                }
                 Assert.IsGreaterThan(logX, toggleX);
                 if (row.HasTerminalGrant)
                 {
