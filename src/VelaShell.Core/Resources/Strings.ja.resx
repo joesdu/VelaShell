@@ -10136,4 +10136,12 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
 「バージョン情報」を開いて更新を確認しますか？</value></data>
   <data name="PluginUpgrade_Requirement" xml:space="preserve"><value>• {0} には {1} が必要です</value></data>
   <data name="PluginUpgrade_CheckUpdates" xml:space="preserve"><value>更新を確認</value></data>
+
+  <data name="Tray_HiddenToTray" xml:space="preserve">
+    <value>VelaShell はシステムトレイで実行中です。トレイアイコンをクリックしてウィンドウを表示します。</value>
+  </data>
+
+  <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
+    <value>このデータディレクトリは使用中です。別のウィンドウを開くには、異なる --data-root を指定してください。</value>
+  </data>
 </root>

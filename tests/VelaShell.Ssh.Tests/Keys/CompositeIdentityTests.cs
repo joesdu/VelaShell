@@ -145,7 +145,8 @@ public sealed class CompositeIdentityTests
         using var user = InMemorySshSigner.FromCompositeSeeds(ExampleSeeds);
         using var ca = InMemorySshSigner.GenerateMlDsa44Ed25519();
         var hostIdentity = certified ? await IssueAsync(hostKey, ca, SshCertificateType.Host) : hostKey.PublicKey;
-        using var certificateKey = certified ? InMemorySshSigner.FromCompositeSeeds(ExampleSeeds, await IssueAsync(user, ca, SshCertificateType.User)) : null;
+        var userCertificate = certified ? await IssueAsync(user, ca, SshCertificateType.User) : null;
+        using var certificateKey = userCertificate is null ? null : InMemorySshSigner.FromCompositeSeeds(ExampleSeeds, userCertificate);
         using var imported = certificateKey is null ? null : SshPrivateKeyFile.Parse(SshPrivateKeyFile.Format(certificateKey));
         if (imported is not null)
         {

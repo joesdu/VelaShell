@@ -8,6 +8,7 @@ namespace VelaShell.Infrastructure.Startup;
 ///   <item><c>--dev-root &lt;dir&gt;</c>:开发期插件根(可重复,也可用路径分隔符串成一条);</item>
 ///   <item><c>--wait-debugger[=&lt;ids&gt;]</c>:隔离插件等待调试器附加(省略值等同 <c>*</c>);</item>
 ///   <item><c>--data-root &lt;dir&gt;</c>:数据根目录(连带切换单实例互斥键与数据库位置);</item>
+///   <item><c>--newwin</c>:不转发到已有实例;必须配合未被占用的 <c>--data-root</c> 才能安全启动第二个窗口;</item>
 ///   <item><c>--dev-watch</c>:开发期插件目录变更后自动重载。</item>
 /// </list>
 /// <para>
@@ -23,8 +24,11 @@ public sealed class VelaShellStartupArguments
     /// <summary>要等待调试器的插件 id(<c>*</c> 表示全部);未指定时为空。</summary>
     public IReadOnlyCollection<string> DebugPluginIds { get; private init; } = [];
 
-    /// <summary>数据根目录覆盖;未指定为 <see langword="null" />(用 <c>~/.velashell</c>)。</summary>
+    /// <summary>数据根目录覆盖;未指定为 <see langword="null" />(用 <c>~/.velashell</c> 或便携数据目录)。</summary>
     public string? DataRoot { get; private init; }
+
+    /// <summary>是否要求本次启动不转发到已有实例。</summary>
+    public bool NewWindow { get; private init; }
 
     /// <summary>是否监视开发期插件目录并自动重载。</summary>
     public bool DevWatch { get; private init; }
@@ -38,6 +42,7 @@ public sealed class VelaShellStartupArguments
         var devRoots = new List<string>();
         var debugIds = new List<string>();
         string? dataRoot = null;
+        bool newWindow = false;
         bool devWatch = false;
         bool waitDebuggerSeen = false;
 
@@ -74,6 +79,9 @@ public sealed class VelaShellStartupArguments
                         dataRoot = root2.Trim().Trim('"');
                     }
                     break;
+                case "--newwin":
+                    newWindow = true;
+                    break;
                 case "--dev-watch":
                     devWatch = true;
                     break;
@@ -90,6 +98,7 @@ public sealed class VelaShellStartupArguments
             DevPluginRoots = devRoots,
             DebugPluginIds = debugIds,
             DataRoot = dataRoot,
+            NewWindow = newWindow,
             DevWatch = devWatch
         };
     }

@@ -1039,6 +1039,7 @@ public partial class MainWindow : Window
             {
                 e.Cancel = true;
                 Hide();
+                app.NotifyTrayHidden();
                 base.OnClosing(e);
                 return;
             }

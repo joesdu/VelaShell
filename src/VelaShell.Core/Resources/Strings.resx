@@ -10142,4 +10142,12 @@ Send anyway?</value>
 Open About and check for an update?</value></data>
   <data name="PluginUpgrade_Requirement" xml:space="preserve"><value>• {0} requires {1}</value></data>
   <data name="PluginUpgrade_CheckUpdates" xml:space="preserve"><value>Check for updates</value></data>
+
+  <data name="Tray_HiddenToTray" xml:space="preserve">
+    <value>The main window is hidden in the system tray. Click the tray icon to show it.</value>
+  </data>
+
+  <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
+    <value>A separate window needs a different --data-root because this data directory is already in use.</value>
+  </data>
 </root>

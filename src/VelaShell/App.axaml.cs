@@ -66,6 +66,9 @@ public class App : Application
     /// <summary>托盘图标当前是否挂载(主窗口据此决定“关闭时最小化到托盘”是否可用)。</summary>
     public bool TrayIconActive => _trayIconService?.IsActive == true;
 
+    /// <summary>提示主窗口已隐藏到托盘。</summary>
+    public void NotifyTrayHidden() => _trayIconService?.NotifyHidden();
+
     /// <summary>加载 XAML、构建 DI 容器,并接线主题/本地化等应用级服务。</summary>
     public override void Initialize()
     {

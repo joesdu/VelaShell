@@ -18,8 +18,10 @@ public static class DiagnosticLog
     private const string LogPrefix = "velashell-";
     private const string CrashPrefix = "crash-";
     private const string SeenMarkerName = "crash.seen";
+    private const string StartupLogName = "startup.log";
 
     private static RollingFileTraceListener? _listener;
+    private static string? _startupLogPath;
 
     /// <summary>日志目录;尚未初始化时为 null。</summary>
     public static string? Directory { get; private set; }
@@ -40,6 +42,7 @@ public static class DiagnosticLog
         {
             System.IO.Directory.CreateDirectory(logsDirectory);
             Directory = logsDirectory;
+            _startupLogPath = Path.Combine(logsDirectory, StartupLogName);
             _listener = new(logsDirectory, LogPrefix);
             Trace.Listeners.Add(_listener);
             Trace.AutoFlush = true;
@@ -54,7 +57,25 @@ public static class DiagnosticLog
         {
             // 目录建不出来(只读介质 / 受限环境)就当没有日志,绝不能挡住启动。
             Directory = null;
+            _startupLogPath = null;
             _listener = null;
+        }
+    }
+
+    /// <summary>记录启动或单实例转发失败;失败时仅保留 Trace 诊断,不影响启动。</summary>
+    public static void WriteStartupFailure(string message, Exception? exception = null)
+    {
+        try
+        {
+            if (_startupLogPath is not { } path)
+            {
+                return;
+            }
+            string line = $"{DateTime.Now:O} {message}{(exception is null ? string.Empty : Environment.NewLine + exception)}{Environment.NewLine}";
+            File.AppendAllText(path, line);
+        }
+        catch
+        {
         }
     }
 
@@ -164,7 +185,8 @@ public static class DiagnosticLog
                             || name.StartsWith("remote-edit-", StringComparison.Ordinal)
                             || name.Equals("remote-edit.log", StringComparison.Ordinal)
                             || name.StartsWith("vcxsrv-", StringComparison.Ordinal)
-                            || name.Equals("vcxsrv.log", StringComparison.Ordinal);
+                            || name.Equals("vcxsrv.log", StringComparison.Ordinal)
+                            || name.Equals(StartupLogName, StringComparison.Ordinal);
                 if (ours && File.GetLastWriteTimeUtc(file) < cutoff)
                 {
                     File.Delete(file);

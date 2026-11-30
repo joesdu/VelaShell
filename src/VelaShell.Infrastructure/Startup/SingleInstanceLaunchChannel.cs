@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VelaShell.Infrastructure.Diagnostics;
 
 namespace VelaShell.Infrastructure.Startup;
 
@@ -56,6 +57,7 @@ public sealed class SingleInstanceLaunchChannel : IDisposable
         catch (Exception ex)
         {
             Trace.WriteLine($"[VelaShell] Launch channel unavailable: {ex.Message}");
+            DiagnosticLog.WriteStartupFailure("Launch channel unavailable.", ex);
             channel.Dispose();
             return null;
         }
@@ -95,6 +97,7 @@ public sealed class SingleInstanceLaunchChannel : IDisposable
                                       or OperationCanceledException)
         {
             Trace.WriteLine($"[VelaShell] Forwarding launch request failed: {ex.Message}");
+            DiagnosticLog.WriteStartupFailure("Forwarding launch request failed.", ex);
             return false;
         }
     }
@@ -130,6 +133,7 @@ public sealed class SingleInstanceLaunchChannel : IDisposable
                 // 单次会话出错不能让通道就此哑掉(否则之后每次外部拉起都石沉大海);
                 // 歇一下再开下一轮,避免出错时空转烧 CPU。
                 Trace.WriteLine($"[VelaShell] Launch channel error: {ex.Message}");
+                DiagnosticLog.WriteStartupFailure("Launch channel error.", ex);
                 try
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
