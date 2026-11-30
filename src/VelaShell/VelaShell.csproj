@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />
+  <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- F5 时插件管理器用宿主的 InformationalVersion 核对 minHostVersion。 -->
