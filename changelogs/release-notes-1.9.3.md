@@ -47,7 +47,7 @@
 - 第一方插件仓库已发布 `2.2.3`，并将 RDP 音频、重定向状态和 S3 SDK 更新同步到插件 Release 说明。
   - 变更：[`velashell-plugins 2.2.3`](https://github.com/VelaShell/velashell-plugins/releases/tag/2.2.3) · [插件仓库完整差异](https://github.com/VelaShell/velashell-plugins/compare/2.2.2...2.2.3)
 - 本次 Release 同步新增「插件更新」章节模板，后续宿主发版可在单独章节中记录跨仓库插件版本、发布页、提交和 PR。
-  - 变更：`<待本次发版 PR 合并后填写>`
+- 变更：`16432d0e` · [PR #843](https://github.com/joesdu/VelaShell/pull/843)
 
 ## ✅ 验证
 
