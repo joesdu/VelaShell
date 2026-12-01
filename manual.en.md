@@ -818,6 +818,8 @@ In the end target's SSH profile, open **SSH options → Transport → Terminal c
 
 Once you confirm both directions, VelaShell accepts negotiated compressed traffic even if the server still uses LZ77. `zlib@openssh.com` identifies the wire format. A server that uses dictionary matches can leak data from other channels through packet sizes. Packet sizes remain visible even with Huffman-only encoding.
 
+**When should compression stay off?** The terminal, tunnels, SOCKS, X11 and SFTP on one connection share a single compression stream. Starting compression only after login protects the login itself, not what happens afterwards through a tunnel. Because the client uses Huffman-only encoding and finishes every packet on its own, **Input only** does not let data on one channel change the size of packets on another channel. The contents of a single packet still affect its size. If tunnels or SOCKS on this connection forward traffic you do not control (for example, a browser loading web pages through a tunnel), and you also enter passwords or other sensitive data on the same connection (for example, a sudo password typed by an automation script), choose **Off**, or run the sensitive work on a separate, uncompressed connection.
+
 **How can an administrator disable LZ77 and keep server compression?**
 
 - Upstream OpenSSH 10.6 disabled LZ77 in the `sshd` encoder. The fix takes effect automatically. Check `sshd -V` on the server and confirm that the running service uses the updated binary. For a distribution that backports fixes, look up the installed `openssh-server` package version in the vendor’s security advisory. [OpenSSH 10.6 security notes](https://www.openssh.org/txt/release-10.6)

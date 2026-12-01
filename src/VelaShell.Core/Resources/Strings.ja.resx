@@ -8013,7 +8013,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>入力と出力（双方向）</value>
   </data>
   <data name="Profile_TerminalCompressionHint" xml:space="preserve">
-    <value>サーバーが対応していれば、ログイン後に圧縮を開始します。入力のみの圧縮でも、大量のテキストを貼り付ける際の通信量を減らせます。この端末接続を共有するすべてのチャネルで同じモードが適用されます。</value>
+    <value>サーバーが対応していれば、ログイン後に圧縮を開始します。入力のみの圧縮でも、大量のテキストを貼り付ける際の通信量を減らせます。この接続上のトンネル、SOCKS、X11、SFTP は同じ圧縮ストリームを共有します。管理外のトラフィックを転送しながら、この接続でパスワードを入力する場合は、圧縮をオフのままにしてください。</value>
   </data>
   <data name="Profile_TerminalCompressionConfirm" xml:space="preserve">
     <value>私はこのサーバーを管理しており、SSH エンコーダーがハフマン符号化のみの DEFLATE、または辞書照合を防ぐ同等の対策を使用していることを確認しました。</value>
