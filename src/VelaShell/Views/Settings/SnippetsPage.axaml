@@ -34,22 +34,6 @@
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
     </Style>
 
-    <!-- 行内操作:24×24 透明图标按钮(密钥管理页同款)。 -->
-    <Style Selector="Button.icon-btn">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.icon-btn /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-
     <!-- 片段行:悬停高亮,与列表类页面的行反馈一致。 -->
     <Style Selector="Border.snippet-row">
       <Setter Property="Background" Value="Transparent" />

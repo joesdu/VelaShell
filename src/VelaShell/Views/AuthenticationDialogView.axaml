@@ -32,35 +32,9 @@
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="16,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="Button.dlg-primary">
-      <Setter Property="Theme" Value="{StaticResource VelaAccentPillButtonTheme}" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="20,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
     <!-- 认证方式分段选择 -->
     <Style Selector="Button.seg-tab">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Height" Value="28" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.seg-tab.active">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccentForeground}" />
-      <Setter Property="FontWeight" Value="Medium" />
     </Style>
   </Window.Styles>
 

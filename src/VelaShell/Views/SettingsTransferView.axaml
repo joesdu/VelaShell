@@ -20,27 +20,6 @@
        敏感分类(代理、安全审计)默认不勾,勾上才在下面用警示色写明它带着什么 / 会改掉什么。 -->
 
   <Window.Styles>
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="TextBlock.field-hint">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
     <Style Selector="TextBlock.field-warning">
       <Setter Property="Foreground" Value="{DynamicResource VelaWarning}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
@@ -134,7 +113,6 @@
                   Click="Cancel_Click" />
           <Button x:Name="ConfirmButton"
                   Theme="{DynamicResource VelaAccentPillButtonTheme}"
-                  Height="28"
                   IsDefault="True"
                   IsEnabled="{Binding CanConfirm}"
                   Click="Confirm_Click">

@@ -22,23 +22,6 @@
     <Style Selector="aer|TextView">
       <Setter Property="LinkTextForegroundBrush" Value="{DynamicResource VelaInfo}" />
     </Style>
-    <!-- 窗口控制键:27×27、无圆角,规格同主窗口(与回放中心、资源监视同一套本地样式)。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
     <!-- 有未保存的改动时保存图标转强调色:原先是一颗常亮的强调色按钮,收进标题栏成了灰色图标之后,
          「该存了」这件事要靠它自己亮起来说(代码后置按修订号挂 / 摘 dirty 类)。 -->
     <Style Selector="Button#SaveButton pc|LucideIcon">

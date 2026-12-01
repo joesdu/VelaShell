@@ -28,7 +28,7 @@
     <!-- 左:服务器列表 + 新增 -->
     <DockPanel Grid.Column="0">
       <Button x:Name="McpAddButton" DockPanel.Dock="Bottom" Theme="{DynamicResource VelaOutlineButtonTheme}"
-              HorizontalAlignment="Stretch" Height="28" Margin="0,8,0,0">
+              HorizontalAlignment="Stretch" Margin="0,8,0,0">
         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <Viewbox Width="11" Height="11" VerticalAlignment="Center">
             <Path Width="24" Height="24" Data="{DynamicResource Icon.plus}"
@@ -96,7 +96,7 @@
                   BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,10,0,0">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button x:Name="McpSaveButton" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="26" Padding="12,0">
+                <Button x:Name="McpSaveButton" Theme="{DynamicResource VelaAccentPillCompactButtonTheme}">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                       <Path Width="24" Height="24" Data="{DynamicResource Icon.save}"
@@ -108,7 +108,7 @@
                   </StackPanel>
                 </Button>
                 <!-- 「测试」顺带把工具库拉下来 —— 连都连上了,再让人去别处点一次"更新工具库"是多余的 -->
-                <Button x:Name="McpTestButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Padding="12,0">
+                <Button x:Name="McpTestButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                       <Path Width="24" Height="24" Data="{DynamicResource Icon.play}"
@@ -119,9 +119,7 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
-              <Button x:Name="McpDeleteButton" Grid.Column="2" Theme="{DynamicResource VelaOutlineButtonTheme}"
-                      Height="26" Padding="12,0"
-                      Foreground="{DynamicResource VelaError}" BorderBrush="{DynamicResource VelaError}">
+              <Button x:Name="McpDeleteButton" Grid.Column="2" Theme="{DynamicResource VelaDangerCompactButtonTheme}">
                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                   <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                     <Path Width="24" Height="24" Data="{DynamicResource Icon.trash-2}"

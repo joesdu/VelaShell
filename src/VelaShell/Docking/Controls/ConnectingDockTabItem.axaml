@@ -10,14 +10,6 @@
              FontSize="{DynamicResource VelaFontSize11}"
              VerticalAlignment="Stretch">
   <UserControl.Styles>
-    <!-- 状态圆点:与终端 / SFTP / 工作台标签同一套写法(样式类 + 动态资源,
-         切主题后重算)。占位标签只会是 connecting(黄)或 Error(默认那档的红)。 -->
-    <Style Selector="Ellipse.dot">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusDisconnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connecting">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnecting}" />
-    </Style>
     <Style Selector="local|ConnectingDockTabItem">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />

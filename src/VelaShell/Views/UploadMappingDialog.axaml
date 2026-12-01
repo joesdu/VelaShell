@@ -17,13 +17,13 @@
                    AutomationProperties.Name="{loc:Localize Sftp_UploadMappingPath}" />
           <Button Grid.Column="1" Content="{loc:Localize Sftp_UploadMappingOpen}"
                   Theme="{DynamicResource VelaOutlineButtonTheme}" Margin="6,0,0,0"
-                  Height="28" Click="OnOpenPath" />
+                  Click="OnOpenPath" />
         </Grid>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
           <Button Content="{loc:Localize Sftp_UploadMappingParent}" Click="OnParent"
-                  Theme="{DynamicResource VelaOutlineButtonTheme}" Height="28" />
+                  Theme="{DynamicResource VelaOutlineButtonTheme}"/>
           <Button Content="{loc:Localize Refresh}" Click="OnRefresh"
-                  Theme="{DynamicResource VelaOutlineButtonTheme}" Height="28" />
+                  Theme="{DynamicResource VelaOutlineButtonTheme}"/>
           <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="64" Height="3" />
         </StackPanel>
         <ListBox Grid.Row="2" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
@@ -71,9 +71,9 @@
         <Border DockPanel.Dock="Bottom" Padding="12,10" BorderThickness="0,1,0,0"
                 BorderBrush="{DynamicResource VelaBorderPrimary}">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-            <Button Name="CancelButton" Content="{loc:Localize Cancel}" Height="28" Padding="14,0"
+            <Button Name="CancelButton" Content="{loc:Localize Cancel}"
                     Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnCancel" />
-            <Button Name="SaveButton" Content="{loc:Localize Save}" Height="28" Padding="14,0" IsDefault="True"
+            <Button Name="SaveButton" Content="{loc:Localize Save}" IsDefault="True"
                     IsEnabled="False" Theme="{DynamicResource VelaAccentPillButtonTheme}" Click="OnSave" />
           </StackPanel>
         </Border>

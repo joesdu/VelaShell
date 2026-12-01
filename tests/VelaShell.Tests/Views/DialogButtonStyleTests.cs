@@ -88,8 +88,8 @@ public class DialogButtonStyleTests
                 {
                     Border outline = action.GetVisualDescendants().OfType<Border>()
                         .First(b => b.TemplatedParent == action);
-                    Assert.IsTrue(outline.CornerRadius.TopLeft >= outline.Bounds.Height / 2,
-                        "确认和取消都应画出完整的半圆端点，而不是小圆角矩形");
+                    Assert.AreEqual(new CornerRadius(3), outline.CornerRadius,
+                        "确认和取消都应是圆角 3 的矩形，而不是两端半圆的药丸");
                     Assert.AreEqual(new Thickness(1), outline.BorderThickness);
                 }
             }

@@ -22,7 +22,6 @@
     </Style>
     <Style Selector="Button">
       <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
     </Style>
     <Style Selector="md|MarkdownRenderer md|MarkdownTextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiFont}" />

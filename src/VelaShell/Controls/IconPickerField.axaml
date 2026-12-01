@@ -129,7 +129,7 @@
           <WrapPanel x:Name="IconPanel" Margin="0,0,-4,-4" />
           <!-- 跟协议:清掉自己挑的,标签回到按协议的默认图标(§68)。 -->
           <Button x:Name="DefaultButton" Theme="{StaticResource VelaOutlineButtonTheme}"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  HorizontalAlignment="Stretch" />
         </StackPanel>
       </Flyout>
     </Button.Flyout>

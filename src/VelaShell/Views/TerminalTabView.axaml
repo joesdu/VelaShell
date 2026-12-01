@@ -16,43 +16,9 @@
 
   <UserControl.Styles>
     <Style Selector="Button.sync-banner">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="22" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
     </Style>
 
-    <!-- 失败/断开覆盖层。两种形态差别很大,所以宽度与对齐都随 .error 切换而不是写死一套:
-         「连接已断开」只有一句话,窄卡片居中最好看;「连接失败」的原因是多行技术文本
-         (算法协商会把双方名单都列出来),窄卡片里居中就成了一团没法读的东西。 -->
-    <Style Selector="Border.dc-card">
-      <Setter Property="Width" Value="340" />
-    </Style>
-    <Style Selector="Border.dc-card.error">
-      <Setter Property="Width" Value="560" />
-    </Style>
-    <!-- 原因块:出错时给一层输入框同款底色,把「这是原文」和上面的标题分开。 -->
-    <Style Selector="Border.dc-detail">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Padding" Value="0" />
-    </Style>
-    <Style Selector="Border.dc-detail.error">
-      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="14,12" />
-    </Style>
-    <Style Selector="SelectableTextBlock.dc-detail">
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="MaxWidth" Value="280" />
-    </Style>
-    <Style Selector="SelectableTextBlock.dc-detail.error">
-      <Setter Property="TextAlignment" Value="Left" />
-      <Setter Property="MaxWidth" Value="Infinity" />
-      <Setter Property="LineHeight" Value="18" />
-    </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
@@ -434,7 +400,7 @@
                        HorizontalAlignment="Center" />
             <Button Command="{Binding CloseTabCommand}"
                     HorizontalAlignment="Center"
-                    Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
+                    Theme="{StaticResource VelaOutlineButtonTheme}">
               <TextBlock Text="{loc:Localize CloseTab}"
                          FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                          VerticalAlignment="Center" />
@@ -498,9 +464,7 @@
             <Button HorizontalAlignment="Center"
                     IsVisible="{Binding HasConnectionError}"
                     Command="{Binding CopyErrorCommand}"
-                    Theme="{StaticResource VelaOutlineButtonTheme}"
-                    Height="24" Padding="8,0"
-                    FontSize="{DynamicResource VelaFontSize10}"
+                    Theme="{StaticResource VelaOutlineCompactButtonTheme}"
                     ToolTip.Tip="{loc:Localize Profile_CopyErrorTip}"
                     ToolTip.Placement="Top">
               <Panel>
@@ -528,7 +492,7 @@
                     HorizontalAlignment="Center"
                     IsVisible="{Binding HasAlgorithmRemedy}"
                     Command="{Binding AllowAlgorithmsCommand}"
-                    Theme="{StaticResource VelaOutlineButtonTheme}" Padding="14,0"
+                    Theme="{StaticResource VelaOutlineButtonTheme}"
                     ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                     AutomationProperties.Name="{loc:Localize SshAlgoFix_Button}">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -542,7 +506,7 @@
 
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
               <Button Command="{Binding ReconnectCommand}"
-                      Theme="{StaticResource VelaAccentPillButtonTheme}" Padding="16,0">
+                      Theme="{StaticResource VelaAccentPillButtonTheme}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <pc:LucideIcon Width="13" Height="13"
                                  Data="{StaticResource Icon.refresh-cw}"
@@ -552,12 +516,12 @@
                 </StackPanel>
               </Button>
               <Button Command="{Binding DismissDisconnectedOverlayCommand}"
-                      Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
+                      Theme="{StaticResource VelaOutlineButtonTheme}">
                 <TextBlock Text="{loc:Localize DismissOverlay}"
                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
               </Button>
               <Button Command="{Binding CloseTabCommand}"
-                      Theme="{StaticResource VelaOutlineButtonTheme}" Padding="16,0">
+                      Theme="{StaticResource VelaOutlineButtonTheme}">
                 <TextBlock Text="{loc:Localize CloseTab}"
                            FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
               </Button>

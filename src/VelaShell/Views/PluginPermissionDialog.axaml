@@ -13,31 +13,6 @@
        标题、正文、预览框与图标由 code-behind 按能力填；上传隐藏本次运行与始终按钮，
        仅批准预览中的当前上传任务，不扩大到其它路径或后续任务。 -->
 
-  <Window.Styles>
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.dlg-primary">
-      <Setter Property="Theme" Value="{StaticResource VelaAccentPillButtonTheme}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="Button.dlg-danger">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-  </Window.Styles>
-
   <Border Classes="window-card"
           Background="{DynamicResource VelaBgSurface}"
           BorderBrush="{DynamicResource VelaBorderSecondary}"

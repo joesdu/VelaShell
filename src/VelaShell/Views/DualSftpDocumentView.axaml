@@ -9,15 +9,6 @@
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
              x:Class="VelaShell.Views.DualSftpDocumentView"
              x:DataType="vm:DualSftpDocumentViewModel">
-  <UserControl.Styles>
-    <!-- 文档级工具条上的「图标 + 文字」按钮,与 SftpDocumentView 同一规格。 -->
-    <Style Selector="Button.doc-tool">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-  </UserControl.Styles>
   <!-- 外层背景与 SftpDocumentView 相同的理由:tint 由内部两栏各自单层承担,这里不再叠一层。 -->
   <Border Background="{DynamicResource VelaBgDockDocument}">
     <DockPanel>

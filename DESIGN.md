@@ -291,14 +291,31 @@ Upload button was an accent pill).
 
 | Role | Theme | Appearance |
 |---|---|---|
-| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, fully rounded ends and a persistent 1px `VelaAccent` outline |
-| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaTextTertiary` outline (2px for keyboard focus, as on primary actions), `VelaTextSecondary` foreground, fully rounded ends, `Height:28`, `Padding:[14,0]` |
-| Destructive action | `VelaOutlineButtonTheme` + `VelaError` foreground/border | Never a solid red fill |
+| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, a persistent 1px `VelaAccent` outline, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaTextTertiary` outline (2px for keyboard focus, as on primary actions), `VelaTextSecondary` foreground, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Destructive action | `VelaDangerButtonTheme` | `VelaOutlineButtonTheme` with `VelaError` foreground/border (kept on hover/press/focus). Never a solid red fill |
+
+Sizes are part of the theme too — views do not set `Height`, `Padding` or `FontSize` on these buttons:
+
+| Size | Themes | Geometry |
+|---|---|---|
+| Default — dialog footers, form actions | `VelaAccentPillButtonTheme` / `VelaOutlineButtonTheme` / `VelaDangerButtonTheme` | `Height:28`, `Padding:[10,0]`, `FontSize:11` Medium |
+| Compact — toolbars, list rows | `VelaAccentPillCompactButtonTheme` / `VelaOutlineCompactButtonTheme` / `VelaDangerCompactButtonTheme` | `Height:24`, `Padding:[6,0]` |
+| Field — next to a 32px input (Browse, New, Unlock) | `VelaOutlineFieldButtonTheme` | `Height:32` |
+
+Dialogs and settings pages may use the global classes `dlg-primary` / `dlg-outline` / `dlg-danger`
+instead (`Themes/ButtonStyles.axaml`); do not redeclare them in a view.
+
+Style classes shared by several windows — caption buttons, form `field-label` / `field-hint` /
+`field-error`, `seg-tab`, status dots and `st-*` texts, toolbar and icon buttons, file-pane crumbs /
+column headers / rows, the connecting card — live in `Themes/CommonStyles.axaml`. Use the class;
+don't copy the style into a view. If a view needs a different look, give it a different class name
+rather than redefining the shared one locally (the global setters would still leak in).
 
 Rules:
 
-- Use these capsules for text actions, including icon-and-label buttons. Icon-only controls, tabs, list rows and inline links keep their own interaction styles.
-- **Primary is a translucent pill, not a solid fill.** `VelaAccentDim` is semi-transparent so it
+- Use these rounded-rectangle buttons for text actions, including icon-and-label buttons. Icon-only controls, tabs, list rows and inline links keep their own interaction styles.
+- **Primary is a translucent tint, not a solid fill.** `VelaAccentDim` is semi-transparent so it
   blends with a user background image; a solid `VelaAccent` block reads as too loud and sits on
   the image like a sticker.
 - **Both fills are transparent-friendly.** A row must not mix one button that blends into the
@@ -308,8 +325,7 @@ Rules:
   which does not inherit text foreground.
 - **Same action, same icon.** If an action has an icon anywhere (e.g. `Icon.upload` on the file
   browser toolbar), the dialog that performs the same action carries that icon too.
-- **Buttons in one action row share a height.** Set it on the primary; the outline theme already
-  defaults to 28.
+- **Buttons in one action row share a height.** Pick the same size variant for every button in the row.
 - Toolbar icon buttons are a separate role — see `.toolbar-btn` below — and may override
   `Height`/`Padding` to fit a 24px toolbar.
 - Title bar icon buttons are a third role: `VelaTitleActionButtonTheme` (24×22, `CornerRadius:3`,

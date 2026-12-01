@@ -24,42 +24,9 @@
        缩放由四周的自绘抓取区负责。最大化时卡片改为无圆角、无外边距(见 code-behind)。 -->
 
   <Window.Styles>
-    <!-- 标题栏三个窗口控制键,规格同主窗口的 VelaCaptionButton(那套主题定义在
-         TitleBarView 内部,跨窗口取不到,这里本地重定义)。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <!-- 贴靠布局面板弹出时鼠标在非客户区,收不到 :pointerover;由 WndProc 打这个类补上反馈。 -->
-    <Style Selector="Button.caption.nc-hover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
     <!-- 列头:整块可点、无按钮外观,与文件浏览器的 col-header 同规格。 -->
     <Style Selector="Button.col-header">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.col-header:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
     <!-- 数值列表头右对齐,与数据单元格的 TextAlignment=Right 对齐到同一条边。 -->
     <Style Selector="Button.col-header.num">
@@ -70,16 +37,6 @@
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
       <Setter Property="LetterSpacing" Value="1" />
       <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <!-- 工具栏按钮 -->
-    <Style Selector="Button.tool">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="28" />
-      <Setter Property="Padding" Value="10,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.tool:disabled">
-      <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="Button.danger">
       <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />

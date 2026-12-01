@@ -156,7 +156,7 @@
               <StackPanel x:Name="PullModelsPanel" Grid.Column="1" VerticalAlignment="Center">
                 <Button x:Name="PullModelsButton" Classes="host" Height="28" Padding="10,0"><TextBlock x:Name="PullModelsText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
               </StackPanel>
-              <Button x:Name="AddModelButton" Grid.Column="2" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="28" Padding="10,0"><TextBlock x:Name="AddModelText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
+              <Button x:Name="AddModelButton" Grid.Column="2" Theme="{DynamicResource VelaAccentPillButtonTheme}"><TextBlock x:Name="AddModelText" FontSize="{DynamicResource VelaFontSize12}" /></Button>
             </Grid>
             <Border BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
               <StackPanel>
@@ -284,11 +284,11 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <TextBox x:Name="ProviderNewApiKeyBox" PasswordChar="●" />
                     <Button x:Name="ProviderAddApiKeyButton" Grid.Column="1"
-                            Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="28" />
+                            Theme="{DynamicResource VelaOutlineButtonTheme}" MinHeight="28" />
                   </Grid>
                   <WrapPanel>
                     <Button x:Name="ProviderProbeAllKeysButton" Margin="0,0,8,0"
-                            Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="10,0" MinHeight="27" />
+                            Theme="{DynamicResource VelaOutlineButtonTheme}" MinHeight="27" />
                     <Border Background="{DynamicResource VelaAccentDim}" CornerRadius="3" Padding="6,1"
                             VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="4">

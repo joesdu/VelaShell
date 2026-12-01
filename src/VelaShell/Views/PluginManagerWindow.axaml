@@ -18,28 +18,9 @@
 
   <Window.Styles>
     <StyleInclude Source="avares://VelaShell/Themes/CompactTabs.axaml" />
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
 
     <Style Selector="Button.row-action">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="Padding" Value="10,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
     </Style>
     <Style Selector="Button.row-action.danger">
       <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
@@ -228,8 +209,7 @@
                 </TextBox>
                 <TextBlock Grid.Column="1" Text="{Binding SummaryText}" Classes="meta"
                            TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" Theme="{StaticResource VelaAccentPillButtonTheme}" Height="28"
-                        FontSize="{DynamicResource VelaFontSize11}"
+                <Button Grid.Column="2" Theme="{StaticResource VelaAccentPillButtonTheme}"
                         Click="UpdateAll_Click" IsVisible="{Binding HasUpdates}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.download}"
@@ -347,8 +327,7 @@
 
                             <!-- 更新按钮独占一列,与常用操作同一行;插件缺少某项操作时,其他按钮仍与上下行对齐。 -->
                             <Grid Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                              <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
-                                      FontSize="{DynamicResource VelaFontSize11}"
+                              <Button Theme="{StaticResource VelaAccentPillCompactButtonTheme}"
                                       IsVisible="{Binding CanUpdate}" Click="Update_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                   <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.download}"

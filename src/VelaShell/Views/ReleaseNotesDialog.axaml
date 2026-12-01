@@ -87,9 +87,6 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
   </Window.Styles>
   <Border Classes="window-card" ClipToBounds="True"
           Background="{DynamicResource VelaBgSurface}"

@@ -183,17 +183,6 @@
         <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
       </Style>
 
-      <!-- 状态圆点:默认断开(红),connected 绿 / connecting 黄。 -->
-      <Style Selector="Ellipse.dot">
-        <Setter Property="Fill" Value="{DynamicResource VelaStatusDisconnected}" />
-      </Style>
-      <Style Selector="Ellipse.dot.connected">
-        <Setter Property="Fill" Value="{DynamicResource VelaStatusConnected}" />
-      </Style>
-      <Style Selector="Ellipse.dot.connecting">
-        <Setter Property="Fill" Value="{DynamicResource VelaStatusConnecting}" />
-      </Style>
-
       <!-- 会话名:默认 secondary,选中行转 accent(设计 FrJPu 活跃行)。 -->
       <Style Selector="TextBlock.sessionName">
         <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />

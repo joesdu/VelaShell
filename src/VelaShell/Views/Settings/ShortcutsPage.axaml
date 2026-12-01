@@ -38,22 +38,6 @@
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
     </Style>
 
-    <!-- 行内操作:24×24 透明图标按钮(代码片段页、密钥管理页同款)。 -->
-    <Style Selector="Button.icon-btn">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.icon-btn /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-
     <!-- 终端冲突提示与录键反馈的颜色。必须走样式:带类名的样式按「样式触发」优先级生效,
          会压过数据模板里直接写在 TextBlock 上的 Foreground(设置窗口的 row-desc 就是这样把它们刷成灰色的)。 -->
     <Style Selector="TextBlock.row-desc.warn">
@@ -184,11 +168,10 @@
                                      Text="{Binding Message}" />
                           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0"
                                       IsVisible="{Binding HasPendingReplace}">
-                            <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Height="26"
-                                    Padding="12,0"
+                            <Button Theme="{StaticResource VelaAccentPillCompactButtonTheme}"
                                     Content="{loc:Localize Sc_Replace}"
                                     Click="ConfirmReplace_Click" />
-                            <Button Theme="{StaticResource VelaOutlineButtonTheme}" Height="26"
+                            <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}"
                                     Content="{loc:Localize Cancel}"
                                     Click="CancelRecording_Click" />
                           </StackPanel>

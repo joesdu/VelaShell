@@ -8,8 +8,13 @@
          主操作 → VelaAccentPillButtonTheme  强调药丸(SFTP 上传、隧道创建、对话框确认…)
          次操作 → VelaOutlineButtonTheme     描边按钮(取消、关闭、浏览…)
 
-       危险操作在次操作基础上把前景/描边换成 VelaError 即可,不另立主题。
-       两者尺寸默认按对话框动作条给(Height 28);工具条里的小号按钮自行压 Height/Padding。
+       危险操作 → VelaDangerButtonTheme      描边按钮 + VelaError 前景/描边
+
+       尺寸也在这里统一给,视图里不再写 Height/Padding/FontSize:
+         默认(对话框动作条)  Height 28、Padding 10,0
+         *CompactButtonTheme  Height 24、Padding 6,0(工具条、列表行)
+         VelaOutlineFieldButtonTheme  Height 32(与 32px 输入框并排的「浏览」「新建」…)
+       对话框里也可以只写 Classes="dlg-primary / dlg-outline / dlg-danger",映射在 ButtonStyles.axaml。
        详见 DESIGN.md §5.1 Action Buttons。 -->
 
   <!-- 强调色「药丸」按钮(SFTP 上传、隧道创建等主操作):半透明强调底 VelaAccentDim + 强调色描边/图标/文字。
@@ -20,9 +25,9 @@
     <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
     <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="Height" Value="28" />
-    <Setter Property="Padding" Value="14,0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
@@ -69,8 +74,8 @@
     <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource VelaTextTertiary}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="Height" Value="28" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -114,6 +119,44 @@
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
     </Style>
+  </ControlTheme>
+
+  <!-- 危险操作(删除、拒绝、停用…):描边按钮换成 VelaError 前景/描边,悬停/按下/焦点时仍保持红色。 -->
+  <ControlTheme x:Key="VelaDangerButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaOutlineButtonTheme}">
+    <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
+    <Style Selector="^:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
+    </Style>
+  </ControlTheme>
+
+  <!-- 紧凑尺寸:工具条、列表行里的文字按钮。 -->
+  <ControlTheme x:Key="VelaAccentPillCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaAccentPillButtonTheme}">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="6,0" />
+  </ControlTheme>
+  <ControlTheme x:Key="VelaOutlineCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaOutlineButtonTheme}">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="6,0" />
+  </ControlTheme>
+  <ControlTheme x:Key="VelaDangerCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaDangerButtonTheme}">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="6,0" />
+  </ControlTheme>
+
+  <!-- 与 32px 输入框并排的按钮(浏览、新建凭据、解锁…):与输入框等高。 -->
+  <ControlTheme x:Key="VelaOutlineFieldButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaOutlineButtonTheme}">
+    <Setter Property="Height" Value="32" />
   </ControlTheme>
 
   <!-- 标题栏图标按钮(设计 GQQwj):24×22、圆角 3、悬停 bg-hover,排在窗口控制键左边。
