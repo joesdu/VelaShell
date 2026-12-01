@@ -265,16 +265,24 @@ public partial class ChatPanelView
     /// 只有经这个工厂开出来的二级窗口才挂。
     /// </para>
     /// </remarks>
-    private static void HookEscape(Control view, IPluginPanel panel)
+    private static void HookEscape(Control view, IPluginPanel panel) => HookEscape(view, () => panel);
+
+    /// <inheritdoc cref="HookEscape(Control, IPluginPanel)" />
+    /// <param name="view">窗口里装的那个视图。</param>
+    /// <param name="panel">
+    /// 按键那一刻再取面板句柄。「协作接入」窗口由插件入口直接开(<c>AiPlugin.OpenCollaborationAsync</c>),
+    /// 视图是宿主调工厂时才造的,那时句柄还没回来 —— 所以这里收一个取值函数,而不是句柄本身。
+    /// </param>
+    internal static void HookEscape(Control view, Func<IPluginPanel?> panel)
     {
         void OnKeyDown(object? _, KeyEventArgs e)
         {
-            if (e.Key != Key.Escape || e.Handled)
+            if (e.Key != Key.Escape || e.Handled || panel() is not { } target)
             {
                 return;
             }
             e.Handled = true;
-            _ = panel.CloseAsync();
+            _ = target.CloseAsync();
         }
 
         void Attach()

@@ -237,6 +237,83 @@ public sealed partial class ChatPanelViewUiTests
         });
     }
 
+    /// <summary>
+    /// 工作区下拉的每个已保存目录都能就地移除:清单以前只进不出,选过的目录越积越多。
+    /// </summary>
+    /// <remarks>
+    /// 用真实的鼠标按下/抬起去点 —— 移除钮长在下拉行里,要拦的正是"点它顺带把这一行选中"。
+    /// </remarks>
+    [TestMethod]
+    public void WorkspaceCombo_RemoveButton_DropsWorkspaceWithoutSelectingIt()
+    {
+        OnUi(async () =>
+        {
+            DirectoryInfo first = Directory.CreateTempSubdirectory("vela-ws-");
+            DirectoryInfo second = Directory.CreateTempSubdirectory("vela-ws-");
+            using var context = new TestPluginContext();
+            var store = new AiSettingsStore(context);
+            var kept = new LocalWorkspace { Name = "Kept", RootPath = first.FullName };
+            var stale = new LocalWorkspace { Name = "Stale", RootPath = second.FullName };
+            await store.SaveAsync(new AiSettings
+            {
+                LocalWorkspaces = [kept, stale],
+                LocalDefaultWorkspaceId = kept.Id,
+                SuggestFollowUps = false
+            });
+            (Window window, ChatPanelView panel) = await ShowAsync(context);
+            try
+            {
+                Find<ComboBox>(panel, "ModeCombo").SelectedIndex = (int)ChatMode.Agent;
+                ComboBox picker = Find<ComboBox>(panel, "WorkspaceCombo");
+                await PumpAsync(5);
+                Assert.AreEqual(4, picker.ItemCount, "不使用 / Kept / Stale / 选择…");
+                Assert.IsFalse(picker.GetVisualDescendants().OfType<Button>().Any(button => button.IsVisible),
+                    "收起的芯片里不能有移除钮");
+
+                await ClickComposerControlAsync(window, picker);
+                Assert.IsTrue(picker.IsDropDownOpen);
+                foreach (int index in new[] { 0, 3 })
+                {
+                    Assert.IsFalse(RemoveButton(picker, index).IsVisible, "「不使用」与「选择…」两行没有可移除的东西");
+                }
+                Button remove = RemoveButton(picker, 2);
+                Assert.IsTrue(remove.IsVisible);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(AutomationProperties.GetName(remove)));
+                await ClickComposerControlAsync(TopLevel.GetTopLevel(remove)!, remove);
+
+                Assert.AreEqual(3, picker.ItemCount);
+                Assert.AreEqual(kept.Id, ((WorkspaceNavItem)picker.SelectedItem!).Id, "移除别的工作区不得改动当前选择");
+                AiSettings saved = await store.LoadAsync();
+                Assert.AreEqual(kept.Id, saved.LocalWorkspaces.Single().Id);
+                Assert.AreEqual(kept.Id, saved.LocalDefaultWorkspaceId);
+                Assert.IsTrue(second.Exists, "只动清单,不碰磁盘上的目录");
+
+                if (!picker.IsDropDownOpen)
+                {
+                    await ClickComposerControlAsync(window, picker);
+                }
+                remove = RemoveButton(picker, 1);
+                await ClickComposerControlAsync(TopLevel.GetTopLevel(remove)!, remove);
+                Assert.AreEqual(2, picker.ItemCount);
+                Assert.AreEqual(0, picker.SelectedIndex, "移除当前工作区后退回「不使用本地工作区」");
+                saved = await store.LoadAsync();
+                Assert.IsEmpty(saved.LocalWorkspaces);
+                Assert.IsNull(saved.LocalDefaultWorkspaceId);
+            }
+            finally
+            {
+                panel.Detach();
+                window.Close();
+                first.Delete(true);
+                second.Delete(true);
+            }
+        });
+
+        static Button RemoveButton(ComboBox picker, int index)
+            => ((ComboBoxItem)picker.ContainerFromIndex(index)!).GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Name == "WorkspaceRemoveButton");
+    }
+
     private static async Task ClickComposerControlAsync(TopLevel root, Control control)
     {
         // Supply hover/focus tokens omitted by the headless host so a transparent hit target remains.

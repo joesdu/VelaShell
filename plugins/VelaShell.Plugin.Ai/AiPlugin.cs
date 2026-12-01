@@ -276,7 +276,13 @@ public sealed class AiPlugin : IVelaPlugin
                 WindowWidth = width,
                 WindowHeight = height
             },
-            () => new CollaborationView(context, loc, RestartServicesAsync, Bridge));
+            () =>
+            {
+                var view = new CollaborationView(context, loc, RestartServicesAsync, Bridge);
+                // 这扇窗不经 ChatPanelView.OpenAsync 那个工厂,Esc 得自己挂 —— 否则它是 AI 的二级窗口里唯一按 Esc 关不掉的
+                ChatPanelView.HookEscape(view, () => _collaborationPanel);
+                return view;
+            });
         _collaborationPanel.Closed += () => _collaborationPanel = null;
     }
 
