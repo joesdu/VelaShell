@@ -1508,6 +1508,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         catch (Exception ex)
         {
             await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
+            System.Diagnostics.Trace.WriteLine($"[LocalShell] start failed ({shell.CommandLine}): {ex}");
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellStartFailed",
                 shell.Name,
@@ -1533,6 +1534,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Trace.WriteLine($"[LocalShell] reopen failed ({shell.CommandLine}): {ex}");
             tab.MarkDisconnected();
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellReopenFailed",

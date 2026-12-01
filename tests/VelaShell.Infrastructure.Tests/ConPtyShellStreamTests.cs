@@ -10,11 +10,9 @@ namespace VelaShell.Infrastructure.Tests;
 /// ConPTY 传输层的端到端冒烟。
 /// </summary>
 /// <remarks>
-/// 无头测试宿主下 conhost 不驱动客户端 —— 本机(Windows 预览版 conhost)实测:交互式 cmd
-/// 除 conhost 自己的握手外不产生任何输出、不响应输入、也不退出;连 `cmd /c echo x` 的 x
-/// 都不出屏幕帧(但进程照常退出)。屏幕帧与输入通路依赖真实终端侧的完整 VT 协商,
-/// 由 GUI 实测覆盖,这里断言不了,也就不假装断言。
-/// 本类只测两条与上述无关、可确定成立的契约:伪控制台/管道挂载、以及子进程退出后的 EOF。
+/// 测试宿主的 stdio 是重定向过的管道。早先这里记的「无头宿主下 conhost 不驱动客户端」(交互式 cmd 无输出、
+/// 不响应输入、不退出,连 `cmd /c echo x` 的 x 都收不到)其实不是环境问题,而是 #847:子进程接过了测试宿主的
+/// 标准句柄,读写根本没经过伪控制台。设了 <c>STARTF_USESTDHANDLES</c> 之后输出与输入通路都能在这里断言。
 /// </remarks>
 [TestClass]
 [TestCategory("ConPty")]
@@ -54,6 +52,37 @@ public class ConPtyShellStreamTests
 
         Assert.IsTrue(sawEof, "子进程退出后,读端应给出 EOF。");
         Assert.IsFalse(stream.CanRead, "子进程退出应关闭伪控制台,流不再可读。");
+    }
+
+    /// <summary>
+    /// 子进程的标准句柄必须是伪控制台,而不是继承宿主进程的(#847)。测试宿主的 stdio 是重定向过的管道,
+    /// 正好复现「宿主带着重定向的标准句柄启动」:没设 <c>STARTF_USESTDHANDLES</c> 时 cmd 的输出写进宿主的 stdout,
+    /// 伪控制台一个字也收不到;宿主 stdin 若是 NUL / 已关闭的管道,交互式 shell 一启动就读到 EOF 退出。
+    /// </summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ConPty_ChildOutput_GoesThroughPseudoConsole_NotHostStdio()
+    {
+        await using var stream = ConPtyShellStream.Start("cmd.exe /c echo vela-847-marker", workingDirectory: null, columns: 80, rows: 25);
+
+        string output = await ReadUntilAsync(stream, s => s.Contains("vela-847-marker"), TimeSpan.FromSeconds(15));
+
+        Assert.Contains("vela-847-marker", output, "子进程输出应经伪控制台到达我们这侧,而不是落进宿主进程的标准句柄。");
+    }
+
+    /// <summary>交互式 shell 的输入也走伪控制台:写进去的命令能执行、能回显,写 exit 能让它退出(#847)。</summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ConPty_InteractiveShell_ReceivesInput_AndExitsOnExit()
+    {
+        await using var stream = ConPtyShellStream.Start("cmd.exe /q /k", workingDirectory: null, columns: 80, rows: 25);
+
+        stream.WriteLine("echo vela-847-%COMSPEC:~-7%");
+        string output = await ReadUntilAsync(stream, s => s.Contains("vela-847-cmd.exe", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(15));
+        Assert.Contains("vela-847-cmd.exe", output, StringComparison.OrdinalIgnoreCase, "写进伪控制台的命令应被交互式 cmd 执行。");
+
+        stream.WriteLine("exit");
+        Assert.IsTrue(await ReadToEofAsync(stream, TimeSpan.FromSeconds(15)), "交互式 cmd 收到 exit 后应退出,读端给出 EOF。");
     }
 
     [TestMethod]

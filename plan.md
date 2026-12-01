@@ -4056,3 +4056,13 @@ OpenAI Chat / Responses 主对话按会话发送路由键；为避免严格兼�
 只改说明，不改行为。依据公开研究 arXiv:2609.07709（CCS 2026，经端口转发注入数据、借共用压缩上下文恢复会话通道中的口令），在 velashell-docs 的 SSH 概览 §6.5 与上手 §7（中英）补写威胁模型：延迟压缩只保护认证阶段；上行「仅哈夫曼编码 + 每报文同步 flush」使报文压缩长度与其他报文、其他通道无关，这是 `UploadOnly` 免确认的前提；同一报文内仍有残余泄露。规格新增〔验收边界〕：上行压缩器须有「同一报文在不同历史之后长度恒定」的回归用例。`manual.md` / `manual.en.md` §16.3 增加「什么时候应保持关闭」，终端压缩提示文案（五份 resx 的 `Profile_TerminalCompressionHint`）说明隧道、SOCKS、X11、SFTP 共用压缩流及应关闭的情形。
 
 验证：用一次性 .NET 11 `ZLibEncoder` 程序实测（级别 6），仅哈夫曼时约 3 KB 报文在 2000 种历史之后长度恒定（首报文多 2 字节 zlib 头），默认策略下浮动 14 种长度；本地化测试 11 项通过。SSH 库内的代码注释与回归用例按净室规程留给独立的实现会话照规格补，本次未改 `src/VelaShell.Ssh` 与其测试。
+
+## 366. 本地终端一打开就断开、断开提示按钮伸出卡片（#847，2026-12-01）
+
+**本地 shell 秒断**：`ConPtyShellStream.Start` 的 `STARTUPINFOEX` 没设 `STARTF_USESTDHANDLES`，子进程会接过 VelaShell 自己的标准句柄，而不是伪控制台。VelaShell 被带着重定向的 stdio 拉起时（启动器、计划任务、桌面管理软件），shell 读写的是那几根句柄：stdin 是 NUL 或已关闭的管道时，cmd / PowerShell / WSL 一启动就读到 EOF 退出，屏幕上什么都没有，读端被当成 EOF 处理也不留日志。同一个程序换台机器、换种启动方式就正常，正是 issue 里的表现。现在设置这一位并把三根句柄留空，子进程只会挂到伪控制台上。`ConPtyShellStreamTests` 的类注释原来记的「无头宿主下 conhost 不驱动客户端」其实就是这个 bug（测试宿主的 stdio 是管道），已更正，并补上输出与交互输入两条用例。
+
+**本地 shell 日志**：`velashell-*.log` 增加 `[LocalShell]` 行，记录启动（pid、尺寸、是否进了 Job、工作目录、命令行）、退出（退出码十进制 + 十六进制、存活毫秒数）、伪控制台仍开着时读端出错，以及打开 / 重开失败的异常全文。
+
+**断开提示按钮伸出卡片**：`Border.dc-card` 的窄卡片写死了 `Width=340`，扣掉内边距只剩 276，放不下「重新连接 / 关闭提示 / 关闭标签页」三颗按钮。改为 `MinWidth=340`，出错态仍是固定的 560。`DisconnectOverlayLayoutUiTests` 在五种界面语言下断言按钮都落在卡片内；无头测试字体偏窄，用例把 `VelaFontSize12` 放大，按钮宽度才接近真实界面。
+
+验证：`dotnet build VelaShell.slnx -warnaserror` 通过；Core / Infrastructure / VelaShell.Tests 全部通过。`VelaShell.Plugin.Ai.Tests` 有 7 项 `LocalCommand_*` 失败，原因是本机 Microsoft Store 版 `pwsh.exe` 的应用执行别名报「拒绝访问」，与本次改动无关。

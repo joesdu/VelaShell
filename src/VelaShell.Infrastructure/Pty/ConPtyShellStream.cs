@@ -73,7 +73,12 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
         {
-            // 断管/句柄关闭 = 会话结束,归一化为 EOF。
+            // 断管/句柄关闭 = 会话结束,归一化为 EOF。我们自己关掉的不记;伪控制台还开着就读不下去,
+            // 说明是读端自己出了问题,不记一笔就只剩一个毫无线索的「会话已结束」(#847)。
+            if (!_closed && !_disposed && ex is not OperationCanceledException)
+            {
+                Trace.WriteLine($"[LocalShell] pid={_process.Id} read failed, treating as EOF: {ex.GetType().Name}: {ex.Message}");
+            }
             return 0;
         }
     }
@@ -215,6 +220,10 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         }
         var startupInfo = new NativeMethods.STARTUPINFOEX();
         startupInfo.StartupInfo.cb = Marshal.SizeOf<NativeMethods.STARTUPINFOEX>();
+        // 不设这一位,子进程会接过本进程的标准句柄,而不是伪控制台(#847):本进程被带着重定向的 stdio 拉起时
+        // (启动器、计划任务、某些桌面管理软件),shell 读写的是那几根句柄 —— stdin 是 NUL 或已关闭的管道时一启动就读到 EOF 退出,
+        // 屏幕上一个字也没有。显式声明「标准句柄由我给」并全部留空,子进程才会落到伪控制台上。
+        startupInfo.StartupInfo.dwFlags = NativeMethods.STARTF_USESTDHANDLES;
         IntPtr attrListSize = IntPtr.Zero;
         NativeMethods.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref attrListSize);
         startupInfo.lpAttributeList = Marshal.AllocHGlobal(attrListSize);
@@ -246,6 +255,8 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             var output = new FileStream(new(outputRead, true), FileAccess.Read, 16384);
             var process = Process.GetProcessById((int)processInfo.dwProcessId);
             var stream = new ConPtyShellStream(console, input, output, process, job);
+            var lifetime = Stopwatch.StartNew();
+            Trace.WriteLine($"[LocalShell] started pid={processInfo.dwProcessId} size={columns}x{rows} job={(job != IntPtr.Zero ? "yes" : "no")} cwd=\"{workingDirectory}\" cmd={commandLine}");
 
             // 子进程退出(exit / 崩溃)→ 关伪控制台,读端断管 → EOF → 标签断开。
             // 注意:ClosePseudoConsole 会立刻终止 conhost 的输出泵,退出瞬间可能还有
@@ -253,6 +264,8 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => _ = Task.Run(async () =>
             {
+                // 退出码是「shell 为什么一打开就没了」唯一的线索(0xC0000142 之类是被拦/初始化失败,0 是读到 EOF 正常退出)。
+                Trace.WriteLine($"[LocalShell] exited pid={processInfo.dwProcessId} code={DescribeExitCode(process)} after {lifetime.ElapsedMilliseconds} ms");
                 await Task.Delay(300).ConfigureAwait(false);
                 stream.CloseConsole();
             });
@@ -269,6 +282,19 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         {
             NativeMethods.DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
             Marshal.FreeHGlobal(startupInfo.lpAttributeList);
+        }
+    }
+
+    private static string DescribeExitCode(Process process)
+    {
+        try
+        {
+            int code = process.ExitCode;
+            return $"{code} (0x{code:X8})";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return "unknown";
         }
     }
 
@@ -326,6 +352,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
     private static partial class NativeMethods
     {
         public const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+        public const int STARTF_USESTDHANDLES = 0x00000100;
         public const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
         public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
         public const int JobObjectExtendedLimitInformation = 9;
