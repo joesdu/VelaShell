@@ -8019,7 +8019,7 @@ Choose how much to clean up. Every option rebuilds the store so the space is gen
     <value>Input and output (both directions)</value>
   </data>
   <data name="Profile_TerminalCompressionHint" xml:space="preserve">
-    <value>Compression starts after login if the server supports it. Input only can reduce traffic from large pastes. All channels sharing this terminal connection use the same mode.</value>
+    <value>Compression starts after login if the server supports it. Input only can reduce traffic from large pastes. Tunnels, SOCKS, X11 and SFTP on this connection share the same compression stream. If they forward traffic you do not control while you enter passwords on this connection, keep compression off.</value>
   </data>
   <data name="Profile_TerminalCompressionConfirm" xml:space="preserve">
     <value>I manage this server and have verified that its SSH encoder uses Huffman-only DEFLATE or equivalent protection against dictionary matches.</value>

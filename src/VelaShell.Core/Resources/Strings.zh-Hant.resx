@@ -8498,7 +8498,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>輸入與輸出（雙向）</value>
   </data>
   <data name="Profile_TerminalCompressionHint" xml:space="preserve">
-    <value>伺服器支援時，登入後才會開始壓縮。僅壓縮輸入可以減少貼上大段文字時的流量。共用這條終端機連線的所有通道都使用同一模式。</value>
+    <value>伺服器支援時，登入後才會開始壓縮。僅壓縮輸入可以減少貼上大段文字時的流量。這條連線上的隧道、SOCKS、X11 和 SFTP 共用同一條壓縮串流。若它們轉送不受你控制的流量，同時你又在這條連線上輸入密碼，請保持關閉。</value>
   </data>
   <data name="Profile_TerminalCompressionConfirm" xml:space="preserve">
     <value>我管理這台伺服器，並已確認其 SSH 編碼器使用僅 Huffman 編碼的 DEFLATE，或採取等效措施來防止字典比對。</value>
