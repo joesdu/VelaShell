@@ -70,11 +70,11 @@ See [installation and first connection](manual.en.md#start) for the full walkthr
 | Area | What you can do |
 | --- | --- |
 | **Terminal** | VT engine, true colour and CJK double-width text; linear, block and disjoint selections; hyperlinks, command blocks, output folding and session recording |
-| **Connections & auth** | SSH, SFTP, FTP / FTPS; passwords, private keys, SSH certificates, agents and two-step verification; shared credentials, jump hosts, proxies and automatic reconnection |
+| **Connections & auth** | SSH, SFTP, FTP / FTPS; passwords, private keys, SSH certificates, agents, two-step verification and ML-DSA composite keys; shared credentials, jump hosts, proxies, `BatchMode` and automatic reconnection |
 | **Files** | Dual-pane browsing, drag-and-drop, resumable transfers and queues; directory comparison and sync; built-in editing or upload-on-save from an external editor |
 | **Tunnels** | Local `-L`, remote `-R` and dynamic SOCKS5 `-D`; traffic and connection counters, port-conflict checks and recovery after disconnects |
 | **Remote graphical apps** | X11 forwarding and a built-in X server; separate native windows for X top-level windows, with two-way clipboard, multiple monitors and DPI support |
-| **Operations** | CPU, memory, disk and network monitoring; process management, traceroute with geolocation, connection diagnostics and recording playback |
+| **Operations** | CPU, memory, disk and network monitoring; process management, traceroute globe, status-bar latency and packet loss, connection diagnostics and recording playback |
 | **Multi-session workspace** | VelaDock drag-to-split layout, groups and pinning, bulk management, synchronised input, command snippets, completion and customisable shortcuts |
 | **Appearance & languages** | 12 UI themes, 16 terminal palettes and bundled Cascadia Mono; 简体中文, English, 繁體中文, 日本語 and 한국어 |
 | **Desktop integration** | System tray, launch at login, single instance, URL protocols and Xshell-compatible launch; Windows local terminals through ConPTY |
@@ -92,13 +92,15 @@ See [installation and first connection](manual.en.md#start) for the full walkthr
 ### Connections and authentication
 
 - **Complex networks**: ProxyJump with up to 5 hops and cycle detection; HTTP / SOCKS5 / system proxies; keepalive, anti-idle and automatic reconnection after sleep or network recovery.
-- **Authentication choices**: passwords, private keys, SSH certificates, SSH agents and keyboard-interactive two-step verification, including private key + one-time code.
-- **Key management**: generate Ed25519 / ECDSA / RSA 4096 keys; optionally add them to the agent after login; restrict forwarded keys and request confirmation before signing.
-- **Connection settings**: shared credentials, post-login commands, per-direction terminal compression and OpenSSH-style algorithm configuration; trust-on-first-use (TOFU) host fingerprints and change confirmation.
+- **Authentication choices**: passwords, private keys, SSH certificates, SSH agents and keyboard-interactive two-step verification, including private key + one-time code. `BatchMode` tries only credentials that need no prompt, for unattended connections; host key verification still applies.
+- **Key management**: generate Ed25519 / ECDSA / RSA 4096 keys; optionally add them to the agent after login; restrict forwarded keys and request confirmation before signing. ML-DSA-44 / Ed25519 composite host keys, user keys and certificates are supported; both signature components must verify.
+- **Connection settings**: shared credentials, post-login commands and OpenSSH-style algorithm configuration; trust-on-first-use (TOFU) host fingerprints and change confirmation. Terminal compression is off by default and can be set per connection to input-only or both directions; keep it off when tunnels or SOCKS carry traffic you don't control (see [Security and compression](manual.en.md#security)).
+- **Network status**: the status bar shows packet loss over the last 20 probes next to latency; traceroute plots located hops on a draggable dotted globe, drawing the route as samples arrive.
 
 ### Files and workspace
 
-- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation.
+- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation; SFTP tabs show the server's login banner.
+- **Remote editing**: the built-in editor highlights the current line, shows line and column in the status bar, and has a word-wrap toggle in the title bar.
 - **Bulk management**: JSON connection import / export with optional encrypted passwords, CSV editing, and imports from WinSCP / Xshell / OpenSSH configuration.
 - **Personalisation**: linked UI and terminal palettes, with 7 dark and 5 light UI themes; the interface follows the system language and falls back to English.
 
@@ -118,21 +120,24 @@ SSH X11 channels connect to the server in-process. On Windows, you can also sele
 
 ## 🤖 AI assistant
 
-The first-party **AI assistant plugin ships with the app**, bringing streaming chat and Agent mode into your workspace.
+The first-party AI assistant, **VelaShell Copilot, ships with the app**. It opens on the right of the main window with streaming chat in Chat, Plan and Agent modes.
 
 - **Multiple providers**: OpenAI Responses, Chat Completions-compatible APIs and Anthropic Messages, covering services such as OpenAI, Anthropic, Grok, Gemini, DeepSeek, Kimi and GLM.
-- **Custom providers**: enter an OpenAI- or Anthropic-compatible endpoint and an API key. No provider account sign-in is needed in VelaShell. Model lists come from the endpoint, with context limits and pricing supplemented by models.dev.
-- **Work with your sessions**: the agent can use session, terminal, remote-command and file tools, plus custom MCP servers, web search and fetching. Dangerous operations require individual approval.
+- **Model configuration**: in **AI chat → Model settings**, manage each provider's endpoint, API key and model list; add models by hand or fetch them from the endpoint, with context limits and pricing supplemented by models.dev. Request prefixes stay stable so OpenAI and Anthropic prompt caching can hit.
+- **Work with your sessions**: the agent can use session, terminal, remote-command and file tools. While bound to an SSH session it can also run approved local commands in a selected writable local workspace. External MCP servers (Streamable HTTP / stdio), web search and fetching are supported. Dangerous operations require individual approval.
+- **Review remote edits**: when the AI changes a remote file, side-by-side and inline diffs mark character-level changes, with expandable context and an option to ignore leading and trailing whitespace.
+- **Skills, memory and extension packs**: skills in the Agent Skills format live in `~/.velashell/skills` or the workspace, load on demand and can be invoked with `/skill-name`; the AI can remember preferences and environment facts across conversations; extension packs bundle skills, slash commands and MCP servers for one-step install.
 - **Continuous collaboration**: interject during a run, reference remote files from the selected session with `@`, and browse, resume or manage past conversations.
-- **Team chat**: connect Feishu, DingTalk, Telegram or WeCom, with pairing codes to authorise chats and connectivity checks.
+- **Team chat**: connect Feishu, DingTalk, Telegram or WeCom, with pairing codes to authorise chats and connectivity checks; configure them from the top-right of the chat panel.
 
 <details>
 <summary><b>Why API keys only? What if my provider requires sign-in?</b></summary>
 
 VelaShell no longer handles provider accounts or subscription credentials. This reduces account-security and suspension risks and keeps setup and maintenance simpler. If you need sign-in, use [Magpie](https://usemagpie.ai) or [Astra](https://astra-gate.si) and configure its compatible endpoint as a custom provider. Alternatively, sign in with an official agent tool and connect it to VelaShell over MCP.
 
-The plugin also offers a **Streamable HTTP MCP server** so external agents can use VelaShell's session capabilities.
-It binds only to `127.0.0.1` and requires a token on every request. This path has no approval UI, so “ask” mode refuses write operations.
+The plugin also offers a **Streamable HTTP MCP server** so external agents can use VelaShell's session capabilities. You can copy ready-made configuration for each client; it negotiates protocol `2025-11-25` and stays compatible with `2025-06-18`.
+It binds only to `127.0.0.1`, requires a token on every request and checks for a loopback Host / Origin. This path has no approval UI, so “ask” mode refuses write operations.
+External MCP servers no longer connect over the legacy HTTP+SSE transport; use Streamable HTTP or stdio.
 
 See the [AI manual](manual.en.md#ai) and [privacy notice](PRIVACY.md) for setup, data boundaries and permissions.
 
@@ -234,8 +239,9 @@ Standard distributions default to `~/.velashell`. Portable mode is enabled only 
 | Content | Default location |
 | --- | --- |
 | SonnetDB data: connections, groups, settings, host fingerprints, history, audit, recordings and plugin data | `~/.velashell/sonnetdb` |
-| Session and diagnostic logs | `~/.velashell/logs` |
+| Session logs, diagnostic logs and the `startup.log` startup-failure record | `~/.velashell/logs` |
 | User-installed plugins | `~/.velashell/plugins` |
+| AI skills (kept when the plugin is uninstalled) | `~/.velashell/skills` |
 | Bundled plugins | `plugins/` in the application directory |
 | Host registration / development mounts / shadow copies | `~/.velashell/host.json` · `plugins.dev.txt` · `dev-shadow/` |
 | SSH key pairs created by key management | `~/.ssh` |
