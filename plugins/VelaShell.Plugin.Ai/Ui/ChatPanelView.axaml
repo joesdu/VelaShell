@@ -808,14 +808,30 @@
                 HorizontalAlignment="Left" HorizontalContentAlignment="Stretch">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="ui:WorkspaceNavItem">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
-              <Viewbox Width="11" Height="11" VerticalAlignment="Center">
+            <!-- 间距用 Margin 而不是 ColumnSpacing:移除钮在收起的芯片里是隐藏的,
+                 ColumnSpacing 会照样给那一空列留 5px,芯片右侧就多出一截。 -->
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+              <Viewbox Width="11" Height="11" Margin="0,0,5,0" VerticalAlignment="Center">
                 <Path Width="24" Height="24" Data="{StaticResource AiIcon.box}"
                       Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
                       StrokeLineCap="Round" StrokeJoin="Round" />
               </Viewbox>
               <TextBlock Grid.Column="1" Text="{Binding Text}" Foreground="{DynamicResource VelaTextSecondary}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <!-- 把这个工作区从清单里拿掉(不动磁盘上的目录)。只在展开的下拉行里可见,
+                   显隐与提示文案由 SyncWorkspaceRemove 写。 -->
+              <Button x:Name="WorkspaceRemoveButton" Grid.Column="2"
+                      Theme="{StaticResource AiGhostIconButtonTheme}"
+                      Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="False"
+                      Click="OnWorkspaceRemoveClick"
+                      AttachedToVisualTree="OnWorkspaceRemoveAttached"
+                      DataContextChanged="OnWorkspaceRemoveDataContextChanged">
+                <Viewbox Width="10" Height="10">
+                  <Path Width="24" Height="24" Data="{StaticResource AiIcon.x}"
+                        Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
+                        StrokeLineCap="Round" StrokeJoin="Round" />
+                </Viewbox>
+              </Button>
             </Grid>
           </DataTemplate>
         </ComboBox.ItemTemplate>

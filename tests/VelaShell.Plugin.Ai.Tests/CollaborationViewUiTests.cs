@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
@@ -68,6 +69,46 @@ public sealed class CollaborationViewUiTests
         {
             window.Close();
         }
+    }
+
+    /// <summary>
+    /// 「协作接入」窗口按 Esc 关闭,与 AI 的其余二级窗口一致。
+    /// </summary>
+    /// <remarks>
+    /// 这扇窗由插件入口直接开,不经聊天面板那个顺手挂 Esc 的工厂,曾经是唯一按 Esc 关不掉的一扇。
+    /// 走真实路径测:宿主<b>当场</b>调内容工厂,那一刻面板句柄还没回到插件手上。
+    /// </remarks>
+    [TestMethod]
+    public void Window_ClosesOnEscape()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            context.FakeUi.CreateContentEagerly = true;
+            var plugin = new AiPlugin();
+            await plugin.ActivateAsync(context, CancellationToken.None);
+            Window? host = null;
+            try
+            {
+                await context.RecordingCommands.RunAsync($"{context.PluginId}.collaboration");
+                FakePanel panel = context.FakeUi.LastPanel;
+                var view = (CollaborationView)panel.CreateContent();
+                host = new Window { Width = 860, Height = 780, Content = view };
+                host.Show();
+                await PumpAsync();
+                Assert.IsTrue(panel.IsOpen);
+
+                // 焦点在窗体自己身上时按键不经过内容那条链路,所以事件从窗口发
+                host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = host });
+                await PumpAsync(5);
+                Assert.IsFalse(panel.IsOpen, "Esc 应关闭协作接入窗口");
+            }
+            finally
+            {
+                host?.Close();
+                await plugin.DeactivateAsync(CancellationToken.None);
+            }
+        });
     }
 
     /// <summary>

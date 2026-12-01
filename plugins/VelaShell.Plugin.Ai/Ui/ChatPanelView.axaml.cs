@@ -30,7 +30,11 @@ namespace VelaShell.Plugin.Ai.Ui;
 public sealed record SessionNavItem(string Text, IBrush Dot, string? SessionId = null);
 
 /// <summary>输入框旁边的本地工作区选择项。</summary>
-public sealed record WorkspaceNavItem(string? Id, string Text, bool IsAdd);
+public sealed record WorkspaceNavItem(string? Id, string Text, bool IsAdd)
+{
+    /// <summary>这一行是不是一个已保存的工作区(「不使用」与「选择…」两行没有可移除的东西)。</summary>
+    public bool CanRemove => !IsAdd && Id is not null;
+}
 
 /// <summary>
 /// 审批方式下拉的一项(<c>ApprovalCombo</c> 的 ItemTemplate 用)。
@@ -619,6 +623,69 @@ public partial class ChatPanelView : UserControl
                 RefreshWorkspaceSelector();
             }
         }
+    }
+
+    /// <summary>
+    /// 把一个工作区从已保存的清单里拿掉(只动清单,不碰磁盘上的目录)。
+    /// </summary>
+    /// <remarks>
+    /// 清单以前只进不出:每选一次新目录就多一行,用久了下拉里全是早就不用的目录。
+    /// 拿掉的若正是当前选中的那个,选择退回「不使用本地工作区」—— 与手动选「无」同一个效果,
+    /// 正在跑的那一轮也当场失去这个目录的授权(工具每次执行前都按当前选择重新校验)。
+    /// </remarks>
+    private async Task RemoveWorkspaceAsync(string id)
+    {
+        try
+        {
+            if (_settings.LocalWorkspaces.RemoveAll(workspace =>
+                    string.Equals(workspace.Id, id, StringComparison.OrdinalIgnoreCase)) == 0)
+            {
+                return;
+            }
+            if (string.Equals(_settings.LocalDefaultWorkspaceId, id, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.LocalDefaultWorkspaceId = null;
+            }
+            RefreshWorkspaceSelector();
+            await PersistSettingsAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message);
+        }
+    }
+
+    private void OnWorkspaceRemoveClick(object? sender, RoutedEventArgs e)
+    {
+        // 按钮长在下拉行里:不吃掉这次点击,行会顺带被选中 —— 刚要删的那个反而成了当前工作区
+        e.Handled = true;
+        if ((sender as Control)?.DataContext is WorkspaceNavItem { CanRemove: true, Id: { } id })
+        {
+            _ = RemoveWorkspaceAsync(id);
+        }
+    }
+
+    private void OnWorkspaceRemoveAttached(object? sender, VisualTreeAttachmentEventArgs e) => SyncWorkspaceRemove(sender);
+
+    private void OnWorkspaceRemoveDataContextChanged(object? sender, EventArgs e) => SyncWorkspaceRemove(sender);
+
+    /// <summary>
+    /// 移除钮只在<b>展开的下拉行</b>里出现。
+    /// </summary>
+    /// <remarks>
+    /// 同一个 ItemTemplate 也用来画收起时的选中项;那里不能有它 —— 一是输入区那枚芯片要保持紧凑,
+    /// 二是误触的代价不对等(本想点开下拉,却把当前工作区删了)。所以按"祖先里有没有 ComboBoxItem"分。
+    /// </remarks>
+    private void SyncWorkspaceRemove(object? sender)
+    {
+        if (sender is not Button button)
+        {
+            return;
+        }
+        button.IsVisible = button.DataContext is WorkspaceNavItem { CanRemove: true }
+                           && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ComboBoxItem>(button) is not null;
+        ToolTip.SetTip(button, _loc["WorkspaceRemove"]);
+        Avalonia.Automation.AutomationProperties.SetName(button, _loc["WorkspaceRemove"]);
     }
 
     /// <summary>
