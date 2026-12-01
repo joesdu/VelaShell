@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Ssh.Forwarding;
 
 namespace VelaShell.Infrastructure.XServer;
@@ -23,6 +24,8 @@ namespace VelaShell.Infrastructure.XServer;
 /// </remarks>
 internal static class XAuthorityFile
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     /// <summary>
     /// 锁文件比这更老就当作上次没收拾干净的残留。原先 10 秒:家目录在慢的 NFS 上时,别的程序正拿着的锁可能被当成残留删掉,
     /// 两边同时改写、丢掉对方的记录。拿不到锁的代价只是这一次 cookie 没登记(记一行日志),宁可等不到。
@@ -58,7 +61,7 @@ internal static class XAuthorityFile
         string lockPath = path + "-c", linkPath = path + "-l";
         if (!TryLock(lockPath, linkPath))
         {
-            Trace.WriteLine($"[XServer] {path} is locked by another program; the cookie was not updated");
+            Log.LogInformation("{Path} is locked by another program; the cookie was not updated", path);
             return false;
         }
         try
@@ -66,7 +69,7 @@ internal static class XAuthorityFile
             byte[]? content = ReadSnapshot(path);
             if (content is null || !XAuthority.TryDecode(content, out IReadOnlyList<XAuthorityEntry>? decoded))
             {
-                Trace.WriteLine($"[XServer] {path} is not a valid Xauthority file; leaving it alone");
+                Log.LogInformation("{Path} is not a valid Xauthority file; leaving it alone", path);
                 return false;
             }
             List<XAuthorityEntry> entries = [.. decoded];
@@ -77,7 +80,7 @@ internal static class XAuthorityFile
             byte[] encoded = XAuthority.Encode(entries);
             if (encoded.Length > XAuthority.MaxFileBytes)
             {
-                Trace.WriteLine($"[XServer] updating {path} would exceed {XAuthority.MaxFileBytes} bytes; leaving it alone");
+                Log.LogInformation("updating {Path} would exceed {MaxFileBytes} bytes; leaving it alone", path, XAuthority.MaxFileBytes);
                 return false;
             }
             string temporary = path + "-n";
@@ -96,7 +99,7 @@ internal static class XAuthorityFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[XServer] cannot update {path}: {ex.Message}");
+            Log.LogWarning("cannot update {Path}: {Error}", path, ex.Message);
             return false;
         }
         finally
@@ -109,7 +112,7 @@ internal static class XAuthorityFile
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    Trace.WriteLine($"[XServer] cannot remove {held}: {ex.Message}");
+                    Log.LogWarning("cannot remove {Held}: {Error}", held, ex.Message);
                 }
             }
         }
@@ -167,7 +170,7 @@ internal static class XAuthorityFile
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[XServer] cannot lock {lockPath}: {ex.Message}");
+                Log.LogWarning("cannot lock {LockPath}: {Error}", lockPath, ex.Message);
                 return false;
             }
             try

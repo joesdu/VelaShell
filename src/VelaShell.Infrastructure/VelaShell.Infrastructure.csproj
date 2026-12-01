@@ -23,6 +23,9 @@
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="MaxMind.Db" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="SonnetDB.Core" />
     <!-- 可选主密码的 Argon2id(MasterPasswordKdf)。与 VelaShell.Ssh 同一个包、同一个版本(见 Directory.Packages.props 的登记)。 -->
     <PackageReference Include="BouncyCastle.Cryptography" />

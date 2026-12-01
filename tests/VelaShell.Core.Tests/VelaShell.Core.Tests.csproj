@@ -39,6 +39,7 @@
     <Compile Include="..\VelaShell.Infrastructure.Tests\Ftp\LoopbackFtpServer.cs" Link="Ssh\TestKit\LoopbackFtpServer.cs" />
     <!-- 靶机镜像跟不上 Dockerfile 时记 Inconclusive 而不是红(ssh-shells 那几组用例共用这一份)。 -->
     <Compile Include="..\VelaShell.Tests\TestSupport\FixtureImage.cs" Link="TestSupport\FixtureImage.cs" />
+    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\LogCapture.cs" Link="TestSupport\LogCapture.cs" />
   </ItemGroup>
 
   <ItemGroup>

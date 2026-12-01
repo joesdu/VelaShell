@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -69,6 +71,8 @@ public sealed record RemoteEditDraft(
 /// </remarks>
 public static class RemoteEditDrafts
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>标记文件名:与被监视的副本不同名,watcher 只盯副本那一个名字,写标记不会触发回传。</summary>
     public const string MarkerFileName = ".vela-edit.json";
 
@@ -95,7 +99,7 @@ public static class RemoteEditDrafts
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // 写不了标记:启动时没有标记的按草稿算,最坏是多列一份,不会删掉改动。
-            Trace.WriteLine($"[VelaShell] remote-edit marker not written: {ex.Message}");
+            Log.LogWarning("remote-edit marker not written: {Error}", ex.Message);
         }
     }
 
@@ -318,7 +322,7 @@ public static class RemoteEditDrafts
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Opening the remote-edit drafts folder failed: {ex.Message}");
+            Log.LogWarning("Opening the remote-edit drafts folder failed: {Error}", ex.Message);
             return false;
         }
     }

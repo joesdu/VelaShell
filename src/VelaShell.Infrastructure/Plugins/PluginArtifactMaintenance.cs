@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Manifest;
 
@@ -7,6 +8,8 @@ namespace VelaShell.Infrastructure.Plugins;
 /// <summary>Reclaims leased plugin work and recovers unambiguous interrupted upgrades before discovery.</summary>
 public static class PluginArtifactMaintenance
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     internal static FileStream AcquireInstallationLease(string userRoot)
     {
         PluginArtifactLease.CreatePrivateDirectory(userRoot);
@@ -27,7 +30,7 @@ public static class PluginArtifactMaintenance
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[VelaShell] Could not recover plugin upgrades: {ex.Message}");
+                Log.LogWarning("Could not recover plugin upgrades: {Error}", ex.Message);
             }
         }
         SweepShadows(shadowRoot);
@@ -43,7 +46,7 @@ public static class PluginArtifactMaintenance
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[VelaShell] Could not sweep plugin shadows: {ex.Message}");
+            Log.LogWarning("Could not sweep plugin shadows: {Error}", ex.Message);
         }
     }
 
@@ -97,7 +100,7 @@ public static class PluginArtifactMaintenance
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Trace.WriteLine($"[VelaShell] Could not clean verified plugin backups: {ex.Message}");
+            Log.LogWarning("Could not clean verified plugin backups: {Error}", ex.Message);
         }
     }
 

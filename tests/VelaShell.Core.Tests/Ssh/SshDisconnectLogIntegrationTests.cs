@@ -1,9 +1,8 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using VelaShell.Core.Models;
 using VelaShell.Infrastructure.Ssh;
+using VelaShell.Infrastructure.Tests.TestSupport;
 
 namespace VelaShell.Core.Tests.Ssh;
 
@@ -24,6 +23,7 @@ public class SshDisconnectLogIntegrationTests
     private const string TestHost = "127.0.0.1";
     private const int TestPort = 2222;
     private const string Target = "testuser@127.0.0.1:2222";
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(15);
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -32,39 +32,31 @@ public class SshDisconnectLogIntegrationTests
     public async Task PeerDrop_AndLocalClose_EachLeaveOneLineWithTheReason()
     {
         RequireContainer();
-        using var log = new CapturingListener();
-        Trace.Listeners.Add(log);
+        using var log = new LogCapture("SSH");
+        VelaSshClientWrapper dropped = await ConnectAsync();
         try
         {
-            VelaSshClientWrapper dropped = await ConnectAsync();
-            try
-            {
-                // 杀掉的是服务端这条会话自己的进程:命令本身不会有回音,连接随之断掉
-                await dropped.RunCommandAsync("kill -9 $PPID", TestContext.CancellationToken)
-                    .WaitAsync(TimeSpan.FromSeconds(15), TestContext.CancellationToken);
-            }
-            catch (Exception)
-            {
-                // 预期:命令所在的连接被对端断开
-            }
-            string peerLine = await log.WaitForAsync(line => line.StartsWith($"[SSH] {Target} closed (connected since ", StringComparison.Ordinal)
-                && !line.EndsWith("closed locally", StringComparison.Ordinal));
-            Assert.Contains("(Open)", peerLine, "掉线发生在会话建立之后");
-            await dropped.DisposeAsync();
-
-            int before = log.Lines.Count;
-            VelaSshClientWrapper closed = await ConnectAsync();
-            Assert.AreEqual("testuser", (await closed.RunCommandAsync("whoami", TestContext.CancellationToken)).Trim());
-            await closed.DisposeAsync();
-            string localLine = await log.WaitForAsync(line => line.EndsWith("closed locally", StringComparison.Ordinal), skip: before);
-            Assert.StartsWith($"[SSH] {Target} closed (connected since ", localLine);
-            TestContext.WriteLine(peerLine);
-            TestContext.WriteLine(localLine);
+            // 杀掉的是服务端这条会话自己的进程:命令本身不会有回音,连接随之断掉
+            await dropped.RunCommandAsync("kill -9 $PPID", TestContext.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(15), TestContext.CancellationToken);
         }
-        finally
+        catch (Exception)
         {
-            Trace.Listeners.Remove(log);
+            // 预期:命令所在的连接被对端断开
         }
+        string peerLine = await log.WaitForAsync(line => line.StartsWith($"[SSH] {Target} closed (connected since ", StringComparison.Ordinal)
+            && !line.EndsWith("closed locally", StringComparison.Ordinal), WaitLimit);
+        Assert.Contains("(Open)", peerLine, "掉线发生在会话建立之后");
+        await dropped.DisposeAsync();
+
+        int before = log.Lines.Count;
+        VelaSshClientWrapper closed = await ConnectAsync();
+        Assert.AreEqual("testuser", (await closed.RunCommandAsync("whoami", TestContext.CancellationToken)).Trim());
+        await closed.DisposeAsync();
+        string localLine = await log.WaitForAsync(line => line.EndsWith("closed locally", StringComparison.Ordinal), WaitLimit, skip: before);
+        Assert.StartsWith($"[SSH] {Target} closed (connected since ", localLine);
+        TestContext.WriteLine(peerLine);
+        TestContext.WriteLine(localLine);
     }
 
     private async Task<VelaSshClientWrapper> ConnectAsync()
@@ -105,30 +97,6 @@ public class SshDisconnectLogIntegrationTests
         catch (Exception ex) when (ex is SocketException or AggregateException)
         {
             Assert.Inconclusive($"SSH 测试服务器 {TestHost}:{TestPort} 不可达:{ex.Message}");
-        }
-    }
-
-    private sealed class CapturingListener : TraceListener
-    {
-        public ConcurrentQueue<string> Lines { get; } = new();
-
-        public override void Write(string? message) { }
-
-        public override void WriteLine(string? message)
-        {
-            if (message is not null) Lines.Enqueue(message);
-        }
-
-        public async Task<string> WaitForAsync(Func<string, bool> match, int skip = 0)
-        {
-            var clock = Stopwatch.StartNew();
-            while (clock.Elapsed < TimeSpan.FromSeconds(15))
-            {
-                if (Lines.Skip(skip).FirstOrDefault(match) is { } line) return line;
-                await Task.Delay(50);
-            }
-            Assert.Fail("没等到连接结束的日志行。已记下:\n" + string.Join('\n', Lines.Skip(skip)));
-            return "";
         }
     }
 }

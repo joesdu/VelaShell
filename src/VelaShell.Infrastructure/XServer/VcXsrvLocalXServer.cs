@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.XServer;
@@ -26,6 +28,8 @@ namespace VelaShell.Infrastructure.XServer;
 /// </remarks>
 public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     /// <summary>等 VcXsrv 开始监听的上限。首次运行要建字体缓存,给宽一点。</summary>
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
 
@@ -172,7 +176,7 @@ public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
             return XServerStartResult.Fail(Strings.Format("XServer_ErrLaunch", ex.Message));
         }
 
-        Trace.WriteLine($"[XServer] started {executable} (pid {process.Id}) {string.Join(' ', start.ArgumentList)}");
+        Log.LogInformation("started {Executable} (pid {Id}) {Join}", executable, process.Id, string.Join(' ', start.ArgumentList));
         SetState(XServerState.Starting, process, display);
 
         try
@@ -295,7 +299,7 @@ public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
     {
         if (sender is Process process)
         {
-            Trace.WriteLine($"[XServer] process exited (code {SafeExitCode(process)})");
+            Log.LogInformation("process exited (code {SafeExitCode})", SafeExitCode(process));
             ClearIfCurrent(process);
         }
     }
@@ -338,7 +342,7 @@ public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
         catch (Exception ex)
         {
             // 订阅方的异常不能打断进程管理(Exited 回调在线程池上,抛出去就是进程级崩溃)。
-            Trace.WriteLine($"[XServer] StateChanged handler failed: {ex}");
+            Log.LogWarning(ex, "StateChanged handler failed");
         }
     }
 

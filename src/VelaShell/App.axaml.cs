@@ -7,10 +7,12 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using VelaShell.Controls.DependencyInjection;
 using VelaShell.Core.Data;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Recording;
 using VelaShell.Core.Services;
@@ -38,6 +40,10 @@ namespace VelaShell;
 /// </summary>
 public class App : Application
 {
+    private static readonly ILogger SecretsLog = AppLog.For("Secrets");
+    private static readonly ILogger SyncLog = AppLog.For("Sync");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+
     /// <summary>
     /// 拆除 DI 容器的时限。要装得下最慢那个插件的停用
     /// (<c>PluginManagerOptions.DeactivationTimeout</c>,2 秒)外加其余服务的收尾 ——
@@ -205,7 +211,7 @@ public class App : Application
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Trace.WriteLine($"[Secrets] Master key warm-up failed: {ex.Message}");
+                    SecretsLog.LogWarning("Master key warm-up failed: {Error}", ex.Message);
                 }
             });
         }
@@ -332,7 +338,6 @@ public class App : Application
             {
                 SessionLogService.CleanupExpired(logRetentionDays);
                 TransferLogService.CleanupExpired(transferLogDirectory, transferLogRetentionDays);
-                RemoteEditLog.CleanupExpired();
                 if (_serviceProvider?.GetService<Infrastructure.Persistence.VelaShellStoragePaths>() is { } storagePaths)
                     Infrastructure.Plugins.PluginPackageDownloads.Sweep(storagePaths.PluginUpdateDirectory);
                 StagedRelaySource.SweepStale();
@@ -451,7 +456,7 @@ public class App : Application
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Trace.WriteLine($"[VelaShell] Plugin startup failed: {ex}");
+                        VelaShellLog.LogWarning(ex, "Plugin startup failed");
                     }
                 });
             }
@@ -529,13 +534,13 @@ public class App : Application
                         // 不打扰用户(启动时弹窗很烦),但也别彻底吞掉:令牌过期、网络不通、
                         // 代理挡住这些都会落在这儿,原先连一行记录都没有,只能在调试器里看见
                         // 一个没头没尾的 HttpRequestException。
-                        System.Diagnostics.Trace.WriteLine($"[Sync] Startup auto-sync failed: {result.Message}");
+                        SyncLog.LogWarning("Startup auto-sync failed: {Message}", result.Message);
                     }
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Trace.WriteLine($"[Sync] Startup auto-sync threw: {ex.Message}");
+                SyncLog.LogWarning("Startup auto-sync threw: {Error}", ex.Message);
             }
         });
         settingsService?.SettingsSaved += _ => QueueAutoSyncUnlessApplyingRemote(syncService);

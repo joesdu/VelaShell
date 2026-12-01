@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
@@ -262,6 +264,8 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
 /// </summary>
 public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("PluginManager");
+
     private readonly PluginManager _manager;
     private readonly PluginPermissionGate? _gate;
     private readonly IPluginMarketClient? _market;
@@ -794,7 +798,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         switch (CompareForUpdate(latest.Version, manifest.Version))
         {
             case PluginUpdateState.Unknown:
-                Trace.WriteLine($"[PluginManager] Cannot compare versions of {descriptor.Id}: local '{manifest.Version}', store '{latest.Version}'.");
+                Log.LogWarning("Cannot compare versions of {Id}: local '{Version}', store '{Version2}'.", descriptor.Id, manifest.Version, latest.Version);
                 return new Unknown();
             case PluginUpdateState.UpToDate:
                 return new UpToDate();

@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.IO.Pipelines;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
@@ -26,6 +27,8 @@ namespace VelaShell.Core.Sftp;
 /// </remarks>
 public static class RemoteRelay
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>把源会话上的一个文件搬到目标会话的给定路径(覆盖)。</summary>
     /// <param name="source">源端文件服务。</param>
     /// <param name="sourceSessionId">源会话。</param>
@@ -162,8 +165,7 @@ public static class RemoteRelay
                 }
                 catch (Exception cleanupFailure) when (cleanupFailure is not OutOfMemoryException)
                 {
-                    Trace.WriteLine(
-                        $"[VelaShell] Relay temporary cleanup failed: {cleanupFailure.GetType().Name}");
+                    Log.LogWarning("Relay temporary cleanup failed: {Name}", cleanupFailure.GetType().Name);
                 }
             }
             throw;
@@ -312,7 +314,7 @@ public static class RemoteRelay
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Trace.WriteLine($"[VelaShell] Relay buffer cleanup failed: {ex.GetType().Name}");
+                Log.LogWarning("Relay buffer cleanup failed: {Name}", ex.GetType().Name);
             }
             try
             {
@@ -323,7 +325,7 @@ public static class RemoteRelay
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Trace.WriteLine($"[VelaShell] Relay source cleanup failed: {ex.GetType().Name}");
+                Log.LogWarning("Relay source cleanup failed: {Name}", ex.GetType().Name);
             }
             throw;
         }
@@ -382,7 +384,7 @@ public static class RemoteRelay
             }
             catch (Exception cleanup) when (cleanup is not OutOfMemoryException)
             {
-                Trace.WriteLine($"[VelaShell] Relay pump cleanup failed: {cleanup.GetType().Name}");
+                Log.LogWarning("Relay pump cleanup failed: {Name}", cleanup.GetType().Name);
             }
             throw;
         }

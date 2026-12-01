@@ -6,7 +6,9 @@ using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Styling;
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
+using VelaShell.Core.Logging;
 using VelaShell.Splash;
 
 namespace VelaShell.Controls;
@@ -27,6 +29,8 @@ namespace VelaShell.Controls;
 /// </remarks>
 public sealed class SplashPreview : Control
 {
+    private static readonly ILogger Log = AppLog.For("Splash");
+
     /// <summary>启动画面样式(<c>Core.Models.SplashStyles</c>)。</summary>
     public static readonly StyledProperty<string?> SplashStyleProperty =
         AvaloniaProperty.Register<SplashPreview, string?>(nameof(SplashStyle));
@@ -144,7 +148,7 @@ public sealed class SplashPreview : Control
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Splash] Preview renderer failed: {ex}");
+            Log.LogWarning(ex, "Preview renderer failed");
         }
         lock (_gate)
         {

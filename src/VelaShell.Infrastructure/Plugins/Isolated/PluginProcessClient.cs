@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Rpc;
 
@@ -12,6 +14,8 @@ namespace VelaShell.Infrastructure.Plugins.Isolated;
 /// </summary>
 internal sealed class PluginProcessClient : IAsyncDisposable
 {
+    private static readonly ILogger Log = AppLog.For("PluginManager");
+
     private readonly Process _process;
     private readonly RpcConnection _connection;
     private readonly PluginCapabilityRouter _router;
@@ -75,7 +79,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
                     {
                         if (++misses >= 2)
                         {
-                            Trace.WriteLine("[PluginManager] Heartbeat lost twice; killing hung plugin process.");
+                            Log.LogWarning("Heartbeat lost twice; killing hung plugin process.");
                             TryKill(_process); // Exited → Crashed 处置
                             return;
                         }
@@ -190,8 +194,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             }
             // 这两个数是隔离插件启动慢时唯一能分清"慢在哪一段"的证据:连接慢 = 进程冷启动
             // (运行时 + Avalonia),握手慢 = 插件进程起来了但线程被什么占着。
-            Trace.WriteLine($"[PluginManager] '{manifest.Id}' host process {process.Id} connected in {connectedMs}ms, "
-                            + $"handshake done at {startup.ElapsedMilliseconds}ms.");
+            Log.LogInformation("'{Id}' host process {Id2} connected in {ConnectedMs}ms, handshake done at {ElapsedMilliseconds}ms.", manifest.Id, process.Id, connectedMs, startup.ElapsedMilliseconds);
             // 激活前先下发主题令牌:插件在 Activate 里就开面板也能拿到宿主配色。
             await router.PushThemeTokensAsync().ConfigureAwait(false);
             await connection.RequestAsync<object>(PluginRpc.PluginActivate, new ActivateRequest("startup"),
@@ -280,7 +283,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         {
             throw new InvalidOperationException("Failed to start VelaShell.PluginHost process.");
         }
-        // stdout/stderr 落宿主 Trace(设计稿 02 §6:插件进程输出重定向);
+        // stdout/stderr 落宿主诊断日志(类别 PluginHost:插件 id;设计稿 02 §6:插件进程输出重定向);
         // 给了 processOutput 就交给它 —— 宿主再按插件 id 另落一份(插件管理页「查看日志」)。
         Drain(process.StandardOutput, manifest.Id, isError: false, processOutput);
         Drain(process.StandardError, manifest.Id, isError: true, processOutput);
@@ -302,7 +305,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
                         }
                         else
                         {
-                            Trace.WriteLine($"[PluginHost:{pluginId}] {line}");
+                            AppLog.For($"PluginHost:{pluginId}").LogInformation("{Line}", line);
                         }
                     }
                     catch

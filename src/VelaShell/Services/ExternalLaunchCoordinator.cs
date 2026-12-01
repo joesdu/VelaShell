@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Startup;
@@ -26,6 +28,8 @@ public sealed class ExternalLaunchCoordinator(
     ISessionRepository? sessionRepository,
     IAuditLogService? auditLog = null)
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly Window _window = window ?? throw new ArgumentNullException(nameof(window));
     private readonly MainWindowViewModel _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
 
@@ -74,7 +78,7 @@ public sealed class ExternalLaunchCoordinator(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] External launch failed: {ex}");
+            Log.LogWarning(ex, "External launch failed");
         }
     }
 

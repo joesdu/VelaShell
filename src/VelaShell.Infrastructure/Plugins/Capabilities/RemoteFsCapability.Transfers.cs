@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.PluginSdk;
@@ -847,7 +849,7 @@ internal sealed partial class RemoteFsCapability
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.WriteLine($"[RemoteFs:{pluginId}] create mode for the upload temporary unknown: {PeerText.Sanitize(ex.Message)}");
+            AppLog.For($"RemoteFs:{pluginId}").LogWarning("create mode for the upload temporary unknown: {Error}", PeerText.Sanitize(ex.Message));
             return null;
         }
     }
@@ -913,7 +915,7 @@ internal sealed partial class RemoteFsCapability
         RemoteTransferSnapshot snapshot = Read(op);
         // 各种换行(含 U+2028/U+2029,不少查看器把它们当换行)先换成空格,其余控制字符与双向控制符交给 PeerText 换成 ?
         string text = PeerText.Sanitize(cause.ToString().ReplaceLineEndings(" "), LogCauseLimit);
-        Trace.WriteLine($"[RemoteFs:{pluginId}] {snapshot.Direction} {snapshot.TransferId} ended {state} ({code}): {text}");
+        AppLog.For($"RemoteFs:{pluginId}").LogInformation("{Direction} {TransferId} ended {State} ({Code}): {Text}", snapshot.Direction, snapshot.TransferId, state, code, text);
     }
 
     private static async Task TransferHeartbeatAsync(UploadOperation op, CancellationToken ct)

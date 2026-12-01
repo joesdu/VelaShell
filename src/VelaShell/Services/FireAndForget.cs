@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -15,14 +16,16 @@ namespace VelaShell.Services;
 /// <para>
 /// 事件处理器的签名是 <c>void</c>,改不了;能改的是**不要让 async 状态机成为唯一的
 /// 异常出口**。写成 <c>private void X_Click(…) =&gt; FireAndForget.Run(() =&gt; XAsync(…));</c>
-/// 之后,异常落进这里的 catch,写进诊断日志(<c>DiagnosticLog</c> 已把 Trace 全量落盘),
+/// 之后,异常落进这里的 catch,写进诊断日志(<c>AppLog</c> 的 <c>FireAndForget</c> 类别,<c>DiagnosticLog</c> 把它落盘),
 /// 界面继续活着。
 /// </para>
 /// </remarks>
 public static class FireAndForget
 {
+    private static readonly ILogger Log = AppLog.For("FireAndForget");
+
     /// <summary>
-    /// 跑一段异步工作;异常记入 <c>Trace</c>(进而落进日志文件),绝不外抛。
+    /// 跑一段异步工作;异常记入诊断日志(类别 <c>FireAndForget</c>),绝不外抛。
     /// </summary>
     /// <param name="action">要执行的异步工作。</param>
     /// <param name="callerName">调用点名字,自动填入,用于日志定位。</param>
@@ -42,7 +45,7 @@ public static class FireAndForget
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[FireAndForget] {callerName}: {ex}");
+            Log.LogWarning(ex, "{CallerName}", callerName);
         }
     }
 }

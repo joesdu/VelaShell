@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Services.MasterPassword;
@@ -23,6 +24,8 @@ namespace VelaShell.Services.MasterPassword;
 /// </remarks>
 public sealed class MasterPasswordAutoLock : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     /// <summary>检查间隔。</summary>
     public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(5);
 
@@ -101,7 +104,7 @@ public sealed class MasterPasswordAutoLock : IDisposable
         {
             return false;
         }
-        Trace.WriteLine($"[Secrets] Auto-locked: {reason}");
+        Log.LogInformation("Auto-locked: {Reason}", reason);
         return true;
     }
 
@@ -118,7 +121,7 @@ public sealed class MasterPasswordAutoLock : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[Secrets] Auto-lock check failed: {ex.Message}");
+                    Log.LogWarning("Auto-lock check failed: {Error}", ex.Message);
                 }
             }
         }

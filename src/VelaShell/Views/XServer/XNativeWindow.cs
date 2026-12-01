@@ -7,6 +7,8 @@ using Avalonia.Input.TextInput;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Infrastructure.XServer;
 using VelaShell.Services.XServer;
 using VelaShell.XServer;
@@ -29,6 +31,8 @@ namespace VelaShell.Views.XServer;
 /// </remarks>
 public sealed class XNativeWindow : Window
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     private readonly AvaloniaXServerHost _host;
     private readonly XSurface _surface;
     private readonly HashSet<byte> _heldKeys = [];
@@ -137,7 +141,7 @@ public sealed class XNativeWindow : Window
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] 截图失败:{ex.Message}");
+            Log.LogWarning("截图失败:{Error}", ex.Message);
         }
     });
 
@@ -1130,7 +1134,7 @@ public sealed class XNativeWindow : Window
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] drag out failed: {ex.Message}");
+            Log.LogWarning("drag out failed: {Error}", ex.Message);
         }
         finally
         {

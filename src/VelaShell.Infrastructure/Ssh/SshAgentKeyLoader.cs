@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Ssh.Auth;
 using VelaShell.Ssh.Keys;
@@ -22,6 +24,8 @@ namespace VelaShell.Infrastructure.Ssh;
 /// </remarks>
 internal static class SshAgentKeyLoader
 {
+    private static readonly ILogger Log = AppLog.For("ssh-agent");
+
     /// <summary>一次加钥的结果,供测试与日志区分。</summary>
     internal enum Outcome
     {
@@ -94,14 +98,14 @@ internal static class SshAgentKeyLoader
                 default:
                     return Outcome.Failed;
             }
-            Trace.WriteLine($"[ssh-agent] 已把 {comment} 加入 {agent.Endpoint}");
+            Log.LogInformation("已把 {Comment} 加入 {Endpoint}", comment, agent.Endpoint);
             return Outcome.Added;
         }
         catch (Exception ex)
         {
             // 后台尽力而为,任何失败都只记一笔:调用方是丢进 Task.Run 不等的,漏出去就是一个没人观察的任务异常。
             // 曾经只接 agent / 取消 / IO / 已释放这几种,别的(agent 应答畸形时库漏出的内部异常、连接器里的 BCL 异常)都漏了出去。
-            Trace.WriteLine($"[ssh-agent] 没能把 {comment} 加入 agent:{ex.Message}");
+            Log.LogWarning("没能把 {Comment} 加入 agent:{Error}", comment, ex.Message);
             return Outcome.Failed;
         }
     }

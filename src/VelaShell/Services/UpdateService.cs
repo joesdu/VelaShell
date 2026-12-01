@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk.Versioning;
 using VelaShell.Services.Update;
 
@@ -18,6 +20,8 @@ namespace VelaShell.Services;
 /// </summary>
 public class UpdateService : IUpdateService
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly IUpdateSource _source;
     private readonly Func<Task<string>> _channelProvider;
     private readonly UpdateApplier _applier;
@@ -147,7 +151,7 @@ public class UpdateService : IUpdateService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update check failed: {ex.Message}");
+            Log.LogWarning("Update check failed: {Error}", ex.Message);
             return false;
         }
     }
@@ -367,8 +371,7 @@ public class UpdateService : IUpdateService
                         $"Update download made no progress for {DownloadStallTimeout.TotalSeconds:0}s "
                         + $"even after {MaxStallReconnects} reconnects.", ex);
                 }
-                Trace.WriteLine(
-                    $"[VelaShell] Update download stalled, reconnecting ({reconnects + 1}/{MaxStallReconnects}): {ex.Message}");
+                Log.LogWarning("Update download stalled, reconnecting ({Value}/{MaxStallReconnects}): {Error}", reconnects + 1, MaxStallReconnects, ex.Message);
             }
         }
     }

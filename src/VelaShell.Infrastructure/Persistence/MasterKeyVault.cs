@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -30,6 +32,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </remarks>
 internal sealed partial class MasterKeyVault
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     private const int MaxBackoffSeconds = 30;
 
     private readonly MasterKeyResolver _resolver;
@@ -297,7 +301,7 @@ internal sealed partial class MasterKeyVault
             if (wrapped.Slot.KeychainId is { } entryId && entryId != id)
             {
                 // 解得开,却不是这个条目名下的那把(条目被人换过):不用它,也不动它。
-                Trace.WriteLine($"[Secrets] Keychain entry {entryId} unwraps to a different key; ignoring it");
+                Log.LogInformation("Keychain entry {EntryId} unwraps to a different key; ignoring it", entryId);
                 CryptographicOperations.ZeroMemory(dek);
                 continue;
             }
@@ -346,7 +350,7 @@ internal sealed partial class MasterKeyVault
                 _openedSlotIds[o.Wrapped.Slot] = o.Id;
             }
         }
-        Trace.WriteLine($"[Secrets] Unlocked {ids.Count} key(s) with the {(passwordKek is null ? "recovery code" : "master password")}");
+        Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, (passwordKek is null ? "recovery code" : "master password"));
         if (passwordKek is not null)
         {
             // 用恢复码解开的不收尾:明文存着的那几把留到设了新主密码时再包(这会儿没有主密码那一份 KEK)。
@@ -381,12 +385,12 @@ internal sealed partial class MasterKeyVault
             if (_resolver.TryWriteSlot(plain.Slot, bytes))
             {
                 wrapped.Add(new(plain.Slot, envelope, bytes));
-                Trace.WriteLine($"[Secrets] Wrapped the unprotected key in {plain.Slot} with the master password");
+                Log.LogInformation("Wrapped the unprotected key in {Slot} with the master password", plain.Slot);
             }
             else
             {
                 plainLeft.Add(plain);
-                Trace.WriteLine($"[Secrets] {plain.Slot} still holds an unwrapped key; will retry at the next unlock");
+                Log.LogInformation("{Slot} still holds an unwrapped key; will retry at the next unlock", plain.Slot);
             }
         }
         // 修改主密码中途留下的、编号对不上当前头的旧记录:清掉。
@@ -438,7 +442,7 @@ internal sealed partial class MasterKeyVault
         }
         if (!allPlain || !_resolver.TryDeleteHeader())
         {
-            Trace.WriteLine("[Secrets] Could not finish turning the master password off; will retry at the next unlock");
+            Log.LogWarning("Could not finish turning the master password off; will retry at the next unlock");
             return;
         }
         lock (_keysGate)
@@ -446,7 +450,7 @@ internal sealed partial class MasterKeyVault
             _sealed = null;
             _status = WithMasterPassword(_status, enabled: false, MasterPasswordProblem.None);
         }
-        Trace.WriteLine("[Secrets] Finished turning the master password off");
+        Log.LogInformation("Finished turning the master password off");
     }
 
     /// <summary>状态的一份拷贝,换掉主密码那两项。</summary>

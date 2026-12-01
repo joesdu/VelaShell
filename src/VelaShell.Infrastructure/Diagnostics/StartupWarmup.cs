@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Infrastructure.Persistence;
 
 namespace VelaShell.Infrastructure.Diagnostics;
@@ -27,6 +28,8 @@ namespace VelaShell.Infrastructure.Diagnostics;
 /// </remarks>
 public static class StartupWarmup
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 设为 <c>1</c> 时不预热,数据库仍由 DI 就地打开(改动前的行为)。
     /// </summary>
@@ -158,7 +161,7 @@ public static class StartupWarmup
         {
             if (!pending.Wait(DiscardTimeout))
             {
-                Trace.WriteLine("[VelaShell] Timed out waiting for the warmed database engine to open; it will be closed once the open finishes.");
+                Log.LogWarning("Timed out waiting for the warmed database engine to open; it will be closed once the open finishes.");
                 _ = pending.ContinueWith(CloseWhenOpened, TaskScheduler.Default);
                 return;
             }
@@ -171,7 +174,7 @@ public static class StartupWarmup
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Discarding warmed database engine failed: {ex}");
+            Log.LogWarning(ex, "Discarding warmed database engine failed");
         }
     }
 
@@ -194,7 +197,7 @@ public static class StartupWarmup
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Closing the late warmed database engine failed: {ex}");
+            Log.LogWarning(ex, "Closing the late warmed database engine failed");
         }
     }
 

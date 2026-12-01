@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.PluginSdk.Protocols;
@@ -26,6 +27,8 @@ namespace VelaShell.Infrastructure.Plugins.Protocols;
 /// <param name="protocolId">协议 id(仅用于日志)。</param>
 internal sealed class PluginTerminalShellStream(IProtocolTerminalSession session, string protocolId) : IShellStreamWrapper
 {
+    private static readonly ILogger Log = AppLog.For("PluginTerminal");
+
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _linked;
     private CancellationToken _linkedFor;
@@ -79,7 +82,7 @@ internal sealed class PluginTerminalShellStream(IProtocolTerminalSession session
             // 这条会话结束了。
             if (ex is not OperationCanceledException)
             {
-                Trace.WriteLine($"[PluginTerminal] Read on '{protocolId}' failed: {ex.Message}");
+                Log.LogWarning("Read on '{ProtocolId}' failed: {Error}", protocolId, ex.Message);
             }
             return 0;
         }
@@ -99,7 +102,7 @@ internal sealed class PluginTerminalShellStream(IProtocolTerminalSession session
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 会话已断:丢弃输入,等读循环那侧收到 EOF 去改标签状态。
-            Trace.WriteLine($"[PluginTerminal] Write on '{protocolId}' failed: {ex.Message}");
+            Log.LogWarning("Write on '{ProtocolId}' failed: {Error}", protocolId, ex.Message);
         }
     }
 
@@ -125,7 +128,7 @@ internal sealed class PluginTerminalShellStream(IProtocolTerminalSession session
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Trace.WriteLine($"[PluginTerminal] Resize on '{protocolId}' failed: {ex.Message}");
+                Log.LogWarning("Resize on '{ProtocolId}' failed: {Error}", protocolId, ex.Message);
             }
         });
     }
@@ -159,7 +162,7 @@ internal sealed class PluginTerminalShellStream(IProtocolTerminalSession session
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginTerminal] Disposing '{protocolId}' threw: {ex.Message}");
+            Log.LogWarning("Disposing '{ProtocolId}' threw: {Error}", protocolId, ex.Message);
         }
         finally
         {

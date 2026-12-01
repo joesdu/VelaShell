@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -117,6 +119,8 @@ internal sealed class MasterKeyResolution
 /// </remarks>
 public sealed class MasterKeyResolver
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     /// <summary>密钥长度(AES-256)。</summary>
     public const int KeySize = 32;
 
@@ -191,6 +195,8 @@ public sealed class MasterKeyResolver
     /// <summary>一次解析的过程状态(只活在 <see cref="Resolve" /> 里)。</summary>
     private sealed class Session(MasterKeyResolver owner)
     {
+        private static readonly ILogger Log = AppLog.For("Secrets");
+
         private readonly List<(string Id, byte[] Key, bool InKeychain)> _keys = [];
         private readonly List<WrappedKey> _wrapped = [];
         private readonly List<string> _unavailable = [];
@@ -236,13 +242,13 @@ public sealed class MasterKeyResolver
                     CreateKey();
                 }
             }
-            Trace.WriteLine(_protected
-                ? $"[Secrets] Master key: protected by the master password, {_wrapped.Count} wrapped key(s), {_keys.Count} plain"
+            Log.LogInformation("{Summary}", _protected
+                ? $"Master key: protected by the master password, {_wrapped.Count} wrapped key(s), {_keys.Count} plain"
                   + (_problem == MasterPasswordProblem.None ? "" : $", problem: {_problem}")
                   + (_unavailable.Count > 0 ? $", unavailable: {string.Join(',', _unavailable)}" : "")
                   + (_missing.Count > 0 ? $", missing: {string.Join(',', _missing)}" : "")
                   + (_storeError is null ? "" : $", keychain error: {_storeError}")
-                : $"[Secrets] Master key: {(_keys[0].InKeychain ? owner.Store!.Name : OperatingSystem.IsWindows() ? "DPAPI-wrapped key file" : "plain key file")}"
+                : $"Master key: {(_keys[0].InKeychain ? owner.Store!.Name : OperatingSystem.IsWindows() ? "DPAPI-wrapped key file" : "plain key file")}"
                   + $", {_keys.Count} key(s)"
                   + (_migrated ? ", migrated the key file into the keychain" : "")
                   + (_unavailable.Count > 0 ? $", unavailable: {string.Join(',', _unavailable)}" : "")
@@ -308,7 +314,7 @@ public sealed class MasterKeyResolver
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[Secrets] {owner.HeaderFilePath} could not be read ({ex.Message})");
+                Log.LogWarning("{HeaderFilePath} could not be read ({Error})", owner.HeaderFilePath, ex.Message);
                 return Unreadable;
             }
             return MasterPasswordHeader.Parse(text) is { } header ? header : Unreadable;
@@ -343,7 +349,7 @@ public sealed class MasterKeyResolver
                         break;
                     case MasterKeyStoreStatus.Ok:
                         // 条目在,内容却对不上编号:不用它,也不动它。
-                        Trace.WriteLine($"[Secrets] Keychain entry {id} does not hold the key it is named after; ignoring it");
+                        Log.LogInformation("Keychain entry {Id} does not hold the key it is named after; ignoring it", id);
                         _missing.Add(id);
                         break;
                     case MasterKeyStoreStatus.NotFound:
@@ -430,11 +436,11 @@ public sealed class MasterKeyResolver
             try
             {
                 _retiredHeader = MoveAside(owner.HeaderFilePath, reason);
-                Trace.WriteLine($"[Secrets] {owner.HeaderFilePath} has nothing to unwrap ({reason}); kept it as '{_retiredHeader}'");
+                Log.LogInformation("{HeaderFilePath} has nothing to unwrap ({Reason}); kept it as '{RetiredHeader}'", owner.HeaderFilePath, reason, _retiredHeader);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[Secrets] {owner.HeaderFilePath} has nothing to unwrap ({reason}) and could not be moved aside ({ex.Message})");
+                Log.LogWarning("{HeaderFilePath} has nothing to unwrap ({Reason}) and could not be moved aside ({Error})", owner.HeaderFilePath, reason, ex.Message);
             }
         }
 
@@ -521,7 +527,7 @@ public sealed class MasterKeyResolver
                         return true; // 上一次迁移写进去了、没来得及记清单
                     }
                     // 同编号的条目装着别的东西:不覆盖(从不毁掉任何可能有用的密钥材料),本地文件照旧留着。
-                    Trace.WriteLine($"[Secrets] Keychain entry {id} already holds different bytes; leaving it and keeping the key file");
+                    Log.LogInformation("Keychain entry {Id} already holds different bytes; leaving it and keeping the key file", id);
                     return false;
             }
             MasterKeyStoreResult saved = store.Save(id, key);
@@ -541,7 +547,7 @@ public sealed class MasterKeyResolver
             {
                 MarkUnavailable(check.Error);
             }
-            Trace.WriteLine($"[Secrets] Keychain entry {id} could not be read back after saving ({check.Status}); keeping the key file");
+            Log.LogWarning("Keychain entry {Id} could not be read back after saving ({Status}); keeping the key file", id, check.Status);
             return false;
         }
 
@@ -569,7 +575,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {ReferenceFilePath} could not be read ({ex.Message})");
+            Log.LogWarning("{ReferenceFilePath} could not be read ({Error})", ReferenceFilePath, ex.Message);
             complete = false;
             ids = [];
         }
@@ -639,14 +645,14 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
-            Trace.WriteLine($"[Secrets] {slot} could not be written ({ex.Message})");
+            Log.LogWarning("{Slot} could not be written ({Error})", slot, ex.Message);
             return false;
         }
         byte[]? readBack = ReadSlot(slot);
         bool same = readBack is not null && CryptographicOperations.FixedTimeEquals(readBack, value);
         if (!same)
         {
-            Trace.WriteLine($"[Secrets] {slot} did not read back what was written");
+            Log.LogInformation("{Slot} did not read back what was written", slot);
         }
         return same;
     }
@@ -664,7 +670,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {HeaderFilePath} could not be written ({ex.Message})");
+            Log.LogWarning("{HeaderFilePath} could not be written ({Error})", HeaderFilePath, ex.Message);
             return false;
         }
     }
@@ -692,7 +698,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {HeaderFilePath} could not be removed ({ex.Message})");
+            Log.LogWarning("{HeaderFilePath} could not be removed ({Error})", HeaderFilePath, ex.Message);
             return false;
         }
     }
@@ -735,7 +741,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {ReferenceFilePath} could not be read ({ex.Message}); it will not be rewritten this run");
+            Log.LogWarning("{ReferenceFilePath} could not be read ({Error}); it will not be rewritten this run", ReferenceFilePath, ex.Message);
             writable = false;
             return [];
         }
@@ -746,11 +752,11 @@ public sealed class MasterKeyResolver
             // 挪不开就这一轮不写清单,新密钥落到本地文件。
             try
             {
-                Trace.WriteLine($"[Secrets] {ReferenceFilePath} lists no usable entry; kept it as '{MoveAside(ReferenceFilePath)}'");
+                Log.LogInformation("{ReferenceFilePath} lists no usable entry; kept it as '{MoveAside}'", ReferenceFilePath, MoveAside(ReferenceFilePath));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[Secrets] {ReferenceFilePath} lists no usable entry and could not be moved aside ({ex.Message})");
+                Log.LogWarning("{ReferenceFilePath} lists no usable entry and could not be moved aside ({Error})", ReferenceFilePath, ex.Message);
                 writable = false;
             }
         }
@@ -799,7 +805,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {ReferenceFilePath} could not be written ({ex.Message})");
+            Log.LogWarning("{ReferenceFilePath} could not be written ({Error})", ReferenceFilePath, ex.Message);
             return false;
         }
     }
@@ -843,7 +849,7 @@ public sealed class MasterKeyResolver
         // 直接覆盖的话,换回原账户、找回原密钥的那条路就被这里亲手堵死了,
         // 连"密钥被换过"这件事本身都查无实据 —— 用它加密的连接口令与插件信任库会一并变成永远解不开的密文。
         replacedWith = MoveAside(keyFilePath);
-        Trace.WriteLine($"[Secrets] {keyFilePath} could not be used; kept it as '{replacedWith}'");
+        Log.LogWarning("{KeyFilePath} could not be used; kept it as '{ReplacedWith}'", keyFilePath, replacedWith);
         return null;
     }
 
@@ -919,7 +925,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {keyFilePath} is already in the keychain but could not be removed ({ex.Message}); will retry next start");
+            Log.LogWarning("{KeyFilePath} is already in the keychain but could not be removed ({Error}); will retry next start", keyFilePath, ex.Message);
             return false;
         }
         ScrubAndDelete(deleting);
@@ -949,7 +955,7 @@ public sealed class MasterKeyResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] {path} could not be scrubbed ({ex.Message}); will retry next start");
+            Log.LogWarning("{Path} could not be scrubbed ({Error}); will retry next start", path, ex.Message);
         }
     }
 

@@ -3,7 +3,9 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Services;
 using VelaShell.Infrastructure.Plugins.Capabilities;
@@ -32,6 +34,8 @@ namespace VelaShell.Infrastructure.Plugins;
 /// </summary>
 public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposable
 {
+    private static readonly ILogger AppLogger = AppLog.For("PluginManager");
+
     private readonly HashSet<string> _trustedPackageKeys = new(options.TrustedPackageKeys ?? [], StringComparer.Ordinal);
     private readonly Lock _trustedPackageKeysGate = new();
     private readonly SemaphoreSlim _trustStateGate = new(1, 1);
@@ -88,7 +92,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         public List<long> CrashTimes { get; } = [];
 
         /// <summary>每插件的日志(占位命令与上下文共用,先于激活存在)。</summary>
-        public TracePluginLogger? Logger { get; set; }
+        public HostPluginLogger? Logger { get; set; }
 
         /// <summary>
         /// 每插件的命令能力实例:占位命令与激活后的真实注册共用同一实例,
@@ -1261,7 +1265,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
             {
                 if (attempt >= 3)
                 {
-                    Trace.WriteLine($"[PluginManager] Could not delete '{directory}': {ex.Message}");
+                    AppLogger.LogWarning("Could not delete '{Directory}': {Error}", directory, ex.Message);
                     return;
                 }
                 GC.Collect();
@@ -2623,7 +2627,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         }
     }
 
-    private TracePluginLogger GetOrCreateLogger(PluginRuntime runtime)
+    private HostPluginLogger GetOrCreateLogger(PluginRuntime runtime)
         => runtime.Logger ??= new(runtime.Descriptor.Id, options.LogFiles);
 
     /// <summary>
@@ -2643,7 +2647,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     /// <summary>每插件命令能力(懒建、占位与真实注册共用;停用后置空重建)。</summary>
     private ICommandsApi GetOrCreateCommandsApi(PluginRuntime runtime)
     {
-        TracePluginLogger log = GetOrCreateLogger(runtime);
+        HostPluginLogger log = GetOrCreateLogger(runtime);
         return runtime.CommandsApi ??= new ActivityTrackingCommands(
             options.CommandsFactory?.Invoke(runtime.Descriptor.Id, log) ?? new NullCommandsApi(log), runtime);
     }
@@ -2685,7 +2689,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     {
         string dataDirectory = Path.Combine(options.DataRootDirectory, manifest.Id);
         Directory.CreateDirectory(dataDirectory);
-        TracePluginLogger log = GetOrCreateLogger(runtime);
+        HostPluginLogger log = GetOrCreateLogger(runtime);
         // 每插件一份停机令牌:停用这一个插件时单独触发,宿主退出时随总令牌一起触发。
         // 原先交出去的是宿主的总令牌,按契约监听它的后台循环只有退出应用才会停 ——
         // 禁用插件后它们照跑,还攥着插件自己的委托,把可收集 ALC 钉在内存里。
@@ -2751,7 +2755,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     /// 管理页开着时,插件的面板一开一关,"运行中 / 后台运行"随之刷新。
     /// 订阅只让界面能力实例(宿主类型)指向本管理器,不反向握住插件的任何东西。
     /// </summary>
-    private PluginSdk.Ui.IUiApi CreateUi(string pluginId, TracePluginLogger log)
+    private PluginSdk.Ui.IUiApi CreateUi(string pluginId, HostPluginLogger log)
     {
         PluginSdk.Ui.IUiApi ui = options.UiFactory?.Invoke(pluginId, log) ?? new NullUiApi(log);
         if (ui is IPluginSurfaceSource source)
@@ -3351,7 +3355,7 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         }
     }
 
-    private static void Log(string message) => Trace.WriteLine($"[PluginManager] {message}");
+    private static void Log(string message) => AppLogger.LogInformation("{Message}", message);
 
     // ---- 能力缺席时的退化实现(headless / 单测宿主) ----
 

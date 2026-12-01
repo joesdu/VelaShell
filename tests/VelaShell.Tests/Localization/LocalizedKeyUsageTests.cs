@@ -96,8 +96,8 @@ public partial class LocalizedKeyUsageTests
     [GeneratedRegex(@"\$?@?""(?:[^""\\]|\\.)*[一-鿿](?:[^""\\]|\\.)*""")]
     private static partial Regex CjkStringLiteral { get; }
 
-    /// <summary>整行不是界面文案:调试日志、分析器豁免理由、正则特性(匹配的是对端输出)。</summary>
-    [GeneratedRegex(@"Trace\.WriteLine|Debug\.WriteLine|Justification\s*=|\[GeneratedRegex")]
+    /// <summary>整行不是界面文案:诊断日志(<c>ILogger</c> 的 <c>LogXxx</c> 调用)、分析器豁免理由、正则特性(匹配的是对端输出)。</summary>
+    [GeneratedRegex(@"\.Log(?:Trace|Debug|Information|Warning|Error|Critical)?\(|Trace\.WriteLine|Debug\.WriteLine|Justification\s*=|\[GeneratedRegex")]
     private static partial Regex NotUiTextLine { get; }
 
     /// <summary>允许出现中文字面量的文件,各附理由。</summary>

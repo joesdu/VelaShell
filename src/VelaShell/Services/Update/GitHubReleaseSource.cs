@@ -1,10 +1,11 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk.Versioning;
 
 namespace VelaShell.Services.Update;
@@ -17,6 +18,8 @@ namespace VelaShell.Services.Update;
 /// </summary>
 public sealed class GitHubReleaseSource : IUpdateSource, IReleaseNotesSource
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly string _owner;
     private readonly string _repo;
 
@@ -667,7 +670,7 @@ public sealed class GitHubReleaseSource : IUpdateSource, IReleaseNotesSource
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[VelaShell] Segmented download meta unreadable, restarting: {ex.Message}");
+                Log.LogWarning("Segmented download meta unreadable, restarting: {Error}", ex.Message);
             }
         }
         TryDelete(partialPath);

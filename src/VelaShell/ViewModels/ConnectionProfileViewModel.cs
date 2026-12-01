@@ -5,11 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -65,6 +67,9 @@ public sealed record CredentialSourceOption(CredentialReference? Reference, stri
 /// <summary>新建/编辑连接配置对话框的视图模型:承载表单字段、认证方式切换、分组与跳板主机选择,并提供保存、连接、测试等命令。</summary>
 public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger KeyStoreLog = AppLog.For("KeyStore");
+    private static readonly ILogger PluginProtocolsLog = AppLog.For("PluginProtocols");
+
     /// <summary>
     /// “未分组”选项/输入的显示名;输入等于该名或留空即保存为未分组。
     /// 属性而非 static readonly:后者按类型加载时的语言冻结,换语言后新开的
@@ -1847,7 +1852,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             // 列不出来就只剩存过的那一把,照样能保存。
-            System.Diagnostics.Trace.WriteLine($"[KeyStore] Listing keys failed: {ex.Message}");
+            KeyStoreLog.LogWarning("Listing keys failed: {Error}", ex.Message);
         }
         finally
         {
@@ -3307,7 +3312,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[PluginProtocols] Fetching choices for '{fieldKey}' failed: {ex.Message}");
+            PluginProtocolsLog.LogWarning("Fetching choices for '{FieldKey}' failed: {Error}", fieldKey, ex.Message);
             return [];
         }
     }

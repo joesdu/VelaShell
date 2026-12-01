@@ -1,10 +1,13 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Plugins;
 
 /// <summary>Owns one uniquely named artifact until its consumer finishes, including confirmation dialogs.</summary>
 internal sealed class PluginArtifactLease : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     internal const int SweepLimit = 128;
     private FileStream? _lease;
     internal string Path { get; }
@@ -81,7 +84,7 @@ internal sealed class PluginArtifactLease : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[VelaShell] Could not sweep plugin artifacts in '{root}': {ex.Message}");
+            Log.LogWarning("Could not sweep plugin artifacts in '{Root}': {Error}", root, ex.Message);
         }
     }
 
@@ -105,7 +108,7 @@ internal sealed class PluginArtifactLease : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[VelaShell] Could not delete plugin artifact '{Path}': {ex.Message}");
+            Log.LogWarning("Could not delete plugin artifact '{Path}': {Error}", Path, ex.Message);
         }
         finally
         {

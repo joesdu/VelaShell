@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Ssh;
 
 namespace VelaShell.Services;
@@ -62,6 +64,8 @@ internal interface INestedShellSession
 /// </remarks>
 internal sealed class NestedShellFollower : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>回车之后输出静默多久,才认为前台停在了提示符前。</summary>
     internal static readonly TimeSpan DefaultIdleWindow = TimeSpan.FromMilliseconds(400);
 
@@ -203,7 +207,7 @@ internal sealed class NestedShellFollower : IDisposable
             catch (Exception ex)
             {
                 // 即发即弃的循环:不接住就是一个无人观察的异常,下一次回车也不会再有人来看。
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Nested shell follow failed: {ex.Message}");
+                Log.LogWarning("Nested shell follow failed: {Error}", ex.Message);
             }
             lock (_gate)
             {

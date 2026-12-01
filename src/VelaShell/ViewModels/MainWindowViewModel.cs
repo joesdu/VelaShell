@@ -6,6 +6,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using Avalonia;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
@@ -16,6 +17,7 @@ using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Notifications;
@@ -55,6 +57,14 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITerminalResolver
 {
+    private static readonly ILogger ConnectLog = AppLog.For("Connect");
+    private static readonly ILogger LocalShellLog = AppLog.For("LocalShell");
+    private static readonly ILogger ReconnectLog = AppLog.For("Reconnect");
+    private static readonly ILogger SecretsLog = AppLog.For("Secrets");
+    private static readonly ILogger SyncLog = AppLog.For("Sync");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+    private static readonly ILogger WorkspaceLog = AppLog.For("Workspace");
+
     /// <summary>RIS(ESC c)完全重置序列:重开会话前清掉旧进程的残留缓冲。</summary>
     private static readonly byte[] RisResetSequence = [0x1B, (byte)'c']; // ESC c
 
@@ -1508,7 +1518,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         catch (Exception ex)
         {
             await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
-            System.Diagnostics.Trace.WriteLine($"[LocalShell] start failed ({shell.CommandLine}): {ex}");
+            LocalShellLog.LogWarning(ex, "start failed ({CommandLine})", shell.CommandLine);
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellStartFailed",
                 shell.Name,
@@ -1534,7 +1544,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[LocalShell] reopen failed ({shell.CommandLine}): {ex}");
+            LocalShellLog.LogWarning(ex, "reopen failed ({CommandLine})", shell.CommandLine);
             tab.MarkDisconnected();
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellReopenFailed",
@@ -2189,7 +2199,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Secrets] Master key notice could not be published: {ex.Message}");
+            SecretsLog.LogWarning("Master key notice could not be published: {Error}", ex.Message);
         }
     }
 
@@ -2973,7 +2983,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Sync] Notice could not be published: {ex.Message}");
+            SyncLog.LogWarning("Notice could not be published: {Error}", ex.Message);
         }
     }
 
@@ -3840,7 +3850,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </remarks>
     private void ReportCaptureStopped(string titleKey, string bodyKey, string sessionTitle, string reason)
     {
-        System.Diagnostics.Trace.WriteLine($"[VelaShell] {titleKey}: {sessionTitle}: {reason}");
+        VelaShellLog.LogInformation("{TitleKey}: {SessionTitle}: {Reason}", titleKey, sessionTitle, reason);
         if (_notificationCenter is not { } center)
         {
             return;
@@ -4744,7 +4754,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     // 插件激活失败:这条开不出终端,跳过;真去连它时那边会如实报错。
-                    System.Diagnostics.Trace.WriteLine($"[VelaShell] Resolve {profile.PluginProtocolId} failed: {ex.Message}");
+                    VelaShellLog.LogWarning("Resolve {PluginProtocolId} failed: {Error}", profile.PluginProtocolId, ex.Message);
                     return false;
                 }
             default:
@@ -4774,7 +4784,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                     catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
                         // 连接失败已在标签页内以覆盖层提示(设计 yxjmg);这里只保证一条的失败不掀掉其余。
-                        System.Diagnostics.Trace.WriteLine($"[VelaShell] Open {profile.Name} failed: {ex.Message}");
+                        VelaShellLog.LogWarning("Open {Name} failed: {Error}", profile.Name, ex.Message);
                     }
                     finally
                     {
@@ -6610,7 +6620,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Workspace] Removing tunnel {tunnelId} failed: {ex.Message}");
+            WorkspaceLog.LogWarning("Removing tunnel {TunnelId} failed: {Error}", tunnelId, ex.Message);
         }
     }
 
@@ -6723,7 +6733,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             catch (Exception ex)
             {
                 // 说不出原因就按「解不开」说,不影响这次的结论。
-                System.Diagnostics.Trace.WriteLine($"[Secrets] Master key status unavailable for a plugin connection: {ex.Message}");
+                SecretsLog.LogWarning("Master key status unavailable for a plugin connection: {Error}", ex.Message);
             }
         }
         // 主密码锁着:说的是「锁着」,不是「密钥不在」。
@@ -6850,7 +6860,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Connect] Saving the trusted certificate for {profileId} failed: {ex.Message}");
+            ConnectLog.LogWarning("Saving the trusted certificate for {ProfileId} failed: {Error}", profileId, ex.Message);
         }
     }
 
@@ -6878,7 +6888,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Connect] Saving the login prompt result for {prompted.Id} failed: {ex.Message}");
+            ConnectLog.LogWarning("Saving the login prompt result for {Id} failed: {Error}", prompted.Id, ex.Message);
         }
     }
 
@@ -6932,7 +6942,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Reconnect] Reading profile {copy.Id} failed, reconnecting with the tab's copy: {ex.Message}");
+            ReconnectLog.LogWarning("Reading profile {Id} failed, reconnecting with the tab's copy: {Error}", copy.Id, ex.Message);
             return copy;
         }
         if (stored is null)
@@ -7869,7 +7879,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         catch (Exception ex)
         {
             // 收尾不该挡住拆通道;草稿保不保由各会话自己的 Dispose 决定,这里只留痕。
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] Remote edit scope close failed: {ex.Message}");
+            VelaShellLog.LogWarning("Remote edit scope close failed: {Error}", ex.Message);
         }
         try
         {
@@ -7877,7 +7887,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] SFTP close failed: {ex.Message}");
+            VelaShellLog.LogWarning("SFTP close failed: {Error}", ex.Message);
         }
     }
 }

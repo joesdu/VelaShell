@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 
@@ -69,7 +71,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Secrets] The startup unlock prompt failed: {ex.Message}");
+            SecretsLog.LogWarning("The startup unlock prompt failed: {Error}", ex.Message);
         }
     }
 
@@ -235,7 +237,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Secrets] Could not re-read the saved secrets after unlocking: {ex.Message}");
+            SecretsLog.LogWarning("Could not re-read the saved secrets after unlocking: {Error}", ex.Message);
             return profile;
         }
         if (stored is null)
@@ -299,7 +301,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Secrets] Could not read the locked plugin secrets of {profileId}: {ex.Message}");
+            SecretsLog.LogWarning("Could not read the locked plugin secrets of {ProfileId}: {Error}", profileId, ex.Message);
             return null;
         }
     }

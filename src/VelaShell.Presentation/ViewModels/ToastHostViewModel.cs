@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Presentation.ViewModels;
 
@@ -28,6 +30,8 @@ namespace VelaShell.Presentation.ViewModels;
 /// </remarks>
 public sealed class ToastHostViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 安排一次延时回调;返回的句柄被释放即取消。
     /// </summary>
@@ -105,7 +109,7 @@ public sealed class ToastHostViewModel : ReactiveObject, IDisposable
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Toast action failed: {ex}");
+                Log.LogWarning(ex, "Toast action failed");
             }
             finally
             {

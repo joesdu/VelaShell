@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -117,7 +118,7 @@ internal sealed partial class MasterKeyVault
                     _failures = 0;
                     _notBefore = default;
                 }
-                Trace.WriteLine($"[Secrets] Master password enabled: wrapped {written.Count} key slot(s){(recovery is null ? "" : " with a recovery code")}");
+                Log.LogInformation("Master password enabled: wrapped {WrittenCount} key slot(s){Value}", written.Count, (recovery is null ? "" : " with a recovery code"));
                 return new(MasterPasswordChangeStatus.Done, recovery?.Display);
             }
             finally
@@ -150,7 +151,7 @@ internal sealed partial class MasterKeyVault
         if (stuck.Count == 0)
         {
             _resolver.TryDeleteHeader();
-            Trace.WriteLine($"[Secrets] Enabling the master password failed at {failedAt}; rolled back");
+            Log.LogWarning("Enabling the master password failed at {FailedAt}; rolled back", failedAt);
             return new(MasterPasswordChangeStatus.StorageFailed, Detail: failedAt.ToString());
         }
         // 有位置写不回明文:它只能靠刚输入的主密码解开,头(「开启中」)必须留着。按开着处理,下次解锁时把明文那几个也包上。
@@ -165,7 +166,7 @@ internal sealed partial class MasterKeyVault
             };
             _status = WithMasterPassword(_status, enabled: true, MasterPasswordProblem.None);
         }
-        Trace.WriteLine($"[Secrets] Enabling the master password failed at {failedAt} and {stuck.Count} slot(s) could not be rolled back; it stays on");
+        Log.LogWarning("Enabling the master password failed at {FailedAt} and {StuckCount} slot(s) could not be rolled back; it stays on", failedAt, stuck.Count);
         return new(MasterPasswordChangeStatus.StorageFailedPartially, Detail: string.Join(", ", stuck.Select(static s => s.Plan.Slot)));
     }
 
@@ -224,7 +225,7 @@ internal sealed partial class MasterKeyVault
                 _notBefore = default;
                 _unlockedWithRecoveryCode = false;
             }
-            Trace.WriteLine($"[Secrets] Master password disabled: {written.Count} key slot(s) back to the step-one form");
+            Log.LogInformation("Master password disabled: {WrittenCount} key slot(s) back to the step-one form", written.Count);
             return new(MasterPasswordChangeStatus.Done);
         }
     }
@@ -259,7 +260,7 @@ internal sealed partial class MasterKeyVault
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, nextUtf8, plans, supersededHeaderKept: null);
             if (result.Status == MasterPasswordChangeStatus.Done)
             {
-                Trace.WriteLine($"[Secrets] Master password changed ({plans.Count} key slot(s))");
+                Log.LogInformation("Master password changed ({PlansCount} key slot(s))", plans.Count);
             }
             return result;
         }
@@ -326,7 +327,7 @@ internal sealed partial class MasterKeyVault
                 {
                     _unlockedWithRecoveryCode = false;
                 }
-                Trace.WriteLine($"[Secrets] A new master password was set after unlocking with the recovery code ({plans.Count} key slot(s))");
+                Log.LogInformation("A new master password was set after unlocking with the recovery code ({PlansCount} key slot(s))", plans.Count);
             }
             foreach (byte[] dek in ringById.Values)
             {
@@ -350,7 +351,7 @@ internal sealed partial class MasterKeyVault
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[Secrets] Could not set the forgotten master password aside: {ex.Message}");
+                Log.LogWarning("Could not set the forgotten master password aside: {Error}", ex.Message);
                 return new(MasterPasswordChangeStatus.StorageFailed, Detail: ex.Message);
             }
             MasterKeyResolution resolution = _resolver.Resolve();
@@ -366,7 +367,7 @@ internal sealed partial class MasterKeyVault
                 _openedSlotIds.Clear();
             }
             string detail = string.Join(", ", kept.Select(Path.GetFileName));
-            Trace.WriteLine($"[Secrets] Forgot the master password: kept {detail}; started a new local encryption key");
+            Log.LogInformation("Forgot the master password: kept {Detail}; started a new local encryption key", detail);
             return resolution.Ring is null
                 ? new(MasterPasswordChangeStatus.StorageFailed, Detail: detail)
                 : new(MasterPasswordChangeStatus.Done, Detail: detail);
@@ -516,7 +517,7 @@ internal sealed partial class MasterKeyVault
             if (!_resolver.TryWriteSlot(plan.Slot, plan.Original))
             {
                 // 写不回去也不丢:那个位置多了一条新记录,旧的那条还在,旧主密码照样解得开。
-                Trace.WriteLine($"[Secrets] {plan.Slot} keeps an extra record after a failed change; the current master password still opens it");
+                Log.LogWarning("{Slot} keeps an extra record after a failed change; the current master password still opens it", plan.Slot);
             }
         }
     }
@@ -532,7 +533,7 @@ internal sealed partial class MasterKeyVault
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] Could not keep the superseded master password header: {ex.Message}");
+            Log.LogWarning("Could not keep the superseded master password header: {Error}", ex.Message);
             return null;
         }
     }
@@ -550,7 +551,7 @@ internal sealed partial class MasterKeyVault
         if (CollectWithPassword(kek, header, out List<SlotPlan> plans) is null)
         {
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, passwordUtf8, plans, supersededHeaderKept: null);
-            Trace.WriteLine($"[Secrets] Re-wrapped the local encryption keys with the current key-derivation parameters: {result.Status}");
+            Log.LogInformation("Re-wrapped the local encryption keys with the current key-derivation parameters: {Status}", result.Status);
         }
     }
 

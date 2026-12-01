@@ -3,6 +3,8 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services.Update;
 
@@ -31,6 +33,8 @@ namespace VelaShell.Services.Update;
 /// </summary>
 public sealed class UpdateApplier(string applicationDirectory)
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>暂存目录名(位于应用目录下,保证与目标文件同卷,移动是纯元数据操作)。</summary>
     public const string StagingDirectoryName = ".velashell-update";
 
@@ -317,7 +321,7 @@ public sealed class UpdateApplier(string applicationDirectory)
                 TryWriteJournal(journal);
                 throw;
             }
-            Trace.WriteLine($"[VelaShell] External updater hand-off failed, falling back in-process: {ex.Message}");
+            Log.LogWarning("External updater hand-off failed, falling back in-process: {Error}", ex.Message);
             journal.Phase = UpdateJournal.PhaseStaged;
             journal.UpdaterDirectory = null;
             TryWriteJournal(journal);
@@ -401,7 +405,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update finalize failed: {ex}");
+            Log.LogWarning(ex, "Update finalize failed");
             return false;
         }
     }
@@ -437,7 +441,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update repair failed: {ex}");
+            Log.LogWarning(ex, "Update repair failed");
             return false;
         }
     }
@@ -510,7 +514,7 @@ public sealed class UpdateApplier(string applicationDirectory)
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[VelaShell] Update rollback failed for {file.Path}: {ex}");
+                Log.LogWarning(ex, "Update rollback failed for {Path}", file.Path);
                 clean = false;
             }
         }
@@ -537,7 +541,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Legacy .old sweep failed: {ex.Message}");
+            Log.LogWarning("Legacy .old sweep failed: {Error}", ex.Message);
             return false;
         }
         return clean;
@@ -570,7 +574,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Updater temp sweep failed: {ex.Message}");
+            Log.LogWarning("Updater temp sweep failed: {Error}", ex.Message);
         }
         return clean;
     }
@@ -864,7 +868,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update journal write failed: {ex.Message}");
+            Log.LogWarning("Update journal write failed: {Error}", ex.Message);
         }
     }
 
@@ -880,7 +884,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update journal unreadable, preserving: {ex.Message}");
+            Log.LogWarning("Update journal unreadable, preserving: {Error}", ex.Message);
             return null;
         }
     }
@@ -907,7 +911,7 @@ public sealed class UpdateApplier(string applicationDirectory)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Could not remove {path}: {ex.Message}");
+            Log.LogWarning("Could not remove {Path}: {Error}", path, ex.Message);
             return false;
         }
     }

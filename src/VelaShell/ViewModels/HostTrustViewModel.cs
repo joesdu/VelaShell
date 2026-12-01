@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
@@ -51,6 +53,8 @@ public sealed record KnownHostMarkerRow(KnownHostMarker Marker)
 /// </remarks>
 public sealed class HostTrustViewModel : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 导入文件的大小上限。几千台主机的 known_hosts 也就几 MB;再大多半是选错了文件,整份读进内存解析纯属白费。
     /// </summary>
@@ -181,7 +185,7 @@ public sealed class HostTrustViewModel : ReactiveObject
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] host CA list load failed: {ex}");
+            Log.LogWarning(ex, "host CA list load failed");
         }
         HasMarkers = Markers.Count > 0;
     }
@@ -314,7 +318,7 @@ public sealed class HostTrustViewModel : ReactiveObject
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] host CA removal failed: {ex}");
+            Log.LogWarning(ex, "host CA removal failed");
         }
         HasMarkers = Markers.Count > 0;
     }
@@ -333,7 +337,7 @@ public sealed class HostTrustViewModel : ReactiveObject
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] session list load failed: {ex}");
+                Log.LogWarning(ex, "session list load failed");
             }
         }
         if (_hostKeys is not null)

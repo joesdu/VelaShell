@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using VelaShell.Infrastructure.Diagnostics;
 
 namespace VelaShell.Infrastructure.Tests.Diagnostics;
@@ -81,40 +80,16 @@ public sealed class StartupTraceTests
     {
         // 「首帧」这个信号可能来自多处(窗口 Opened、第一次渲染),重复写会让日志里
         // 出现几份几乎一样的表,反而难读。
-        CountingTraceListener listener = new();
-        Trace.Listeners.Add(listener);
-        try
-        {
-            StartupTrace.WriteSummaryOnce();
-            int afterFirst = listener.Count;
-            StartupTrace.WriteSummaryOnce();
-            StartupTrace.WriteSummaryOnce();
+        using var capture = new LogCapture("Startup");
+        int Count() => capture.Entries.Count(e => e.Message.StartsWith("timeline", StringComparison.Ordinal));
 
-            // 不假设本测试是进程里第一个调用者(静态闸是进程级的):只断言"第一次之后再叫也不写"。
-            Assert.IsLessThanOrEqualTo(1, afterFirst, $"第一次调用最多写一份,实际写了 {afterFirst} 份。");
-            Assert.AreEqual(afterFirst, listener.Count, "第二次起应当是纯空操作。");
-        }
-        finally
-        {
-            Trace.Listeners.Remove(listener);
-        }
-    }
+        StartupTrace.WriteSummaryOnce();
+        int afterFirst = Count();
+        StartupTrace.WriteSummaryOnce();
+        StartupTrace.WriteSummaryOnce();
 
-    /// <summary>数出有多少行是启动时间线表头。</summary>
-    private sealed class CountingTraceListener : TraceListener
-    {
-        public int Count { get; private set; }
-
-        public override void Write(string? message) => Tally(message);
-
-        public override void WriteLine(string? message) => Tally(message);
-
-        private void Tally(string? message)
-        {
-            if (message?.Contains("[Startup] timeline", StringComparison.Ordinal) is true)
-            {
-                Count++;
-            }
-        }
+        // 不假设本测试是进程里第一个调用者(静态闸是进程级的):只断言"第一次之后再叫也不写"。
+        Assert.IsLessThanOrEqualTo(1, afterFirst, $"第一次调用最多写一份,实际写了 {afterFirst} 份。");
+        Assert.AreEqual(afterFirst, Count(), "第二次起应当是纯空操作。");
     }
 }
