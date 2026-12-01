@@ -222,8 +222,10 @@
   <!-- ═══ 连接中 / 连接失败的居中卡片(连接文档、终端标签失败覆盖层) ═══
        连接中只有一句话,窄卡片居中最好看;失败原因是多行技术文本(认证链、算法名单),
        要宽卡片左对齐才读得下去,所以宽度与对齐都随 .error 切换。出错时原因块给一层输入框同款底色。 -->
+  <!-- 窄卡片只给下限、不写死宽度:断开覆盖层一排三颗按钮(重新连接 / 关闭提示 / 关闭标签页)在各语言下都比
+       340 扣掉内边距的 276 宽,写死时最右那颗伸出卡片(#847)。说明文字自带 MaxWidth,不会把卡片撑宽。 -->
   <Style Selector="Border.dc-card">
-    <Setter Property="Width" Value="340" />
+    <Setter Property="MinWidth" Value="340" />
   </Style>
   <Style Selector="Border.dc-card.error">
     <Setter Property="Width" Value="560" />
