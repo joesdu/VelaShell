@@ -5,11 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Import;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Services;
@@ -129,6 +131,9 @@ public sealed record DependencyInfo(string Name, string License, string Url, str
 /// <summary>设置窗口的视图模型:承载全部偏好项的绑定、分组页导航、外观即时预览与加载/保存流程。</summary>
 public partial class SettingsViewModel : ReactiveObject
 {
+    private static readonly ILogger SettingsViewModelLog = AppLog.For("SettingsViewModel");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+
     private readonly IHostKeyService? _hostKeyService;
     private readonly ILocalizationService? _localizationService;
     private readonly ISettingsPreviewService? _previewService;
@@ -917,7 +922,7 @@ public partial class SettingsViewModel : ReactiveObject
     /// <summary>修复更新状态命令:清掉卡住的更新残留,让检查更新能重新走通。</summary>
     public ReactiveCommand<RxVoid, RxVoid> RepairUpdateCommand { get; }
 
-    /// <summary>打开日志目录命令(关于页):发布版的 Trace 与崩溃记录都落在那里。</summary>
+    /// <summary>打开日志目录命令(关于页):发布版的诊断日志与崩溃记录都落在那里。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenLogsDirectoryCommand { get; }
 
     /// <summary>关于页「导出诊断包」的结果;空串时不显示。</summary>
@@ -1085,7 +1090,7 @@ public partial class SettingsViewModel : ReactiveObject
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[VelaShell] Could not open update release page: {ex.Message}");
+                    VelaShellLog.LogWarning("Could not open update release page: {Error}", ex.Message);
                 }
                 return;
             }
@@ -1250,7 +1255,7 @@ public partial class SettingsViewModel : ReactiveObject
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update download failed: {ex.Message}");
+            VelaShellLog.LogWarning("Update download failed: {Error}", ex.Message);
             UpdateStatus = failureStatus();
             return;
         }
@@ -2361,7 +2366,7 @@ public partial class SettingsViewModel : ReactiveObject
             // 基线里的强调色解析不了(手改过配置文件、或是更早版本写进去的格式)。
             // 回滚预览时不该因此炸掉:保持当前强调色即可,但要留痕 ——
             // 否则用户会看到"取消设置之后强调色没回去"而完全无从查起。
-            Trace.WriteLine($"[SettingsViewModel] 回滚强调色失败,保持当前值:{ex.Message}");
+            SettingsViewModelLog.LogWarning("回滚强调色失败,保持当前值:{Error}", ex.Message);
         }
         _previewService?.Preview(_baseline);
     }

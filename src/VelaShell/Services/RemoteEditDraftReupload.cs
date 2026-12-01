@@ -1,4 +1,6 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Notifications;
 using VelaShell.Core.Resources;
@@ -110,6 +112,8 @@ public sealed record RemoteEditDraftReuploadOutcome(RemoteEditDraftReuploadResul
 /// </remarks>
 public sealed class RemoteEditDraftReuploader
 {
+    private static readonly ILogger Log = AppLog.For("RemoteEdit");
+
     private readonly record struct Uploaded(string Message);
     private readonly record struct UploadedButChanged(string Message);
     private readonly record struct DraftGone(string Message);
@@ -307,7 +311,7 @@ public sealed class RemoteEditDraftReuploader
         {
             return Failed(draft, where, ex);
         }
-        RemoteEditLog.Write("reupload", $"ok {remotePath} <- {draft.LocalPath}");
+        Log.LogInformation("[reupload] ok {RemotePath} <- {LocalPath}", remotePath, draft.LocalPath);
 
         if (SnapshotOf(draft.LocalPath) != before)
         {
@@ -330,7 +334,7 @@ public sealed class RemoteEditDraftReuploader
 
     private static ReuploadResult Failed(RemoteEditDraft draft, string where, Exception ex)
     {
-        RemoteEditLog.Write("reupload", $"failed {where}: {ex.Message}");
+        Log.LogWarning("[reupload] failed {Where}: {Error}", where, ex.Message);
         return new UploadFailed(Strings.Format("RemoteEditDraft_Failed", draft.FileName, where, ex.Message));
     }
 
@@ -362,7 +366,7 @@ public sealed class RemoteEditDraftReuploader
         }
         catch (Exception ex)
         {
-            RemoteEditLog.Write("reupload", $"withdrawing the message failed: {ex.Message}");
+            Log.LogWarning("[reupload] withdrawing the message failed: {Error}", ex.Message);
         }
     }
 

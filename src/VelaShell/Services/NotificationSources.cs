@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Notifications;
 using VelaShell.Core.Resources;
@@ -30,6 +31,8 @@ public delegate Task<bool> BackgroundUpdateDownload();
 /// </remarks>
 public static class NotificationSources
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 收集这一轮要投的条目。
     /// </summary>
@@ -108,7 +111,7 @@ public static class NotificationSources
             catch (Exception ex)
             {
                 // 下载入口自己会兜住失败;这里再兜一层,免得一个意外的异常吞掉下面那条退回的消息。
-                Trace.WriteLine($"[VelaShell] Background update download failed: {ex.Message}");
+                Log.LogWarning("Background update download failed: {Error}", ex.Message);
                 ready = false;
             }
             if (ready && updateService.ReadyUpdate is { } snapshot)
@@ -412,7 +415,7 @@ public static class NotificationSources
             // 离线或更新源不可达是常态。但要留一行:这条请求是开箱默认发的(设置 → 通用 →
             // 启动时检查更新),失败时调试输出里只浮出一串裸的 TLS/套接字异常,看到的人
             // 无从判断是自己的网络不通、还是更新检查本身坏了 —— 而这两件事的处置完全不同。
-            Trace.WriteLine($"[VelaShell] Update check failed: {ex.Message}");
+            Log.LogWarning("Update check failed: {Error}", ex.Message);
             return null;
         }
         if (!hasUpdate || updateService.AvailableVersion is not { Length: > 0 } available)

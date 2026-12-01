@@ -11,6 +11,8 @@ using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Ssh;
 using VelaShell.Terminal.Emulation;
@@ -30,6 +32,8 @@ namespace VelaShell.Terminal.Rendering;
 /// </summary>
 public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
 {
+    private static readonly ILogger Log = AppLog.For("VelaTerminalControl");
+
     private const int WheelScrollLines = 3;
     private const int FastWheelScrollMultiplier = 5;
 
@@ -1372,7 +1376,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             {
                 // 剪贴板被别的进程独占是常事(Windows 上尤其)。这里是 async void:
                 // 不兜住就是进程级未处理异常 —— 远端一次 yank 把整个应用带走。
-                System.Diagnostics.Trace.WriteLine($"[VelaTerminalControl] 远端剪贴板写入失败:{ex.Message}");
+                Log.LogWarning("远端剪贴板写入失败:{Error}", ex.Message);
             }
         });
     }
@@ -4952,7 +4956,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaTerminalControl] 打开链接失败 {url}:{ex}");
+            Log.LogWarning(ex, "打开链接失败 {Url}", url);
         }
     }
 

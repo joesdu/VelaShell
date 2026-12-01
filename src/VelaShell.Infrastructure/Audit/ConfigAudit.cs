@@ -1,7 +1,8 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 
@@ -27,6 +28,8 @@ namespace VelaShell.Infrastructure.Audit;
 /// </remarks>
 internal static class ConfigAudit
 {
+    private static readonly ILogger Log = AppLog.For("Audit");
+
     /// <summary>详情里各段之间的分隔。</summary>
     internal const string Separator = " · ";
 
@@ -50,7 +53,7 @@ internal static class ConfigAudit
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 审计写不进去不能让保存失败:用户的改动已经落盘了。
-            Trace.WriteLine($"[Audit] {category}/{action} could not be written: {ex.Message}");
+            Log.LogWarning("{Category}/{Action} could not be written: {Error}", category, action, ex.Message);
         }
     }
 

@@ -1,7 +1,8 @@
-using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Infrastructure.Diagnostics;
 using VelaShell.Infrastructure.Persistence;
@@ -30,6 +31,8 @@ namespace VelaShell.Splash;
 /// </remarks>
 internal static class SplashScreen
 {
+    private static readonly ILogger Log = AppLog.For("Splash");
+
     /// <summary>关掉启动画面的环境变量(<c>VELASHELL_NO_SPLASH=1</c>):自动化测试、录屏与排障用。</summary>
     public const string DisableEnvironmentVariable = "VELASHELL_NO_SPLASH";
 
@@ -129,7 +132,7 @@ internal static class SplashScreen
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Splash] Splash screen failed: {ex}");
+            Log.LogWarning(ex, "Splash screen failed");
         }
         finally
         {

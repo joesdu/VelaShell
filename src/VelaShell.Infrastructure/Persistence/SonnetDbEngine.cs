@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using SonnetDB.Catalog;
 using SonnetDB.Documents;
 using SonnetDB.Engine;
@@ -7,6 +8,7 @@ using SonnetDB.Model;
 using SonnetDB.Sql;
 using SonnetDB.Sql.Execution;
 using SonnetDB.Storage.Format;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -22,6 +24,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </summary>
 public sealed class SonnetDbEngine : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>服务器分组文档集合名。</summary>
     public const string GroupsCollection = "session_groups";
     /// <summary>会话连接配置文档集合名(按 $.groupId 建索引)。</summary>
@@ -457,12 +461,12 @@ public sealed class SonnetDbEngine : IDisposable
                     continue; // 开库过程中被动过,不是孤儿
                 }
                 info.Delete();
-                Trace.WriteLine($"[VelaShell] Removed an orphaned SonnetDB segment temp file: {orphan.Path}");
+                Log.LogInformation("Removed an orphaned SonnetDB segment temp file: {Path}", orphan.Path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // 删不掉(被占用/无权限)就算了:开库绝不能因为一次清理失败而崩。
-                Trace.WriteLine($"[VelaShell] Could not remove the orphaned segment temp file {orphan.Path}: {ex.Message}");
+                Log.LogWarning("Could not remove the orphaned segment temp file {Path}: {Error}", orphan.Path, ex.Message);
             }
         }
     }

@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Ssh.Diagnostics;
 using VelaShell.Ssh.Session;
 
@@ -25,6 +26,8 @@ namespace VelaShell.Infrastructure.Ssh;
 /// </remarks>
 internal static class SshDisconnectLog
 {
+    private static readonly ILogger Log = AppLog.For("SSH");
+
     /// <summary>落盘文本的长度上限;对端描述是不可信文本,异常消息里也可能带着它。</summary>
     private const int TextLimit = 256;
 
@@ -32,7 +35,7 @@ internal static class SshDisconnectLog
     /// <param name="connection">刚建好的连接(含跳板链上的每一跳)。</param>
     /// <param name="target">这条连接连的是谁,<c>用户@主机:端口</c>。</param>
     internal static void Watch(SshConnection connection, string target)
-        => _ = Watch(connection.Completion, target, TimeProvider.System, static line => Trace.WriteLine(line));
+        => _ = Watch(connection.Completion, target, TimeProvider.System, static line => Log.LogInformation("{Line}", line));
 
     /// <summary>同上,时钟与写日志的地方由调用方给(测试用)。起始时刻在挂上的这一刻取,不等结束。</summary>
     internal static Task Watch(Task<SshException> completion, string target, TimeProvider clock, Action<string> write)
@@ -46,14 +49,14 @@ internal static class SshDisconnectLog
         write(Describe(target, reason, connectedAt));
     }
 
-    /// <summary>一行日志:谁、什么时候连上的、为什么结束。</summary>
+    /// <summary>一行日志:谁、什么时候连上的、为什么结束(类别 <c>SSH</c> 由日志器加在前面,落盘后是 <c>[SSH] 用户@主机:端口 closed …</c>,诊断包的脱敏认的就是这个样子)。</summary>
     internal static string Describe(string target, SshException reason, DateTimeOffset connectedAt)
     {
         var line = new StringBuilder();
         // 日志行用英文:它是给看日志的人的,不随界面语言变;库给的原因消息原样附在后面。
         // 时刻与日志行前缀同样写本地时间,另带偏移:跨了夏令时或改过时区,也减得出真实的时长
         line.Append(CultureInfo.InvariantCulture,
-            $"[SSH] {target} closed (connected since {connectedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}): ");
+            $"{target} closed (connected since {connectedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}): ");
         if (reason.Reason == SshFailureReason.Aborted)
         {
             line.Append("closed locally");

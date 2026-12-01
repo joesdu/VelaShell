@@ -1,6 +1,8 @@
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.OutputRules;
@@ -21,6 +23,8 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShellSession
 {
+    private static readonly ILogger Log = AppLog.For("Suggest");
+
     /// <summary>「已复制」回执停留的时长;与连接配置页保持一致。</summary>
     private static readonly TimeSpan CopyFeedbackDuration = TimeSpan.FromSeconds(2);
 
@@ -364,14 +368,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         InputTracker.UseEncoding(TerminalEmulator.SessionEncoding);
         InputTracker.Process(data);
         // 每键路径:先查开关再拼实参,否则关着诊断每键也分配 3 个字符串。
-        if (SuggestDiag.IsEnabled)
+        if (Log.IsEnabled(LogLevel.Debug))
         {
-            SuggestDiag.Log(
-                "typed",
-                $"""
-                bytes=[{Convert.ToHexString(data)}] input="{InputTracker.CurrentInput ?? "<unknown>"}"
-                """
-            );
+            Log.LogDebug("[typed] bytes=[{ToHexString}] input=\"{CurrentInput}\"", Convert.ToHexString(data), InputTracker.CurrentInput ?? "<unknown>");
         }
     }
 

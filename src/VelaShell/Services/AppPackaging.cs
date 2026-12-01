@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -17,6 +18,8 @@ namespace VelaShell.Services;
 /// </summary>
 internal static partial class AppPackaging
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>缓冲区不足 —— 说明确实取到了包全名(本进程有包身份)。</summary>
     private const uint ErrorInsufficientBuffer = 122;
 
@@ -45,13 +48,13 @@ internal static partial class AppPackaging
             {
                 return result == ErrorInsufficientBuffer;
             }
-            Trace.WriteLine($"[VelaShell] Unexpected GetCurrentPackageFullName result {result}; assuming unpackaged.");
+            Log.LogWarning("Unexpected GetCurrentPackageFullName result {Result}; assuming unpackaged.", result);
             return false;
         }
         catch (Exception ex)
         {
             // Windows 8 以前没有这个导出;取不到就按便携版处理,自更新自会因目录不可写而止步。
-            Trace.WriteLine($"[VelaShell] Package identity probe failed, assuming unpackaged: {ex.Message}");
+            Log.LogWarning("Package identity probe failed, assuming unpackaged: {Error}", ex.Message);
             return false;
         }
     }

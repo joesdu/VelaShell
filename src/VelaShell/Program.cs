@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Avalonia;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Diagnostics;
 using VelaShell.Infrastructure.Persistence;
@@ -17,6 +18,8 @@ namespace VelaShell;
 
 internal static partial class Program
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     // 整个进程生命周期内持有,以便第二次启动能检测到我们。退出时释放。
     private static Mutex? _singleInstanceMutex;
 
@@ -43,11 +46,22 @@ internal static partial class Program
 
         NormalizeWorkingDirectory();
 
-        // 诊断日志要尽早挂上:它一挂,后面每一处 Trace.WriteLine 都自动落盘。
+        // 诊断日志要尽早挂上:它一挂,后面每一处日志(AppLog / ILogger → Serilog)都自动落盘。
         // 必须排在 --data-root 解析之后(日志跟着数据根走),排在异常守卫之前
         // (守卫要往里写崩溃记录)。自己内部全 try/catch,建不出目录也不会挡启动。
         DiagnosticLog.Initialize(new VelaShellStoragePaths().LogsDirectory);
+        try
+        {
+            RunAfterLoggingInitialized(args, startup);
+        }
+        finally
+        {
+            DiagnosticLog.CloseAndFlush();
+        }
+    }
 
+    private static void RunAfterLoggingInitialized(string[] args, VelaShellStartupArguments startup)
+    {
         // 启动打点的第一个点。刻意排在日志初始化之后 —— 打点本身要落进日志才有意义;
         // 基准是进程创建时刻,所以这一点的数值里已经含了运行时初始化与 JIT 的开销。
         StartupTrace.Mark("Main");
@@ -115,7 +129,6 @@ internal static partial class Program
             // 上面的单实例守卫挡不住这一类:持锁者可能压根不是一个正常实例(Avalonia 预览器 /
             // VS 设计器曾经就会 —— 见 App.Initialize 的设计期守卫),也可能是上一个实例
             // 尚未退干净;两种情况下互斥锁都是空的。给一句说得清的提示后干净退出,不再 rethrow。
-            Trace.WriteLine($"[VelaShell] Database locked at startup: {ex}");
             DiagnosticLog.WriteStartupFailure("Database locked at startup.", ex);
             // 先收掉启动画面再弹框,否则提示框会被画面压在底下。
             SplashScreen.Close(wait: true);
@@ -124,7 +137,6 @@ internal static partial class Program
         catch (Exception ex)
         {
             // 最后手段:向测试人员弹出可读对话框,而非原始的 .NET 崩溃框。
-            Trace.WriteLine($"[VelaShell] Fatal startup error: {ex}");
             DiagnosticLog.WriteStartupFailure("Fatal startup error.", ex);
             DiagnosticLog.WriteCrash("FatalStartupError", ex);
             SplashScreen.Close(wait: true);
@@ -291,7 +303,7 @@ internal static partial class Program
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Forwarding to running instance failed: {ex}");
+            Log.LogWarning(ex, "Forwarding to running instance failed");
             return false;
         }
     }
@@ -313,7 +325,7 @@ internal static partial class Program
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-    /// <summary>在 Windows 上显示原生消息框;其他平台退路为 Trace。</summary>
+    /// <summary>在 Windows 上显示原生消息框;其他平台退路为写进诊断日志。</summary>
     private static void ShowMessage(string text, string caption)
     {
         if (OperatingSystem.IsWindows())
@@ -323,7 +335,7 @@ internal static partial class Program
         }
         else
         {
-            Trace.WriteLine($"[VelaShell] {caption}: {text}");
+            Log.LogInformation("{Caption}: {Text}", caption, text);
         }
     }
 
@@ -335,13 +347,13 @@ internal static partial class Program
     {
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            Trace.WriteLine($"[VelaShell] Unobserved task exception: {e.Exception}");
+            Log.LogError(e.Exception, "Unobserved task exception");
             DiagnosticLog.WriteCrash("UnobservedTaskException", e.Exception);
             e.SetObserved();
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            Trace.WriteLine($"[VelaShell] Unhandled domain exception: {e.ExceptionObject}");
+            Log.LogError("Unhandled domain exception: {ExceptionObject}", e.ExceptionObject);
             DiagnosticLog.WriteCrash("UnhandledException", e.ExceptionObject);
         };
     }

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Ssh;
 
 namespace VelaShell.Infrastructure.Pty;
@@ -17,6 +19,8 @@ namespace VelaShell.Infrastructure.Pty;
 [SupportedOSPlatform(nameof(OSPlatform.Windows))]
 public sealed partial class ConPtyShellStream : IShellStreamWrapper
 {
+    private static readonly ILogger Log = AppLog.For("LocalShell");
+
     private readonly IntPtr _console;
     private readonly FileStream _input;
     private readonly IntPtr _job;
@@ -77,7 +81,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             // 说明是读端自己出了问题,不记一笔就只剩一个毫无线索的「会话已结束」(#847)。
             if (!_closed && !_disposed && ex is not OperationCanceledException)
             {
-                Trace.WriteLine($"[LocalShell] pid={_process.Id} read failed, treating as EOF: {ex.GetType().Name}: {ex.Message}");
+                Log.LogWarning("pid={Id} read failed, treating as EOF: {Name}: {Error}", _process.Id, ex.GetType().Name, ex.Message);
             }
             return 0;
         }
@@ -256,7 +260,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             var process = Process.GetProcessById((int)processInfo.dwProcessId);
             var stream = new ConPtyShellStream(console, input, output, process, job);
             var lifetime = Stopwatch.StartNew();
-            Trace.WriteLine($"[LocalShell] started pid={processInfo.dwProcessId} size={columns}x{rows} job={(job != IntPtr.Zero ? "yes" : "no")} cwd=\"{workingDirectory}\" cmd={commandLine}");
+            Log.LogInformation("started pid={DwProcessId} size={Columns}x{Rows} job={Value} cwd=\"{WorkingDirectory}\" cmd={CommandLine}", processInfo.dwProcessId, columns, rows, (job != IntPtr.Zero ? "yes" : "no"), workingDirectory, commandLine);
 
             // 子进程退出(exit / 崩溃)→ 关伪控制台,读端断管 → EOF → 标签断开。
             // 注意:ClosePseudoConsole 会立刻终止 conhost 的输出泵,退出瞬间可能还有
@@ -265,7 +269,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             process.Exited += (_, _) => _ = Task.Run(async () =>
             {
                 // 退出码是「shell 为什么一打开就没了」唯一的线索(0xC0000142 之类是被拦/初始化失败,0 是读到 EOF 正常退出)。
-                Trace.WriteLine($"[LocalShell] exited pid={processInfo.dwProcessId} code={DescribeExitCode(process)} after {lifetime.ElapsedMilliseconds} ms");
+                Log.LogInformation("exited pid={DwProcessId} code={DescribeExitCode} after {ElapsedMilliseconds} ms", processInfo.dwProcessId, DescribeExitCode(process), lifetime.ElapsedMilliseconds);
                 await Task.Delay(300).ConfigureAwait(false);
                 stream.CloseConsole();
             });

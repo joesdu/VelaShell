@@ -1277,7 +1277,7 @@ public sealed partial class RemoteTransferTests
                 // 服务端原话不可信:里面的终端转义序列不能原样到达插件与模型。
                 return Task.FromException(new VelaSftpPermissionDeniedException("Permission denied: quota-7f3a \u001b]52;c;cGF5bG9hZA==\u0007"));
             });
-        using var trace = new TraceCapture();
+        using var trace = new LogCapture();
         using var api = new RemoteFsCapability(_sftp, _connections, pluginId: "test.transfer", uploadPermissions: AllowUploads());
         try
         {
@@ -1316,7 +1316,7 @@ public sealed partial class RemoteTransferTests
                 throw new IOException("write failed: quota-7f3a \u001b]52;c;cGF5bG9hZA==\u0007\n" + forged + (char)0x2028 + forged + "\r\n" + new string('x', 64 * 1024),
                     new VelaSftpPermissionDeniedException("Permission denied"));
             });
-        using var trace = new TraceCapture();
+        using var trace = new LogCapture();
         using var api = new RemoteFsCapability(_sftp, _connections, pluginId: "test.transfer", uploadPermissions: AllowUploads());
         try
         {
@@ -2547,20 +2547,6 @@ public sealed partial class RemoteTransferTests
         private static partial sbyte RtlSetProcessPlaceholderCompatibilityMode(sbyte mode);
     }
 
-    /// <summary>收集宿主写进 <see cref="Trace" /> 的日志;本程序集不并行跑测试,全局监听器不会串到别的用例。</summary>
-    private sealed class TraceCapture : TraceListener
-    {
-        private readonly StringBuilder _text = new();
-        public TraceCapture() => Trace.Listeners.Add(this);
-        public string Text { get { lock (_text) return _text.ToString(); } }
-        public override void Write(string? message) { lock (_text) _text.Append(message); }
-        public override void WriteLine(string? message) { lock (_text) _text.AppendLine(message); }
-        protected override void Dispose(bool disposing)
-        {
-            Trace.Listeners.Remove(this);
-            base.Dispose(disposing);
-        }
-    }
     private static async Task<RemoteTransferSnapshot> Terminal(RemoteFsCapability api, string id)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Infrastructure.Plugins;
 
 namespace VelaShell.Services.Plugins;
@@ -16,6 +17,8 @@ namespace VelaShell.Services.Plugins;
 /// </remarks>
 internal sealed class AvaloniaPluginStateReleaser : IPluginSharedStateReleaser
 {
+    private static readonly ILogger Log = AppLog.For("Plugins");
+
     /// <inheritdoc />
     public void Release(string pluginId, IReadOnlyList<Type> types)
     {
@@ -31,7 +34,7 @@ internal sealed class AvaloniaPluginStateReleaser : IPluginSharedStateReleaser
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[Plugins] Could not release Avalonia state of '{pluginId}': {ex.Message}");
+                Log.LogWarning("Could not release Avalonia state of '{PluginId}': {Error}", pluginId, ex.Message);
             }
         });
     }

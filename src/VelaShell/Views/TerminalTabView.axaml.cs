@@ -9,9 +9,11 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Services;
@@ -28,6 +30,10 @@ namespace VelaShell.Views;
 /// </summary>
 public partial class TerminalTabView : UserControl
 {
+    private static readonly ILogger PasswordFillLog = AppLog.For("PasswordFill");
+    private static readonly ILogger SuggestLog = AppLog.For("Suggest");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+
     private readonly IKeyboardShortcutService _shortcutService;
 
     // 共享密码列表随提示符出现、随上下文变化消失:一次弹出对应一次填入,关掉即作废,
@@ -188,7 +194,7 @@ public partial class TerminalTabView : UserControl
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 读不出来不等于没有:照实说读取失败,别让用户去设置里找一份其实存在的凭据。
-            System.Diagnostics.Trace.WriteLine($"[PasswordFill] Listing shared credentials failed: {ex}");
+            PasswordFillLog.LogWarning(ex, "Listing shared credentials failed");
             items = [];
             status = "PasswordFill_ReadFailed";
         }
@@ -532,7 +538,7 @@ public partial class TerminalTabView : UserControl
         // 终端,保证输入永远可自行恢复,而不是只能关标签页重连。
         if (SuggestPopup.IsOpen && !IsFocused && _termControl is { IsFocused: false })
         {
-            SuggestDiag.Log("self-heal", $"view={GetHashCode():X} key={e.Key} focus escaped -> dismiss+refocus");
+            SuggestLog.LogDebug("[self-heal] view={HashCode:X} key={Key} focus escaped -> dismiss+refocus", GetHashCode(), e.Key);
             DismissSuggestions(suppress: false);
             FocusTerminal();
         }
@@ -615,10 +621,7 @@ public partial class TerminalTabView : UserControl
         _suggestVm = DataContext as TerminalTabViewModel;
         _suggestVm?.InputTracker.InputChanged += OnTrackedInputChanged;
         _suggestVm?.Disconnected += OnSuggestVmDisconnected;
-        SuggestDiag.Log(
-            "hook",
-            $"view={GetHashCode():X} vm={_suggestVm?.GetHashCode():X} provider={(_suggestVm?.SuggestionProvider is null ? "null" : "ok")}"
-        );
+        SuggestLog.LogDebug("[hook] view={HashCode:X} vm={HashCode2:X} provider={Value}", GetHashCode(), _suggestVm?.GetHashCode(), (_suggestVm?.SuggestionProvider is null ? "null" : "ok"));
         DismissSuggestions(suppress: false);
     }
 
@@ -647,16 +650,11 @@ public partial class TerminalTabView : UserControl
     {
         ClosePasswordPopup(suppress: true);
         string input = EffectiveInput();
-        // 每键路径:先查开关再拼实参(急切求值防线,见 SuggestDiag.IsEnabled)。
-        if (SuggestDiag.IsEnabled)
+        // 每键路径:先查门槛再拼实参 —— 日志的实参照样急切求值,补全诊断默认关着,不设防的话每键白白分配几个字符串。
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
-            SuggestDiag.Log(
-                "changed",
-                $"""
-                view={GetHashCode():X} attached={IsAttachedToVisualTree()} known="{_suggestVm?.InputTracker.CurrentInput
-                    ?? "<unknown>"}" effective="{input}" suppressed="{_suppressedInput}"
-                """
-            );
+            SuggestLog.LogDebug("[changed] view={HashCode:X} attached={IsAttachedToVisualTree} known=\"{CurrentInput}\" effective=\"{Input}\" suppressed=\"{SuppressedInput}\"", GetHashCode(), IsAttachedToVisualTree(), _suggestVm?.InputTracker.CurrentInput
+                    ?? "<unknown>", input, _suppressedInput);
         }
         // 程序注入(快捷命令下发)不是用户键入:收起并记为已抑制,待用户继续
         // 编辑(输入内容变化)后再恢复正常补全。
@@ -819,12 +817,12 @@ public partial class TerminalTabView : UserControl
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
         if (seq != _suggestSeq)
         {
-            SuggestDiag.Log("apply", $"seq {seq} stale (now {_suggestSeq})");
+            SuggestLog.LogDebug("[apply] seq {Seq} stale (now {SuggestSeq})", seq, _suggestSeq);
             return;
         }
         if (items.Count == 0)
         {
-            SuggestDiag.Log("apply", "0 items -> close");
+            SuggestLog.LogDebug("[apply] 0 items -> close");
             CloseSuggestPopup(suppress: false);
             ClearGhost();
             return;
@@ -833,7 +831,7 @@ public partial class TerminalTabView : UserControl
         string input = EffectiveInput();
         if (input == _suppressedInput)
         {
-            SuggestDiag.Log("apply", "input suppressed -> drop");
+            SuggestLog.LogDebug("[apply] input suppressed -> drop");
             return;
         }
         if (!openPanel)
@@ -845,7 +843,7 @@ public partial class TerminalTabView : UserControl
         // 也不得在自己被系统隐藏时开出"看不见却拦键"的僵尸弹层——直接丢弃。
         if (_hostWindow is { IsActive: false })
         {
-            SuggestDiag.Log("apply", "host window inactive -> drop, no open");
+            SuggestLog.LogDebug("[apply] host window inactive -> drop, no open");
             CloseSuggestPopup(suppress: false);
             ClearGhost();
             return;
@@ -862,10 +860,7 @@ public partial class TerminalTabView : UserControl
             SuggestPopup.PlacementRect = _termControl.GetCursorRect(input.Length).Inflate(new Thickness(0, CursorPopupGap));
         }
         SuggestPopup.IsOpen = true;
-        SuggestDiag.Log(
-            "apply",
-            $"opened with {items.Count} items, isOpen={SuggestPopup.IsOpen}, target={(SuggestPopup.PlacementTarget is null ? "null" : "ok")}"
-        );
+        SuggestLog.LogDebug("[apply] opened with {ItemsCount} items, isOpen={IsOpen}, target={Value}", items.Count, SuggestPopup.IsOpen, (SuggestPopup.PlacementTarget is null ? "null" : "ok"));
     }
 
     /// <summary>
@@ -891,7 +886,7 @@ public partial class TerminalTabView : UserControl
                 // 只交完整候选;剩余部分由控件每帧按屏上"光标左侧已回显文本"现算(见
                 // CurrentGhostRemainder),不再逐键回推,故键入/退格/空格均恒贴光标、不受回显延迟影响。
                 _termControl.SetGhostSuggestion(item.Text);
-                SuggestDiag.Log("ghost", $"\"{item.Text}\" remainder {item.Text.Length - input.Length} chars");
+                SuggestLog.LogDebug("[ghost] \"{Text}\" remainder {Value} chars", item.Text, item.Text.Length - input.Length);
                 return;
             }
         }
@@ -904,10 +899,7 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void OnSuggestPopupClosedByPlatform()
     {
-        SuggestDiag.Log(
-            "popup-closed",
-            $"view={GetHashCode():X} termFocused={_termControl?.IsFocused} attached={IsAttachedToVisualTree()}"
-        );
+        SuggestLog.LogDebug("[popup-closed] view={HashCode:X} termFocused={IsFocused} attached={IsAttachedToVisualTree}", GetHashCode(), _termControl?.IsFocused, IsAttachedToVisualTree());
         _suggestions = [];
         ClearGhost();
         if (_termControl is { IsFocused: false } && IsAttachedToVisualTree())
@@ -925,7 +917,7 @@ public partial class TerminalTabView : UserControl
         if (SuggestPopup.IsOpen)
         {
             // 只记真实的开→关转换,不记每键空转(诊断关闭时本行零开销)。
-            SuggestDiag.Log("close", $"view={GetHashCode():X} suppress={suppress}");
+            SuggestLog.LogDebug("[close] view={HashCode:X} suppress={Suppress}", GetHashCode(), suppress);
             SuggestPopup.IsOpen = false;
         }
         _suggestions = [];
@@ -1111,7 +1103,7 @@ public partial class TerminalTabView : UserControl
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // 询问框本身出了错(窗口正在关之类):当作取消,别把含占位的原文写进去。
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Quick command variables prompt failed: {ex.Message}");
+                VelaShellLog.LogWarning("Quick command variables prompt failed: {Error}", ex.Message);
             }
             if (text is not null
                 && ReferenceEquals(vm, _suggestVm)
@@ -1268,7 +1260,7 @@ public partial class TerminalTabView : UserControl
     private void OnHostWindowDeactivated(object? sender, EventArgs e)
     {
         ClosePasswordPopup();
-        SuggestDiag.Log("deactivated", $"view={GetHashCode():X} popupOpen={SuggestPopup.IsOpen}");
+        SuggestLog.LogDebug("[deactivated] view={HashCode:X} popupOpen={IsOpen}", GetHashCode(), SuggestPopup.IsOpen);
         DismissSuggestions(suppress: false);
     }
 
@@ -1289,10 +1281,7 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void OnHostWindowActivated(object? sender, EventArgs e)
     {
-        SuggestDiag.Log(
-            "activated",
-            $"view={GetHashCode():X} popupOpen={SuggestPopup.IsOpen} termFocused={_termControl?.IsFocused} -> force repaint"
-        );
+        SuggestLog.LogDebug("[activated] view={HashCode:X} popupOpen={IsOpen} termFocused={IsFocused} -> force repaint", GetHashCode(), SuggestPopup.IsOpen, _termControl?.IsFocused);
 
         // ① 立即重绘终端 + 下一拍强制整棵可视树重绘(DWM 表面恢复可能晚于激活事件;
         //    整树重绘确保合成器一定提交一整帧新画面到 DWM,兜住单控件 InvalidateVisual

@@ -9,7 +9,9 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Core.XServer;
 using VelaShell.Infrastructure.XServer;
@@ -35,6 +37,8 @@ namespace VelaShell.Services.XServer;
 /// </remarks>
 public sealed class AvaloniaXServerHost : IEmbeddedXServerHost
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     private readonly Dictionary<XTopLevelWindow, XNativeWindow> _windows = [];
 
     /// <summary>映射着、但不给原生窗口的桌面类窗口(见 <see cref="IsDesktop" />)。只在 UI 线程上碰。</summary>
@@ -499,7 +503,7 @@ public sealed class AvaloniaXServerHost : IEmbeddedXServerHost
         _desktopRead = null;
         if (read.IsFaulted)
         {
-            Trace.WriteLine($"[XServer] cannot read the desktop keyboard: {read.Exception.InnerException?.Message}");
+            Log.LogWarning("cannot read the desktop keyboard: {Message}", read.Exception.InnerException?.Message);
         }
         // 读的期间服务端停了 / 换了一个:结果不交给它(新服务端附着时自己会再读)。
         if (ReferenceEquals(_server, server) && read.IsCompletedSuccessfully && read.Result is { } desktop)
@@ -878,7 +882,7 @@ public sealed class AvaloniaXServerHost : IEmbeddedXServerHost
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] clipboard write failed: {ex.Message}");
+            Log.LogWarning("clipboard write failed: {Error}", ex.Message);
         }
     }));
 
@@ -1064,7 +1068,7 @@ public sealed class AvaloniaXServerHost : IEmbeddedXServerHost
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] clipboard image could not be decoded: {ex.Message}");   // X 程序给的不是图片:只交其余格式
+            Log.LogWarning("clipboard image could not be decoded: {Error}", ex.Message);   // X 程序给的不是图片:只交其余格式
             return null;
         }
     }
@@ -1376,7 +1380,7 @@ public sealed class AvaloniaXServerHost : IEmbeddedXServerHost
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] clipboard read failed: {ex.Message}");
+            Log.LogWarning("clipboard read failed: {Error}", ex.Message);
         }
     }
 

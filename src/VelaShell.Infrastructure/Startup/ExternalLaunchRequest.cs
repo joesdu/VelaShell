@@ -151,7 +151,7 @@ public sealed class ExternalLaunchRequest
     [JsonIgnore]
     public string DisplayTarget => HostAddress.FormatTarget(Username, Host, Port);
 
-    /// <summary>诊断用的字符串。**刻意不含密码**:这条随时可能被 Trace 抄进日志文件。</summary>
+    /// <summary>诊断用的字符串。**刻意不含密码**:这条随时可能被抄进日志文件。</summary>
     public override string ToString() =>
         $"{Kind} {Scheme}://{DisplayTarget} (origin={Origin}, credentials={(Password is null ? "none" : "supplied")})";
 }

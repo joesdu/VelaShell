@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
@@ -16,6 +18,8 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public class FileTransferViewModel : ReactiveObject, IDraggablePanel
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>面板位置的存储位置(IAppDataStore 的用途之一即 UI 配置)。</summary>
     private const string LayoutCollection = "ui-layout";
 
@@ -257,7 +261,7 @@ public class FileTransferViewModel : ReactiveObject, IDraggablePanel
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // 读不出来就当没有:队列只是锦上添花,不能让启动因此出错。
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Transfer queue restore failed: {ex.Message}");
+                Log.LogWarning("Transfer queue restore failed: {Error}", ex.Message);
             }
         }
     }

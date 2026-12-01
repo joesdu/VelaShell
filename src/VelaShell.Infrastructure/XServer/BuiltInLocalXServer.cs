@@ -1,10 +1,11 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Core.XServer;
 using VelaShell.Ssh.Transport;
@@ -43,6 +44,8 @@ namespace VelaShell.Infrastructure.XServer;
 /// </remarks>
 public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     private readonly ISettingsService _settings;
     private readonly Func<IEmbeddedXServerHost?> _host;
     private readonly Func<int, CancellationToken, Task<bool>> _isDisplayInUse;
@@ -323,7 +326,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
                 // 原先整个服务端起不来,连 SSH 的 X11 转发一并失败(不开 TCP 之后,macOS 上快速切换用户时第二个用户就会碰上)。
                 if (ex is IOException && listen && !ListensOnTcp(options))
                 {
-                    Trace.WriteLine($"[XServer] no local transport could be opened on :{display} ({ex.Message}); serving SSH forwarding only");
+                    Log.LogWarning("no local transport could be opened on :{Display} ({Error}); serving SSH forwarding only", display, ex.Message);
                     listen = false;
                     warning = Strings.Get("XServer_WarnLocalUnavailable");
                     continue;
@@ -333,7 +336,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
                 if (ex is SocketException && options.DisplayNumber < 0 && attempt < MaxStartAttempts
                     && await VcXsrvLocalXServer.SelectFreeDisplayAsync(_isDisplayInUse, cancellationToken, display + 1).ConfigureAwait(false) is { } next)
                 {
-                    Trace.WriteLine($"[XServer] display :{display} was taken while starting; trying :{next}");
+                    Log.LogInformation("display :{Display} was taken while starting; trying :{Next}", display, next);
                     display = next;
                     SetState(XServerState.Starting, display);
                     continue;
@@ -362,9 +365,14 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
             _generation++;
         }
         host.GrabStallReported += OnGrabStallReported;
-        Trace.WriteLine(listen
-            ? $"[XServer] built-in server listening on :{display}"
-            : $"[XServer] built-in server :{display} serving SSH forwarding only (no local transport)");
+        if (listen)
+        {
+            Log.LogInformation("built-in server listening on :{Display}", display);
+        }
+        else
+        {
+            Log.LogInformation("built-in server :{Display} serving SSH forwarding only (no local transport)", display);
+        }
         RaiseStateChanged();
         return warning is null ? XServerStartResult.Ok : new XServerStartResult(true, Warning: warning);
     }
@@ -413,6 +421,13 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         SetStopped();
     }
 
+    /// <summary>服务端自己的日志行:共用的那个记在 <c>[XServer]</c>,按会话分出来的记在 <c>[XServer 标签]</c>。</summary>
+    private static Action<string> ServerLog(string? label)
+    {
+        ILogger log = label is null ? Log : AppLog.For($"XServer {label}");
+        return line => log.LogInformation("{Line}", line);
+    }
+
     /// <summary>
     /// 一个服务端的选项:共用的那个带 cookie、照常监听(<paramref name="listen" /> 为假时什么都不听:本机的传输一种都开不起来时退到这一步);
     /// 按会话分出来的(<paramref name="cookie" /> 为 null)什么都不听,只经连接器喂流。
@@ -441,7 +456,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
             InputMethodName = options.UseHostInputMethod ? XServerInputMethod.Name : null,
             // 从 X 程序往本机拖出来(F16 的另一半):拖到 X 窗口以外时服务端接住,宿主发起一次本机的拖放。单窗口模式下根窗口是远端桌面的。
             AcceptOutgoingDrags = !rootful,
-            Log = label is null ? static line => Trace.WriteLine($"[XServer] {line}") : line => Trace.WriteLine($"[XServer {label}] {line}"),
+            Log = ServerLog(label),
         };
     }
 
@@ -515,7 +530,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
             {
                 _ = XAuthorityFile.Remove(published.Path, published.Host, published.Display, published.Cookie);
                 _published = published with { Host = hostName };
-                Trace.WriteLine($"[XServer] host name changed to {hostName}: the cookie was registered again");
+                Log.LogInformation("host name changed to {HostName}: the cookie was registered again", hostName);
             }
         }
         finally
@@ -532,7 +547,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         catch (SocketException ex)
         {
-            Trace.WriteLine($"[XServer] cannot get the host name; the cookie is not published: {ex.Message}");
+            Log.LogWarning("cannot get the host name; the cookie is not published: {Error}", ex.Message);
             return null;
         }
     }
@@ -703,7 +718,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] reporting a stalled server grab failed: {ex}");
+            Log.LogWarning(ex, "reporting a stalled server grab failed");
         }
     }
 
@@ -745,7 +760,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         if (server is null)
         {
-            Trace.WriteLine("[XServer] x11 channel refused: the built-in server is not running");
+            Log.LogWarning("x11 channel refused: the built-in server is not running");
             throw new InvalidOperationException("The built-in X server is not running.");
         }
         return session is null ? ValueTask.FromResult<Stream>(Serve(server, source)) : ConnectToSessionAsync(session, source);
@@ -761,7 +776,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.WriteLine($"[XServer] x11 channel refused: the display for {source.Label} could not be created: {ex.Message}");
+            Log.LogWarning("x11 channel refused: the display for {Label} could not be created: {Error}", source.Label, ex.Message);
             throw new IOException("The X display for this session could not be created.", ex);
         }
         return Serve(display.Server, source);
@@ -779,7 +794,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         if (_sessionDisplays.Count >= MaxSessionDisplays)
         {
-            Trace.WriteLine($"[XServer] x11 channel refused: already {MaxSessionDisplays} per-session displays");
+            Log.LogWarning("x11 channel refused: already {MaxSessionDisplays} per-session displays", MaxSessionDisplays);
             throw new InvalidOperationException($"Too many per-session X displays ({MaxSessionDisplays}).");
         }
         Task<SessionDisplay> created = CreateSessionDisplayAsync(key, source, options, _nextInstanceIndex++, _displayNumber ?? 0);
@@ -821,7 +836,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         // 之后这个会话再开 X 程序时照常另建一个。
         created.CloseRequested = (_, _) => _ = EndSessionDisplayAsync(key);
         host.SessionDisplayCloseRequested += created.CloseRequested;
-        Trace.WriteLine($"[XServer] per-session display #{index} for {source.Label}");
+        Log.LogInformation("per-session display #{Index} for {Label}", index, source.Label);
         // 会话已经断开时 Register 当场回调:照样收掉。
         created.Ended = source.SessionEnded.Register(() => _ = EndSessionDisplayAsync(key));
         return created;
@@ -861,7 +876,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         display.Host.SessionDisplayCloseRequested -= display.CloseRequested;
         display.Host.Detach();
         await display.Server.DisposeAsync().ConfigureAwait(false);
-        Trace.WriteLine($"[XServer] per-session display #{display.Index} for {display.Label} closed");
+        Log.LogInformation("per-session display #{Index} for {Label} closed", display.Index, display.Label);
     }
 
     /// <summary>一条接进 <paramref name="server" /> 的双工流:服务端那一端在后台服务,另一端交给 SSH。</summary>
@@ -930,7 +945,7 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] StateChanged handler failed: {ex}");
+            Log.LogWarning(ex, "StateChanged handler failed");
         }
     }
 

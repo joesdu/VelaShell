@@ -2,9 +2,11 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -368,6 +370,8 @@ public sealed class SessionHealthRowViewModel : ReactiveObject
 /// </remarks>
 public sealed class SessionHealthCheckViewModel : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For("HealthCheck");
+
     /// <summary>同时在查的最多几台,与整组打开(<see cref="MainWindowViewModel.OpenManyConcurrency" />)一致。</summary>
     public const int Concurrency = MainWindowViewModel.OpenManyConcurrency;
 
@@ -578,7 +582,7 @@ public sealed class SessionHealthCheckViewModel : ReactiveObject
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                Trace.WriteLine($"[HealthCheck] 读取配置 {profileId} 失败:{ex.Message}");
+                Log.LogWarning("读取配置 {ProfileId} 失败:{Error}", profileId, ex.Message);
             }
         }
         IsRunning = true;
@@ -630,7 +634,7 @@ public sealed class SessionHealthCheckViewModel : ReactiveObject
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                Trace.WriteLine($"[HealthCheck] 读取配置 {row.Profile.Id} 失败:{ex.Message}");
+                Log.LogWarning("读取配置 {Id} 失败:{Error}", row.Profile.Id, ex.Message);
             }
         }
         if (removed)

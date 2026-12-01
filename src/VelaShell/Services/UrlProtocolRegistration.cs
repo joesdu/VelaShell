@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -16,6 +18,8 @@ namespace VelaShell.Services;
 /// </summary>
 public static class UrlProtocolRegistration
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>关联的 scheme 列表。telnet/ftp 不在其中:前者本应用不支持,后者会抢走系统既有关联。</summary>
     private static readonly string[] Schemes = ["ssh", "sftp"];
 
@@ -47,7 +51,7 @@ public static class UrlProtocolRegistration
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] URL protocol registration failed: {ex.Message}");
+            Log.LogWarning("URL protocol registration failed: {Error}", ex.Message);
         }
     }
 

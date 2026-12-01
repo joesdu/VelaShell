@@ -1,9 +1,10 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using SonnetDB.Documents;
 using VelaShell.Core.Data;
 using VelaShell.Core.Import;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Infrastructure.Persistence;
@@ -28,6 +29,8 @@ public sealed class SonnetDbSettingsService(
     IReadOnlyList<string>? legacyDirectories = null,
     ISecretProtector? protector = null) : ISettingsService
 {
+    private static readonly ILogger Log = AppLog.For("Settings");
+
     private const string SettingsDocId = "settings";
     private const string StateDocId = "state";
 
@@ -154,7 +157,7 @@ public sealed class SonnetDbSettingsService(
                 settings.Proxy.Password = string.Empty;
                 _unreadableProxyPassword = new(storedPassword, ProxyOwner(settings.Proxy));
                 _storedProxyPassword = _unreadableProxyPassword;
-                Trace.WriteLine($"[Settings] The saved proxy password could not be decrypted after startup ({ex.Message}); it is kept as is and treated as empty.");
+                Log.LogWarning("The saved proxy password could not be decrypted after startup ({Error}); it is kept as is and treated as empty.", ex.Message);
             }
             _settingsJsonCache = SonnetDbJson.Serialize(settings);
             published.Proxy.Password = settings.Proxy.Password;
@@ -292,7 +295,7 @@ public sealed class SonnetDbSettingsService(
     {
         if (proxy.Password.Length > 0)
         {
-            Trace.WriteLine("[Settings] The proxy password was not re-saved: saved secrets are locked by the master password.");
+            Log.LogInformation("The proxy password was not re-saved: saved secrets are locked by the master password.");
         }
         return (_storedProxyPassword ?? _unreadableProxyPassword) is { } frozen && SettingsTransfer.SameProxy(frozen.Proxy, proxy)
             ? frozen.Ciphertext
@@ -322,7 +325,7 @@ public sealed class SonnetDbSettingsService(
             }
             _storedProxyPassword = kept;
             _unreadableProxyPassword = null;
-            Trace.WriteLine("[Settings] The saved proxy password was decrypted after the master password was entered.");
+            Log.LogInformation("The saved proxy password was decrypted after the master password was entered.");
         }
     }
 
@@ -347,7 +350,7 @@ public sealed class SonnetDbSettingsService(
         }
         _unreadableProxyPassword = new(stored, ProxyOwner(settings.Proxy));
         settings.Proxy.Password = string.Empty;
-        Trace.WriteLine("[Settings] The saved proxy password could not be decrypted with this device's key; it is kept as is and treated as empty.");
+        Log.LogWarning("The saved proxy password could not be decrypted with this device's key; it is kept as is and treated as empty.");
     }
 
     /// <summary>记下「这份密码属于哪台代理」用的副本(只用类型、主机、端口、用户名)。</summary>

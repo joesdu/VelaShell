@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sync;
 
@@ -104,7 +106,7 @@ public sealed partial class GistSyncService
         if (outcome is string note)
         {
             // 推送这条路上没有结果消息可附,原因只记日志;拉取与核对那条路会把它报给用户。
-            Trace.WriteLine($"[Sync] 布局模板这次没有推送:{note}");
+            Log.LogInformation("布局模板这次没有推送:{Note}", note);
         }
         return outcome is LayoutTemplateMergeResult { RemoteChanged: true } merge ? BuildLayoutTemplatesContent(config, merge.Merged) : null;
     }
@@ -170,7 +172,7 @@ public sealed partial class GistSyncService
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             // 本机库读写失败只跳过模板这一份:设置与连接已经同步了,不该因为它整次报失败。
-            Trace.WriteLine($"[Sync] 合并布局模板失败:{ex.Message}");
+            Log.LogWarning("合并布局模板失败:{Error}", ex.Message);
             return Strings.Format("SyncSvc_LayoutsFailed", ex.Message);
         }
     }
@@ -202,7 +204,7 @@ public sealed partial class GistSyncService
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            Trace.WriteLine($"[Sync] 恢复布局模板失败:{ex.Message}");
+            Log.LogWarning("恢复布局模板失败:{Error}", ex.Message);
             return Strings.Format("SyncSvc_LayoutsFailed", ex.Message);
         }
     }
@@ -251,7 +253,7 @@ public sealed partial class GistSyncService
             if (envelope is null
                 || !string.Equals(envelope.Format, LayoutTemplatesSyncEnvelope.FormatId, StringComparison.OrdinalIgnoreCase))
             {
-                Trace.WriteLine("[Sync] 云端的布局模板文件格式不对,按没有处理。");
+                Log.LogInformation("云端的布局模板文件格式不对,按没有处理。");
                 return new MissingRemoteLayoutTemplates();
             }
             if (envelope.SchemaVersion > LayoutTemplatesSyncEnvelope.CurrentSchemaVersion)
@@ -277,7 +279,7 @@ public sealed partial class GistSyncService
         }
         catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or NotSupportedException)
         {
-            Trace.WriteLine($"[Sync] 云端的布局模板文件读不出来,按没有处理:{ex.Message}");
+            Log.LogWarning("云端的布局模板文件读不出来,按没有处理:{Error}", ex.Message);
             return new MissingRemoteLayoutTemplates();
         }
     }

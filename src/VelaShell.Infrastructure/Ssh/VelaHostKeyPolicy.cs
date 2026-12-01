@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -50,6 +52,8 @@ internal sealed class VelaHostKeyPolicy(
     TimeProvider? timeProvider = null,
     bool unattended = false) : IHostKeyPolicy, IHostKeyTypePreference, IHostKeyRotationPolicy
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <inheritdoc />
     /// <remarks>
     /// <para>
@@ -81,7 +85,7 @@ internal sealed class VelaHostKeyPolicy(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] known_hosts lookup failed: {ex}");
+            Log.LogWarning(ex, "known_hosts lookup failed");
         }
 
         try
@@ -97,7 +101,7 @@ internal sealed class VelaHostKeyPolicy(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] host CA lookup failed: {ex}");
+            Log.LogWarning(ex, "host CA lookup failed");
         }
         return types;
     }
@@ -128,7 +132,7 @@ internal sealed class VelaHostKeyPolicy(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] known_hosts lookup failed: {ex}");
+            Log.LogWarning(ex, "known_hosts lookup failed");
             return [];
         }
     }
@@ -253,7 +257,7 @@ internal sealed class VelaHostKeyPolicy(
 
             case KnownHostStatus.CertificateInvalid:
                 {
-                    System.Diagnostics.Trace.WriteLine($"[VelaShell] host certificate rejected for {target}: {authority.CertificateProblem}");
+                    Log.LogWarning("host certificate rejected for {Target}: {CertificateProblem}", target, authority.CertificateProblem);
                     // 哪一条不合格由库按 spec 03 §5.5 的顺序判定并交出结构化的出处,界面语言的那句与其它入口共用一套文案
                     // (SshInterop.LocalizeHostCertificateProblem)。库的约定是这个结论一定带着出处;万一没有,只能照它的原文说。
                     string problem = authority.CertificateProblemDetail is { } detail
@@ -293,7 +297,7 @@ internal sealed class VelaHostKeyPolicy(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] known_hosts lookup failed: {ex}");
+                Log.LogWarning(ex, "known_hosts lookup failed");
             }
         }
 
@@ -428,7 +432,7 @@ internal sealed class VelaHostKeyPolicy(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] known_hosts public key backfill failed: {ex}");
+            Log.LogWarning(ex, "known_hosts public key backfill failed");
         }
     }
 

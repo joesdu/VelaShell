@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
 using VelaShell.Core.Import;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sync;
@@ -28,6 +30,8 @@ public sealed partial class GistSyncService(
     Core.Layouts.LayoutTemplateStore? layoutTemplates = null
 ) : IGistSyncService
 {
+    private static readonly ILogger Log = AppLog.For("Sync");
+
     // v2: flat groups; v3: shared credentials; v4: every group's parent (including explicit null for root).
     private const int HierarchySchemaVersion = 4;
     private const int CurrentSchemaVersion = HierarchySchemaVersion;
@@ -1063,7 +1067,7 @@ public sealed partial class GistSyncService(
         // 记一行;自动同步静默跳过,手动同步在界面上先弹解锁框。
         if (secretProtector.IsLocked)
         {
-            System.Diagnostics.Trace.WriteLine("[Sync] Skipped: saved secrets are locked by the master password.");
+            Log.LogInformation("Skipped: saved secrets are locked by the master password.");
             return Strings.Get("SyncSvc_Locked");
         }
         return null;

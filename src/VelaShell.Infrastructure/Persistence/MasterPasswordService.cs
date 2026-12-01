@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Infrastructure.Persistence;
@@ -20,6 +21,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </remarks>
 public sealed partial class MasterPasswordService : IMasterPasswordService
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     private readonly AesSecretProtector _protector;
     private readonly Func<IMasterPasswordPrompt?> _prompt;
     private readonly Lock _promptGate = new();
@@ -109,7 +112,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] The unlock prompt failed: {ex.Message}");
+            Log.LogWarning("The unlock prompt failed: {Error}", ex.Message);
             return false;
         }
     }
@@ -157,7 +160,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] An unlock listener failed: {ex.Message}");
+            Log.LogWarning("An unlock listener failed: {Error}", ex.Message);
         }
     }
 
@@ -168,14 +171,14 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         {
             return false;
         }
-        Trace.WriteLine("[Secrets] Locked: the local encryption keys were cleared from memory");
+        Log.LogInformation("Locked: the local encryption keys were cleared from memory");
         try
         {
             Locked?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] A lock listener failed: {ex.Message}");
+            Log.LogWarning("A lock listener failed: {Error}", ex.Message);
         }
         return true;
     }
@@ -235,7 +238,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[Secrets] A master password state listener failed: {ex.Message}");
+                    Log.LogWarning("A master password state listener failed: {Error}", ex.Message);
                 }
                 if (result.Status == MasterPasswordChangeStatus.Done && !Vault.IsLocked)
                 {
@@ -264,7 +267,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         catch (Exception ex)
         {
             // 审计写不进去不影响主密码本身(那已经落盘了)。
-            Trace.WriteLine($"[Secrets] Could not write the master password audit entry: {ex.Message}");
+            Log.LogWarning("Could not write the master password audit entry: {Error}", ex.Message);
         }
     }
 }

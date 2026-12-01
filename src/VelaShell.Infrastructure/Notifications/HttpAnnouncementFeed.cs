@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Notifications;
 using VelaShell.PluginSdk.Versioning;
@@ -26,6 +28,8 @@ public sealed class HttpAnnouncementFeed(
     Func<FeedAudience> audienceProvider,
     HttpClient? httpClient = null) : IAnnouncementFeed
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>响应体大小上限:公告是文本,超过这个量级只可能是配错了地址或源被做了手脚。</summary>
     private const int MaxResponseBytes = 512 * 1024;
 
@@ -73,7 +77,7 @@ public sealed class HttpAnnouncementFeed(
             // 源不可达是常态(离线、内网、地址写错),当作"这次没有新消息"。
             // 但要留一行:这条请求是开箱默认发的,失败时调试输出里只会浮出一串裸的 TLS/套接字
             // 异常 —— 不写下是"哪个地址、什么原因",看到的人无从判断该查网络还是查代码。
-            Trace.WriteLine($"[VelaShell] Announcement feed {feed.Host} is unreachable: {ex.Message}");
+            Log.LogWarning("Announcement feed {Host} is unreachable: {Error}", feed.Host, ex.Message);
             return [];
         }
         try

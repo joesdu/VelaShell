@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Diagnostics;
 
@@ -26,6 +28,8 @@ namespace VelaShell.Infrastructure.Diagnostics;
 /// </remarks>
 public static class StartupTrace
 {
+    private static readonly ILogger Log = AppLog.For("Startup");
+
     /// <summary>设为 <c>1</c> 时把打点同时打到控制台。</summary>
     public const string VerboseEnvironmentVariable = "VELASHELL_STARTUP_TRACE";
 
@@ -96,7 +100,7 @@ public static class StartupTrace
         }
         try
         {
-            Trace.WriteLine(Format());
+            Log.LogInformation("{Timeline}", Format());
         }
         catch
         {
@@ -111,11 +115,11 @@ public static class StartupTrace
         (string Name, TimeSpan At)[] marks = [.. MarkQueue];
         if (marks.Length == 0)
         {
-            return "[Startup] no marks recorded";
+            return "no marks recorded";
         }
         // 「本段」比「累计」有用得多:一眼看出时间花在哪一步,而不是花到哪一刻。
         System.Text.StringBuilder text = new();
-        text.Append(CultureInfo.InvariantCulture, $"[Startup] timeline (origin={(HasProcessOrigin ? "process start" : "first touch")}):");
+        text.Append(CultureInfo.InvariantCulture, $"timeline (origin={(HasProcessOrigin ? "process start" : "first touch")}):");
         TimeSpan previous = TimeSpan.Zero;
         foreach ((string name, TimeSpan at) in marks)
         {

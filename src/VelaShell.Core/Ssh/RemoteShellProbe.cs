@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Core.Ssh;
 
@@ -39,6 +41,8 @@ namespace VelaShell.Core.Ssh;
 /// </remarks>
 public static class RemoteShellProbe
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 第一道探针。要求三件只有 POSIX shell 才同时做得到的事:有 <c>printf</c>、
     /// 会做 <c>$((...))</c> 算术展开、认 <c>${var:-默认值}</c> 的默认值展开。
@@ -247,7 +251,7 @@ public static class RemoteShellProbe
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] Remote shell probe failed: {ex.Message}");
+            Log.LogWarning("Remote shell probe failed: {Error}", ex.Message);
             return RemoteShellKind.Unknown;
         }
     }

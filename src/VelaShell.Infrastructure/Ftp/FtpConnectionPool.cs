@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using FluentFTP;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Ftp;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Ftp;
 
@@ -28,6 +30,8 @@ internal sealed class FtpConnectionPool(
     FtpConnectionInfo info,
     Func<CancellationToken, Task<AsyncFtpClient>> clientFactory) : IAsyncDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly ConcurrentBag<AsyncFtpClient> _idle = [];
     private readonly List<AsyncFtpClient> _all = [];
     private readonly Lock _sync = new();
@@ -56,8 +60,7 @@ internal sealed class FtpConnectionPool(
         }
         _gate.LimitTo(1);
         DropIdleConnections();
-        System.Diagnostics.Trace.WriteLine(
-            $"[VelaShell] FTP {Info.Host}: server rejected a concurrent transfer; falling back to a single connection.");
+        Log.LogWarning("FTP {Host}: server rejected a concurrent transfer; falling back to a single connection.", Info.Host);
         return true;
     }
 
@@ -185,9 +188,7 @@ internal sealed class FtpConnectionPool(
         }
         int limit = _gate.LimitTo(LiveConnectionCount());
         DropIdleConnections();
-        System.Diagnostics.Trace.WriteLine(
-            $"[VelaShell] FTP {Info.Host}: could not open an extra connection ({ex.GetType().Name}); "
-            + $"queueing on the existing one (limit={limit}).");
+        Log.LogWarning("FTP {Host}: could not open an extra connection ({Name}); queueing on the existing one (limit={Limit}).", Info.Host, ex.GetType().Name, limit);
         return true;
     }
 

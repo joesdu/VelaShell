@@ -16,6 +16,11 @@
     <PackageVersion Include="ReactiveUI.Avalonia" Version="12.1.9" />
     <!-- Microsoft.Extensions -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),
+         Serilog 只在 VelaShell.Infrastructure 装配落盘管道。 -->
+    <PackageVersion Include="Serilog" Version="4.4.0" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- 其它 -->
     <PackageVersion Include="ReactiveUI" Version="28.0.0" />
     <PackageVersion Include="LiveMarkdown.Avalonia" Version="2.8.0" />

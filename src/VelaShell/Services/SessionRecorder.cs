@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Recording;
 using VelaShell.Core.Resources;
 
@@ -25,6 +27,8 @@ namespace VelaShell.Services;
 /// </remarks>
 public sealed class SessionRecorder : IAsyncDisposable, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("SessionRecorder");
+
     private const int FlushIntervalMs = 600;
     private const int FlushThresholdBytes = 64 * 1024;
 
@@ -293,7 +297,7 @@ public sealed class SessionRecorder : IAsyncDisposable, IDisposable
         catch (Exception ex)
         {
             // 通知这一步失败不该反过来把录制器搞成不确定状态。
-            Trace.WriteLine($"[SessionRecorder] failure callback threw: {ex}");
+            Log.LogWarning(ex, "failure callback threw");
         }
     }
 

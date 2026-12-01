@@ -1,8 +1,9 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Docking;
 using VelaShell.Docking.Model;
@@ -81,6 +82,8 @@ public sealed class LayoutTemplateItemViewModel(LayoutTemplate template)
 /// </remarks>
 public sealed class LayoutTemplatesViewModel : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For("LayoutTemplates");
+
     /// <summary>打开的标签数超过这个值先确认(与资源管理器的整组打开同一个阈值)。</summary>
     public const int OpenManyConfirmThreshold = 10;
 
@@ -538,7 +541,7 @@ public sealed class LayoutTemplatesViewModel : ReactiveObject
         LayoutOpenResult result = await _launcher.OpenAsync(root).ConfigureAwait(true);
         if (result.Missing.Count > 0)
         {
-            Trace.WriteLine($"[LayoutTemplates] 恢复上次的布局时跳过了 {result.Missing.Count} 个标签。");
+            Log.LogWarning("恢复上次的布局时跳过了 {MissingCount} 个标签。", result.Missing.Count);
         }
         return result.Opened > 0;
     }
@@ -570,7 +573,7 @@ public sealed class LayoutTemplatesViewModel : ReactiveObject
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Trace.WriteLine($"[LayoutTemplates] 查询配置 {id} 失败:{ex.Message}");
+                Log.LogWarning("查询配置 {Id} 失败:{Error}", id, ex.Message);
                 exists[id] = false;
             }
         }
@@ -740,7 +743,7 @@ public sealed class LayoutTemplatesViewModel : ReactiveObject
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
-                        Trace.WriteLine($"[LayoutTemplates] 查询配置 {id} 失败:{ex.Message}");
+                        Log.LogWarning("查询配置 {Id} 失败:{Error}", id, ex.Message);
                         found = false;
                     }
                     exists[id] = found;

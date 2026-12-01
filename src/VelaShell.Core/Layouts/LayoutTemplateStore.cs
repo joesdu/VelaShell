@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Core.Layouts;
 
@@ -29,6 +30,8 @@ namespace VelaShell.Core.Layouts;
 /// <param name="time">时钟(墓碑的删除时间、过期判断);单测可注入,默认系统时钟。</param>
 public sealed class LayoutTemplateStore(IAppDataStore? store, TimeProvider? time = null)
 {
+    private static readonly ILogger Log = AppLog.For("LayoutTemplates");
+
     /// <summary>命名模板的集合名。</summary>
     public const string Collection = "layout_templates";
 
@@ -66,7 +69,7 @@ public sealed class LayoutTemplateStore(IAppDataStore? store, TimeProvider? time
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Trace.WriteLine($"[LayoutTemplates] 读取布局模板失败:{ex.Message}");
+            Log.LogWarning("读取布局模板失败:{Error}", ex.Message);
             return [];
         }
     }
@@ -234,7 +237,7 @@ public sealed class LayoutTemplateStore(IAppDataStore? store, TimeProvider? time
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Trace.WriteLine($"[LayoutTemplates] 读取上次的布局失败:{ex.Message}");
+            Log.LogWarning("读取上次的布局失败:{Error}", ex.Message);
             return null;
         }
     }

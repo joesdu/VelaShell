@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Core.Sftp;
@@ -34,6 +36,8 @@ namespace VelaShell.Core.Sftp;
 /// <param name="flushDelay">改动攒多久落一次盘;null = 默认 1 秒。</param>
 public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDelay = null)
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>文档集合名(SonnetDbEngine 在建库时一并创建,与 <c>recordings</c> 同一种形状)。</summary>
     public const string Collection = "transfer_queue";
 
@@ -183,7 +187,7 @@ public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDe
             var damaged = new HashSet<(Guid Batch, int Chunk)>();
             foreach (string id in unreadable)
             {
-                Trace.WriteLine($"[VelaShell] Transfer queue document {id} is unreadable; discarding it.");
+                Log.LogWarning("Transfer queue document {Id} is unreadable; discarding it.", id);
                 // 认得出是哪一批哪一段的,交给那一段的落盘逻辑(批次还原了就按现状重写,没还原就删);认不出的按 Id 删。
                 if (TryParseDocumentId(id, out Guid batch, out int chunk))
                 {
@@ -213,7 +217,7 @@ public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDe
                         .Count();
                     if (present < expected)
                     {
-                        Trace.WriteLine($"[VelaShell] Transfer queue batch {group.Key:N} is incomplete ({present}/{expected} chunks); discarding it.");
+                        Log.LogInformation("Transfer queue batch {Key:N} is incomplete ({Present}/{Expected} chunks); discarding it.", group.Key, present, expected);
                         foreach (TransferQueueChunk chunk in group)
                         {
                             _dirty.Add((group.Key, chunk.Chunk));
@@ -313,7 +317,7 @@ public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDe
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    Trace.WriteLine($"[VelaShell] Transfer queue write failed for {id}: {ex.Message}");
+                    Log.LogWarning("Transfer queue write failed for {Id}: {Error}", id, ex.Message);
                     // 记回去,下一次落盘照现状再写:不然登记时没写上的那一段就一直缺着、作废时没删掉的那一段就一直留着。
                     lock (_gate)
                     {
@@ -379,7 +383,7 @@ public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDe
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Trace.WriteLine($"[VelaShell] Transfer queue flush failed: {ex.Message}");
+                Log.LogWarning("Transfer queue flush failed: {Error}", ex.Message);
             }
         });
     }

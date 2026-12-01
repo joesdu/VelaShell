@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Plugins.Market;
 
@@ -11,7 +12,7 @@ namespace VelaShell.Infrastructure.Plugins.Market;
 /// <para>
 /// 规矩与 <c>HttpAnnouncementFeed</c> 一套:**只走 https**(明文取回的版本号与下载地址
 /// 可被中间人换掉,而那头连着的是要在本机跑起来的代码)、响应体有上限、元数据请求短超时、
-/// 查更新失败只留一行 <see cref="Trace" />,浏览与详情失败则抛错供界面重试。出站自动继承进程级
+/// 查更新失败只在诊断日志里留一行,浏览与详情失败则抛错供界面重试。出站自动继承进程级
 /// <c>HttpClient.DefaultProxy</c>(由 <c>VelaWebProxy</c> 接管),因此与更新检查、
 /// 资讯源同样遵守「设置 → 网络代理」。
 /// </para>
@@ -24,6 +25,8 @@ namespace VelaShell.Infrastructure.Plugins.Market;
 /// <param name="httpClient">注入以便测试;省略时用内置的短超时客户端。</param>
 public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? httpClient = null) : IPluginMarketClient
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>官方插件商店地址。</summary>
     public const string DefaultBaseUrl = "https://market.easilynet.top";
 
@@ -119,7 +122,7 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
             }
             catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
             {
-                Trace.WriteLine($"[VelaShell] Plugin marketplace returned an unreadable version list: {ex.Message}");
+                Log.LogWarning("Plugin marketplace returned an unreadable version list: {Error}", ex.Message);
             }
         }
         return found;
@@ -224,7 +227,7 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
             // 商店不可达是常态(离线、内网、代理没配好)。当作"这次没查到",
             // 但留一行 —— 否则看到的人无从判断该查网络还是查代码。
             cancellationToken.ThrowIfCancellationRequested();
-            Trace.WriteLine($"[VelaShell] Plugin marketplace is unreachable ({url}): {ex.Message}");
+            Log.LogWarning("Plugin marketplace is unreachable ({Url}): {Error}", url, ex.Message);
             return null;
         }
     }

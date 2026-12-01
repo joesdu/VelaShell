@@ -32,6 +32,8 @@
   <ItemGroup>
     <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\SonnetDbTestTemplate.cs"
              Link="TestSupport\SonnetDbTestTemplate.cs" />
+    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\LogCapture.cs"
+             Link="TestSupport\LogCapture.cs" />
     <Using Include="VelaShell.Infrastructure.Tests.TestSupport" />
   </ItemGroup>
 

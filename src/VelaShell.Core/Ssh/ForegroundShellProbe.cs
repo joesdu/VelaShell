@@ -1,3 +1,7 @@
+using Microsoft.Extensions.Logging;
+
+using VelaShell.Core.Logging;
+
 namespace VelaShell.Core.Ssh;
 
 /// <summary>
@@ -58,6 +62,8 @@ public readonly record struct ForegroundShell(int LoginShellPid, int Pid, Remote
 /// </remarks>
 public static class ForegroundShellProbe
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 探针命令:输出祖先链(<c>A 进程 父进程</c>)与所有带终端的进程
     /// (<c>P 进程 父进程 进程组 终端 终端前台组 [命令行]</c>,命令行只给前台组长)。
@@ -142,7 +148,7 @@ public static class ForegroundShellProbe
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] Foreground shell probe failed: {ex.Message}");
+            Log.LogWarning("Foreground shell probe failed: {Error}", ex.Message);
             return null;
         }
     }

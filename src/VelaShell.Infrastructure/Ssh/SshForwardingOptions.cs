@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -16,6 +18,8 @@ namespace VelaShell.Infrastructure.Ssh;
 /// </remarks>
 internal static class SshForwardingOptions
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// X11 转发选项;没开 X11、或显示地址写得认不出来时返回 <see langword="null" />
     /// (后一种往 <paramref name="notices" /> 里记一条原因)。
@@ -273,7 +277,7 @@ internal static class SshForwardingOptions
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] known_hosts lookup failed: {ex}");
+            Log.LogWarning(ex, "known_hosts lookup failed");
             return [];
         }
     }

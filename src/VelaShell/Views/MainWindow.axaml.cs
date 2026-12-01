@@ -9,12 +9,14 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
 using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Import;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Processes;
 using VelaShell.Core.Resources;
@@ -36,6 +38,11 @@ namespace VelaShell.Views;
 /// <summary>应用主窗口:自绘无边框标题栏、侧边栏与终端主区的宿主,统筹连接、设置、会话恢复与关闭链路。</summary>
 public partial class MainWindow : Window
 {
+    private static readonly ILogger ConnectLog = AppLog.For("Connect");
+    private static readonly ILogger CredLog = AppLog.For("Cred");
+    private static readonly ILogger SecretsLog = AppLog.For("Secrets");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+
     /// <summary>任务管理器窗口尺寸在文档存储里的键。</summary>
     private const string ProcessManagerLayoutKey = "processManager";
 
@@ -1201,7 +1208,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    Trace.WriteLine($"[VelaShell] Saving the session layout failed: {ex.Message}");
+                    VelaShellLog.LogWarning("Saving the session layout failed: {Error}", ex.Message);
                 }
             }
             _settingsService.SaveSettingsAsync(settings).GetAwaiter().GetResult();
@@ -2014,7 +2021,7 @@ public partial class MainWindow : Window
                 catch (Exception ex)
                 {
                     // 说不出原因就按「解不开」说,不影响弹框。
-                    Trace.WriteLine($"[Secrets] Master key status unavailable for the login prompt: {ex.Message}");
+                    SecretsLog.LogWarning("Master key status unavailable for the login prompt: {Error}", ex.Message);
                 }
             }
             // 主密码锁着:说的是「锁着」,不是「密钥不在」。
@@ -2050,7 +2057,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
                 // 没存进去不影响这一次连接:副本上带着刚输的那一份。
-                Trace.WriteLine($"[Cred] Updating shared credential {updated.Id} failed: {ex.Message}");
+                CredLog.LogWarning("Updating shared credential {Id} failed: {Error}", updated.Id, ex.Message);
             }
         }
         if (result.SaveAsConnection && services?.GetService<IConnectionWorkflowService>() is { } workflow)
@@ -2066,7 +2073,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
             {
                 // 没存成不影响这一次连接:副本上带着刚输的凭据,照常去连,只是仍是一条临时连接。
-                Trace.WriteLine($"[Connect] Saving temporary profile {copy.Id} as a connection failed: {ex.Message}");
+                ConnectLog.LogWarning("Saving temporary profile {Id} as a connection failed: {Error}", copy.Id, ex.Message);
                 (DataContext as MainWindowViewModel)?.Toasts.Error(Strings.Format("Auth_SaveAsConnectionFailed", ex.Message));
             }
         }

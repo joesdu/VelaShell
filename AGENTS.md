@@ -131,6 +131,12 @@ Docker 与 `docker-compose.test.yml`,`CrossPlatformPublishTests` 需 `VELASHELL_
 「在插件内实现编码器、替换 QRCoder」。
 「自建」表示自行部署时写「自行部署的 MinIO」,表示自己创建时写「插件自己创建的控件」;
 唯一保留的是企业微信后台的官方菜单名「自建应用」(那是产品术语,改了用户就找不到入口)。
+- **日志一律经 `ILogger`，后端由 Serilog 落盘**：类里放 `private static readonly ILogger Log = AppLog.For("类别");`(静态类、视图模型都能用),经 DI 构造的服务要 `ILogger<T>`;
+用消息模板 `Log.LogWarning("Open {Name} failed: {Error}", name, ex.Message)` 而不是插值字符串,要整段堆栈时把异常作为第一个参数。
+**不许写 `Trace.WriteLine` / `Debug.WriteLine`,也不许在 `DiagnosticLog.cs` 以外直接引 `Serilog` 命名空间**;不为某个功能另写一个写文件的日志类 ——
+要单独一份文件就给它一个类别,在 `DiagnosticLog.CreatePipeline` 里加一条按 `SourceContext` 过滤的 Serilog 子管道。类别就是日志行里方括号那一段(`SSH`、`Sync` …),
+诊断包的脱敏规则认 `[SSH] 用户@主机:端口 closed`,别随手改。`Design/UnifiedLoggingTests` 拦着;设计见
+velashell-docs 的 [`host/architecture.md` §11](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/architecture.md)。
 - 永远不要试图使用Python来执行脚本或者进行什么操作.可以使用PowerShell或C#的单文件脚本的方式来处理.可以参考文档: [https://learn.microsoft.com/zh-cn/dotnet/core/sdk/file-based-apps](https://learn.microsoft.com/zh-cn/dotnet/core/sdk/file-based-apps)
 
 ### 相关仓库

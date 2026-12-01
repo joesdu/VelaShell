@@ -252,7 +252,7 @@ public sealed class PluginLogFilesTests
     public void Logger_WritesLevelsAndProcessOutputToThePluginFile()
     {
         PluginLogFiles files = new(LogDir);
-        TracePluginLogger logger = new("velashell.redis", files);
+        HostPluginLogger logger = new("velashell.redis", files);
 
         logger.Write(PluginLogLevel.Warning, "slow server", new TimeoutException("5s"));
         logger.WriteProcessOutput(isError: true, "Unhandled exception. System.InvalidOperationException: nope");

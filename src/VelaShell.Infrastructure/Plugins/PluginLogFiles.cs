@@ -28,7 +28,7 @@ public sealed record PluginLogTail(string Text, string? FilePath, bool Truncated
 /// 写入的来源都在宿主侧,不需要 SDK 新契约:插件经 <c>IPluginLogger</c> 写的(进程内直接调、隔离进程经 RPC 转来)、
 /// 隔离进程的 stdout / stderr(未处理异常的堆栈就在这里),以及宿主替它记的激活 / 失败 / 崩溃。
 /// </para>
-/// <para><b>任何情况下都不抛异常</b>(同 <c>RollingFileTraceListener</c>):日志写不进去是小事,把插件或宿主带崩不是。</para>
+/// <para><b>任何情况下都不抛异常</b>(同 <see cref="Diagnostics.DiagnosticLog" />):日志写不进去是小事,把插件或宿主带崩不是。</para>
 /// </remarks>
 /// <param name="directory">插件日志目录(不存在时第一次写入时建)。</param>
 /// <param name="maxBytes">兼容旧调用方保留的参数;按天日志不再按大小轮转。</param>
