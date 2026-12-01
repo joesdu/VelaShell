@@ -7,21 +7,6 @@
              x:DataType="vm:SettingsViewModel">
 
   <UserControl.Styles>
-    <!-- 行内操作:24×24 透明图标按钮(代码片段页、密钥管理页同款)。 -->
-    <Style Selector="Button.icon-btn">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.icon-btn /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
     <Style Selector="Border.rule-row">
       <Setter Property="Background" Value="Transparent" />
     </Style>

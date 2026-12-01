@@ -11,10 +11,7 @@
 
   <UserControl.Styles>
     <Style Selector="Button.quick-action">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="7,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
     </Style>
 
     <!-- 分组头:压掉 Fluent ToggleButton 的强调色选中态,展开与否都保持侧栏的
@@ -72,9 +69,7 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Button.target-button">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
   </UserControl.Styles>

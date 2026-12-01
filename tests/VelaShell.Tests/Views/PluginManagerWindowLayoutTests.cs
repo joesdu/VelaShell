@@ -146,7 +146,7 @@ public sealed class PluginManagerWindowLayoutTests
 
             Button[] buttons = [.. window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
             Button update = buttons.Single(b => b.DataContext is PluginRowViewModel { Id: "acme.rdp" }
-                                                && b.Theme == window.FindResource("VelaAccentPillButtonTheme"));
+                                                && b.Theme == window.FindResource("VelaAccentPillCompactButtonTheme"));
             Point position = update.TranslatePoint(default, window)!.Value;
             Assert.IsLessThanOrEqualTo(window.Bounds.Width, position.X + update.Bounds.Width, "更新按钮不该被挤出窗口。");
             double updateY = position.Y;

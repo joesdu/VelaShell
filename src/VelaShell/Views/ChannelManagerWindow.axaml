@@ -18,23 +18,8 @@
   </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="Button.action">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="25" />
-      <Setter Property="Padding" Value="7,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
     </Style>
     <Style Selector="RadioButton.channel">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -256,15 +241,15 @@
               <ComboBoxItem Content="{loc:Localize ChannelManager_ChannelE}" />
               <ComboBoxItem Content="{loc:Localize ChannelManager_ChannelF}" />
             </ComboBox>
-            <Button Classes="action" IsEnabled="{Binding CanPause}" Click="Pause_Click"
+            <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" IsEnabled="{Binding CanPause}" Click="Pause_Click"
                     ToolTip.Tip="{loc:Localize ChannelManager_PauseSelected}">
               <TextBlock Text="{loc:Localize ChannelManager_PauseSelected}" />
             </Button>
-            <Button Classes="action" IsEnabled="{Binding CanResume}" Click="Resume_Click"
+            <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" IsEnabled="{Binding CanResume}" Click="Resume_Click"
                     ToolTip.Tip="{loc:Localize ChannelManager_ResumeSelected}">
               <TextBlock Text="{loc:Localize ChannelManager_ResumeSelected}" />
             </Button>
-            <Button Classes="action" IsEnabled="{Binding CanLeave}" Click="Leave_Click"
+            <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" IsEnabled="{Binding CanLeave}" Click="Leave_Click"
                     ToolTip.Tip="{loc:Localize ChannelManager_LeaveSelected}">
               <TextBlock Text="{loc:Localize ChannelManager_LeaveSelected}" />
             </Button>

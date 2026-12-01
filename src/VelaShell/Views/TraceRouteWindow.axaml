@@ -20,31 +20,6 @@
        抓取区;贴角的标题栏/状态栏跟着圆角,否则方角背景会把外框描边遮出四个缺口。 -->
 
   <Window.Styles>
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="Button.tool">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="28" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.tool:disabled">
-      <Setter Property="Opacity" Value="0.4" />
-    </Style>
     <Style Selector="TextBlock.col">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />

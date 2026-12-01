@@ -30,9 +30,7 @@
     <!-- 空窗格上的"关闭窗格":安静的次要按钮,别抢那句拖放提示的戏。 -->
     <Style Selector="Button.pane-action">
       <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Padding" Value="10,4" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
     </Style>
   </UserControl.Styles>
 

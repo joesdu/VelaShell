@@ -10,51 +10,6 @@
              x:Class="VelaShell.Views.LocalFilePaneView"
              x:DataType="vm:LocalFilePaneViewModel">
   <UserControl.Styles>
-    <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <!-- 后退 / 前进没有历史可走时淡下去;执行中禁用时不铺 Fluent 的灰底(同远端栏)。 -->
-    <Style Selector="Button.history-btn.unavailable">
-      <Setter Property="Opacity" Value="0.35" />
-    </Style>
-    <Style Selector="Button.history-btn:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <!-- 过滤框开关:与远端栏(FileBrowserView)同一种安静的图标开关,展开时图标染强调色。 -->
-    <Style Selector="ToggleButton.pane-toggle">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked">
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Border.file-row:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Border.file-row.parent">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="0" />
@@ -64,42 +19,6 @@
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
     <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.crumb">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="2,1" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <!-- 路径里的下划线是路径的一部分,不是访问键:默认 Button 模板的 ContentPresenter 开着
-         RecognizesAccessKey,/app_old 会被渲染成 /appold
-         (下划线吃掉、后一个字母加下划线)。面包屑不是菜单,不需要助记符。 -->
-    <Style Selector="Button.crumb /template/ ContentPresenter">
-      <Setter Property="RecognizesAccessKey" Value="False" />
-    </Style>
-    <Style Selector="Button.crumb:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-    <!-- 列标题按钮:与远端栏(FileBrowserView)同一规格,点击按该列排序,再点翻转方向。 -->
-    <Style Selector="Button.col-header">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
-    </Style>
-    <Style Selector="Button.col-header:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
   </UserControl.Styles>

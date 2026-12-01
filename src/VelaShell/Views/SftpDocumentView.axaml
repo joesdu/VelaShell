@@ -10,16 +10,6 @@
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
              x:Class="VelaShell.Views.SftpDocumentView"
              x:DataType="vm:SftpDocumentViewModel">
-  <UserControl.Styles>
-    <!-- 文档级工具条上的「图标 + 文字」按钮:比两栏各自的 24px 图标按钮多一段文字,
-         因为「比较目录」「同步」光看图标认不出来。 -->
-    <Style Selector="Button.doc-tool">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-  </UserControl.Styles>
   <!-- 外层包裹用 VelaBgDockDocument(有背景图时置透明),避免与内部 LocalFilePaneView/FileBrowserView
        的 VelaBgSftpPanel 底叠加成双层(双列 SFTP 曾因此完全不透明)。tint 由内部各面板单层承担。 -->
   <Border Background="{DynamicResource VelaBgDockDocument}">

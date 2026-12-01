@@ -22,32 +22,6 @@
        会改几条、哪些因协议不支持被跳过。 -->
 
   <Window.Styles>
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="TextBlock.field-hint">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <Style Selector="TextBlock.field-error">
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
     <Style Selector="TextBlock.row-label">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
@@ -67,21 +41,6 @@
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.seg-tab">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Height" Value="26" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.seg-tab.active">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccentForeground}" />
-      <Setter Property="FontWeight" Value="Medium" />
     </Style>
   </Window.Styles>
 
@@ -220,7 +179,7 @@
               <TextBox Grid.Column="0" Text="{Binding PrivateKeyPath}"
                        PlaceholderText="~/.ssh/id_ed25519"
                        AutomationProperties.Name="{loc:Localize Profile_PrivateKeyFile}" />
-              <Button Grid.Column="2" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="32"
+              <Button Grid.Column="2" Theme="{DynamicResource VelaOutlineFieldButtonTheme}"
                       Content="{loc:Localize BrowseKeyFile}" Click="BrowseKeyFile_Click" />
               <TextBox Grid.Row="2" Grid.Column="0" Text="{Binding PrivateKeyPassphrase}"
                        behaviors:EnglishInputLocale.Enabled="True"
@@ -273,7 +232,6 @@
                   Command="{Binding CancelCommand}" />
           <Button x:Name="ApplyButton"
                   Theme="{DynamicResource VelaAccentPillButtonTheme}"
-                  Height="28"
                   Content="{loc:Localize BatchEdit_Apply}"
                   Command="{Binding ApplyCommand}" />
         </StackPanel>

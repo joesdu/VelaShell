@@ -335,23 +335,6 @@
     <Style Selector="AdornerLayer">
       <Setter Property="DefaultFocusAdorner" Value="{x:Null}" />
     </Style>
-    <!-- 关闭键:27×27、无圆角,规格同主窗口的窗口键。这是对话框,不挂 window-caption,macOS 上照常显示 ×。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
 
     <!-- 协议栏 -->
     <Style Selector="TextBlock.rail-group">
@@ -424,25 +407,11 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource VelaBorderPrimary}" />
     </Style>
-    <Style Selector="TextBlock.field-label">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="Margin" Value="0,0,0,5" />
-    </Style>
     <!-- 字段下方的内联校验提示:按钮灰着的时候,得让人看见是为什么。
          没有错误时 IsVisible=false,整行不占高度,布局不跳。 -->
     <Style Selector="TextBlock.field-error">
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
       <Setter Property="Margin" Value="0,4,0,0" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <!-- 说明文字用 TextTertiary 而不是 TextMuted:后者在 VelaBgSurface 上对比度不够读整段话。 -->
-    <Style Selector="TextBlock.field-hint">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <!-- 系统密钥库那一把钥的位置、类型、指纹:等宽小字;存过却找不到的标警示色。 -->
     <Style Selector="TextBlock.keystore-detail, TextBlock.field-detail">
@@ -555,10 +524,7 @@
     </Style>
     <!-- 错误信息旁的「复制」小按钮:比页脚按钮矮一圈,免得抢走测试/保存的分量 -->
     <Style Selector="Button.copy-chip">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
   </Window.Styles>
@@ -931,7 +897,7 @@
                                 ItemsSource="{Binding CredentialSources}"
                                 SelectedItem="{Binding SelectedCredentialSource}"
                                 AutomationProperties.Name="{loc:Localize Profile_CredSource}" />
-                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                               Command="{Binding NewSharedCredentialCommand}"
                               ToolTip.Tip="{loc:Localize Profile_CredNewTip}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1076,7 +1042,7 @@
                       <Grid ColumnDefinitions="*,8,Auto">
                         <TextBox Grid.Column="0" Text="{Binding CertificatePath}"
                                  PlaceholderText="~/.ssh/id_ed25519-cert.pub" />
-                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                 Click="BrowseCertificateFile_Click">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1094,7 +1060,7 @@
                         <Grid ColumnDefinitions="*,8,Auto">
                           <TextBox Grid.Column="0" Text="{Binding PrivateKeyPath}"
                                    PlaceholderText="~/.ssh/id_ed25519" />
-                          <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                          <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                   Click="BrowseKeyFile_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1150,14 +1116,14 @@
                           </DataTemplate>
                         </ComboBox.SelectionBoxItemTemplate>
                       </ComboBox>
-                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" CornerRadius="3" Height="32" Width="32" Padding="0"
+                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32" Width="32" Padding="0"
                               Command="{Binding RefreshSystemKeysCommand}"
                               AutomationProperties.Name="{loc:Localize Profile_KeyStoreRefresh}"
                               ToolTip.Tip="{loc:Localize Profile_KeyStoreRefresh}">
                         <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.refresh-cw}"
                                        Foreground="{Binding $parent[Button].Foreground}" />
                       </Button>
-                      <Button Grid.Column="4" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                      <Button Grid.Column="4" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                               Command="{Binding CopySystemKeyPublicKeyCommand}"
                               ToolTip.Tip="{loc:Localize Profile_KeyStoreCopyPublicKeyTip}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1185,7 +1151,7 @@
                       <TextBlock Classes="field-label" Text="{loc:Localize Profile_KeyStoreCertificate}" />
                       <Grid ColumnDefinitions="*,8,Auto">
                         <TextBox Grid.Column="0" Text="{Binding CertificatePath}" />
-                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                 Click="BrowseCertificateFile_Click">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1693,7 +1659,7 @@
                   Margin="23,2,0,0"
                   IsVisible="{Binding HasAlgorithmRemedy}"
                   Command="{Binding AllowAlgorithmsCommand}"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" Padding="12,0"
+                  Theme="{StaticResource VelaOutlineButtonTheme}"
                   ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                   AutomationProperties.Name="{loc:Localize SshAlgoFix_ButtonRetest}">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1788,9 +1754,6 @@
               </StackPanel>
             </Button>
             <Button x:Name="ConnectButton" Theme="{StaticResource VelaAccentPillButtonTheme}"
-                    Height="28" Padding="16,0"
-                    FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium"
-                    VerticalContentAlignment="Center"
                     IsVisible="{Binding !IsPickingType}"
                     Command="{Binding ConnectCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1801,9 +1764,6 @@
             </Button>
             <!-- 下一步:对话框级 Enter(IsDefault)。只在卡片那一屏可见、可用。 -->
             <Button x:Name="NextButton" Theme="{StaticResource VelaAccentPillButtonTheme}"
-                    Height="28" Padding="16,0"
-                    FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium"
-                    VerticalContentAlignment="Center"
                     IsDefault="True"
                     IsVisible="{Binding IsPickingType}"
                     Command="{Binding NextCommand}">

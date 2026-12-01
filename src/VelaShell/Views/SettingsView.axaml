@@ -105,25 +105,6 @@
       <Setter Property="MinWidth" Value="0" />
     </Style>
     <!-- 按钮 -->
-    <Style Selector="Button.dlg-outline, Button.dlg-primary">
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-    </Style>
-    <Style Selector="Button.dlg-primary">
-      <Setter Property="Theme" Value="{StaticResource VelaAccentPillButtonTheme}" />
-    </Style>
-    <Style Selector="Button.dlg-danger">
-      <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
     <!-- keycap(快捷键页) -->
     <Style Selector="Border.keycap">
       <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />

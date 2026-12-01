@@ -1,0 +1,28 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- 对话框、设置页动作按钮的全局类名 → ButtonThemes.axaml 里的主题。
+       视图只写 Classes="dlg-primary / dlg-outline / dlg-danger",不要再在各自的 Styles 里重新声明。 -->
+  <Style Selector="Button.dlg-primary">
+    <Setter Property="Theme" Value="{DynamicResource VelaAccentPillButtonTheme}" />
+  </Style>
+  <Style Selector="Button.dlg-outline">
+    <Setter Property="Theme" Value="{DynamicResource VelaOutlineButtonTheme}" />
+  </Style>
+  <Style Selector="Button.dlg-danger">
+    <Setter Property="Theme" Value="{DynamicResource VelaDangerButtonTheme}" />
+  </Style>
+
+  <!-- 进程管理、路由追踪工具条上的文字按钮 -->
+  <Style Selector="Button.tool">
+    <Setter Property="Theme" Value="{DynamicResource VelaOutlineButtonTheme}" />
+  </Style>
+  <Style Selector="Button.tool:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <!-- SFTP 文档级工具条、会话导入里的小号「图标 + 文字」按钮 -->
+  <Style Selector="Button.doc-tool, Button.compact-action">
+    <Setter Property="Theme" Value="{DynamicResource VelaOutlineCompactButtonTheme}" />
+  </Style>
+
+</Styles>

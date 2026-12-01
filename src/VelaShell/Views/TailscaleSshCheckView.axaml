@@ -26,7 +26,7 @@
                        Foreground="{DynamicResource VelaTextPrimary}" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="window-caption" Width="27" Height="27"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" CornerRadius="3" Padding="0" BorderThickness="0"
+                  Theme="{StaticResource VelaOutlineButtonTheme}" Padding="0" BorderThickness="0"
                   AutomationProperties.Name="{loc:Localize Cancel}" Click="Cancel_Click">
             <pc:LucideIcon Width="14" Height="14" Data="{StaticResource Icon.x}"
                            Foreground="{Binding $parent[Button].Foreground}" />
@@ -62,16 +62,16 @@
         <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="OpenBrowserButton" Content="{loc:Localize Ssh_TailscaleCheckOpenBrowser}"
                   AutomationProperties.Name="{loc:Localize Ssh_TailscaleCheckOpenBrowser}"
-                  Command="{Binding OpenBrowserCommand}" Height="28" Margin="0,0,8,4"
-                  Theme="{StaticResource VelaAccentPillButtonTheme}" />
+                  Command="{Binding OpenBrowserCommand}" Margin="0,0,8,4"
+                  Theme="{StaticResource VelaAccentPillButtonTheme}"/>
           <Button x:Name="CopyLinkButton" Content="{loc:Localize Ssh_TailscaleCheckCopyLink}"
                   AutomationProperties.Name="{loc:Localize Ssh_TailscaleCheckCopyLink}"
                   Command="{Binding CopyLinkCommand}" Margin="0,0,8,4"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" />
+                  Theme="{StaticResource VelaOutlineButtonTheme}"/>
           <Button x:Name="CancelButton" Content="{loc:Localize Cancel}"
                   AutomationProperties.Name="{loc:Localize Cancel}" Click="Cancel_Click" Margin="0,0,0,4"
                   IsEnabled="{Binding !IsCompleted}"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" />
+                  Theme="{StaticResource VelaOutlineButtonTheme}"/>
         </WrapPanel>
       </StackPanel>
     </StackPanel>

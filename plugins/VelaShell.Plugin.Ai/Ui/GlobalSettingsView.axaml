@@ -158,7 +158,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock x:Name="StatusText" Classes="dim" TextWrapping="Wrap"
                        Margin="0,0,12,0" VerticalAlignment="Center" />
-            <Button x:Name="SaveButton" Grid.Column="1" Theme="{DynamicResource VelaAccentPillButtonTheme}" Height="26" Padding="12,0">
+            <Button x:Name="SaveButton" Grid.Column="1" Theme="{DynamicResource VelaAccentPillCompactButtonTheme}">
               <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                 <Viewbox Width="11" Height="11" VerticalAlignment="Center">
                   <Path Width="24" Height="24" Data="{DynamicResource Icon.save}"
