@@ -77,7 +77,16 @@ public enum MasterPasswordUnlockStatus
     NotEnabled,
 
     /// <summary>本来就解着锁。</summary>
-    AlreadyUnlocked
+    AlreadyUnlocked,
+
+    /// <summary>用户在 Windows Hello / Touch ID 的系统提示里取消了(不算一次输错)。</summary>
+    Canceled,
+
+    /// <summary>
+    /// 快速解锁(Windows Hello / Touch ID)用不了:没开、这台设备不支持,或者平台那一份已经失效
+    /// (重置了 Windows Hello、清了 TPM、改了指纹)—— 用主密码解锁即可。
+    /// </summary>
+    QuickUnlockUnavailable
 }
 
 /// <summary>一次解锁的结果。</summary>
@@ -109,6 +118,34 @@ public interface IMasterPasswordService : IMasterPasswordGate
     /// <param name="recoveryCode">用户输入的恢复码。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     Task<MasterPasswordUnlockResult> UnlockWithRecoveryCodeAsync(string recoveryCode, CancellationToken cancellationToken = default);
+
+    /// <summary>这台设备提供哪一种快速解锁(Windows 上是 Windows Hello,macOS 上是 Touch ID,别的平台没有)。</summary>
+    QuickUnlockKind QuickUnlockKind { get; }
+
+    /// <summary>主密码开着,而且开了快速解锁(KDF 头里登记着平台那一份)。</summary>
+    bool HasQuickUnlock { get; }
+
+    /// <summary>现问一遍快速解锁此刻能不能用(问系统要一点时间,在线程池上做)。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task<QuickUnlockAvailability> GetQuickUnlockAvailabilityAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>用 Windows Hello / Touch ID 解锁(弹系统的验证框)。用户取消、平台那一份失效都如实交回,不计输错。</summary>
+    /// <param name="ownerWindow">系统验证框的父窗口句柄(Windows 上是 HWND;没有时为 0)。</param>
+    /// <param name="cancellationToken">取消令牌(系统框一旦弹出就停不下来,只是不再等它)。</param>
+    Task<MasterPasswordUnlockResult> UnlockWithQuickUnlockAsync(nint ownerWindow, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 开启快速解锁:核对当前主密码,在系统里登记一份受 Windows Hello / Touch ID 保护的密钥,再给每个位置加上用它解的那一条。
+    /// 它与主密码、恢复码是「任选其一」的关系,不是第二因子;修改主密码不影响它。
+    /// </summary>
+    /// <param name="passwordUtf8">当前主密码;交出所有权。</param>
+    /// <param name="ownerWindow">系统验证框的父窗口句柄;没有时为 0。</param>
+    /// <param name="cancellationToken">取消令牌(只是不再等,写存储一旦开始就做完)。</param>
+    Task<MasterPasswordChangeResult> EnableQuickUnlockAsync(byte[] passwordUtf8, nint ownerWindow, CancellationToken cancellationToken = default);
+
+    /// <summary>关闭快速解锁:去掉每个位置上平台那一条、删掉系统里登记的密钥。只减少解锁的途径,所以不要求主密码,锁着时也能做。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task<MasterPasswordChangeResult> DisableQuickUnlockAsync(CancellationToken cancellationToken = default);
 
     /// <summary>立即锁定(清零内存里的密钥)。主密码没开或本来就锁着时返回 false。</summary>
     bool LockNow();
@@ -176,8 +213,33 @@ public enum MasterPasswordChangeStatus
     StorageFailed,
 
     /// <summary>写存储失败,而且没能完全撤回:主密码现在是开着的,用刚输入的那个主密码解锁(见 <see cref="MasterPasswordChangeResult.Detail" />)。</summary>
-    StorageFailedPartially
+    StorageFailedPartially,
+
+    /// <summary>用户在 Windows Hello / Touch ID 的系统提示里取消了;什么都没改。</summary>
+    Canceled,
+
+    /// <summary>这台设备此刻用不了 Windows Hello / Touch ID(见 <see cref="MasterPasswordChangeResult.Detail" />);什么都没改。</summary>
+    QuickUnlockUnavailable
 }
+
+/// <summary>快速解锁的种类。</summary>
+public enum QuickUnlockKind
+{
+    /// <summary>这个平台没有。</summary>
+    None,
+
+    /// <summary>Windows Hello(人脸、指纹或 PIN;密钥由 Microsoft Passport 密钥存储提供程序放在 TPM 里)。</summary>
+    WindowsHello,
+
+    /// <summary>Touch ID(密钥在受生物识别访问控制保护的钥匙串条目里)。</summary>
+    TouchId
+}
+
+/// <summary>快速解锁此刻能不能用。</summary>
+/// <param name="Kind">这台设备提供的种类。</param>
+/// <param name="IsAvailable">能用。</param>
+/// <param name="Reason">不能用时的原因(系统错误的英文说明,给日志与提示);能用时为 null。</param>
+public readonly record struct QuickUnlockAvailability(QuickUnlockKind Kind, bool IsAvailable, string? Reason = null);
 
 /// <summary>开启 / 关闭 / 修改 / 忘记主密码的结果。</summary>
 /// <param name="Status">结果分类。</param>

@@ -10318,4 +10318,73 @@ Open About and check for an update?</value></data>
   <data name="CommandHistory_Copied" xml:space="preserve">
     <value>Command copied.</value>
   </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>Unlock with {0}</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>Unlock saved passwords in VelaShell</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>unlock saved passwords</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>Turn on {0} unlock</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>Enter the current master password. After that, {0} can unlock VelaShell instead of typing it. The master password and the recovery code keep working; if {0} stops working (it was reset, the fingerprints changed, or the data folder moved to another computer), use the master password. You will be asked to verify once or twice while it is set up.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>{0} unlock is on.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>{0} unlock is off.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>Verification was canceled. You can enter the master password instead.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>{0} cannot unlock right now. Enter the master password instead.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>{0} could not be set up: {1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>Quick unlock</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>Unlock with {0} instead of typing the master password. It is another way in, not a second factor.</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>Not available on this computer: {0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>Turn off</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>this computer has no usable TPM 2.0. Without one, Windows Hello keeps its key in software and the PIN could be guessed offline, which would make quick unlock weaker than the master password</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID is not available or has no enrolled fingerprints</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>this build is not signed with the keychain entitlement Touch ID needs (a Developer ID signed build is required)</value>
+  </data>
 </root>

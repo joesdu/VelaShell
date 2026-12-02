@@ -212,7 +212,7 @@
 | 💡 | 🟡 P2 | **团队共享配置（只读策略分发）** | Termius / Xshell 企业版 | 「运维组长发一份机器清单，组员只读订阅」。Gist 云同步的载荷格式与版本回溯现成，差的是**方向**：现在是「我的多设备漫游」，团队要的是「一处发布、多处只读」。⚠️ 这条会把产品推向企业形态，**先想清楚商业授权边界再动手** |
 | 💡 | 🟢 P3 | **FIDO 安全密钥直连硬件（第二阶段）** | OpenSSH `ssh-sk-helper` | 第一阶段（经 agent 用 `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256`）已落地（`plan.md` §161）。第二阶段直接驱动硬件：Windows 走 `webauthn.dll`，其余平台要 libfido2 —— 新依赖要过 `src/VelaShell.Ssh/AGENTS.md` 3.3 的许可审查；还要有一把真钥做验证 |
 | 💡 | 🟢 P3 | **PKCS#11 与 macOS Secure Enclave 签名器** | OpenSSH `PKCS11Provider` | Windows 的 CNG 签名器已落地并接进连接配置的「系统密钥库」认证（`plan.md` §161、§259），同一个 `ISshSigner` 形状;系统密钥库的钥目前不能配证书认证(库的 `SshCertificateSigner.Create` 收任意 `ISshSigner`,技术上可行,没做)。PKCS#11 要按平台加载厂商的 `.so` / `.dll`（P/Invoke，零反射照守）；Secure Enclave 要 macOS 的 Security 框架。都要真硬件验证 |
-| 💡 | 🟢 P3 | **主密码第三步:Windows Hello / Touch ID 解锁** | 1Password / Bitwarden | 维护者 2026-10-31 定留到第三步(设计稿 §9-5)。可选主密码已做(`plan.md` §309):多一份由平台生物识别 / TPM 保护的包裹,与恢复码同一形状(每个位置多一条记录),解锁框里多一个按钮;见 velashell-docs [`系统密钥链与sudo凭据填充可行性调研.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/系统密钥链与sudo凭据填充可行性调研.md) §8 第 2 条。要真机(带指纹 / 人脸的 Windows 与 Mac)验证 |
+| 🚧 | 🟢 P3 | **主密码快速解锁(Windows Hello / Touch ID):真机验证与 macOS 签名** | 1Password / Bitwarden | 代码已做(`plan.md` §373),只剩:① 在开了 Windows Hello(人脸 / 指纹 / PIN)的真机上走一遍开启、解锁、取消、重置 PIN 后失效、关闭,再在没有 TPM 的机器(或不带 vTPM 的虚拟机)上确认设置页如实报原因、不给开;② macOS 的 Touch ID 要求数据保护钥匙串,而它要求应用带钥匙串访问组授权 —— `release.yml` 现在是 ad-hoc 签名(`codesign --sign -`),设置页会如实报「用不了」。要先有 Developer ID 签名与 entitlements,再在带 Touch ID 的 Mac 上验证(`kSecUseOperationPrompt` 已弃用但仍生效,验证时顺带确认);③ 维护者定:要不要把 `kSecUseOperationPrompt` 换成带 `localizedReason` 的 `LAContext` |
 | ⏳ | 🟢 P3 | **gssapi-with-mic（Kerberos）认证** | OpenSSH / PuTTY / SecureCRT | SSH 库还没实现（`plan.md` §113 评估）。协议面不大：RFC 4462 §3 的几种报文（60 / 61 / 63 / 64 / 65 / 66），MIC 覆盖 `session_id` 与认证请求头。GSS-API 本身走 BCL 的 `NegotiateAuthentication`（Windows 上是 SSPI，Linux / macOS 上是系统 GSSAPI 库），动手前先确认：①选 Kerberos 包时产出的是不是裸 krb5 机制令牌（不是 SPNEGO 包装），`host@主机名` 在两个平台上怎么写；②有没有可用的 MIC 接口；③凭据委派能否经 `TokenImpersonationLevel.Delegation` 拿到。**卡点在验证**：要 KDC + 配了 keytab 的 sshd + 拿得到票据的客户端，建议用 Docker 起 MIT krb5 KDC + sshd，Windows 域环境另找一台。`gssapi-keyex` 不在范围内 |
 
 ### F. 性能与稳定
@@ -291,6 +291,8 @@
 
 ---
 
+| **主密码与 TPM / Secure Enclave 绑定(防离线穷举)** | 维护者 2026-12-02 定「没必要的不强上」后评估:把主密码派生混进只有本机 TPM 算得出的值,收益是拷走数据目录的人没法离线猜主密码。但 Windows 上包裹本来就在 DPAPI 里(绑本机本账户),macOS / Linux 的条目在系统密钥链里,离线攻击本就要先拿下这一层;代价却是清 TPM、换主板、升级固件(PCR 变化)就让主密码那一条失效,只剩恢复码(恢复码因此不能再允许跳过),TPM 防暴力锁定也会锁住用户本人,三个平台做法各不相同,Linux 还要引入新依赖。收益与代价不成比例,不做;主密码的离线强度仍靠口令本身与 Argon2id 参数(`plan.md` §309) |
+| **Touch ID 快速解锁改用 Secure Enclave 密钥包裹** | 同一轮评估(`plan.md` §373):带 Touch ID 的 Mac 都有 Secure Enclave,数据保护钥匙串条目本就由 Secure Enclave 保管的类密钥加密、离线读不出,生物识别访问控制也在 Secure Enclave 里判定;改成 Secure Enclave P-256 私钥 + ECIES 包裹,验证通过后明文同样交回进程,只在「绕过钥匙串访问控制」这种已越过系统边界的情形有差别。多一套密钥生命周期,换不来实际保护 |
 ## 🔧 维护约定
 
 1. **一件事只出现在一个文件里。** 做完了就从这里删掉、去 `plan.md` 补一节；`plan.md` 里不留 TODO。

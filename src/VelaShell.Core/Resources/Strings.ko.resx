@@ -10312,4 +10312,73 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="CommandHistory_Copied" xml:space="preserve">
     <value>명령을 복사했습니다.</value>
   </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>{0}(으)로 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>VelaShell에 저장된 비밀번호 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>저장된 비밀번호 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>{0} 잠금 해제 켜기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>현재 마스터 비밀번호를 입력하세요. 이후에는 마스터 비밀번호를 입력하는 대신 {0}(으)로 VelaShell 잠금을 해제할 수 있습니다. 마스터 비밀번호와 복구 코드는 계속 사용할 수 있으며, {0}을(를) 쓸 수 없게 되면(재설정, 지문 변경, 데이터 폴더를 다른 컴퓨터로 옮김 등) 마스터 비밀번호를 사용하세요. 설정하는 동안 한두 번 확인을 요청받습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>켜기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>{0} 잠금 해제를 켰습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>{0} 잠금 해제를 껐습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>확인이 취소되었습니다. 대신 마스터 비밀번호를 입력할 수 있습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>지금은 {0}(으)로 잠금을 해제할 수 없습니다. 마스터 비밀번호를 입력하세요.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>{0}을(를) 설정하지 못했습니다: {1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>빠른 잠금 해제</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>마스터 비밀번호를 입력하는 대신 {0}(으)로 잠금을 해제합니다. 또 하나의 열쇠이며 두 번째 인증 요소가 아닙니다.</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>켜짐</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>꺼짐</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>이 컴퓨터에서는 사용할 수 없음: {0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>켜기</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>끄기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>이 컴퓨터에는 사용할 수 있는 TPM 2.0이 없습니다. TPM이 없으면 Windows Hello가 키를 소프트웨어로만 보관해 PIN을 오프라인으로 추측당할 수 있으므로, 빠른 잠금 해제가 마스터 비밀번호보다 약해집니다</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID를 사용할 수 없거나 등록된 지문이 없습니다</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>이 빌드에는 Touch ID에 필요한 키체인 권한 서명이 없습니다(Developer ID로 서명된 빌드가 필요합니다)</value>
+  </data>
 </root>

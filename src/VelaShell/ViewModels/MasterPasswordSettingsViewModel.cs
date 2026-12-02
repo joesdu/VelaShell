@@ -74,6 +74,42 @@ public sealed class MasterPasswordSettingsViewModel : ReactiveObject
         private set => this.RaiseAndSetIfChanged(ref field, value);
     } = string.Empty;
 
+    /// <summary>这台设备提供的快速解锁(没有时为 <see cref="QuickUnlockKind.None" />)。</summary>
+    public QuickUnlockKind QuickUnlockKind => Service?.QuickUnlockKind ?? QuickUnlockKind.None;
+
+    /// <summary>显示快速解锁那一行(主密码开着、这台设备有 Windows Hello / Touch ID)。</summary>
+    public bool ShowsQuickUnlock
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>显示「开启…」(没开、此刻用得了)。</summary>
+    public bool CanEnableQuickUnlock
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>显示「关闭」(开着)。</summary>
+    public bool CanDisableQuickUnlock
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>快速解锁那一行的说明(带上种类的名字)。</summary>
+    public string QuickUnlockDescription => Strings.Format("SetGeneral_QuickUnlockDesc", Strings.Get(QuickUnlockKind == QuickUnlockKind.TouchId
+        ? "MasterPassword_QuickUnlockNameTouchId"
+        : "MasterPassword_QuickUnlockNameWindowsHello"));
+
+    /// <summary>快速解锁的状态(已开启 / 未开启 / 这台电脑用不了及原因)。</summary>
+    public string QuickUnlockStatusText
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
     /// <summary>上一次操作的结果说明;没有时为 null。</summary>
     public string? Notice
     {
@@ -88,8 +124,10 @@ public sealed class MasterPasswordSettingsViewModel : ReactiveObject
         {
             return;
         }
-        (bool enabled, bool locked, bool recovery) = await Task.Run(() => (service.IsEnabled, service.IsLocked, service.HasRecoveryCode))
+        (bool enabled, bool locked, bool recovery, bool quick) = await Task.Run(() =>
+                (service.IsEnabled, service.IsLocked, service.HasRecoveryCode, service.HasQuickUnlock))
             .ConfigureAwait(true);
+        await RefreshQuickUnlockAsync(service, enabled, quick).ConfigureAwait(true);
         IsEnabled = enabled;
         IsLocked = enabled && locked;
         IsUnlocked = enabled && !locked;
@@ -102,6 +140,48 @@ public sealed class MasterPasswordSettingsViewModel : ReactiveObject
             // 镜像字段照实际状态回写(随下一次保存设置落盘;它不决定任何事)。
             general.MasterPasswordProtection = enabled;
         }
+    }
+
+    /// <summary>快速解锁那一行:主密码开着、这台设备有这一项时才显示;没开时现问一遍此刻用不用得了(用不了就说明原因、不给开)。</summary>
+    private async Task RefreshQuickUnlockAsync(IMasterPasswordService service, bool enabled, bool quick)
+    {
+        ShowsQuickUnlock = enabled && service.QuickUnlockKind != QuickUnlockKind.None;
+        if (!ShowsQuickUnlock)
+        {
+            CanEnableQuickUnlock = false;
+            CanDisableQuickUnlock = false;
+            QuickUnlockStatusText = string.Empty;
+            return;
+        }
+        if (quick)
+        {
+            CanEnableQuickUnlock = false;
+            CanDisableQuickUnlock = true;
+            QuickUnlockStatusText = Strings.Get("SetGeneral_QuickUnlockStatusOn");
+            return;
+        }
+        QuickUnlockAvailability availability = await service.GetQuickUnlockAvailabilityAsync().ConfigureAwait(true);
+        CanDisableQuickUnlock = false;
+        CanEnableQuickUnlock = availability.IsAvailable;
+        QuickUnlockStatusText = availability.IsAvailable
+            ? Strings.Get("SetGeneral_QuickUnlockStatusOff")
+            : Strings.Format("SetGeneral_QuickUnlockStatusUnavailable", availability.Reason ?? string.Empty);
+    }
+
+    /// <summary>关闭快速解锁(只减少进门的路,不要求主密码)。</summary>
+    public async Task DisableQuickUnlockAsync()
+    {
+        if (Service is not { } service)
+        {
+            return;
+        }
+        MasterPasswordChangeResult result = await service.DisableQuickUnlockAsync().ConfigureAwait(true);
+        Notice = result.Status == MasterPasswordChangeStatus.Done
+            ? Strings.Format("MasterPassword_QuickUnlockDisabled", Strings.Get(QuickUnlockKind == QuickUnlockKind.TouchId
+                ? "MasterPassword_QuickUnlockNameTouchId"
+                : "MasterPassword_QuickUnlockNameWindowsHello"))
+            : Strings.Format("MasterPassword_StorageFailed", result.Detail ?? string.Empty);
+        await RefreshAsync().ConfigureAwait(true);
     }
 
     /// <summary>给某一种操作准备对话框的视图模型。</summary>

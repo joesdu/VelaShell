@@ -10312,4 +10312,73 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="CommandHistory_Copied" xml:space="preserve">
     <value>コマンドをコピーしました。</value>
   </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>{0} でロックを解除</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>VelaShell に保存したパスワードのロックを解除</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>保存したパスワードのロックを解除</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>{0} によるロック解除を有効にする</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>現在のマスターパスワードを入力してください。以後、マスターパスワードを入力する代わりに {0} で VelaShell のロックを解除できます。マスターパスワードと回復コードは引き続き使えます。{0} が使えなくなった場合(リセットした、指紋が変わった、データフォルダーを別のコンピューターに移した など)はマスターパスワードを使ってください。設定中に 1〜2 回の確認を求められます。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>有効にする</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>{0} によるロック解除を有効にしました。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>{0} によるロック解除を無効にしました。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>確認がキャンセルされました。代わりにマスターパスワードを入力できます。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>現在 {0} ではロックを解除できません。マスターパスワードを入力してください。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>{0} を設定できませんでした: {1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>クイックロック解除</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>マスターパスワードを入力する代わりに {0} でロックを解除します。もう一つの鍵であり、二要素目の認証ではありません。</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>有効</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>無効</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>このコンピューターでは使えません: {0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>有効にする</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>無効にする</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>このコンピューターには使用できる TPM 2.0 がありません。TPM がないと Windows Hello は鍵をソフトウェアで保管するため PIN をオフラインで推測される可能性があり、クイックロック解除がマスターパスワードより弱くなります</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID が使用できないか、指紋が登録されていません</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>このビルドには Touch ID に必要なキーチェーンの権限付き署名がありません (Developer ID で署名されたビルドが必要です)</value>
+  </data>
 </root>

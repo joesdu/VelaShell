@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using NSubstitute;
 using VelaShell.Behaviors;
 using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
@@ -201,6 +202,98 @@ public sealed class MasterPasswordDialogUiTests
             Assert.IsTrue(view.FindControl<Button>("UseRecoveryButton")!.IsVisible);
             Assert.IsFalse(view.FindControl<Button>("DangerButton")!.IsVisible);
             Assert.Contains(b => b.Name == "ConfirmButton" && b.IsVisible, view.GetVisualDescendants().OfType<Button>());
+            Assert.IsFalse(view.FindControl<Button>("QuickUnlockButton")!.IsVisible, "没开快速解锁时不显示那个按钮");
+        }
+        finally
+        {
+            view.Close();
+        }
+    });
+
+    // ———— 快速解锁(Windows Hello / Touch ID;服务用替身,不弹真的系统框) ————
+
+    private static IMasterPasswordService QuickUnlockService(QuickUnlockKind kind, params MasterPasswordUnlockResult[] results)
+    {
+        IMasterPasswordService service = Substitute.For<IMasterPasswordService>();
+        service.QuickUnlockKind.Returns(kind);
+        service.HasQuickUnlock.Returns(true);
+        service.IsLocked.Returns(true);
+        service.GetStatus().Returns(new MasterKeyStatus { Protection = MasterKeyProtection.UserBoundFile, MasterPasswordEnabled = true });
+        if (results.Length > 0)
+        {
+            service.UnlockWithQuickUnlockAsync(Arg.Any<nint>(), Arg.Any<CancellationToken>()).Returns(results[0], results[1..]);
+        }
+        return service;
+    }
+
+    [TestMethod]
+    public async Task QuickUnlock_CanceledFallsBackToThePassword_ThenSucceeds()
+    {
+        IMasterPasswordService service = QuickUnlockService(QuickUnlockKind.WindowsHello,
+            new(MasterPasswordUnlockStatus.Canceled), new(MasterPasswordUnlockStatus.Unlocked));
+        var vm = new MasterPasswordDialogViewModel(service, MasterPasswordDialogMode.Unlock) { OwnerWindow = 42 };
+        Assert.IsTrue(vm.ShowsQuickUnlockButton);
+        Assert.IsTrue(vm.ShouldAutoStartQuickUnlock, "解锁框一打开先弹一次系统验证");
+        Assert.AreEqual(Strings.Format("MasterPassword_QuickUnlockButton", "Windows Hello"), vm.QuickUnlockButtonText);
+
+        Assert.IsFalse(await vm.UnlockWithQuickUnlockAsync(), "取消了不关框");
+        Assert.AreEqual(Strings.Get("MasterPassword_QuickUnlockCanceled"), vm.ErrorText);
+        Assert.IsTrue(vm.ShowsPassword, "主密码输入框照样在");
+        Assert.IsTrue(vm.CanConfirm, "取消不计输错,不用等");
+
+        Assert.IsTrue(await vm.UnlockWithQuickUnlockAsync());
+        Assert.IsTrue(vm.Succeeded);
+        await service.Received(2).UnlockWithQuickUnlockAsync(42, Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task QuickUnlock_Unavailable_SaysToUseThePassword()
+    {
+        IMasterPasswordService service = QuickUnlockService(QuickUnlockKind.TouchId, new MasterPasswordUnlockResult(MasterPasswordUnlockStatus.QuickUnlockUnavailable));
+        var vm = new MasterPasswordDialogViewModel(service, MasterPasswordDialogMode.Unlock);
+
+        Assert.IsFalse(await vm.UnlockWithQuickUnlockAsync());
+
+        Assert.AreEqual(Strings.Format("MasterPassword_QuickUnlockUnavailable", "Touch ID"), vm.ErrorText);
+        Assert.IsFalse(vm.Succeeded);
+    }
+
+    [TestMethod]
+    public async Task EnableQuickUnlock_AsksForTheCurrentPassword_AndReportsTheOutcome()
+    {
+        IMasterPasswordService service = QuickUnlockService(QuickUnlockKind.WindowsHello);
+        service.EnableQuickUnlockAsync(Arg.Any<byte[]>(), Arg.Any<nint>(), Arg.Any<CancellationToken>())
+            .Returns(new MasterPasswordChangeResult(MasterPasswordChangeStatus.Canceled), new MasterPasswordChangeResult(MasterPasswordChangeStatus.Done));
+        var vm = new MasterPasswordDialogViewModel(service, MasterPasswordDialogMode.EnableQuickUnlock);
+        Assert.AreEqual(Strings.Format("MasterPassword_QuickUnlockEnableTitle", "Windows Hello"), vm.Title);
+        Assert.IsTrue(vm.ShowsPassword);
+        Assert.AreEqual(Strings.Get("MasterPassword_CurrentPasswordLabel"), vm.PasswordLabel);
+        Assert.IsFalse(vm.ShowsQuickUnlockButton, "开启那一步不显示解锁按钮");
+
+        Assert.IsFalse(await vm.ConfirmAsync(), "没输主密码不提交");
+        Assert.AreEqual(Strings.Get("MasterPassword_Empty"), vm.ErrorText);
+
+        vm.Password = Secure(Password);
+        Assert.IsFalse(await vm.ConfirmAsync());
+        Assert.AreEqual(Strings.Get("MasterPassword_QuickUnlockCanceled"), vm.ErrorText);
+
+        vm.Password = Secure(Password);
+        Assert.IsTrue(await vm.ConfirmAsync());
+        Assert.AreEqual(Strings.Format("MasterPassword_QuickUnlockEnabled", "Windows Hello"), vm.CompletionNotice);
+    }
+
+    [TestMethod]
+    public Task TheUnlockDialog_WithQuickUnlock_ShowsTheButton_AndPromptsOnceWhenItOpens() => _session.RunOnUiAsync(async () =>
+    {
+        IMasterPasswordService service = QuickUnlockService(QuickUnlockKind.WindowsHello, new MasterPasswordUnlockResult(MasterPasswordUnlockStatus.Canceled));
+        var view = new MasterPasswordDialogView { DataContext = new MasterPasswordDialogViewModel(service, MasterPasswordDialogMode.Unlock) };
+        view.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            Assert.IsTrue(view.FindControl<Button>("QuickUnlockButton")!.IsVisible);
+            await service.Received(1).UnlockWithQuickUnlockAsync(Arg.Any<nint>(), Arg.Any<CancellationToken>());
+            Assert.IsTrue(view.FindControl<TextBox>("PasswordBox")!.IsVisible, "取消之后留在框上输主密码");
         }
         finally
         {
