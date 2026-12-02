@@ -16,8 +16,42 @@ public partial class MasterPasswordDialogView : Window
     {
         InitializeComponent();
         WindowChrome.Apply(this, WindowChromeKind.Dialog);
-        Opened += (_, _) => FocusFirstField();
+        Opened += (_, _) => OnOpened();
     }
+
+    /// <summary>
+    /// 打开时:记下本窗口的句柄(Windows Hello 的系统框据此当子窗口弹在前面),聚焦第一个输入框;
+    /// 开了快速解锁的解锁框先自动发起一次系统验证。
+    /// </summary>
+    private void OnOpened()
+    {
+        if (ViewModel is { } vm)
+        {
+            vm.OwnerWindow = TryGetPlatformHandle()?.Handle ?? 0;
+        }
+        FocusFirstField();
+        if (ViewModel is { ShouldAutoStartQuickUnlock: true })
+        {
+            StartQuickUnlock();
+        }
+    }
+
+    private void QuickUnlock_Click(object? sender, RoutedEventArgs e) => StartQuickUnlock();
+
+    private void StartQuickUnlock() => FireAndForget.Run(async () =>
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+        if (await vm.UnlockWithQuickUnlockAsync())
+        {
+            vm.Cancel(); // 停掉倒数
+            this.PostClose(vm.Succeeded);
+            return;
+        }
+        FocusFirstField();
+    });
 
     private MasterPasswordDialogViewModel? ViewModel => DataContext as MasterPasswordDialogViewModel;
 

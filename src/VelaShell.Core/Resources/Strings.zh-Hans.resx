@@ -10725,4 +10725,73 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
     <value>在 ▾ 菜单和命令面板里列出 PowerShell / CMD 的管理员版本;每开一个标签都要确认 UAC</value>
   </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>使用 {0} 解锁</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>解锁 VelaShell 中保存的密码</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>解锁已保存的密码</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>开启 {0} 解锁</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>输入当前主密码。之后可以用 {0} 代替输入主密码来解锁 VelaShell。主密码和恢复码照样有效;{0} 失效时(被重置、指纹变了、数据目录换了电脑)改用主密码即可。设置过程中系统会请你验证一到两次。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>已开启 {0} 解锁。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>已关闭 {0} 解锁。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>已取消验证,可以改为输入主密码。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>此刻无法用 {0} 解锁,请输入主密码。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>无法设置 {0}:{1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>快速解锁</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>用 {0} 代替输入主密码来解锁。它是另一把钥匙,不是第二重验证。</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>已开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>未开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>这台电脑用不了:{0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>这台电脑没有可用的 TPM 2.0。没有它时 Windows Hello 只用软件保存密钥,PIN 可能被离线猜出,快速解锁会比主密码更弱</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID 不可用,或者还没有录入指纹</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>这个版本没有 Touch ID 所需的钥匙串授权签名(需要 Developer ID 签名的版本)</value>
+  </data>
 </root>

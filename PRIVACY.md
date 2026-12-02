@@ -45,7 +45,7 @@ computer unless you explicitly enable the optional sync feature described below.
 | --- | --- |
 | Connection profiles (host, port, username), groups, and settings | `~/.velashell` |
 | Passwords and private-key passphrases you choose to save, including those of shared credentials (one username and password / key reused by many connections) and the network proxy password in your settings | Same folder, encrypted with AES-256 |
-| The encryption key protecting the above | Generated on your device. On macOS it is kept in the login keychain and on Linux in the Secret Service (gnome-keyring, KWallet and the like); the data folder only holds entry ids. If the system keychain is unavailable it is kept in the data folder (plain, readable only by you). On Windows it is kept in the data folder, bound to your Windows account with DPAPI. If you turn on the optional master password, the key is additionally wrapped with a key derived from it (Argon2id); the data folder then also holds `secret.key.mp` (salt and parameters only) |
+| The encryption key protecting the above | Generated on your device. On macOS it is kept in the login keychain and on Linux in the Secret Service (gnome-keyring, KWallet and the like); the data folder only holds entry ids. If the system keychain is unavailable it is kept in the data folder (plain, readable only by you). On Windows it is kept in the data folder, bound to your Windows account with DPAPI. If you turn on the optional master password, the key is additionally wrapped with a key derived from it (Argon2id); the data folder then also holds `secret.key.mp` (salt and parameters only). If you also turn on quick unlock, one more random key is created that unwraps it as well: on Windows it is encrypted by a Windows Hello key held in the TPM (the ciphertext goes into `secret.key.mp`), on macOS it is kept in a keychain item that only Touch ID can read; it never leaves the device |
 | Known SSH host keys | Same folder |
 | Saved commands and snippets | Same folder |
 | Window sizes and positions, plus the file panes' column widths and split ratio (one copy for all connections, not part of the settings) | Same folder |
@@ -273,7 +273,7 @@ VelaShell 发起的每一个网络连接,都完整列在下方。
 | --- | --- |
 | 连接配置(主机、端口、用户名)、分组与应用设置 | `~/.velashell` |
 | 你选择保存的密码与私钥口令,包括共享凭据(多条连接共用的一套用户名与密码 / 密钥)里的,以及设置里的网络代理密码 | 同上,以 AES-256 加密 |
-| 保护上述内容的加密密钥 | 在你的设备上生成。macOS 上存进登录钥匙串,Linux 上存进 Secret Service(gnome-keyring、KWallet 等),数据目录里只留条目编号;系统密钥链用不了时存在数据目录里(明文,仅本人可读)。Windows 上存在数据目录里,以 DPAPI 绑定当前 Windows 用户。开了可选的主密码时,这把密钥另用主密码派生的密钥(Argon2id)包一层,数据目录里多一个 `secret.key.mp`(只有盐与参数) |
+| 保护上述内容的加密密钥 | 在你的设备上生成。macOS 上存进登录钥匙串,Linux 上存进 Secret Service(gnome-keyring、KWallet 等),数据目录里只留条目编号;系统密钥链用不了时存在数据目录里(明文,仅本人可读)。Windows 上存在数据目录里,以 DPAPI 绑定当前 Windows 用户。开了可选的主密码时,这把密钥另用主密码派生的密钥(Argon2id)包一层,数据目录里多一个 `secret.key.mp`(只有盐与参数)。再开了快速解锁时,另有一串同样能解开它的随机密钥:Windows 上由放在 TPM 里的 Windows Hello 密钥加密(密文记在 `secret.key.mp` 里),macOS 上存成一条只有 Touch ID 读得出的钥匙串条目;都不离开本机 |
 | 已知的 SSH 主机密钥 | 同上 |
 | 快捷命令与代码片段 | 同上 |
 | 窗口的尺寸与位置,以及文件栏的列宽与分栏比例(所有连接共用一份,不在设置里) | 同上 |
