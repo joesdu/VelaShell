@@ -10387,4 +10387,25 @@ Open About and check for an update?</value></data>
   <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
     <value>this build is not signed with the keychain entitlement Touch ID needs (a Developer ID signed build is required)</value>
   </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell is locked</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>Master password protection is on. Unlock to see and use your sessions, files and settings.</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>Checking the master password…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>or enter the master password</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>After unlocking, you can turn on {0} in Settings → General → Privacy &amp; Security and unlock with it next time.</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>Continue without unlocking</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
 </root>

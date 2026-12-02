@@ -1,0 +1,191 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:VelaShell.ViewModels"
+             xmlns:behaviors="using:VelaShell.Behaviors"
+             xmlns:pc="using:VelaShell.Controls.Controls"
+             xmlns:loc="using:VelaShell.Localization"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
+             x:Class="VelaShell.Views.LockScreenView"
+             x:DataType="vm:MainWindowViewModel"
+             Focusable="True"
+             KeyboardNavigation.TabNavigation="Cycle">
+
+  <!-- 主密码锁屏:主密码开着、锁着时盖住主窗口标题栏以下的全部内容(MainWindow 同时把底下那一层设成全透明、不参与命中),
+       解锁之前什么都做不了。底色透明:底下的内容已经不画了,透出的是窗口底色 / 背景图片与遮罩,与平常的窗口同一个样子。
+       表单与解锁框(MasterPasswordDialogView)共用 MasterPasswordDialogViewModel:主密码、恢复码、Windows Hello / Touch ID、忘了主密码、
+       用恢复码解开后设新主密码。Tab 只在锁屏里循环,不会跳进底下看不见的控件。 -->
+
+  <UserControl.Styles>
+    <Style Selector="Button.ls-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    </Style>
+    <Style Selector="Button.ls-link:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel Background="Transparent">
+
+    <!-- 还在问主密码的状态(启动时先盖上的那一层):只有忙碌,不露任何内容 -->
+    <StackPanel x:Name="CheckingPanel" Spacing="10"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding LockScreen, Converter={x:Static ObjectConverters.IsNull}}">
+      <pc:CircularProgressRing Width="24" Height="24" StrokeThickness="2" IsIndeterminate="True"
+                               TrackBrush="{DynamicResource VelaBorderSecondary}"
+                               ArcBrush="{DynamicResource VelaAccent}" HorizontalAlignment="Center" />
+      <TextBlock Classes="field-hint" Text="{loc:Localize LockScreen_Checking}" HorizontalAlignment="Center" />
+    </StackPanel>
+
+    <Border x:Name="Card" Width="380"
+            HorizontalAlignment="Center" VerticalAlignment="Center"
+            Padding="28,28,28,24" CornerRadius="8"
+            Background="{DynamicResource VelaBgSurface}"
+            BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1"
+            IsVisible="{Binding LockScreen, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel x:Name="Form" Spacing="12" DataContext="{Binding LockScreen}" x:DataType="vm:MasterPasswordDialogViewModel">
+
+        <!-- 锁形图标 + 标题 + 说明 -->
+        <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center"
+                Background="{DynamicResource VelaAccentDim}">
+          <pc:LucideIcon Width="22" Height="22" Data="{StaticResource Icon.lock}"
+                         Foreground="{DynamicResource VelaAccent}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock x:Name="TitleText" Text="{Binding LockScreenTitle}" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource VelaTextPrimary}"
+                   FontSize="{DynamicResource VelaFontSize16}" FontWeight="SemiBold" />
+        <TextBlock x:Name="DescriptionText" Classes="field-hint" Text="{Binding LockScreenDescription}" TextAlignment="Center" />
+        <TextBlock x:Name="ProblemText" Classes="field-hint" TextAlignment="Center"
+                   Foreground="{DynamicResource VelaWarning}"
+                   Text="{Binding ProblemText}"
+                   IsVisible="{Binding HasProblem}" />
+
+        <!-- Windows Hello / Touch ID:开了快速解锁才有;锁屏出现(且窗口在前台)时先自动发起一次 -->
+        <Button x:Name="QuickUnlockButton"
+                Theme="{DynamicResource VelaAccentPillButtonTheme}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                IsVisible="{Binding ShowsQuickUnlockButton}"
+                IsEnabled="{Binding !IsBusy}"
+                AutomationProperties.Name="{Binding QuickUnlockButtonText}"
+                Click="QuickUnlock_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <pc:LucideIcon Width="13" Height="13"
+                           Data="{StaticResource Icon.key-round}"
+                           Foreground="{Binding $parent[Button].Foreground}" />
+            <TextBlock Text="{Binding QuickUnlockButtonText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock x:Name="OrText" Classes="field-hint" HorizontalAlignment="Center"
+                   Text="{loc:Localize LockScreen_OrUsePassword}"
+                   IsVisible="{Binding ShowsQuickUnlockButton}" />
+
+        <!-- 主密码 -->
+        <StackPanel Spacing="4" IsVisible="{Binding ShowsLockScreenPassword}">
+          <TextBlock Classes="field-label" Text="{Binding PasswordLabel}" />
+          <TextBox x:Name="PasswordBox"
+                   behaviors:SecurePasswordBox.Enabled="True"
+                   behaviors:EnglishInputLocale.Enabled="True"
+                   behaviors:SecurePasswordBox.Password="{Binding Password}"
+                   AutomationProperties.Name="{Binding PasswordLabel}"
+                   IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+
+        <!-- 恢复码 -->
+        <StackPanel Spacing="4" IsVisible="{Binding ShowsLockScreenRecoveryInput}">
+          <TextBlock Classes="field-label" Text="{loc:Localize MasterPassword_RecoveryCodeLabel}" />
+          <TextBox x:Name="RecoveryCodeBox" Text="{Binding RecoveryCodeInput}"
+                   FontFamily="{DynamicResource VelaUiMonoFont}"
+                   AutomationProperties.Name="{loc:Localize MasterPassword_RecoveryCodeLabel}"
+                   IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+
+        <!-- 用恢复码解开之后:设新主密码 + 再输一次 -->
+        <StackPanel Spacing="4" IsVisible="{Binding ShowsNewPassword}">
+          <TextBlock Classes="field-label" Text="{loc:Localize MasterPassword_NewPasswordLabel}" />
+          <TextBox x:Name="NewPasswordBox"
+                   behaviors:SecurePasswordBox.Enabled="True"
+                   behaviors:EnglishInputLocale.Enabled="True"
+                   behaviors:SecurePasswordBox.Password="{Binding NewPassword}"
+                   AutomationProperties.Name="{loc:Localize MasterPassword_NewPasswordLabel}"
+                   IsEnabled="{Binding !IsBusy}" />
+          <TextBlock Classes="field-label" Margin="0,6,0,0" Text="{loc:Localize MasterPassword_ConfirmPasswordLabel}" />
+          <TextBox x:Name="ConfirmPasswordBox"
+                   behaviors:SecurePasswordBox.Enabled="True"
+                   behaviors:EnglishInputLocale.Enabled="True"
+                   behaviors:SecurePasswordBox.Password="{Binding ConfirmPassword}"
+                   AutomationProperties.Name="{loc:Localize MasterPassword_ConfirmPasswordLabel}"
+                   IsEnabled="{Binding !IsBusy}" />
+          <TextBlock Classes="field-hint" Text="{loc:Localize MasterPassword_StrengthHint}"
+                     Foreground="{DynamicResource VelaWarning}" IsVisible="{Binding IsWeak}" />
+          <TextBlock Classes="field-hint" Text="{loc:Localize MasterPassword_AsciiNote}" />
+        </StackPanel>
+
+        <!-- 忙碌 / 错误(含输错之后的倒数) -->
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsBusy}" HorizontalAlignment="Center">
+          <pc:CircularProgressRing Width="13" Height="13" StrokeThickness="2" IsIndeterminate="True"
+                                   TrackBrush="{DynamicResource VelaBorderSecondary}"
+                                   ArcBrush="{DynamicResource VelaAccent}" VerticalAlignment="Center" />
+          <TextBlock Classes="field-hint" Text="{loc:Localize MasterPassword_Busy}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="ErrorText" Classes="field-error" TextAlignment="Center"
+                   Text="{Binding ErrorText}"
+                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <!-- 动作:解锁 / 设新主密码 / 另起新密钥(红框);旁边是返回、以后再说、先不解锁 -->
+        <Grid ColumnDefinitions="*,8,*">
+          <Button x:Name="SecondaryButton" Grid.Column="0"
+                  Grid.ColumnSpan="{Binding LockScreenSecondaryColumnSpan}"
+                  Theme="{DynamicResource VelaOutlineButtonTheme}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="{Binding LockScreenSecondaryText}"
+                  IsVisible="{Binding ShowsLockScreenSecondary}"
+                  IsEnabled="{Binding !IsBusy}"
+                  Click="Secondary_Click" />
+          <Button x:Name="DangerButton" Grid.Column="2"
+                  Theme="{DynamicResource VelaDangerButtonTheme}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="{Binding ConfirmText}"
+                  IsVisible="{Binding IsDestructive}"
+                  IsEnabled="{Binding CanConfirm}"
+                  Click="Confirm_Click" />
+          <Button x:Name="ConfirmButton"
+                  Grid.Column="{Binding LockScreenConfirmColumn}"
+                  Grid.ColumnSpan="{Binding LockScreenConfirmColumnSpan}"
+                  Theme="{DynamicResource VelaAccentPillButtonTheme}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  IsVisible="{Binding ShowsLockScreenConfirm}"
+                  IsEnabled="{Binding CanConfirm}"
+                  Click="Confirm_Click">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <pc:LucideIcon Width="13" Height="13"
+                             Data="{StaticResource Icon.lock-open}"
+                             Foreground="{Binding $parent[Button].Foreground}" />
+              <TextBlock Text="{Binding ConfirmText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- 底部:用恢复码 / 忘了主密码;没开快速解锁而这台设备支持时,提示解锁后可以去设置里开 -->
+        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center" IsVisible="{Binding ShowsUnlockLinks}">
+          <Button x:Name="UseRecoveryButton" Classes="ls-link"
+                  Content="{Binding RecoveryToggleText}"
+                  IsVisible="{Binding ShowsLockScreenRecoveryLink}"
+                  Click="ToggleRecovery_Click" />
+          <Button x:Name="ForgotButton" Classes="ls-link"
+                  Content="{loc:Localize MasterPassword_Forgot}"
+                  Click="Forgot_Click" />
+        </StackPanel>
+        <TextBlock x:Name="QuickUnlockHint" Classes="field-hint" TextAlignment="Center"
+                   Text="{Binding QuickUnlockSetupHint}"
+                   IsVisible="{Binding ShowsQuickUnlockSetupHint}" />
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>

@@ -231,6 +231,7 @@ public partial class MainWindow : Window
             RestoreAiRegion();
             UpdateAiRegionSize();
             ApplyKeymap(_keymapService?.Current ?? ShortcutKeymap.Default);
+            HookLockScreen();
         };
         ContentAreaGrid.SizeChanged += (_, _) => UpdateAiRegionSize();
         SidebarHost.SizeChanged += (_, _) => UpdateAiRegionSize();
@@ -636,9 +637,10 @@ public partial class MainWindow : Window
                     new SessionTreeActions(this, vm, treeServices).Attach(tree);
                 }
             }
+            // 主密码开着、锁着:盖上锁屏(App 里看到主密码的头时已先临时盖上),解锁之前什么都做不了;
+            // 启动时恢复的会话也等它解开。不等它 —— 会话树照常在锁屏底下载入。
+            _ = vm.ShowLockScreenAtStartupAsync();
             await vm.InitializeAsync();
-            // 主密码开着、锁着:主窗口出现之后弹一次解锁框(可取消;下面恢复的会话与它共用同一个框)。不等它。
-            _ = vm.PromptUnlockAtStartupAsync();
         }
 
         // 外观/行为设置:启动时应用一次,设置保存后热更新。
@@ -2239,6 +2241,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyKeymap(ShortcutKeymap keymap)
     {
+        if (DataContext is MainWindowViewModel { IsLockScreenVisible: true })
+        {
+            KeyBindings.Clear(); // 锁屏期间一条都不登记:按键全交给锁屏上的输入框,解锁后按当前键位表重建
+            return;
+        }
         if (DataContext is MainWindowViewModel vm)
         {
             ShortcutKeyBindings.Apply(KeyBindings, keymap, vm.ShortcutCommand);
@@ -2260,6 +2267,7 @@ public partial class MainWindow : Window
     {
         if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Alt
             || DataContext is not MainWindowViewModel vm
+            || vm.IsLockScreenVisible
             || !vm.Layout.HasMultipleGroups
             || vm.RunCommand is null
             // 焦点在文件栏里时 Alt+← / Alt+→ 是那一栏的后退 / 前进(资源管理器口径),这里让路。

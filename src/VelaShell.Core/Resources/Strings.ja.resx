@@ -10381,4 +10381,25 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
     <value>このビルドには Touch ID に必要なキーチェーンの権限付き署名がありません (Developer ID で署名されたビルドが必要です)</value>
   </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell はロックされています</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>マスターパスワード保護がオンです。ロックを解除すると、セッション・ファイル・設定を表示して使用できます。</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>マスターパスワードを確認しています…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>またはマスターパスワードを入力</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>ロック解除後、[設定] → [一般] → [プライバシーとセキュリティ] で {0} をオンにすると、次回からそれでロックを解除できます。</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>ロックを解除せずに続行</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
 </root>
