@@ -99,6 +99,9 @@ public sealed partial class SettingsViewUiTests
                 Click(button);
                 await WaitForConfirmAsync(view);
                 AnswerConfirm(view, accept: true);
+                await PumpAsync(2);
+                Assert.IsTrue(ConfirmBox(view).IsOpen, "模型删除还需要第二次确认");
+                Click(ConfirmBox(view).GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
                 await WaitUntilAsync(() => list.ItemCount == 0);
                 Assert.IsTrue(list.IsEffectivelyVisible);
                 Assert.AreEqual(target.Model, search.Text);

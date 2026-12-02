@@ -98,6 +98,9 @@ public sealed class Loc(string locale)
         ["MemoryEdit"] = ["Edit", "编辑", "編輯", "編集", "편집"],
         ["MemoryDelete"] = ["Delete", "删除", "刪除", "削除", "삭제"],
         ["MemoryDeleteTitle"] = ["Delete “{0}”?", "删除「{0}」?", "刪除「{0}」?", "「{0}」を削除しますか?", "“{0}”을(를) 삭제할까요?"],
+        ["DeleteAgainTitle"] = ["Confirm deletion again", "再次确认删除", "再次確認刪除", "削除をもう一度確認", "삭제를 다시 확인"],
+        ["DeleteAgainBody"] = ["“{0}” will be permanently deleted. Confirm again to continue.", "「{0}」将被永久删除。请再次确认继续。", "「{0}」將被永久刪除。請再次確認繼續。", "「{0}」は完全に削除されます。続行するにはもう一度確認してください。", "“{0}”이(가) 영구적으로 삭제됩니다. 계속하려면 다시 확인하세요."],
+        ["DeleteAgainConfirm"] = ["Delete permanently", "永久删除", "永久刪除", "完全に削除", "영구 삭제"],
         ["MemorySave"] = ["Save", "保存", "儲存", "保存", "저장"],
         ["MemoryTitlePlaceholder"] = ["Short title, e.g. Prefers concise answers", "简短标题,例如:回答要简洁", "簡短標題,例如:回答要簡潔", "短いタイトル(例:簡潔な回答を好む)", "짧은 제목(예: 간결한 답변 선호)"],
         ["MemoryContentPlaceholder"] = ["What to remember (no passwords, keys or tokens)", "要记住的内容(不要写密码、密钥或令牌)", "要記住的內容(不要寫密碼、金鑰或權杖)", "覚えておく内容(パスワード・鍵・トークンは書かない)", "기억할 내용(비밀번호, 키, 토큰은 쓰지 마세요)"],
@@ -674,7 +677,8 @@ public sealed class Loc(string locale)
         ["BaseUrlOverrideHint"] = ["Leave blank to use the provider's base URL. Only for the odd model that lives on a different path.", "留空即用供应商的基地址;只有个别模型路径不同时才需要填。", "留空即用供應商的基底位址;只有個別模型路徑不同時才需要填。", "空欄ならプロバイダーのベース URL を使います。パスが違う特殊なモデルのみ指定してください。", "비워 두면 프로바이더의 베이스 URL을 사용합니다. 경로가 다른 특수한 모델에만 지정하세요."],
         ["Unnamed"] = ["(unnamed)", "(未命名)", "(未命名)", "(名称未設定)", "(이름 없음)"],
         ["NoModels"] = ["No models yet — click \"New model\" to add one under this provider.", "还没有模型 —— 点「新增模型」在该供应商下添加。", "還沒有模型 —— 點「新增模型」在該供應商下新增。", "モデルがありません — 「モデルを追加」でこのプロバイダーに追加してください。", "모델이 없습니다 — \"모델 추가\"로 이 프로바이더에 추가하세요."],
-        ["DeleteProviderConfirm"] = ["Click again to delete this provider and its {0} model(s)", "再点一次将删除该供应商及其 {0} 个模型", "再點一次將刪除該供應商及其 {0} 個模型", "もう一度クリックでこのプロバイダーと {0} 個のモデルを削除", "한 번 더 클릭하면 이 프로바이더와 모델 {0}개를 삭제합니다"],
+        ["DeleteProviderTitle"] = ["Delete provider “{0}”?", "删除供应商「{0}」?", "刪除供應商「{0}」?", "プロバイダー「{0}」を削除しますか?", "프로바이더 “{0}”을(를) 삭제할까요?"],
+        ["DeleteProviderBody"] = ["Its configuration, models and credentials will be removed. This cannot be undone.", "它的配置、模型和凭据将被删除,无法撤销。", "它的設定、模型和憑證將被刪除,無法復原。", "設定、モデル、認証情報が削除されます。この操作は取り消せません。", "구성, 모델 및 자격 증명이 삭제됩니다. 되돌릴 수 없습니다."],
         ["Add"] = ["Add", "新增", "新增", "追加", "추가"],
         ["DeleteModelTitle"] = ["Delete model", "删除模型", "刪除模型", "モデルを削除", "모델 삭제"],
         ["DeleteModelConfirm"] = ["Delete the configuration for “{0}”? This cannot be undone.", "确定删除「{0}」的模型配置吗？此操作无法撤销。", "確定刪除「{0}」的模型設定嗎？此操作無法復原。", "「{0}」のモデル設定を削除しますか？この操作は取り消せません。", "‘{0}’ 모델 설정을 삭제할까요? 이 작업은 되돌릴 수 없습니다."],
@@ -899,6 +903,8 @@ public sealed class Loc(string locale)
         ["McpEnabled"] = ["Enabled", "启用", "啟用", "有効", "사용"],
         // 「配置工具」左栏的一句话:说清左右两边是什么关系
         ["McpAdd"] = ["New server", "新增服务器", "新增伺服器", "サーバーを追加", "서버 추가"],
+        ["McpDeleteTitle"] = ["Delete MCP server “{0}”?", "删除 MCP 服务器「{0}」?", "刪除 MCP 伺服器「{0}」?", "MCP サーバー「{0}」を削除しますか?", "MCP 서버 “{0}”을(를) 삭제할까요?"],
+        ["McpDeleteBody"] = ["Its configuration and discovered tools will be removed. This cannot be undone.", "它的配置和已发现工具将被删除,无法撤销。", "它的設定和已發現工具將被刪除,無法復原。", "設定と検出済みのツールが削除されます。この操作は取り消せません。", "구성과 검색된 도구가 삭제됩니다. 되돌릴 수 없습니다."],
         // 设置页的分节标题(版式对齐宿主设置页:节标题 + 一张描边卡片)
         // 这一节装的是名称 / 模型 id / 协议 / Key / 基地址 —— 叫「模型」太窄了,它整体是"怎么接上去"
         ["SecEndpoint"] = ["Endpoint", "接入端点", "接入端點", "接続エンドポイント", "접속 엔드포인트"],
