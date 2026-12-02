@@ -177,6 +177,19 @@ public sealed class ConfirmOverlay : Panel
         return pending.Task;
     }
 
+    /// <summary>
+    /// 连续显示两个独立确认框。第二个确认框只有在第一个确认后才会打开,任何一步取消都返回 false。
+    /// </summary>
+    public async Task<bool> AskTwiceAsync(string firstTitle, string firstMessage, string firstConfirmText,
+        string secondTitle, string secondMessage, string secondConfirmText, string cancelText)
+    {
+        if (!await AskAsync(firstTitle, firstMessage, firstConfirmText, cancelText))
+        {
+            return false;
+        }
+        return await AskAsync(secondTitle, secondMessage, secondConfirmText, cancelText);
+    }
+
     /// <summary>按取消收起(换了选择、重载了页面时由视图调用);没开着就什么都不做。</summary>
     public void Dismiss() => Close(false);
 
