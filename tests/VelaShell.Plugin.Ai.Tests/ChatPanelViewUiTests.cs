@@ -1528,6 +1528,51 @@ public sealed partial class ChatPanelViewUiTests
             }
         });
     }
+
+    [TestMethod]
+    public void McpServerDelete_RequiresSecondClickOnSameSelection()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            var first = new McpServerConfig { Name = "tickets" };
+            var second = new McpServerConfig { Name = "logs" };
+            var settings = new AiSettings { McpServers = [first, second] };
+            var loc = new Loc("en");
+            int saves = 0, notifications = 0;
+            var view = new McpServersView(context, settings, loc, () => { saves++; return Task.CompletedTask; });
+            view.ServersChanged += () => notifications++;
+            Window host = Host(view);
+            try
+            {
+                await PumpAsync(2);
+                var delete = view.FindControl<Button>("McpDeleteButton")!;
+                var label = view.FindControl<TextBlock>("McpDeleteText")!;
+                void PressDelete() => delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+                PressDelete();
+                Assert.AreEqual(loc["ConfirmClear"], label.Text);
+                view.Select(second.Id);
+                Assert.AreEqual(loc["Delete"], label.Text);
+                view.Select(first.Id);
+                PressDelete();
+                Assert.HasCount(2, settings.McpServers);
+                Assert.AreEqual(0, saves);
+                Assert.AreEqual(0, notifications);
+
+                PressDelete();
+                Assert.AreSame(second, settings.McpServers.Single());
+                Assert.AreEqual(loc["Delete"], label.Text);
+                Assert.AreEqual(1, saves);
+                Assert.AreEqual(1, notifications);
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+    }
+
     /// <summary>
     /// 设置窗口的 保存/测试/删除 固定在编辑区底部的操作栏内、靠右,不会随表单滚动。
     /// 全局设置(系统提示词/压缩/后续提问)不在这页:它从窗口标题栏、最小化键左侧的 ⚙

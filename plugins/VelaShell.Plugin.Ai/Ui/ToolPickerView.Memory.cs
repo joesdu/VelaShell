@@ -36,7 +36,11 @@ public sealed partial class ToolPickerView
         void OnChanged() => Dispatcher.UIThread.Post(() =>
         {
             if (_editingMemory is null) Rebuild();
-            else RebuildNav();
+            else
+            {
+                ResetDestructiveAction();
+                RebuildNav();
+            }
         });
         AttachedToVisualTree += (_, _) => Memories.Changed += OnChanged;
         DetachedFromVisualTree += (_, _) => Memories.Changed -= OnChanged;
@@ -50,15 +54,13 @@ public sealed partial class ToolPickerView
             _editingMemory = NewMemoryKey;
             RenderContent();
         };
-        Button clear = HeaderButton("MemoryClearAll", _loc["MemoryClearAll"], TextActionRole.Danger);
-        clear.IsEnabled = Memories.List().Count > 0;
-        clear.Click += async (_, _) =>
+        Button clear = DestructiveButton("MemoryClearAll", () =>
         {
-            if (!await _confirm.AskAsync(_loc["MemoryClearAllTitle"], _loc["MemoryClearAllBody"], _loc["MemoryClearAll"], _loc["Cancel"])) return;
             Memories.Clear();
             _editingMemory = null;
             Rebuild();
-        };
+        });
+        clear.IsEnabled = Memories.List().Count > 0;
         _pageActions.Children.Add(add);
         _pageActions.Children.Add(clear);
     }
@@ -109,13 +111,11 @@ public sealed partial class ToolPickerView
             _editingMemory = entry.Id;
             RenderContent();
         };
-        Button delete = HeaderButton("MemoryDelete", _loc["MemoryDelete"], TextActionRole.Danger);
-        delete.Click += async (_, _) =>
+        Button delete = DestructiveButton("MemoryDelete", () =>
         {
-            if (!await _confirm.AskAsync(_loc.F("MemoryDeleteTitle", entry.Title), entry.Content, _loc["MemoryDelete"], _loc["Cancel"])) return;
             Memories.Delete(entry.Id);
             Rebuild();
-        };
+        });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         actions.Children.Add(edit);
         actions.Children.Add(delete);

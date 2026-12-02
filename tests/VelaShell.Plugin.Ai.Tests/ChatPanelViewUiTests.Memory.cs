@@ -67,23 +67,28 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(2);
                 Assert.AreEqual("Production database is PostgreSQL 17.", memories.Find(mine.Id)!.Content);
 
-                // 删除要确认:取消不删,确认才删
-                Press(Source(picker, "memory:" + mine.Id).GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MemoryDelete"));
-                await PumpAsync(2);
-                Assert.IsTrue(confirm.IsVisible);
-                Press(confirm.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmCancelButton"));
-                await PumpAsync(2);
+                // 一个操作的首击不能替另一个操作确认。
+                Button delete = Source(picker, "memory:" + mine.Id).GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MemoryDelete");
+                Button clear = Named("MemoryClearAll");
+                object? deleteLabel = delete.Content;
+                Press(delete);
+                Assert.IsFalse(confirm.IsVisible);
+                Assert.AreEqual("Click again to confirm", delete.Content);
+                Press(clear);
+                Assert.AreEqual(deleteLabel, delete.Content);
+                Assert.HasCount(2, memories.List());
+                Press(delete);
                 Assert.IsNotNull(memories.Find(mine.Id));
-                Press(Source(picker, "memory:" + mine.Id).GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MemoryDelete"));
-                await PumpAsync(2);
-                Press(confirm.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmAcceptButton"));
+                Press(delete);
                 await PumpAsync(3);
                 Assert.IsNull(memories.Find(mine.Id));
 
-                // 全部清除(确认)
-                Press(Named("MemoryClearAll"));
-                await PumpAsync(2);
-                Press(confirm.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmAcceptButton"));
+                clear = Named("MemoryClearAll");
+                Press(clear);
+                Assert.IsFalse(confirm.IsVisible);
+                Assert.AreEqual("Click again to confirm", clear.Content);
+                Assert.HasCount(1, memories.List());
+                Press(clear);
                 await PumpAsync(3);
                 Assert.IsEmpty(memories.List());
 

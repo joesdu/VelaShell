@@ -70,8 +70,7 @@ public sealed partial class ToolPickerView
 
     private Border BuildPackRow(InstalledPack pack)
     {
-        Button uninstall = HeaderButton("ExtensionUninstall", _loc["ExtensionUninstall"], TextActionRole.Danger);
-        uninstall.Click += async (_, _) => await UninstallAsync(pack.Id, pack.Manifest?.Name ?? pack.Id);
+        Button uninstall = DestructiveButton("ExtensionUninstall", () => Uninstall(pack.Id));
 
         if (pack.Manifest is not { } manifest)
         {
@@ -209,12 +208,8 @@ public sealed partial class ToolPickerView
         return true;
     }
 
-    private async Task UninstallAsync(string id, string name)
+    private void Uninstall(string id)
     {
-        if (!await _confirm.AskAsync(_loc.F("ExtensionUninstallTitle", name), _loc["ExtensionUninstallBody"], _loc["ExtensionUninstall"], _loc["Cancel"]))
-        {
-            return;
-        }
         try
         {
             Extensions.Uninstall(id);

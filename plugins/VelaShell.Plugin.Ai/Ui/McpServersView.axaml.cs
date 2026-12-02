@@ -30,6 +30,7 @@ public partial class McpServersView : UserControl
     private readonly Loc _loc;
     private readonly Func<Task> _persist;
     private bool _loading;
+    private McpServerConfig? _pendingDelete;
     private readonly McpManager? _manager;
     private readonly Func<IReadOnlyList<LocalWorkspace>>? _workspaces;
     private readonly DispatcherTimer _runtimeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -104,7 +105,7 @@ public partial class McpServersView : UserControl
         McpHeadersLabel.Text = _loc["McpHeaders"];
         McpSaveText.Text = _loc["Save"];
         McpTestText.Text = _loc["Test"];
-        McpDeleteText.Text = _loc["Delete"];
+        UpdateDeleteLabel();
         McpStartButton.Content = _loc["McpStart"];
         McpStopButton.Content = _loc["McpStop"];
         McpRestartButton.Content = _loc["McpRestart"];
@@ -169,8 +170,12 @@ public partial class McpServersView : UserControl
         return new McpListItem(string.IsNullOrWhiteSpace(server.Name) ? "(unnamed)" : server.Name, detail);
     }
 
+    private void UpdateDeleteLabel() => McpDeleteText.Text = _pendingDelete is null ? _loc["Delete"] : _loc["ConfirmClear"];
+
     private void LoadEditor()
     {
+        _pendingDelete = null;
+        UpdateDeleteLabel();
         _loading = true;
         try
         {
@@ -248,8 +253,14 @@ public partial class McpServersView : UserControl
         {
             return;
         }
+        if (!ReferenceEquals(_pendingDelete, server))
+        {
+            _pendingDelete = server;
+            UpdateDeleteLabel();
+            return;
+        }
         int index = McpList.SelectedIndex;
-        _settings.McpServers.Remove(server);
+        _settings.McpServers.RemoveAt(index);
         ReloadList(Math.Max(0, index - 1));
         McpStatusText.Text = "";
         SaveAndNotify();

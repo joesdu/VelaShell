@@ -97,10 +97,17 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsFalse((await store.LoadAsync()).ExtensionPacks.Single().Enabled, "随设置保存");
 
                 // 卸载:确认后删文件、去掉状态
-                picker.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ExtensionUninstall")
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Button Uninstall() => picker.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ExtensionUninstall");
+                Press(Uninstall());
+                Assert.IsFalse(confirm.IsVisible);
+                Assert.AreEqual("Click again to confirm", Uninstall().Content);
+                picker.Rebuild();
                 await PumpAsync(3);
-                Press(Accept());
+                Press(Uninstall());
+                Assert.IsTrue(Directory.Exists(installedDir));
+                Assert.HasCount(1, settings.ExtensionPacks);
+                Assert.AreEqual(before + 1, mcpChanges);
+                Press(Uninstall());
                 await PumpAsync(5);
                 Assert.IsFalse(Directory.Exists(installedDir));
                 Assert.IsEmpty(settings.ExtensionPacks);
