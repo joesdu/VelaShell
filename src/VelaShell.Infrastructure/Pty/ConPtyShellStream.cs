@@ -158,10 +158,8 @@ public sealed class ConPtyShellStream : IShellStreamWrapper
         var lifetime = Stopwatch.StartNew();
         if (Log.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation("started pid={DwProcessId} size={Columns}x{Rows} job={Value} cwd=\"{WorkingDirectory}\" cmd={CommandLine}",
-                pid, Math.Clamp(columns, 2, 500), Math.Clamp(rows, 2, 500), pty.HasJob ? "yes" : "no",
-                string.IsNullOrWhiteSpace(workingDirectory) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : workingDirectory.Trim(),
-                commandLine);
+            Log.LogInformation("started pid={DwProcessId} size={Columns}x{Rows} job={Value}",
+                pid, Math.Clamp(columns, 2, 500), Math.Clamp(rows, 2, 500), pty.HasJob ? "yes" : "no");
         }
 
         // 子进程退出(exit / 崩溃)→ 关伪控制台,读端断管 → EOF → 标签断开。

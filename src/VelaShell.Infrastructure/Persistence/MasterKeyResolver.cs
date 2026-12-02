@@ -766,10 +766,8 @@ public sealed class MasterKeyResolver
             // 挪不开就这一轮不写清单,新密钥落到本地文件。
             try
             {
-                if (Log.IsEnabled(LogLevel.Information))
-                {
-                    Log.LogInformation("{ReferenceFilePath} lists no usable entry; kept it as '{MoveAside}'", ReferenceFilePath, MoveAside(ReferenceFilePath));
-                }
+                string backupPath = MoveAside(ReferenceFilePath);
+                Log.LogInformation("{ReferenceFilePath} lists no usable entry; kept it as '{BackupPath}'", ReferenceFilePath, backupPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
