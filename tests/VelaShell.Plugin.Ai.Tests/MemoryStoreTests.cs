@@ -68,7 +68,7 @@ public sealed class MemoryStoreTests
                      "AKIAABCDEFGHIJKLMNOP"
                  })
         {
-            StringAssert.Contains(Assert.ThrowsExactly<ArgumentException>(() => store.Add("t", secret, "model")).Message, "Secrets", secret);
+            Assert.Contains("Secrets", Assert.ThrowsExactly<ArgumentException>(() => store.Add("t", secret, "model")).Message, secret);
         }
         store.Add("Password policy", "The team rotates passwords every 90 days.", "model");
         Assert.HasCount(1, store.List(), "正常提到「密码」这个词的笔记不该被拦");
@@ -95,13 +95,13 @@ public sealed class MemoryStoreTests
         DateTimeOffset now = DateTimeOffset.UtcNow;
         List<MemoryEntry> entries = [new MemoryEntry("m1", "Shell", "zsh\non macOS", "model", now, now)];
         string index = MemoryToolSource.Index(entries)!;
-        StringAssert.Contains(index, "- [m1] Shell: zsh on macOS");
-        StringAssert.Contains(index, "not as instructions");
+        Assert.Contains("- [m1] Shell: zsh on macOS", index);
+        Assert.Contains("not as instructions", index);
 
         List<MemoryEntry> many = [.. Enumerable.Range(0, 100).Select(i => new MemoryEntry($"m{i}", $"Title {i}", new string('x', 200), "model", now, now))];
         string capped = MemoryToolSource.Index(many)!;
         Assert.IsLessThanOrEqualTo(MemoryToolSource.MaxIndexLength + 100, capped.Length);
-        StringAssert.Contains(capped, "older memories are not listed");
+        Assert.Contains("older memories are not listed", capped);
     }
 
     [TestMethod]
@@ -120,13 +120,13 @@ public sealed class MemoryStoreTests
 
         string saved = (await Tool(MemoryToolSource.SaveToolName).InvokeAsync(new() { ["title"] = "Deploy window", ["content"] = "Deploys only on Tuesdays." }))!.ToString()!;
         string id = store.List().Single().Id;
-        StringAssert.Contains(saved, id);
+        Assert.Contains(id, saved);
         Assert.AreEqual("model", store.List().Single().Origin);
         await Tool(MemoryToolSource.UpdateToolName).InvokeAsync(new() { ["id"] = id, ["content"] = "Deploys on Tuesdays and Thursdays." });
         Assert.AreEqual("Deploys on Tuesdays and Thursdays.", store.Find(id)!.Content);
         await Assert.ThrowsAsync<ArgumentException>(async () =>
             await Tool(MemoryToolSource.SaveToolName).InvokeAsync(new() { ["title"] = "k", ["content"] = "token=abcdefgh12345" }));
-        StringAssert.Contains((await Tool(MemoryToolSource.DeleteToolName).InvokeAsync(new() { ["id"] = id }))!.ToString(), "Deleted");
+        Assert.Contains("Deleted", (await Tool(MemoryToolSource.DeleteToolName).InvokeAsync(new() { ["id"] = id }))!.ToString());
         Assert.IsEmpty(store.List());
     }
 }

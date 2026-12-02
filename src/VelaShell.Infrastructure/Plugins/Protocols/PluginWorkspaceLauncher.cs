@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
@@ -116,7 +115,10 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
                     }
                     catch (Exception abandonEx)
                     {
-                        Log.LogInformation("Abandon handler for '{TypeId}' threw: {Message}", pair.Value.TypeId, abandonEx.Message);
+                        if (Log.IsEnabled(LogLevel.Information))
+                        {
+                            Log.LogInformation("Abandon handler for '{TypeId}' threw: {Message}", pair.Value.TypeId, abandonEx.Message);
+                        }
                     }
                 }
             }

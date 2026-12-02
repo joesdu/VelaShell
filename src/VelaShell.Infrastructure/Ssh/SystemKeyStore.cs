@@ -228,5 +228,5 @@ public sealed partial class SystemKeyStore : ISystemKeyStore
 
     [LibraryImport("crypt32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool CertGetCertificateContextProperty(nint certificate, uint propertyId, byte* data, ref uint size);
+    private static partial bool CertGetCertificateContextProperty(nint certificate, uint propertyId, byte* data, ref uint size);
 }

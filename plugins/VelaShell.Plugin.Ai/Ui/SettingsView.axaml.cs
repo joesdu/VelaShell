@@ -584,7 +584,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private void ApplyTints()
     {
-        ProviderNavItem? selected = ProvidersList.SelectedItem as ProviderNavItem;
+        var selected = ProvidersList.SelectedItem as ProviderNavItem;
         foreach (ProviderNavItem item in _nav)
         {
             item.Tint = ReferenceEquals(item, selected)

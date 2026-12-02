@@ -94,7 +94,7 @@ public partial class ChatPanelView
         _suggestCts = cts;
         CancellationToken token = cts.Token;
         bool IsCurrent() => !token.IsCancellationRequested && ReferenceEquals(_suggestCts, cts)
-            && ReferenceEquals(conversation, _active) && conversation.ConversationId == conversationId
+            && ReferenceEquals(conversation, ActiveConversation) && conversation.ConversationId == conversationId
             && IsForeground && !conversation.Busy;
         try
         {

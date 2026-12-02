@@ -419,7 +419,7 @@ internal sealed class TestAgent
 
         if (type == SshAlgorithmNames.MlDsa44Ed25519)
         {
-            var publicField = reader.ReadString(1344);
+            ReadOnlySequence<byte> publicField = reader.ReadString(1344);
             var signer = InMemorySshSigner.FromCompositeSeeds(reader.ReadString(64).FirstSpan);
             if (!publicField.FirstSpan.SequenceEqual(signer.PublicKey.Blob.Span[^1344..]))
             {

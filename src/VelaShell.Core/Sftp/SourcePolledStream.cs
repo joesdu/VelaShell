@@ -4,7 +4,10 @@ using System.IO.Pipelines;
 namespace VelaShell.Core.Sftp;
 
 /// <summary>A bounded pipe reader; the relay producer exclusively owns its writer.</summary>
-public sealed class SourcePolledStream : Stream
+/// <remarks>创建一个空的、等待写端投递的读流。</remarks>
+/// <param name="path">源路径(只用在线尾核对与错误信息里)。</param>
+/// <param name="cancellationToken">整个中转的取消令牌:它一取消,读端立刻结束。</param>
+public sealed class SourcePolledStream(string path, CancellationToken cancellationToken) : Stream
 {
     /// <summary>
     /// 管道容量:发送端最多能领先接收端这么多字节,超出就等接收方取走。
@@ -22,19 +25,10 @@ public sealed class SourcePolledStream : Stream
         minimumSegmentSize: 64 * 1024,
         useSynchronizationContext: false));
 
-    private readonly string _path;
-    private readonly CancellationToken _cancellationToken;
+    private readonly string _path = path;
+    private readonly CancellationToken _cancellationToken = cancellationToken;
     private bool _disposed;
     private long _delivered;
-
-    /// <summary>创建一个空的、等待写端投递的读流。</summary>
-    /// <param name="path">源路径(只用在线尾核对与错误信息里)。</param>
-    /// <param name="cancellationToken">整个中转的取消令牌:它一取消,读端立刻结束。</param>
-    public SourcePolledStream(string path, CancellationToken cancellationToken)
-    {
-        _path = path;
-        _cancellationToken = cancellationToken;
-    }
 
     /// <summary>已经交给调用方的字节数。</summary>
     public long DeliveredBytes => Interlocked.Read(ref _delivered);

@@ -107,7 +107,7 @@ public sealed class SftpStreamTranslationTests
             return ex;
         }
         Assert.Fail("连接断了,4 MiB 的文件却整份读完了 —— 预读窗口比文件还大,用例没测到断线");
-        return null!;
+        return null;
     }
 
     /// <summary>每个操作都抛同一个异常的流;长度、可读写、可定位照常回答。</summary>

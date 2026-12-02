@@ -51,7 +51,7 @@ public sealed partial class GistSyncService(
 
     private static readonly JsonSerializerOptions HierarchyJsonOptions = new(JsonOptions)
     {
-        TypeInfoResolver = JsonOptions.TypeInfoResolver!.WithAddedModifier(static type =>
+        TypeInfoResolver = JsonOptions.TypeInfoResolver.WithAddedModifier(static type =>
         {
             if (type.Type == typeof(ServerGroup))
             {

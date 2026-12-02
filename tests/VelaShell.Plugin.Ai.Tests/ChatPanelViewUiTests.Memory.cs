@@ -42,7 +42,7 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(2);
                 TextBlock error = picker.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "MemoryEditError");
                 Assert.IsTrue(error.IsVisible);
-                StringAssert.Contains(error.Text, "Secrets");
+                Assert.Contains("Secrets", error.Text);
                 Assert.IsEmpty(memories.List());
                 Box("MemoryContentBox").Text = "Production database is PostgreSQL 16.";
                 Press(Named("MemorySave"));
@@ -50,7 +50,7 @@ public sealed partial class ChatPanelViewUiTests
                 MemoryEntry mine = memories.List().Single();
                 Assert.AreEqual("user", mine.Origin);
                 Assert.AreEqual("1", NavCount(picker, ToolPickerView.Page.Memory));
-                StringAssert.Contains(picker.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "MemoryMeta").Text, "added by you");
+                Assert.Contains("added by you", picker.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "MemoryMeta").Text);
 
                 // 模型在对话里又存了一条:窗口开着,列表当场刷新
                 memories.Add("Shell", "The user's shell is zsh.", "model");

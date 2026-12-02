@@ -14,7 +14,7 @@ public partial class ChatPanelView
     /// <remarks>
     /// <para>
     /// 按会话各持一份 —— 键是顶栏下拉选中的那台机器的会话 id,<c>""</c> 是"不绑机器"的通用对话。
-    /// 切下拉即把 <see cref="_active" /> 换成对应的这一份、并把它的 <see cref="Messages" />
+    /// 切下拉即把 <see cref="ActiveConversation" /> 换成对应的这一份、并把它的 <see cref="Messages" />
     /// 挂进 <c>ChatScroll</c>:切换是<b>换引用</b>,不是重建,所以即时、也不串台。
     /// </para>
     /// <para>

@@ -403,7 +403,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                     profile => OpenPluginDocumentForProfileAsync(profile),
                     profile => OpenWorkspaceDocumentForProfileAsync(profile),
                     (left, right) => OpenDualSftpDocumentAsync(left, right),
-                    OpenLocalTerminalAsync)),
+                    // 管理员终端还原成「需要管理员授权」,不在启动时替用户弹 UAC(#854);普通 shell 不受影响。
+                    shell => OpenLocalTerminalAsync(shell, workingDirectory: null, deferElevation: true)),
+                shellId => ElevatedLocalShells.FirstOrDefault(shell => shell.Id == shellId)),
             document => LayoutDocumentDescriber.Describe(
                 document,
                 profile => _protocolRegistry?.KindOf(profile.PluginProtocolId) == PluginConnectionKind.Workspace),
@@ -808,10 +810,18 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>
     /// 插件终端能力经此按会话 id 解析到仿真器与人类可读标签(<see cref="Services.Plugins.ITerminalResolver" />)。
     /// </summary>
+    /// <remarks>
+    /// 管理员身份的本地终端解析不到(#854):插件与 AI 助手的终端读写都走这一个口子,
+    /// 而往管理员 shell 里写字等于替插件提了权 —— 哪怕有授权弹窗,也不该让一次「允许」变成管理员权限。
+    /// </remarks>
     (ITerminalEmulator Emulator, string Label)? Services.Plugins.ITerminalResolver.Resolve(Guid sessionId)
     {
         foreach (TerminalTabViewModel tab in TerminalTabs)
         {
+            if (tab.IsElevatedLocalShell)
+            {
+                continue;
+            }
             if (tab.SessionId == sessionId)
             {
                 string label = tab.Profile is { } p
@@ -1469,6 +1479,33 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 )
             );
         }
+        SyncElevatedShellCommands();
+    }
+
+    /// <summary>
+    /// 命令面板里「以管理员身份打开」的几条(#854):随设置开关注册 / 撤销(换语言时随 <see cref="RegisterCommands" /> 一起重注册)。
+    /// </summary>
+    private void SyncElevatedShellCommands()
+    {
+        foreach (LocalShellInfo shell in ElevatedLocalShells)
+        {
+            string id = $"local.{shell.Id}.admin";
+            if (!ShowElevatedLocalShells)
+            {
+                Commands.Unregister(id);
+                continue;
+            }
+            LocalShellInfo captured = shell;
+            Commands.Register(
+                new(
+                    id,
+                    Strings.Format("Cmd_OpenLocalTerminal", captured.Name),
+                    Strings.Get("CmdCat_Session"),
+                    () => _ = OpenLocalTerminalAsync(captured),
+                    Icon: "Icon.shield"
+                )
+            );
+        }
     }
 
     /// <summary>
@@ -1481,6 +1518,30 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 菜单里的本地 shell(标签栏「▾」、本地文件栏右键共用一份);默认 shell 的「默认」标记随设置更新。
     /// </summary>
     public IReadOnlyList<LocalShellMenuItem> LocalShellMenuItems => field ??= [.. LocalShells.Select(s => new LocalShellMenuItem(s))];
+
+    /// <summary>
+    /// 本地 shell 的管理员版本(#854,第一次用到时算一次):策略禁用、VelaShell 本身已是管理员、提权宿主缺失、
+    /// 或者 shell 不在只有管理员写得了的位置时,对应的项不出现(见 <see cref="LocalShellCatalog.ElevatedVariants" />)。
+    /// 它不受设置开关影响 —— 关掉开关只是不在菜单里列,布局里记着的管理员标签照样能还原。
+    /// </summary>
+    public IReadOnlyList<LocalShellInfo> ElevatedLocalShells => field ??=
+        LocalShells.Count > 0 && ElevatedShellSupport.GetAvailability() == ElevatedShellAvailability.Available
+            ? LocalShellCatalog.ElevatedVariants(LocalShells)
+            : [];
+
+    /// <summary>菜单里的管理员版本(「▾」菜单与本地文件栏右键共用一份)。</summary>
+    public IReadOnlyList<LocalShellMenuItem> ElevatedLocalShellMenuItems => field ??= [.. ElevatedLocalShells.Select(s => new LocalShellMenuItem(s))];
+
+    /// <summary>设置里开着「提供以管理员身份运行的入口」,且本机确实有管理员版本可开。</summary>
+    public bool ShowElevatedLocalShells
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>此刻该列进菜单的管理员版本:开关关着时为空。</summary>
+    public IReadOnlyList<LocalShellMenuItem> VisibleElevatedLocalShellMenuItems =>
+        ShowElevatedLocalShells ? ElevatedLocalShellMenuItems : [];
 
     /// <summary>空工作区的快捷入口(方案 B),交给停靠层的 <c>EmptyWorkspaceContent</c> 显示。</summary>
     public EmptyWorkspaceViewModel EmptyWorkspace => field ??= new(
@@ -1557,7 +1618,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         OpenLocalTerminalAsync(shell, workingDirectory: null);
 
     /// <summary>打开一个本地终端标签,可指定显式起始目录覆盖全局默认目录。</summary>
-    public async Task OpenLocalTerminalAsync(LocalShellInfo shell, string? workingDirectory)
+    /// <param name="shell">要打开的 shell。</param>
+    /// <param name="workingDirectory">显式起始目录;null = 按设置。</param>
+    /// <param name="deferElevation">
+    /// 管理员版本先不提权(#854):标签停在「需要管理员授权」,等用户按 Enter / 点「重新连接」才弹 UAC。
+    /// 布局还原用它 —— 启动时一口气弹几个 UAC 是在替用户做决定。普通 shell 忽略这个参数。
+    /// </param>
+    public async Task OpenLocalTerminalAsync(LocalShellInfo shell, string? workingDirectory, bool deferElevation = false)
     {
         AppSettings settings = _settingsService is not null
             ? await _settingsService.GetSnapshotAsync()
@@ -1604,6 +1671,11 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // ActiveDocumentChanged 派生 —— 不必也不该在这里再手工设一遍。
         Layout.AddDocument(document);
         UpdateStatusBarForActiveTab();
+        if (shell.Elevated && deferElevation)
+        {
+            terminalTab.MarkElevationPending();
+            return;
+        }
         try
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -1611,10 +1683,16 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 await AttachLocalShellAsync(terminalTab, shell, settings).ConfigureAwait(true);
             }
         }
+        catch (ElevationCanceledException)
+        {
+            // UAC 上点了「否」:不是错误,标签收走,轻提示一句为什么什么都没发生。
+            await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
+            Toasts.Info(Strings.Format("Msg_ElevatedShellCanceled", shell.Name));
+        }
         catch (Exception ex)
         {
             await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
-            LocalShellLog.LogWarning(ex, "start failed ({CommandLine})", shell.CommandLine);
+            LocalShellLog.LogWarning("start failed ({ErrorType})", ex.GetType().Name);
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellStartFailed",
                 shell.Name,
@@ -1638,9 +1716,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             }
             LastConnectionError = null;
         }
+        catch (ElevationCanceledException)
+        {
+            // 管理员终端重开时 UAC 被拒:标签留着,回到「需要管理员授权」,想好了再按 Enter。
+            tab.MarkElevationPending();
+            Toasts.Info(Strings.Format("Msg_ElevatedShellCanceled", shell.Name));
+        }
         catch (Exception ex)
         {
-            LocalShellLog.LogWarning(ex, "reopen failed ({CommandLine})", shell.CommandLine);
+            LocalShellLog.LogWarning("reopen failed ({ErrorType})", ex.GetType().Name);
             tab.MarkDisconnected();
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellReopenFailed",
@@ -1670,13 +1754,34 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         {
             Toasts.Warning(Strings.Format("Msg_LocalShellMissingDirFallback", missingDir));
         }
-        var stream = ConPtyShellStream.Start(
-            plan.CommandLine,
-            plan.WorkingDirectory,
-            tab.TerminalEmulator.Columns,
-            tab.TerminalEmulator.Rows,
-            plan.EnvironmentOverrides
-        );
+        IShellStreamWrapper stream;
+        if (shell.Elevated)
+        {
+            // 管理员终端(#854):弹 UAC、拉起提权宿主、握手。这一段可能要等用户好一会儿(覆盖层写着「等待管理员授权」),
+            // 期间用户可能已经把标签关了 —— 回来时标签不在了,就把刚连上的管理员 shell 立刻收掉,不留一个没人看的。
+            ElevatedShellStream elevated = await ElevatedShellStream.StartAsync(
+                shell.Id,
+                plan.WorkingDirectory,
+                tab.TerminalEmulator.Columns,
+                tab.TerminalEmulator.Rows
+            ).ConfigureAwait(true);
+            if (!TerminalTabs.Contains(tab))
+            {
+                await elevated.DisposeAsync().ConfigureAwait(true);
+                return;
+            }
+            stream = elevated;
+        }
+        else
+        {
+            stream = ConPtyShellStream.Start(
+                plan.CommandLine,
+                plan.WorkingDirectory,
+                tab.TerminalEmulator.Columns,
+                tab.TerminalEmulator.Rows,
+                plan.EnvironmentOverrides
+            );
+        }
         await tab.AttachTransportAsync(stream).ConfigureAwait(true);
         tab.Start();
         tab.ConnectionStatus = SessionStatus.Connected;
@@ -2553,6 +2658,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         {
             item.IsDefault = ReferenceEquals(item.Shell, defaultShell);
         }
+        ShowElevatedLocalShells = settings.TerminalBehavior.ShowElevatedLocalShells && ElevatedLocalShells.Count > 0;
+        SyncElevatedShellCommands();
         NewTabToolTip = settings.TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell && defaultShell is not null
             ? Strings.Format("Dock_NewTabLocalShell", defaultShell.Name)
             : null;
@@ -3978,7 +4085,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </remarks>
     private void ReportCaptureStopped(string titleKey, string bodyKey, string sessionTitle, string reason)
     {
-        VelaShellLog.LogInformation("{TitleKey}: {SessionTitle}: {Reason}", titleKey, sessionTitle, reason);
+        if (VelaShellLog.IsEnabled(LogLevel.Information))
+        {
+            VelaShellLog.LogInformation("{TitleKey}: {SessionTitle}: {Reason}", titleKey, sessionTitle, reason);
+        }
         if (_notificationCenter is not { } center)
         {
             return;
@@ -7584,7 +7694,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         {
             return;
         }
-        pane.LocalShellMenuItems = LocalShellMenuItems;
+        // 管理员版本(#854)接在普通 shell 后面,名字自带「(管理员)」后缀;设置里关了就不列。
+        pane.LocalShellMenuItems = [.. LocalShellMenuItems, .. VisibleElevatedLocalShellMenuItems];
         pane.OpenLocalTerminalAt = (shell, directory) => OpenLocalTerminalAsync(shell, directory);
     }
 

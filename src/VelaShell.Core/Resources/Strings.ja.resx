@@ -10213,4 +10213,31 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
     <value>このデータディレクトリは使用中です。別のウィンドウを開くには、異なる --data-root を指定してください。</value>
   </data>
+  <data name="LocalShell_ElevatedName" xml:space="preserve">
+    <value>{0} (管理者)</value>
+  </data>
+  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
+    <value>管理者として開く</value>
+  </data>
+  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
+    <value>管理者の承認が得られなかったため、{0} は起動されませんでした</value>
+  </data>
+  <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
+    <value>管理者の承認を待っています: {0}</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingTitle" xml:space="preserve">
+    <value>管理者の承認が必要です</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingDetail" xml:space="preserve">
+    <value>{0} は管理者として実行されるため、自動では起動しません。Enter キーを押すか「再接続」をクリックし、UAC の確認で許可すると起動します。</value>
+  </data>
+  <data name="Terminal_ElevatedTip" xml:space="preserve">
+    <value>管理者として実行中です。このタブは同期入力に参加せず、プラグインや AI アシスタントも読み書きできません。</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
+    <value>「管理者として実行」を表示</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
+    <value>▾ メニューとコマンドパレットに PowerShell / CMD の管理者版を表示します。タブを開くたびに UAC の確認があります</value>
+  </data>
 </root>

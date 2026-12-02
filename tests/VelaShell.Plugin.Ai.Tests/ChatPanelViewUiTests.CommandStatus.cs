@@ -23,7 +23,7 @@ public sealed partial class ChatPanelViewUiTests
         {
             var card = new ChatPanelView.ToolCard(panel, "run_local_command", "{\"command\":\"dotnet build\"}");
             window.Content = card.Root;
-            StringAssert.StartsWith(card.CommandMetaText, En.F("CommandRunning", ""), "前台命令一出现就开始计时");
+            Assert.StartsWith(En.F("CommandRunning", ""), card.CommandMetaText, "前台命令一出现就开始计时");
 
             card.Complete("Local command exit code: 0\nElapsed: 3.25s\nstdout:\nok\nstderr:\n");
             Assert.AreEqual(En.F("CommandExit", 0, ChatFormatting.Duration(TimeSpan.FromSeconds(3.25))), card.CommandMetaText,
@@ -32,7 +32,7 @@ public sealed partial class ChatPanelViewUiTests
 
             var failed = new ChatPanelView.ToolCard(panel, "run_local_command", "{}");
             failed.Complete("Local command exit code: 2\nElapsed: 0.5s\nstdout:\n\nstderr:\nboom");
-            StringAssert.StartsWith(failed.CommandMetaText, En.F("CommandExit", 2, ""));
+            Assert.StartsWith(En.F("CommandExit", 2, ""), failed.CommandMetaText);
             Assert.IsTrue(failed.IsFailed, "非零退出码是失败");
 
             var denied = new ChatPanelView.ToolCard(panel, "run_local_command", "{}");
@@ -92,7 +92,7 @@ public sealed partial class ChatPanelViewUiTests
             window.Content = card.Root;
             card.Complete(AgentToolbox.FormatJob(running));
             Assert.IsTrue(card.IsTrackingBackgroundCommand);
-            StringAssert.StartsWith(card.CommandMetaText, En.F("CommandBackground", ""));
+            Assert.StartsWith(En.F("CommandBackground", ""), card.CommandMetaText);
             // 短等返回时第一行输出可能还没到,由卡片的轮询补上
             Assert.IsTrue(await WaitForAsync(() => card.CommandTailText == "step 1/3"),
                 $"ANSI 颜色码去掉,只显示文字;实际:{card.CommandTailText}");
@@ -105,7 +105,7 @@ public sealed partial class ChatPanelViewUiTests
 
             finish.SetResult();
             Assert.IsTrue(await WaitForAsync(() => !card.IsTrackingBackgroundCommand), "任务结束后停止跟踪");
-            StringAssert.StartsWith(card.CommandMetaText, En.F("CommandExit", 0, ""));
+            Assert.StartsWith(En.F("CommandExit", 0, ""), card.CommandMetaText);
             Assert.IsFalse(stop.IsVisible, "结束了就收起停止按钮");
             Assert.IsTrue(scope.HasActiveJobs, "界面跟踪不消费模型的完成通知");
         }

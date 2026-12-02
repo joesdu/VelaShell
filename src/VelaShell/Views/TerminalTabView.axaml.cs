@@ -538,7 +538,10 @@ public partial class TerminalTabView : UserControl
         // 终端,保证输入永远可自行恢复,而不是只能关标签页重连。
         if (SuggestPopup.IsOpen && !IsFocused && _termControl is { IsFocused: false })
         {
-            SuggestLog.LogDebug("[self-heal] view={HashCode:X} key={Key} focus escaped -> dismiss+refocus", GetHashCode(), e.Key);
+            if (SuggestLog.IsEnabled(LogLevel.Debug))
+            {
+                SuggestLog.LogDebug("[self-heal] view={HashCode:X} key={Key} focus escaped -> dismiss+refocus", GetHashCode(), e.Key);
+            }
             DismissSuggestions(suppress: false);
             FocusTerminal();
         }
@@ -621,7 +624,10 @@ public partial class TerminalTabView : UserControl
         _suggestVm = DataContext as TerminalTabViewModel;
         _suggestVm?.InputTracker.InputChanged += OnTrackedInputChanged;
         _suggestVm?.Disconnected += OnSuggestVmDisconnected;
-        SuggestLog.LogDebug("[hook] view={HashCode:X} vm={HashCode2:X} provider={Value}", GetHashCode(), _suggestVm?.GetHashCode(), (_suggestVm?.SuggestionProvider is null ? "null" : "ok"));
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[hook] view={HashCode:X} vm={HashCode2:X} provider={Value}", GetHashCode(), _suggestVm?.GetHashCode(), (_suggestVm?.SuggestionProvider is null ? "null" : "ok"));
+        }
         DismissSuggestions(suppress: false);
     }
 
@@ -817,7 +823,10 @@ public partial class TerminalTabView : UserControl
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
         if (seq != _suggestSeq)
         {
-            SuggestLog.LogDebug("[apply] seq {Seq} stale (now {SuggestSeq})", seq, _suggestSeq);
+            if (SuggestLog.IsEnabled(LogLevel.Debug))
+            {
+                SuggestLog.LogDebug("[apply] seq {Seq} stale (now {SuggestSeq})", seq, _suggestSeq);
+            }
             return;
         }
         if (items.Count == 0)
@@ -860,7 +869,10 @@ public partial class TerminalTabView : UserControl
             SuggestPopup.PlacementRect = _termControl.GetCursorRect(input.Length).Inflate(new Thickness(0, CursorPopupGap));
         }
         SuggestPopup.IsOpen = true;
-        SuggestLog.LogDebug("[apply] opened with {ItemsCount} items, isOpen={IsOpen}, target={Value}", items.Count, SuggestPopup.IsOpen, (SuggestPopup.PlacementTarget is null ? "null" : "ok"));
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[apply] opened with {ItemsCount} items, isOpen={IsOpen}, target={Value}", items.Count, SuggestPopup.IsOpen, (SuggestPopup.PlacementTarget is null ? "null" : "ok"));
+        }
     }
 
     /// <summary>
@@ -886,7 +898,10 @@ public partial class TerminalTabView : UserControl
                 // 只交完整候选;剩余部分由控件每帧按屏上"光标左侧已回显文本"现算(见
                 // CurrentGhostRemainder),不再逐键回推,故键入/退格/空格均恒贴光标、不受回显延迟影响。
                 _termControl.SetGhostSuggestion(item.Text);
-                SuggestLog.LogDebug("[ghost] \"{Text}\" remainder {Value} chars", item.Text, item.Text.Length - input.Length);
+                if (SuggestLog.IsEnabled(LogLevel.Debug))
+                {
+                    SuggestLog.LogDebug("[ghost] \"{Text}\" remainder {Value} chars", item.Text, item.Text.Length - input.Length);
+                }
                 return;
             }
         }
@@ -899,7 +914,10 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void OnSuggestPopupClosedByPlatform()
     {
-        SuggestLog.LogDebug("[popup-closed] view={HashCode:X} termFocused={IsFocused} attached={IsAttachedToVisualTree}", GetHashCode(), _termControl?.IsFocused, IsAttachedToVisualTree());
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[popup-closed] view={HashCode:X} termFocused={IsFocused} attached={IsAttachedToVisualTree}", GetHashCode(), _termControl?.IsFocused, IsAttachedToVisualTree());
+        }
         _suggestions = [];
         ClearGhost();
         if (_termControl is { IsFocused: false } && IsAttachedToVisualTree())
@@ -917,7 +935,10 @@ public partial class TerminalTabView : UserControl
         if (SuggestPopup.IsOpen)
         {
             // 只记真实的开→关转换,不记每键空转(诊断关闭时本行零开销)。
-            SuggestLog.LogDebug("[close] view={HashCode:X} suppress={Suppress}", GetHashCode(), suppress);
+            if (SuggestLog.IsEnabled(LogLevel.Debug))
+            {
+                SuggestLog.LogDebug("[close] view={HashCode:X} suppress={Suppress}", GetHashCode(), suppress);
+            }
             SuggestPopup.IsOpen = false;
         }
         _suggestions = [];
@@ -1260,7 +1281,10 @@ public partial class TerminalTabView : UserControl
     private void OnHostWindowDeactivated(object? sender, EventArgs e)
     {
         ClosePasswordPopup();
-        SuggestLog.LogDebug("[deactivated] view={HashCode:X} popupOpen={IsOpen}", GetHashCode(), SuggestPopup.IsOpen);
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[deactivated] view={HashCode:X} popupOpen={IsOpen}", GetHashCode(), SuggestPopup.IsOpen);
+        }
         DismissSuggestions(suppress: false);
     }
 
@@ -1281,7 +1305,10 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void OnHostWindowActivated(object? sender, EventArgs e)
     {
-        SuggestLog.LogDebug("[activated] view={HashCode:X} popupOpen={IsOpen} termFocused={IsFocused} -> force repaint", GetHashCode(), SuggestPopup.IsOpen, _termControl?.IsFocused);
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[activated] view={HashCode:X} popupOpen={IsOpen} termFocused={IsFocused} -> force repaint", GetHashCode(), SuggestPopup.IsOpen, _termControl?.IsFocused);
+        }
 
         // ① 立即重绘终端 + 下一拍强制整棵可视树重绘(DWM 表面恢复可能晚于激活事件;
         //    整树重绘确保合成器一定提交一整帧新画面到 DWM,兜住单控件 InvalidateVisual

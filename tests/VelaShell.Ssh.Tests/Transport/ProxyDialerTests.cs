@@ -772,7 +772,7 @@ $"Proxy-Authorization: Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes("bob
         Assert.AreEqual(SshFailureReason.ProxyRefused, ex.Reason);
         Assert.IsInstanceOfType<IOException>(ex.InnerException);
         Assert.AreEqual(
-            $"经SOCKS5 代理 proxy.example:1080 连 {TargetHost}:22 失败：SOCKS5 代理在握手中途断开了连接（{ex.InnerException!.Message}）。",
+            $"经SOCKS5 代理 proxy.example:1080 连 {TargetHost}:22 失败：SOCKS5 代理在握手中途断开了连接（{ex.InnerException.Message}）。",
             ex.Message);
         Assert.AreEqual(SshConnectFailureKind.ProxyClosedDuringHandshake, ex.FailureKind);
         Assert.AreEqual("proxy.example:1080", ex.Via);

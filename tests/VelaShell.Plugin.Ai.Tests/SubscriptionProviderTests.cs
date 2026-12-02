@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using VelaShell.Plugin.Ai.Auth;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
@@ -44,7 +43,7 @@ public sealed class SubscriptionProviderTests
     [TestMethod]
     public void Catalog_OnlyOffersTheTwoCustomApiKeyProviders()
     {
-        Assert.AreSequenceEqual(["custom-openai", "custom-anthropic"], [.. ProviderCatalog.All.Select(e => e.Id)], Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+        Assert.AreSequenceEqual(["custom-openai", "custom-anthropic"], [.. ProviderCatalog.All.Select(e => e.Id)], SequenceOrder.InAnyOrder);
         Assert.IsNull(ProviderCatalog.Find("custom-oauth"));
         Assert.IsNull(ProviderCatalog.Find("openai-codex"));
         Assert.IsNull(ProviderCatalog.Find("github-copilot"));
@@ -216,7 +215,7 @@ public sealed class SubscriptionProviderTests
             ]
         };
         JsonNode raw = JsonSerializer.SerializeToNode(settings)!;
-        raw["Providers"]![0]!["OAuth"] = new System.Text.Json.Nodes.JsonObject { ["TokenUrl"] = "https://old.example/token" };
+        raw["Providers"]![0]!["OAuth"] = new JsonObject { ["TokenUrl"] = "https://old.example/token" };
         await context.Storage.SetAsync("settings", raw.Deserialize<JsonElement>());
         await backing.Secrets.SetAsync($"oauth:{providerId}", "{not-readable-legacy-token}");
 
@@ -228,7 +227,7 @@ public sealed class SubscriptionProviderTests
         await new AiSettingsStore(context).LoadAsync();
         bool subscription = auth == AuthMethod.Subscription;
         Assert.AreEqual(subscription ? null : "{not-readable-legacy-token}", await backing.Secrets.GetAsync($"oauth:{providerId}"));
-        Assert.AreSequenceEqual(subscription ? [$"delete oauth:{providerId}"] : Array.Empty<string>(), secrets.OAuthAccesses);
+        Assert.AreSequenceEqual(subscription ? [$"delete oauth:{providerId}"] : [], secrets.OAuthAccesses);
         JsonElement persisted = await context.Storage.GetAsync<JsonElement>("settings");
         JsonElement saved = persisted.GetProperty("Providers")[0];
         Assert.AreEqual("ApiKey", saved.GetProperty("Auth").GetString());

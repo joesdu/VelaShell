@@ -166,28 +166,22 @@ public sealed class RemoteEditSessionManagerTests
     public async Task OpenAsync_ThrownDownloadRemovesPartialDirectory(bool cancel)
     {
         string? directory = null;
-        try
+        Exception thrown = await Assert.ThrowsAsync<Exception>(() => RemoteEditSessionManager.OpenAsync(new()
         {
-            await RemoteEditSessionManager.OpenAsync(new()
+            SftpService = Substitute.For<ISftpService>(),
+            SessionId = Guid.NewGuid(),
+            RemotePath = "/etc/app.conf",
+            FileName = "app.conf",
+            DownloadAsync = (local, _) =>
             {
-                SftpService = Substitute.For<ISftpService>(),
-                SessionId = Guid.NewGuid(),
-                RemotePath = "/etc/app.conf",
-                FileName = "app.conf",
-                DownloadAsync = (local, _) =>
-                {
-                    directory = Path.GetDirectoryName(local);
-                    File.WriteAllText(local, "partial");
-                    return Task.FromException<bool>(cancel ? new OperationCanceledException() : new IOException("failed"));
-                },
-            });
-            Assert.Fail("Download must fail.");
-        }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException)
-        {
-            Assert.IsNotNull(directory);
-            Assert.IsFalse(Directory.Exists(directory));
-        }
+                directory = Path.GetDirectoryName(local);
+                File.WriteAllText(local, "partial");
+                return Task.FromException<bool>(cancel ? new OperationCanceledException() : new IOException("failed"));
+            },
+        }), "Download must fail.");
+        Assert.IsTrue(thrown is IOException or OperationCanceledException, $"Unexpected failure: {thrown}");
+        Assert.IsNotNull(directory);
+        Assert.IsFalse(Directory.Exists(directory));
     }
 
     [TestMethod]

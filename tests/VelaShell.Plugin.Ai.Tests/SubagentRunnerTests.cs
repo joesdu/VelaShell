@@ -82,7 +82,7 @@ public sealed class SubagentRunnerTests
             SubagentRunner.UseCandidates(orchestrator, settings, parent.Provider.Id, parent.Id);
             Assert.AreEqual(parent.Id, orchestrator.DefaultModelId);
             Assert.AreSequenceEqual([parent.Id, first.Id], [.. orchestrator.ModelChoices.Keys], "主控那一家在前");
-            StringAssert.Contains(orchestrator.ModelCatalog, "\"parent\":true");
+            Assert.Contains("\"parent\":true", orchestrator.ModelCatalog);
 
             orchestrator.Start("task", "r");
             using var result = JsonDocument.Parse(await orchestrator.WaitAsync(orchestrator.Snapshots()[0].SubagentId, 30, CancellationToken.None));
@@ -275,8 +275,8 @@ public sealed class SubagentRunnerTests
     }
 
     /// <summary>同一供应商下三个模型:parent(父模型)、bad(这个账号用不了)、spare(备用)。</summary>
-    private static async Task<(SubagentOrchestrator Orchestrator, Rejecting Bad, Scripted Good, AgentToolbox Toolbox, CommandJobRunScope Run, AgentToolbox Template)>
-        FallbackSetupAsync(TestPluginContext context, string parentModel, params IReadOnlyList<ChatResponseUpdate>[] goodScript)
+    private static (SubagentOrchestrator Orchestrator, Rejecting Bad, Scripted Good, AgentToolbox Toolbox, CommandJobRunScope Run, AgentToolbox Template)
+        FallbackSetup(TestPluginContext context, string parentModel, params IReadOnlyList<ChatResponseUpdate>[] goodScript)
     {
         ResolvedModel parent = Model();
         parent.Provider.Models[0].Id = "parent";
@@ -311,7 +311,7 @@ public sealed class SubagentRunnerTests
     {
         using var context = new TestPluginContext();
         (SubagentOrchestrator orchestrator, Rejecting bad, Scripted good, AgentToolbox toolbox, CommandJobRunScope run, AgentToolbox template) =
-            await FallbackSetupAsync(context, "gpt-5.3", [Text("first report"), End(ChatFinishReason.Stop)], [Text("second report"), End(ChatFinishReason.Stop)]);
+            FallbackSetup(context, "gpt-5.3", [Text("first report"), End(ChatFinishReason.Stop)], [Text("second report"), End(ChatFinishReason.Stop)]);
         await using (toolbox)
         await using (run)
         await using (template)
@@ -393,7 +393,7 @@ public sealed class SubagentRunnerTests
     {
         using var context = new TestPluginContext();
         (SubagentOrchestrator orchestrator, Rejecting bad, Scripted good, AgentToolbox toolbox, CommandJobRunScope run, AgentToolbox template) =
-            await FallbackSetupAsync(context, "gpt-5.4", [Text("spare report"), End(ChatFinishReason.Stop)]);
+            FallbackSetup(context, "gpt-5.4", [Text("spare report"), End(ChatFinishReason.Stop)]);
         await using (toolbox)
         await using (run)
         await using (template)
@@ -416,7 +416,7 @@ public sealed class SubagentRunnerTests
         using var context = new TestPluginContext();
         context.FakeSessions.AddConnected();
         (SubagentOrchestrator orchestrator, Rejecting bad, Scripted good, AgentToolbox toolbox, CommandJobRunScope run, AgentToolbox template) =
-            await FallbackSetupAsync(context, "gpt-5.3", [Text("must not run"), End(ChatFinishReason.Stop)]);
+            FallbackSetup(context, "gpt-5.3", [Text("must not run"), End(ChatFinishReason.Stop)]);
         bad.CallFirst = true;
         await using (toolbox)
         await using (run)

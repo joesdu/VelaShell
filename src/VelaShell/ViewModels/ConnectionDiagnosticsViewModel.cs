@@ -100,22 +100,17 @@ public sealed class DiagnosticStepItemViewModel(int index, string name) : Reacti
 }
 
 /// <summary>协议轨迹的一行:一个报文的时刻、方向、类型、长度、序号与通道号(没有内容)。</summary>
-public sealed class PacketTraceRowViewModel
+/// <remarks>由一条轨迹记录生成一行。</remarks>
+/// <param name="entry">轨迹记录。</param>
+/// <param name="hopHeader">跳板链上换到另一跳时,这一行上面写出那一跳;直连或同一跳为 <see langword="null" />。</param>
+public sealed class PacketTraceRowViewModel(SshPacketTraceEntry entry, string? hopHeader)
 {
-    /// <summary>由一条轨迹记录生成一行。</summary>
-    /// <param name="entry">轨迹记录。</param>
-    /// <param name="hopHeader">跳板链上换到另一跳时,这一行上面写出那一跳;直连或同一跳为 <see langword="null" />。</param>
-    public PacketTraceRowViewModel(SshPacketTraceEntry entry, string? hopHeader)
-    {
-        Entry = entry;
-        HopHeader = hopHeader;
-    }
 
     /// <summary>原始记录。</summary>
-    public SshPacketTraceEntry Entry { get; }
+    public SshPacketTraceEntry Entry { get; } = entry;
 
     /// <summary>换到另一跳时的那一跳标题;不换时为 <see langword="null" />。</summary>
-    public string? HopHeader { get; }
+    public string? HopHeader { get; } = hopHeader;
 
     /// <summary>有没有跳标题。</summary>
     public bool HasHopHeader => HopHeader is not null;

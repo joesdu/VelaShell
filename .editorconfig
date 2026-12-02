@@ -531,9 +531,9 @@ dotnet_diagnostic.RXUISG0016.severity = none
 
 # ---- Win32 互操作结构体 ------------------------------------------------------
 
-# STARTUPINFOEX / PROCESS_INFORMATION 的字段名(cb、lpReserved、dwX、hProcess…)与 WM_* 消息常量
+# STARTUPINFOEX / PROCESS_INFORMATION(在 Pty/Shared/PseudoConsoleProcess.cs,本地终端与管理员终端宿主共用)的字段名(cb、lpReserved、dwX、hProcess…)与 WM_* 消息常量
 # 照抄 Windows SDK,对着文档能一眼对上;这几个文件不套命名规则。
-[{src/VelaShell.Infrastructure/Pty/ConPtyShellStream.cs,src/VelaShell/Views/Win32WindowChrome.cs,src/VelaShell/Views/WindowMoveDrag.cs,src/VelaShell/Program.cs,src/VelaShell.PluginHost/PluginHostShellWindow.cs}]
+[{src/VelaShell.Infrastructure/Pty/Shared/PseudoConsoleProcess.cs,src/VelaShell/Views/Win32WindowChrome.cs,src/VelaShell/Views/WindowMoveDrag.cs,src/VelaShell/Program.cs,src/VelaShell.PluginHost/PluginHostShellWindow.cs}]
 dotnet_diagnostic.IDE1006.severity = none
 
 # ---- 测试项目的放宽 --------------------------------------------------------
@@ -543,5 +543,8 @@ dotnet_diagnostic.IDE1006.severity = none
 # Assert.AreSequenceEqual(new[] { "a", "b" }, actual) 就该这么写 —— 把期望值搬到类字段上,
 # 读的人要来回跳才能知道这条断言在比什么,而"重复调用重复分配"在只跑一次的用例里不存在。
 dotnet_diagnostic.CA1861.severity = none
+# CA1873「日志关闭时实参白算」在测试里不适用:DiagnosticLogTests 之类正是在测日志管道本身(级别过滤、覆盖规则),
+# 套一层 IsEnabled 反而让被测的那条调用路径不再执行;只跑一次的用例里也谈不上开销。
+dotnet_diagnostic.CA1873.severity = none
 # 测试里的命名更自由(中文、下划线分隔的用例名),只提示不告警。
 dotnet_diagnostic.IDE1006.severity = suggestion

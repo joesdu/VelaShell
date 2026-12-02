@@ -91,7 +91,7 @@ public sealed class MasterPasswordFormatTests
         Assert.IsFalse(MasterKeyEnvelope.TryUnwrap(parsed.Records[0], wrongKek, out _), "主密码不对:GCM 标签对不上,不另存校验值");
         WrapRecord asRecovery = parsed.Records[0] with { Kind = WrapKind.Recovery };
         Assert.IsFalse(MasterKeyEnvelope.TryUnwrap(asRecovery, kek, out _), "记录挪不到别的种类下去用(附加认证数据带着种类)");
-        Assert.IsFalse(MasterKeyEnvelope.TryParse(bytes[..^1], out _), "长度不对");
+        Assert.IsFalse(MasterKeyEnvelope.TryParse(bytes.AsSpan(..^1), out _), "长度不对");
         Assert.IsFalse(MasterKeyEnvelope.TryParse(dek, out _), "32 字节的明文密钥不是包裹");
         Assert.AreNotEqual(MasterKeyResolver.KeyIdOf(dek), Convert.ToHexStringLower(bytes.AsSpan(0, 16)));
     }

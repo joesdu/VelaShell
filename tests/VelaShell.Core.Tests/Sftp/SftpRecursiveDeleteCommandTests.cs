@@ -276,26 +276,26 @@ public class SftpRecursiveDeleteCommandTests
     public async Task Sha256_LegacyCharsetSession_SkipsPathsWhoseBytesDiffer()
     {
         SessionCharset("GBK");
-        const string Ascii = "/data/a.txt";
-        const string Chinese = "/data/报表.txt";
+        const string asciiPath = "/data/a.txt";
+        const string chinesePath = "/data/报表.txt";
         string? sent = null;
         _ssh.RunCommandDetailedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 sent = call.ArgAt<string>(0);
-                return new RemoteCommandResult(new string('a', 64) + "  " + Ascii + "\n", string.Empty, 0);
+                return new RemoteCommandResult(new string('a', 64) + "  " + asciiPath + "\n", string.Empty, 0);
             });
 
-        IReadOnlyDictionary<string, string?> hashes = await CreateService().ComputeSha256Async(_sessionId, [Ascii, Chinese]);
+        IReadOnlyDictionary<string, string?> hashes = await CreateService().ComputeSha256Async(_sessionId, [asciiPath, chinesePath]);
 
-        Assert.AreEqual(new string('a', 64), hashes[Ascii]);
-        Assert.IsNull(hashes[Chinese]);
+        Assert.AreEqual(new string('a', 64), hashes[asciiPath]);
+        Assert.IsNull(hashes[chinesePath]);
         Assert.IsNotNull(sent);
         Assert.DoesNotContain("报表", sent);
 
         sent = null;
-        IReadOnlyDictionary<string, string?> none = await CreateService().ComputeSha256Async(_sessionId, [Chinese]);
-        Assert.IsNull(none[Chinese]);
+        IReadOnlyDictionary<string, string?> none = await CreateService().ComputeSha256Async(_sessionId, [chinesePath]);
+        Assert.IsNull(none[chinesePath]);
         Assert.IsNull(sent, "一条都传不过去时连命令都不发");
     }
 

@@ -176,7 +176,10 @@ public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
             return XServerStartResult.Fail(Strings.Format("XServer_ErrLaunch", ex.Message));
         }
 
-        Log.LogInformation("started {Executable} (pid {Id}) {Join}", executable, process.Id, string.Join(' ', start.ArgumentList));
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("started {Executable} (pid {Id}) {Join}", executable, process.Id, string.Join(' ', start.ArgumentList));
+        }
         SetState(XServerState.Starting, process, display);
 
         try
@@ -299,7 +302,10 @@ public sealed class VcXsrvLocalXServer : ILocalXServer, IDisposable
     {
         if (sender is Process process)
         {
-            Log.LogInformation("process exited (code {SafeExitCode})", SafeExitCode(process));
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("process exited (code {SafeExitCode})", SafeExitCode(process));
+            }
             ClearIfCurrent(process);
         }
     }

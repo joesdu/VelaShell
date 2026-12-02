@@ -86,7 +86,7 @@ public sealed class LocalShellLaunchPlanTests
         LocalShellLaunchPlan plan = Plan(Pwsh, windowsDir: @"E:\gone");
         Assert.AreEqual(Home, plan.WorkingDirectory);
         Assert.AreEqual(@"E:\gone", plan.MissingConfiguredDirectory);
-        StringAssert.EndsWith(plan.CommandLine, @"-WorkingDirectory C:\Users\me");
+        Assert.EndsWith(@"-WorkingDirectory C:\Users\me", plan.CommandLine);
     }
 
     /// <summary>「在此处打开本地终端」传的显式目录压过设置。</summary>

@@ -197,11 +197,19 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     // ---- 同步输入频道(标签右键菜单 → 同步输入,对等转发见 SyncInputCoordinator) ----
 
     /// <summary>所属同步输入频道;null = 未加入。经 <see cref="JoinSyncChannel" /> / <see cref="LeaveSyncChannel" /> 变更。</summary>
+    /// <remarks>
+    /// 管理员身份的本地终端永远不进频道(#854):否则在任何一个普通标签里打的字都会被转发进管理员 shell。
+    /// 闸门放在这个 setter 上,加入、管理窗口的「移动」、批量开会话进频道几条路一处管住。
+    /// </remarks>
     public SyncInputChannel? SyncChannel
     {
         get;
         private set
         {
+            if (value is not null && IsElevatedLocalShell)
+            {
+                return;
+            }
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(SyncChannelLetter));
             this.RaisePropertyChanged(nameof(SyncChannelBrush));
@@ -488,6 +496,45 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     public LocalShellInfo? LocalShell { get; set; }
 
     /// <summary>
+    /// 以管理员身份运行的本地终端(#854)。这种标签:标签头带盾牌、不进同步输入频道、
+    /// 不对插件与 AI 开放读写(<c>ITerminalResolver</c> 解析不到它),重开要再过一次 UAC。
+    /// </summary>
+    public bool IsElevatedLocalShell => LocalShell is { Elevated: true };
+
+    /// <summary>可以加入同步输入频道(标签右键菜单「同步输入」的可见性):管理员终端不行。</summary>
+    public bool CanJoinSyncChannel => !IsElevatedLocalShell;
+
+    /// <summary>
+    /// 管理员终端在等用户开口才提权(#854):布局还原出来的管理员标签不自动弹 UAC,
+    /// 而是停在这个状态,覆盖层说明「按 Enter / 点重新连接后确认 UAC」。开始连接时自动清除。
+    /// </summary>
+    public bool ElevationPending
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(DisconnectOverlayTitle));
+            this.RaisePropertyChanged(nameof(DisconnectOverlayDetail));
+        }
+    }
+
+    /// <summary>
+    /// 把一个还没启动过的管理员终端标签挂成「需要管理员授权」:断开态的覆盖层(带「重新连接」),
+    /// 但不打印「连接已断开」横幅 —— 它从来就没连上过。
+    /// </summary>
+    public void MarkElevationPending()
+    {
+        if (_disposed || !IsElevatedLocalShell)
+        {
+            return;
+        }
+        ElevationPending = true;
+        _disconnectedOverlayDismissed = false;
+        ConnectionStatus = SessionStatus.Disconnected;
+    }
+
+    /// <summary>
     /// 打开本地终端时显式指定的起始目录(如「在此处打开本地终端」);null = 按终端设置里的默认目录解析。
     /// </summary>
     public string? LocalShellWorkingDirectoryOverride { get; set; }
@@ -692,6 +739,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             if (value is SessionStatus.Connecting or SessionStatus.Connected)
             {
                 _disconnectedOverlayDismissed = false;
+                ElevationPending = false;
             }
             this.RaisePropertyChanged(nameof(ShowDisconnectedOverlay));
             this.RaisePropertyChanged(nameof(DisconnectOverlayTitle));
@@ -760,22 +808,32 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         && ConnectionStatus == SessionStatus.Connecting
         && (Profile is not null || LocalShell is not null);
 
-    /// <summary>「连接中」覆盖层的标题:正在连接 &lt;会话名&gt;。</summary>
-    public string ConnectingOverlayTitle => Strings.Format("Msg_ConnectingToTitle", OverlayHostLabel);
+    /// <summary>
+    /// 「连接中」覆盖层的标题:正在连接 &lt;会话名&gt;。管理员终端这一段其实是在等用户回应 UAC(#854),
+    /// 照实写「等待管理员授权」—— 关了安全桌面的机器上 UAC 可能只在任务栏闪,用户得知道该去点它。
+    /// </summary>
+    public string ConnectingOverlayTitle =>
+        IsElevatedLocalShell
+            ? Strings.Format("Msg_ElevatedShellWaitingTitle", OverlayHostLabel)
+            : Strings.Format("Msg_ConnectingToTitle", OverlayHostLabel);
 
-    /// <summary>失败/断开覆盖层的标题:有错误时为“连接失败”,否则为“连接已断开”。</summary>
+    /// <summary>失败/断开覆盖层的标题:有错误时为“连接失败”,否则为“连接已断开”;待提权的管理员终端为「需要管理员授权」。</summary>
     public string DisconnectOverlayTitle =>
         HasConnectionError
             ? Strings.Get("Msg_ConnectionFailedTitle")
-            : Strings.Get("Msg_ConnectionClosedTitle");
+            : ElevationPending
+                ? Strings.Get("Msg_ElevatedShellPendingTitle")
+                : Strings.Get("Msg_ConnectionClosedTitle");
 
-    /// <summary>失败/断开覆盖层的详情:有错误时显示具体原因,否则显示掉线主机提示。</summary>
+    /// <summary>失败/断开覆盖层的详情:有错误时显示具体原因,否则显示掉线主机提示;待提权的管理员终端说明怎么启动它。</summary>
     public string DisconnectOverlayDetail =>
         HasConnectionError
             ? ConnectionError!
-            : Profile is null && LocalShell is not null
-                ? Strings.Format("Msg_LocalShellExitedDetail", OverlayHostLabel)
-                : Strings.Format("Msg_SshConnectionLostDetail", OverlayHostLabel);
+            : ElevationPending
+                ? Strings.Format("Msg_ElevatedShellPendingDetail", OverlayHostLabel)
+                : Profile is null && LocalShell is not null
+                    ? Strings.Format("Msg_LocalShellExitedDetail", OverlayHostLabel)
+                    : Strings.Format("Msg_SshConnectionLostDetail", OverlayHostLabel);
 
     /// <summary>换语言后让绑定重取覆盖层的标题与详情(断开状态会一直挂着,不重取就停在旧语言)。</summary>
     public void RefreshLocalizedText()

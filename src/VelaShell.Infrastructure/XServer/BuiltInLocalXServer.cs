@@ -336,7 +336,10 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
                 if (ex is SocketException && options.DisplayNumber < 0 && attempt < MaxStartAttempts
                     && await VcXsrvLocalXServer.SelectFreeDisplayAsync(_isDisplayInUse, cancellationToken, display + 1).ConfigureAwait(false) is { } next)
                 {
-                    Log.LogInformation("display :{Display} was taken while starting; trying :{Next}", display, next);
+                    if (Log.IsEnabled(LogLevel.Information))
+                    {
+                        Log.LogInformation("display :{Display} was taken while starting; trying :{Next}", display, next);
+                    }
                     display = next;
                     SetState(XServerState.Starting, display);
                     continue;
@@ -367,11 +370,17 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         host.GrabStallReported += OnGrabStallReported;
         if (listen)
         {
-            Log.LogInformation("built-in server listening on :{Display}", display);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("built-in server listening on :{Display}", display);
+            }
         }
         else
         {
-            Log.LogInformation("built-in server :{Display} serving SSH forwarding only (no local transport)", display);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("built-in server :{Display} serving SSH forwarding only (no local transport)", display);
+            }
         }
         RaiseStateChanged();
         return warning is null ? XServerStartResult.Ok : new XServerStartResult(true, Warning: warning);
@@ -425,7 +434,13 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
     private static Action<string> ServerLog(string? label)
     {
         ILogger log = label is null ? Log : AppLog.For($"XServer {label}");
-        return line => log.LogInformation("{Line}", line);
+        return line =>
+        {
+            if (log.IsEnabled(LogLevel.Information))
+            {
+                log.LogInformation("{Line}", line);
+            }
+        };
     }
 
     /// <summary>
@@ -530,7 +545,10 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
             {
                 _ = XAuthorityFile.Remove(published.Path, published.Host, published.Display, published.Cookie);
                 _published = published with { Host = hostName };
-                Log.LogInformation("host name changed to {HostName}: the cookie was registered again", hostName);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("host name changed to {HostName}: the cookie was registered again", hostName);
+                }
             }
         }
         finally
@@ -836,7 +854,10 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         // 之后这个会话再开 X 程序时照常另建一个。
         created.CloseRequested = (_, _) => _ = EndSessionDisplayAsync(key);
         host.SessionDisplayCloseRequested += created.CloseRequested;
-        Log.LogInformation("per-session display #{Index} for {Label}", index, source.Label);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("per-session display #{Index} for {Label}", index, source.Label);
+        }
         // 会话已经断开时 Register 当场回调:照样收掉。
         created.Ended = source.SessionEnded.Register(() => _ = EndSessionDisplayAsync(key));
         return created;
@@ -876,7 +897,10 @@ public sealed class BuiltInLocalXServer : ILocalXServer, IAsyncDisposable, IDisp
         display.Host.SessionDisplayCloseRequested -= display.CloseRequested;
         display.Host.Detach();
         await display.Server.DisposeAsync().ConfigureAwait(false);
-        Log.LogInformation("per-session display #{Index} for {Label} closed", display.Index, display.Label);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("per-session display #{Index} for {Label} closed", display.Index, display.Label);
+        }
     }
 
     /// <summary>一条接进 <paramref name="server" /> 的双工流:服务端那一端在后台服务,另一端交给 SSH。</summary>

@@ -359,7 +359,7 @@ public sealed class MasterPasswordOperationsTests
     public void Forget_KeepsEverythingAside_AndStartsAFreshKey()
     {
         var store = new MemoryKeychain();
-        (string First, string Second) = TwoKeys(store);
+        (string firstCipher, _) = TwoKeys(store);
         _ = Protector(store).Vault.Enable(Utf8(Password), false);
         var wrapped = store.Entries.ToDictionary(static e => e.Key, static e => e.Value.ToArray());
         AesSecretProtector locked = Protector(store);
@@ -369,7 +369,7 @@ public sealed class MasterPasswordOperationsTests
         Assert.AreEqual(MasterPasswordChangeStatus.Done, result.Status);
         Assert.IsFalse(locked.IsLocked);
         Assert.IsFalse(locked.GetKeyStatus().MasterPasswordEnabled, "忘记之后主密码关掉、另起新密钥");
-        Assert.IsFalse(locked.TryUnprotect(First, out _), "已存的机密作废:没有后门");
+        Assert.IsFalse(locked.TryUnprotect(firstCipher, out _), "已存的机密作废:没有后门");
         string fresh = locked.Protect("fresh")!;
         Assert.AreEqual("fresh", Protector(store).Unprotect(fresh));
         Assert.HasCount(1, Directory.GetFiles(_root, "secret.key.mp.forgotten-*"), "头改名保留,不删");
@@ -386,7 +386,7 @@ public sealed class MasterPasswordOperationsTests
         }
         AesSecretProtector remembered = Protector(store);
         Assert.AreEqual(MasterPasswordUnlockStatus.Unlocked, remembered.Vault.Unlock(Utf8(Password)).Status);
-        Assert.AreEqual("first", remembered.Unprotect(First));
+        Assert.AreEqual("first", remembered.Unprotect(firstCipher));
     }
 
     [TestMethod]

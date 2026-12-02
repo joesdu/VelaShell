@@ -580,13 +580,9 @@ public sealed class LocalFilePaneViewModelTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // 盘符只在 Windows 上有意义。
     public void ResolvePathInput_TreatsABareDriveLetterAsTheDriveRoot()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("盘符只在 Windows 上有意义。");
-            return;
-        }
 
         // 按 Windows 的规矩 "D:" 是「D 盘上的当前目录」;当前就在 D 盘深处时尤其容易原地不动。
         Assert.AreEqual(@"D:\", LocalFilePaneViewModel.ResolvePathInput("D:", @"D:\Books\123"));

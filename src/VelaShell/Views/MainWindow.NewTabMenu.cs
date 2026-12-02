@@ -41,6 +41,21 @@ public partial class MainWindow
                 flyout.Items.Add(BuildLocalShellItem(vm, pane, item));
             }
         }
+        // 以管理员身份打开(#854):单独一节,盾牌图标用警示色 —— 和上面的普通 shell 一眼分得开。
+        if (vm.VisibleElevatedLocalShellMenuItems.Count > 0)
+        {
+            flyout.Items.Add(new Separator());
+            flyout.Items.Add(new MenuItem
+            {
+                Header = Strings.Get("Dock_ElevatedTerminalSection"),
+                IsEnabled = false,
+                FontSize = FontSizeResource("VelaFontSize10"),
+            });
+            foreach (LocalShellMenuItem item in vm.VisibleElevatedLocalShellMenuItems)
+            {
+                flyout.Items.Add(BuildLocalShellItem(vm, pane, item, "Icon.shield", "VelaWarning"));
+            }
+        }
         flyout.ShowAt(anchor);
     }
 
@@ -58,18 +73,23 @@ public partial class MainWindow
         return item;
     }
 
-    private MenuItem BuildLocalShellItem(MainWindowViewModel vm, DockGroup pane, LocalShellMenuItem shell)
+    private MenuItem BuildLocalShellItem(
+        MainWindowViewModel vm,
+        DockGroup pane,
+        LocalShellMenuItem shell,
+        string iconKey = "Icon.terminal",
+        string iconBrushKey = "VelaTextTertiary")
     {
         var tag = new TextBlock { Margin = new(16, 0, 0, 0), Text = shell.DefaultTag };
         tag.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("VelaTextMuted"));
         Grid.SetColumn(tag, 1);
         var header = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnDefinitions = [with("*,Auto")],
             MinWidth = 170,
             Children = { new TextBlock { Text = shell.Name, VerticalAlignment = VerticalAlignment.Center }, tag },
         };
-        var item = new MenuItem { Header = header, Icon = MenuIcon("Icon.terminal", "VelaTextTertiary") };
+        var item = new MenuItem { Header = header, Icon = MenuIcon(iconKey, iconBrushKey) };
         item.Click += (_, _) => _ = vm.OpenLocalTerminalInPaneAsync(pane, shell.Shell);
         return item;
     }

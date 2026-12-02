@@ -65,20 +65,13 @@ public sealed class AgentPolicyEvaluator : IAgentPolicyEvaluator
 }
 
 /// <summary>Approval orchestration around the pure evaluator.</summary>
-public sealed class AgentPolicyGate : IAgentPolicyGate
+/// <remarks>Creates a gate using the supplied mode, evaluator, and optional approval port.</remarks>
+public sealed class AgentPolicyGate(AgentApprovalMode approvalMode, IAgentPolicyEvaluator? evaluator = null,
+    IAgentPolicyApprovalPort? approvalPort = null) : IAgentPolicyGate
 {
-    private readonly IAgentPolicyEvaluator _evaluator;
-    private readonly AgentApprovalMode _approvalMode;
-    private readonly IAgentPolicyApprovalPort? _approvalPort;
-
-    /// <summary>Creates a gate using the supplied mode, evaluator, and optional approval port.</summary>
-    public AgentPolicyGate(AgentApprovalMode approvalMode, IAgentPolicyEvaluator? evaluator = null,
-        IAgentPolicyApprovalPort? approvalPort = null)
-    {
-        _approvalMode = approvalMode;
-        _evaluator = evaluator ?? new AgentPolicyEvaluator();
-        _approvalPort = approvalPort;
-    }
+    private readonly IAgentPolicyEvaluator _evaluator = evaluator ?? new AgentPolicyEvaluator();
+    private readonly AgentApprovalMode _approvalMode = approvalMode;
+    private readonly IAgentPolicyApprovalPort? _approvalPort = approvalPort;
 
     /// <inheritdoc/>
     public AgentPolicyDecision Preflight(AgentPolicyRequest request)

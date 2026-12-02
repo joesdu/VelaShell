@@ -337,10 +337,10 @@ public sealed class GistSyncServiceTests
         Assert.IsTrue(result.Success, result.Message);
         Assert.AreEqual("local-pass", incoming.Password, "载荷里的密文不顶掉本机的密码");
         Assert.AreEqual("local-phrase", incoming.PrivateKeyPassphrase, "没带的口令留本机的(与密码各算各的)");
-        Assert.AreEqual("local-token", incoming.PluginSecrets!["sessionToken"]);
+        Assert.AreEqual("local-token", incoming.PluginSecrets["sessionToken"]);
         Assert.AreEqual("local-region", incoming.PluginSecrets["region"], "同一协议下缺的键就是没带");
         Assert.AreEqual("rotated-key", incoming.PluginSecrets["secretKey"], "带着明文的照用");
-        Assert.IsEmpty(switched.PluginSecrets!, "换了插件协议:上一个插件的机密不留给这一个,密文也不存");
+        Assert.IsEmpty(switched.PluginSecrets, "换了插件协议:上一个插件的机密不留给这一个,密文也不存");
         Assert.IsNull(brandNew.Password, "本机没有这条:密文也不存成密码");
         Assert.AreEqual("local-cred-pass", credential.Password);
         Assert.AreEqual("rotated-cred-phrase", credential.PrivateKeyPassphrase);

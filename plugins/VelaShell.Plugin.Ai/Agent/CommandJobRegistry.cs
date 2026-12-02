@@ -384,7 +384,7 @@ public sealed class CommandJobRegistry(IRemoteExecApi remoteExec, object? schedu
                     CommandJobState.Cancelled => new CancelledState(ex.Confirmed, ex.Message),
                     CommandJobState.TimedOut => new TimedOutState(job.CommandStarted, ex.Confirmed, ex.Message),
                     CommandJobState.Unknown => new UnknownState(ex.Message),
-                    _ => throw new ArgumentOutOfRangeException(nameof(ex.State))
+                    _ => throw new InvalidOperationException($"Unexpected command job outcome: {ex.State}.", ex)
                 };
             }
         }

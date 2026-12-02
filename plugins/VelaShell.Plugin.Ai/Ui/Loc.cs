@@ -298,7 +298,7 @@ public sealed class Loc(string locale)
         ["WorkspaceNone"] = ["No local workspace", "不使用本地工作区", "不使用本機工作區", "ローカルワークスペースなし", "로컬 작업 영역 사용 안 함"],
         ["WorkspaceChoose"] = ["Choose local workspace…", "选择本地工作区…", "選擇本機工作區…", "ローカルワークスペースを選択…", "로컬 작업 영역 선택…"],
         ["WorkspaceRemove"] = ["Remove from this list (the folder itself is not deleted)", "从列表中移除(不会删除磁盘上的目录)", "從清單中移除(不會刪除磁碟上的目錄)", "一覧から削除(フォルダー自体は削除されません)", "목록에서 제거(폴더 자체는 삭제되지 않음)"],
-        ["LocalWorkspaceName"] =["Name", "名称", "名稱", "名前", "이름"],
+        ["LocalWorkspaceName"] = ["Name", "名称", "名稱", "名前", "이름"],
         ["LocalWorkspacePath"] = ["Root path", "根目录", "根目錄", "ルートパス", "루트 경로"],
         ["LocalWorkspaceRead"] = ["Allow reading", "允许读取", "允許讀取", "読み取りを許可", "읽기 허용"],
         ["LocalWorkspaceWrite"] = ["Allow writing", "允许写入", "允許寫入", "書き込みを許可", "쓰기 허용"],

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -130,7 +129,10 @@ public sealed class PluginWorkspaceDocument : DockDocument, IDockViewProvider
             {
                 return control;
             }
-            Log.LogInformation("'{TypeName}' returned {FullName}, which is not an Avalonia Control.", TypeName, view?.GetType().FullName ?? "null");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("'{TypeName}' returned {FullName}, which is not an Avalonia Control.", TypeName, view?.GetType().FullName ?? "null");
+            }
         }
         catch (Exception ex)
         {

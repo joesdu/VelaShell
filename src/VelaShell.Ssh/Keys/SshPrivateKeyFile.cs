@@ -741,7 +741,7 @@ public static class SshPrivateKeyFile
     {
         bool certified = keyType == SshAlgorithmNames.MlDsa44Ed25519Cert;
         byte[] publicField = reader.ReadStringAsArray(certified ? 64 * 1024 : Crypto.CompositeEd25519Key.PublicSize);
-        var certificate = certified ? SshPublicKey.Decode(publicField) : null;
+        SshPublicKey? certificate = certified ? SshPublicKey.Decode(publicField) : null;
         ReadOnlySpan<byte> seeds = reader.ReadString(Crypto.CompositeEd25519Key.SeedSize).FirstSpan;
         _ = reader.ReadString(BoundedFileReader.MaxBytes); // comment
         for (int pad = 1; !reader.IsEmpty; pad++)

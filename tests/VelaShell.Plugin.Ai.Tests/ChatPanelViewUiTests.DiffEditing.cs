@@ -108,10 +108,10 @@ public sealed partial class ChatPanelViewUiTests
 
                 // 内联模式只读,右侧的修改带过去、切回来还在
                 view.RightEditor.Text = "a\nX\n";
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
                 Assert.IsNotNull(view.InlineView);
-                StringAssert.Contains(view.StatusText, "read-only");
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
+                Assert.Contains("read-only", view.StatusText);
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
                 Assert.AreEqual("a\nX\n", view.RightEditor!.Text);
                 Assert.IsTrue(view.IsDirty);
             }
@@ -147,7 +147,7 @@ public sealed partial class ChatPanelViewUiTests
             {
                 await PumpAsync(3);
                 view.RightEditor!.Text = "  x \n";
-                ToggleButton toggle = view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(b => b.Name == "DiffIgnoreWhitespace");
+                ToggleButton toggle = view.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "DiffIgnoreWhitespace");
                 toggle.IsChecked = true;
                 RaiseClick(toggle);
                 Assert.IsFalse(view.CurrentDiff!.HasChanges);
@@ -203,8 +203,8 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsGreaterThan(0.6, view.LeftShare);
                 double share = view.LeftShare;
 
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
                 await PumpAsync(5);
                 Assert.AreEqual(share, view.LeftShare, 0.001);
                 Assert.IsGreaterThan(view.RightEditor!.Bounds.Width + 100, view.LeftEditor!.Bounds.Width, "切内联再切回来宽度不丢");
@@ -214,10 +214,10 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     /// <summary>像用户拖滚动条 / 滚轮那样设编辑器的滚动位置(TextEditor.ScrollToVerticalOffset 在 AvaloniaEdit 12.0.0 里是空方法)。</summary>
-    private static void ScrollEditor(AvaloniaEdit.TextEditor editor, double x, double y)
+    private static void ScrollEditor(TextEditor editor, double x, double y)
         => editor.GetVisualDescendants().OfType<ScrollViewer>().First().Offset = new Avalonia.Vector(x, y);
 
-    private static double LineTop(AvaloniaEdit.TextEditor editor, int line)
+    private static double LineTop(TextEditor editor, int line)
         => editor.TextArea.TextView.GetVisualTopByDocumentLine(line);
 
     [TestMethod]
@@ -237,7 +237,7 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 await PumpAsync(5);
-                AvaloniaEdit.TextEditor left = view.LeftEditor!, right = view.RightEditor!;
+                TextEditor left = view.LeftEditor!, right = view.RightEditor!;
 
                 ScrollEditor(right, 0, LineTop(right, 57));
                 await PumpAsync(3);
@@ -391,7 +391,7 @@ public sealed partial class ChatPanelViewUiTests
                     new FileChange("patch_remote_file", "remote:closed-session", "/etc/x.conf", FileChangeKind.Modified, "a\n", "b\n"));
                 gone.RightEditor!.Text = "c\n";
                 await gone.SaveAsync();
-                StringAssert.Contains(gone.StatusText, "disconnected", "会话断开时给出明确提示");
+                Assert.Contains("disconnected", gone.StatusText, "会话断开时给出明确提示");
                 Assert.IsTrue(gone.IsDirty);
             }
             finally { panel.Detach(); window.Close(); }

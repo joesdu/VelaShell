@@ -4110,3 +4110,27 @@ OpenAI Chat / Responses 主对话按会话发送路由键；为避免严格兼�
 文档：`manual.md` / `manual.en.md` §7.1 改写为四个入口、功能速查表、§15.3 设置表与排障表；velashell-docs `host/交互与界面规格`（标签条「+」「▾」、空工作区、本地栏右键）与 `host/settings-audit.md` 第二十四批。
 
 验证：`dotnet build VelaShell.slnx` 0 警告；新增 `DockNewTabMenuUiTests` 5 项（「▾」显隐、紧贴「+」且不压标签、报对窗格与锚点并激活、「+」提示随宿主覆盖、空工作区内容只挂根空窗格）、`LocalTerminalEntryPointTests` 7 项（`TabPlusAction` 归一（6 组数据）与默认、空工作区按钮与回退、「默认」标记）、`LocalFilePaneViewModelTests` 加 2 项（右键项显隐、起始目录取右键文件夹或当前目录）；VelaShell.Tests 全量通过。
+
+## 370. 以管理员身份运行的本地终端（#854，2026-12-02）
+
+Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端。维护者先提的 Windows 11 `sudo` 被报告人否了：`sudo` 要在系统设置里整机开启，企业环境不接受。实现的是方案 A：**每个管理员标签一个经 UAC 提权的宿主进程**，伪控制台与 shell 建在宿主体内，主程序只做显示与输入。
+
+**为什么要单独一个进程：** Windows 能提权的只有 `ShellExecuteEx(runas)`，而它传不了 `STARTUPINFOEX`、伪控制台或任何句柄，主程序（普通权限）没法替一个管理员 shell 建 ConPTY。新工程 `src/VelaShell.ElevatedPty`（WinExe，UAC 里显示「VelaShell Elevated Terminal Host」）就是那个已经提权的进程。
+
+- **共用源码**：`ConPtyShellStream` 里的伪控制台 P/Invoke 原样抽到 `Infrastructure/Pty/Shared/PseudoConsoleProcess.cs`（保留 #847 的 `STARTF_USESTDHANDLES` 与 #120 的默认目录），`ConPtyShellStream` 改为它的薄封装，行为不变。宿主经 `Compile Include` 链接 `Pty/Shared/*.cs`，不引用任何 VelaShell 工程。同目录还有帧协议 `ElevatedPtyProtocol`、参数解析 `ElevatedPtyHostArguments`、管道对端核验 `PipePeer`。
+- **发布形态改了一处**：方案阶段写的是 NativeAOT，实现时改成与 `VelaShell.PluginHost` 相同的模式 —— 主程序 `ProjectReference`（只在 Windows RID 或无 RID 时），产物与主程序同目录、共享自包含运行时。理由：AOT 要单独的发布步骤和工具链，而同目录正是宿主核验主程序映像的依据。
+- **传输**：`ElevatedShellStream`（`IShellStreamWrapper`）。主程序建管道（完整性级别不许往上写，只能由普通权限这一侧建），ACL 是当前用户全权、`BUILTIN\Administrators` 读写（标准用户输入另一个管理员的凭据时，宿主以那个管理员身份运行）、拒绝网络登录，单实例且 `FirstPipeInstance`。双向核验：主程序看 `GetNamedPipeClientProcessId` 是不是自己 `runas` 拉起的 PID；宿主看 `GetNamedPipeServerProcessId` 是不是 `--parent`，且映像与自己同目录；Hello 里的随机数兜底。帧格式 `[类型 u8][长度 i32 LE][负载]`，上限 1 MiB；Accept 之前不起 shell。
+- **shell 白名单与可信路径**：只认 `pwsh` / `powershell` / `cmd`，可执行文件只从 `System32` 与 `Program Files` 找，不看 PATH / `ComSpec`（`HKCU\Environment` 普通权限可改）。宿主不接受任意命令行。shell 放进 `KILL_ON_JOB_CLOSE` 作业，收到 Terminate、管道断开或 shell 退出都由宿主结束整个树 —— 主程序结束不了管理员进程。
+- **UAC 被拒**：Win32 错误 1223 转成 `ElevationCanceledException`（继承 `OperationCanceledException`）。新开时收走标签、轻提示一句；重开时标签留着回到「需要管理员授权」。
+- **入口**：`LocalShellInfo` 加 `Elevated`；`LocalShellCatalog.ElevatedVariants` 从探测到的 shell 里挑出白名单里、且有可信路径的那几个，名字套 `LocalShell_ElevatedName`（「{0}（管理员）」），命令行换成可信路径。「▾」菜单末尾「以管理员身份打开」一节（警示色盾牌）、本地栏右键子菜单、命令面板 `local.{id}.admin`。默认 shell 只从普通列表里挑，「+」与快捷键永远不弹 UAC。
+- **可用性**：`ElevatedShellSupport.GetAvailability()` —— 非 Windows、VelaShell 已是管理员、组策略 `HKLM|HKCU\SOFTWARE\Policies\VelaShell\DisableElevatedLocalShell`（DWORD ≠ 0）、宿主缺失时都不提供入口。用户开关 `TerminalBehavior.ShowElevatedLocalShells`（默认开，设置页只在可用时显示那一行）。
+- **隔离**：标签上显示警示色盾牌；`TerminalTabViewModel.SyncChannel` 拒绝任何频道，右键菜单的「同步输入」整项隐藏；`ITerminalResolver.Resolve` 跳过它，插件与 AI 助手读写不到。
+- **布局还原**：`LayoutDocument.Elevated`（false 时不写进 JSON，旧模板不变）。还原时按管理员版本找，本机没有就报「shell 不可用」，**不拿同名普通 shell 顶替**；找到了也只建标签、`MarkElevationPending()`，停在「需要管理员授权」，按 Enter / 重新连接才弹 UAC。
+- **MSIX**：清单加受限能力 `allowElevation`，商店审核时要写明用途。
+- **文案**：五语新增 `LocalShell_ElevatedName`、`Dock_ElevatedTerminalSection`、`Msg_ElevatedShellCanceled`、`Msg_ElevatedShellWaitingTitle`、`Msg_ElevatedShellPendingTitle`、`Msg_ElevatedShellPendingDetail`、`Terminal_ElevatedTip`、`SetTerm_ShowElevatedShells`（+`Desc`）。
+
+**已知边界**（写进了手册与宿主 README）：与 `sudo` 的 inline 模式同级 —— 同意 UAC 之后，标签的输入来自普通权限的主程序，同一用户下能控制主程序的代码也就能往这个标签里打字；宿主只保证别的进程冒充不了主程序。管理员 PowerShell 照常加载 `$PROFILE`。zip 分发的宿主 exe 没有 Authenticode 签名时，UAC 显示「未知发布者」。
+
+文档：`manual.md` / `manual.en.md` §7.1 新增「以管理员身份运行」与策略开关，功能速查、§15.3 设置表、排障表各加一行；`src/VelaShell.ElevatedPty/README.md` 新增；`src/VelaShell.Infrastructure/README.md` 与 `README.md` / `README.en.md` 的工程树补上。velashell-docs 的 `host/交互与界面规格`(「▾」菜单的管理员一节与管理员标签)与 `host/settings-audit.md` 第二十五批,中英两份。
+
+验证：`dotnet build VelaShell.slnx` 0 警告 0 错误。新增 `ElevatedPtyProtocolTests`（帧往返与截断、超长 / 负长度、命令行与引号、宿主参数严格解析、可信路径不看 `ComSpec`）、`ElevatedShellStreamTests`（不经 UAC 直接拉起真宿主：带空格目录 + 退出码、Resize 后 `mode con` 见新列数、Dispose 结束 shell、拒绝 wsl、缺宿主、UAC 被拒、宿主拒绝非父进程的服务端（退出码 4、一个字节不发）、坏参数退出码 2）、`ElevatedLocalShellTests` 7 项（管理员版本只给白名单且用可信路径、无可信路径不给、不叠加、默认 shell 不提权、拒绝同步频道、待授权覆盖层与清除、模板记下标记）、`DockLayoutTemplateTests` 加 2 项（按管理员版本还原或报缺、标记的 JSON 形状）。VelaShell.Tests 与 VelaShell.Infrastructure.Tests 全量通过。真实 UAC 弹窗的路径需要人工点一次，自动化测试覆盖不到。

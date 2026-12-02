@@ -114,7 +114,7 @@ At startup or during a refresh, the connection list in Explorer shows a “Loadi
 | Connect quickly or reopen a recent target | Quick Connect / recent connections | Accepts forms such as `demo@host:22`; authentication and fingerprint checks still apply |
 | Reopen a set of machines in a saved split layout | Title-bar **Layout templates** icon; search the template name in the Command Palette | Save the arranged panes as a template first; templates refer to saved connections only, see 8.4 |
 | Find an application action | Command Palette, `Ctrl+P` | Search, select with arrow keys, execute with Enter |
-| Open a local terminal | The ▾ next to a tab bar's +; **Open local terminal** on the empty workspace; **Open local terminal here** in a dual file tab's local pane; or the Command Palette (default local terminal, or one per detected shell) | Windows only; installed shells are listed; commands run locally, not on the current SSH server |
+| Open a local terminal | The ▾ next to a tab bar's +; **Open local terminal** on the empty workspace; **Open local terminal here** in a dual file tab's local pane; or the Command Palette (default local terminal, or one per detected shell) | Windows only; installed shells are listed; commands run locally, not on the current SSH server. PowerShell and CMD also have "(Administrator)" versions that ask for UAC each time and elevate only that tab (see 7.1) |
 | Show the SSH side file pane | `Ctrl+Shift+F` | The active session must support file services |
 | Open local/remote dual panes | A connection's file-document action or a new SFTP/FTP connection | Independent file tab with comparison, sync, and bookmark controls |
 | Copy between two servers | Ctrl-select two file connections → **Open in dual-pane SFTP** | Relayed through this computer; FTP/FTPS sources use streaming commit or full caching according to target capabilities, not server-direct transfer |
@@ -302,6 +302,19 @@ When the system selects an HTTPS proxy, SSH and SFTP validate its TLS certificat
 Linux/macOS currently have none of these (the ▾ and local-terminal buttons are hidden). Check the tab and prompt before running commands.
 
 **Startup directory:** PowerShell, CMD, and Git Bash start in your home folder by default, and WSL starts in the distro's own home `~` (not `/mnt/c/...`). Change either in Settings → Terminal → Local terminal: the Windows side accepts absolute paths, `~`, `~/subfolder`, or environment variables such as `%USERPROFILE%\Desktop`; WSL accepts Linux paths such as `~/src` or `/home/...`, or a Windows folder. If a configured Windows folder is missing (drive unplugged, folder deleted), the terminal opens in your home folder with a notice; if a WSL Linux folder is missing, the terminal shows one `cd` error line and stays usable in the home directory. Changes apply to local tabs opened afterwards. **Open local terminal here** in the local file pane uses the folder you right-clicked instead of this setting.
+
+**Run as administrator:** The ▾ menu ends with an **Open as administrator** section listing "(Administrator)" versions of PowerShell 7, Windows PowerShell, and CMD, each with an amber shield icon. The same versions appear in the local pane's submenu and in the Command Palette. Choosing one brings up the Windows UAC prompt, which names "VelaShell Elevated Terminal Host" as the program asking. Approve it and **only that tab** runs as administrator: VelaShell itself and your other tabs keep normal rights. Choose No and no tab opens; a short notice explains why. Administrator tabs have these limits:
+
+- The tab shows the same amber shield.
+- Its right-click menu has no **Sync input**, and it cannot join any sync-input channel.
+- Plugins and the AI assistant can neither read it nor type into it.
+- Only shells installed under the system folder (`C:\Windows\System32`) or `C:\Program Files` qualify, and PATH is never consulted. A Scoop pwsh in your user folder, for example, has no administrator version.
+- When **Restore split layout** or a layout template brings an administrator tab back, the tab waits at **Administrator approval required** instead of prompting for UAC at startup. Press Enter or click **Reconnect** to get the prompt.
+- Closing the tab ends its shell and every process the shell started.
+
+**Hiding the administrator entries:** turn off **Offer "Run as administrator"** in Settings → Terminal → Local terminal. To disable them across an organization, set the DWORD `DisableElevatedLocalShell=1` under `HKLM\SOFTWARE\Policies\VelaShell` (or `HKCU\…`). Every entry and the setting itself then disappear. The entries are also hidden when VelaShell itself runs as administrator, because ordinary local terminals already have administrator rights then.
+
+Like `sudo`, an administrator terminal needs your UAC approval every time. Once approved, commands in that tab change your computer with administrator rights, so check for the shield before running anything. PowerShell still loads your profile script (`$PROFILE`); if you don't want it, start another shell inside the terminal with `-NoProfile`.
 
 **Steps and result:** Type and press Enter to send a command to the active terminal. Remote commands use server permissions/resources; local commands affect your computer. Opening the SSH side file pane does not turn a local terminal into a remote one. Changing tabs does not move a running command to another machine.
 
@@ -715,7 +728,7 @@ Type conflicts, case-only name differences, and illegal local filenames are not 
 | Cursor | Bar/block/underline, blinking | Presentation only, not remote editor mode |
 | Bell & Tab Notifications | System sound/none/visual flash, background-tab notification, remote clipboard writes (OSC 52) | Use conservative settings for untrusted hosts |
 | Session | Post-connect command, working-directory reporting, read-only bash/zsh integration snippets | Commands run on new connections and reconnects; manually install the appropriate snippet in shell configuration |
-| Local terminal | Default local shell (Automatic = first detected), tab bar + button (new connection / open default local terminal; new connection by default), startup directory (PowerShell/CMD/Git Bash, empty = home folder), WSL startup directory (empty = distro home `~`) | Windows only; the WSL row appears only when WSL is installed; missing folders fall back to home; exported and cloud-synced with settings, so a path may not exist on another machine |
+| Local terminal | Default local shell (Automatic = first detected), tab bar + button (new connection / open default local terminal; new connection by default), startup directory (PowerShell/CMD/Git Bash, empty = home folder), WSL startup directory (empty = distro home `~`), Offer "Run as administrator" (on by default) | Windows only; the WSL row appears only when WSL is installed; the administrator row is hidden when policy disables it or VelaShell already runs as administrator; missing folders fall back to home; exported and cloud-synced with settings, so a path may not exist on another machine |
 | Scrolling | Scroll on output/keypress, alternate-screen wheel-to-arrow, scrollback 100–200000 | Large history uses memory; output beyond the limit is discarded |
 | Selection & Copy | Copy on select, right-click paste, trim trailing spaces, double-click word selection | Changes gestures; trimming can alter significant whitespace |
 | Input | Multiline confirmation, IME, local echo, Ctrl+C copies selection | Local echo can reveal passwords; ordinary SSH shells generally need no extra echo |
@@ -1240,6 +1253,7 @@ Override username/port/password/private key with `-l/-user`, `-p/-port`, `-pw/-p
 | Automatic reconnect stops | Attempts exhausted, intentional exit, authentication/trust intervention | Reconnect manually and investigate; independently verify fingerprints |
 | Fingerprint changed | Reinstall/rotation, impostor, wrong route | Stop and verify old/new keys and change with administrator; do not simply delete trust |
 | No local-terminal entry (no ▾ on the tab bar, no local-terminal button on the empty workspace) | Non-Windows or missing shell | Windows detects installed shells; Linux/macOS lack this entry |
+| No **Open as administrator** | Turned off in Settings; disabled by the `DisableElevatedLocalShell` policy; VelaShell already runs as administrator; the shell is not under System32 / Program Files | Check Settings → Terminal → Local terminal, then `HKLM\SOFTWARE\Policies\VelaShell` and `HKCU\SOFTWARE\Policies\VelaShell`; a pwsh in your user folder has no administrator version by design |
 | Shortcut missing in nano/bash | Window shortcut intercepts it | Remap/unbind in Settings; Ctrl+K is not the default palette shortcut |
 | Ctrl+C does not interrupt | Selection-copy exception and active selection | Clear selection; check input settings |
 | Garbled/misaligned output | Encoding mismatch, missing glyphs, proportional font | Check decoding and monospaced font separately |

@@ -109,7 +109,7 @@ public sealed class DockNewTabMenuUiTests
             dock.NewTabRequested += _ => { };
             Pump(window);
             Button plus = Named<Button>(Groups(dock).Single(), "NewTabButton");
-            Assert.AreEqual(VelaShell.Core.Resources.Strings.Get("Dock_NewTab"), ToolTip.GetTip(plus));
+            Assert.AreEqual(Core.Resources.Strings.Get("Dock_NewTab"), ToolTip.GetTip(plus));
 
             dock.NewTabToolTip = "Open default local terminal (PowerShell 7)";
             Pump(window);
@@ -118,7 +118,7 @@ public sealed class DockNewTabMenuUiTests
 
             dock.NewTabToolTip = null;
             Pump(window);
-            Assert.AreEqual(VelaShell.Core.Resources.Strings.Get("Dock_NewTab"), ToolTip.GetTip(plus));
+            Assert.AreEqual(Core.Resources.Strings.Get("Dock_NewTab"), ToolTip.GetTip(plus));
 
             window.Close();
             return true;
@@ -178,7 +178,7 @@ public sealed class DockNewTabMenuUiTests
             Pump(window);
             Assert.IsTrue(actions.IsVisible);
             Assert.IsFalse(defaultHint.IsVisible, "下一步由宿主来说");
-            Assert.IsTrue(root.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "HostActions" && t.Text == "quick actions"),
+            Assert.Contains(t => t.Name == "HostActions" && t.Text == "quick actions", root.GetVisualDescendants().OfType<TextBlock>(),
                           "按宿主给的模板画出来");
 
             PluginDocument[] docs = Docs("alpha");

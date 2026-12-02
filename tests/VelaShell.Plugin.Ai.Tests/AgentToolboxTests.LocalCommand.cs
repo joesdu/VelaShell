@@ -74,7 +74,7 @@ public sealed partial class AgentToolboxTests
             CommandJobSnapshot done = delivered.Single();
             Assert.AreEqual(CommandJobState.Succeeded, done.State, "完成后像远端任务一样通知模型");
             Assert.AreEqual(0, done.ExitCode);
-            StringAssert.Contains(string.Concat(done.Output.Select(o => o.Text)), "done");
+            Assert.Contains("done", string.Concat(done.Output.Select(o => o.Text)));
         }
     }
 
@@ -94,8 +94,8 @@ public sealed partial class AgentToolboxTests
             (string state, int? exit, string stdout, _, string? error) = ReadJob(result);
             Assert.AreEqual("TimedOut", state);
             Assert.IsNull(exit);
-            StringAssert.Contains(stdout, "before", "超时前收到的输出要保留");
-            StringAssert.Contains(error ?? "", "terminated its process tree");
+            Assert.Contains("before", stdout, "超时前收到的输出要保留");
+            Assert.Contains("terminated its process tree", error ?? "");
             Assert.IsLessThan(TimeSpan.FromSeconds(20), watch.Elapsed);
             Assert.IsFalse(run.HasUnknownOutcome, "进程树已确认终止,不是「结果未知」,不必暂停整轮");
         }
@@ -120,10 +120,10 @@ public sealed partial class AgentToolboxTests
             Assert.IsLessThan(TimeSpan.FromSeconds(12), watch.Elapsed, $"不能等到后台子进程退出才返回;实际 {watch.Elapsed}");
             Assert.AreEqual("Succeeded", state);
             Assert.AreEqual(0, exit);
-            StringAssert.Contains(stdout, "started");
+            Assert.Contains("started", stdout);
             if (stderr.Length > 0)
             {
-                StringAssert.Contains(stderr, "kept the output stream open");
+                Assert.Contains("kept the output stream open", stderr);
             }
         }
     }
@@ -145,12 +145,9 @@ public sealed partial class AgentToolboxTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // Windows-only limit.
     public async Task LocalCommand_TooLongForTheWindowsCommandLine_IsRefusedBeforeApproval()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Windows-only limit.");
-        }
         int approvals = 0;
         (AgentToolbox toolbox, CommandJobRunScope run, AIFunction cli, TestPluginContext context) =
             await LocalCliAsync(approve: _ => { approvals++; return Task.FromResult(true); });
@@ -159,7 +156,7 @@ public sealed partial class AgentToolboxTests
         using (context)
         {
             string result = await RunLocalAsync(cli, "Write-Output '" + new string('x', 40_000) + "'");
-            StringAssert.Contains(result, "too long for the Windows command line");
+            Assert.Contains("too long for the Windows command line", result);
             Assert.AreEqual(0, approvals, "起不来的命令不该让用户逐个解释器去批");
             Assert.IsFalse(run.HasActiveJobs);
         }
@@ -220,7 +217,7 @@ public sealed partial class AgentToolboxTests
             return;
         }
         string script = AgentToolbox.BuildScript("throw 'boom'");
-        StringAssert.EndsWith(script.Split('\n')[0], "throw 'boom'", "报错行号要与原命令一致,前导设置不能单独占一行");
+        Assert.EndsWith("throw 'boom'", script.Split('\n')[0], "报错行号要与原命令一致,前导设置不能单独占一行");
     }
 
     [TestMethod]
@@ -254,7 +251,7 @@ public sealed partial class AgentToolboxTests
         Assert.IsTrue(decoder.UsingLegacy);
 
         var noFallback = new AgentToolbox.LocalOutputDecoder(null);
-        StringAssert.Contains(noFallback.Decode(legacy, final: true), "�", "没有本地代码页可退时照常显示替换符,不抛异常");
+        Assert.Contains("�", noFallback.Decode(legacy, final: true), "没有本地代码页可退时照常显示替换符,不抛异常");
     }
 
     [TestMethod]

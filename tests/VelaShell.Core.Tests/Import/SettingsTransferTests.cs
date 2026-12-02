@@ -15,6 +15,7 @@ public sealed class SettingsTransferTests
     private const string ProxyPassword = "hunter2-should-never-leave-this-machine";
     private const string WebhookUrl = "https://oapi.dingtalk.com/robot/send?access_token=s3cr3t-token";
 
+    private static readonly JsonSerializerOptions LegacyExportOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private static readonly DateTime ExportedAt = new(2026, 10, 24, 8, 0, 0, DateTimeKind.Utc);
 
     private static readonly string[] AllIds = [.. SettingsCategories.All.Select(c => c.Id)];
@@ -115,7 +116,7 @@ public sealed class SettingsTransferTests
         AppSettings old = Configured();
         old.Proxy.Password = string.Empty;
         old.General.ConnectTimeoutSeconds = 42;
-        string json = JsonSerializer.Serialize(old, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true });
+        string json = JsonSerializer.Serialize(old, LegacyExportOptions);
 
         SettingsImportFile file = SettingsTransfer.Parse(json)!;
         Assert.IsTrue(file.IsLegacy);

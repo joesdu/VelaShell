@@ -1,9 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Layouts;
-using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sync;
 
@@ -106,7 +104,10 @@ public sealed partial class GistSyncService
         if (outcome is string note)
         {
             // 推送这条路上没有结果消息可附,原因只记日志;拉取与核对那条路会把它报给用户。
-            Log.LogInformation("布局模板这次没有推送:{Note}", note);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("布局模板这次没有推送:{Note}", note);
+            }
         }
         return outcome is LayoutTemplateMergeResult { RemoteChanged: true } merge ? BuildLayoutTemplatesContent(config, merge.Merged) : null;
     }

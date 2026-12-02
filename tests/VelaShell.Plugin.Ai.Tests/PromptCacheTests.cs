@@ -29,7 +29,7 @@ public sealed class PromptCacheTests
         Assert.HasCount(3, requests);
         for (int i = 0; i < requests.Count; i++)
         {
-            using JsonDocument doc = JsonDocument.Parse(requests[i]);
+            using var doc = JsonDocument.Parse(requests[i]);
             JsonElement root = doc.RootElement;
             Assert.AreEqual(enabled ? 2 : 0, requests[i].Split("\"cache_control\"").Length - 1);
             JsonElement system = root.GetProperty("system")[0];
@@ -58,7 +58,7 @@ public sealed class PromptCacheTests
         var thinking = new TextReasoningContent("reasoning") { ProtectedData = "signature" };
         ChatMessage[] history = [new(ChatRole.User, "question"), new(ChatRole.Assistant, [answer, thinking])];
         await foreach (ChatResponseUpdate _ in client.GetStreamingResponseAsync(history)) { }
-        using JsonDocument doc = JsonDocument.Parse(stub.Requests.Single());
+        using var doc = JsonDocument.Parse(stub.Requests.Single());
         JsonElement blocks = doc.RootElement.GetProperty("messages")[1].GetProperty("content");
         Assert.AreEqual("ephemeral", blocks[0].GetProperty("cache_control").GetProperty("type").GetString());
         Assert.AreEqual("signature", blocks[1].GetProperty("signature").GetString());

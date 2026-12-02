@@ -44,7 +44,7 @@ public sealed class LocalTerminalEntryPointTests
 
         Assert.AreSame(Cmd, vm.DefaultShell);
         Assert.AreEqual(Strings.Format("Empty_OpenLocalTerminal", Cmd.Name), vm.OpenDefaultShellLabel);
-        CollectionAssert.AreEqual(new[] { Pwsh.Name, Wsl.Name }, vm.OtherShells.Select(s => s.Name).ToArray());
+        Assert.AreSequenceEqual([Pwsh.Name, Wsl.Name], [.. vm.OtherShells.Select(s => s.Name)]);
         Assert.AreEqual(Strings.Get("Dock_NoSessionOpenHintLocal"), vm.Hint);
     }
 
@@ -82,7 +82,7 @@ public sealed class LocalTerminalEntryPointTests
         await vm.OtherShells.Single().OpenCommand.Execute().FirstAsync();
 
         Assert.AreEqual(1, connections);
-        CollectionAssert.AreEqual(new[] { Pwsh, Cmd }, opened);
+        Assert.AreSequenceEqual([Pwsh, Cmd], opened);
     }
 
     // ---- 菜单里的「默认」标记 ----
@@ -98,6 +98,6 @@ public sealed class LocalTerminalEntryPointTests
         item.IsDefault = true;
 
         Assert.AreEqual(Strings.Get("LocalShell_DefaultTag"), item.DefaultTag);
-        CollectionAssert.Contains(changed, nameof(LocalShellMenuItem.DefaultTag));
+        Assert.Contains(nameof(LocalShellMenuItem.DefaultTag), changed);
     }
 }

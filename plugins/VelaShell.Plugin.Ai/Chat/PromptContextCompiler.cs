@@ -10,10 +10,10 @@ public readonly record struct PromptSection(string Id, string Text);
 public sealed record PromptCompilationInput
 {
     /// <summary>按给定顺序复制段落列表，保留编译时的拼接顺序。</summary>
-    public PromptCompilationInput(IReadOnlyList<PromptSection> Sections)
+    public PromptCompilationInput(IReadOnlyList<PromptSection> sections)
     {
-        ArgumentNullException.ThrowIfNull(Sections);
-        this.Sections = [.. Sections];
+        ArgumentNullException.ThrowIfNull(sections);
+        Sections = [.. sections];
     }
 
     /// <summary>待拼接的系统提示词段落，按输入顺序排列。</summary>
@@ -24,14 +24,14 @@ public sealed record PromptCompilationInput
 public sealed record PromptCompilationResult
 {
     /// <summary>保存编译后的提示词，并复制对应的段落标识和诊断列表。</summary>
-    public PromptCompilationResult(string Text, IReadOnlyList<string> SectionIds,
-        IReadOnlyList<PromptDiagnostic> Diagnostics)
+    public PromptCompilationResult(string text, IReadOnlyList<string> sectionIds,
+        IReadOnlyList<PromptDiagnostic> diagnostics)
     {
-        this.Text = Text ?? throw new ArgumentNullException(nameof(Text));
-        ArgumentNullException.ThrowIfNull(SectionIds);
-        ArgumentNullException.ThrowIfNull(Diagnostics);
-        this.SectionIds = [.. SectionIds];
-        this.Diagnostics = [.. Diagnostics];
+        Text = text ?? throw new ArgumentNullException(nameof(text));
+        ArgumentNullException.ThrowIfNull(sectionIds);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        SectionIds = [.. sectionIds];
+        Diagnostics = [.. diagnostics];
     }
 
     /// <summary>由参与编译的段落组成的系统提示词全文。</summary>
@@ -214,14 +214,11 @@ public interface IContextMessageAdapter<TMessage>
 }
 
 /// <summary>Deterministic history budget, compaction, and tool-pairing compiler.</summary>
-public sealed class PromptContextCompiler
+/// <remarks>指定系统提示词编译器；未提供时使用 <see cref="PromptCompiler"/>。</remarks>
+public sealed class PromptContextCompiler(IPromptCompiler? promptCompiler = null)
 {
     private const int AlwaysKeep = 4;
-    private readonly IPromptCompiler _promptCompiler;
-
-    /// <summary>指定系统提示词编译器；未提供时使用 <see cref="PromptCompiler"/>。</summary>
-    public PromptContextCompiler(IPromptCompiler? promptCompiler = null)
-        => _promptCompiler = promptCompiler ?? new PromptCompiler();
+    private readonly IPromptCompiler _promptCompiler = promptCompiler ?? new PromptCompiler();
 
     /// <summary>用配置的提示词编译器处理有序段落，返回正文、段落标识与诊断。</summary>
     public PromptCompilationResult CompilePrompt(PromptCompilationInput input)

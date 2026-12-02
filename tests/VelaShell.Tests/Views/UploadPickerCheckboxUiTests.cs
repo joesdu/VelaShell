@@ -136,7 +136,7 @@ public sealed class UploadPickerCheckboxUiTests
             await WaitForAsync(dialog, () => dialog.Picker.IsRestoring);
             Assert.AreEqual(local, browser.CurrentPath);
             Assert.AreSequenceEqual([file], [.. dialog.Picker.CheckedEntries.Select(entry => entry.FullPath)]);
-            StringAssert.Contains(dialog.UploadTargetText.Text!, "/web");
+            Assert.Contains("/web", dialog.UploadTargetText.Text!);
             await dialog.Picker.FlushAsync();
             Assert.AreEqual("/web", dialog.Picker.Mappings[0].RemotePath);
             dialog.View = LocalPickerView.Icons;
@@ -257,7 +257,7 @@ public sealed class UploadPickerCheckboxUiTests
             dialog.Picker.SetAll(true);
             Pump(dialog);
             Assert.IsTrue(dialog.ConfirmButton.IsEnabled);
-            StringAssert.Contains(dialog.UploadTargetText.Text, "/web");
+            Assert.Contains("/web", dialog.UploadTargetText.Text);
         }
         finally
         {

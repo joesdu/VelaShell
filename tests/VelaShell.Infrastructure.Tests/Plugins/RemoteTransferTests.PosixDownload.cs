@@ -38,7 +38,7 @@ public sealed partial class RemoteTransferTests
             Assert.AreEqual("Atomic download commit was rejected.", rejected.Message);
             Assert.AreEqual(17, Assert.IsInstanceOfType<Win32Exception>(rejected.InnerException).NativeErrorCode);   // EEXIST,两边同值
             await target.DisposeAsync();
-            Assert.AreSequenceEqual(new byte[] { 9 }, await File.ReadAllBytesAsync(path));
+            Assert.AreSequenceEqual("\t"u8.ToArray(), await File.ReadAllBytesAsync(path));
             Assert.AreSequenceEqual([path], Directory.GetFiles(directory));
         }
         finally { Directory.Delete(directory, true); }

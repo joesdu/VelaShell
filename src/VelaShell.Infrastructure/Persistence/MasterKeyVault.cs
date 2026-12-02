@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
@@ -301,7 +300,10 @@ internal sealed partial class MasterKeyVault
             if (wrapped.Slot.KeychainId is { } entryId && entryId != id)
             {
                 // 解得开,却不是这个条目名下的那把(条目被人换过):不用它,也不动它。
-                Log.LogInformation("Keychain entry {EntryId} unwraps to a different key; ignoring it", entryId);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Keychain entry {EntryId} unwraps to a different key; ignoring it", entryId);
+                }
                 CryptographicOperations.ZeroMemory(dek);
                 continue;
             }
@@ -350,7 +352,10 @@ internal sealed partial class MasterKeyVault
                 _openedSlotIds[o.Wrapped.Slot] = o.Id;
             }
         }
-        Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, (passwordKek is null ? "recovery code" : "master password"));
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, (passwordKek is null ? "recovery code" : "master password"));
+        }
         if (passwordKek is not null)
         {
             // 用恢复码解开的不收尾:明文存着的那几把留到设了新主密码时再包(这会儿没有主密码那一份 KEK)。
@@ -385,12 +390,18 @@ internal sealed partial class MasterKeyVault
             if (_resolver.TryWriteSlot(plain.Slot, bytes))
             {
                 wrapped.Add(new(plain.Slot, envelope, bytes));
-                Log.LogInformation("Wrapped the unprotected key in {Slot} with the master password", plain.Slot);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Wrapped the unprotected key in {Slot} with the master password", plain.Slot);
+                }
             }
             else
             {
                 plainLeft.Add(plain);
-                Log.LogInformation("{Slot} still holds an unwrapped key; will retry at the next unlock", plain.Slot);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("{Slot} still holds an unwrapped key; will retry at the next unlock", plain.Slot);
+                }
             }
         }
         // 修改主密码中途留下的、编号对不上当前头的旧记录:清掉。

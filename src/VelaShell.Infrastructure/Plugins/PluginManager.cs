@@ -2713,7 +2713,8 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
                 ? new SessionsCapability(manifest.Id, connections, options.SessionProfiles, options.SessionOpener)
                 : new EmptySessionsApi(),
             RemoteFs = options is { Sftp: { } sftp, Connections: { } conn }
-                ? new RemoteFsCapability(sftp, conn, runtime.Lifetime.Token, manifest.Id, options.UploadPermissions, storage)
+                ? new RemoteFsCapability(sftp, conn, lifetime: runtime.Lifetime.Token, pluginId: manifest.Id,
+                    uploadPermissions: options.UploadPermissions, storage: storage)
                 : new UnavailableRemoteFs(),
             RemoteExec = options.Connections is { } execConnections
                 ? new RemoteExecCapability(execConnections, manifest.Id, options.SudoPrompt, runtime.Lifetime.Token)
@@ -3355,7 +3356,13 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         }
     }
 
-    private static void Log(string message) => AppLogger.LogInformation("{Message}", message);
+    private static void Log(string message)
+    {
+        if (AppLogger.IsEnabled(LogLevel.Information))
+        {
+            AppLogger.LogInformation("{Message}", message);
+        }
+    }
 
     // ---- 能力缺席时的退化实现(headless / 单测宿主) ----
 

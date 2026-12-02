@@ -35,7 +35,13 @@ internal static class SshDisconnectLog
     /// <param name="connection">刚建好的连接(含跳板链上的每一跳)。</param>
     /// <param name="target">这条连接连的是谁,<c>用户@主机:端口</c>。</param>
     internal static void Watch(SshConnection connection, string target)
-        => _ = Watch(connection.Completion, target, TimeProvider.System, static line => Log.LogInformation("{Line}", line));
+        => _ = Watch(connection.Completion, target, TimeProvider.System, static line =>
+        {
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("{Line}", line);
+            }
+        });
 
     /// <summary>同上,时钟与写日志的地方由调用方给(测试用)。起始时刻在挂上的这一刻取,不等结束。</summary>
     internal static Task Watch(Task<SshException> completion, string target, TimeProvider clock, Action<string> write)

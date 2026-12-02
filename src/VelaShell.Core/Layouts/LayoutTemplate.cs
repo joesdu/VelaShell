@@ -110,6 +110,14 @@ public sealed class LayoutDocument
     /// <summary>本地终端的 shell 标识(<c>pwsh</c> / <c>cmd</c> / <c>wsl</c> …);其余类型为 null。</summary>
     public string? ShellId { get; set; }
 
+    /// <summary>
+    /// 本地终端是以管理员身份运行的(#854)。还原时<b>不会</b>自动弹 UAC:标签以「需要管理员授权」的待启动状态出现,
+    /// 用户按 Enter / 点「重新连接」才提权。为 false 时不写进 JSON,旧模板与旧版本读到的内容一字不变;
+    /// 旧版本读到 true 会忽略它、开一个普通权限的同名 shell(往安全的方向退)。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Elevated { get; set; }
+
     /// <summary>保存时标签上的标题。只用来在「配置已经删了」时告诉用户少了哪个,不参与还原。</summary>
     public string Title { get; set; } = string.Empty;
 

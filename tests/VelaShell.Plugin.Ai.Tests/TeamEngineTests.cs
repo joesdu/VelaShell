@@ -20,7 +20,7 @@ public sealed class TeamEngineTests
         public ConcurrentQueue<SubagentRequest> Requests { get; } = new();
         private readonly ConcurrentDictionary<string, int> _attempts = new();
 
-        public Task<SubagentExecutionResult> RunAsync(SubagentRequest request, CancellationToken token)
+        public Task<SubagentExecutionResult> RunAsync(SubagentRequest request, CancellationToken _)
         {
             Requests.Enqueue(request);
             string key = request.Prompt.Split('\n').First(l => l.StartsWith("## Your task #", StringComparison.Ordinal));
@@ -48,7 +48,7 @@ public sealed class TeamEngineTests
         }
     }
 
-    private static JsonElement Report(SubagentSnapshot snapshot) => JsonDocument.Parse(snapshot.Output).RootElement;
+    private static JsonElement Report(SubagentSnapshot snapshot) => JsonElement.Parse(snapshot.Output);
 
     [TestMethod]
     public async Task Dependencies_FlowUpstreamReportsDownstream_AndDeliverOneReport()
@@ -63,14 +63,14 @@ public sealed class TeamEngineTests
             [Work("t1", "scout"), Work("t2", "fixer", ["t1"])]);
         IReadOnlyList<SubagentSnapshot> reports = await WaitForReportAsync(orchestrator);
 
-        StringAssert.Contains(started, "started");
+        Assert.Contains("started", started);
         Assert.HasCount(1, reports, "团队只送回一份汇总报告,不逐个送子任务结果");
         Assert.AreEqual("team", reports[0].Role);
         Assert.AreEqual("completed", reports[0].Status);
         SubagentRequest second = runner.Requests.Single(r => r.Prompt.Contains("## Your task #t2", StringComparison.Ordinal));
-        StringAssert.Contains(second.Prompt, "<upstream-results>");
-        StringAssert.Contains(second.Prompt, "nginx upstream points at port 8081");
-        StringAssert.Contains(second.Instructions!, "engineer");
+        Assert.Contains("<upstream-results>", second.Prompt);
+        Assert.Contains("nginx upstream points at port 8081", second.Prompt);
+        Assert.Contains("engineer", second.Instructions!);
         Assert.AreEqual(TeamEngine.MemberMaxSteps, second.MaxSteps);
         Assert.Contains(t => t.Name == "team_message", second.ExtraTools!.OfType<AIFunction>());
         JsonElement report = Report(reports[0]);
@@ -105,8 +105,8 @@ public sealed class TeamEngineTests
         Assert.AreEqual("completed", reports[0].Status);
         Assert.AreEqual(2, peak, "t1 与 t2 互不依赖,应同时在跑;t3 等它们都完成");
         SubagentRequest merge = runner.Requests.Single(r => r.Prompt.Contains("## Your task #t3", StringComparison.Ordinal));
-        StringAssert.Contains(merge.Prompt, "#t1");
-        StringAssert.Contains(merge.Prompt, "#t2");
+        Assert.Contains("#t1", merge.Prompt);
+        Assert.Contains("#t2", merge.Prompt);
     }
 
     private static void InterlockedMax(ref int target, int value)
@@ -131,12 +131,12 @@ public sealed class TeamEngineTests
 
         SubagentRequest[] fixes = [.. runner.Requests.Where(r => r.Prompt.Contains("## Your task #fix", StringComparison.Ordinal))];
         Assert.HasCount(2, fixes);
-        StringAssert.Contains(fixes[1].Prompt, "<review-feedback>");
-        StringAssert.Contains(fixes[1].Prompt, "missing reload of nginx");
+        Assert.Contains("<review-feedback>", fixes[1].Prompt);
+        Assert.Contains("missing reload of nginx", fixes[1].Prompt);
         SubagentRequest[] reviews = [.. runner.Requests.Where(r => r.Prompt.Contains("## Your task #review", StringComparison.Ordinal))];
         Assert.HasCount(2, reviews);
-        StringAssert.Contains(reviews[1].Prompt, "edited config and reloaded", "第二次审查看到的是返工后的报告");
-        StringAssert.Contains(reviews[0].Prompt, "VERDICT: PASS");
+        Assert.Contains("edited config and reloaded", reviews[1].Prompt, "第二次审查看到的是返工后的报告");
+        Assert.Contains("VERDICT: PASS", reviews[0].Prompt);
         JsonElement review = Report(reports[0]).GetProperty("tasks").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "review");
         Assert.AreEqual("PASS", review.GetProperty("verdict").GetString());
         Assert.AreEqual("completed", reports[0].Status);
@@ -174,8 +174,8 @@ public sealed class TeamEngineTests
         TeamMessageInfo[] reviews = [.. board.Messages.Where(m => m.Kind == "review")];
         Assert.HasCount(2, reviews, "第一次不通过(返工)+ 第二次通过,各一条");
         Assert.IsTrue(reviews.All(m => (m.From, m.To, m.TaskId) == ("checker", "fixer", "review")));
-        StringAssert.Contains(reviews[0].Text, "sent back for rework");
-        StringAssert.Contains(reviews[1].Text, "passed review");
+        Assert.Contains("sent back for rework", reviews[0].Text);
+        Assert.Contains("passed review", reviews[1].Text);
 
         Assert.IsTrue(board.Messages.Where(m => m.Kind is "assign" or "report").All(m => m.TaskId is not null), "分派与汇报都挂着任务");
         Assert.HasCount(2, board.Messages.Where(m => m.Kind == "assign" && m.TaskId == "fix").ToArray(), "返工再分派一次");
@@ -219,9 +219,9 @@ public sealed class TeamEngineTests
         SubagentRequest[] first = [.. runner.Requests.Where(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal))];
         Assert.HasCount(2, first);
         Assert.DoesNotContain("## Retry", first[0].Prompt);
-        StringAssert.Contains(first[1].Prompt, "## Retry");
-        StringAssert.Contains(first[1].Prompt, "Upstream response stream was interrupted");
-        StringAssert.Contains(first[1].Prompt, "do not apply the same change twice");
+        Assert.Contains("## Retry", first[1].Prompt);
+        Assert.Contains("Upstream response stream was interrupted", first[1].Prompt);
+        Assert.Contains("do not apply the same change twice", first[1].Prompt);
         Assert.HasCount(1, runner.Requests.Where(r => r.Prompt.Contains("## Your task #t2", StringComparison.Ordinal)).ToArray(), "下游照常开跑");
 
         TeamBoardSnapshot board = orchestrator.Team!.Snapshot()!;
@@ -247,7 +247,7 @@ public sealed class TeamEngineTests
         TeamBoardSnapshot board = orchestrator.Team!.Snapshot()!;
         Assert.AreEqual(("failed", TeamEngine.MaxAutoRetries), (board.Tasks[0].Status, board.Tasks[0].Retries));
         Assert.AreEqual("blocked", board.Tasks[1].Status);
-        StringAssert.Contains(Report(reports[0]).GetProperty("recovery").GetString()!, "team_retry", "汇总报告告诉主控还能重试");
+        Assert.Contains("team_retry", Report(reports[0]).GetProperty("recovery").GetString()!, "汇总报告告诉主控还能重试");
     }
 
     /// <summary>
@@ -269,7 +269,7 @@ public sealed class TeamEngineTests
         Assert.IsFalse(orchestrator.HasPendingResults, "报告已经交回,团队落定");
 
         string answer = team.Retry("t2", by: "user");
-        StringAssert.StartsWith(answer, "Retrying #t1");
+        Assert.StartsWith("Retrying #t1", answer);
         IReadOnlyList<SubagentSnapshot> second = await WaitForReportAsync(orchestrator);
 
         Assert.HasCount(1, second, "重新落定后再送一份汇总报告");
@@ -279,7 +279,7 @@ public sealed class TeamEngineTests
         Assert.AreEqual(("completed", 2, 1), (board.Tasks[0].Status, board.Tasks[0].Attempts, board.Tasks[0].Retries));
         Assert.AreEqual(("completed", 1, 0), (board.Tasks[1].Status, board.Tasks[1].Attempts, board.Tasks[1].Retries), "受阻的任务本身没跑过,不算重试");
         Assert.Contains(m => m.Text == "#t1 retried by the user.", board.Messages);
-        StringAssert.Contains(runner.Requests.Last(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal)).Prompt, "What stopped it: boom");
+        Assert.Contains("What stopped it: boom", runner.Requests.Last(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal)).Prompt);
     }
 
     /// <summary>重试时可以改派:任务交给另一名成员,由它在自己的身份下重跑。</summary>
@@ -292,7 +292,7 @@ public sealed class TeamEngineTests
         team.Run("goal", [Member("a", "researcher"), Member("b", "engineer")], [Work("t1", "a"), Work("t2", "b")]);
         await WaitForReportAsync(orchestrator);
 
-        StringAssert.StartsWith(team.Retry("t1", "b"), "Retrying #t1");
+        Assert.StartsWith("Retrying #t1", team.Retry("t1", "b"));
         IReadOnlyList<SubagentSnapshot> reports = await WaitForReportAsync(orchestrator);
 
         Assert.AreEqual("completed", reports[0].Status);
@@ -300,8 +300,8 @@ public sealed class TeamEngineTests
         Assert.AreEqual("b", board.Tasks.Single(t => t.Id == "t1").Assignee);
         Assert.Contains(m => m.Text == "#t1 reassigned from a to b.", board.Messages);
         SubagentRequest rerun = runner.Requests.Last(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal));
-        StringAssert.StartsWith(rerun.Prompt, "You are \"b\"");
-        StringAssert.Contains(rerun.Instructions!, "engineer", "按接手成员的角色跑");
+        Assert.StartsWith("You are \"b\"", rerun.Prompt);
+        Assert.Contains("engineer", rerun.Instructions!, "按接手成员的角色跑");
     }
 
     /// <summary>出错重跑不占返工额度:任务断过一次流,审查不过时照样能返工一次。</summary>
@@ -322,7 +322,7 @@ public sealed class TeamEngineTests
         TeamTaskInfo fix = orchestrator.Team!.Snapshot()!.Tasks.Single(t => t.Id == "fix");
         Assert.AreEqual((3, 1), (fix.Attempts, fix.Retries), "断流重跑一次 + 返工一次");
         SubagentRequest last = runner.Requests.Last(r => r.Prompt.Contains("## Your task #fix", StringComparison.Ordinal));
-        StringAssert.Contains(last.Prompt, "<review-feedback>");
+        Assert.Contains("<review-feedback>", last.Prompt);
         Assert.DoesNotContain("## Retry", last.Prompt, "返工那一次不再提上次的断流");
     }
 
@@ -333,13 +333,13 @@ public sealed class TeamEngineTests
         var runner = new FakeRunner((_, _) => "ok");
         await using var orchestrator = new SubagentOrchestrator(runner.RunAsync, CancellationToken.None);
         TeamEngine team = orchestrator.EnsureTeam();
-        StringAssert.Contains(team.Retry("t1"), "No team has been started");
+        Assert.Contains("No team has been started", team.Retry("t1"));
 
         team.Run("goal", [Member("a", "researcher")], [Work("t1", "a")]);
         await WaitForReportAsync(orchestrator);
 
-        StringAssert.Contains(team.Retry("nope"), "Unknown task");
-        StringAssert.Contains(team.Retry("t1"), "already completed");
+        Assert.Contains("Unknown task", team.Retry("nope"));
+        Assert.Contains("already completed", team.Retry("t1"));
         Assert.HasCount(1, runner.Requests.ToArray(), "什么都没重跑");
         Assert.IsFalse(orchestrator.HasPendingResults, "被拒的重试不会把落定的团队重新打开");
     }
@@ -421,11 +421,11 @@ public sealed class TeamEngineTests
         var orchestrator = new SubagentOrchestrator(runner.RunAsync, CancellationToken.None);
         TeamEngine team = orchestrator.EnsureTeam();
 
-        StringAssert.Contains(team.Run("g", [Member("a", "r")], [Work("t1", "ghost")]), "unknown member");
-        StringAssert.Contains(team.Run("g", [Member("a", "r")], [Work("t1", "a", ["t2"]), Work("t2", "a", ["t1"])]), "cycle");
-        StringAssert.Contains(team.Run("g", [Member("a", "r"), Member("A", "r")], [Work("t1", "a")]), "Duplicate member");
-        StringAssert.Contains(team.Run("g", [Member("lead", "r")], [Work("t1", "lead")]), "reserved");
-        StringAssert.Contains(team.Run("g", [Member("a", "r")], [Work("t1", "a", verifies: "t1")]), "itself");
+        Assert.Contains("unknown member", team.Run("g", [Member("a", "r")], [Work("t1", "ghost")]));
+        Assert.Contains("cycle", team.Run("g", [Member("a", "r")], [Work("t1", "a", ["t2"]), Work("t2", "a", ["t1"])]));
+        Assert.Contains("Duplicate member", team.Run("g", [Member("a", "r"), Member("A", "r")], [Work("t1", "a")]));
+        Assert.Contains("reserved", team.Run("g", [Member("lead", "r")], [Work("t1", "lead")]));
+        Assert.Contains("itself", team.Run("g", [Member("a", "r")], [Work("t1", "a", verifies: "t1")]));
         Assert.IsTrue(runner.Requests.IsEmpty);
         Assert.IsFalse(team.IsActive);
     }
@@ -481,8 +481,8 @@ public sealed class TeamEngineTests
         Assert.IsTrue(SubagentRunner.HasTeam([delegate_, teamRun]));
         Assert.IsFalse(SubagentRunner.HasTeam([delegate_]));
         Assert.IsFalse(SubagentRunner.HasTeam(null));
-        StringAssert.Contains(SubagentRunner.TeamGuidance, "without waiting for the user to ask for a team");
-        StringAssert.Contains(SubagentRunner.TeamGuidance, "Do NOT form a team");
+        Assert.Contains("without waiting for the user to ask for a team", SubagentRunner.TeamGuidance);
+        Assert.Contains("Do NOT form a team", SubagentRunner.TeamGuidance);
         Assert.DoesNotContain("team_run", SubagentRunner.DelegationGuidance, "停用团队工具时委派说明里不能再提它");
     }
 
@@ -504,8 +504,8 @@ public sealed class TeamEngineTests
         List<ChatMessage> first = inbox.Compose(step);
         List<ChatMessage> second = inbox.Compose(step);
 
-        StringAssert.Contains(first[^1].Text, "hello");
-        StringAssert.Contains(second[^1].Text, "hello", "循环下一步整份重发上下文,送达过的消息要跟着重发");
+        Assert.Contains("hello", first[^1].Text);
+        Assert.Contains("hello", second[^1].Text, "循环下一步整份重发上下文,送达过的消息要跟着重发");
         Assert.AreEqual(1, inbox.DeliveredCount);
         await Task.CompletedTask;
     }

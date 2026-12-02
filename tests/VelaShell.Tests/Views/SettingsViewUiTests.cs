@@ -36,15 +36,17 @@ public class SettingsViewUiTests
     {
         OnUi(() =>
         {
-            var vm = new SettingsViewModel(Substitute.For<ISettingsService>(), Substitute.For<IThemeService>());
-            vm.SelectedSectionIndex = 4;
+            var vm = new SettingsViewModel(Substitute.For<ISettingsService>(), Substitute.For<IThemeService>())
+            {
+                SelectedSectionIndex = 4
+            };
             var window = new SettingsView { DataContext = vm };
             window.Show();
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                Button[] actions = window.GetVisualDescendants().OfType<Button>().ToArray();
-                foreach (ICommand command in new System.Windows.Input.ICommand[] { vm.SaveCommand, vm.SshKeys.GenerateCommand })
+                Button[] actions = [.. window.GetVisualDescendants().OfType<Button>()];
+                foreach (ICommand command in new ICommand[] { vm.SaveCommand, vm.SshKeys.GenerateCommand })
                 {
                     Button primary = actions.Single(b => b.Command == command);
                     Button secondary = ((Panel)primary.Parent!).Children.OfType<Button>().Single(b => b.Classes.Contains("dlg-outline"));

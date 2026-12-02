@@ -85,7 +85,7 @@ public sealed class PluginManagerWindowLayoutTests
         });
         await manager.StartAsync();
         await manager.DisableAsync("acme.redis");
-        var market = new LatestOnlyMarket(new());
+        var market = new LatestOnlyMarket([]);
         using var vm = new PluginManagerViewModel(manager, null, market);
         Assert.IsNull(market.InstalledIds);
         await vm.Store.EnsureLoadedAsync();

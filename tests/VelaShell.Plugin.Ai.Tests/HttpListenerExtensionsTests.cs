@@ -97,7 +97,9 @@ public sealed class HttpListenerExtensionsTests
             released.TrySetCanceled();
             listener.Close();
 
-            Task finished = await Task.WhenAny(loop, Task.Delay(TimeSpan.FromSeconds(10)));
+            using var exitTimer = new CancellationTokenSource();
+            Task finished = await Task.WhenAny(loop, Task.Delay(TimeSpan.FromSeconds(10), exitTimer.Token));
+            exitTimer.Cancel();
             Assert.AreSame(loop, finished, $"第 {round} 轮:收摊之后接收循环没有退出");
             await loop;
             try

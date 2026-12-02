@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -6,7 +7,6 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
-using System.Globalization;
 using Avalonia.Media;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk;

@@ -14,7 +14,7 @@ public sealed partial class AgentToolboxTests
     private static string NumberedLines(int count, string prefix = "line")
         => string.Concat(Enumerable.Range(1, count).Select(i => $"{prefix}{i}\n"));
 
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Json(string json) => JsonElement.Parse(json);
 
     // ---- 分段读取 ----
 

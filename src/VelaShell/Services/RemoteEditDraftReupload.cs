@@ -110,7 +110,20 @@ public sealed record RemoteEditDraftReuploadOutcome(RemoteEditDraftReuploadResul
 /// 跑在 UI 线程上(打开文件标签、弹框、传输浮窗都要在那里),全程不写 <c>ConfigureAwait(false)</c>;扫草稿目录这一下放到线程池。
 /// </para>
 /// </remarks>
-public sealed class RemoteEditDraftReuploader
+/// <remarks>构造。</remarks>
+/// <param name="root">外部编辑副本的根目录(<see cref="RemoteEditSessionManager.TempRoot" />;测试里换成临时目录)。</param>
+/// <param name="findProfile">按 Id 取连接配置;已删除时为 null。</param>
+/// <param name="connect">找已经连着这条配置的面板,没有就照常打开一个文件标签;没连上时为 null。</param>
+/// <param name="confirm">问用户(标题、正文、确认键文案),返回是否继续;null = 没有能问的人,一律不覆盖。</param>
+/// <param name="notifications">消息中心:成功或草稿已不在时撤掉那一条。</param>
+/// <param name="activeDirectories">此刻正开着的编辑会话的子目录;null 时取 <see cref="RemoteEditSessionManager.ActiveSessions" />。</param>
+public sealed class RemoteEditDraftReuploader(
+    string root,
+    Func<Guid, Task<SessionProfile?>> findProfile,
+    Func<SessionProfile, Task<IRemoteEditDraftTarget?>> connect,
+    Func<string, string, string, Task<bool>>? confirm,
+    INotificationCenter? notifications,
+    Func<IReadOnlyCollection<string>>? activeDirectories = null)
 {
     private static readonly ILogger Log = AppLog.For("RemoteEdit");
 
@@ -144,37 +157,12 @@ public sealed class RemoteEditDraftReuploader
         Busy => new(RemoteEditDraftReuploadResult.Busy, null),
     };
 
-    private readonly Func<SessionProfile, Task<IRemoteEditDraftTarget?>> _connect;
-    private readonly Func<string, string, string, Task<bool>>? _confirm;
-    private readonly Func<Guid, Task<SessionProfile?>> _findProfile;
+    private readonly Func<SessionProfile, Task<IRemoteEditDraftTarget?>> _connect = connect ?? throw new ArgumentNullException(nameof(connect));
+    private readonly Func<Guid, Task<SessionProfile?>> _findProfile = findProfile ?? throw new ArgumentNullException(nameof(findProfile));
     private readonly HashSet<string> _inFlight = [with(StringComparer.Ordinal)];
-    private readonly Func<IReadOnlyCollection<string>> _activeDirectories;
-    private readonly INotificationCenter? _notifications;
-    private readonly string _root;
-
-    /// <summary>构造。</summary>
-    /// <param name="root">外部编辑副本的根目录(<see cref="RemoteEditSessionManager.TempRoot" />;测试里换成临时目录)。</param>
-    /// <param name="findProfile">按 Id 取连接配置;已删除时为 null。</param>
-    /// <param name="connect">找已经连着这条配置的面板,没有就照常打开一个文件标签;没连上时为 null。</param>
-    /// <param name="confirm">问用户(标题、正文、确认键文案),返回是否继续;null = 没有能问的人,一律不覆盖。</param>
-    /// <param name="notifications">消息中心:成功或草稿已不在时撤掉那一条。</param>
-    /// <param name="activeDirectories">此刻正开着的编辑会话的子目录;null 时取 <see cref="RemoteEditSessionManager.ActiveSessions" />。</param>
-    public RemoteEditDraftReuploader(
-        string root,
-        Func<Guid, Task<SessionProfile?>> findProfile,
-        Func<SessionProfile, Task<IRemoteEditDraftTarget?>> connect,
-        Func<string, string, string, Task<bool>>? confirm,
-        INotificationCenter? notifications,
-        Func<IReadOnlyCollection<string>>? activeDirectories = null)
-    {
-        _root = root ?? throw new ArgumentNullException(nameof(root));
-        _findProfile = findProfile ?? throw new ArgumentNullException(nameof(findProfile));
-        _connect = connect ?? throw new ArgumentNullException(nameof(connect));
-        _confirm = confirm;
-        _notifications = notifications;
-        _activeDirectories = activeDirectories
+    private readonly Func<IReadOnlyCollection<string>> _activeDirectories = activeDirectories
                              ?? (static () => [.. RemoteEditSessionManager.ActiveSessions.Select(static s => Path.GetDirectoryName(s.LocalPath)!)]);
-    }
+    private readonly string _root = root ?? throw new ArgumentNullException(nameof(root));
 
     /// <summary>重传 <paramref name="key" /> 那一份草稿(草稿子目录的名字,即消息动作的参数)。</summary>
     /// <param name="key">草稿子目录的名字。</param>
@@ -311,7 +299,10 @@ public sealed class RemoteEditDraftReuploader
         {
             return Failed(draft, where, ex);
         }
-        Log.LogInformation("[reupload] ok {RemotePath} <- {LocalPath}", remotePath, draft.LocalPath);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[reupload] ok {RemotePath} <- {LocalPath}", remotePath, draft.LocalPath);
+        }
 
         if (SnapshotOf(draft.LocalPath) != before)
         {
@@ -330,7 +321,7 @@ public sealed class RemoteEditDraftReuploader
         && remote.Size == length && remote.LastModified.ToUniversalTime() == modified.ToUniversalTime();
 
     private async Task<bool> ConfirmAsync(string title, string body, string confirmText) =>
-        _confirm is not null && await _confirm(title, body, confirmText);
+        confirm is not null && await confirm(title, body, confirmText);
 
     private static ReuploadResult Failed(RemoteEditDraft draft, string where, Exception ex)
     {
@@ -356,13 +347,13 @@ public sealed class RemoteEditDraftReuploader
 
     private async Task WithdrawAsync(string key)
     {
-        if (_notifications is null)
+        if (notifications is null)
         {
             return;
         }
         try
         {
-            await _notifications.RemoveAsync(NotificationSources.RemoteEditDraftIdPrefix + key);
+            await notifications.RemoveAsync(NotificationSources.RemoteEditDraftIdPrefix + key);
         }
         catch (Exception ex)
         {

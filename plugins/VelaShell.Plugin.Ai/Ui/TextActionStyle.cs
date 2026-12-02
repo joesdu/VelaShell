@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 
 namespace VelaShell.Plugin.Ai.Ui;
@@ -17,7 +18,7 @@ internal static class TextActionStyle
 
     internal static void MarkDanger(Button button)
     {
-        button[!Button.ForegroundProperty] = new DynamicResourceExtension("VelaError");
-        button[!Button.BorderBrushProperty] = new DynamicResourceExtension("VelaError");
+        button[!TemplatedControl.ForegroundProperty] = new DynamicResourceExtension("VelaError");
+        button[!TemplatedControl.BorderBrushProperty] = new DynamicResourceExtension("VelaError");
     }
 }

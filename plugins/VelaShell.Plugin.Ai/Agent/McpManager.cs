@@ -93,11 +93,11 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
         }
         try
         {
-            (List<AITool>? tools, List<string>? errors) = await GetToolsCoreAsync(servers, approval, token, workspaces, (id, connection) =>
+            (List<AITool>? tools, List<string>? errors) = await GetToolsCoreAsync(servers, approval, workspaces, (id, connection) =>
             {
                 connection.Users++;
                 acquired.Add((id, connection));
-            }).ConfigureAwait(false);
+            }, token).ConfigureAwait(false);
             return new ToolLease(tools, errors, ReleaseAsync);
         }
         catch
@@ -126,7 +126,7 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
                 throw new InvalidOperationException("Enable the MCP server before starting it.");
             }
             _manuallyStopped.Remove(server.Id);
-            Connection connection = await EnsureConnectionAsync(server, cancellationToken, localWorkspaces, retry: true)
+            Connection connection = await EnsureConnectionAsync(server, localWorkspaces, retry: true, cancellationToken)
                 .ConfigureAwait(false);
             if (connection.Client is null)
             {
@@ -243,8 +243,8 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
             server.StartupTimeoutSeconds
         });
 
-    private async Task<Connection> EnsureConnectionAsync(McpServerConfig server, CancellationToken token,
-        IReadOnlyList<LocalWorkspace>? workspaces, bool retry = false)
+    private async Task<Connection> EnsureConnectionAsync(McpServerConfig server,
+        IReadOnlyList<LocalWorkspace>? workspaces, bool retry, CancellationToken token)
     {
         string fingerprint = Fingerprint(server);
         string? workspaceRoot = null;
@@ -359,11 +359,11 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
         McpApproval approval,
         CancellationToken cancellationToken,
         IReadOnlyList<LocalWorkspace>? localWorkspaces = null)
-        => GetToolsCoreAsync(servers, approval, cancellationToken, localWorkspaces, null);
+        => GetToolsCoreAsync(servers, approval, localWorkspaces, null, cancellationToken);
 
     private async Task<(List<AITool> Tools, List<string> Errors)> GetToolsCoreAsync(
-        IReadOnlyList<McpServerConfig> servers, McpApproval approval, CancellationToken cancellationToken,
-        IReadOnlyList<LocalWorkspace>? localWorkspaces, Action<string, Connection>? acquire)
+        IReadOnlyList<McpServerConfig> servers, McpApproval approval, IReadOnlyList<LocalWorkspace>? localWorkspaces,
+        Action<string, Connection>? acquire, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(approval);
         var tools = new List<AITool>();
@@ -388,7 +388,7 @@ public sealed class McpManager(IPluginContext context) : IAsyncDisposable
                 {
                     continue;
                 }
-                Connection connection = await EnsureConnectionAsync(server, cancellationToken, localWorkspaces)
+                Connection connection = await EnsureConnectionAsync(server, localWorkspaces, retry: false, cancellationToken)
                     .ConfigureAwait(false);
                 if (connection.Client is not null)
                 {

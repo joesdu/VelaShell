@@ -125,7 +125,7 @@ internal sealed class AgentExecutionPortAdapter : IAgentExecutionPort, IDisposab
         }
         catch (AgentPausedException ex)
         {
-            AgentPauseReason reason = ToPauseReason(ex.ReasonKey, call.CallId);
+            AgentPauseReason reason = ToPauseReason(ex.ReasonKey);
             lock (_gate)
             {
                 Status = AgentRunStatus.Paused;
@@ -258,7 +258,7 @@ internal sealed class AgentExecutionPortAdapter : IAgentExecutionPort, IDisposab
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 
-    private static AgentPauseReason ToPauseReason(string key, string callId) => key switch
+    private static AgentPauseReason ToPauseReason(string key) => key switch
     {
         "ExecutionDenied" => AgentPauseReason.PolicyDenied,
         "TaskUnknown" => AgentPauseReason.UnknownSideEffect,

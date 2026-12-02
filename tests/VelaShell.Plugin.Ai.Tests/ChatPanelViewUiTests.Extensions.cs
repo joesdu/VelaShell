@@ -56,11 +56,11 @@ public sealed partial class ChatPanelViewUiTests
                 Task<bool> install = picker.InstallFromAsync(source);
                 await PumpAsync(3);
                 string message = confirm.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ConfirmMessage").Text!;
-                StringAssert.Contains(message, "Skills: incident");
-                StringAssert.Contains(message, "Commands: /deploy");
-                StringAssert.Contains(message, "node server.js \"--read only\"");
-                StringAssert.Contains(message, "environment: MODE=ro");
-                StringAssert.Contains(message, "working directory:");
+                Assert.Contains("Skills: incident", message);
+                Assert.Contains("Commands: /deploy", message);
+                Assert.Contains("node server.js \"--read only\"", message);
+                Assert.Contains("environment: MODE=ro", message);
+                Assert.Contains("working directory:", message);
                 Press(Accept());
                 Assert.IsTrue(await install);
 
@@ -80,7 +80,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.HasCount(1, picker.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Name == "ExtensionNeedsApproval"));
                 Task<bool> reapprove = picker.ReapproveAsync("acme-ops");
                 await PumpAsync(3);
-                StringAssert.Contains(confirm.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ConfirmMessage").Text, "python server.js");
+                Assert.Contains("python server.js", confirm.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ConfirmMessage").Text);
                 Press(Accept());
                 Assert.IsTrue(await reapprove);
                 Assert.IsTrue(ExtensionRuntime.Active(settings, new ExtensionPackStore(context.DataDirectory)).Single().McpApproved);

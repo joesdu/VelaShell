@@ -52,7 +52,7 @@ public sealed class PluginLogFilesTests
         Assert.IsFalse(tail.Truncated);
         Assert.Contains("[Info] connected", tail.Text);
         Assert.Contains("   at Foo.Bar()", tail.Text, "异常堆栈的续行要原样保留 —— 按前缀筛宿主日志正是丢在这里");
-        StringAssert.Matches(tail.Text, new(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[Info\]"));
+        Assert.MatchesRegex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[Info\]", tail.Text);
     }
 
     [TestMethod]

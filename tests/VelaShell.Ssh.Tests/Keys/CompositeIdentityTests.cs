@@ -5,11 +5,11 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using VelaShell.Ssh.Auth;
-using VelaShell.Ssh.Session;
 using VelaShell.Ssh.Crypto;
 using VelaShell.Ssh.HostKeys;
 using VelaShell.Ssh.Keys;
 using VelaShell.Ssh.Protocol;
+using VelaShell.Ssh.Session;
 using VelaShell.Ssh.Tests.TestKit;
 
 namespace VelaShell.Ssh.Tests.Keys;
@@ -81,7 +81,7 @@ public sealed class CompositeIdentityTests
     {
         using var key = InMemorySshSigner.FromCompositeSeeds(ExampleSeeds);
         string pem = SshPrivateKeyFile.Format(key, passphrase, "composite", kdfRounds: 1);
-        using var imported = SshPrivateKeyFile.Parse(pem, passphrase);
+        using InMemorySshSigner imported = SshPrivateKeyFile.Parse(pem, passphrase);
         Assert.AreEqual(key.PublicKey, imported.PublicKey);
         var output = new ArrayBufferWriter<byte>();
         imported.WriteAgentPrivateKey(output);
@@ -100,12 +100,12 @@ public sealed class CompositeIdentityTests
         using var key = InMemorySshSigner.FromCompositeSeeds(ExampleSeeds);
         string[] pem = SshPrivateKeyFile.Format(key).Trim().Split('\n');
         byte[] container = Convert.FromBase64String(string.Concat(pem[1..^1]));
-        var raw = key.PublicKey.Blob.Span[^1344..];
+        ReadOnlySpan<byte> raw = key.PublicKey.Blob.Span[^1344..];
         int outer = container.AsSpan().IndexOf(raw), inner = container.AsSpan().LastIndexOf(raw);
         Assert.IsTrue(outer >= 0 && inner > outer);
         foreach (int offset in new[] { outer, inner, container.AsSpan().IndexOf(ExampleSeeds) })
         {
-            Assert.IsTrue(offset >= 0);
+            Assert.IsGreaterThanOrEqualTo(0, offset);
             container[offset] ^= 1;
             string corrupted = string.Join('\n', pem[0], Convert.ToBase64String(container), pem[^1]);
             Assert.ThrowsExactly<SshPrivateKeyException>(() => SshPrivateKeyFile.Parse(corrupted));
@@ -122,7 +122,7 @@ public sealed class CompositeIdentityTests
         Assert.AreEqual(subject, cert.PlainKey);
         Assert.AreEqual(ca, cert.Certificate!.SignatureKey);
         Assert.AreSequenceEqual([Cert], cert.SignatureAlgorithms);
-        var entries = KnownHostsFile.Parse($"@cert-authority * {ca}");
+        IReadOnlyList<KnownHostEntry> entries = KnownHostsFile.Parse($"@cert-authority * {ca}");
         Assert.Contains(Cert, KnownHostsFile.KnownKeyTypes(entries, Host, 22));
         Assert.AreEqual(KnownHostStatus.Known, KnownHostsFile.Lookup(entries, Host, 22, cert).Status);
         Assert.AreEqual(KnownHostStatus.Revoked, KnownHostsFile.Lookup(KnownHostsFile.Parse($"@revoked * {ca}"), Host, 22, cert).Status);
@@ -144,10 +144,10 @@ public sealed class CompositeIdentityTests
         using var hostKey = InMemorySshSigner.GenerateMlDsa44Ed25519();
         using var user = InMemorySshSigner.FromCompositeSeeds(ExampleSeeds);
         using var ca = InMemorySshSigner.GenerateMlDsa44Ed25519();
-        var hostIdentity = certified ? await IssueAsync(hostKey, ca, SshCertificateType.Host) : hostKey.PublicKey;
-        var userCertificate = certified ? await IssueAsync(user, ca, SshCertificateType.User) : null;
-        using var certificateKey = userCertificate is null ? null : InMemorySshSigner.FromCompositeSeeds(ExampleSeeds, userCertificate);
-        using var imported = certificateKey is null ? null : SshPrivateKeyFile.Parse(SshPrivateKeyFile.Format(certificateKey));
+        SshPublicKey hostIdentity = certified ? await IssueAsync(hostKey, ca, SshCertificateType.Host) : hostKey.PublicKey;
+        SshPublicKey? userCertificate = certified ? await IssueAsync(user, ca, SshCertificateType.User) : null;
+        using InMemorySshSigner? certificateKey = userCertificate is null ? null : InMemorySshSigner.FromCompositeSeeds(ExampleSeeds, userCertificate);
+        using InMemorySshSigner? imported = certificateKey is null ? null : SshPrivateKeyFile.Parse(SshPrivateKeyFile.Format(certificateKey));
         if (imported is not null)
         {
             Assert.AreEqual(certificateKey!.PublicKey, imported.PublicKey);
@@ -159,11 +159,11 @@ public sealed class CompositeIdentityTests
             Assert.AreSequenceEqual(ExampleSeeds, r.ReadStringAsArray(64));
             Assert.IsTrue(r.IsEmpty);
             using var wrapped = SshCertificateSigner.Create(imported.PublicKey.Certificate!, user, ownsSigner: false);
-            var sig = await wrapped.SignAsync(new byte[1], Cert, TestContext.CancellationToken);
+            byte[] sig = await wrapped.SignAsync(new byte[1], Cert, TestContext.CancellationToken);
             Assert.IsTrue(imported.PublicKey.VerifySignature(sig, new byte[1], Cert));
         }
         using var serverKey = TestHostKey.FromSigner(hostKey, hostIdentity.Blob.ToArray(), [hostIdentity.KeyType]);
-        await using var server = await TestSshServerHost.StartAsync(hostKey: serverKey, userKey: imported ?? user);
+        await using TestSshServerHost server = await TestSshServerHost.StartAsync(hostKey: serverKey, userKey: imported ?? user);
         Assert.AreEqual(hostIdentity.KeyType, server.Connection.Algorithms!.HostKey);
         await server.Channels.RequestRekeyAsync().WaitAsync(server.Token);
         await server.Connection.RunAsync("ok", cancellationToken: server.Token);
@@ -200,8 +200,8 @@ public sealed class CompositeIdentityTests
         Assert.IsTrue(CompositeEd25519Key.Probe(native: false), "Managed ML-DSA must work even without an OS provider.");
         TestContext.WriteLine($"Native ML-DSA available: {MLDsa.IsSupported}; initialized with context: {MLDsa.IsSupported && CompositeEd25519Key.Probe(true)}");
         var defaults = SshAlgorithmSet.Default.HostKey.ToList();
-        Assert.IsTrue(defaults.IndexOf(Plain) > defaults.IndexOf(SshAlgorithmNames.RsaSha256));
-        Assert.IsTrue(defaults.IndexOf(Cert) > defaults.IndexOf(SshAlgorithmNames.RsaSha256CertV01));
+        Assert.IsGreaterThan(defaults.IndexOf(SshAlgorithmNames.RsaSha256), defaults.IndexOf(Plain));
+        Assert.IsGreaterThan(defaults.IndexOf(SshAlgorithmNames.RsaSha256CertV01), defaults.IndexOf(Cert));
         Assert.DoesNotContain(Plain, SshAlgorithmSet.FipsApprovedOnly.HostKey);
         Assert.DoesNotContain(Cert, SshAlgorithmSet.FipsApprovedOnly.HostKey);
         Assert.IsFalse(SshAlgorithmCatalog.IsImplemented(SshAlgorithmCategory.KeyExchange, Plain));

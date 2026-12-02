@@ -103,7 +103,10 @@ public sealed class SonnetDbRecentConnectionService(SonnetDbEngine engine) : IRe
             .ConfigureAwait(false);
         if (affected < 0)
         {
-            Log.LogInformation("conn_history retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("conn_history retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            }
         }
     }
 

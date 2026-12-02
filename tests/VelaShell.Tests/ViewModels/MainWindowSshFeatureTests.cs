@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using NSubstitute;
@@ -19,8 +20,11 @@ using VelaShell.ViewModels;
 namespace VelaShell.Tests.ViewModels;
 
 [TestClass]
-public sealed class MainWindowSshFeatureTests
+public sealed partial class MainWindowSshFeatureTests
 {
+    [GeneratedRegex(@"^----- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} .+ -----$")]
+    private static partial Regex SessionMarker { get; }
+
     /// <summary>开关开着时,每种 shell 都该拿到**自己那一段**,而不是千篇一律的 bash 钩子。</summary>
     /// <remarks>
     /// 旧版只有 bash 一段,守卫 <c>test -n "$BASH_VERSION"</c> 把 zsh 一并短路掉了 ——
@@ -412,8 +416,7 @@ public sealed class MainWindowSshFeatureTests
         await (automatic ? vm.AutoReconnectTabAsync(tab) : vm.ReconnectTabAsync(tab));
         if (keepOutput)
         {
-            terminal.Received(1).BeginNewSession(Arg.Is<string>(s => System.Text.RegularExpressions.Regex.IsMatch(s,
-                @"^----- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} .+ -----$")));
+            terminal.Received(1).BeginNewSession(Arg.Is<string>(s => SessionMarker.IsMatch(s)));
         }
         else
         {

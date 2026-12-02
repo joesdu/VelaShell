@@ -247,7 +247,7 @@ public sealed class SshKeyService(
     {
         try
         {
-            using InMemorySshSigner signer = SshPrivateKeyFile.Parse(privateText, ReadOnlySpan<char>.Empty, null, cancellationToken);
+            using InMemorySshSigner signer = SshPrivateKeyFile.Parse(privateText, [], null, cancellationToken);
             return (false, signer.PublicKey);
         }
         catch (SshPrivateKeyException ex) when (ex.NeedsPassphrase)

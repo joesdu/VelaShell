@@ -38,7 +38,7 @@ public sealed partial class ConnectionTests
         });
         if (expectedPrompts == 0)
         {
-            var error = await Assert.ThrowsExactlyAsync<SshConnectException>(async () => await SshConnection.ConnectAsync(options));
+            SshConnectException error = await Assert.ThrowsExactlyAsync<SshConnectException>(async () => await SshConnection.ConnectAsync(options));
             Assert.AreEqual(SshFailureReason.HostKeyRejected, error.Reason);
             Assert.IsNull(server.AuthObservation);
         }
@@ -84,7 +84,7 @@ public sealed partial class ConnectionTests
             using var loaded = (InMemorySshSigner)((PublicKeyCredential)options.Credentials.Single()).Signer;
             if (hasCustomPolicy)
             {
-                var error = await Assert.ThrowsExactlyAsync<SshConnectException>(async () => await SshConnection.ConnectAsync(options));
+                SshConnectException error = await Assert.ThrowsExactlyAsync<SshConnectException>(async () => await SshConnection.ConnectAsync(options));
                 Assert.AreEqual(SshFailureReason.HostKeyRejected, error.Reason);
                 Assert.AreEqual(0, custom.Asked);
             }
@@ -154,7 +154,7 @@ public sealed partial class ConnectionTests
                 ? [new PasswordCredential("hunter2") { NewPasswordProvider = (_, _) => { prompts++; return ValueTask.FromResult<string?>("replacement"); } }]
                 : [new PasswordCredential(_ => { prompts++; return ValueTask.FromResult("hunter2"); })],
         };
-        var error = await Assert.ThrowsExactlyAsync<SshAuthenticationException>(async () => await SshConnection.ConnectAsync(options));
+        SshAuthenticationException error = await Assert.ThrowsExactlyAsync<SshAuthenticationException>(async () => await SshConnection.ConnectAsync(options));
         Assert.AreEqual(expected, error.Reason);
         Assert.AreEqual(0, prompts);
         Assert.IsEmpty(server.AuthObservation!.PasswordChanges);

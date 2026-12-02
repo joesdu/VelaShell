@@ -111,10 +111,10 @@ public sealed class SubagentOrchestratorTests
     public async Task CompletedResult_ReportsStructuredToolUsage()
     {
         await using var orchestrator = new SubagentOrchestrator(
-            async (request, _) => new SubagentExecutionResult(
+            (request, _) => Task.FromResult(new SubagentExecutionResult(
                 $"analysis: {request.Prompt}",
                 [new SubagentToolUsage("read_local_file", 3)],
-                []),
+                [])),
             CancellationToken.None);
 
         string started = orchestrator.Start("inspect files", "workspace");

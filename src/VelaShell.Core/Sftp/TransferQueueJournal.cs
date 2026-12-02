@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
 using VelaShell.Core.Logging;
@@ -217,7 +216,10 @@ public sealed class TransferQueueJournal(IAppDataStore? store, TimeSpan? flushDe
                         .Count();
                     if (present < expected)
                     {
-                        Log.LogInformation("Transfer queue batch {Key:N} is incomplete ({Present}/{Expected} chunks); discarding it.", group.Key, present, expected);
+                        if (Log.IsEnabled(LogLevel.Information))
+                        {
+                            Log.LogInformation("Transfer queue batch {Key:N} is incomplete ({Present}/{Expected} chunks); discarding it.", group.Key, present, expected);
+                        }
                         foreach (TransferQueueChunk chunk in group)
                         {
                             _dirty.Add((group.Key, chunk.Chunk));

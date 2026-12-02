@@ -164,13 +164,13 @@ internal sealed class UploadPickerSelection : IDisposable
             _directory = _browser.CurrentPath;
             if (mapping is null && CanManageMappings && _browser.CurrentPath.Length > 0 && _browser.ErrorMessage is null)
             {
-                (UploadPickerState State, bool Saved, Guid Id) = await _store.AddMappingAsync(_context!, _browser.CurrentPath);
+                (UploadPickerState addedState, bool saved, Guid mappingId) = await _store.AddMappingAsync(_context!, _browser.CurrentPath);
                 if (!IsCurrent(version))
                 {
                     return;
                 }
-                ActiveMappingId = Id;
-                AcceptState(State, Saved);
+                ActiveMappingId = mappingId;
+                AcceptState(addedState, saved);
                 paths = [];
             }
             RestoreChecks(paths);
@@ -271,11 +271,11 @@ internal sealed class UploadPickerSelection : IDisposable
         {
             return;
         }
-        (UploadPickerState State, bool Saved, Guid Id) = await _store.AddMappingAsync(_context! with { RemotePath = remotePath }, localPath);
+        (UploadPickerState state, bool saved, Guid mappingId) = await _store.AddMappingAsync(_context! with { RemotePath = remotePath }, localPath);
         if (!_disposed && !_stopping)
         {
-            AcceptState(State, Saved);
-            await ApplyMappingAsync(Mappings.Single(item => item.Mapping.Id == Id));
+            AcceptState(state, saved);
+            await ApplyMappingAsync(Mappings.Single(item => item.Mapping.Id == mappingId));
         }
     }
 
@@ -305,11 +305,11 @@ internal sealed class UploadPickerSelection : IDisposable
         RaiseChanged();
         try
         {
-            (UploadPickerState State, bool Saved) = await _store.DeleteMappingAsync(profile, item.Mapping.Id);
+            (UploadPickerState state, bool saved) = await _store.DeleteMappingAsync(profile, item.Mapping.Id);
             if (IsCurrent(version))
             {
                 ErrorMessage = null;
-                AcceptState(State, Saved);
+                AcceptState(state, saved);
             }
         }
         finally
@@ -339,10 +339,10 @@ internal sealed class UploadPickerSelection : IDisposable
 
     private async Task MarkUploadedAsync(long version, Guid profile, Guid id)
     {
-        (UploadPickerState State, bool Saved) = await _store.MarkUploadedAsync(profile, id);
+        (UploadPickerState state, bool saved) = await _store.MarkUploadedAsync(profile, id);
         if (!_disposed && version == _saveVersion)
         {
-            AcceptState(State, Saved);
+            AcceptState(state, saved);
         }
     }
 
@@ -455,10 +455,10 @@ internal sealed class UploadPickerSelection : IDisposable
 
     private async Task SaveCoreAsync(long version, Guid? id, string directory, string[] paths)
     {
-        (UploadPickerState State, bool Saved) = await _store.SaveSelectionAsync(_context, id, directory, paths, updateMapping: true);
+        (UploadPickerState state, bool saved) = await _store.SaveSelectionAsync(_context, id, directory, paths, updateMapping: true);
         if (!_disposed && version == _saveVersion)
         {
-            AcceptState(State, Saved);
+            AcceptState(state, saved);
         }
     }
 

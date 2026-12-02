@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
@@ -98,7 +97,10 @@ internal static class SshAgentKeyLoader
                 default:
                     return Outcome.Failed;
             }
-            Log.LogInformation("已把 {Comment} 加入 {Endpoint}", comment, agent.Endpoint);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("已把 {Comment} 加入 {Endpoint}", comment, agent.Endpoint);
+            }
             return Outcome.Added;
         }
         catch (Exception ex)

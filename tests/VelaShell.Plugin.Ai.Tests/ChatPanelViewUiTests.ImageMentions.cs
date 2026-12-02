@@ -132,11 +132,11 @@ public sealed partial class ChatPanelViewUiTests
                 MethodInfo resolve = typeof(ChatPanelView).GetMethod("ResolveAttachmentsAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
                 var task = (Task<(string Text, IReadOnlyList<string> Attached, IReadOnlyList<string> Failed)>)resolve.Invoke(panel,
                     ["@imagegen draw a cat", CancellationToken.None])!;
-                (string Text, IReadOnlyList<string> Attached, IReadOnlyList<string> Failed) = await task;
-                Assert.Contains("Use generate_image", Text);
-                Assert.Contains("draw a cat", Text);
-                Assert.IsEmpty(Attached);
-                Assert.IsEmpty(Failed);
+                (string text, IReadOnlyList<string> attached, IReadOnlyList<string> failed) = await task;
+                Assert.Contains("Use generate_image", text);
+                Assert.Contains("draw a cat", text);
+                Assert.IsEmpty(attached);
+                Assert.IsEmpty(failed);
                 PanelSettings(panel).Mode = ChatMode.Plan;
                 await Assert.ThrowsAsync<InvalidOperationException>(async () => await (Task)resolve.Invoke(panel,
                     ["@imageedit change background", CancellationToken.None])!);

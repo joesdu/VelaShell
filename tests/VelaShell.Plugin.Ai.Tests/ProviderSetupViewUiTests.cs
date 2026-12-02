@@ -53,12 +53,12 @@ public sealed class ProviderSetupViewUiTests
                 TextBlock[] blocks = [.. notice.GetLogicalDescendants().OfType<TextBlock>()];
                 Assert.Contains(block => block.Text == loc["NoticeTitle"], blocks);
                 InlineCollection inlines = blocks.Single(block => block.Inlines?.Count > 0).Inlines!;
-                HyperlinkButton[] links = [.. inlines.OfType<Avalonia.Controls.Documents.InlineUIContainer>().Select(item => (HyperlinkButton)item.Child!)];
+                HyperlinkButton[] links = [.. inlines.OfType<InlineUIContainer>().Select(item => (HyperlinkButton)item.Child!)];
                 Assert.AreSequenceEqual(["https://usemagpie.ai/", "https://astra-gate.si/"], [.. links.Select(link => link.NavigateUri!.AbsoluteUri)]);
                 Assert.AreEqual(text, string.Concat(inlines.Select(item => item switch
                 {
-                    Avalonia.Controls.Documents.Run run => run.Text,
-                    Avalonia.Controls.Documents.InlineUIContainer { Child: HyperlinkButton link } => link.Content as string,
+                    Run run => run.Text,
+                    InlineUIContainer { Child: HyperlinkButton link } => link.Content as string,
                     _ => null
                 })));
             }
@@ -653,7 +653,7 @@ public sealed class ProviderSetupViewUiTests
                 Assert.AreEqual("Add", Find<Button>(view, "SetupPrimaryButton").Content);
                 Assert.IsNull(FindOrNull<TextBox>(view, "SetupSearch"));
                 Assert.AreSequenceEqual(["SetupRow.custom-openai", "SetupRow.custom-anthropic"], view.GetLogicalDescendants().OfType<Border>().Select(border => border.Name)
-                        .Where(name => name?.StartsWith("SetupRow.", StringComparison.Ordinal) == true).ToArray(), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+                        .Where(name => name?.StartsWith("SetupRow.", StringComparison.Ordinal) == true).ToArray(), SequenceOrder.InAnyOrder);
                 foreach (ProviderCatalogEntry entry in ProviderCatalog.All)
                 {
                     Border row = Find<Border>(view, $"SetupRow.{entry.Id}");
@@ -862,7 +862,7 @@ public sealed class ProviderSetupViewUiTests
                 await ShowAsync(context, focus: "custom-anthropic");
             try
             {
-                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), SequenceOrder.InAnyOrder);
                 Assert.IsTrue(string.IsNullOrEmpty(Find<TextBox>(view, "SetupBaseUrlBox").Text));
                 Find<TextBox>(view, "SetupBaseUrlBox").Text = endpoint.BaseUrl + "/v1";
 
@@ -895,7 +895,7 @@ public sealed class ProviderSetupViewUiTests
             (Window window, ProviderSetupView view, _, _) = await ShowAsync(context, focus: "custom-anthropic");
             try
             {
-                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+                Assert.AreSequenceEqual(["SetupNameBox", "SetupBaseUrlBox", "SetupKeyBox"], VisibleBoxes(view), SequenceOrder.InAnyOrder);
                 Assert.IsTrue(IsShown(Find<ComboBox>(view, "SetupProtocolCombo")));
                 Assert.IsNull(FindOrNull<TextBox>(view, "SetupModelBox"));
                 Assert.IsNull(FindOrNull<ToggleButton>(view, "SetupAdvancedToggle"));

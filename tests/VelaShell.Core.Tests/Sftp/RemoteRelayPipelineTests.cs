@@ -310,10 +310,7 @@ public class RemoteRelayPipelineTests
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(cancellationToken);
-            }
+            cancellationToken.ThrowIfCancellationRequested();
             if (EOF)
             {
                 return ValueTask.FromResult(0);

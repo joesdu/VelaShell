@@ -20,6 +20,18 @@ namespace VelaShell.Infrastructure.Tests;
 [OSCondition(OperatingSystems.Windows)]
 public class ConPtyShellStreamTests
 {
+    [TestMethod]
+    public void ConPty_StartFailureDoesNotExposeCommandArguments()
+    {
+        const string marker = "vela-private-argument";
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.exe");
+        InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ConPtyShellStream.Start($"\"{missing}\" {marker}", null, 80, 25));
+
+        Assert.Contains("CreateProcess failed", error.Message);
+        Assert.DoesNotContain(marker, error.ToString());
+    }
+
     /// <summary>挂载正常:conhost 的 VT 握手序列经输出管道到达我们这侧。</summary>
     [TestMethod]
     [Timeout(30000, CooperativeCancellation = true)]
