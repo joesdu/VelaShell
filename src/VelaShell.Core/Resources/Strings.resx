@@ -10246,4 +10246,76 @@ Open About and check for an update?</value></data>
   <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
     <value>Lists administrator versions of PowerShell / Command Prompt in the ▾ menu and the Command Palette; every tab asks for UAC approval</value>
   </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>Command History</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>Search commands, hosts and directories — every space-separated word must match</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>Host filter</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>All hosts</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>Current session&apos;s host</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>Failed only</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>Time</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>Directory</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>Command</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>Copy command</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>Insert into terminal</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>Clear command history</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>Delete the entire command history stored on this computer? This cannot be undone.</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>No commands yet. Commands you run in terminals show up here.</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>No commands match the current search and filters.</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>{0} of {1} commands</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>No active terminal — switch to a terminal tab to filter by its host.</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>Inserted into the current terminal (not executed).</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>No connected terminal to insert into.</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>Command copied.</value>
+  </data>
 </root>

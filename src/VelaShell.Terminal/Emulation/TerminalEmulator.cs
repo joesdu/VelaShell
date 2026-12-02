@@ -708,7 +708,13 @@ public sealed class TerminalEmulator : IVtActions
                     _promptRow = row;
                     HasPromptMarks = true;
                     // 新提示符 = 上一条命令无论如何都结束了(有的集成不发 D,或 D 丢在了半路)。
+                    // 那一条也得对外报一声「结束了」,只是不知道退出码 —— 不然命令历史里它一直悬着。
+                    bool unfinished = IsCommandRunning;
                     IsCommandRunning = false;
+                    if (unfinished)
+                    {
+                        CommandFinished?.Invoke(null);
+                    }
                     break;
                 }
             case 'B':
@@ -721,16 +727,21 @@ public sealed class TerminalEmulator : IVtActions
                     row.InputEnd = CursorColumnForMark();
                     HasPromptMarks = true;
                     IsCommandRunning = true;
+                    CommandStarted?.Invoke();
                     break;
                 }
             case 'D':
-                if (_promptRow is { } prompt)
                 {
-                    prompt.ExitCode = ParseExitCode(p);
-                    _promptRow = null;
+                    int? exitCode = ParseExitCode(p);
+                    if (_promptRow is { } prompt)
+                    {
+                        prompt.ExitCode = exitCode;
+                        _promptRow = null;
+                    }
+                    IsCommandRunning = false;
+                    CommandFinished?.Invoke(exitCode);
+                    break;
                 }
-                IsCommandRunning = false;
-                break;
         }
     }
 
@@ -943,6 +954,22 @@ public sealed class TerminalEmulator : IVtActions
 
     /// <summary>OSC 7 当前工作目录变更(绝对路径)。事件来自 feed 线程,消费者需自行编组到 UI 线程。</summary>
     public event Action<string>? WorkingDirectoryChanged;
+
+    /// <summary>
+    /// 对端 shell 报「命令开始执行」(<c>OSC 133 ; C</c>,633 同义)。事件来自 feed 线程,消费者需自行编组到 UI 线程。
+    /// </summary>
+    public event Action? CommandStarted;
+
+    /// <summary>
+    /// 一条命令结束:收到 <c>OSC 133 ; D[;退出码]</c>(没报或报的不是数字时参数为 null),
+    /// 或者 <c>A</c>(新提示符)到来时上一条仍标着在跑 —— 那种集成不发 <c>D</c>,以 null 补发一次。
+    /// 事件来自 feed 线程,消费者需自行编组到 UI 线程。
+    /// </summary>
+    /// <remarks>
+    /// <c>D</c> 不论之前有没有 <c>C</c> 都报:bash 的集成每画一次提示符都发 <c>D;$?</c>,空回车也发,
+    /// 这种没有 <c>C</c> 在前的 <c>D</c> 该不该算数由消费者判断。
+    /// </remarks>
+    public event Action<int?>? CommandFinished;
 
     /// <summary>收到 BEL(0x07)。</summary>
     public event Action? Bell;

@@ -64,6 +64,12 @@ public partial class MainWindow : Window
     /// <summary>开着(或正在读布局、还没 Show)的「管理布局模板」窗口;读布局那一下之间连点两次也只开一扇。</summary>
     private LayoutTemplatesWindow? _layoutTemplatesWindow;
 
+    /// <summary>命令历史窗口尺寸与位置在文档存储里的键。</summary>
+    private const string CommandHistoryLayoutKey = "commandHistory";
+
+    /// <summary>开着(或正在读布局、还没 Show)的命令历史窗口;全程至多一扇。</summary>
+    private CommandHistoryWindow? _commandHistoryWindow;
+
     /// <summary>每个会话至多一扇任务管理器窗口,按会话标识去重。</summary>
     private readonly Dictionary<Guid, ProcessManagerView> _processManagers = [];
 
@@ -558,6 +564,9 @@ public partial class MainWindow : Window
             vm.LayoutTemplates.Dialogs = new LayoutTemplateDialogs(this);
             vm.LayoutTemplates.ManagerRequested += () =>
                 Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowLayoutTemplatesWindowAsync(vm.LayoutTemplates)));
+            // 命令面板「命令历史」/ Ctrl+Shift+H:非模态,全程至多一扇。
+            vm.CommandHistoryRequested += () =>
+                Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowCommandHistoryWindowAsync(vm)));
             // 标题栏"链路追踪":每个目标最多一扇窗,非模态。
             vm.TraceRouteRequested += (host, label) =>
                 Dispatcher.UIThread.Post(() => _ = OpenTraceRouteAsync(vm, host, label));
@@ -1583,6 +1592,40 @@ public partial class MainWindow : Window
         if (Application.Current is App app && app.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
         {
             await layoutStore.RememberAsync(LayoutTemplatesLayoutKey, window);
+        }
+        window.Show(this);
+    }
+
+    /// <summary>
+    /// 打开(或前置)命令历史窗口。非模态:用户要一边看着它,一边往终端里插命令。
+    /// 已经开着时前置并把焦点交回搜索框。
+    /// </summary>
+    private async Task ShowCommandHistoryWindowAsync(MainWindowViewModel host)
+    {
+        if (_commandHistoryWindow is { } open)
+        {
+            if (open.IsVisible)
+            {
+                if (open.WindowState == WindowState.Minimized)
+                {
+                    open.WindowState = WindowState.Normal;
+                }
+                open.Activate();
+                open.SearchBox.Focus();
+            }
+            return;
+        }
+        var window = new CommandHistoryWindow
+        {
+            DataContext = new CommandHistoryViewModel(
+                host.GlobalCommandHistory, () => host.ActiveCommandOrigin, host.InsertIntoActiveTerminal),
+        };
+        _commandHistoryWindow = window;
+        window.Closed += (_, _) => _commandHistoryWindow = null;
+        // 尺寸与位置记忆(同布局模板、插件管理)。
+        if (Application.Current is App app && app.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
+        {
+            await layoutStore.RememberAsync(CommandHistoryLayoutKey, window);
         }
         window.Show(this);
     }

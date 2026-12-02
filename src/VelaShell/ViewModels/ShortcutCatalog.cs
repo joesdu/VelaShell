@@ -238,6 +238,7 @@ public static class ShortcutCatalog
                     Bound(keymap, "view.sidebar"),
                     Bound(keymap, "tools.files"),
                     Bound(keymap, "tools.tunnel"),
+                    Bound(keymap, "tools.history"),
                     Bound(keymap, "terminal.linegutter"),
                 ]
             ),

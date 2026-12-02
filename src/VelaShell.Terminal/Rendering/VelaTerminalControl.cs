@@ -1341,6 +1341,20 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         remove => Emulator.WorkingDirectoryChanged -= value;
     }
 
+    /// <inheritdoc />
+    public event Action? CommandStarted
+    {
+        add => Emulator.CommandStarted += value;
+        remove => Emulator.CommandStarted -= value;
+    }
+
+    /// <inheritdoc />
+    public event Action<int?>? CommandFinished
+    {
+        add => Emulator.CommandFinished += value;
+        remove => Emulator.CommandFinished -= value;
+    }
+
     /// <summary>
     /// 设置会话字符集(默认 UTF-8;支持 GBK/Big5 等)。**输入与输出同时换**。
     /// </summary>

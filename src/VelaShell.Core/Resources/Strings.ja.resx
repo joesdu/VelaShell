@@ -10240,4 +10240,76 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
     <value>▾ メニューとコマンドパレットに PowerShell / CMD の管理者版を表示します。タブを開くたびに UAC の確認があります</value>
   </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>コマンド履歴</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>コマンド・ホスト・ディレクトリを検索 — スペース区切りの語はすべて一致する必要があります</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>ホストの範囲</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>すべてのホスト</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>現在のセッションのホスト</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>失敗のみ</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>時刻</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>ホスト</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>ディレクトリ</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>コマンド</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>終了コード</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>所要時間</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>コマンドをコピー</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>ターミナルに挿入</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>すべて消去</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>コマンド履歴を消去</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>このコンピューターに保存されているコマンド履歴をすべて削除しますか?この操作は元に戻せません。</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>まだコマンドはありません。ターミナルで実行したコマンドがここに表示されます。</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>現在の検索とフィルターに一致するコマンドはありません。</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>{1} 件中 {0} 件を表示</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>アクティブなターミナルがありません — ターミナルのタブに切り替えると、そのホストで絞り込めます。</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>現在のターミナルに挿入しました(未実行)。</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>挿入先の接続済みターミナルがありません。</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>コマンドをコピーしました。</value>
+  </data>
 </root>
