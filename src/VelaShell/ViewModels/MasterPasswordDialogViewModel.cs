@@ -28,7 +28,10 @@ public enum MasterPasswordDialogMode
     SetAfterRecovery,
 
     /// <summary>忘了主密码:说明后果、确认后另起新密钥。</summary>
-    Forget
+    Forget,
+
+    /// <summary>开启快速解锁(Windows Hello / Touch ID):核对当前主密码后由系统登记。</summary>
+    EnableQuickUnlock
 }
 
 /// <summary>
@@ -54,8 +57,10 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
     public MasterPasswordDialogViewModel(IMasterPasswordService service, MasterPasswordDialogMode mode)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
+        QuickUnlockKind = service.QuickUnlockKind;
         Mode = mode;
         HasRecoveryCodeOnFile = service.HasRecoveryCode;
+        HasQuickUnlockOnFile = QuickUnlockKind != QuickUnlockKind.None && service.HasQuickUnlock;
         if (mode == MasterPasswordDialogMode.Unlock)
         {
             ProblemText = DescribeProblem(service.GetStatus());
@@ -78,7 +83,8 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
                      {
                          nameof(Title), nameof(Description), nameof(ConfirmText), nameof(CancelText), nameof(ShowsPassword),
                          nameof(ShowsNewPassword), nameof(ShowsRecoveryInput), nameof(ShowsRecoveryDisplay), nameof(ShowsEnableOptions),
-                         nameof(ShowsUnlockLinks), nameof(IsDestructive), nameof(PasswordLabel), nameof(ShowsStrengthHint)
+                         nameof(ShowsUnlockLinks), nameof(IsDestructive), nameof(PasswordLabel), nameof(ShowsStrengthHint),
+                         nameof(ShowsQuickUnlockButton)
                      })
             {
                 this.RaisePropertyChanged(name);
@@ -86,8 +92,33 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
         }
     }
 
+    /// <summary>这台设备提供的快速解锁(没有时为 <see cref="QuickUnlockKind.None" />)。</summary>
+    public QuickUnlockKind QuickUnlockKind { get; }
+
+    /// <summary>快速解锁的名字(Windows Hello / Touch ID)。</summary>
+    public string QuickUnlockName => Strings.Get(QuickUnlockKind == QuickUnlockKind.TouchId
+        ? "MasterPassword_QuickUnlockNameTouchId"
+        : "MasterPassword_QuickUnlockNameWindowsHello");
+
+    /// <summary>这份数据目录开了快速解锁,而且这台设备提供同一种。</summary>
+    public bool HasQuickUnlockOnFile { get; }
+
+    /// <summary>显示「使用 Windows Hello / Touch ID 解锁」按钮。</summary>
+    public bool ShowsQuickUnlockButton => Mode == MasterPasswordDialogMode.Unlock && HasQuickUnlockOnFile && !HasProblem;
+
+    /// <summary>快速解锁按钮的字。</summary>
+    public string QuickUnlockButtonText => Strings.Format("MasterPassword_QuickUnlockButton", QuickUnlockName);
+
+    /// <summary>解锁框一打开就先弹一次系统验证框(取消了再输主密码)。</summary>
+    public bool ShouldAutoStartQuickUnlock => ShowsQuickUnlockButton;
+
+    /// <summary>系统验证框的父窗口句柄(视图打开时填;没有时为 0)。</summary>
+    public nint OwnerWindow { get; set; }
+
     /// <summary>标题。</summary>
-    public string Title => Strings.Get(Mode switch
+    public string Title => Mode == MasterPasswordDialogMode.EnableQuickUnlock
+        ? Strings.Format("MasterPassword_QuickUnlockEnableTitle", QuickUnlockName)
+        : Strings.Get(Mode switch
     {
         MasterPasswordDialogMode.Enable => "MasterPassword_EnableTitle",
         MasterPasswordDialogMode.Change => "MasterPassword_ChangeTitle",
@@ -99,7 +130,9 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
     });
 
     /// <summary>说明。</summary>
-    public string Description => Strings.Get(Mode switch
+    public string Description => Mode == MasterPasswordDialogMode.EnableQuickUnlock
+        ? Strings.Format("MasterPassword_QuickUnlockEnableDesc", QuickUnlockName)
+        : Strings.Get(Mode switch
     {
         MasterPasswordDialogMode.Enable => "MasterPassword_EnableDesc",
         MasterPasswordDialogMode.Change => "MasterPassword_ChangeDesc",
@@ -119,6 +152,7 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
         MasterPasswordDialogMode.ShowRecoveryCode => "MasterPassword_RecoveryWritten",
         MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_SetNewButton",
         MasterPasswordDialogMode.Forget => "MasterPassword_ForgetButton",
+        MasterPasswordDialogMode.EnableQuickUnlock => "MasterPassword_QuickUnlockEnableButton",
         _ => "MasterPassword_UnlockButton"
     });
 
@@ -127,6 +161,7 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
 
     /// <summary>主密码输入框上方的字。</summary>
     public string PasswordLabel => Strings.Get(Mode is MasterPasswordDialogMode.Change or MasterPasswordDialogMode.Disable
+        or MasterPasswordDialogMode.EnableQuickUnlock
         ? "MasterPassword_CurrentPasswordLabel"
         : "MasterPassword_PasswordLabel");
 
@@ -134,7 +169,7 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
     public bool ShowsPassword => Mode switch
     {
         MasterPasswordDialogMode.Unlock => !UseRecoveryCode,
-        MasterPasswordDialogMode.Change or MasterPasswordDialogMode.Disable => true,
+        MasterPasswordDialogMode.Change or MasterPasswordDialogMode.Disable or MasterPasswordDialogMode.EnableQuickUnlock => true,
         _ => false
     };
 
@@ -317,6 +352,8 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
                 MasterPasswordDialogMode.SetAfterRecovery => Finish(await _service.SetPasswordAfterRecoveryAsync(SecureStringConvert.ToUtf8(NewPassword)),
                     "MasterPassword_Changed"),
                 MasterPasswordDialogMode.Forget => Finish(await _service.ForgetAsync(), "MasterPassword_Forgotten"),
+                MasterPasswordDialogMode.EnableQuickUnlock => Finish(await _service.EnableQuickUnlockAsync(SecureStringConvert.ToUtf8(Password), OwnerWindow),
+                    "MasterPassword_QuickUnlockEnabled"),
                 _ => false
             };
         }
@@ -381,6 +418,26 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
         return AfterUnlock(result, recovery: true);
     }
 
+    /// <summary>按下「使用 Windows Hello / Touch ID 解锁」(或解锁框打开时自动发起一次)。</summary>
+    /// <returns>该关掉对话框为 true;取消了、用不了时为 false(留在框上输主密码)。</returns>
+    public async Task<bool> UnlockWithQuickUnlockAsync()
+    {
+        if (!ShowsQuickUnlockButton || IsBusy)
+        {
+            return false;
+        }
+        ErrorText = null;
+        IsBusy = true;
+        try
+        {
+            return AfterUnlock(await _service.UnlockWithQuickUnlockAsync(OwnerWindow), recovery: false);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private bool AfterUnlock(MasterPasswordUnlockResult result, bool recovery)
     {
         switch (result.Status)
@@ -406,6 +463,12 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
                 return false;
             case MasterPasswordUnlockStatus.NoRecoveryCode:
                 ErrorText = Strings.Get("MasterPassword_NoRecoveryCode");
+                return false;
+            case MasterPasswordUnlockStatus.Canceled:
+                ErrorText = Strings.Get("MasterPassword_QuickUnlockCanceled");
+                return false;
+            case MasterPasswordUnlockStatus.QuickUnlockUnavailable:
+                ErrorText = Strings.Format("MasterPassword_QuickUnlockUnavailable", QuickUnlockName);
                 return false;
             default:
                 ErrorText = DescribeProblem(_service.GetStatus()) ?? Strings.Get("MasterPassword_NothingToUnlock");
@@ -436,10 +499,19 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
         {
             case MasterPasswordChangeStatus.Done:
                 Succeeded = true;
-                CompletionNotice = doneKey == "MasterPassword_Forgotten"
-                    ? Strings.Format(doneKey, result.Detail ?? string.Empty)
-                    : Strings.Get(doneKey);
+                CompletionNotice = doneKey switch
+                {
+                    "MasterPassword_Forgotten" => Strings.Format(doneKey, result.Detail ?? string.Empty),
+                    "MasterPassword_QuickUnlockEnabled" => Strings.Format(doneKey, QuickUnlockName),
+                    _ => Strings.Get(doneKey)
+                };
                 return true;
+            case MasterPasswordChangeStatus.Canceled:
+                ErrorText = Strings.Get("MasterPassword_QuickUnlockCanceled");
+                return false;
+            case MasterPasswordChangeStatus.QuickUnlockUnavailable:
+                ErrorText = Strings.Format("MasterPassword_QuickUnlockSetupFailed", QuickUnlockName, result.Detail ?? string.Empty);
+                return false;
             case MasterPasswordChangeStatus.WrongPassword:
                 ErrorText = Strings.Get("MasterPassword_WrongPassword");
                 Password = null;

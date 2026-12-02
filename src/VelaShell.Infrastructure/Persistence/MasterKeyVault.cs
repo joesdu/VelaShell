@@ -133,6 +133,18 @@ internal sealed partial class MasterKeyVault
         }
     }
 
+    /// <summary>主密码开着且开了快速解锁时,头里的那份登记;否则为 null。</summary>
+    public QuickUnlockHeader? QuickUnlock
+    {
+        get
+        {
+            lock (_keysGate)
+            {
+                return _status.MasterPasswordEnabled ? _sealed?.Header?.QuickUnlock : null;
+            }
+        }
+    }
+
     /// <summary>输错之后还要等多久才能再试。</summary>
     public TimeSpan RetryAfter
     {
@@ -234,8 +246,63 @@ internal sealed partial class MasterKeyVault
         }
     }
 
+    /// <summary>
+    /// 用 Windows Hello / Touch ID 解锁:由平台验证用户、交回那 32 字节,派生出解快速解锁那一条的密钥。
+    /// 系统验证框弹着的这段时间一直阻塞:只在后台线程上调。
+    /// </summary>
+    /// <remarks>
+    /// 取消、平台那一份失效、解不开都不计输错,也不受输错主密码之后的退避限制 —— 那是挡「坐在电脑前一个个试口令」的,
+    /// 平台自己有验证次数的限制。与恢复码一样不做解锁后的收尾(明文存着的密钥要有主密码那一份 KEK 才包得上)。
+    /// </remarks>
+    /// <param name="platform">这台设备的快速解锁实现。</param>
+    /// <param name="ownerWindow">系统验证框的父窗口句柄;没有时为 0。</param>
+    /// <param name="prompt">验证框上的说明。</param>
+    public MasterPasswordUnlockResult UnlockWithQuickUnlock(IQuickUnlockPlatform platform, nint ownerWindow, string prompt)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        lock (_operationGate)
+        {
+            if (Precheck(honorBackoff: false) is { } early)
+            {
+                return early;
+            }
+            SealedKeys sealedKeys = _sealed!;
+            if (sealedKeys.Header!.QuickUnlock is not { } quick || quick.Kind != platform.Kind)
+            {
+                // 没开,或者数据目录是从另一个平台拷来的(Touch ID 的登记到了 Windows 上)。
+                return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
+            QuickUnlockSecretResult retrieved = platform.Retrieve(quick.CredentialId, quick.Blob, ownerWindow, prompt);
+            switch (retrieved.Status)
+            {
+                case QuickUnlockSecretStatus.Ok:
+                    break;
+                case QuickUnlockSecretStatus.Canceled:
+                    return new(MasterPasswordUnlockStatus.Canceled);
+                default:
+                    if (Log.IsEnabled(LogLevel.Information))
+                    {
+                        Log.LogInformation("Quick unlock ({Kind}) is unavailable: {Error}", quick.Kind, retrieved.Error);
+                    }
+                    return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
+            byte[] secret = retrieved.Value!;
+            byte[] key = MasterPasswordKdf.DeriveQuickUnlockKey(secret, quick.Salt);
+            CryptographicOperations.ZeroMemory(secret);
+            try
+            {
+                return Open(sealedKeys, WrapKind.QuickUnlock, quick.WrapId, key, passwordKek: null);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+        }
+    }
+
     /// <summary>解锁前的几种早退:没开、已解、要等、没东西可解。</summary>
-    private MasterPasswordUnlockResult? Precheck()
+    /// <param name="honorBackoff">输错主密码之后的退避也算(快速解锁不受它限制)。</param>
+    private MasterPasswordUnlockResult? Precheck(bool honorBackoff = true)
     {
         lock (_keysGate)
         {
@@ -248,7 +315,7 @@ internal sealed partial class MasterKeyVault
                 return new(MasterPasswordUnlockStatus.AlreadyUnlocked);
             }
             TimeSpan left = _notBefore - _time.GetUtcNow();
-            if (left > TimeSpan.Zero)
+            if (honorBackoff && left > TimeSpan.Zero)
             {
                 return new(MasterPasswordUnlockStatus.Throttled, left);
             }
@@ -315,12 +382,17 @@ internal sealed partial class MasterKeyVault
     /// <summary>解开的一个位置。</summary>
     private sealed record OpenedKey(WrappedKey Wrapped, string Id, byte[] Key);
 
-    /// <summary>逐个解包;解开至少一把就算解锁成功,接着做收尾。</summary>
+    /// <summary>逐个解包;解开至少一把就算解锁成功,接着做收尾(只在用主密码解开时)。</summary>
     private MasterPasswordUnlockResult Open(SealedKeys sealedKeys, WrapKind kind, byte[]? wrapId, byte[] key, byte[]? passwordKek)
     {
         List<OpenedKey> opened = UnwrapAll(sealedKeys, kind, wrapId, key, out bool anyCandidate);
         if (opened.Count == 0)
         {
+            if (kind == WrapKind.QuickUnlock)
+            {
+                // 平台交回的那 32 字节解不开(条目被换过、登记与包裹对不上):不是有人在猜,不计输错。
+                return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
             return anyCandidate ? RecordFailure() : new(MasterPasswordUnlockStatus.NothingToUnlock);
         }
         // 密钥串:解开的(第一把用来加密)+ 明文存着的那几把;同一把只留一份。
@@ -345,7 +417,7 @@ internal sealed partial class MasterKeyVault
             _failures = 0;
             _notBefore = default;
             _ring = new(keys, _status);
-            _unlockedWithRecoveryCode = passwordKek is null;
+            _unlockedWithRecoveryCode = kind == WrapKind.Recovery;
             _openedSlotIds.Clear();
             foreach (OpenedKey o in opened)
             {
@@ -354,11 +426,16 @@ internal sealed partial class MasterKeyVault
         }
         if (Log.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, (passwordKek is null ? "recovery code" : "master password"));
+            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, kind switch
+            {
+                WrapKind.Recovery => "recovery code",
+                WrapKind.QuickUnlock => "quick unlock",
+                _ => "master password"
+            });
         }
         if (passwordKek is not null)
         {
-            // 用恢复码解开的不收尾:明文存着的那几把留到设了新主密码时再包(这会儿没有主密码那一份 KEK)。
+            // 用恢复码 / 快速解锁解开的不收尾:明文存着的那几把留到下次用主密码解锁时再包(这会儿没有主密码那一份 KEK)。
             AfterPasswordUnlock(sealedKeys, opened, passwordKek);
         }
         foreach (OpenedKey o in opened)
@@ -440,6 +517,7 @@ internal sealed partial class MasterKeyVault
     {
         WrapKind.Password => record.WrapId.AsSpan().SequenceEqual(header.PasswordWrapId),
         WrapKind.Recovery => header.RecoveryWrapId is { } id && record.WrapId.AsSpan().SequenceEqual(id),
+        WrapKind.QuickUnlock => header.QuickUnlock is { } quick && record.WrapId.AsSpan().SequenceEqual(quick.WrapId),
         _ => false
     };
 

@@ -84,4 +84,10 @@ public static class AuditActions
 
     /// <summary>忘记主密码、另起新密钥(详情是改名保留的文件名)。</summary>
     public const string MasterPasswordReset = "master-password-reset";
+
+    /// <summary>开启了快速解锁(详情是种类:Windows Hello / Touch ID)。</summary>
+    public const string MasterPasswordQuickUnlockEnabled = "master-password-quick-unlock-enabled";
+
+    /// <summary>关闭了快速解锁。</summary>
+    public const string MasterPasswordQuickUnlockDisabled = "master-password-quick-unlock-disabled";
 }

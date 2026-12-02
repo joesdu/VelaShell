@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
+using VelaShell.Core.Data;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -87,6 +88,21 @@ internal sealed class MasterPasswordHeader
     /// <summary>恢复码那一份包裹的编号;没有恢复码时为 null。</summary>
     public byte[]? RecoveryWrapId => RecoverySalt is { } salt ? MasterKeyEnvelope.WrapIdOf(WrapKind.Recovery, salt) : null;
 
+    /// <summary>快速解锁(Windows Hello / Touch ID)的登记;没开时为 null。</summary>
+    public QuickUnlockHeader? QuickUnlock { get; init; }
+
+    /// <summary>同一份头换一份快速解锁的登记(null = 去掉)。</summary>
+    public MasterPasswordHeader WithQuickUnlock(QuickUnlockHeader? quickUnlock) => new()
+    {
+        MemoryKiB = MemoryKiB,
+        Iterations = Iterations,
+        Parallelism = Parallelism,
+        Salt = Salt,
+        RecoverySalt = RecoverySalt,
+        State = State,
+        QuickUnlock = quickUnlock
+    };
+
     /// <summary>参数就是出厂参数(不是的话下次解锁成功时 rehash)。</summary>
     public bool UsesCurrentParameters => UsesParameters(Argon2Cost.Production);
 
@@ -122,7 +138,8 @@ internal sealed class MasterPasswordHeader
         Parallelism = Parallelism,
         Salt = Salt,
         RecoverySalt = RecoverySalt,
-        State = state
+        State = state,
+        QuickUnlock = QuickUnlock
     };
 
     /// <summary>写成文本(每行 <c>键=值</c>,前面几行注释说明这是什么)。</summary>
@@ -147,6 +164,7 @@ internal sealed class MasterPasswordHeader
             MasterPasswordHeaderState.Disabling => "disabling",
             _ => "active"
         }).Append('\n');
+        QuickUnlock?.AppendTo(text);
         return text.ToString();
     }
 
@@ -204,7 +222,9 @@ internal sealed class MasterPasswordHeader
             Parallelism = p,
             Salt = salt!,
             RecoverySalt = recoverySalt,
-            State = state
+            State = state,
+            // 快速解锁那几行坏了只当没开(不让整份头读不出来 —— 那会连主密码一起解不了);平台那一条随之成为残留,下次用主密码解锁时清掉。
+            QuickUnlock = QuickUnlockHeader.TryRead(values)
         };
 
         static bool TryInt(Dictionary<string, string> values, string key, int min, int max, out int value)
@@ -242,7 +262,79 @@ internal enum WrapKind : byte
     Password = 0x50,
 
     /// <summary>恢复码(HKDF 派生的密钥 —— 恢复码本身是 128 位随机数,不需要慢哈希)。</summary>
-    Recovery = 0x52
+    Recovery = 0x52,
+
+    /// <summary>快速解锁(Windows Hello / Touch ID 保护的 32 字节随机数,经 HKDF 派生;同样不需要慢哈希)。</summary>
+    QuickUnlock = 0x48
+}
+
+/// <summary>
+/// KDF 头里快速解锁(Windows Hello / Touch ID)的登记:种类、包裹编号的盐、系统里那份密钥的编号,
+/// 以及 Windows 上由 Windows Hello 密钥加密过的那 32 字节(macOS 上那 32 字节就存在钥匙串条目里,这一项为空)。
+/// </summary>
+/// <remarks>
+/// 都不是机密:没有 Windows Hello / Touch ID 那一步验证,只靠它们什么也解不开。
+/// 与恢复码同一个形状 —— 包裹里另有一条用它解的记录(<see cref="WrapKind.QuickUnlock" />),是「任选其一」的又一把钥匙,不是第二因子。
+/// </remarks>
+/// <param name="Kind">种类。</param>
+/// <param name="Salt">派生包裹编号与密钥用的盐(每次开启另起一份)。</param>
+/// <param name="CredentialId">系统里那份密钥的编号(32 个小写十六进制字符)。</param>
+/// <param name="Blob">平台交回、解锁时要原样交给它的字节(Windows 上是 RSA 密文;macOS 上为空)。</param>
+internal sealed record QuickUnlockHeader(QuickUnlockKind Kind, byte[] Salt, string CredentialId, byte[] Blob)
+{
+    private const int CredentialIdLength = 32;
+    private const int MaxBlobSize = 1024;
+
+    /// <summary>这份登记对应的那一条包裹的编号。</summary>
+    public byte[] WrapId => MasterKeyEnvelope.WrapIdOf(WrapKind.QuickUnlock, Salt);
+
+    /// <summary>新起一个系统密钥编号。</summary>
+    public static string NewCredentialId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(CredentialIdLength / 2));
+
+    /// <summary>写进头里的那几行。</summary>
+    public void AppendTo(StringBuilder text)
+    {
+        text.Append("quick-unlock=").Append(Kind == QuickUnlockKind.TouchId ? "touch-id" : "windows-hello").Append('\n');
+        text.Append("quick-unlock-salt=").Append(Convert.ToBase64String(Salt)).Append('\n');
+        text.Append("quick-unlock-id=").Append(CredentialId).Append('\n');
+        if (Blob.Length > 0)
+        {
+            text.Append("quick-unlock-blob=").Append(Convert.ToBase64String(Blob)).Append('\n');
+        }
+    }
+
+    /// <summary>从头的键值里读出来;没有或任何一项不对都为 null。</summary>
+    public static QuickUnlockHeader? TryRead(IReadOnlyDictionary<string, string> values)
+    {
+        if (!values.TryGetValue("quick-unlock", out string? kindText))
+        {
+            return null;
+        }
+        QuickUnlockKind kind = kindText switch
+        {
+            "windows-hello" => QuickUnlockKind.WindowsHello,
+            "touch-id" => QuickUnlockKind.TouchId,
+            _ => QuickUnlockKind.None
+        };
+        if (kind == QuickUnlockKind.None
+            || !values.TryGetValue("quick-unlock-salt", out string? saltText)
+            || !values.TryGetValue("quick-unlock-id", out string? id)
+            || id.Length != CredentialIdLength
+            || !id.All(static c => char.IsAsciiDigit(c) || char.IsAsciiHexDigitLower(c)))
+        {
+            return null;
+        }
+        try
+        {
+            byte[] salt = Convert.FromBase64String(saltText);
+            byte[] blob = values.TryGetValue("quick-unlock-blob", out string? blobText) ? Convert.FromBase64String(blobText) : [];
+            return salt.Length == MasterPasswordHeader.SaltSize && blob.Length <= MaxBlobSize ? new(kind, salt, id, blob) : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>包裹里的一条:种类 ‖ 包裹编号(8 字节,由对应的盐派生)‖ nonce(12)‖ tag(16)‖ 密文(32)。</summary>
@@ -307,10 +399,8 @@ internal sealed class MasterKeyEnvelope
         for (int offset = Magic.Length; offset < value.Length; offset += RecordSize)
         {
             ReadOnlySpan<byte> record = value.Slice(offset, RecordSize);
-            if (record[0] is not ((byte)WrapKind.Password or (byte)WrapKind.Recovery))
-            {
-                return false;
-            }
+            // 不认识的种类也照收(原样保留、解锁时不用):以后的版本再加一种钥匙,这一版读到也不会把整份包裹当成「不是包裹」。
+            // 这一版之前的版本只认 P / R —— 开着快速解锁时降级到那些版本,走设计稿 §8 的降级路径(不丢数据)。
             records.Add(new((WrapKind)record[0], record.Slice(1, WrapIdSize).ToArray(), record[(1 + WrapIdSize)..].ToArray()));
         }
         envelope = new(records);
@@ -398,6 +488,7 @@ internal static class MasterPasswordKdf
     public const int KeySize = 32;
 
     private static readonly byte[] RecoveryInfo = "VelaShell master password recovery key v1"u8.ToArray();
+    private static readonly byte[] QuickUnlockInfo = "VelaShell master password quick unlock key v1"u8.ToArray();
 
     /// <summary>
     /// 主密码 → KEK(Argon2id v1.3,参数取头里的)。64 MiB 内存、几百毫秒 CPU:只在后台线程上调。
@@ -429,6 +520,16 @@ internal static class MasterPasswordKdf
     {
         byte[] key = new byte[KeySize];
         HKDF.DeriveKey(HashAlgorithmName.SHA256, entropy, key, recoverySalt, RecoveryInfo);
+        return key;
+    }
+
+    /// <summary>快速解锁那 32 字节(Windows Hello / Touch ID 交回的)→ 解快速解锁那一份包裹的密钥(HKDF-SHA256)。</summary>
+    /// <param name="secret">平台交回的 32 字节。</param>
+    /// <param name="salt">头里快速解锁的盐。</param>
+    public static byte[] DeriveQuickUnlockKey(ReadOnlySpan<byte> secret, ReadOnlySpan<byte> salt)
+    {
+        byte[] key = new byte[KeySize];
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, key, salt, QuickUnlockInfo);
         return key;
     }
 }
