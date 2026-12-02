@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using VelaShell.Converters;
+using VelaShell.Core.Resources;
 using VelaShell.Docking.Model;
 
 namespace VelaShell.Docking.Controls;
@@ -331,6 +332,23 @@ public partial class DockGroupControl : UserControl
         EmptyHint.IsVisible = empty;
         DropTargetHint.IsVisible = removable;
         NoSessionHint.IsVisible = empty && !removable;
+        UpdateNoSessionActions();
+    }
+
+    /// <summary>宿主给的空工作区快捷入口(<see cref="DockWorkspaceControl.EmptyWorkspaceContent" />)变了,重挂一次。</summary>
+    internal void RefreshNoSessionActions() => UpdateNoSessionActions();
+
+    /// <summary>
+    /// 只在「整个工作区都空了」那一格挂宿主的快捷入口;没给入口时显示停靠层自带的一行通用提示。
+    /// 拆分留下的空窗格不挂 —— 那里的下一步是拖标签进来或关掉它。
+    /// </summary>
+    private void UpdateNoSessionActions()
+    {
+        object? content = NoSessionHint.IsVisible ? WorkspaceControl?.EmptyWorkspaceContent : null;
+        NoSessionActions.ContentTemplate = WorkspaceControl?.EmptyWorkspaceContentTemplate;
+        NoSessionActions.Content = content;
+        NoSessionActions.IsVisible = content is not null;
+        NoSessionDefaultHint.IsVisible = content is null;
     }
 
     private void RestoreContentMotion()
@@ -400,7 +418,13 @@ public partial class DockGroupControl : UserControl
     /// <summary>纵排时「+」的左边距:让 14px 的「+」字形与标签内容(左内边距 14)对齐。</summary>
     private const double NewTabSideInset = 9;
 
-    /// <summary>宿主接没接「+」变了(<see cref="DockWorkspaceControl.NewTabRequested" /> 的订阅增减),重摆一次。</summary>
+    /// <summary>「▾」的宽度:窄一截,读作「+」的附属而不是第二枚按钮。</summary>
+    private const double NewTabMenuButtonWidth = 16;
+
+    /// <summary>「+」与「▾」之间的缝。</summary>
+    private const double NewTabMenuButtonGap = 1;
+
+    /// <summary>宿主接没接「+」/「▾」变了(<see cref="DockWorkspaceControl.NewTabRequested" /> 等的订阅增减),重摆一次。</summary>
     internal void RefreshNewTabButton() => UpdateNewTabButton();
 
     /// <summary>
@@ -411,16 +435,29 @@ public partial class DockGroupControl : UserControl
     private void UpdateNewTabButton()
     {
         bool available = Group is not null && WorkspaceControl?.CanRequestNewTab == true;
+        bool menu = available && WorkspaceControl?.CanRequestNewTabMenu == true;
         bool vertical = IsVerticalStrip;
-        double reserve = NewTabButtonSize + (2 * NewTabButtonGap);
+        // 纵排时「▾」摆在「+」右边,不占排列方向上的长度;横排时两枚一起让出来。
+        double reserve = NewTabButtonSize + (2 * NewTabButtonGap)
+                         + (menu && !vertical ? NewTabMenuButtonWidth + NewTabMenuButtonGap : 0);
         Thickness margin = !available ? default
-                         : vertical ? new Thickness(0, 0, 0, reserve)
+                         : vertical ? new Thickness(0, 0, 0, NewTabButtonSize + (2 * NewTabButtonGap))
                          : new Thickness(0, 0, reserve, 0);
         if (TabScroll.Margin != margin)
         {
             TabScroll.Margin = margin;
         }
         NewTabButton.IsVisible = available;
+        if (available)
+        {
+            string tip = WorkspaceControl?.NewTabToolTip ?? Strings.Get("Dock_NewTab");
+            if (!Equals(ToolTip.GetTip(NewTabButton), tip))
+            {
+                ToolTip.SetTip(NewTabButton, tip);
+                Avalonia.Automation.AutomationProperties.SetName(NewTabButton, tip);
+            }
+        }
+        NewTabMenuButton.IsVisible = menu;
         if (!available)
         {
             return;
@@ -443,6 +480,8 @@ public partial class DockGroupControl : UserControl
         }
         Canvas.SetLeft(NewTabButton, Math.Round(x));
         Canvas.SetTop(NewTabButton, Math.Round(y));
+        Canvas.SetLeft(NewTabMenuButton, Math.Round(x + NewTabButtonSize + NewTabMenuButtonGap));
+        Canvas.SetTop(NewTabMenuButton, Math.Round(y));
     }
 
     /// <summary>最后一个标签在「+」所在图层里的边界(已含滚动偏移);没有标签或还没排版时为 null。</summary>
@@ -455,6 +494,15 @@ public partial class DockGroupControl : UserControl
             return null;
         }
         return new Rect(origin, container.Bounds.Size);
+    }
+
+    /// <summary>「▾」:请宿主以这枚按钮为锚弹出新建菜单,开出的标签落进这一格。</summary>
+    private void NewTabMenu_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Group is { } group)
+        {
+            WorkspaceControl?.RequestNewTabMenu(group, NewTabMenuButton);
+        }
     }
 
     /// <summary>「+」:请宿主在这一格里新开会话。停靠层不认识会话,只报是哪一格。</summary>

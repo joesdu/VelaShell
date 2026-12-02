@@ -33,7 +33,21 @@ public sealed class DockWorkspaceControl : Panel
     /// </summary>
     private readonly List<(DockNode Node, DefinitionBase Definition, bool Horizontal)> _observedTracks = [];
 
-    static DockWorkspaceControl() => WorkspaceProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, e) => control.OnWorkspaceChanged(e));
+    static DockWorkspaceControl()
+    {
+        WorkspaceProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, e) => control.OnWorkspaceChanged(e));
+        EmptyWorkspaceContentProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNoSessionActions());
+        EmptyWorkspaceContentTemplateProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNoSessionActions());
+        NewTabToolTipProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNewTabButtons());
+    }
+
+    private void RefreshNoSessionActions()
+    {
+        foreach (DockGroupControl groupControl in _groupControls)
+        {
+            groupControl.RefreshNoSessionActions();
+        }
+    }
 
     /// <summary>构造工作区控件,并初始化其标签拖拽控制器。</summary>
     public DockWorkspaceControl() => DragController = new DockDragController(this);
@@ -86,6 +100,80 @@ public sealed class DockWorkspaceControl : Panel
             workspace.ActivateDocument(active);
         }
         _newTabRequested?.Invoke(group);
+    }
+
+    /// <summary>
+    /// 「+」旁边那枚窄「▾」被按下:请宿主在锚点(这枚「▾」)处弹出新建菜单,菜单里开出的标签落进参数那一格。
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="NewTabRequested" /> 同一个分工:停靠层不知道菜单里有什么(本地 shell、新建连接……),
+    /// 只报「哪一格、锚在哪」。触发之前同样先把那一格设为活动窗格。没人订阅时「▾」不显示。
+    /// </remarks>
+    public event Action<DockGroup, Control>? NewTabMenuRequested
+    {
+        add
+        {
+            _newTabMenuRequested += value;
+            RefreshNewTabButtons();
+        }
+        remove
+        {
+            _newTabMenuRequested -= value;
+            RefreshNewTabButtons();
+        }
+    }
+
+    /// <summary>有没有人接「▾」;没有时各窗格不显示它。</summary>
+    internal bool CanRequestNewTabMenu => _newTabMenuRequested is not null;
+
+    /// <summary>「▾」被按下(鼠标或键盘):先让这一格成为活动窗格,再请宿主在锚点处弹菜单。</summary>
+    internal void RequestNewTabMenu(DockGroup group, Control anchor)
+    {
+        if (Workspace is { } workspace && group.ActiveDocument is { } active)
+        {
+            workspace.ActivateDocument(active);
+        }
+        _newTabMenuRequested?.Invoke(group, anchor);
+    }
+
+    private Action<DockGroup, Control>? _newTabMenuRequested;
+
+    /// <summary>
+    /// 整个工作区一个标签都没有时,在「还没有打开任何会话」下面显示的内容(宿主给的快捷入口);
+    /// null = 只显示停靠层自带的一行提示。配合 <see cref="EmptyWorkspaceContentTemplate" /> 使用。
+    /// </summary>
+    public static readonly StyledProperty<object?> EmptyWorkspaceContentProperty =
+        AvaloniaProperty.Register<DockWorkspaceControl, object?>(nameof(EmptyWorkspaceContent));
+
+    /// <summary>
+    /// 「+」的提示文字;null = 停靠层自带的「新建标签页」。宿主把「+」换成别的动作(如直接开默认本地终端)时用它说清楚会发生什么。
+    /// </summary>
+    public static readonly StyledProperty<string?> NewTabToolTipProperty =
+        AvaloniaProperty.Register<DockWorkspaceControl, string?>(nameof(NewTabToolTip));
+
+    /// <inheritdoc cref="NewTabToolTipProperty" />
+    public string? NewTabToolTip
+    {
+        get => GetValue(NewTabToolTipProperty);
+        set => SetValue(NewTabToolTipProperty, value);
+    }
+
+    /// <summary>画 <see cref="EmptyWorkspaceContent" /> 用的模板。</summary>
+    public static readonly StyledProperty<Avalonia.Controls.Templates.IDataTemplate?> EmptyWorkspaceContentTemplateProperty =
+        AvaloniaProperty.Register<DockWorkspaceControl, Avalonia.Controls.Templates.IDataTemplate?>(nameof(EmptyWorkspaceContentTemplate));
+
+    /// <inheritdoc cref="EmptyWorkspaceContentProperty" />
+    public object? EmptyWorkspaceContent
+    {
+        get => GetValue(EmptyWorkspaceContentProperty);
+        set => SetValue(EmptyWorkspaceContentProperty, value);
+    }
+
+    /// <inheritdoc cref="EmptyWorkspaceContentTemplateProperty" />
+    public Avalonia.Controls.Templates.IDataTemplate? EmptyWorkspaceContentTemplate
+    {
+        get => GetValue(EmptyWorkspaceContentTemplateProperty);
+        set => SetValue(EmptyWorkspaceContentTemplateProperty, value);
     }
 
     private void RefreshNewTabButtons()

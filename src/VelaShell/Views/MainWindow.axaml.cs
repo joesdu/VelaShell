@@ -212,6 +212,11 @@ public partial class MainWindow : Window
         if (this.FindControl<DockWorkspaceControl>("DockHost") is { } dockHost)
         {
             dockHost.NewTabRequested += pane => (DataContext as MainWindowViewModel)?.OpenNewTabInPane(pane);
+            // 「+」旁边的「▾」:本机有本地 shell(Windows)才接,没接时停靠层不显示它。
+            if (LocalShellCatalog.DetectShells().Count > 0)
+            {
+                dockHost.NewTabMenuRequested += ShowNewTabMenu;
+            }
         }
         DataContextChanged += (_, _) =>
         {

@@ -1442,8 +1442,21 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 Icon: "Icon.layout-template"
             )
         );
-        // 本地终端(§12 P1-1):按本机安装情况动态注册 PowerShell/CMD/WSL/Git Bash 入口。
-        foreach (LocalShellInfo shell in LocalShellCatalog.DetectShells())
+        // 本地终端(§12 P1-1):按本机安装情况动态注册默认入口及 PowerShell/CMD/WSL/Git Bash 入口。
+        IReadOnlyList<LocalShellInfo> localShells = LocalShells;
+        if (localShells.Count > 0)
+        {
+            Commands.Register(
+                new(
+                    "local.default",
+                    Strings.Get("Cmd_OpenDefaultLocalTerminal"),
+                    Strings.Get("CmdCat_Session"),
+                    () => _ = OpenDefaultLocalTerminalAsync(),
+                    Icon: "Icon.terminal"
+                )
+            );
+        }
+        foreach (LocalShellInfo shell in localShells)
         {
             LocalShellInfo captured = shell;
             Commands.Register(
@@ -1459,10 +1472,92 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     }
 
     /// <summary>
+    /// 本机探测到的本地 shell(第一次用到时探测一次,只查文件是否存在;非 Windows 为空)。
+    /// 命令面板、标签栏「▾」菜单、空工作区按钮与本地文件栏右键共用这一份。
+    /// </summary>
+    public IReadOnlyList<LocalShellInfo> LocalShells => field ??= LocalShellCatalog.DetectShells();
+
+    /// <summary>
+    /// 菜单里的本地 shell(标签栏「▾」、本地文件栏右键共用一份);默认 shell 的「默认」标记随设置更新。
+    /// </summary>
+    public IReadOnlyList<LocalShellMenuItem> LocalShellMenuItems => field ??= [.. LocalShells.Select(s => new LocalShellMenuItem(s))];
+
+    /// <summary>空工作区的快捷入口(方案 B),交给停靠层的 <c>EmptyWorkspaceContent</c> 显示。</summary>
+    public EmptyWorkspaceViewModel EmptyWorkspace => field ??= new(
+        LocalShells,
+        () => _ = OpenNewConnectionAsync(),
+        shell => _ = OpenLocalTerminalAsync(shell));
+
+    /// <summary>
+    /// 标签栏「+」的提示:「+」改成直接开默认本地终端时写明开哪一个;null = 停靠层默认的「新建标签页」。
+    /// </summary>
+    public string? NewTabToolTip
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>按设置解析默认本地 shell;本机没有本地 shell 时为 null。</summary>
+    public async Task<LocalShellInfo?> ResolveDefaultLocalShellAsync()
+    {
+        if (LocalShells.Count == 0)
+        {
+            return null;
+        }
+        AppSettings settings = _settingsService is not null
+            ? await _settingsService.GetSnapshotAsync()
+            : new();
+        return LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId);
+    }
+
+    /// <summary>按设置里的首选本地 shell 打开一个本地终端标签。</summary>
+    public async Task OpenDefaultLocalTerminalAsync(string? workingDirectory = null)
+    {
+        if (await ResolveDefaultLocalShellAsync().ConfigureAwait(true) is { } shell)
+        {
+            await OpenLocalTerminalAsync(shell, workingDirectory).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// 标签栏「▾」菜单里选了一个本地 shell:新标签精确落进按下「▾」的那一格(与「+」同一张落点票据)。
+    /// </summary>
+    /// <param name="pane">按下「▾」的那一格。</param>
+    /// <param name="shell">要打开的 shell。</param>
+    public async Task OpenLocalTerminalInPaneAsync(DockGroup pane, LocalShellInfo shell)
+    {
+        ArgumentNullException.ThrowIfNull(pane);
+        ArgumentNullException.ThrowIfNull(shell);
+        if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
+        {
+            Layout.ActivateDocument(active);
+        }
+        using IDisposable target = Layout.TargetNewDocumentsAt(pane);
+        await OpenLocalTerminalAsync(shell).ConfigureAwait(true);
+    }
+
+    /// <summary>「▾」菜单里新建连接那一项:与「+」默认动作同一条流程,标签落进那一格。</summary>
+    /// <param name="pane">按下「▾」的那一格。</param>
+    public async Task OpenNewConnectionInPaneAsync(DockGroup pane)
+    {
+        ArgumentNullException.ThrowIfNull(pane);
+        if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
+        {
+            Layout.ActivateDocument(active);
+        }
+        using IDisposable target = Layout.TargetNewDocumentsAt(pane);
+        await OpenNewConnectionAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
     /// 打开一个本地终端标签:走与 SSH 相同的 桥 → VT 引擎 → 自绘控件 管线,
     /// 传输层换成 ConPTY(输出恒为 UTF-8,不套用设置里的远端编码)。
     /// </summary>
-    public async Task OpenLocalTerminalAsync(LocalShellInfo shell)
+    public Task OpenLocalTerminalAsync(LocalShellInfo shell) =>
+        OpenLocalTerminalAsync(shell, workingDirectory: null);
+
+    /// <summary>打开一个本地终端标签,可指定显式起始目录覆盖全局默认目录。</summary>
+    public async Task OpenLocalTerminalAsync(LocalShellInfo shell, string? workingDirectory)
     {
         AppSettings settings = _settingsService is not null
             ? await _settingsService.GetSnapshotAsync()
@@ -1478,6 +1573,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             TerminalTypeName = TerminalType.XtermColor256.ToTermName(),
             EncodingName = "UTF-8",
             LocalShell = shell,
+            LocalShellWorkingDirectoryOverride = workingDirectory,
         };
         terminalTab.ReconnectRequested += (_, _) => _ = ReconnectTabAsync(terminalTab);
         terminalTab.Disconnected += (_, _) => OnTabDisconnected(terminalTab);
@@ -1565,11 +1661,21 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         AppSettings settings
     )
     {
+        LocalShellLaunchPlan plan = LocalShellCatalog.BuildLaunchPlan(
+            shell,
+            settings.TerminalBehavior,
+            tab.LocalShellWorkingDirectoryOverride
+        );
+        if (plan.MissingConfiguredDirectory is { } missingDir)
+        {
+            Toasts.Warning(Strings.Format("Msg_LocalShellMissingDirFallback", missingDir));
+        }
         var stream = ConPtyShellStream.Start(
-            shell.CommandLine,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            plan.CommandLine,
+            plan.WorkingDirectory,
             tab.TerminalEmulator.Columns,
-            tab.TerminalEmulator.Rows
+            tab.TerminalEmulator.Rows,
+            plan.EnvironmentOverrides
         );
         await tab.AttachTransportAsync(stream).ConfigureAwait(true);
         tab.Start();
@@ -2441,6 +2547,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             _quickCommandRunner is not null && settings.Appearance.ShowQuickCommandsPanel;
         Layout.MultiRowTabs = settings.Appearance.MultiRowTabs;
         ApplyTabBarPosition(settings.Appearance);
+        EmptyWorkspace.ApplyDefaultShell(settings.TerminalBehavior.DefaultLocalShellId);
+        LocalShellInfo? defaultShell = LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId);
+        foreach (LocalShellMenuItem item in LocalShellMenuItems)
+        {
+            item.IsDefault = ReferenceEquals(item.Shell, defaultShell);
+        }
+        NewTabToolTip = settings.TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell && defaultShell is not null
+            ? Strings.Format("Dock_NewTabLocalShell", defaultShell.Name)
+            : null;
     }
 
     /// <summary>
@@ -2466,7 +2581,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     public void OpenNewTabInPane(DockGroup pane) => _ = OpenNewTabInPaneAsync(pane);
 
     /// <summary>
-    /// 「+」的整条流程:那一格先成为活动窗格,再走与 <c>Ctrl+T</c> 同一个新建连接对话框;
+    /// 「+」的整条流程:那一格先成为活动窗格,再走与 <c>Ctrl+T</c> 同一个新建连接对话框
+    /// (设置 → 终端 → 本地终端把「+」改成 <see cref="TabPlusActions.LocalShell" /> 且本机有本地 shell 时,改为直接开默认本地终端);
     /// 连出来的标签<b>精确落进按下的那一格</b>,哪怕布局里另有空窗格(维护者 2026-10-25 定:按下的那格优先于空窗格)。
     /// </summary>
     /// <remarks>
@@ -2481,6 +2597,18 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
         {
             Layout.ActivateDocument(active);
+        }
+        if (LocalShells.Count > 0)
+        {
+            AppSettings settings = _settingsService is not null
+                ? await _settingsService.GetSnapshotAsync().ConfigureAwait(true)
+                : new();
+            if (settings.TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell
+                && LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId) is { } shell)
+            {
+                await OpenLocalTerminalInPaneAsync(pane, shell).ConfigureAwait(true);
+                return;
+            }
         }
         using IDisposable target = Layout.TargetNewDocumentsAt(pane);
         await OpenNewConnectionAsync().ConfigureAwait(true);
@@ -7440,6 +7568,24 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             pane.ShowHiddenFilesToggled = PersistShowHiddenFiles;
             pane.ColumnVisibilityToggled = PersistColumnVisibility;
         }
+        if (content is SftpDocumentViewModel { LocalFiles: { } local })
+        {
+            WireOpenLocalTerminalHere(local);
+        }
+    }
+
+    /// <summary>
+    /// 给双栏文件标签的本地栏挂上右键「在此处打开本地终端」(方案 D):与远端栏的「在此处打开终端」对称,
+    /// 起始目录是右键点中的文件夹或当前浏览的目录,压过设置里的默认启动目录。本机没有本地 shell 时不挂。
+    /// </summary>
+    internal void WireOpenLocalTerminalHere(LocalFilePaneViewModel pane)
+    {
+        if (LocalShells.Count == 0)
+        {
+            return;
+        }
+        pane.LocalShellMenuItems = LocalShellMenuItems;
+        pane.OpenLocalTerminalAt = (shell, directory) => OpenLocalTerminalAsync(shell, directory);
     }
 
     /// <summary>

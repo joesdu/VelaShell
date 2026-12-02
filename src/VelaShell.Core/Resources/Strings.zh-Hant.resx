@@ -1530,6 +1530,9 @@
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>開啟本機終端機:{0}</value>
   </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>開啟預設本機終端機</value>
+  </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>開啟設定</value>
   </data>
@@ -2112,6 +2115,30 @@
   <data name="Dock_NewTab" xml:space="preserve">
     <value>新增分頁</value>
   </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>開啟本機終端機或新增連線</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>開啟預設本機終端機 ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>新增遠端連線…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>開啟本機終端機</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>從資源管理器選一台機器,新增一個遠端連線,或直接開啟本機終端機</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>開啟本機終端機 ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>預設</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>在此處開啟本機終端機</value>
+  </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>關閉</value>
   </data>
@@ -2523,6 +2550,9 @@
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>啟動 {0} 失敗:{1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>啟動目錄 {0} 不存在,已改在使用者主目錄開啟</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>記憶體: {0} / {1} GB（{2:F1}%）</value>
@@ -4374,6 +4404,45 @@
   </data>
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>連線後(以及之後 su / sudo 進入新 shell 時)靜默安裝目錄回報掛鉤,供檔案瀏覽器「跟隨終端機目錄」使用;關閉則不注入任何指令</value>
+  </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>本機終端機</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>預設本機 Shell</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「開啟預設本機終端機」使用的 Shell;本機未安裝所選項目時自動採用第一個偵測到的</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>自動(採用第一個偵測到的)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>啟動目錄</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash 的起始目錄。支援絕對路徑、~ 與 %環境變數%;留空為使用者主目錄,目錄不存在時回退到主目錄</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL 啟動目錄</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>可填 Linux 路徑(~/src、/home/...)或 Windows 資料夾;留空為發行版家目錄 ~,比 /mnt/c 快得多</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>選擇啟動目錄</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>分頁列 + 按鈕</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>分頁列末端 + 的動作;旁邊的 ▾ 一律列出所有本機 Shell</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>新增連線</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>開啟預設本機終端機</value>
   </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>Shell 整合(命令區塊)</value>

@@ -1469,6 +1469,9 @@ If this keeps happening, close any other VelaShell windows and try again.</value
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>Open Local Terminal: {0}</value>
   </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>Open Default Local Terminal</value>
+  </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>Open Settings</value>
   </data>
@@ -2003,6 +2006,30 @@ If this keeps happening, close any other VelaShell windows and try again.</value
   <data name="Dock_NewTab" xml:space="preserve">
     <value>New Tab</value>
   </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>Open a local terminal or a new connection</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>Open default local terminal ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>New remote connection…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>Open local terminal</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>Pick a machine in the explorer, create a remote connection, or open a terminal on this computer</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>Open local terminal ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>Open local terminal here</value>
+  </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>Close</value>
   </data>
@@ -2414,6 +2441,9 @@ Paste anyway?</value>
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>Failed to start {0}: {1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>Startup directory {0} does not exist; opened in the home directory instead</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>Memory: {0} / {1} GB ({2:F1}%)</value>
@@ -4266,6 +4296,45 @@ Rerun anyway?</value>
   </data>
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>Silently installs a directory-report hook after connecting (and again when su / sudo starts a new shell) so the file browser can follow the terminal directory; turn off to inject nothing at all</value>
+  </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>Local terminal</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>Default local shell</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>Used by &quot;Open Default Local Terminal&quot;; if the chosen shell is not installed on this machine, the first detected one is used</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>Automatic (first detected)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>Startup directory</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>Where PowerShell, CMD and Git Bash start. Accepts absolute paths, ~ and %VARIABLES%; leave empty for your home folder. A missing folder falls back to home</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL startup directory</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>Linux paths (~/src, /home/...) or Windows folders; leave empty for the distro home (~), which is much faster than /mnt/c</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>Select startup folder</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>Tab bar + button</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>What the + at the end of the tab bar does; the ▾ next to it always lists every local shell</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>New connection</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>Open default local terminal</value>
   </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>Shell integration (command blocks)</value>

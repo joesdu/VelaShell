@@ -343,6 +343,9 @@
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>ローカルターミナルを開く: {0}</value>
   </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>既定のローカルターミナルを開く</value>
+  </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>設定を開く</value>
   </data>
@@ -984,6 +987,30 @@
   </data>
   <data name="Dock_NewTab" xml:space="preserve">
     <value>新しいタブ</value>
+  </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>ローカルターミナルまたは新しい接続を開く</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>既定のローカルターミナルを開く ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>新しいリモート接続…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>ローカルターミナルを開く</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>エクスプローラーでマシンを選ぶか、リモート接続を新規作成するか、この PC のターミナルを開いてください</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>ローカルターミナルを開く ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>既定</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>ここでローカルターミナルを開く</value>
   </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>閉じる</value>
@@ -2059,6 +2086,9 @@
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>{0} の起動に失敗しました: {1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>起動ディレクトリ {0} が存在しないため、ホームディレクトリで開きました</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>メモリ: {0} / {1} GB（{2:F1}%）</value>
@@ -4013,6 +4043,45 @@
   </data>
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>接続後(および su / sudo で新しいシェルに入ったとき)にディレクトリ通知フックをサイレント設定し、ファイルブラウザーの「ターミナルのディレクトリに追従」で使用します。オフにすると一切注入しません</value>
+  </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>ローカルターミナル</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>既定のローカルシェル</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「既定のローカルターミナルを開く」で使うシェル。選択したシェルがこの PC にない場合は最初に検出されたものを使います</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>自動 (最初に検出されたもの)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>起動ディレクトリ</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash の開始ディレクトリ。絶対パス、~、%環境変数% を使えます。空欄はホームフォルダー、存在しない場合もホームに戻ります</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL の起動ディレクトリ</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>Linux パス (~/src、/home/...) または Windows フォルダー。空欄はディストリビューションのホーム (~) で、/mnt/c よりずっと高速です</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>起動フォルダーを選択</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>タブバーの + ボタン</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>タブバー末尾の + の動作。隣の ▾ には常にすべてのローカルシェルが並びます</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>新しい接続</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>既定のローカルターミナルを開く</value>
   </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>シェル統合(コマンドブロック)</value>

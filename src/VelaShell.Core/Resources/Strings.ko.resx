@@ -343,6 +343,9 @@
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>로컬 터미널 열기: {0}</value>
   </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>기본 로컬 터미널 열기</value>
+  </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>설정 열기</value>
   </data>
@@ -984,6 +987,30 @@
   </data>
   <data name="Dock_NewTab" xml:space="preserve">
     <value>새 탭</value>
+  </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>로컬 터미널 또는 새 연결 열기</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>기본 로컬 터미널 열기 ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>새 원격 연결…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>로컬 터미널 열기</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>탐색기에서 머신을 고르거나, 원격 연결을 새로 만들거나, 이 PC의 터미널을 여세요</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>로컬 터미널 열기 ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>기본</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>여기서 로컬 터미널 열기</value>
   </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>닫기</value>
@@ -2059,6 +2086,9 @@
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>{0} 시작 실패: {1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>시작 디렉터리 {0}이(가) 없어 홈 디렉터리에서 열었습니다</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>메모리: {0} / {1} GB ({2:F1}%)</value>
@@ -4013,6 +4043,45 @@
   </data>
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>연결 후(그리고 su / sudo로 새 셸에 들어갈 때) 디렉터리 보고 훅을 조용히 설치하여 파일 브라우저의 「터미널 디렉터리 따라가기」에 사용합니다. 끄면 아무 명령도 주입하지 않습니다</value>
+  </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>로컬 터미널</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>기본 로컬 셸</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「기본 로컬 터미널 열기」에 사용할 셸. 선택한 셸이 이 PC에 없으면 처음 감지된 셸을 사용합니다</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>자동 (처음 감지된 셸)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>시작 디렉터리</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash의 시작 위치. 절대 경로, ~, %환경 변수%를 지원합니다. 비워 두면 홈 폴더이며, 폴더가 없을 때도 홈으로 돌아갑니다</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL 시작 디렉터리</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>Linux 경로(~/src, /home/...) 또는 Windows 폴더. 비워 두면 배포판 홈(~)이며 /mnt/c보다 훨씬 빠릅니다</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>시작 폴더 선택</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>탭 표시줄 + 버튼</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>탭 표시줄 끝 + 버튼의 동작. 옆의 ▾에는 항상 모든 로컬 셸이 표시됩니다</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>새 연결</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>기본 로컬 터미널 열기</value>
   </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>셸 통합(명령 블록)</value>

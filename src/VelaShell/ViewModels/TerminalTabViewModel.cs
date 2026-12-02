@@ -488,6 +488,11 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     public LocalShellInfo? LocalShell { get; set; }
 
     /// <summary>
+    /// 打开本地终端时显式指定的起始目录(如「在此处打开本地终端」);null = 按终端设置里的默认目录解析。
+    /// </summary>
+    public string? LocalShellWorkingDirectoryOverride { get; set; }
+
+    /// <summary>
     /// true = 本次断开由用户主动触发(断开按钮),自动重连(设置 → 常规)不介入;
     /// 重新挂载传输时复位。
     /// </summary>

@@ -226,6 +226,10 @@ public class AppSettings
     private void NormalizeOutputRules()
     {
         TerminalBehavior ??= new();
+        TerminalBehavior.DefaultLocalShellId ??= string.Empty;
+        TerminalBehavior.LocalShellStartupDirectory ??= string.Empty;
+        TerminalBehavior.WslStartupDirectory ??= string.Empty;
+        TerminalBehavior.TabPlusAction = TabPlusActions.Normalize(TerminalBehavior.TabPlusAction);
         List<OutputRule> rules = [.. (TerminalBehavior.OutputRules ?? []).Where(rule => rule is not null)];
         if (rules.Count > OutputRuleLimits.MaxRules)
         {
@@ -1077,6 +1081,57 @@ public class TerminalBehaviorOptions : ObservableOptions
         get;
         set => Set(ref field, value ?? []);
     } = [];
+
+    /// <summary>
+    /// 默认本地 Shell 标识(如 pwsh / powershell / cmd / wsl / gitbash);留空 = 自动取本机探测到的第一项。
+    /// </summary>
+    public string DefaultLocalShellId
+    {
+        get;
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>
+    /// Windows 本地 Shell(PowerShell / CMD / Git Bash)的默认启动目录;留空 = 用户主目录。
+    /// </summary>
+    public string LocalShellStartupDirectory
+    {
+        get;
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>
+    /// WSL 的默认启动目录;留空或 <c>~</c> = Linux 发行版家目录。
+    /// </summary>
+    public string WslStartupDirectory
+    {
+        get;
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>
+    /// 标签栏「+」主按钮的动作:<see cref="TabPlusActions.Connection" />(新建连接,默认)
+    /// 或 <see cref="TabPlusActions.LocalShell" />(直接打开默认本地终端)。旁边的「▾」不受影响。
+    /// </summary>
+    public string TabPlusAction
+    {
+        get;
+        set => Set(ref field, value ?? TabPlusActions.Connection);
+    } = TabPlusActions.Connection;
+}
+
+/// <summary><see cref="TerminalBehaviorOptions.TabPlusAction" /> 的取值。</summary>
+public static class TabPlusActions
+{
+    /// <summary>「+」打开新建连接对话框(默认)。</summary>
+    public const string Connection = "connection";
+
+    /// <summary>「+」直接打开默认本地终端;本机没有本地 shell 时仍走新建连接。</summary>
+    public const string LocalShell = "localShell";
+
+    /// <summary>不认识的值一律当默认。</summary>
+    public static string Normalize(string? value) =>
+        string.Equals(value, LocalShell, StringComparison.OrdinalIgnoreCase) ? LocalShell : Connection;
 }
 
 /// <summary>设置 - 文件传输(设计 HGwa7)。</summary>
