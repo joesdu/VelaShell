@@ -151,7 +151,14 @@ public partial class MainWindowViewModel
         {
             return Task.CompletedTask;
         }
-        return _lockScreenLoading ??= LoadLockScreenAsync(service);
+        // 只复用还没跑完的那次加载。不能靠加载自己在 finally 里把字段清掉:加载可能在赋值之前就跑完
+        // (Task.Run 先完成就同步走完,或没有同步上下文时续体在线程池上抢先),清空在前、赋值在后,
+        // 字段里就留下一个跑完的任务,之后每次盖锁屏都拿到它、不再加载,锁屏永远收不起来。
+        if (_lockScreenLoading is not { IsCompleted: false })
+        {
+            _lockScreenLoading = LoadLockScreenAsync(service);
+        }
+        return _lockScreenLoading;
     }
 
     private async Task LoadLockScreenAsync(IMasterPasswordService service)
@@ -176,10 +183,6 @@ public partial class MainWindowViewModel
         {
             SecretsLog.LogWarning("Could not show the lock screen: {Error}", ex.Message);
             CompleteLockScreen(unlocked: false);
-        }
-        finally
-        {
-            _lockScreenLoading = null;
         }
     }
 
