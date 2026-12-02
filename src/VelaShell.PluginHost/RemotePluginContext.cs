@@ -43,7 +43,8 @@ internal sealed class RemotePluginContext : IPluginContext, IDisposable
         UiLocal = new(pluginId, Log, rpc, hello.SupportsNotifications);
         Secrets = new RpcSecrets(rpc);
         Clipboard = new RpcClipboard(rpc);
-        Terminal = new RpcTerminal(rpc);
+        TerminalProxy = new(rpc, Log, hello.SupportsCommandBlockActions);
+        Terminal = TerminalProxy;
 
         // 主题:身份的初值来自握手。老宿主不带 ThemeInfo 时按粗粒度的明暗名兜一个 ——
         // 认不出是哪套具名主题,但至少明暗与强调色的占位是对的。
@@ -200,6 +201,9 @@ internal sealed class RemotePluginContext : IPluginContext, IDisposable
 
     /// <inheritdoc cref="HostInfo" />
     internal RpcCommands CommandsProxy { get; }
+
+    /// <summary>终端能力的具体类型:命令块动作的点击经通知回流,Program 要路由到它。</summary>
+    internal RpcTerminal TerminalProxy { get; }
 
     /// <inheritdoc cref="HostInfo" />
     internal RemoteEventHub EventsHub { get; }

@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using Microsoft.Extensions.AI;
 
@@ -191,6 +192,55 @@ public partial class ChatPanelView
         _attachments.Add(new LocalAttachment(file.Name, "", [], text));
     }
 
+    /// <summary>
+    /// 把宿主交过来的终端命令块挂成一个文本附件,输入框空着时预填一句问题,然后把焦点交给输入框(任意线程可调)。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>不自动发送</b>,与 <see cref="SendExternal" /> 不同:那条是用户在命令面板里明说了「解释终端输出」;
+    /// 这里交出去的是一整段输出,会到模型服务商那里,先让用户看见(芯片悬停可预览)、可以删、可以改问法。
+    /// 也不塞进输入框正文:输出里碰巧出现的 <c>@/path</c> 会被当成远端文件引用去读,整段还会进 ↑↓ 历史。
+    /// </para>
+    /// <para>输入框里已经有草稿时不动草稿,只挂附件。附件已满时不挤掉别的,提示用户删一个再来。</para>
+    /// </remarks>
+    public void AttachCommandBlock(string name, string body, string question) => Dispatcher.UIThread.Post(() =>
+    {
+        if (_detached)
+        {
+            return;
+        }
+        if (_attachments.Count >= MaxLocalAttachments)
+        {
+            StatusText.Text = _loc.F("CommandBlockFull", MaxLocalAttachments);
+            return;
+        }
+        _attachments.Add(new LocalAttachment(name, "", [], body));
+        RenderAttachmentChips();
+        if (string.IsNullOrWhiteSpace(InputBox.Text) && !InputBox.IsReadOnly)
+        {
+            InputBox.Text = question;
+        }
+        InputBox.TextArea.Focus();
+        InputBox.CaretOffset = InputBox.Document.TextLength;
+    });
+
+    /// <summary>文本附件芯片的悬停预览:前几行,让用户发出去之前看得见附件里是什么。</summary>
+    private string AttachmentTip(LocalAttachment attachment)
+    {
+        if (attachment.IsImage || attachment.Text.Length == 0)
+        {
+            return _loc["RemoveAttachment"];
+        }
+        const int previewLines = 12;
+        string[] lines = attachment.Text.Split('\n', previewLines + 1);
+        string preview = string.Join('\n', lines.Take(previewLines)).TrimEnd();
+        if (lines.Length > previewLines)
+        {
+            preview += "\n…";
+        }
+        return $"{preview}\n\n{_loc["RemoveAttachment"]}";
+    }
+
     /// <summary>按扩展名判断图片类型;不是图片返回空串。</summary>
     private static string ImageMediaType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
@@ -217,7 +267,7 @@ public partial class ChatPanelView
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             });
             var chip = new Border { Classes = { "refChip" }, Child = row, Cursor = new Cursor(StandardCursorType.Hand) };
-            ToolTip.SetTip(chip, _loc["RemoveAttachment"]);
+            ToolTip.SetTip(chip, AttachmentTip(attachment));
             chip.PointerPressed += (_, e) =>
             {
                 e.Handled = true;

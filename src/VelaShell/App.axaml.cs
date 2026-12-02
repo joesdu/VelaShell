@@ -130,11 +130,14 @@ public class App : Application
                     () => sp.GetService<MainWindowViewModel>(),
                     sp.GetRequiredService<ISshConnectionService>(),
                     sp.GetRequiredService<Infrastructure.Plugins.PluginPermissionGate>()))
-            // 插件终端能力:读取/搜索终端缓冲 + 授权回写(经主窗口视图模型解析会话仿真器)。
+            // 插件登记的终端命令块动作(侧栏右键菜单),全进程一份;主窗口视图模型按它列菜单、把点过的块交回去。
+            .AddSingleton<Services.Plugins.CommandBlockActionRegistry>()
+            // 插件终端能力:读取/搜索终端缓冲 + 授权回写(经主窗口视图模型解析会话仿真器)+ 命令块动作登记。
             .AddSingleton<Func<string, IPluginLogger, PluginSdk.Terminal.ITerminalApi>>(sp =>
                 (pluginId, log) => new Services.Plugins.HostTerminal(pluginId, log,
                     () => sp.GetService<MainWindowViewModel>(),
-                    sp.GetRequiredService<Infrastructure.Plugins.PluginPermissionGate>()))
+                    sp.GetRequiredService<Infrastructure.Plugins.PluginPermissionGate>(),
+                    sp.GetRequiredService<Services.Plugins.CommandBlockActionRegistry>()))
             // 插件终端视图能力:出借宿主的终端仿真器(VT 解析 + 屏幕缓冲 + 输入编码),
             // 外观跟随宿主当前的终端设置。仅进程内插件可用 —— 交出去的是活的原生控件。
             .AddSingleton<PluginSdk.TerminalView.ITerminalViewApi>(sp =>

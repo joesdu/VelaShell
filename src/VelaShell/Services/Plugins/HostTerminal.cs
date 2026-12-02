@@ -23,9 +23,74 @@ public interface ITerminalResolver
 /// 内部串行化,绝不直写 SSH 流)。每插件一个实例(带 pluginId)。
 /// </summary>
 internal sealed class HostTerminal(string pluginId, IPluginLogger log,
-    Func<ITerminalResolver?> resolver, PluginPermissionGate gate) : ITerminalApi
+    Func<ITerminalResolver?> resolver, PluginPermissionGate gate,
+    CommandBlockActionRegistry? blockActions = null) : ITerminalApi, IDisposable
 {
     private const int MaxWriteBytes = 4096;
+    private readonly Lock _blockActionGate = new();
+    private readonly HashSet<BlockActionHandle> _blockActionHandles = [];
+    private bool _disposed;
+
+    /// <summary>有注册表(带界面的宿主)就支持;headless 宿主没有侧栏菜单,不宣告。</summary>
+    public bool SupportsCommandBlockActions => blockActions is not null;
+
+    /// <summary>
+    /// 登记一项命令块动作:id 必须归本插件,文字不能为空;插件停用(本实例释放)时一并撤下。
+    /// </summary>
+    public IDisposable RegisterCommandBlockAction(CommandBlockActionDescriptor action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (blockActions is null)
+        {
+            throw new NotSupportedException("Command block actions are not supported by this host.");
+        }
+        if (!action.Id.StartsWith(pluginId + ".", StringComparison.Ordinal) || action.Id.Length <= pluginId.Length + 1)
+        {
+            throw new ArgumentException($"Command block action id '{action.Id}' must start with '{pluginId}.'.", nameof(action));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(action.Title, nameof(action));
+        ArgumentNullException.ThrowIfNull(action.ExecuteAsync, nameof(action));
+        lock (_blockActionGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var handle = new BlockActionHandle(this, blockActions.Register(pluginId, action, log));
+            _blockActionHandles.Add(handle);
+            return handle;
+        }
+    }
+
+    /// <summary>插件停用:撤下它登记的全部命令块动作。</summary>
+    public void Dispose()
+    {
+        BlockActionHandle[] handles;
+        lock (_blockActionGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            handles = [.. _blockActionHandles];
+            _blockActionHandles.Clear();
+        }
+        foreach (BlockActionHandle handle in handles)
+        {
+            handle.Dispose();
+        }
+    }
+
+    /// <summary>插件拿到的句柄:释放时撤下登记,并从本实例的清单里摘掉(换语言反复登记也不越攒越多)。</summary>
+    private sealed class BlockActionHandle(HostTerminal owner, IDisposable inner) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (owner._blockActionGate)
+            {
+                owner._blockActionHandles.Remove(this);
+            }
+            inner.Dispose();
+        }
+    }
 
     public Task<string> GetOutputAsync(string sessionId, int maxLines = 1000, CancellationToken cancellationToken = default)
     {

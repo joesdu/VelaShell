@@ -608,6 +608,30 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     public event Action<string>? CommandRerunRequested;
 
     /// <summary>
+    /// 侧栏菜单里排在「复制」「重跑」之后的命令块动作(插件经 SDK 登记的,比如 AI 助手的「交给 AI 分析」)。
+    /// 每次弹菜单时问一次;null 或空表时菜单与原来一样。
+    /// </summary>
+    /// <remarks>
+    /// 控件不认识插件,也不该认识:谁登记了什么、交给谁,都是宿主的事。控件只管灰不灰、快照怎么切。
+    /// </remarks>
+    public Func<IReadOnlyList<CommandBlockMenuAction>>? CommandBlockActions { get; set; }
+
+    /// <summary>
+    /// 用户点了 <see cref="CommandBlockActions" /> 里的某一项:动作 id 与那一块的快照(命令、输出、退出码)。
+    /// </summary>
+    /// <remarks>
+    /// 输出只取块尾的 <see cref="CommandBlockActionOutputMaxLines" /> 行 / <see cref="CommandBlockActionOutputMaxChars" /> 字
+    /// (<see cref="CommandBlocks.OutputOf" />),看不见的字已剔掉。
+    /// </remarks>
+    public event Action<string, CommandBlockSnapshot>? CommandBlockActionInvoked;
+
+    /// <summary>交给命令块动作的输出最多保留的逻辑行数(从块尾往前数)。</summary>
+    internal const int CommandBlockActionOutputMaxLines = 200;
+
+    /// <summary>交给命令块动作的输出最多保留的字符数。</summary>
+    internal const int CommandBlockActionOutputMaxChars = 16_000;
+
+    /// <summary>
     /// 选中时 Ctrl+C 复制:开 = 有选区时 Ctrl+C 复制选中内容而不发送中断(无选区
     /// 仍发送中断);关 = Ctrl+C 始终作为中断信号 ^C 发往 PTY。
     /// </summary>
@@ -801,7 +825,8 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     public event Action<bool, bool, bool, bool, bool>? GutterOptionsChanged;
 
     /// <summary>侧栏右键菜单的本地化标签(行号 / 时间戳 / 折叠标记 / 空白 / 分隔线 / 复制这条命令 / 重跑),由上层按当前语言注入。</summary>
-    public GutterMenuLabels GutterMenu { get; set; } = new("行号", "时间戳", "折叠标记", "空白", "分隔线", "复制这条命令", "重跑这条命令");
+    public GutterMenuLabels GutterMenu { get; set; } =
+        new("行号", "时间戳", "折叠标记", "空白", "分隔线", "复制这条命令", "重跑这条命令");
 
     /// <summary>
     /// 启用操作系统输入法(中文/日文/韩文组字)。关闭 = 终端从不提供 IME 客户端。
@@ -3243,7 +3268,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         var menu = new ContextMenu();
         if (absRow >= 0 && Emulator.HasPromptMarks && CommandBlocks.BlockAt(Emulator.Screen, absRow) is { } block)
         {
-            AddCommandBlockItems(menu, labels, CommandBlocks.CommandInputOf(Emulator.Screen, block));
+            CommandInput? input = CommandBlocks.CommandInputOf(Emulator.Screen, block);
+            AddCommandBlockItems(menu, labels, input);
+            AddCommandBlockActionItems(menu, block, input);
             menu.Items.Add(new Separator());
         }
         AddGutterMenuItem(menu, labels.LineNumber, ShowLineNumber, v => ShowLineNumber = v);
@@ -3313,6 +3340,56 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         };
         menu.Items.Add(copy);
         menu.Items.Add(rerun);
+    }
+
+    /// <summary>
+    /// 插件登记的命令块动作(<see cref="CommandBlockActions" />),一项一行;已知失败的块上用 <see cref="CommandBlockMenuAction.FailedTitle" />。
+    /// 没有登记时什么都不加。
+    /// </summary>
+    /// <remarks>
+    /// <para>灰掉的几种情形(每一项同一口径):</para>
+    /// <list type="bullet">
+    /// <item><b>这条命令还在跑</b>(块里有光标且 <see cref="TerminalEmulator.IsCommandRunning" />):输出还没完,
+    /// 交出去的是半截,退出码也还没有。</item>
+    /// <item><b>命令里夹着看不见的字</b>(<see cref="CommandInput.CanCopy" /> 为 false):多半是输出里伪造的标记,
+    /// 与「复制」「重跑」同一条口径。</item>
+    /// <item><b>命令切不出来、也没有输出</b>:没有东西可交。命令切不出来(老集成脚本不发 B)但有输出时照样能交,
+    /// 只是不带命令。</item>
+    /// </list>
+    /// <para>快照在菜单弹出时就切好:用户交出去的是他此刻在菜单里点的那一块。</para>
+    /// </remarks>
+    private void AddCommandBlockActionItems(ContextMenu menu, CommandBlock block, CommandInput? input)
+    {
+        if (CommandBlockActions?.Invoke() is not { Count: > 0 } actions)
+        {
+            return;
+        }
+        int cursorAbs = Emulator.Screen.ScrollbackCount + Emulator.Screen.CursorY;
+        bool running = Emulator.IsCommandRunning && cursorAbs >= block.PromptRow && cursorAbs <= block.LastRow;
+        bool usable = !running && (input is null ? block.HasOutput : input.CanCopy);
+        CommandBlockSnapshot? snapshot = usable
+            ? new CommandBlockSnapshot(
+                input?.Text,
+                CommandBlocks.OutputOf(Emulator.Screen, block, CommandBlockActionOutputMaxLines, CommandBlockActionOutputMaxChars),
+                block.ExitCode)
+            : null;
+        foreach (CommandBlockMenuAction action in actions)
+        {
+            var item = new MenuItem
+            {
+                Header = block.Failed && !string.IsNullOrWhiteSpace(action.FailedTitle) ? action.FailedTitle : action.Title,
+                IsEnabled = snapshot is not null
+            };
+            string id = action.Id;
+            item.Click += (_, _) =>
+            {
+                if (snapshot is not null)
+                {
+                    CommandBlockActionInvoked?.Invoke(id, snapshot);
+                }
+            };
+            menu.Items.Add(item);
+        }
     }
 
     /// <summary>把命令文本写进系统剪贴板(「复制这条命令」)。</summary>

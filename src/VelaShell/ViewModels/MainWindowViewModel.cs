@@ -278,9 +278,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         BackgroundUpdateDownload? backgroundUpdateDownload = null,
         IMasterKeyStatusSource? masterKeyStatus = null,
         LayoutTemplateStore? layoutTemplateStore = null,
-        IMasterPasswordGate? masterPassword = null
+        IMasterPasswordGate? masterPassword = null,
+        Services.Plugins.CommandBlockActionRegistry? commandBlockActions = null
     )
     {
+        // 插件登记的命令块动作(侧栏右键);无 UI 单测传 null 时自己建一个空的,菜单与没装插件时一样。
+        CommandBlockActions = commandBlockActions ?? new Services.Plugins.CommandBlockActionRegistry();
         _credentialResolver = credentialResolver;
         // 可选主密码:连接的构建点之前过闸口、解锁 / 锁定时重读会话树、锁着时挂起的自动重连解锁后重试(MasterPassword 分部)。
         MasterPassword = masterPassword;
@@ -1666,6 +1669,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // shell 退出(exit)后覆盖层上的“关闭标签”按钮靠这条订阅生效;缺了它本地终端
         // 标签退出后点关闭没有任何反应。
         terminalTab.CloseRequested += (_, _) => CloseTerminalTab(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
@@ -3505,6 +3510,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         terminalTab.ConnectionInfoRequested += (_, _) => OpenConnectionInfo(terminalTab);
         // 失败覆盖层上的「放开这几个算法并重连」。
         terminalTab.AllowAlgorithmsRequested += (_, _) => _ = AllowAlgorithmsAndReconnectAsync(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
