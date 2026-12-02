@@ -4083,3 +4083,30 @@ OpenAI Chat / Responses 主对话按会话发送路由键；为避免严格兼�
 文档：velashell-docs 的 `host/architecture.md` 新增 §11「日志」，`交互与界面规格` 里外部编辑日志的行格式与上限、`凭据管理器集成设计` §5.11 的诊断日志写法同步更新，中英两份都改了。
 
 验证：`dotnet build VelaShell.slnx -warnaserror` 与 `-p:Features=runtime-async=off`（扫 CS4007）均 0 警告通过。`DiagnosticLogTests` 重写为 17 项，对着真实 Serilog 管道断言：行格式与字符串去引号、异常续行、`[SSH]` 断开行与 `DiagnosticRedactor` 脱敏兼容、`RemoteEdit` 分流隔离、`startup.log` 双写、`MinimumLevel.Override` 仅放开 `Suggest` 的 Debug、每日大小封顶不拆 `_001`、双实例并发 `shared: true` 写入与在线导出诊断包、结构化属性与 `BeginScope` 透传、故障提供程序吞异常、`Trace` 桥接、`VELASHELL_LOG_LEVEL` 解析、保留期清理。原先挂 `TraceListener` 断言日志的四组用例（`SshDisconnectLogIntegrationTests`、`RemoteTransferTests`、`FireAndForgetTests`、`StartupTraceTests`）改用共享的 `TestSupport/LogCapture`。全量：Core / Infrastructure / VelaShell.Tests 及其余测试项目全部通过；`VelaShell.Plugin.Ai.Tests` 仍是 §366 记的那 7 项（本机 Store 版 `pwsh.exe` 拒绝访问），与本次无关。需要 Docker 的 `SshDisconnectLogIntegrationTests` 没有容器时跳过，本次没有真跑。
+## 368. 本地终端：默认 Shell 与启动目录（2026-12-02）
+
+本地终端此前一律以 `%USERPROFILE%` 作 `lpCurrentDirectory` 启动，但 Git Bash 的 `/etc/profile` 会再 `cd $HOME`，WSL 不带 `--cd` 时继承 Windows 目录落进 `/mnt/c/…`（父进程在 System32 时就是 `/mnt/c/Windows/System32`），也没有配置入口。
+
+- **设置**（「设置 → 终端 → 本地终端」，只在探测到本地 shell 时显示）：默认本地 Shell（`TerminalBehavior.DefaultLocalShellId`，空 = 自动取第一个探测到的；本机没装所选项时按自动解析，不改写配置）、启动目录（`LocalShellStartupDirectory`，作用于 PowerShell 7 / Windows PowerShell / CMD / Git Bash，空 = 主目录，认绝对路径、`~`、`~/…`、相对主目录的路径与 `%变量%`，旁边有「浏览」）、WSL 启动目录（`WslStartupDirectory`，空 = 发行版家目录 `~`，只在装了 WSL 时显示）。
+- **启动计划**（`LocalShellCatalog.BuildLaunchPlan`）：返回命令行、Win32 工作目录、附加环境变量与「因不存在而回退」的原目录。pwsh 另加 `-WorkingDirectory`；Git Bash 注入 `CHERE_INVOKING=1`（`ConPtyShellStream.Start` 新增 `environmentOverrides`，用 `CREATE_UNICODE_ENVIRONMENT` 传整块环境，其余变量原样继承）。WSL：`--cd` 只认 `~`、`/…` 与 Windows 绝对路径，且目标不存在时直接退出，所以 Linux 路径走 `--cd ~ -e sh -c "cd -- <路径>; exec \"${SHELL:-/bin/sh}\" -l"`（路径按 sh 单引号字面量转义，目录不在时 sh 报一行错、停在家目录），Windows 目录存在时 `--cd "<目录>"`，不存在回退 `--cd ~`。
+- **回退**：Windows 侧配置的目录不存在时改在主目录打开，弹一条警告「启动目录 {0} 不存在,已改在用户主目录打开」，不再因 Win32 267 打不开。显式目录（`TerminalTabViewModel.LocalShellWorkingDirectoryOverride`，本地栏右键入口用）压过设置。
+- **命令面板**：新增「打开默认本地终端」（`local.default`）。
+
+文档：`manual.md` / `manual.en.md` §7.1、功能速查表与 §15.3 设置表；velashell-docs `host/settings-audit.md` 第二十四批。
+
+验证：`LocalShellLaunchPlanTests` 10 项（Windows 限定）覆盖各 shell 的命令行、环境变量、回退与 WSL 三种路径；WSL 的引号经 Win32 命令行实测。
+
+## 369. 本地终端入口：标签栏「+ ▾」、空工作区按钮、本地栏右键（2026-12-02）
+
+本地终端此前只能从命令面板打开。按设计稿（canvas 预览的方案 A / B / C1 / C2 / D）选定 A + B + D 组合实现，C（把本地 shell 存成资源管理器里的连接）不做。
+
+- **A 标签栏「▾」**：停靠层在「+」右侧 1px 加一枚 16px 宽的「▾」（`DockGroupControl.NewTabMenuButton`），只在宿主订阅了 `DockWorkspaceControl.NewTabMenuRequested` 且「+」可见时出现；横排让位按两枚一起算，纵排只让「+」那一排。点它先激活那一格，再把「哪一格 + 锚点」报给宿主。宿主（`MainWindow.NewTabMenu.cs`）弹 `MenuFlyout`：「新建远程连接…」（带用户此刻 `session.new` 的键位）→ 分隔线 → 「打开本地终端」节标题 → 各 shell，默认 shell 行尾标「默认」。菜单里开的标签与「+」同用 `Layout.TargetNewDocumentsAt` 落进那一格（`OpenLocalTerminalInPaneAsync` / `OpenNewConnectionInPaneAsync`）。只在本机探测到本地 shell 时订阅，非 Windows 不出现。
+- **「+」可改成开本地终端**：新设置「标签栏 + 按钮」（`TerminalBehavior.TabPlusAction`，`connection` / `localShell`，`TabPlusActions.Normalize` 把未知值归为 `connection`，默认新建连接）。设成 `localShell` 时 `OpenNewTabInPaneAsync` 直接在那一格开默认本地终端；停靠层新增 `NewTabToolTip`，宿主把「+」的悬停提示与读屏名改成「打开默认本地终端 (<shell>)」，null 时仍是「新建标签页」。
+- **B 空工作区**：停靠层新增 `EmptyWorkspaceContent` / `EmptyWorkspaceContentTemplate`，只在「整个工作区都空了」的那一格（`NoSessionHint` 可见时）挂，顶替自带的那行提示；拆分留下的空窗格不挂。宿主给 `EmptyWorkspaceViewModel`：提示行（有本地 shell 时多提一句本机终端）、强调色「新建远程连接…」、描边「打开本地终端 (<默认 shell>)」、其余 shell 的小按钮；默认 shell 在 `ApplyShellPreferences` 里随设置刷新。
+- **D 本地栏右键**：`LocalFilePaneViewModel` 新增 `OpenLocalTerminalAt`（宿主回调）、`LocalShellMenuItems`、`CanOpenLocalTerminalHere`、`OpenLocalTerminalHereCommand` 与 `LocalTerminalDirectory`（只选中一个普通文件夹时用它，否则当前目录）。`LocalFilePaneView` 右键在「上传」下加「在此处打开本地终端」子菜单。只有双栏文件标签的本地栏由 `WireDocumentPanesToSettings` 挂回调，本地路径选择对话框复用同一个栏但不挂。
+- **共用**：`MainWindowViewModel.LocalShells` 只探测一次；`LocalShellMenuItem` 一份给「▾」菜单与本地栏子菜单共用，`IsDefault` 在设置保存后更新，「默认」标记跟着走。
+- **文案**：五语新增 `Dock_NewTabMenu`、`Dock_NewTabLocalShell`、`Dock_NewRemoteConnection`、`Dock_LocalTerminalSection`、`Dock_NoSessionOpenHintLocal`、`Empty_OpenLocalTerminal`、`LocalShell_DefaultTag`、`Local_OpenTerminalHere`、`SetTerm_TabPlusAction`（+`Desc` / `Connection` / `LocalShell`）。
+
+文档：`manual.md` / `manual.en.md` §7.1 改写为四个入口、功能速查表、§15.3 设置表与排障表；velashell-docs `host/交互与界面规格`（标签条「+」「▾」、空工作区、本地栏右键）与 `host/settings-audit.md` 第二十四批。
+
+验证：`dotnet build VelaShell.slnx` 0 警告；新增 `DockNewTabMenuUiTests` 5 项（「▾」显隐、紧贴「+」且不压标签、报对窗格与锚点并激活、「+」提示随宿主覆盖、空工作区内容只挂根空窗格）、`LocalTerminalEntryPointTests` 7 项（`TabPlusAction` 归一（6 组数据）与默认、空工作区按钮与回退、「默认」标记）、`LocalFilePaneViewModelTests` 加 2 项（右键项显隐、起始目录取右键文件夹或当前目录）；VelaShell.Tests 全量通过。

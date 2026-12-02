@@ -138,15 +138,27 @@
           </Panel>
         </ScrollViewer>
         <Canvas x:Name="NewTabLayer">
-          <!-- 宿主没接(DockWorkspaceControl.NewTabRequested 无人订阅)时不显示。 -->
+          <!-- 宿主没接(DockWorkspaceControl.NewTabRequested 无人订阅)时不显示。
+               提示文字在代码里设:宿主可用 DockWorkspaceControl.NewTabToolTip 改成「+」实际会做的事。 -->
           <Button x:Name="NewTabButton"
                   Classes="tab-nav"
                   IsVisible="False"
-                  Click="NewTab_Click"
-                  ToolTip.Tip="{loc:Localize Dock_NewTab}"
-                  AutomationProperties.Name="{loc:Localize Dock_NewTab}">
+                  Click="NewTab_Click">
             <pc:LucideIcon Width="14" Height="14"
                            Data="{DynamicResource Icon.plus}"
+                           Foreground="{DynamicResource VelaTextTertiary}" />
+          </Button>
+          <!-- 紧贴「+」的窄「▾」:宿主接了 DockWorkspaceControl.NewTabMenuRequested 才显示,
+               菜单内容(本地 shell、新建连接)由宿主决定,停靠层只报「哪一格、锚在哪」。 -->
+          <Button x:Name="NewTabMenuButton"
+                  Classes="tab-nav"
+                  Width="16"
+                  IsVisible="False"
+                  Click="NewTabMenu_Click"
+                  ToolTip.Tip="{loc:Localize Dock_NewTabMenu}"
+                  AutomationProperties.Name="{loc:Localize Dock_NewTabMenu}">
+            <pc:LucideIcon Width="12" Height="12"
+                           Data="{DynamicResource Icon.chevron-down}"
                            Foreground="{DynamicResource VelaTextTertiary}" />
           </Button>
         </Canvas>
@@ -195,13 +207,18 @@
                        FontFamily="{DynamicResource VelaUiMonoFont}"
                        FontSize="{DynamicResource VelaFontSize11}"
                        Foreground="{DynamicResource VelaTextMuted}" />
-            <TextBlock Text="{loc:Localize Dock_NoSessionOpenHint}"
+            <!-- 宿主给了快捷入口(DockWorkspaceControl.EmptyWorkspaceContent)时,下一步由它来说,这行通用提示让位。 -->
+            <TextBlock x:Name="NoSessionDefaultHint"
+                       Text="{loc:Localize Dock_NoSessionOpenHint}"
                        HorizontalAlignment="Center"
                        TextAlignment="Center"
                        FontFamily="{DynamicResource VelaUiMonoFont}"
                        FontSize="{DynamicResource VelaFontSize10}"
                        Foreground="{DynamicResource VelaTextMuted}"
                        Opacity="0.75" />
+            <ContentControl x:Name="NoSessionActions"
+                            HorizontalAlignment="Center"
+                            IsVisible="False" />
           </StackPanel>
         </Panel>
         <controls:ReparentingHost x:Name="ContentHost">

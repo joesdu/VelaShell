@@ -1530,6 +1530,9 @@
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>打开本地终端:{0}</value>
   </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>打开默认本地终端</value>
+  </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>打开设置</value>
   </data>
@@ -2112,6 +2115,30 @@
   <data name="Dock_NewTab" xml:space="preserve">
     <value>新建标签页</value>
   </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>打开本地终端或新建连接</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>打开默认本地终端 ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>新建远程连接…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>打开本地终端</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>从资源管理器里选一台机器,新建一个远程连接,或者直接打开本机终端</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>打开本地终端 ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>在此处打开本地终端</value>
+  </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>关闭</value>
   </data>
@@ -2523,6 +2550,9 @@
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>启动 {0} 失败:{1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>启动目录 {0} 不存在,已改在用户主目录打开</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>内存: {0} / {1} GB（{2:F1}%）</value>
@@ -4374,6 +4404,45 @@
   </data>
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>连接后(以及之后 su / sudo 进入新 shell 时)静默安装目录上报钩子,供文件浏览器「跟随终端目录」使用;关闭则不注入任何命令</value>
+  </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>本地终端</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>默认本地 Shell</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「打开默认本地终端」使用的 Shell;本机未安装所选项时自动取第一个探测到的</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>自动(取第一个探测到的)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>启动目录</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash 的起始目录。支持绝对路径、~ 与 %环境变量%;留空为用户主目录,目录不存在时回退到主目录</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL 启动目录</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>可填 Linux 路径(~/src、/home/...)或 Windows 目录;留空为发行版家目录 ~,比 /mnt/c 快得多</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>选择启动目录</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>标签栏 + 按钮</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>标签栏末尾 + 的动作;旁边的 ▾ 始终列出全部本地 Shell</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>新建连接</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>打开默认本地终端</value>
   </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>Shell 集成(命令块)</value>

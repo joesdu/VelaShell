@@ -201,6 +201,49 @@
 
     <Border Classes="sep" />
 
+    <!-- 本地终端:只在探测到本地 shell(Windows)时出现;WSL 启动目录只在装了 WSL 时出现。
+         Windows shell 与 WSL 分两行 —— 两边文件系统不同,WSL 默认进 Linux 家目录(ext4)比 /mnt/c 快得多。 -->
+    <StackPanel Spacing="14" IsVisible="{Binding HasLocalShells}">
+      <TextBlock Classes="section-title" Text="{loc:Localize SetTerm_LocalShellSection}" />
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_DefaultLocalShell}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_DefaultLocalShellDesc}" />
+        </StackPanel>
+        <ComboBox Grid.Column="1" Width="180" ItemsSource="{Binding AvailableLocalShells}"
+                  SelectedItem="{Binding SelectedLocalShell}" VerticalAlignment="Center" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_TabPlusAction}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_TabPlusActionDesc}" />
+        </StackPanel>
+        <ComboBox Grid.Column="1" Width="180" SelectedIndex="{Binding TabPlusActionIndex}" VerticalAlignment="Center">
+          <ComboBoxItem Content="{loc:Localize SetTerm_TabPlusConnection}" />
+          <ComboBoxItem Content="{loc:Localize SetTerm_TabPlusLocalShell}" />
+        </ComboBox>
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_LocalShellStartupDir}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_LocalShellStartupDirDesc}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBox x:Name="LocalShellStartupDirBox" Width="180" Text="{Binding TerminalBehavior.LocalShellStartupDirectory}" />
+          <Button Classes="dlg-outline" Content="{loc:Localize SetTransfer_Browse}" Click="BrowseLocalShellStartupDir_Click" />
+        </StackPanel>
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasWsl}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_WslStartupDir}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_WslStartupDirDesc}" />
+        </StackPanel>
+        <TextBox Grid.Column="1" Width="180" VerticalAlignment="Center" PlaceholderText="~"
+                 Text="{Binding TerminalBehavior.WslStartupDirectory}" />
+      </Grid>
+      <Border Classes="sep" />
+    </StackPanel>
+
     <!-- 滚动 -->
     <TextBlock Classes="section-title" Text="{loc:Localize SetTerm_ScrollSection}" />
     <Grid ColumnDefinitions="*,Auto">

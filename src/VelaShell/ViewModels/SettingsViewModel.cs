@@ -1834,6 +1834,52 @@ public partial class SettingsViewModel : ReactiveObject
         }
     }
 
+    /// <summary>
+    /// 「设置 → 终端 → 本地终端」的默认 Shell 下拉:首项「自动」(空 Id),其后是本机探测到的 shell。
+    /// 非 Windows 只有「自动」一项,整节由 <see cref="HasLocalShells" /> 隐藏。
+    /// </summary>
+    public IReadOnlyList<LocalShellChoice> AvailableLocalShells { get; } =
+    [
+        new(string.Empty, Strings.Get("SetTerm_DefaultLocalShellAuto")),
+        .. LocalShellCatalog.DetectShells().Select(s => new LocalShellChoice(s.Id, s.Name)),
+    ];
+
+    /// <summary>本机探测到至少一种本地 shell(即 Windows)时才显示「本地终端」分节。</summary>
+    public bool HasLocalShells => AvailableLocalShells.Count > 1;
+
+    /// <summary>本机装有 WSL 时才显示「WSL 启动目录」。</summary>
+    public bool HasWsl => AvailableLocalShells.Any(c => c.Id == "wsl");
+
+    /// <summary>默认本地 Shell 下拉选中项与 <see cref="TerminalBehaviorOptions.DefaultLocalShellId" /> 之间的映射。</summary>
+    /// <remarks>配置里的 Id 本机没装(比如从别的机器同步来)时显示为「自动」,但不改写配置,换回那台机器仍然生效。</remarks>
+    public LocalShellChoice? SelectedLocalShell
+    {
+        get =>
+            AvailableLocalShells.FirstOrDefault(c =>
+                string.Equals(c.Id, TerminalBehavior.DefaultLocalShellId, StringComparison.OrdinalIgnoreCase))
+            ?? AvailableLocalShells[0];
+        set
+        {
+            if (value is null || ReferenceEquals(value, SelectedLocalShell))
+            {
+                return;
+            }
+            TerminalBehavior.DefaultLocalShellId = value.Id;
+            this.RaisePropertyChanged();
+        }
+    }
+
+    /// <summary>标签栏「+」动作下拉(0 = 新建连接,1 = 打开默认本地终端)与 <see cref="TerminalBehaviorOptions.TabPlusAction" /> 的映射。</summary>
+    public int TabPlusActionIndex
+    {
+        get => TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell ? 1 : 0;
+        set
+        {
+            TerminalBehavior.TabPlusAction = value == 1 ? TabPlusActions.LocalShell : TabPlusActions.Connection;
+            this.RaisePropertyChanged();
+        }
+    }
+
     /// <summary>冲突策略下拉选中项与 <see cref="TransferOptions.ConflictPolicy" /> 之间的索引映射。</summary>
     public int ConflictPolicyIndex
     {
@@ -1983,6 +2029,9 @@ public partial class SettingsViewModel : ReactiveObject
 
     /// <summary>文件夹选择器直接改写 Transfer POCO 后,通知绑定刷新。</summary>
     public void RaisePropertyChangedForTransfer() => this.RaisePropertyChanged(nameof(Transfer));
+
+    /// <summary>文件夹选择器直接改写 TerminalBehavior POCO 后,通知绑定刷新。</summary>
+    public void RaisePropertyChangedForTerminalBehavior() => this.RaisePropertyChanged(nameof(TerminalBehavior));
 
     /// <summary>常规页“清除历史记录”:清空 SonnetDB 连接历史。</summary>
     private async Task ClearHistoryAsync()
@@ -2176,6 +2225,8 @@ public partial class SettingsViewModel : ReactiveObject
         this.RaisePropertyChanged(nameof(UpdateChannelIndex));
         this.RaisePropertyChanged(nameof(CursorStyleIndex));
         this.RaisePropertyChanged(nameof(BellModeIndex));
+        this.RaisePropertyChanged(nameof(SelectedLocalShell));
+        this.RaisePropertyChanged(nameof(TabPlusActionIndex));
         this.RaisePropertyChanged(nameof(ConflictPolicyIndex));
         this.RaisePropertyChanged(nameof(DoubleClickActionIndex));
         this.RaisePropertyChanged(nameof(TabBarPositionIndex));

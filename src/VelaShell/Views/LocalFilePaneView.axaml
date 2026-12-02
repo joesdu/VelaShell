@@ -165,6 +165,33 @@
             <MenuItem Header="{loc:Localize Upload}" Command="{Binding UploadSelectedCommand}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.upload}" Foreground="{DynamicResource VelaAccent}" /></MenuItem.Icon>
             </MenuItem>
+            <!-- 与远端栏的「在此处打开终端」对称:右键点在文件夹上就从那个文件夹起步,否则从当前目录;
+                 子菜单列本机探测到的 shell,行尾标出设置里的默认 shell。只在双栏文件标签里挂(宿主接了才出现)。 -->
+            <Separator IsVisible="{Binding CanOpenLocalTerminalHere}" />
+            <MenuItem Header="{loc:Localize Local_OpenTerminalHere}"
+                      IsVisible="{Binding CanOpenLocalTerminalHere}"
+                      ItemsSource="{Binding LocalShellMenuItems}">
+              <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaAccent}" /></MenuItem.Icon>
+              <MenuItem.ItemContainerTheme>
+                <ControlTheme TargetType="MenuItem" x:DataType="vm:LocalShellMenuItem"
+                              BasedOn="{StaticResource {x:Type MenuItem}}">
+                  <Setter Property="Header" Value="{Binding}" />
+                  <Setter Property="HeaderTemplate">
+                    <DataTemplate x:DataType="vm:LocalShellMenuItem">
+                      <Grid ColumnDefinitions="*,Auto" MinWidth="150">
+                        <TextBlock Text="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Margin="16,0,0,0" Text="{Binding DefaultTag}"
+                                   Foreground="{DynamicResource VelaTextMuted}" />
+                      </Grid>
+                    </DataTemplate>
+                  </Setter>
+                  <Setter Property="Command"
+                          Value="{Binding $parent[ContextMenu].((vm:LocalFilePaneViewModel)DataContext).OpenLocalTerminalHereCommand}" />
+                  <Setter Property="CommandParameter" Value="{Binding Shell}" />
+                </ControlTheme>
+              </MenuItem.ItemContainerTheme>
+            </MenuItem>
+            <Separator IsVisible="{Binding CanOpenLocalTerminalHere}" />
             <MenuItem Header="{loc:Localize Rename}" Command="{Binding RenameCommand}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.pencil}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
             </MenuItem>

@@ -114,7 +114,7 @@ At startup or during a refresh, the connection list in Explorer shows a “Loadi
 | Connect quickly or reopen a recent target | Quick Connect / recent connections | Accepts forms such as `demo@host:22`; authentication and fingerprint checks still apply |
 | Reopen a set of machines in a saved split layout | Title-bar **Layout templates** icon; search the template name in the Command Palette | Save the arranged panes as a template first; templates refer to saved connections only, see 8.4 |
 | Find an application action | Command Palette, `Ctrl+P` | Search, select with arrow keys, execute with Enter |
-| Open a local terminal | Command Palette: open local terminal for a detected shell | Windows only; installed shells are listed; commands run locally, not on the current SSH server |
+| Open a local terminal | The ▾ next to a tab bar's +; **Open local terminal** on the empty workspace; **Open local terminal here** in a dual file tab's local pane; or the Command Palette (default local terminal, or one per detected shell) | Windows only; installed shells are listed; commands run locally, not on the current SSH server |
 | Show the SSH side file pane | `Ctrl+Shift+F` | The active session must support file services |
 | Open local/remote dual panes | A connection's file-document action or a new SFTP/FTP connection | Independent file tab with comparison, sync, and bookmark controls |
 | Copy between two servers | Ctrl-select two file connections → **Open in dual-pane SFTP** | Relayed through this computer; FTP/FTPS sources use streaming commit or full caching according to target capabilities, not server-direct transfer |
@@ -292,7 +292,16 @@ When the system selects an HTTPS proxy, SSH and SFTP validate its TLS certificat
 
 ### 7.1 Remote and Local Terminals
 
-**Entry point and prerequisites:** Connecting an SSH profile opens a remote terminal. **Local terminals are currently Windows-only.** Search for the local-terminal action in `Ctrl+P`. Detected installations can include PowerShell 7, Windows PowerShell, CMD, WSL, and Git Bash; absent shells are not listed. Linux/macOS currently have no local-terminal entry. Check the tab and prompt before running commands.
+**Entry points and prerequisites:** Connecting an SSH profile opens a remote terminal. **Local terminals are currently Windows-only.** Detected installations can include PowerShell 7, Windows PowerShell, CMD, WSL, and Git Bash; absent shells are not listed. There are four ways in:
+
+- **Tab bar + ▾:** next to the + at the end of each pane's tab bar is a narrow ▾. It opens a menu with **New remote connection…** first, then an **Open local terminal** section listing each shell; the one tagged **Default** is the shell chosen in Settings → Terminal → Local terminal. The new tab lands in the pane whose ▾ you clicked. The + itself still means new connection; on the same settings page, set **Tab bar + button** to **Open default local terminal** to change that, and hovering + then names the shell it opens.
+- **Empty workspace:** with no tabs open, the center shows **Open local terminal (default shell name)** and small buttons for the other shells next to **New remote connection…**.
+- **Local file pane:** right-click in a dual file tab's local pane and choose **Open local terminal here**, then a shell. Right-clicking a folder starts there; otherwise the terminal starts in the pane's current folder.
+- **Command Palette:** `Ctrl+P`, then search for the default local terminal or a specific shell.
+
+Linux/macOS currently have none of these (the ▾ and local-terminal buttons are hidden). Check the tab and prompt before running commands.
+
+**Startup directory:** PowerShell, CMD, and Git Bash start in your home folder by default, and WSL starts in the distro's own home `~` (not `/mnt/c/...`). Change either in Settings → Terminal → Local terminal: the Windows side accepts absolute paths, `~`, `~/subfolder`, or environment variables such as `%USERPROFILE%\Desktop`; WSL accepts Linux paths such as `~/src` or `/home/...`, or a Windows folder. If a configured Windows folder is missing (drive unplugged, folder deleted), the terminal opens in your home folder with a notice; if a WSL Linux folder is missing, the terminal shows one `cd` error line and stays usable in the home directory. Changes apply to local tabs opened afterwards. **Open local terminal here** in the local file pane uses the folder you right-clicked instead of this setting.
 
 **Steps and result:** Type and press Enter to send a command to the active terminal. Remote commands use server permissions/resources; local commands affect your computer. Opening the SSH side file pane does not turn a local terminal into a remote one. Changing tabs does not move a running command to another machine.
 
@@ -706,6 +715,7 @@ Type conflicts, case-only name differences, and illegal local filenames are not 
 | Cursor | Bar/block/underline, blinking | Presentation only, not remote editor mode |
 | Bell & Tab Notifications | System sound/none/visual flash, background-tab notification, remote clipboard writes (OSC 52) | Use conservative settings for untrusted hosts |
 | Session | Post-connect command, working-directory reporting, read-only bash/zsh integration snippets | Commands run on new connections and reconnects; manually install the appropriate snippet in shell configuration |
+| Local terminal | Default local shell (Automatic = first detected), tab bar + button (new connection / open default local terminal; new connection by default), startup directory (PowerShell/CMD/Git Bash, empty = home folder), WSL startup directory (empty = distro home `~`) | Windows only; the WSL row appears only when WSL is installed; missing folders fall back to home; exported and cloud-synced with settings, so a path may not exist on another machine |
 | Scrolling | Scroll on output/keypress, alternate-screen wheel-to-arrow, scrollback 100–200000 | Large history uses memory; output beyond the limit is discarded |
 | Selection & Copy | Copy on select, right-click paste, trim trailing spaces, double-click word selection | Changes gestures; trimming can alter significant whitespace |
 | Input | Multiline confirmation, IME, local echo, Ctrl+C copies selection | Local echo can reveal passwords; ordinary SSH shells generally need no extra echo |
@@ -1229,7 +1239,7 @@ Override username/port/password/private key with `-l/-user`, `-p/-port`, `-pw/-p
 | Authentication failure | Wrong identity/material, unauthorized key, MFA, permissions | Verify method/system user and challenge; do not assume password fallback |
 | Automatic reconnect stops | Attempts exhausted, intentional exit, authentication/trust intervention | Reconnect manually and investigate; independently verify fingerprints |
 | Fingerprint changed | Reinstall/rotation, impostor, wrong route | Stop and verify old/new keys and change with administrator; do not simply delete trust |
-| No local-terminal entry | Non-Windows or missing shell | Windows detects installed shells; Linux/macOS lack this entry |
+| No local-terminal entry (no ▾ on the tab bar, no local-terminal button on the empty workspace) | Non-Windows or missing shell | Windows detects installed shells; Linux/macOS lack this entry |
 | Shortcut missing in nano/bash | Window shortcut intercepts it | Remap/unbind in Settings; Ctrl+K is not the default palette shortcut |
 | Ctrl+C does not interrupt | Selection-copy exception and active selection | Clear selection; check input settings |
 | Garbled/misaligned output | Encoding mismatch, missing glyphs, proportional font | Check decoding and monospaced font separately |

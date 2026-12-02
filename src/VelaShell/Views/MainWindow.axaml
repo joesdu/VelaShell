@@ -6,6 +6,7 @@
         xmlns:pvm="using:VelaShell.Presentation.ViewModels"
         xmlns:views="using:VelaShell.Views"
         xmlns:dockc="using:VelaShell.Docking.Controls"
+        xmlns:pc="using:VelaShell.Controls.Controls"
         xmlns:loc="using:VelaShell.Localization"
         mc:Ignorable="d" d:DesignWidth="1440" d:DesignHeight="900"
         x:Class="VelaShell.Views.MainWindow"
@@ -122,7 +123,58 @@
         <!-- Top Area: VelaDock 终端工作区(拖拽重排、边缘拖放/右键拆分分屏;
              浮动窗口按产品决策禁用)。视图按文档缓存复用 —— 切换标签不重建
              TerminalTabView,这是多标签切换流畅度的关键。 -->
-        <dockc:DockWorkspaceControl x:Name="DockHost" Grid.Row="0" Workspace="{Binding Layout}" />
+        <!-- 整个工作区空了时,「还没有打开任何会话」下面是 EmptyWorkspace 的快捷入口(新建远程连接 / 本地终端)。 -->
+        <dockc:DockWorkspaceControl x:Name="DockHost" Grid.Row="0" Workspace="{Binding Layout}"
+                                    EmptyWorkspaceContent="{Binding EmptyWorkspace}"
+                                    NewTabToolTip="{Binding NewTabToolTip}">
+          <dockc:DockWorkspaceControl.EmptyWorkspaceContentTemplate>
+            <DataTemplate x:DataType="vm:EmptyWorkspaceViewModel">
+              <StackPanel Spacing="14" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Hint}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           FontFamily="{DynamicResource VelaUiMonoFont}"
+                           FontSize="{DynamicResource VelaFontSize10}"
+                           Foreground="{DynamicResource VelaTextMuted}"
+                           Opacity="0.75" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                  <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Command="{Binding NewConnectionCommand}"
+                          AutomationProperties.Name="{loc:Localize Dock_NewRemoteConnection}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.plus}" Foreground="{DynamicResource VelaAccentForeground}" />
+                      <TextBlock Text="{loc:Localize Dock_NewRemoteConnection}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Theme="{StaticResource VelaOutlineButtonTheme}" Command="{Binding OpenDefaultShellCommand}"
+                          IsVisible="{Binding HasLocalShells}"
+                          AutomationProperties.Name="{Binding OpenDefaultShellLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaAccent}" />
+                      <TextBlock Text="{Binding OpenDefaultShellLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding OtherShells}" HorizontalAlignment="Center" IsVisible="{Binding HasLocalShells}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalShellButton">
+                      <Button Classes="pane-action" Margin="3" Command="{Binding OpenCommand}"
+                              AutomationProperties.Name="{Binding Name}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaTextTertiary}" />
+                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </dockc:DockWorkspaceControl.EmptyWorkspaceContentTemplate>
+        </dockc:DockWorkspaceControl>
 
         <!-- 水平拖拽条:5px 透明抓取区画成 1px 细线,使面板可在无粗分隔线的情况下拖拽。 -->
         <Border Grid.Row="1" Height="1" VerticalAlignment="Center"

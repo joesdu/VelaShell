@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -183,7 +184,12 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
     }
 
     /// <summary>启动本地 shell 并挂上伪控制台。commandLine 含参数(如 "bash.exe --login -i")。</summary>
-    public static ConPtyShellStream Start(string commandLine, string? workingDirectory, int columns, int rows)
+    public static ConPtyShellStream Start(
+        string commandLine,
+        string? workingDirectory,
+        int columns,
+        int rows,
+        IReadOnlyDictionary<string, string>? environmentOverrides = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -197,6 +203,10 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         if (string.IsNullOrWhiteSpace(workingDirectory))
         {
             workingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+        else
+        {
+            workingDirectory = Path.TrimEndingDirectorySeparator(workingDirectory.Trim());
         }
 
         // 两对匿名管道:input(child ← us)、output(us ← child)。
@@ -231,6 +241,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         IntPtr attrListSize = IntPtr.Zero;
         NativeMethods.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref attrListSize);
         startupInfo.lpAttributeList = Marshal.AllocHGlobal(attrListSize);
+        IntPtr environmentBlock = IntPtr.Zero;
         try
         {
             if (!NativeMethods.InitializeProcThreadAttributeList(startupInfo.lpAttributeList, 1, 0, ref attrListSize) ||
@@ -240,8 +251,14 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
             {
                 throw new InvalidOperationException($"ProcThreadAttribute setup failed: {Marshal.GetLastWin32Error()}");
             }
+            uint creationFlags = NativeMethods.EXTENDED_STARTUPINFO_PRESENT;
+            if (environmentOverrides is { Count: > 0 })
+            {
+                environmentBlock = BuildUnicodeEnvironmentBlock(environmentOverrides);
+                creationFlags |= NativeMethods.CREATE_UNICODE_ENVIRONMENT;
+            }
             if (!NativeMethods.CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                    NativeMethods.EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero,
+                    creationFlags, environmentBlock,
                     string.IsNullOrEmpty(workingDirectory) ? null : workingDirectory,
                     ref startupInfo, out NativeMethods.PROCESS_INFORMATION processInfo))
             {
@@ -284,9 +301,47 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
         }
         finally
         {
+            if (environmentBlock != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(environmentBlock);
+            }
             NativeMethods.DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
             Marshal.FreeHGlobal(startupInfo.lpAttributeList);
         }
+    }
+
+    private static IntPtr BuildUnicodeEnvironmentBlock(IReadOnlyDictionary<string, string> overrides)
+    {
+        var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string key && key.Length > 0 && !key.Contains('\0'))
+            {
+                string val = (entry.Value as string ?? string.Empty).Replace("\0", string.Empty, StringComparison.Ordinal);
+                merged[key] = val;
+            }
+        }
+        foreach ((string key, string value) in overrides)
+        {
+            if (!string.IsNullOrEmpty(key) && !key.Contains('=') && !key.Contains('\0'))
+            {
+                merged[key] = (value ?? string.Empty).Replace("\0", string.Empty, StringComparison.Ordinal);
+            }
+        }
+        var builder = new StringBuilder();
+        foreach ((string key, string value) in merged)
+        {
+            builder.Append(key).Append('=').Append(value).Append('\0');
+        }
+        builder.Append('\0');
+        if (builder.Length < 2)
+        {
+            builder.Append('\0');
+        }
+        byte[] utf16 = Encoding.Unicode.GetBytes(builder.ToString());
+        IntPtr block = Marshal.AllocHGlobal(utf16.Length);
+        Marshal.Copy(utf16, 0, block, utf16.Length);
+        return block;
     }
 
     private static string DescribeExitCode(Process process)
@@ -355,6 +410,7 @@ public sealed partial class ConPtyShellStream : IShellStreamWrapper
 
     private static partial class NativeMethods
     {
+        public const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
         public const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
         public const int STARTF_USESTDHANDLES = 0x00000100;
         public const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
