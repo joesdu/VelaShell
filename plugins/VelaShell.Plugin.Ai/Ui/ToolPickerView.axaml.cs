@@ -234,6 +234,7 @@ public sealed partial class ToolPickerView : UserControl
     /// <summary>只重画列表(搜索词变了时走这里,页头不动)。</summary>
     private void RenderContent()
     {
+        ResetDestructiveAction();
         _content.Children.Clear();
         switch (CurrentPage)
         {
@@ -431,6 +432,41 @@ public sealed partial class ToolPickerView : UserControl
 
     /// <summary>一组开关的合计状态:全开 true、全关 false、有开有关 null。</summary>
     private static bool? Aggregate(int on, int total) => on == total ? true : on == 0 ? false : null;
+
+    private (Button Button, string Label)? _pendingDestructiveAction;
+
+    private void ResetDestructiveAction()
+    {
+        if (_pendingDestructiveAction is not { } pending) return;
+        pending.Button.Content = pending.Label;
+        _pendingDestructiveAction = null;
+    }
+
+    private Button DestructiveButton(string labelKey, Action confirmed)
+    {
+        string label = _loc[labelKey];
+        Button button = HeaderButton(labelKey, label, TextActionRole.Danger);
+        button.Click += (_, _) =>
+        {
+            bool isSecondClick = _pendingDestructiveAction?.Button == button;
+            ResetDestructiveAction();
+            if (isSecondClick) confirmed();
+            else
+            {
+                _pendingDestructiveAction = (button, label);
+                button.Content = _loc["ConfirmClear"];
+            }
+        };
+        button.LostFocus += (_, _) =>
+        {
+            if (_pendingDestructiveAction?.Button == button) ResetDestructiveAction();
+        };
+        button.DetachedFromVisualTree += (_, _) =>
+        {
+            if (_pendingDestructiveAction?.Button == button) ResetDestructiveAction();
+        };
+        return button;
+    }
 
     /// <summary>页头 / 行尾的描边小按钮。</summary>
     private static Button HeaderButton(string name, string text, TextActionRole role = TextActionRole.Secondary)
