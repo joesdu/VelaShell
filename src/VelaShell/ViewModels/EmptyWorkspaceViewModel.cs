@@ -1,5 +1,5 @@
-using ReactiveUI.Primitives;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using VelaShell.Core.Resources;
 using VelaShell.Services;
 

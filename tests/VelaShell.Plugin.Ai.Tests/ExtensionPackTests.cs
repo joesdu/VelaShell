@@ -59,7 +59,7 @@ public sealed class ExtensionPackTests
         {
             string dir = Pack(manifest, Guid.NewGuid().ToString("N"), withSkill: false);
             InvalidDataException ex = Assert.ThrowsExactly<InvalidDataException>(() => ExtensionManifest.Load(dir));
-            StringAssert.Contains(ex.Message, reason);
+            Assert.Contains(reason, ex.Message);
         }
 
         Rejects(new { id = "Bad Id", name = "x", version = "1" }, "'id'");
@@ -75,7 +75,7 @@ public sealed class ExtensionPackTests
             "environment variable");
         string missing = Path.Combine(_root, "empty");
         Directory.CreateDirectory(missing);
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidDataException>(() => ExtensionManifest.Load(missing)).Message, "not found");
+        Assert.Contains("not found", Assert.ThrowsExactly<InvalidDataException>(() => ExtensionManifest.Load(missing)).Message);
     }
 
     [TestMethod]
@@ -161,7 +161,7 @@ public sealed class ExtensionPackTests
                 writer.Write(JsonSerializer.Serialize(SampleManifest()));
             using (var writer = new StreamWriter(archive.CreateEntry("../../escape.txt").Open())) writer.Write("x");
         }
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidDataException>(() => ExtensionPackStore.Stage(zip)).Message, "outside");
+        Assert.Contains("outside", Assert.ThrowsExactly<InvalidDataException>(() => ExtensionPackStore.Stage(zip)).Message);
 
         string text = Path.Combine(_root, "notes.txt");
         File.WriteAllText(text, "x");
@@ -201,8 +201,8 @@ public sealed class ExtensionPackTests
         IReadOnlyList<ActivePack> packs = ExtensionRuntime.Active(settings, store);
 
         string expanded = ExtensionRuntime.TryExpandCommand("/DEPLOY api-gateway", packs)!;
-        StringAssert.Contains(expanded, "/deploy from the extension pack \"Acme Ops\"");
-        StringAssert.EndsWith(expanded, "Deploy api-gateway carefully.");
+        Assert.Contains("/deploy from the extension pack \"Acme Ops\"", expanded);
+        Assert.EndsWith("Deploy api-gateway carefully.", expanded);
         Assert.IsNull(ExtensionRuntime.TryExpandCommand("/unknown x", packs));
         Assert.AreEqual(("deploy", "Deploy a service", "Acme Ops"), ExtensionRuntime.Commands(packs).Single());
 
@@ -214,6 +214,6 @@ public sealed class ExtensionPackTests
         Assert.AreEqual("Handle an incident.", skills.Single().Description);
         Assert.AreEqual("My own version.", SkillCatalog.Scan(userSkills, [], ExtensionRuntime.SkillDirectories(packs)).Single().Description,
             "同名时用户级覆盖扩展包的");
-        StringAssert.Contains(SkillToolSource.Index(skills), "- incident (extension pack): Handle an incident.");
+        Assert.Contains("- incident (extension pack): Handle an incident.", SkillToolSource.Index(skills));
     }
 }

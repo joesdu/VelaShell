@@ -133,19 +133,19 @@ public sealed class TraceRouteUiTests
                 byte[] initial = FramePixels(window);
                 window.MouseMove(new Point(218, 214));
                 byte[] dragged = FramePixels(window);
-                CollectionAssert.AreNotEqual(initial, dragged);
+                Assert.AreNotSequenceEqual(initial, dragged);
                 window.MouseWheel(center, new Vector(0, 1));
                 byte[] rotated = FramePixels(window);
-                CollectionAssert.AreNotEqual(dragged, rotated);
+                Assert.AreNotSequenceEqual(dragged, rotated);
 
                 clock.Advance(TimeSpan.FromMilliseconds(700));
                 map.InvalidateVisual();
                 byte[] airborne = FramePixels(window);
-                CollectionAssert.AreNotEqual(rotated, airborne);
+                Assert.AreNotSequenceEqual(rotated, airborne);
                 AddHop(vm, 3, "192.0.2.3", -10, 150, "C/C");
                 map.Revision++;
                 byte[] updated = FramePixels(window);
-                CollectionAssert.AreNotEqual(airborne, updated, "新跃点应出现在右半球。");
+                Assert.AreNotSequenceEqual(airborne, updated, "新跃点应出现在右半球。");
                 for (int y = 0; y < 400; y++)
                 {
                     int start = y * 400 * 4;

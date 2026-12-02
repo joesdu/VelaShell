@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
-using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -118,7 +117,10 @@ internal sealed partial class MasterKeyVault
                     _failures = 0;
                     _notBefore = default;
                 }
-                Log.LogInformation("Master password enabled: wrapped {WrittenCount} key slot(s){Value}", written.Count, (recovery is null ? "" : " with a recovery code"));
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Master password enabled: wrapped {WrittenCount} key slot(s){Value}", written.Count, (recovery is null ? "" : " with a recovery code"));
+                }
                 return new(MasterPasswordChangeStatus.Done, recovery?.Display);
             }
             finally
@@ -225,7 +227,10 @@ internal sealed partial class MasterKeyVault
                 _notBefore = default;
                 _unlockedWithRecoveryCode = false;
             }
-            Log.LogInformation("Master password disabled: {WrittenCount} key slot(s) back to the step-one form", written.Count);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Master password disabled: {WrittenCount} key slot(s) back to the step-one form", written.Count);
+            }
             return new(MasterPasswordChangeStatus.Done);
         }
     }
@@ -260,7 +265,10 @@ internal sealed partial class MasterKeyVault
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, nextUtf8, plans, supersededHeaderKept: null);
             if (result.Status == MasterPasswordChangeStatus.Done)
             {
-                Log.LogInformation("Master password changed ({PlansCount} key slot(s))", plans.Count);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Master password changed ({PlansCount} key slot(s))", plans.Count);
+                }
             }
             return result;
         }
@@ -327,7 +335,10 @@ internal sealed partial class MasterKeyVault
                 {
                     _unlockedWithRecoveryCode = false;
                 }
-                Log.LogInformation("A new master password was set after unlocking with the recovery code ({PlansCount} key slot(s))", plans.Count);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("A new master password was set after unlocking with the recovery code ({PlansCount} key slot(s))", plans.Count);
+                }
             }
             foreach (byte[] dek in ringById.Values)
             {
@@ -367,7 +378,10 @@ internal sealed partial class MasterKeyVault
                 _openedSlotIds.Clear();
             }
             string detail = string.Join(", ", kept.Select(Path.GetFileName));
-            Log.LogInformation("Forgot the master password: kept {Detail}; started a new local encryption key", detail);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Forgot the master password: kept {Detail}; started a new local encryption key", detail);
+            }
             return resolution.Ring is null
                 ? new(MasterPasswordChangeStatus.StorageFailed, Detail: detail)
                 : new(MasterPasswordChangeStatus.Done, Detail: detail);
@@ -551,7 +565,10 @@ internal sealed partial class MasterKeyVault
         if (CollectWithPassword(kek, header, out List<SlotPlan> plans) is null)
         {
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, passwordUtf8, plans, supersededHeaderKept: null);
-            Log.LogInformation("Re-wrapped the local encryption keys with the current key-derivation parameters: {Status}", result.Status);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Re-wrapped the local encryption keys with the current key-derivation parameters: {Status}", result.Status);
+            }
         }
     }
 

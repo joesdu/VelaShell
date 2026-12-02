@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using SonnetDB.Catalog;
 using SonnetDB.Documents;
@@ -461,7 +460,10 @@ public sealed class SonnetDbEngine : IDisposable
                     continue; // 开库过程中被动过,不是孤儿
                 }
                 info.Delete();
-                Log.LogInformation("Removed an orphaned SonnetDB segment temp file: {Path}", orphan.Path);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Removed an orphaned SonnetDB segment temp file: {Path}", orphan.Path);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

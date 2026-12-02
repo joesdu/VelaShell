@@ -97,7 +97,10 @@ public sealed class OpenAiImageTests
         request.Response.Close();
         await Assert.ThrowsAsync<Exception>(async () => await responseTask.WaitAsync(TimeSpan.FromSeconds(10)));
         Task<HttpListenerContext> second = listener.GetContextAsync();
-        Assert.AreNotSame(second, await Task.WhenAny(second, Task.Delay(1200)), "SDK retried a billable image request");
+        using var retryTimer = new CancellationTokenSource();
+        Task finished = await Task.WhenAny(second, Task.Delay(1200, retryTimer.Token));
+        retryTimer.Cancel();
+        Assert.AreNotSame(second, finished, "SDK retried a billable image request");
         listener.Stop();
     }
 

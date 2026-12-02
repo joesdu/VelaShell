@@ -27,12 +27,12 @@ public partial class ChatPanelView
     private bool _notesExpanded = true;
 
     /// <summary>当前显示的这份对话的「你应该知道」(测试用)。</summary>
-    internal ConversationNotes ActiveNotes => _active.Notes;
+    internal ConversationNotes ActiveNotes => ActiveConversation.Notes;
 
     /// <summary>按当前这份对话重画提示条;没有要显示的条目时整条隐藏。</summary>
     internal void RefreshNotes()
     {
-        IReadOnlyList<ConversationNote> notes = _active.Notes.Visible;
+        IReadOnlyList<ConversationNote> notes = ActiveConversation.Notes.Visible;
         NotesBar.IsVisible = notes.Count > 0;
         if (notes.Count == 0)
         {
@@ -84,7 +84,7 @@ public partial class ChatPanelView
         clear.Click += (_, e) =>
         {
             e.Handled = true;
-            _active.Notes.DismissAll();
+            ActiveConversation.Notes.DismissAll();
         };
         Grid.SetColumn(clear, 4);
         header.Children.Add(clear);
@@ -156,7 +156,7 @@ public partial class ChatPanelView
         dismiss.Click += (_, e) =>
         {
             e.Handled = true;
-            _active.Notes.Dismiss(note.Id);
+            ActiveConversation.Notes.Dismiss(note.Id);
         };
         Grid.SetColumn(dismiss, 2);
         grid.Children.Add(dismiss);

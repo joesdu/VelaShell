@@ -71,7 +71,10 @@ public sealed class SonnetDbAuditLogService(SonnetDbEngine engine) : IAuditLogSe
             .ConfigureAwait(false);
         if (affected < 0)
         {
-            Log.LogInformation("audit_log retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("audit_log retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            }
         }
     }
 

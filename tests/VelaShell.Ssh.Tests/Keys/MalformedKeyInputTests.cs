@@ -26,6 +26,7 @@ public sealed class MalformedKeyInputTests
         where TExpected : Exception
     {
         Exception? leaked = null;
+        Exception? unclassified = null;
         try
         {
             parse();
@@ -35,12 +36,16 @@ public sealed class MalformedKeyInputTests
             // 外来输入的每一种坏法都要归到一个种类：界面按它说话，没归类就只剩库的中文原文。
             if (ex is SshPrivateKeyException { ProblemKind: SshKeyProblemKind.Unknown } or SshCertificateException { ProblemKind: SshKeyProblemKind.Unknown })
             {
-                Assert.Fail($"{what}：{ex.GetType().Name} 没有归类（ProblemKind 是 Unknown）：{ex.Message}");
+                unclassified = ex;
             }
         }
         catch (Exception ex)
         {
             leaked = ex;
+        }
+        if (unclassified is not null)
+        {
+            Assert.Fail($"{what}：{unclassified.GetType().Name} 没有归类（ProblemKind 是 Unknown）：{unclassified.Message}");
         }
         if (leaked is not null)
         {

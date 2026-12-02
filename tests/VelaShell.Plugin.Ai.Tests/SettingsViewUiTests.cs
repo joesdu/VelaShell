@@ -1775,7 +1775,7 @@ public sealed partial class SettingsViewUiTests
                 name.Text = "retain name draft";
                 async Task Delete()
                 {
-                    Task deletion = (Task)typeof(SettingsView).GetMethod("DeleteAsync", flags)!.Invoke(view, null)!;
+                    var deletion = (Task)typeof(SettingsView).GetMethod("DeleteAsync", flags)!.Invoke(view, null)!;
                     if (modelOnly)
                     {
                         await WaitForConfirmAsync(view);

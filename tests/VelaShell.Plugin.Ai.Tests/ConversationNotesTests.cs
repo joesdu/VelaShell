@@ -67,7 +67,7 @@ public sealed class ConversationNotesTests
         var notes = new ConversationNotes();
         var tool = (AIFunction)notes.CreateTool();
         Assert.AreEqual(ConversationNotes.ToolName, tool.Name);
-        StringAssert.Contains(tool.Description, "sparingly");
+        Assert.Contains("sparingly", tool.Description);
 
         object? result = await tool.InvokeAsync(new AIFunctionArguments
         {
@@ -76,7 +76,7 @@ public sealed class ConversationNotesTests
             ["detail"] = "Run systemctl reload nginx on web-1."
         });
 
-        StringAssert.Contains(result?.ToString(), "Pinned");
+        Assert.Contains("Pinned", result?.ToString());
         ConversationNote note = notes.Visible.Single();
         Assert.AreEqual("action", note.Kind);
         Assert.AreEqual("Run systemctl reload nginx on web-1.", note.Detail);

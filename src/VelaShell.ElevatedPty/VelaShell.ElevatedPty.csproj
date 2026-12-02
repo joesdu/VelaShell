@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    以管理员身份运行的本地终端的宿主(#854):主程序用 UAC(ShellExecuteEx runas)拉起它,
+    它在自己里面建伪控制台、启动 shell,经命名管道把字节转发回主程序的标签。
+    设计与安全取舍见 src/VelaShell.Infrastructure/Pty/ElevatedShellStream.cs 与本目录 README.md。
+  -->
+  <PropertyGroup>
+    <!-- WinExe:UAC 拉起后不弹控制台窗口。伪控制台不需要本进程自己有控制台。 -->
+    <OutputType>WinExe</OutputType>
+    <!-- FileDescription:UAC 弹窗上「程序名称」那一行显示的就是它,任务管理器里也是这一行。
+         用户点「是」之前看到的就是这几个字,必须一眼看得出它是谁、要干什么。 -->
+    <AssemblyTitle>VelaShell Elevated Terminal Host</AssemblyTitle>
+    <Description>Runs a VelaShell local terminal (PowerShell or Command Prompt) as administrator after UAC approval.</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\VelaShell\Assets\velashell.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 以管理员身份运行的代码越少越好:只依赖 BCL,严禁引用任何 VelaShell.* 工程与 NuGet 包。
+         与主程序共用的那几份源码(伪控制台、管道协议、对端认人)直接链接进来,见下方 Compile。 -->
+  </PropertyGroup>
+
+  <!-- 与主程序同口径(VelaShell.csproj 的 Release 段;PluginHost 同理):主程序 Release 自包含,它引用的这个可执行体也得自包含,
+       否则不带 -p:SelfContained=true 的本机 Release 构建报 NETSDK1150。摊开发布下两者共用同一份运行时。 -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\VelaShell.Infrastructure\Pty\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

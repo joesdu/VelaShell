@@ -654,7 +654,7 @@ public sealed class SshConfigImportService(ISessionRepository repository, IAppDa
             // 套接字那头的主机与端口不用(TunnelConfig 的约定:路径非空就以路径为准),照表单的样子留个环回与 0。
             LocalHost = localSocket is null ? ListenHost(forward.ListenAddress, localDefault) : "127.0.0.1",
             LocalPort = localSocket is null ? (uint)forward.ListenPort : 0,
-            RemoteHost = remoteSocket is null ? HostAddress.Normalize(forward.TargetHost!) : string.Empty,
+            RemoteHost = remoteSocket is null ? HostAddress.Normalize(forward.TargetHost) : string.Empty,
             RemotePort = remoteSocket is null ? (uint)forward.TargetPort : 0,
             LocalSocketPath = localSocket,
             RemoteSocketPath = remoteSocket,
@@ -681,7 +681,7 @@ public sealed class SshConfigImportService(ISessionRepository repository, IAppDa
             Type = TunnelType.RemoteForward,
             Name = string.Empty,
             // 套接字那头的主机与端口不用(TunnelConfig 的约定:路径非空就以路径为准),照表单的样子留个环回 / 空与 0。
-            LocalHost = localSocket is null ? HostAddress.Normalize(forward.TargetHost!) : "127.0.0.1",
+            LocalHost = localSocket is null ? HostAddress.Normalize(forward.TargetHost) : "127.0.0.1",
             LocalPort = localSocket is null ? (uint)forward.TargetPort : 0,
             RemoteHost = serverSocket is null ? ListenHost(forward.ListenAddress, "127.0.0.1") : string.Empty,
             RemotePort = serverSocket is null ? (uint)forward.ListenPort : 0,

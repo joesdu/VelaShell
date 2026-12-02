@@ -41,8 +41,8 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.Contains(t => t.Text == "Verify a deployment.", skill.GetVisualDescendants().OfType<TextBlock>(), "副标题是说明");
                 Assert.Contains(t => t.Text == "from workspace", picker.GetVisualDescendants().OfType<TextBlock>(), "按来源分区");
                 TextBlock error = picker.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SkillError");
-                StringAssert.Contains(error.Text, "broken");
-                StringAssert.Contains(error.Text, "description", "解析失败说清原因");
+                Assert.Contains("broken", error.Text);
+                Assert.Contains("description", error.Text, "解析失败说清原因");
 
                 SwitchOf(skill).IsChecked = false;
                 Assert.IsTrue(await WaitForAsync(() => PanelSettings(panel).DisabledSkills == "deploy-check"));

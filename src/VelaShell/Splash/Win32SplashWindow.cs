@@ -184,8 +184,11 @@ internal sealed unsafe class Win32SplashWindow : IDisposable
         {
             _ = DestroyWindow(_hwnd);
         }
-        // 一行自诊断:画面开了多久、画了多少帧、每帧多贵。启动慢的报告里有它,就能看出画面本身拖没拖后腿。
-        Log.LogInformation("style={Style} scale={Scale:0.##} open={TotalMilliseconds:0} ms frames={FrameCount} render avg={Value:0.0} ms max={RenderMsMax:0.0} ms", _renderer.Style, _scale, Stopwatch.GetElapsedTime(_shownAt).TotalMilliseconds, _frameCount, (_frameCount == 0 ? 0 : _renderMsTotal / _frameCount), _renderMsMax);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            // 一行自诊断:画面开了多久、画了多少帧、每帧多贵。启动慢的报告里有它,就能看出画面本身拖没拖后腿。
+            Log.LogInformation("style={Style} scale={Scale:0.##} open={TotalMilliseconds:0} ms frames={FrameCount} render avg={Value:0.0} ms max={RenderMsMax:0.0} ms", _renderer.Style, _scale, Stopwatch.GetElapsedTime(_shownAt).TotalMilliseconds, _frameCount, (_frameCount == 0 ? 0 : _renderMsTotal / _frameCount), _renderMsMax);
+        }
         _surface.Dispose();
         SelectObject(_memoryDc, _previousBitmap);
         _ = DeleteObject(_dib);

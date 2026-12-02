@@ -139,16 +139,6 @@ public static class ContextBuilder
         return total;
     }
 
-    private static int Estimate(IReadOnlyList<ChatMessage> messages, int from)
-    {
-        int total = 0;
-        for (int i = from; i < messages.Count; i++)
-        {
-            total += Estimate(messages[i]);
-        }
-        return total;
-    }
-
     /// <summary>单条消息的 token 估算(含固定开销)。</summary>
     public static int Estimate(ChatMessage message)
     {

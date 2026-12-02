@@ -64,7 +64,7 @@ public partial class PluginPermissionDialog : Window
         => ShowAsync(Strings.Get("PluginPermDownload_Title"),
             Strings.Format("PluginPermDownload_Message", EscapeUploadField(pluginId), EscapeUploadField(sessionLabel)),
             DownloadPreview(remotePath, localPath, overwrite, sizeBytes),
-            "Icon.download", uploadOnly: true, cancellationToken, downloadOnly: true);
+            "Icon.download", uploadOnly: true, downloadOnly: true, cancellationToken);
 
     /// <summary>
     /// 下载确认的预览:远端源、大小、本机目标与覆盖策略,大小与上传同一个写法(见 <see cref="UploadPreview" />)。
@@ -81,7 +81,7 @@ public partial class PluginPermissionDialog : Window
         => ShowAsync(Strings.Get("PluginPermUpload_Title"),
             Strings.Format("PluginPermUpload_Message", EscapeUploadField(pluginId), EscapeUploadField(sessionLabel)),
             UploadPreview(localPath, remotePath, overwrite, sizeBytes),
-            "Icon.upload", uploadOnly: true, cancellationToken);
+            "Icon.upload", uploadOnly: true, cancellationToken: cancellationToken);
 
     /// <summary>
     /// 上传确认的预览:源、大小、目标与覆盖策略。大小写成「约数 (精确字节数 B)」:不设固定大小上限之后,用户只能从这里
@@ -99,11 +99,11 @@ public partial class PluginPermissionDialog : Window
     }
 
     private static async Task<PluginPermissionDecision> ShowAsync(string title, string message, string preview,
-        string iconKey, bool uploadOnly = false, CancellationToken cancellationToken = default, bool downloadOnly = false)
+        string iconKey, bool uploadOnly = false, bool downloadOnly = false, CancellationToken cancellationToken = default)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            return await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(title, message, preview, iconKey, uploadOnly, cancellationToken, downloadOnly));
+            return await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(title, message, preview, iconKey, uploadOnly, downloadOnly, cancellationToken));
         }
         if (cancellationToken.IsCancellationRequested)
             return PluginPermissionDecision.Deny;

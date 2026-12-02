@@ -4,13 +4,10 @@ namespace VelaShell.Plugin.Ai.Core.Runtime;
 
 /// <summary>Adapts the durable Chat checkpoint store without exposing Chat or disk details to hosts.</summary>
 /// <summary>Adapts the plugin checkpoint store to the standalone AgentCore persistence contract.</summary>
-public sealed class RunCheckpointStoreAdapter : IAgentRunCheckpointStore
+/// <remarks>Creates an adapter over the existing durable checkpoint store.</remarks>
+public sealed class RunCheckpointStoreAdapter(RunCheckpointStore store) : IAgentRunCheckpointStore
 {
-    private readonly RunCheckpointStore _store;
-
-    /// <summary>Creates an adapter over the existing durable checkpoint store.</summary>
-    public RunCheckpointStoreAdapter(RunCheckpointStore store)
-        => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly RunCheckpointStore _store = store ?? throw new ArgumentNullException(nameof(store));
 
     /// <summary>Persists a host-neutral checkpoint using the existing store.</summary>
     public ValueTask SaveAsync(AgentRunCheckpoint checkpoint, CancellationToken cancellationToken = default)

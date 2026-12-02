@@ -205,8 +205,8 @@ public class PluginMarketClientTests : IDisposable
         await client.DownloadAsync("acme.test", "1.0", destination, new InlineProgress(snapshots.Add));
 
         // 前 5 字节耗时 250 ms,余下 2 字节耗时 200 ms,未满采样间隔也要报尾数。
-        CollectionAssert.AreEqual(new PluginDownloadProgress[] { new(5, expectedTotal, 20), new(7, expectedTotal, 10) }, snapshots);
-        CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(destination));
+        Assert.AreSequenceEqual([new(5, expectedTotal, 20), new(7, expectedTotal, 10)], snapshots);
+        Assert.AreSequenceEqual(payload, await File.ReadAllBytesAsync(destination));
     }
 
     [TestMethod]
@@ -391,13 +391,10 @@ public class PluginMarketClientTests : IDisposable
 
     /// <summary>Unix 上新建的下载目录只给自己(0700)、包只给自己读写(0600)。</summary>
     [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")] // 告诉 CA1416:下面的 File.GetUnixFileMode 不会在 Windows 上跑。
     public async Task DownloadAsync_OnUnix_CreatesAPrivateDirectoryAndFile()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("[SKIP] Unix file modes only");
-            return;
-        }
         byte[] payload = Encoding.ASCII.GetBytes("pretend-this-is-a-vpx");
         string digest = Convert.ToHexStringLower(SHA256.HashData(payload));
         HttpPluginMarketClient client = new("https://market.test", new(TicketThen(payload, digest)));

@@ -32,7 +32,7 @@ public sealed partial class ChatPanelView
         // 授权闭包随任务登记活到插件停用;只捕获宿主上下文与会话 id,捕获 _context 字段就把整个面板一起留住了。
         IPluginContext context = _context;
         FileTransferRunScope scope = FileTransferJobRegistry.For(context).BeginRun(
-            "link:" + _active.SessionKey, Guid.NewGuid().ToString("N"),
+            "link:" + ActiveConversation.SessionKey, Guid.NewGuid().ToString("N"),
             async (id, token) => id == sessionId && await context.Sessions.GetAsync(id, token).ConfigureAwait(false) is not null);
         _linkTransferScopes.Add(scope);
         return scope;

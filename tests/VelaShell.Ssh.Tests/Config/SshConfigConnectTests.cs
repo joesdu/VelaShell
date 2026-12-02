@@ -500,7 +500,7 @@ public sealed class SshConfigConnectTests
     public async Task BatchMode逐跳取首值且跳过加密钥不妨碍其他跳询问()
     {
         string key = Path.Combine(AppContext.BaseDirectory, "Keys", "Fixtures", "ed25519-aes256ctr");
-        var blocks = SshConfigFile.Parse($"""
+        IReadOnlyList<SshConfigBlock> blocks = SshConfigFile.Parse($"""
             Host target
                 ProxyJump interactive,inner
                 BatchMode YES

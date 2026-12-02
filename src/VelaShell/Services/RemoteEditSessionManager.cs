@@ -156,7 +156,10 @@ public static class RemoteEditSessionManager
         RemoteEditSession? existing = FindByTarget(request.SessionId, request.RemotePath);
         if (existing is not null)
         {
-            Log.LogInformation("[open] reuse {RemotePath} -> {LocalPath}", request.RemotePath, existing.LocalPath);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] reuse {RemotePath} -> {LocalPath}", request.RemotePath, existing.LocalPath);
+            }
             await existing.RefreshFromRemoteAsync(cancellationToken);
             await existing.LaunchAsync();
             return existing;
@@ -196,7 +199,10 @@ public static class RemoteEditSessionManager
         {
             Sessions.Add(session);
         }
-        Log.LogInformation("[open] new {RemotePath} -> {LocalPath} (openWith={OpenWith}, autoUpload={AutoUpload})", request.RemotePath, localPath, request.OpenWith, request.AutoUpload);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[open] new {RemotePath} -> {LocalPath} (openWith={OpenWith}, autoUpload={AutoUpload})", request.RemotePath, localPath, request.OpenWith, request.AutoUpload);
+        }
         // 记下远端此刻的样子(长度与修改时间):崩溃之后从消息中心重传草稿时,拿它看远端在这之后有没有被别人改过。
         await session.CaptureRemoteBaselineAsync();
         await session.LaunchAsync();
@@ -226,7 +232,10 @@ public static class RemoteEditSessionManager
         {
             return;
         }
-        Log.LogInformation("[close] scope {SessionId:N}: {OwnedLength} session(s)", sessionId, owned.Length);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[close] scope {SessionId:N}: {OwnedLength} session(s)", sessionId, owned.Length);
+        }
         foreach (RemoteEditSession session in owned)
         {
             await session.ShutdownAsync(RemoteEditSession.ShutdownUploadTimeout).ConfigureAwait(false);
@@ -485,7 +494,10 @@ public sealed class RemoteEditSession : IDisposable
         _watcher.EnableRaisingEvents = request.AutoUpload;
         if (!request.AutoUpload)
         {
-            Log.LogInformation("[open] auto-upload off; watching nothing for {RemotePath}", RemotePath);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] auto-upload off; watching nothing for {RemotePath}", RemotePath);
+            }
         }
     }
 
@@ -619,7 +631,10 @@ public sealed class RemoteEditSession : IDisposable
             {
                 return;
             }
-            Log.LogInformation("[close] done {RemotePath} (uploads={UploadCount})", RemotePath, _uploadCount);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[close] done {RemotePath} (uploads={UploadCount})", RemotePath, _uploadCount);
+            }
             RemoteEditSessionManager.TryDeleteDirectory(Path.GetDirectoryName(LocalPath)!, _directoryLease);
         }
         finally
@@ -711,7 +726,10 @@ public sealed class RemoteEditSession : IDisposable
         // 远端没拿到这份内容 —— 本地副本是它唯一的存身之处,删了就真没了。
         // 标记照实写成「有未传改动」:下次启动在消息中心列出来,永不按时间删(见 RemoteEditDrafts)。
         MarkDirty();
-        Log.LogInformation("[close] draft kept {RemotePath} -> {LocalPath}", RemotePath, LocalPath);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[close] draft kept {RemotePath} -> {LocalPath}", RemotePath, LocalPath);
+        }
         notify?.Invoke(Strings.Format("Svc_RemoteEditDraftKept", FileName, LocalPath));
         return true;
     }
@@ -760,7 +778,10 @@ public sealed class RemoteEditSession : IDisposable
         }
         if (HasPendingChange || IsUploadFailed || _uploadGate.CurrentCount == 0 || !MatchesClean(Snapshot()))
         {
-            Log.LogInformation("[open] skip refresh (pending changes) {RemotePath}", RemotePath);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] skip refresh (pending changes) {RemotePath}", RemotePath);
+            }
             _onError?.Invoke(Strings.Format("Svc_RemoteEditReusedDraft", FileName, LocalPath));
             return;
         }
@@ -880,7 +901,10 @@ public sealed class RemoteEditSession : IDisposable
 
     private void OnFileEvent(string kind, string? name)
     {
-        Log.LogInformation("[watch] {Kind} {Name} ({RemotePath})", kind, name, RemotePath);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[watch] {Kind} {Name} ({RemotePath})", kind, name, RemotePath);
+        }
         ScheduleUpload();
     }
 
@@ -895,7 +919,10 @@ public sealed class RemoteEditSession : IDisposable
         // 留成「草稿」,有写权限的则可能盖掉别人这几百毫秒里对远端的改动(复查 build-ci-tests F2)。已经有一次改动在排队时不看,照常排。
         if (Volatile.Read(ref _pendingSave) == 0 && MatchesClean(Snapshot()))
         {
-            Log.LogInformation("[watch] unchanged since last clean, ignored ({RemotePath})", RemotePath);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[watch] unchanged since last clean, ignored ({RemotePath})", RemotePath);
+            }
             return;
         }
         // 先记账再排防抖:计时器可能被收尾拆掉,而"有一次改动还没传"这件事必须留下来,
@@ -946,7 +973,10 @@ public sealed class RemoteEditSession : IDisposable
                         {
                             MarkClean(uploaded);
                         }
-                        Log.LogInformation("[upload] skip, unchanged since last clean {RemotePath}", RemotePath);
+                        if (Log.IsEnabled(LogLevel.Information))
+                        {
+                            Log.LogInformation("[upload] skip, unchanged since last clean {RemotePath}", RemotePath);
+                        }
                         continue;
                     }
                     if (_request.UploadAsync is not null)
@@ -971,7 +1001,10 @@ public sealed class RemoteEditSession : IDisposable
                         // 下一轮副本若还是它,就不必再传。
                         RememberClean(uploaded);
                     }
-                    Log.LogInformation("[upload] ok #{UploadCount} {RemotePath}", _uploadCount, RemotePath);
+                    if (Log.IsEnabled(LogLevel.Information))
+                    {
+                        Log.LogInformation("[upload] ok #{UploadCount} {RemotePath}", _uploadCount, RemotePath);
+                    }
                 }
                 catch (Exception ex)
                 {

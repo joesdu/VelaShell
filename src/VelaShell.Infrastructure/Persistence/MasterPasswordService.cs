@@ -19,27 +19,18 @@ namespace VelaShell.Infrastructure.Persistence;
 /// 不再逐个弹。界面层注册 <see cref="IMasterPasswordPrompt" />(容器里取不到时 —— headless、测试 —— 交互式请求也只能是 false)。
 /// </para>
 /// </remarks>
-public sealed partial class MasterPasswordService : IMasterPasswordService
+/// <param name="protector">应用的机密保护器(密钥与主密码那一层在它里面)。</param>
+/// <param name="prompt">取界面层的解锁框;null 或取不到时交互式请求一律为 false。</param>
+/// <param name="audit">审计日志(开启 / 关闭 / 修改 / 忘记各记一条,只记动作);没有时不记。</param>
+public sealed partial class MasterPasswordService(AesSecretProtector protector, Func<IMasterPasswordPrompt?>? prompt = null, IAuditLogService? audit = null) : IMasterPasswordService
 {
     private static readonly ILogger Log = AppLog.For("Secrets");
 
-    private readonly AesSecretProtector _protector;
-    private readonly Func<IMasterPasswordPrompt?> _prompt;
+    private readonly AesSecretProtector _protector = protector ?? throw new ArgumentNullException(nameof(protector));
+    private readonly Func<IMasterPasswordPrompt?> _prompt = prompt ?? (static () => null);
     private readonly Lock _promptGate = new();
     private Task<bool>? _pendingPrompt;
-
-    /// <summary>构造。</summary>
-    /// <param name="protector">应用的机密保护器(密钥与主密码那一层在它里面)。</param>
-    /// <param name="prompt">取界面层的解锁框;null 或取不到时交互式请求一律为 false。</param>
-    /// <param name="audit">审计日志(开启 / 关闭 / 修改 / 忘记各记一条,只记动作);没有时不记。</param>
-    public MasterPasswordService(AesSecretProtector protector, Func<IMasterPasswordPrompt?>? prompt = null, IAuditLogService? audit = null)
-    {
-        _protector = protector ?? throw new ArgumentNullException(nameof(protector));
-        _prompt = prompt ?? (static () => null);
-        _audit = audit;
-    }
-
-    private readonly IAuditLogService? _audit;
+    private readonly IAuditLogService? _audit = audit;
 
     private MasterKeyVault Vault => _protector.Vault;
 

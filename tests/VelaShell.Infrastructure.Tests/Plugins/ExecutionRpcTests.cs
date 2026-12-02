@@ -113,7 +113,7 @@ public class ExecutionRpcTests
             ExecSudoStreamRequest request = payload!.Value.Deserialize<ExecSudoStreamRequest>()!;
             await pair.Host.NotifyAsync(PluginRpc.ExecSudoEvent,
                 new ExecSudoEventNotification(request.OperationId, 1, new(SudoExecEventKind.Output, Text: "one")));
-            Assert.AreEqual(request.OperationId, await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual(request.OperationId, await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
             return new SudoExecResult(SudoExecOutcome.Exited, 0, 1);
         });
         pair.Host.Start();

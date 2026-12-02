@@ -62,14 +62,14 @@ public sealed partial class AgentToolboxTests
         for (int i = 0; i < 2; i++)
         {
             string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
-            StringAssert.Contains(result, "\"exitCode\":7");
+            Assert.Contains("\"exitCode\":7", result);
             Assert.IsNull(seen);
         }
         toolbox.Approval = ApprovalMode.Ask;
         await cli.InvokeAsync([with(args)], CancellationToken.None);
         Assert.IsNotNull(seen);
-        StringAssert.Contains(seen.GetValueOrDefault().Summary, command);
-        StringAssert.Contains(seen.GetValueOrDefault().Summary, Environment.CurrentDirectory);
+        Assert.Contains(command, seen.GetValueOrDefault().Summary);
+        Assert.Contains(Environment.CurrentDirectory, seen.GetValueOrDefault().Summary);
         Assert.AreEqual(name, seen?.Kind);
         Assert.IsNull(seen?.RepeatKey);
         Assert.IsTrue(run.HasDeniedExecution);
@@ -111,8 +111,8 @@ public sealed partial class AgentToolboxTests
                 }
                 Assert.IsNotNull(seenApproval);
                 Assert.IsTrue(Path.IsPathFullyQualified(start.FileName));
-                StringAssert.Contains(seenApproval.GetValueOrDefault().Summary, start.FileName);
-                StringAssert.Contains(seenApproval.GetValueOrDefault().Summary, start.ArgumentList[^1]);
+                Assert.Contains(start.FileName, seenApproval.GetValueOrDefault().Summary);
+                Assert.Contains(start.ArgumentList[^1], seenApproval.GetValueOrDefault().Summary);
                 return process.Start();
             }
         };
@@ -130,15 +130,15 @@ public sealed partial class AgentToolboxTests
         decision.SetResult(true);
         string result = (await call)?.ToString() ?? "";
         Assert.AreEqual(revoke ? 0 : 1, starts);
-        StringAssert.Contains(result, revoke ? "no longer authorized" : "\"exitCode\":7");
+        Assert.Contains(revoke ? "no longer authorized" : "\"exitCode\":7", result);
         if (!revoke)
         {
             using var json = JsonDocument.Parse(result);
             JsonElement[] output = [.. json.RootElement.GetProperty("output").EnumerateArray()];
-            StringAssert.Contains(string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stdout")
-                .Select(o => o.GetProperty("Text").GetString())), "local-test 测试");
-            StringAssert.Contains(string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stderr")
-                .Select(o => o.GetProperty("Text").GetString())), "test-error");
+            Assert.Contains("local-test 测试", string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stdout")
+                .Select(o => o.GetProperty("Text").GetString())));
+            Assert.Contains("test-error", string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stderr")
+                .Select(o => o.GetProperty("Text").GetString())));
         }
     }
 
@@ -203,7 +203,7 @@ public sealed partial class AgentToolboxTests
             {
                 starts.Add(process.StartInfo.FileName);
                 Assert.HasCount(starts.Count, approvals);
-                StringAssert.Contains(approvals[^1], process.StartInfo.FileName);
+                Assert.Contains(process.StartInfo.FileName, approvals[^1]);
                 if (starts.Count == 1) throw new System.ComponentModel.Win32Exception(2);
                 return process.Start();
             }
@@ -216,7 +216,7 @@ public sealed partial class AgentToolboxTests
         string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
         Assert.HasCount(2, approvals);
         Assert.HasCount(approveFallback ? 2 : 1, starts);
-        StringAssert.Contains(result, approveFallback ? "\"exitCode\":7" : "DENIED");
+        Assert.Contains(approveFallback ? "\"exitCode\":7" : "DENIED", result);
     }
 
     [TestMethod]

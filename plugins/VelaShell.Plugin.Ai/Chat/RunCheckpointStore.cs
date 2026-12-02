@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Core.Runtime;
@@ -80,7 +81,7 @@ public sealed record RunCheckpoint(
 /// 副作用未知的操作绝不自动重跑(与 <see cref="AgentExecution" /> 的既有规矩一致)。
 /// </para>
 /// </remarks>
-public sealed class RunCheckpointStore(string dataDirectory)
+public sealed partial class RunCheckpointStore(string dataDirectory)
 {
     /// <summary>单份工具结果写入检查点的上限(字符)。</summary>
     internal const int MaxResultChars = 6 * 1024;
@@ -319,9 +320,8 @@ public sealed class RunCheckpointStore(string dataDirectory)
         return (messages, earlier.ToString());
     }
 
-    private static readonly System.Text.RegularExpressions.Regex JobPattern = new(
-        "\"taskId\"\\s*:\\s*\"(?<id>[^\"]+)\"[^{}]*?\"state\"\\s*:\\s*\"(?<state>\\w+)\"",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    [GeneratedRegex("\"taskId\"\\s*:\\s*\"(?<id>[^\"]+)\"[^{}]*?\"state\"\\s*:\\s*\"(?<state>\\w+)\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex JobPattern { get; }
 
     /// <summary>
     /// 中断时可能还在远端跑、或结果没落定的后台命令:<c>run_command</c> / <c>run_on_sessions</c> 回过「运行中」,
@@ -349,7 +349,7 @@ public sealed class RunCheckpointStore(string dataDirectory)
             // 工具结果:起命令时的回执登记 taskId;查询 / 等待的回执更新状态
             foreach (RunCheckpointResult result in step.Results ?? [])
             {
-                foreach (System.Text.RegularExpressions.Match match in JobPattern.Matches(result.Text))
+                foreach (Match match in JobPattern.Matches(result.Text))
                 {
                     string id = match.Groups["id"].Value, state = match.Groups["state"].Value;
                     if (jobs.TryGetValue(id, out (string Session, string Command, string State) known)) jobs[id] = known with { State = state };

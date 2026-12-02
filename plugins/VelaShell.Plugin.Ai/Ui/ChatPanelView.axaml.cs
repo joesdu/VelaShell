@@ -72,11 +72,11 @@ public partial class ChatPanelView : UserControl
 
     // ---------- 按会话分桶的对话 ----------
     // 每台机器(顶栏下拉选中的会话;""=不绑机器的通用对话)各持一份 Conversation。
-    // 切下拉 = 换 _active 的引用并把它的面板挂进 ChatScroll;各自的请求在后台独立跑完。
+    // 切下拉 = 换 ActiveConversation 的引用并把它的面板挂进 ChatScroll;各自的请求在后台独立跑完。
     private readonly Dictionary<string, Conversation> _conversations = [with(StringComparer.Ordinal)];
 
     /// <summary>当前正显示的这一份(顶栏共享控件——状态行/用量/忙态——反映的都是它)。</summary>
-    private Conversation _active = null!;
+    internal Conversation ActiveConversation { get; private set; }
 
     /// <summary>
     /// "这一轮属于哪一份"。一轮开始时置为它所属的 Conversation,那之后被 await 串起来的
@@ -86,10 +86,10 @@ public partial class ChatPanelView : UserControl
     private readonly AsyncLocal<Conversation?> _turnScope = new();
 
     /// <summary>本次读写落到哪一份:在某一轮里 = 那一轮的;否则 = 正显示的那一份。</summary>
-    private Conversation Cur => _turnScope.Value ?? _active;
+    private Conversation Cur => _turnScope.Value ?? ActiveConversation;
 
     /// <summary>当前上下文是否就是正显示的那一份(后台轮次据此跳过一切对共享控件的改动)。</summary>
-    private bool IsForeground => _turnScope.Value is null || ReferenceEquals(_turnScope.Value, _active);
+    private bool IsForeground => _turnScope.Value is null || ReferenceEquals(_turnScope.Value, ActiveConversation);
 
     /// <summary>正在重建会话下拉(别把代码回填选中项当成用户在切对话)。</summary>
     private bool _switchingSessions;
@@ -210,8 +210,8 @@ public partial class ChatPanelView : UserControl
         _generatedImages = new GeneratedImageStore(context.DataDirectory);
         // 至少要有一份对话在手(不绑机器的通用对话):任何代理到 Cur 的读写都得有落点。
         // 连上机器后顶栏下拉一选,就切到对应机器那一份(见 SwitchConversation)。
-        _active = NewConversation("");
-        _conversations[""] = _active;
+        ActiveConversation = NewConversation("");
+        _conversations[""] = ActiveConversation;
         _toolbox = new AgentToolbox(context)
         {
             // 工具打在<b>这一轮所属对话</b>绑的那台机器上,而不是此刻下拉选中的那台 ——
@@ -250,7 +250,7 @@ public partial class ChatPanelView : UserControl
             RequestAutoScroll(force: true);
         };
         // 消息流的实际容器是"当前这一份对话"的面板,运行时挂上;切对话时整体替换(见 SwitchConversation)。
-        ChatScroll.Content = _active.Messages;
+        ChatScroll.Content = ActiveConversation.Messages;
         NewChatButton.Click += (_, _) => StartNewChat();
         // 顶栏下拉换一台机器 = 换一份对话:面板即时切到那台机器自己的聊天(它的请求在后台照跑)。
         // 重建下拉时的代码回填不算(_switchingSessions 挡着),那一步由 RefreshSessionsAsync 自己收尾。
@@ -659,7 +659,7 @@ public partial class ChatPanelView : UserControl
     {
         // 按钮长在下拉行里:不吃掉这次点击,行会顺带被选中 —— 刚要删的那个反而成了当前工作区
         e.Handled = true;
-        if ((sender as Control)?.DataContext is WorkspaceNavItem { CanRemove: true, Id: { } id })
+        if (sender is Control { DataContext: WorkspaceNavItem { CanRemove: true, Id: { } id } })
         {
             _ = RemoveWorkspaceAsync(id);
         }
@@ -1182,7 +1182,7 @@ public partial class ChatPanelView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             conv.Breakdown = breakdown;
-            if (ReferenceEquals(conv, _active)) UpdateUsageText();
+            if (ReferenceEquals(conv, ActiveConversation)) UpdateUsageText();
         });
         _context.Log.Debug(conv.CacheDiagnostics.Observe(outgoing, options, conv.SummarizedThrough, conv.DroppedFromContext));
     }
@@ -1335,7 +1335,7 @@ public partial class ChatPanelView : UserControl
                 bool first = SessionCombo.ItemsSource is null;
                 List<SessionNavItem> items = [.. _sessions.Select(s => new SessionNavItem(SessionLabel(s, names), online, s.SessionId)),
                     new SessionNavItem(_loc["LocalWorkspace"], offline)];
-                int keep = items.FindIndex(i => (i.SessionId ?? "") == _active.SessionKey);
+                int keep = items.FindIndex(i => (i.SessionId ?? "") == ActiveConversation.SessionKey);
                 SessionCombo.ItemsSource = items;
                 SessionCombo.SelectedIndex = first || keep < 0 ? 0 : keep;
             }
@@ -1367,14 +1367,14 @@ public partial class ChatPanelView : UserControl
         // 「你应该知道」条目可能在后台轮次里、不在 UI 线程上写入:投递回来,只在它正显示时重画
         conversation.Notes.Changed += () => Dispatcher.UIThread.Post(() =>
         {
-            if (ReferenceEquals(conversation, _active)) RefreshNotes();
+            if (ReferenceEquals(conversation, ActiveConversation)) RefreshNotes();
         });
         return conversation;
     }
 
     /// <summary>
     /// 切到某台机器(<paramref name="key" /> = 会话 id;<c>""</c> = 通用对话)的那份对话:
-    /// 换 <see cref="_active" /> 的引用、把它的面板挂进 <c>ChatScroll</c>、再把共享顶栏对齐到它。
+    /// 换 <see cref="ActiveConversation" /> 的引用、把它的面板挂进 <c>ChatScroll</c>、再把共享顶栏对齐到它。
     /// </summary>
     /// <remarks>
     /// 是<b>换引用</b>不是重建:目标那份对话(含它的历史气泡、在途请求)一直在内存里活着,
@@ -1382,7 +1382,7 @@ public partial class ChatPanelView : UserControl
     /// </remarks>
     private void SwitchConversation(string key)
     {
-        if (ReferenceEquals(Cur, _active) && _active.SessionKey == key)
+        if (ReferenceEquals(Cur, ActiveConversation) && ActiveConversation.SessionKey == key)
         {
             return;
         }
@@ -1391,20 +1391,20 @@ public partial class ChatPanelView : UserControl
             target = NewConversation(key);
             _conversations[key] = target;
         }
-        if (ReferenceEquals(target, _active))
+        if (ReferenceEquals(target, ActiveConversation))
         {
             return;
         }
-        _active = target;
-        ChatScroll.Content = _active.Messages;
+        ActiveConversation = target;
+        ChatScroll.Content = ActiveConversation.Messages;
         RefreshForeground();
     }
 
     /// <summary>把共享的顶栏控件(忙态 / 状态行 / 用量 / 排队芯片 / 空状态)对齐到当前显示的这份对话。</summary>
     private void RefreshForeground()
     {
-        SetBusy(_active.Busy);
-        StatusText.Text = _active.Status;
+        SetBusy(ActiveConversation.Busy);
+        StatusText.Text = ActiveConversation.Status;
         StatusText.Classes.Remove("retrying");
         RenderQueuedChips();
         UpdateUsageText();
@@ -1413,7 +1413,7 @@ public partial class ChatPanelView : UserControl
         RefreshChangedFiles();
         RefreshNotes();
         ClearSuggestions();
-        RenderRuntimeCard(_active.RuntimeTelemetry);
+        RenderRuntimeCard(ActiveConversation.RuntimeTelemetry);
         RequestAutoScroll(force: true);
         UpdateJumpToBottomButton();
     }
@@ -1443,7 +1443,7 @@ public partial class ChatPanelView : UserControl
     private void RecordRuntimeTelemetry(Conversation conversation, AgentRunTelemetry telemetry)
     {
         conversation.RuntimeTelemetry = telemetry;
-        if (ReferenceEquals(_active, conversation))
+        if (ReferenceEquals(ActiveConversation, conversation))
         {
             RenderRuntimeCard(telemetry);
         }
@@ -2755,7 +2755,7 @@ public partial class ChatPanelView : UserControl
                 {
                     runtime.Events.Appended -= OnRuntimeEvent;
                     conv.RuntimeTelemetry = runtime.Snapshot.ToTelemetry();
-                    if (ReferenceEquals(_active, conv))
+                    if (ReferenceEquals(ActiveConversation, conv))
                         RenderRuntimeCard(conv.RuntimeTelemetry);
                     runtime.Dispose();
                     runCompleted.TrySetResult();

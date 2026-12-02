@@ -75,7 +75,7 @@ public class ChannelManagerWindowUiTests
                 }
                 Border checkboxGlyph = row.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "NormalRectangle");
                 Assert.AreEqual(Box(name).Center.Y, Box(checkboxGlyph).Center.Y, 1);
-                var icons = visuals.OfType<VelaShell.Controls.Controls.LucideIcon>().Where(i => i.Classes.Contains("session-icon") && i.IsVisible).ToList();
+                var icons = visuals.OfType<Controls.Controls.LucideIcon>().Where(i => i.Classes.Contains("session-icon") && i.IsVisible).ToList();
                 Assert.HasCount(1, icons);
                 Assert.IsNotNull(icons[0].Data);
                 Assert.IsLessThanOrEqualTo(Box(name).Left, Box(icons[0]).Right);
@@ -97,7 +97,7 @@ public class ChannelManagerWindowUiTests
                 Click(check);
                 ComboBox target = visuals.OfType<ComboBox>().Single();
                 Assert.IsTrue(target.IsEnabled);
-                Assert.AreSequenceEqual("ABCDEF".Select(c => VelaShell.Localization.LocalizedStrings.Instance[$"ChannelManager_Channel{c}"]).ToArray(), target.Items.OfType<ComboBoxItem>().Skip(1).Select(item => item.Content).ToArray());
+                Assert.AreSequenceEqual([.. "ABCDEF".Select(c => VelaShell.Localization.LocalizedStrings.Instance[$"ChannelManager_Channel{c}"])], target.Items.OfType<ComboBoxItem>().Skip(1).Select(item => item.Content).ToArray());
                 Border titleBar = visuals.OfType<Border>().Single(b => b.Classes.Contains("window-titlebar"));
                 Assert.AreEqual(window.Title, titleBar.GetVisualDescendants().OfType<TextBlock>().Single().Text);
                 using WriteableBitmap? frame = window.CaptureRenderedFrame();

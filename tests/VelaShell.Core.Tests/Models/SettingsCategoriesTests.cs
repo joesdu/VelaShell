@@ -15,6 +15,8 @@ namespace VelaShell.Core.Tests.Models;
 [TestCategory("Settings")]
 public sealed class SettingsCategoriesTests
 {
+    private static readonly JsonSerializerOptions CamelCaseOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private static string Json(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
 
     [TestMethod]
@@ -52,7 +54,7 @@ public sealed class SettingsCategoriesTests
     [TestMethod]
     public void SecretStateAndMigrationFields_AllExist()
     {
-        JsonElement json = JsonSerializer.SerializeToElement(new AppSettings(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        JsonElement json = JsonSerializer.SerializeToElement(new AppSettings(), CamelCaseOptions);
         foreach ((string block, string field) in SettingsCategories.SecretFields
                      .Concat(SettingsCategories.StateFields)
                      .Concat(SettingsCategories.MigrationFields))

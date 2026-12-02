@@ -100,7 +100,10 @@ public static class StartupTrace
         }
         try
         {
-            Log.LogInformation("{Timeline}", Format());
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("{Timeline}", Format());
+            }
         }
         catch
         {

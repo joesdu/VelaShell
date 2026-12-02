@@ -287,7 +287,7 @@ internal sealed class RpcRemoteFs(RpcConnection rpc, bool supportsTransferOperat
     public Task<RemoteTransferSnapshot> WaitTransferAsync(string transferId, long afterSequence, TimeSpan waitTimeout,
         CancellationToken cancellationToken = default)
     {
-        if (afterSequence < 0) throw new ArgumentOutOfRangeException(nameof(afterSequence));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterSequence);
         if (waitTimeout < TimeSpan.Zero || waitTimeout > TimeSpan.FromSeconds(IRemoteFsApi.MaxTransferWaitSeconds))
             throw new ArgumentOutOfRangeException(nameof(waitTimeout));
         return TransferRequestAsync(PluginRpc.FsTransferWait, new FsTransferWaitRequest(transferId, afterSequence, waitTimeout.TotalSeconds), cancellationToken);

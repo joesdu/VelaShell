@@ -46,10 +46,7 @@ public partial class ChatPanelView : IFileDiffHost
     internal Func<PanelOptions, Func<object>, Task<IPluginPanel>>? ShowDocumentOverride { get; set; }
 
     /// <summary>当前显示的这份对话的已修改文件(测试用)。</summary>
-    internal ChangedFileList ActiveChangedFiles => _active.ChangedFiles;
-
-    /// <summary>当前显示的这份对话(测试用)。</summary>
-    internal Conversation ActiveConversation => _active;
+    internal ChangedFileList ActiveChangedFiles => ActiveConversation.ChangedFiles;
 
     /// <summary>
     /// 工具箱报来一条文件改动(可能不在 UI 线程):记下所属对话,投递回 UI 线程合并。
@@ -74,7 +71,7 @@ public partial class ChatPanelView : IFileDiffHost
             if (change.OldPath is { Length: > 0 } oldPath)
                 RefreshOpenDocument(ChangedFileList.KeyOf(entry.Location, oldPath), entry);
         }
-        if (ReferenceEquals(conv, _active)) RefreshChangedFiles();
+        if (ReferenceEquals(conv, ActiveConversation)) RefreshChangedFiles();
     }
 
     private void RefreshOpenDocument(string key, ChangedFileEntry entry)
@@ -149,7 +146,7 @@ public partial class ChatPanelView : IFileDiffHost
         if (document.ReviewEntry is not { } entry || !entry.Owner.Entries.Contains(entry)) return;
         entry.After = text;
         entry.Recompute();
-        if (entry.Owner == _active.ChangedFiles) RefreshChangedFiles();
+        if (entry.Owner == ActiveConversation.ChangedFiles) RefreshChangedFiles();
     }
 
     /// <summary>按「已修改文件」里的条目建文档:前后全文都在,能编辑。</summary>
@@ -288,7 +285,7 @@ public partial class ChatPanelView : IFileDiffHost
     /// <summary>按当前这份对话重画「已修改文件」条;一个文件都没有时整条隐藏。</summary>
     internal void RefreshChangedFiles()
     {
-        ChangedFileList list = _active.ChangedFiles;
+        ChangedFileList list = ActiveConversation.ChangedFiles;
         if (_confirmDiscardList != list || list.Entries.Count == 0)
         {
             _confirmDiscardList = null;

@@ -171,12 +171,12 @@ internal sealed class AgentExecution(string runId, Func<bool>? hasUnknownOutcome
         }
         RecordRuntimeEvent(AgentRunEventKind.ToolCallStarted, callId, context.Function.Name);
         // 失败/取消也占据账本身份:副作用未知时不能重放。
-        _ = CompleteAsync(context, signature, completion, token, Environment.TickCount64);
+        _ = CompleteAsync(context, signature, completion, Environment.TickCount64, token);
         return new ValueTask<object?>(result);
     }
 
     private async Task CompleteAsync(FunctionInvocationContext context, string signature,
-        TaskCompletionSource<object?> completion, CancellationToken token, long startedAt)
+        TaskCompletionSource<object?> completion, long startedAt, CancellationToken token)
     {
         string? previousIdentity = Agent.AgentToolbox.InvocationIdentity.Value;
         Agent.AgentToolbox.InvocationIdentity.Value = context.CallContent.CallId;

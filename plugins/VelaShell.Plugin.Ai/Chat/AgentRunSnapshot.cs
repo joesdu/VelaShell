@@ -90,7 +90,7 @@ internal sealed class AgentRunSnapshotProjector : IDisposable
     internal AgentRunSnapshotProjector(string runId, int recentEventCapacity = DefaultRecentEventCapacity)
     {
         ArgumentException.ThrowIfNullOrEmpty(runId);
-        if (recentEventCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(recentEventCapacity));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recentEventCapacity);
         _runId = runId;
         _recentEventCapacity = recentEventCapacity;
         _recentEvents = [with(recentEventCapacity)];
@@ -295,7 +295,7 @@ internal sealed class AgentRunSnapshotProjector : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(AgentRunSnapshotProjector));
+            ObjectDisposedException.ThrowIf(_disposed, this);
         }
     }
 

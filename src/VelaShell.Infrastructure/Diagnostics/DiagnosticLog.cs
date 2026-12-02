@@ -17,7 +17,7 @@ namespace VelaShell.Infrastructure.Diagnostics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 调用点一律只认 <see cref="Microsoft.Extensions.Logging.ILogger" />(经 <see cref="AppLog" /> 或 DI 注入的 <c>ILogger&lt;T&gt;</c>);
+/// 调用点一律只认 <see cref="ILogger" />(经 <see cref="AppLog" /> 或 DI 注入的 <c>ILogger&lt;T&gt;</c>);
 /// Serilog 只在本类里装配落盘管道 —— 保留结构化消息模板、命名属性与作用域,同时不让第三方日志类型散进业务代码。
 /// </para>
 /// <para>
@@ -120,8 +120,11 @@ public static class DiagnosticLog
                 return;
             }
         }
-        StartupLog.LogInformation("VelaShell {Version} pid={ProcessId} os={Os} arch={Arch}",
-            Version(), Environment.ProcessId, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture);
+        if (StartupLog.IsEnabled(LogLevel.Information))
+        {
+            StartupLog.LogInformation("VelaShell {Version} pid={ProcessId} os={Os} arch={Arch}",
+                Version(), Environment.ProcessId, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture);
+        }
 
         // 清理是目录枚举 + 删除(含崩溃记录与旧文件),属于 IO:放后台,不占启动路径。
         _ = Task.Run(() => Prune(logsDirectory, retainDays));
@@ -171,7 +174,7 @@ public static class DiagnosticLog
         long remoteEditMaxBytes = DefaultRemoteEditMaxBytesPerDay)
     {
         int retainedFiles = Math.Max(1, retainDays);
-        var config = new LoggerConfiguration()
+        LoggerConfiguration config = new LoggerConfiguration()
             .MinimumLevel.Is(minimumLevel)
             .Enrich.With<ContextEnricher>();
 

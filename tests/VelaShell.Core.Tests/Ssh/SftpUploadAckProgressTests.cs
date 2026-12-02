@@ -812,13 +812,15 @@ public sealed class SftpUploadAckProgressTests
             }, deadline.Token);
             bool prepared = false;
             bool writing = false;
-            VelaFtpClientException failure = await Assert.ThrowsAsync<VelaFtpClientException>(async () =>
+            // 准备与上传写在同一个函数里:失败若出在 PrepareAsync,prepared 就停在 false,上传根本没开始。
+            async Task PrepareAndUploadAsync()
             {
                 await using StagedRelaySource staged = await StagedRelaySource.PrepareAsync(ftp, sourceSession, "/source.bin", deadline.Token);
                 prepared = true;
                 await staged.UploadAsync(target, targetSession, RemotePath,
                     writing: () => writing = true, cancellationToken: deadline.Token);
-            });
+            }
+            VelaFtpClientException failure = await Assert.ThrowsAsync<VelaFtpClientException>(PrepareAndUploadAsync);
             Assert.IsFalse(prepared, "Even with all payload bytes delivered, a negative final reply must fail PrepareAsync.");
             Assert.IsFalse(writing);
             Assert.IsNull(VelaSftpUploadFailureDetails.Get(failure));

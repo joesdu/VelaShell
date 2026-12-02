@@ -154,9 +154,9 @@ public sealed class StandaloneSftpDocumentBehaviorTests
     {
         await _session.RunOnUiAsync(async () =>
         {
-            var workflow = Substitute.For<IConnectionWorkflowService>();
-            var ssh = Substitute.For<ISshConnectionService>();
-            var sftp = Substitute.For<ISftpService>();
+            IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
+            ISshConnectionService ssh = Substitute.For<ISshConnectionService>();
+            ISftpService sftp = Substitute.For<ISftpService>();
             var vm = new MainWindowViewModel(workflow, ssh, sftpService: sftp);
             SessionProfile[] profiles = dual ? [CreateSftpProfile(), CreateSshProfile()] : [CreateSftpProfile()];
             foreach (SessionProfile profile in profiles)

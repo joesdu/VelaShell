@@ -42,6 +42,9 @@ public sealed class TraceToLogListener : TraceListener
             line = _pending.ToString();
             _pending.Clear();
         }
-        Log.LogInformation("{Line}", line);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("{Line}", line);
+        }
     }
 }

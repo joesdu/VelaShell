@@ -19,7 +19,11 @@ internal sealed class HostPluginLogger(string pluginId, PluginLogFiles? files = 
 
     public void Write(PluginLogLevel level, string message, Exception? exception = null)
     {
-        _log.Log(ToLogLevel(level), exception, "{Message}", message);
+        LogLevel mapped = ToLogLevel(level);
+        if (_log.IsEnabled(mapped))
+        {
+            _log.Log(mapped, exception, "{Message}", message);
+        }
         files?.Append(pluginId, $"[{level}] {(exception is null ? message : $"{message} — {exception}")}");
     }
 
@@ -28,7 +32,11 @@ internal sealed class HostPluginLogger(string pluginId, PluginLogFiles? files = 
     /// <param name="line">那一行。</param>
     public void WriteProcessOutput(bool isError, string line)
     {
-        _processLog.Log(isError ? LogLevel.Warning : LogLevel.Information, "{Line}", line);
+        LogLevel processLevel = isError ? LogLevel.Warning : LogLevel.Information;
+        if (_processLog.IsEnabled(processLevel))
+        {
+            _processLog.Log(processLevel, "{Line}", line);
+        }
         files?.Append(pluginId, $"[{(isError ? "stderr" : "stdout")}] {line}");
     }
 

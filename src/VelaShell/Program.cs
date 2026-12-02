@@ -335,7 +335,10 @@ internal static partial class Program
         }
         else
         {
-            Log.LogInformation("{Caption}: {Text}", caption, text);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("{Caption}: {Text}", caption, text);
+            }
         }
     }
 

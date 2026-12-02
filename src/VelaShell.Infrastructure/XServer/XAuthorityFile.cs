@@ -61,7 +61,10 @@ internal static class XAuthorityFile
         string lockPath = path + "-c", linkPath = path + "-l";
         if (!TryLock(lockPath, linkPath))
         {
-            Log.LogInformation("{Path} is locked by another program; the cookie was not updated", path);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("{Path} is locked by another program; the cookie was not updated", path);
+            }
             return false;
         }
         try
@@ -69,7 +72,10 @@ internal static class XAuthorityFile
             byte[]? content = ReadSnapshot(path);
             if (content is null || !XAuthority.TryDecode(content, out IReadOnlyList<XAuthorityEntry>? decoded))
             {
-                Log.LogInformation("{Path} is not a valid Xauthority file; leaving it alone", path);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("{Path} is not a valid Xauthority file; leaving it alone", path);
+                }
                 return false;
             }
             List<XAuthorityEntry> entries = [.. decoded];
@@ -80,7 +86,10 @@ internal static class XAuthorityFile
             byte[] encoded = XAuthority.Encode(entries);
             if (encoded.Length > XAuthority.MaxFileBytes)
             {
-                Log.LogInformation("updating {Path} would exceed {MaxFileBytes} bytes; leaving it alone", path, XAuthority.MaxFileBytes);
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("updating {Path} would exceed {MaxFileBytes} bytes; leaving it alone", path, XAuthority.MaxFileBytes);
+                }
                 return false;
             }
             string temporary = path + "-n";

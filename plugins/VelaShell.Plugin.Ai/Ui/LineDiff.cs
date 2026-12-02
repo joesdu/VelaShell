@@ -251,8 +251,8 @@ public static class LineDiff
     private static LineDiffResult Compute(IReadOnlyList<string> a, IReadOnlyList<string> b, bool ignoreWhitespace)
     {
         int n = a.Count, m = b.Count;
-        IReadOnlyList<string> oldKeys = ignoreWhitespace ? a.Select(line => line.Trim()).ToArray() : a;
-        IReadOnlyList<string> newKeys = ignoreWhitespace ? b.Select(line => line.Trim()).ToArray() : b;
+        IReadOnlyList<string> oldKeys = ignoreWhitespace ? [.. a.Select(line => line.Trim())] : a;
+        IReadOnlyList<string> newKeys = ignoreWhitespace ? [.. b.Select(line => line.Trim())] : b;
         int prefix = 0;
         while (prefix < n && prefix < m && string.Equals(oldKeys[prefix], newKeys[prefix], StringComparison.Ordinal)) prefix++;
         int suffix = 0;

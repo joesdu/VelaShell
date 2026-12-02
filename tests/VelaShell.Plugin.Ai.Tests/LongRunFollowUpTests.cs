@@ -101,9 +101,9 @@ public sealed class LongRunFollowUpTests
         IReadOnlyList<string> pending = RunCheckpointStore.PendingBackgroundCommands(checkpoint);
 
         Assert.HasCount(1, pending);
-        StringAssert.Contains(pending[0], "apt-get upgrade -y");
-        StringAssert.Contains(pending[0], "t-1");
-        StringAssert.Contains(RunCheckpointStore.BuildResumePrompt(checkpoint, ""), "apt-get upgrade -y",
+        Assert.Contains("apt-get upgrade -y", pending[0]);
+        Assert.Contains("t-1", pending[0]);
+        Assert.Contains("apt-get upgrade -y", RunCheckpointStore.BuildResumePrompt(checkpoint, ""),
             "续跑说明里列出未落定的后台命令,让模型先核实而不是原样再起");
     }
 
@@ -134,8 +134,8 @@ public sealed class LongRunFollowUpTests
     private static AIFunctionArguments TeamArguments() => new()
     {
         ["goal"] = "fix the proxy",
-        ["members"] = JsonDocument.Parse("""[{"name":"scout","role":"researcher"},{"name":"fixer","role":"engineer","allowCommands":true}]""").RootElement,
-        ["tasks"] = JsonDocument.Parse("""[{"id":"t1","title":"look","detail":"look at it","assignee":"scout"},{"id":"t2","title":"fix","detail":"fix it","assignee":"fixer","dependsOn":["t1"]}]""").RootElement
+        ["members"] = JsonElement.Parse("""[{"name":"scout","role":"researcher"},{"name":"fixer","role":"engineer","allowCommands":true}]"""),
+        ["tasks"] = JsonElement.Parse("""[{"id":"t1","title":"look","detail":"look at it","assignee":"scout"},{"id":"t2","title":"fix","detail":"fix it","assignee":"fixer","dependsOn":["t1"]}]""")
     };
 
     /// <summary>
@@ -176,7 +176,7 @@ public sealed class LongRunFollowUpTests
         // 别家排在设置的前面:清单里仍是主控那一家在前
         var settings = new AiSettings { Providers = [other, provider], ActiveModelId = parent.Id };
 
-        JsonElement[] listed = [.. JsonDocument.Parse(SubagentRunner.ModelCatalog(settings, provider.Id, parent.Id)).RootElement.EnumerateArray()];
+        JsonElement[] listed = [.. JsonElement.Parse(SubagentRunner.ModelCatalog(settings, provider.Id, parent.Id)).EnumerateArray()];
 
         Assert.AreSequenceEqual([parent.Id, cheap.Id, unknown.Id, foreignModel.Id], listed.Select(m => m.GetProperty("id").GetString()).ToArray(),
             "候选覆盖所有供应商的聊天模型,主控那一家在前");
@@ -230,27 +230,27 @@ public sealed class LongRunFollowUpTests
         foreach (string name in (string[])["team_run", "delegate_subagent"])
         {
             string description = tools.Single(t => t.Name == name).Description;
-            StringAssert.Contains(description, "\"contextTokens\":400000", $"{name} 的说明里带候选的事实");
-            StringAssert.Contains(description, "\"inputPricePerMTok\":0.5");
-            StringAssert.Contains(description, "may span several providers");
-            StringAssert.Contains(description, "listed facts win");
+            Assert.Contains("\"contextTokens\":400000", description, $"{name} 的说明里带候选的事实");
+            Assert.Contains("\"inputPricePerMTok\":0.5", description);
+            Assert.Contains("may span several providers", description);
+            Assert.Contains("listed facts win", description);
         }
-        StringAssert.Contains(tools.Single(t => t.Name == "team_run").Description, "preferably from another provider");
+        Assert.Contains("preferably from another provider", tools.Single(t => t.Name == "team_run").Description);
 
         orchestrator.ModelCatalog = null;
         string plain = toolbox.CreateTools(ChatMode.Agent).OfType<AIFunction>().Single(t => t.Name == "team_run").Description;
-        StringAssert.Contains(plain, "acme / Small (small)", "没给清单时退回只列 id 与名字");
+        Assert.Contains("acme / Small (small)", plain, "没给清单时退回只列 id 与名字");
 
-        StringAssert.Contains(SubagentRunner.TeamGuidance, "Give every member the model that fits its task");
-        StringAssert.Contains(SubagentRunner.TeamGuidance, "so the check is genuinely independent");
-        StringAssert.Contains(SubagentRunner.TeamGuidance, "preferably from a different provider");
+        Assert.Contains("Give every member the model that fits its task", SubagentRunner.TeamGuidance);
+        Assert.Contains("so the check is genuinely independent", SubagentRunner.TeamGuidance);
+        Assert.Contains("preferably from a different provider", SubagentRunner.TeamGuidance);
         foreach (string guidance in (string[])[SubagentRunner.TeamGuidance, SubagentRunner.DelegationGuidance])
         {
-            StringAssert.Contains(guidance, "may come from several providers");
-            StringAssert.Contains(guidance, "first by the listed facts");
-            StringAssert.Contains(guidance, "well-known vendor model's particular strengths");
-            StringAssert.Contains(guidance, "the facts win", "名字认不准时以清单事实为准");
-            StringAssert.Contains(guidance, "Do not switch providers just for variety");
+            Assert.Contains("may come from several providers", guidance);
+            Assert.Contains("first by the listed facts", guidance);
+            Assert.Contains("well-known vendor model's particular strengths", guidance);
+            Assert.Contains("the facts win", guidance, "名字认不准时以清单事实为准");
+            Assert.Contains("Do not switch providers just for variety", guidance);
         }
         Assert.DoesNotContain("otherwise inherit the parent when no supported reason", SubagentRunner.DelegationGuidance,
             "以前这句让主模型一律沿用自己的模型");
@@ -287,14 +287,14 @@ public sealed class LongRunFollowUpTests
         await teamRun.InvokeAsync(new AIFunctionArguments
         {
             ["goal"] = "fix the proxy",
-            ["members"] = JsonDocument.Parse("""[{"name":"scout","role":"researcher","modelId":"m-small"},{"name":"fixer","role":"engineer"}]""").RootElement,
-            ["tasks"] = JsonDocument.Parse("""[{"id":"t1","title":"look","detail":"look at it","assignee":"scout"},{"id":"t2","title":"fix","detail":"fix it","assignee":"fixer","dependsOn":["t1"]}]""").RootElement
+            ["members"] = JsonElement.Parse("""[{"name":"scout","role":"researcher","modelId":"m-small"},{"name":"fixer","role":"engineer"}]"""),
+            ["tasks"] = JsonElement.Parse("""[{"id":"t1","title":"look","detail":"look at it","assignee":"scout"},{"id":"t2","title":"fix","detail":"fix it","assignee":"fixer","dependsOn":["t1"]}]""")
         });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (orchestrator.HasPendingResults && (await orchestrator.WaitForCompletionAsync(timeout.Token)).Count == 0) { }
 
-        StringAssert.Contains(asked!.Value.Detail, "scout (researcher, acme / Small (small))", "确认卡上写模型名字,用户看得出谁用哪个模型");
-        StringAssert.Contains(asked.Value.Detail, "fixer (engineer)", "没指定的不写(沿用主控的)");
+        Assert.Contains("scout (researcher, acme / Small (small))", asked!.Value.Detail, "确认卡上写模型名字,用户看得出谁用哪个模型");
+        Assert.Contains("fixer (engineer)", asked.Value.Detail, "没指定的不写(沿用主控的)");
         Assert.AreEqual("m-small", requests.Single(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal)).ModelId);
         TeamBoardSnapshot board = orchestrator.Team!.Snapshot()!;
         Assert.AreEqual("m-small", board.Members.Single(m => m.Name == "scout").ModelId);
@@ -324,9 +324,9 @@ public sealed class LongRunFollowUpTests
 
         Assert.IsNotNull(asked);
         Assert.AreEqual("team_run", asked.Value.Kind);
-        StringAssert.Contains(asked.Value.Detail, "fixer (engineer, >_)", "确认卡上写明谁能执行命令");
-        StringAssert.Contains(asked.Value.Detail, "t2 [fixer] fix  ← t1");
-        StringAssert.Contains(result, "declined");
+        Assert.Contains("fixer (engineer, >_)", asked.Value.Detail, "确认卡上写明谁能执行命令");
+        Assert.Contains("t2 [fixer] fix  ← t1", asked.Value.Detail);
+        Assert.Contains("declined", result);
         Assert.IsNull(orchestrator.Team?.Snapshot(), "没有开跑");
         Assert.IsFalse(run.HasDeniedExecution, "拒绝的是这个计划,不是整件事:本轮还能继续");
     }
@@ -354,7 +354,7 @@ public sealed class LongRunFollowUpTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (orchestrator.HasPendingResults && (await orchestrator.WaitForCompletionAsync(timeout.Token)).Count == 0) { }
 
-        StringAssert.Contains(result, "started");
+        Assert.Contains("started", result);
         Assert.IsFalse(requests.Single(r => r.Prompt.Contains("## Your task #t1", StringComparison.Ordinal)).AllowCommands);
         Assert.IsTrue(requests.Single(r => r.Prompt.Contains("## Your task #t2", StringComparison.Ordinal)).AllowCommands);
     }
@@ -372,10 +372,10 @@ public sealed class LongRunFollowUpTests
 
         string line = BridgeAgentRunner.TeamProgressLine(team, loc);
 
-        StringAssert.Contains(line, "团队");
-        StringAssert.Contains(line, "执行中");
-        StringAssert.Contains(line, "1/2");
-        StringAssert.Contains(line, "fixer: 修正 upstream 端口并 relo…", "标题截到 20 个字符");
+        Assert.Contains("团队", line);
+        Assert.Contains("执行中", line);
+        Assert.Contains("1/2", line);
+        Assert.Contains("fixer: 修正 upstream 端口并 relo…", line, "标题截到 20 个字符");
         Assert.DoesNotContain("scout:", line, "只列在跑的成员");
     }
 }

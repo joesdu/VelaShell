@@ -49,7 +49,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.AreEqual(2, diff.Rows.Children.Count(r => r.Classes.Contains("diffAdded")));
                 string details = string.Join("\n", cards[0].GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
                 Assert.DoesNotContain("oldText", details, "差异已经画出来了,原始的 oldText / newText 不再整段列出");
-                StringAssert.Contains(details, "Patched src/app.cs.");
+                Assert.Contains("Patched src/app.cs.", details);
             }
             finally { panel.Detach(); window.Close(); }
         });

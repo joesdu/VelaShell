@@ -188,7 +188,11 @@ internal sealed partial class RemoteFsCapability
             // 停下了才关掉并删掉临时文件、确认停写;宽限期内仍没停(后端不理取消),照旧尽快发布未确认的结果,
             // 流、目录钉与共享槽保留到它真正退出。
             if (downloadWrite is { IsCompleted: false })
-                await Task.WhenAny(downloadWrite, Task.Delay(StopGracePeriod)).ConfigureAwait(false);
+            {
+                using var graceTimer = new CancellationTokenSource();
+                await Task.WhenAny(downloadWrite, Task.Delay(StopGracePeriod, graceTimer.Token)).ConfigureAwait(false);
+                graceTimer.Cancel();
+            }
             bool stopped = downloadWrite is null || downloadWrite.IsCompleted;
             bool cleaned = stopped;
             if (stopped && target is not null)
@@ -198,7 +202,7 @@ internal sealed partial class RemoteFsCapability
                 target = null;
             }
             // 后端自己的失败原因比「等待被打断」有用。
-            Exception cause = downloadWrite is { IsFaulted: true } ? downloadWrite.Exception!.InnerException ?? ex : ex;
+            Exception cause = downloadWrite is { IsFaulted: true } ? downloadWrite.Exception.InnerException ?? ex : ex;
             // 撤权优先于其它停止原因;断线、停用不再被推断成到期或用户取消。确认停写、临时文件清掉了的断线记
             // Failed / session-disconnected 而不是 Cancelled:本地目标确认没被提交,重连后重新下载是安全的(与上传同一口径,见 FailUpload)。
             // 批准生效之前就撤下的一律按用户取消收尾(理由同 FailUpload)。

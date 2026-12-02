@@ -10219,4 +10219,31 @@ Open About and check for an update?</value></data>
   <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
     <value>A separate window needs a different --data-root because this data directory is already in use.</value>
   </data>
+  <data name="LocalShell_ElevatedName" xml:space="preserve">
+    <value>{0} (Administrator)</value>
+  </data>
+  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
+    <value>Open as administrator</value>
+  </data>
+  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
+    <value>{0} was not started: administrator approval was declined</value>
+  </data>
+  <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
+    <value>Waiting for administrator approval: {0}</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingTitle" xml:space="preserve">
+    <value>Administrator approval required</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingDetail" xml:space="preserve">
+    <value>{0} runs as administrator, so it is not started automatically. Press Enter or click Reconnect, then approve the UAC prompt.</value>
+  </data>
+  <data name="Terminal_ElevatedTip" xml:space="preserve">
+    <value>Running as administrator. This tab never joins sync input, and plugins and the AI assistant cannot read or write it.</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
+    <value>Offer “Run as administrator”</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
+    <value>Lists administrator versions of PowerShell / Command Prompt in the ▾ menu and the Command Palette; every tab asks for UAC approval</value>
+  </data>
 </root>

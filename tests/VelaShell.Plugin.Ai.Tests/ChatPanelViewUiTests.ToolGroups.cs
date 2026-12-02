@@ -48,9 +48,9 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync();
                 Assert.IsTrue(cards.All(c => !c.IsVisible), "模型开始写字后,前面这一串收成一行");
                 string header = string.Join(" ", group.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
-                StringAssert.Contains(header, "Ran 4 actions");
-                StringAssert.Contains(header, "run_command ×3");
-                StringAssert.Contains(header, "1 need attention");
+                Assert.Contains("Ran 4 actions", header);
+                Assert.Contains("run_command ×3", header);
+                Assert.Contains("1 need attention", header);
 
                 Grid groupHeader = group.GetVisualDescendants().OfType<Grid>().First(g => g.IsVisible);
                 Press(groupHeader);
@@ -125,8 +125,8 @@ public sealed partial class ChatPanelViewUiTests
                 Press(card.GetVisualDescendants().OfType<Grid>().First());
                 await PumpAsync();
                 string details = card.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text!.ReplaceLineEndings("\n");
-                StringAssert.Contains(details, "command:\n  python3 - <<'PY'\n  print('中文')\n  PY");
-                StringAssert.Contains(details, "output: 中文");
+                Assert.Contains("command:\n  python3 - <<'PY'\n  print('中文')\n  PY", details);
+                Assert.Contains("output: 中文", details);
                 Assert.DoesNotContain("\\u", details);
             }
             finally { panel.Detach(); window.Close(); }

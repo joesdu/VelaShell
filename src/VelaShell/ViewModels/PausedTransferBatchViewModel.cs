@@ -44,26 +44,20 @@ public sealed record TransferResumeOutcome(TransferResumeResult Result, string? 
 /// 一批只占一行,而不是剩几个文件就几行:断线停下的是一整个文件夹,剩下七百个文件各占一行,
 /// 面板会被撑满,真正在传的行反而被挤到下面去。
 /// </remarks>
-public sealed class PausedTransferBatchViewModel : ReactiveObject
+/// <remarks>以队列里的一批与停下的原因构造。</remarks>
+public sealed class PausedTransferBatchViewModel(PausedTransferBatch batch, PausedBatchReason reason) : ReactiveObject
 {
     private bool _isResuming;
     private bool _profileMissing;
-
-    /// <summary>以队列里的一批与停下的原因构造。</summary>
-    public PausedTransferBatchViewModel(PausedTransferBatch batch, PausedBatchReason reason)
-    {
-        Batch = batch ?? throw new ArgumentNullException(nameof(batch));
-        Reason = reason;
-    }
 
     /// <summary>队列里的批次 Id。</summary>
     public Guid BatchId => Batch.BatchId;
 
     /// <summary>此刻还没传完的项。</summary>
-    public PausedTransferBatch Batch { get; private set; }
+    public PausedTransferBatch Batch { get; private set; } = batch ?? throw new ArgumentNullException(nameof(batch));
 
     /// <summary>停下的原因。</summary>
-    public PausedBatchReason Reason { get; }
+    public PausedBatchReason Reason { get; } = reason;
 
     /// <summary>剩几个文件。</summary>
     public int RemainingCount => Batch.Items.Count;

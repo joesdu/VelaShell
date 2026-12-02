@@ -267,7 +267,7 @@ public sealed partial class ChatPanelViewUiTests
                 ComboBox picker = Find<ComboBox>(panel, "WorkspaceCombo");
                 await PumpAsync(5);
                 Assert.AreEqual(4, picker.ItemCount, "不使用 / Kept / Stale / 选择…");
-                Assert.IsFalse(picker.GetVisualDescendants().OfType<Button>().Any(button => button.IsVisible),
+                Assert.DoesNotContain(button => button.IsVisible, picker.GetVisualDescendants().OfType<Button>(),
                     "收起的芯片里不能有移除钮");
 
                 await ClickComposerControlAsync(window, picker);

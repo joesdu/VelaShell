@@ -14,7 +14,7 @@ namespace VelaShell.Infrastructure.Sync;
 /// </summary>
 public sealed class GistApiClient
 {
-    private static readonly HttpClient SharedHttp = new()
+    private static HttpClient SharedHttp { get; } = new()
     {
         Timeout = TimeSpan.FromSeconds(30)
     };

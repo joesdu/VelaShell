@@ -69,9 +69,9 @@ internal static partial class AppPackaging
     /// Linux 上这份程序是怎么装的:决定「检查更新」给哪一个安装包的下载链接(§172 原先只打开整页发布列表)。
     /// 进程内不会变化,只在 Linux 上探测一次;其它平台恒为 <see cref="LinuxInstallKind.Unknown" />。
     /// </summary>
-    public static LinuxInstallKind LinuxInstall => _linuxInstall.Value;
+    public static LinuxInstallKind LinuxInstall => GetLinuxInstall.Value;
 
-    private static readonly Lazy<LinuxInstallKind> _linuxInstall = new(() => OperatingSystem.IsLinux()
+    private static readonly Lazy<LinuxInstallKind> GetLinuxInstall = new(() => OperatingSystem.IsLinux()
         ? DetectLinuxInstall(
             Environment.GetEnvironmentVariable("APPIMAGE"),
             Environment.GetEnvironmentVariable("APPDIR"),

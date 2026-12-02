@@ -117,7 +117,7 @@ public partial class ChatPanelView
             {
                 string key = ChangedFileList.KeyOf(change.Location, change.Path);
                 // 「已修改文件」里有这个文件就用合并后的那份(与文件条打开的是同一个标签、同一份内容)
-                ChangedFileEntry? entry = _owner._active.ChangedFiles.Find(change.Location, change.Path);
+                ChangedFileEntry? entry = _owner.ActiveConversation.ChangedFiles.Find(change.Location, change.Path);
                 _owner.OpenDiffDocument(key, entry is not null
                     ? _owner.DocumentOf(entry)
                     : _owner.DocumentOf(change.Location, change.Path, change.OldPath, change.Kind, change.Before, change.After, Diff));
@@ -145,7 +145,7 @@ public partial class ChatPanelView
             }
             if (ToolName.EndsWith("_remote_file", StringComparison.Ordinal))
             {
-                string? session = args.GetValueOrDefault("sessionId") is { Length: > 0 } s ? s : _owner._active.SessionKey;
+                string? session = args.GetValueOrDefault("sessionId") is { Length: > 0 } s ? s : _owner.ActiveConversation.SessionKey;
                 return string.IsNullOrEmpty(session) ? null : "remote:" + session;
             }
             return null;

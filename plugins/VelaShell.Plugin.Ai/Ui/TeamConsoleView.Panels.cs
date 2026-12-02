@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -155,7 +156,7 @@ internal sealed partial class TeamConsoleView
     private readonly TextBlock _railTitle = TeamUi.Text("", "VelaTextPrimary", 13, FontWeight.SemiBold);
     private readonly TextBlock _railHint = TeamUi.Line("", "VelaTextSecondary", 12);
     private readonly TextBlock _feedTabCount = TeamUi.Text("", "VelaTextTertiary", 11, mono: true);
-    private Border _rosterPage = null!, _feedPage = null!, _rosterTab = null!, _feedTab = null!;
+    private Border _rosterPage, _feedPage, _rosterTab, _feedTab;
     private string _feedHint = "";
 
     /// <summary>右栏此刻是哪一页:「roster」分工 /「feed」通信(测试用)。</summary>
@@ -165,6 +166,7 @@ internal sealed partial class TeamConsoleView
     /// 右栏:一张卡片,头部右端的分段开关在「分工」(成员状态)与「通信」(通信记录)之间切换。
     /// 并排时卡片与左边的拓扑等高,内容在卡片里滚;叠放时限高 <see cref="RailStackedHeight" />。
     /// </summary>
+    [MemberNotNull(nameof(_rosterPage), nameof(_feedPage), nameof(_rosterTab), nameof(_feedTab))]
     private Border BuildRailPanel()
     {
         _rosterPage = new Border

@@ -7,36 +7,26 @@ namespace VelaShell.Plugin.Ai.Agent.Policy;
 /// The adapter is wired at the runtime boundary; existing execution loops remain the final
 /// authority for starting side effects and continue to enforce their own cancellation and ledger rules.
 /// </summary>
-public sealed class AgentPolicyAdapter : IAgentPolicyGate
+/// <remarks>Creates an adapter over the existing approval callback and run-state probes.</remarks>
+public sealed class AgentPolicyAdapter(ApprovalMode approvalMode,
+    Func<ApprovalRequest, Task<bool>>? approvalHandler = null,
+    Func<bool>? hasDeniedExecution = null,
+    Func<bool>? hasUnknownOutcome = null,
+    Action? markExecutionDenied = null,
+    IAgentPolicyEvaluator? evaluator = null) : IAgentPolicyGate
 {
-    private readonly AgentApprovalMode _approvalMode;
-    private readonly Func<ApprovalRequest, Task<bool>>? _approvalHandler;
-    private readonly Func<bool>? _hasDeniedExecution;
-    private readonly Func<bool>? _hasUnknownOutcome;
-    private readonly Action? _markExecutionDenied;
-    private readonly IAgentPolicyEvaluator _evaluator;
-
-    /// <summary>Creates an adapter over the existing approval callback and run-state probes.</summary>
-    public AgentPolicyAdapter(ApprovalMode approvalMode,
-        Func<ApprovalRequest, Task<bool>>? approvalHandler = null,
-        Func<bool>? hasDeniedExecution = null,
-        Func<bool>? hasUnknownOutcome = null,
-        Action? markExecutionDenied = null,
-        IAgentPolicyEvaluator? evaluator = null)
+    private readonly AgentApprovalMode _approvalMode = approvalMode switch
     {
-        _approvalMode = approvalMode switch
-        {
-            ApprovalMode.Ask => AgentApprovalMode.Ask,
-            ApprovalMode.ReadOnlyAuto => AgentApprovalMode.ReadOnlyAuto,
-            ApprovalMode.Bypass => AgentApprovalMode.Bypass,
-            _ => throw new ArgumentOutOfRangeException(nameof(approvalMode), approvalMode, "Unknown approval mode.")
-        };
-        _approvalHandler = approvalHandler;
-        _hasDeniedExecution = hasDeniedExecution;
-        _hasUnknownOutcome = hasUnknownOutcome;
-        _markExecutionDenied = markExecutionDenied;
-        _evaluator = evaluator ?? new AgentPolicyEvaluator();
-    }
+        ApprovalMode.Ask => AgentApprovalMode.Ask,
+        ApprovalMode.ReadOnlyAuto => AgentApprovalMode.ReadOnlyAuto,
+        ApprovalMode.Bypass => AgentApprovalMode.Bypass,
+        _ => throw new ArgumentOutOfRangeException(nameof(approvalMode), approvalMode, "Unknown approval mode.")
+    };
+    private readonly Func<ApprovalRequest, Task<bool>>? _approvalHandler = approvalHandler;
+    private readonly Func<bool>? _hasDeniedExecution = hasDeniedExecution;
+    private readonly Func<bool>? _hasUnknownOutcome = hasUnknownOutcome;
+    private readonly Action? _markExecutionDenied = markExecutionDenied;
+    private readonly IAgentPolicyEvaluator _evaluator = evaluator ?? new AgentPolicyEvaluator();
 
     /// <summary>Evaluates state and plugin approval policy without invoking the approval callback.</summary>
     public AgentPolicyDecision Preflight(AgentPolicyRequest request)

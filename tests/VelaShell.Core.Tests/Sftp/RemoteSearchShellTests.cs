@@ -25,7 +25,7 @@ public sealed class RemoteSearchShellTests
     private static string _workDir = string.Empty;
 
     [ClassInitialize]
-    public static void CreateFixture(TestContext context)
+    public static void CreateFixture(TestContext _)
     {
         _sh = FindSh();
         if (_sh is null)
@@ -34,10 +34,10 @@ public sealed class RemoteSearchShellTests
         }
         _workDir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"vela-search-cwd-{Guid.NewGuid():N}")).FullName;
         // 夹具由 sh 自己建,路径也就是 sh 眼里的路径(Windows 上是 Git 的 /tmp/…)。
-        (string output, _) = Run(
+        string output = Run(
             "sh -c 'd=$(mktemp -d) && mkdir -p \"$d/app/logs\" \"$d/.hidden\" && " +
             "printf \"listen 80\\n\" > \"$d/app/nginx.conf\" && printf \"nothing\\n\" > \"$d/app/logs/access.log\" && " +
-            "printf \"x\\n\" > \"$d/$1\" && echo \"$d\"' fixture " + RemoteSha256.Quote(NastyName)).GetAwaiter().GetResult();
+            "printf \"x\\n\" > \"$d/$1\" && echo \"$d\"' fixture " + RemoteSha256.Quote(NastyName)).GetAwaiter().GetResult().Output;
         _root = output.Trim();
     }
 
@@ -158,10 +158,10 @@ public sealed class RemoteSearchShellTests
     {
         RequireSh();
         string shim = _root + "/shim";
-        const string Script = "#!/bin/sh\ncase \" $* \" in *\" + \"*) echo \"find: unrecognized: +\" >&2; exit 1;; esac\nexec /usr/bin/find \"$@\"";
+        const string script = "#!/bin/sh\ncase \" $* \" in *\" + \"*) echo \"find: unrecognized: +\" >&2; exit 1;; esac\nexec /usr/bin/find \"$@\"";
         (string created, int exit) = await Run(
             "sh -c 'mkdir -p \"$1\" && printf \"%s\\n\" \"$2\" > \"$1/find\" && chmod +x \"$1/find\"' shim " +
-            RemoteSha256.Quote(shim) + " " + RemoteSha256.Quote(Script));
+            RemoteSha256.Quote(shim) + " " + RemoteSha256.Quote(script));
         Assert.AreEqual(0, exit, created);
 
         List<RemoteSearchHit> hits = await SearchAsync(new(_root + "/app", "NGINX"), shim + ":");

@@ -57,7 +57,8 @@ namespace VelaShell.Services;
 /// (停止记录不退订,见 <c>MainWindowViewModel.StopSessionLogging</c>),两者用一把锁串起来。
 /// </para>
 /// </remarks>
-public sealed partial class SessionOutputMasker
+/// <remarks>遮完的输出交给 <paramref name="sink" />(会话日志或录制的 <c>Write</c>)。</remarks>
+public sealed partial class SessionOutputMasker(Action<byte[]> sink)
 {
     /// <summary>扣下的值最多攒这么多字节;超了先放一个 <c>***</c>,值剩下的部分吞到它结束为止。</summary>
     internal const int MaxHeldBytes = 4096;
@@ -101,7 +102,7 @@ public sealed partial class SessionOutputMasker
     private static readonly SearchValues<char> TokenChars =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-");
 
-    private readonly Action<byte[]> _sink;
+    private readonly Action<byte[]> _sink = sink ?? throw new ArgumentNullException(nameof(sink));
     private readonly Lock _gate = new();
 
     /// <summary>当前行已经放出去的原文(截在匹配与匹配之间、控制序列之外,见 <see cref="Advance" />):只作匹配上下文,不再输出。</summary>
@@ -135,9 +136,6 @@ public sealed partial class SessionOutputMasker
 
     /// <summary>值超了上限(或者收尾)已经放过一个 <c>***</c>:剩下的部分照这种值的结束条件吞掉。</summary>
     private ValueKind _swallowing;
-
-    /// <summary>遮完的输出交给 <paramref name="sink" />(会话日志或录制的 <c>Write</c>)。</summary>
-    public SessionOutputMasker(Action<byte[]> sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
     /// <summary>值的种类:决定它到哪结束,扣到上限之后据此把剩下的部分吞完。</summary>
     private enum ValueKind

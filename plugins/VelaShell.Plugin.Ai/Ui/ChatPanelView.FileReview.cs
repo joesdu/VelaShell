@@ -44,7 +44,7 @@ public partial class ChatPanelView
         {
             _reviewing.Remove(entry);
             if (locked) foreach (FileDiffDocumentView? view in views) view.SetBusy(false);
-            if (list == _active.ChangedFiles && !_batchReviews.Contains(list)) RefreshChangedFiles();
+            if (list == ActiveConversation.ChangedFiles && !_batchReviews.Contains(list)) RefreshChangedFiles();
         }
     }
 

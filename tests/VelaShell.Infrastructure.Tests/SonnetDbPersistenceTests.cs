@@ -61,10 +61,10 @@ public sealed class SonnetDbPersistenceTests : IDisposable
         Assert.IsNotNull(single);
         Assert.AreEqual(profile.Host, single.Host);
 
-        (List<ServerGroup> Groups, List<SessionProfile> Sessions) = await repo.GetAllTreeDataAsync();
-        Assert.AreEqual(group.Id, Groups.Single().Id);
-        Assert.AreEqual(group.Id, Sessions.Single().GroupId);
-        Assert.AreEqual(profile.Password, Sessions.Single().Password);
+        (List<ServerGroup> treeGroups, List<SessionProfile> treeSessions) = await repo.GetAllTreeDataAsync();
+        Assert.AreEqual(group.Id, treeGroups.Single().Id);
+        Assert.AreEqual(group.Id, treeSessions.Single().GroupId);
+        Assert.AreEqual(profile.Password, treeSessions.Single().Password);
     }
 
     [TestMethod]

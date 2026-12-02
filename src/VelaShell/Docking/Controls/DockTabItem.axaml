@@ -69,7 +69,8 @@
       <Separator IsVisible="{Binding Terminal.IsSshTerminal}" />
       <!-- 同步输入频道:六个固定频道以颜色区分,加入后本标签的用户输入与频道内
            其他标签实时互通(对等转发见 SyncInputCoordinator)。 -->
-      <MenuItem Header="{loc:Localize SyncInput_Menu}">
+      <!-- 管理员身份的本地终端不进频道(#854,闸门在 TerminalTabViewModel.SyncChannel),菜单也不给它看。 -->
+      <MenuItem Header="{loc:Localize SyncInput_Menu}" IsVisible="{Binding Terminal.CanJoinSyncChannel}">
         <MenuItem.Icon>
           <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.link-2}"
                          Foreground="{DynamicResource VelaTextTertiary}" />
@@ -119,7 +120,7 @@
         </MenuItem>
         <MenuItem Header="{loc:Localize SyncInput_LeaveAll}" Click="LeaveSyncChannel_Click" />
       </MenuItem>
-      <Separator />
+      <Separator IsVisible="{Binding Terminal.CanJoinSyncChannel}" />
       <MenuItem Header="{loc:Localize Dock_Close}" Click="CloseTab_Click">
         <MenuItem.Icon>
           <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.x}"
@@ -234,6 +235,17 @@
                          Fill="{Binding Fill}"
                          IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                          Foreground="{Binding $parent[local:DockTabItem].((docking:TerminalDocument)DataContext).Terminal.ConnectionAccentBrush}">
+            <pc:LucideIcon.RenderTransform>
+              <TranslateTransform Y="-1" />
+            </pc:LucideIcon.RenderTransform>
+          </pc:LucideIcon>
+          <!-- 以管理员身份运行的本地终端(#854):警示色盾牌,一眼分得出哪个标签里敲的命令带着管理员权限。
+               本地终端没有协议图标,盾牌正好落在那个位置上。 -->
+          <pc:LucideIcon Width="12" Height="12" VerticalAlignment="Center"
+                         Data="{DynamicResource Icon.shield}"
+                         Foreground="{DynamicResource VelaWarning}"
+                         IsVisible="{Binding Terminal.IsElevatedLocalShell}"
+                         ToolTip.Tip="{loc:Localize Terminal_ElevatedTip}">
             <pc:LucideIcon.RenderTransform>
               <TranslateTransform Y="-1" />
             </pc:LucideIcon.RenderTransform>

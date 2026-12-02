@@ -416,7 +416,7 @@ public class RemoteRelayTests
             Stream input = call.ArgAt<Stream>(1);
             Assert.AreEqual(0, await input.ReadAsync(Memory<byte>.Empty));
             byte[] buffer = new byte[1];
-            while (await input.ReadAsync(buffer, 0, buffer.Length) != 0) { }
+            while (await input.ReadAsync(buffer.AsMemory()) != 0) { }
         });
 
         await RemoteRelay.CopyFileAsync(source, SourceSession, "/a/x", target, TargetSession, "/b/x");

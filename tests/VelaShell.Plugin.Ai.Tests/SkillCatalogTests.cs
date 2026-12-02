@@ -57,7 +57,7 @@ public sealed class SkillCatalogTests
 
         SkillInfo noDescription = SkillCatalog.Read(Skill(_root, "x", "---\nname: x\n---\nbody"), SkillSource.User);
         Assert.IsFalse(noDescription.IsValid);
-        StringAssert.Contains(noDescription.Error, "description");
+        Assert.Contains("description", noDescription.Error);
 
         SkillInfo badName = SkillCatalog.Read(Skill(_root, "y", "---\nname: has space\ndescription: d\n---"), SkillSource.User);
         Assert.IsFalse(badName.IsValid, "名字要当斜杠命令用,不许有空格");
@@ -139,8 +139,8 @@ public sealed class SkillCatalogTests
         IList<AITool> tools = await ToolsOf(source);
         string loaded = await Invoke(tools, SkillToolSource.LoadToolName, new() { ["name"] = "NGINX-check" });
 
-        StringAssert.Contains(loaded, "Run nginx -t first.");
-        StringAssert.Contains(loaded, "- reference/directives.md");
+        Assert.Contains("Run nginx -t first.", loaded);
+        Assert.Contains("- reference/directives.md", loaded);
         Assert.DoesNotContain("- SKILL.md", loaded, "SKILL.md 本身不列为附带文件");
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Invoke(tools, SkillToolSource.LoadToolName, new() { ["name"] = "nope" }));
@@ -178,10 +178,10 @@ public sealed class SkillCatalogTests
         Assert.IsNull(SkillInvocation.Match("/", skills));
 
         string expanded = SkillInvocation.TryExpand("/nginx-check reload prod", skills)!;
-        StringAssert.Contains(expanded, "explicitly invoked the skill \"nginx-check\"");
-        StringAssert.Contains(expanded, "Run nginx -t first.");
-        StringAssert.EndsWith(expanded, "User request: reload prod");
-        StringAssert.Contains(SkillInvocation.TryExpand("/nginx-check", skills), "(none given: apply the skill to the current conversation)");
+        Assert.Contains("explicitly invoked the skill \"nginx-check\"", expanded);
+        Assert.Contains("Run nginx -t first.", expanded);
+        Assert.EndsWith("User request: reload prod", expanded);
+        Assert.Contains("(none given: apply the skill to the current conversation)", SkillInvocation.TryExpand("/nginx-check", skills));
         Assert.IsNull(SkillInvocation.TryExpand("plain message", skills));
     }
 
@@ -195,10 +195,10 @@ public sealed class SkillCatalogTests
             .ToList();
 
         string index = SkillToolSource.Index(skills)!;
-        StringAssert.Contains(index, "- s00 (workspace): does 0");
-        StringAssert.Contains(index, "- s01: does 1");
-        StringAssert.Contains(index, "3 more skills are installed but not listed");
+        Assert.Contains("- s00 (workspace): does 0", index);
+        Assert.Contains("- s01: does 1", index);
+        Assert.Contains("3 more skills are installed but not listed", index);
         Assert.DoesNotContain("broken", index, "解析失败的不进目录");
-        StringAssert.Contains(index, "never override the user's explicit request");
+        Assert.Contains("never override the user's explicit request", index);
     }
 }

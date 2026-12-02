@@ -194,7 +194,10 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             }
             // 这两个数是隔离插件启动慢时唯一能分清"慢在哪一段"的证据:连接慢 = 进程冷启动
             // (运行时 + Avalonia),握手慢 = 插件进程起来了但线程被什么占着。
-            Log.LogInformation("'{Id}' host process {Id2} connected in {ConnectedMs}ms, handshake done at {ElapsedMilliseconds}ms.", manifest.Id, process.Id, connectedMs, startup.ElapsedMilliseconds);
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("'{Id}' host process {Id2} connected in {ConnectedMs}ms, handshake done at {ElapsedMilliseconds}ms.", manifest.Id, process.Id, connectedMs, startup.ElapsedMilliseconds);
+            }
             // 激活前先下发主题令牌:插件在 Activate 里就开面板也能拿到宿主配色。
             await router.PushThemeTokensAsync().ConfigureAwait(false);
             await connection.RequestAsync<object>(PluginRpc.PluginActivate, new ActivateRequest("startup"),
@@ -305,7 +308,11 @@ internal sealed class PluginProcessClient : IAsyncDisposable
                         }
                         else
                         {
-                            AppLog.For($"PluginHost:{pluginId}").LogInformation("{Line}", line);
+                            ILogger hostLog = AppLog.For($"PluginHost:{pluginId}");
+                            if (hostLog.IsEnabled(LogLevel.Information))
+                            {
+                                hostLog.LogInformation("{Line}", line);
+                            }
                         }
                     }
                     catch
