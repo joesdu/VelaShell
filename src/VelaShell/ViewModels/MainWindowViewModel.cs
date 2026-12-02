@@ -165,6 +165,14 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>全局命令历史(命令补全数据源;终端标签提交命令后写入)。</summary>
     public CommandHistoryService CommandHistory { get; }
 
+    /// <summary>
+    /// 结构化的全局命令历史(主机、目录、退出码、耗时;命令历史窗口的数据源)。只存本机,不进云同步。
+    /// </summary>
+    public GlobalCommandHistoryService GlobalCommandHistory { get; }
+
+    /// <summary>请求打开命令历史窗口(命令面板 / 全局快捷键)。视图层订阅并负责弹出。</summary>
+    public event Action? CommandHistoryRequested;
+
     /// <summary>补全建议提供器(历史 ∪ 快捷命令),注入到每个终端标签。</summary>
     private readonly CommandSuggestionProvider _suggestionProvider;
 
@@ -270,9 +278,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         BackgroundUpdateDownload? backgroundUpdateDownload = null,
         IMasterKeyStatusSource? masterKeyStatus = null,
         LayoutTemplateStore? layoutTemplateStore = null,
-        IMasterPasswordGate? masterPassword = null
+        IMasterPasswordGate? masterPassword = null,
+        Services.Plugins.CommandBlockActionRegistry? commandBlockActions = null
     )
     {
+        // 插件登记的命令块动作(侧栏右键);无 UI 单测传 null 时自己建一个空的,菜单与没装插件时一样。
+        CommandBlockActions = commandBlockActions ?? new Services.Plugins.CommandBlockActionRegistry();
         _credentialResolver = credentialResolver;
         // 可选主密码:连接的构建点之前过闸口、解锁 / 锁定时重读会话树、锁着时挂起的自动重连解锁后重试(MasterPassword 分部)。
         MasterPassword = masterPassword;
@@ -299,6 +310,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // 命令补全(plan.md #16):全局命令历史 + 建议提供器(历史 ∪ 快捷命令),
         // 逐标签在 CreateConnectingTab 注入。
         CommandHistory = new(appDataStore);
+        GlobalCommandHistory = new(appDataStore);
         _suggestionProvider = new(CommandHistory, quickCommandRepository);
         _connectionWorkflowService = connectionWorkflowService;
         _sshConnectionService = sshConnectionService;
@@ -1141,6 +1153,16 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 Icon: "Icon.folder"
             )
         );
+        // 全局命令历史(Atuin 风格):跨会话搜索跑过的命令,看退出码与耗时。
+        Commands.Register(
+            new(
+                "tools.history",
+                Strings.Get("Cmd_CommandHistory"),
+                Strings.Get("CmdCat_Tools"),
+                () => CommandHistoryRequested?.Invoke(),
+                Icon: "Icon.history"
+            )
+        );
         Commands.Register(
             new(
                 "tools.processes",
@@ -1647,12 +1669,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // shell 退出(exit)后覆盖层上的“关闭标签”按钮靠这条订阅生效;缺了它本地终端
         // 标签退出后点关闭没有任何反应。
         terminalTab.CloseRequested += (_, _) => CloseTerminalTab(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
+        TrackCommandRuns(terminalTab);
         if (terminalEmulator is VelaTerminalControl bellSource)
         {
             bellSource.BellRang += () =>
@@ -2600,6 +2625,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     {
         await RefreshSessionTreeAsync();
         await CommandHistory.LoadAsync();
+        await GlobalCommandHistory.LoadAsync();
         if (_quickCommands is not null)
         {
             await _quickCommands.LoadAsync();
@@ -3406,6 +3432,38 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     }
 
     /// <summary>
+    /// 把一个终端标签接进全局命令历史:提交的行先记下,OSC 133 的 C / D 到了再补退出码与耗时(见 <see cref="CommandRunTracker" />)。
+    /// 订阅都挂在标签自己的事件上,随标签一起回收。
+    /// </summary>
+    internal void TrackCommandRuns(TerminalTabViewModel tab)
+    {
+        var tracker = new CommandRunTracker(GlobalCommandHistory, () => CommandOriginOf(tab));
+        tab.CommandLineSubmitted += command => tracker.OnSubmitted(command, DateTimeOffset.UtcNow);
+        tab.ShellCommandStarted += tracker.OnStarted;
+        tab.ShellCommandFinished += tracker.OnFinished;
+    }
+
+    /// <summary>
+    /// 一个标签在命令历史里记成什么来源:远程会话是 <c>用户@主机</c>(没填用户名时只写主机),本地终端是 shell 名。
+    /// 命令历史只存本机,所以这里如实写主机,不像状态栏那样只露显示名。
+    /// </summary>
+    internal static CommandOrigin CommandOriginOf(TerminalTabViewModel tab)
+    {
+        string host = tab.Profile is { } profile
+            ? string.IsNullOrWhiteSpace(profile.Username) ? profile.Host : $"{profile.Username}@{profile.Host}"
+            : tab.LocalShell is { Name: { Length: > 0 } shellName }
+                ? shellName
+                : tab.Title;
+        return new(host, tab.LocalShell is null ? tab.Profile?.Id : null, tab.TerminalWorkingDirectory);
+    }
+
+    /// <summary>命令历史窗口的「当前会话」:当前活动终端标签的来源;没有活动终端时为 null。</summary>
+    internal CommandOrigin? ActiveCommandOrigin => ActiveTerminalTab is { } tab ? CommandOriginOf(tab) : null;
+
+    /// <summary>把一条历史命令写进当前终端的命令行,不回车;没有可写的终端时返回 false。</summary>
+    internal bool InsertIntoActiveTerminal(string command) => ActiveTerminalTab?.TrySendCommandText(command) == true;
+
+    /// <summary>
     /// 立即创建一个“连接中”的终端标签并加入标签栏/停靠区(#17:慢连接不再像卡死,
     /// 用户立刻拿到可见、可关闭的标签)。握手由 <see cref="RunHandshakeAsync" /> 完成。
     /// 认证重试会复用同一标签,不重复建标签。
@@ -3452,12 +3510,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         terminalTab.ConnectionInfoRequested += (_, _) => OpenConnectionInfo(terminalTab);
         // 失败覆盖层上的「放开这几个算法并重连」。
         terminalTab.AllowAlgorithmsRequested += (_, _) => _ = AllowAlgorithmsAndReconnectAsync(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
+        TrackCommandRuns(terminalTab);
 
         // 树上的状态圆点与「活跃/连接中/离线」标签不在这里订阅:一条配置可能同时开着
         // 多个标签,得取合并结果而不是某一个标签的状态。订阅随标签进出标签栏在

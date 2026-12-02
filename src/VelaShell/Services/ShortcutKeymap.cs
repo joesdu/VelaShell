@@ -86,6 +86,8 @@ public static class ShortcutBindings
         new("view.sidebar", "view.sidebar", "Ctrl+B", "Cmd_ToggleSidebar"),
         new("tools.files", "tools.files", "Ctrl+Shift+F", "Sc_ToggleFileBrowser"),
         new("tools.tunnel", "tools.tunnel", "Ctrl+Shift+T", "Cmd_TunnelManager"),
+        // H = History。占的是 Ctrl+Shift+H:它与 Ctrl+H 发同一个 ^H,后者还在,终端不丢键(同 Ctrl+Shift+K)。
+        new("tools.history", "tools.history", "Ctrl+Shift+H", "Cmd_CommandHistory"),
         new("terminal.linegutter", "terminal.linegutter", "Ctrl+Shift+L", "Cmd_ToggleLineGutter"),
         new("search.terminal", "search.terminal", "Ctrl+F", "Sc_SearchTerminal", Scope: ShortcutScope.Terminal),
         new("edit.clear", "edit.clear", "Ctrl+Shift+K", "Cmd_ClearScreen"),

@@ -983,6 +983,14 @@ public sealed class Loc(string locale)
         ["CmdChat"] = ["VelaShell Copilot: Open Assistant", "VelaShell Copilot: 打开助手", "VelaShell Copilot: 開啟助手", "VelaShell Copilot: アシスタントを開く", "VelaShell Copilot: 도우미 열기"],
         ["CmdChatWindow"] = ["VelaShell Copilot: Open Chat (Window)", "VelaShell Copilot: 打开聊天(窗口)", "VelaShell Copilot: 開啟聊天(視窗)", "VelaShell Copilot: チャットを開く(ウィンドウ)", "VelaShell Copilot: 채팅 열기(창)"],
         ["CmdExplain"] = ["VelaShell Copilot: Explain Terminal Output", "VelaShell Copilot: 解释终端输出", "VelaShell Copilot: 解釋終端輸出", "VelaShell Copilot: ターミナル出力を説明", "VelaShell Copilot: 터미널 출력 설명"],
+        // 终端侧栏「交给 AI 分析」(OSC 133 命令块)交过来的那一块:挂成附件,输入框里预填一句问题,由用户点发送。
+        // 从命令面板直接执行(没有交过来的块)时退回「解释终端输出」。
+        ["BlockActionAsk"] = ["Ask AI about this command", "交给 AI 分析", "交給 AI 分析", "AI に分析してもらう", "AI에게 분석 요청"],
+        ["BlockActionAskFailed"] = ["Ask AI why this failed", "让 AI 看看为什么失败", "讓 AI 看看為什麼失敗", "失敗の原因を AI に聞く", "AI에게 실패 원인 묻기"],
+        ["CommandBlockAttachment"] = ["command block", "命令块", "命令區塊", "コマンドブロック", "명령 블록"],
+        ["CommandBlockAskFailed"] = ["Why did this command fail, and how do I fix it?", "这条命令为什么失败?该怎么修?", "這條命令為什麼失敗?該怎麼修?", "このコマンドはなぜ失敗しましたか?どう直せばよいですか?", "이 명령은 왜 실패했나요? 어떻게 고치면 되나요?"],
+        ["CommandBlockAsk"] = ["Explain this command and its output. Point out anything that looks wrong.", "解释这条命令和它的输出,有不对劲的地方请指出来。", "解釋這條命令和它的輸出,有不對勁的地方請指出來。", "このコマンドと出力を説明し、おかしな点があれば指摘してください。", "이 명령과 출력을 설명하고, 이상한 점이 있으면 짚어 주세요."],
+        ["CommandBlockFull"] = ["Attachment limit reached ({0}); remove one and try again", "附件已满({0} 个),删掉一个再试", "附件已滿({0} 個),刪掉一個再試", "添付は上限({0} 件)です。1 件外してから再度お試しください", "첨부가 가득 찼습니다({0}개). 하나를 지우고 다시 시도하세요"],
         // 回复头部的阶段芯片:辉光只说明"在动",这几个字说明"在干什么"
         ["PhaseThinking"] = ["thinking", "正在思考", "正在思考", "思考中", "생각 중"],
         ["PhaseTool"] = ["running tools", "调用工具", "呼叫工具", "ツール実行中", "도구 실행 중"],

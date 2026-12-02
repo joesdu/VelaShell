@@ -8,6 +8,7 @@ using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Commands;
 using VelaShell.PluginSdk.Hosting;
 using VelaShell.PluginSdk.Sessions;
+using VelaShell.PluginSdk.Terminal;
 using VelaShell.PluginSdk.Ui;
 
 namespace VelaShell.Plugin.Ai;
@@ -15,7 +16,7 @@ namespace VelaShell.Plugin.Ai;
 /// <summary>
 /// AI 助手插件入口。<b>启动即激活</b>(见 <c>plugin.json</c> 的 <c>onStartup</c>)——
 /// IM 桥接要常驻,不能等用户点开面板才建连;聊天面板本身仍是首次触发命令才构造。
-/// 命令:打开聊天(标签页/窗口)、解释当前终端输出。
+/// 命令:打开聊天(标签页/窗口)、解释当前终端输出;终端侧栏的命令块动作「交给 AI 分析」。
 /// </summary>
 [VelaPlugin]
 public sealed class AiPlugin : IVelaPlugin
@@ -42,7 +43,7 @@ public sealed class AiPlugin : IVelaPlugin
         _context = context;
         _store = new AiSettingsStore(context);
         RegisterCommands();
-        // 命令标题本地化:语言切换时按同 id 重注册替换
+        // 命令与命令块动作的标题本地化:语言切换时按同 id 重注册替换
         context.Events.LocaleChanged += _ => RegisterCommands();
         StartServices(context, cancellationToken);
         return Task.CompletedTask;
@@ -246,9 +247,19 @@ public sealed class AiPlugin : IVelaPlugin
         _commands.Add(context.Commands.Register(new PluginCommandDescriptor(
             $"{context.PluginId}.explain-terminal", loc["CmdExplain"], Loc.ProductName,
             ExplainTerminalAsync)));
+
         _commands.Add(context.Commands.Register(new PluginCommandDescriptor(
             $"{context.PluginId}.collaboration", loc["CmdCollaboration"], Loc.ProductName,
             _ => OpenCollaborationAsync())));
+        // 终端侧栏右键命令块的「交给 AI 分析」。宿主不支持(旧宿主、headless)时不登记,侧栏里就没有这一项。
+        if (context.Terminal.SupportsCommandBlockActions)
+        {
+            _commands.Add(context.Terminal.RegisterCommandBlockAction(new CommandBlockActionDescriptor(
+                $"{context.PluginId}.ask-command-block", loc["BlockActionAsk"], AskCommandBlockAsync)
+            {
+                FailedTitle = loc["BlockActionAskFailed"]
+            }));
+        }
     }
 
     /// <summary>
@@ -362,5 +373,22 @@ public sealed class AiPlugin : IVelaPlugin
         }
         ChatPanelView? view = await OpenPanelAsync(PanelDisplayMode.Document);
         view?.SendExternal($"{loc["ExplainPrompt"]}```\n{output}\n```");
+    }
+
+    /// <summary>
+    /// 终端侧栏「交给 AI 分析」(命令块动作):打开面板,把宿主交过来的那一块挂成附件、预填一句问题,由用户点发送。
+    /// </summary>
+    internal async Task AskCommandBlockAsync(TerminalCommandBlock block, CancellationToken cancellationToken)
+    {
+        if (_context is not { } context)
+        {
+            return; // 插件刚停用:宿主那边的菜单项已撤,迟到的点击不处理
+        }
+        var loc = new Loc(context.Host.Locale);
+        ChatPanelView? view = await OpenPanelAsync(PanelDisplayMode.Document);
+        view?.AttachCommandBlock(
+            CommandBlockAttachment.Name(block, loc["CommandBlockAttachment"]),
+            CommandBlockAttachment.Format(block),
+            loc[block.Failed ? "CommandBlockAskFailed" : "CommandBlockAsk"]);
     }
 }

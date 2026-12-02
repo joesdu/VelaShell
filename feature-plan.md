@@ -60,7 +60,7 @@
 
 | 部分 | 🔴 P0 | 🟠 P1 | 🟡 P2 | 🟢 P3 | 合计 |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| 一、欠账 | — | 1 | 5 | 18 | **24** |
+| 一、欠账 | — | 1 | 5 | 19 | **25** |
 | 二、路线图 | — | 1 | 7 | 27 | **35** |
 | 三、文档待同步 | — | — | — | — | **2** |
 
@@ -103,6 +103,7 @@
 | ⏳ | 🟡 P2 | **SSH 库已有、宿主还没接的能力** | `plan.md` §161 在库里落地、宿主还没接的只剩两样:TLS 拨号器(维护者 2026-10-25 定暂缓)与 agent 加钥的目的地约束(`AllowedHops`,`plan.md` §163)。`AllowedHops` 已核实(§259):Win32-OpenSSH 的 agent 对 `restrict-destination-v00@openssh.com` 约束回 `SSH_AGENT_FAILURE`(PowerShell/openssh-portable#612),Pageant 没有实现(PuTTY wishlist `pageant-forwarding-path` 仍是 low / taxing),Windows 上接了只会加钥失败,照决定不接。(CNG 签名器、报文旁路、按连接的 agent 端点见 §259;转发吞吐 / 远程动态 / Unix 套接字见 §244;转发项导入导出见 §242;按键时序混淆见 §248) | TLS 进代理设置:先定 TLS 包在 HTTP / SOCKS 代理之外还是之内、证书校验与 SNI 的口径(全局代理设置的一整块),待维护者定。`AllowedHops` 要不要做成显式开启的选项、对端 agent 不支持时如实说明(受益者是 Linux / macOS / WSL 上 OpenSSH ≥ 8.9 的 agent;CVE-2023-51384 提示 9.6 之前对 PKCS#11 钥的约束应用不完整),待维护者定;不许去掉约束重试 |
 | ⏳ | 🟢 P3 | **SSH 互操作靶机上没跑过的核对** | 本机 Docker 这一轮没开,互操作用例全部早退:FIPS 预设拿掉群交换之后(`plan.md` §302)ssh-shells / ssh-pq 靶机上的 8 条 FIPS 用例没跑;两种 nistp 混合 KEX 只对 AlmaLinux 10.2(RHEL 10.2 下游补丁的 OpenSSH 9.9p1)核对过,还没与 OpenSSH 10.6、Apache MINA SSHD 对照(§164);`kex-gex.sh` 已追加 group18(§299),没在 2229 上跑过;远程转发「服务器端口 → 本机套接字」「服务器套接字 → 本机 TCP」只对测试服务器替身跑过,没对真 OpenSSH 的 `-R port:/sock` 与 `-R /sock:host:port` 实测(§301) | 开 Docker(⚠️ 与 compose 里的 ssh-2fa 抢 2224 端口,先停它)跑一遍 `TestCategory=Interop`,看 `[SKIP]` 行确认真跑过;补 OpenSSH 10.6 与 MINA SSHD 两份实现的核对 |
 | ⏳ | 🟢 P3 | **SSH 库剩余的中文诊断(配置不成立、TLS 拨号等)** | 九类透传已按结构化出处出五语文案(`plan.md` §246、§254),代理拨号器那句写死的英文提示(连同 FTP 的同类提示)已改走 resx(§301),「流水线已释放」的原因码已改 Aborted(§299)。`src/VelaShell.Ssh/AGENTS.md` 4.8 列着还剩的:配置不成立(`InvalidConfiguration`:ssh_config 的 ProxyJump 成环 / 跳数超限、ProxyCommand 模板与代入)、`TlsFailed`、`HostKeyStoreFailed`(宿主不走库的 known_hosts)、私钥 / 证书以外的 `Unsupported`、库自带主机密钥策略(`KnownHostsPolicy` / `PinnedFingerprintHostKeyPolicy`)写的拒绝理由 —— 宿主现在都碰不到或很少碰到。另:`SshConfigFile.Forwarding.cs` 的 `Unsupported(...)` 用 `new(...)` 写法,`StructuredFailureCoverageTests` 的源码扫描看不到它,抛出的 `SshForwardException` 也没带 `FailureKind`(宿主不走这条路) | 碰到了再照 §246 的做法补(库里补种类与参数,宿主映射);`SshConfigFile.Forwarding` 那一处顺手补上种类并让覆盖测试认 `new(...)` 写法 |
+| ⏳ | 🟢 P3 | **全局命令历史的遗留(`plan.md` §372)** | 已做:跨标签记命令、主机、目录、退出码、耗时,`Ctrl+Shift+H` 窗口。没做:退出时主动落盘(主窗口关闭是同步等待,flush 有死锁风险;1 秒内被杀丢最后几条)、按条删除、导出、按时间筛选、跨设备同步;窗口没做像素级渲染检查。口径不一致:行首带空格的命令不进全局历史,但去掉空格后仍进补全历史(`CommandHistoryService.Record` 没改) | 补全历史要不要也照 ignorespace 跳过,待维护者定;其余等需求。退出落盘先把关闭流程改成异步再说 |
 
 ### 🪟 窗口与外观
 

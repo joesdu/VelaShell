@@ -10725,6 +10725,78 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
     <value>在 ▾ 菜单和命令面板里列出 PowerShell / CMD 的管理员版本;每开一个标签都要确认 UAC</value>
   </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>命令历史</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>搜索命令、主机与目录 —— 空格隔开的每个词都要命中</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>主机范围</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>全部主机</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>当前会话的主机</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>只看失败</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>时间</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>主机</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>目录</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>命令</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>退出码</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>耗时</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>复制命令</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>插入到终端</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>清空全部</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>清空命令历史</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>删除本机保存的全部命令历史?此操作无法撤销。</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>还没有命令。在终端里执行的命令会出现在这里。</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>没有符合当前搜索与筛选条件的命令。</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>共 {1} 条,显示 {0} 条</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>没有活动的终端 —— 切到一个终端标签后才能按它的主机筛选。</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>已插入到当前终端(未执行)。</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>没有可以插入的已连接终端。</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>命令已复制。</value>
+  </data>
   <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
     <value>Windows Hello</value>
   </data>

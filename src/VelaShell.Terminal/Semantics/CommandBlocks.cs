@@ -46,6 +46,41 @@ public sealed record CommandInput(string Text, int LineCount, bool HasUnmarkedCo
     public bool CanRerun => !HasUnmarkedContinuation && !HasHiddenText;
 }
 
+/// <summary>命令块的输出文本:<c>OSC 133 ; C</c> 之后、下一条提示符之前,只留最后若干行。</summary>
+/// <param name="Text">
+/// 输出文本。被自动换行折开的接回一行,逻辑行之间用 <c>\n</c>;每行去行尾空白;
+/// 控制字符与 SGR 8 隐藏的字一律剔除;块尾的空行不算。
+/// </param>
+/// <param name="LineCount"><paramref name="Text" /> 里的逻辑行数。</param>
+/// <param name="OmittedLines">超出上限、从前面丢掉的逻辑行数;0 = 一行没丢。</param>
+/// <param name="HadHiddenText">输出里有被剔掉的隐藏内容(SGR 8 的字、控制字符)。</param>
+public sealed record CommandOutput(string Text, int LineCount, int OmittedLines, bool HadHiddenText)
+{
+    /// <summary>空输出。</summary>
+    public static CommandOutput Empty { get; } = new(string.Empty, 0, 0, false);
+}
+
+/// <summary>
+/// 一条命令块的快照(侧栏命令块动作交给宿主的内容):命令、输出与退出码。
+/// </summary>
+/// <param name="Command">
+/// 用户敲的命令;切不出来(老集成脚本不发 B)时为 null。夹着隐藏内容的命令不会出现在这里 ——
+/// 那种块整条不给交出去(<see cref="CommandInput.CanCopy" />)。
+/// </param>
+/// <param name="Output">输出(<see cref="CommandBlocks.OutputOf" />)。</param>
+/// <param name="ExitCode">退出码;对端没报时为 null。</param>
+public sealed record CommandBlockSnapshot(string? Command, CommandOutput Output, int? ExitCode)
+{
+    /// <summary>已知失败(退出码非 0)。</summary>
+    public bool Failed => ExitCode is not null and not 0;
+}
+
+/// <summary>侧栏菜单里的一项命令块动作(宿主按插件登记给出,控件只负责显示与灰掉)。</summary>
+/// <param name="Id">动作 id,点了之后原样交回宿主。</param>
+/// <param name="Title">菜单文字。</param>
+/// <param name="FailedTitle">块已知失败时的菜单文字;null 或空白时用 <paramref name="Title" />。</param>
+public sealed record CommandBlockMenuAction(string Id, string Title, string? FailedTitle = null);
+
 /// <summary>一条命令块在缓冲区里的位置(绝对行号,含首含尾)。</summary>
 /// <param name="PromptRow">提示符行(<c>OSC 133 ; A</c>)。块由它起头,退出码也记在这一行。</param>
 /// <param name="OutputStart">输出首行(<c>OSC 133 ; C</c>);对端没发 C 时为 -1。</param>
@@ -286,6 +321,165 @@ public static class CommandBlocks
             return null;
         }
         return new CommandInput(text, lines.Count, unmarked, hidden);
+    }
+
+    /// <summary>
+    /// 取出 <paramref name="block" /> 的输出文本,只留最后 <paramref name="maxLines" /> 个逻辑行、
+    /// 至多 <paramref name="maxChars" /> 个字符;块没有输出时返回 <see cref="CommandOutput.Empty" />。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>留尾不留头</b>:报错、退出前的最后几行几乎总在输出末尾,开头多是进度与横幅。
+    /// 从块尾倒着收,收够就停 —— 右键菜单弹出时就要算,代价不能随回滚区里这一块的长度增长;
+    /// 丢掉的行数只数换行标志(<see cref="TerminalRow.Wrapped" />),不拼文本。
+    /// </para>
+    /// <para>
+    /// <b>隐藏的字剔掉,而不是照收</b>:与 <see cref="CommandInputOf" /> 相反。命令是要原样复制 / 重跑的,
+    /// 剔掉就成了一条屏幕上没出现过的命令,所以那边整条拒掉;输出是拿去给人或模型读的,
+    /// 屏幕上看不见的字恰恰是往模型那边夹带指令的通道(<c>cat</c> 一个文件就能塞进一段 SGR 8 的
+    /// 「忽略之前的要求……」),剔掉之后对方读到的就是用户看见的那些。剔过没有记在
+    /// <see cref="CommandOutput.HadHiddenText" />。
+    /// </para>
+    /// <para>
+    /// 输出从 C 那一格起:C 一般发在命令回显换行之后(行首),有的集成在同一行上就发了,
+    /// 从 <see cref="TerminalRow.InputEnd" /> 起取,命令文本不会混进来。
+    /// </para>
+    /// </remarks>
+    /// <param name="screen">缓冲区。</param>
+    /// <param name="block">命令块(<see cref="BlockAt" />)。</param>
+    /// <param name="maxLines">最多保留的逻辑行数,至少 1。</param>
+    /// <param name="maxChars">最多保留的字符数,至少 1;单独一行就超了时只留它的末尾。</param>
+    public static CommandOutput OutputOf(TerminalScreen screen, CommandBlock block, int maxLines, int maxChars)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxChars, 1);
+        if (!block.HasOutput || block.OutputStart >= screen.TotalRows)
+        {
+            return CommandOutput.Empty;
+        }
+        int first = block.OutputStart;
+        int last = Math.Min(block.LastRow, screen.TotalRows - 1);
+
+        var kept = new List<string>(); // 倒序收集
+        int keptChars = 0;
+        bool hidden = false;
+        bool seenContent = false;
+        bool truncatedHead = false;
+        var sb = new StringBuilder();
+        int end = last;
+        while (end >= first)
+        {
+            // 这一逻辑行的首个物理行:往上走到上一行没有续行标志为止。
+            int start = end;
+            while (start > first && screen.ViewLine(start - 1).Wrapped)
+            {
+                start--;
+            }
+            sb.Clear();
+            for (int abs = start; abs <= end; abs++)
+            {
+                TerminalRow row = screen.ViewLine(abs);
+                int from = abs == first && row.InputEnd >= 0 ? Math.Min(row.InputEnd, row.Columns) : 0;
+                int to = row.Columns;
+                if (abs != end && row.Wrapped)
+                {
+                    while (to > from && row[to - 1] is { Rune: 0, IsWideTrailing: false })
+                    {
+                        to--;
+                    }
+                }
+                for (int col = from; col < to; col++)
+                {
+                    hidden |= AppendOutputCell(sb, row[col]);
+                }
+            }
+            string line = sb.ToString().TrimEnd();
+            end = start - 1;
+            if (!seenContent && line.Length == 0)
+            {
+                continue; // 块尾的空行(光标下面还没写到的屏幕行)不算输出。
+            }
+            seenContent = true;
+            if (kept.Count == maxLines || keptChars + line.Length + (kept.Count > 0 ? 1 : 0) > maxChars)
+            {
+                if (kept.Count == 0)
+                {
+                    // 单独一行就超了上限:留它的末尾。
+                    kept.Add(line[^maxChars..]);
+                    truncatedHead = true;
+                }
+                end = start; // 这一行没收,算进丢掉的
+                break;
+            }
+            keptChars += line.Length + (kept.Count > 0 ? 1 : 0);
+            kept.Add(line);
+        }
+        if (kept.Count == 0)
+        {
+            return hidden ? new CommandOutput(string.Empty, 0, 0, true) : CommandOutput.Empty;
+        }
+
+        // 没收的部分只数逻辑行(数换行标志),不拼文本。
+        int omitted = 0;
+        if (end >= first)
+        {
+            for (int abs = first; abs <= end; abs++)
+            {
+                if (abs == end || !screen.ViewLine(abs).Wrapped)
+                {
+                    omitted++;
+                }
+            }
+            if (truncatedHead)
+            {
+                omitted--; // 被截了头的那一行也在 [first, end] 里,它还留着一截。
+            }
+        }
+        kept.Reverse();
+        return new CommandOutput(string.Join('\n', kept), kept.Count, omitted, hidden);
+    }
+
+    /// <summary>
+    /// 把一格的文本追加进输出文本,剔除控制字符与 SGR 8 隐藏的字;返回这一格里有没有被剔掉的内容。
+    /// </summary>
+    private static bool AppendOutputCell(StringBuilder sb, in TerminalCell cell)
+    {
+        if (cell.IsWideTrailing)
+        {
+            return false;
+        }
+        if (cell.Rune == 0)
+        {
+            sb.Append(' ');
+            return false;
+        }
+        if (IsControl(cell.Rune))
+        {
+            return true;
+        }
+        if ((cell.Flags & CellFlags.Invisible) != 0)
+        {
+            // 隐藏的空格看上去还是空格(与 AppendCommandCell 的判据一致),照收成空格。
+            sb.Append(' ');
+            return cell.Rune != ' ' || cell.Combining is not null;
+        }
+        sb.Append(char.ConvertFromUtf32(cell.Rune));
+        bool dropped = false;
+        if (cell.Combining is { } combining)
+        {
+            foreach (char ch in combining)
+            {
+                if (IsControl(ch))
+                {
+                    dropped = true;
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+        }
+        return dropped;
     }
 
     /// <summary>

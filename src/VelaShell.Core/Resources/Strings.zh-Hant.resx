@@ -10725,6 +10725,78 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
     <value>在 ▾ 選單和命令面板中列出 PowerShell / CMD 的系統管理員版本;每開一個分頁都要確認 UAC</value>
   </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>命令歷史</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>搜尋命令、主機與目錄 —— 空格隔開的每個詞都要符合</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>主機範圍</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>全部主機</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>目前工作階段的主機</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>只看失敗</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>時間</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>主機</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>目錄</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>命令</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>結束碼</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>耗時</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>複製命令</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>插入到終端機</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>清除全部</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>清除命令歷史</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>刪除本機儲存的全部命令歷史?此操作無法復原。</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>還沒有命令。在終端機中執行的命令會出現在這裡。</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>沒有符合目前搜尋與篩選條件的命令。</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>共 {1} 筆,顯示 {0} 筆</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>沒有作用中的終端機 —— 切到一個終端機分頁後才能依它的主機篩選。</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>已插入到目前終端機(未執行)。</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>沒有可以插入的已連線終端機。</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>命令已複製。</value>
+  </data>
   <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
     <value>Windows Hello</value>
   </data>

@@ -707,9 +707,90 @@ internal sealed class RemoteReadStream(RpcConnection rpc, string streamId, long 
     }
 }
 
-/// <summary>终端能力的 RPC 代理:读取/搜索/回写全部路由到宿主(授权对话框在宿主弹)。</summary>
-internal sealed class RpcTerminal(RpcConnection rpc) : PluginSdk.Terminal.ITerminalApi
+/// <summary>
+/// 终端能力的 RPC 代理:读取/搜索/回写全部路由到宿主(授权对话框在宿主弹)。
+/// 命令块动作与命令同一个形状:登记表在宿主,回调留在本进程,用户点了之后经
+/// <see cref="PluginRpc.TerminalBlockActionInvoke" /> 通知回流(<see cref="OnBlockAction" />)。
+/// </summary>
+internal sealed class RpcTerminal(RpcConnection rpc, IPluginLogger log, bool supportsCommandBlockActions = false)
+    : PluginSdk.Terminal.ITerminalApi
 {
+    private static readonly TimeSpan RegisterTimeout = TimeSpan.FromSeconds(30);
+    private readonly ConcurrentDictionary<string, BlockActionRegistration> _blockActions = new(StringComparer.Ordinal);
+
+    /// <summary>宿主握手宣告了(<see cref="HandshakeResponse.SupportsCommandBlockActions" />)才支持。</summary>
+    public bool SupportsCommandBlockActions => supportsCommandBlockActions;
+
+    public IDisposable RegisterCommandBlockAction(PluginSdk.Terminal.CommandBlockActionDescriptor action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (!supportsCommandBlockActions)
+        {
+            // 旧宿主不认这条请求:不发,在本进程里直接说不支持。
+            throw new NotSupportedException("Command block actions are not supported by this host.");
+        }
+        var registration = new BlockActionRegistration(this, action);
+        _blockActions.TryGetValue(action.Id, out BlockActionRegistration? previous);
+        _blockActions[action.Id] = registration;
+        try
+        {
+            rpc.RequestAsync<object>(PluginRpc.TerminalBlockActionRegister,
+                new CommandBlockActionRegistration(action.Id, action.Title, action.FailedTitle), RegisterTimeout)
+               .GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // 宿主拒了(id 不归本插件、文字为空……):本地也不留,原先那份(若有)放回去。
+            if (previous is null)
+            {
+                _blockActions.TryRemove(new(action.Id, registration));
+            }
+            else
+            {
+                _blockActions.TryUpdate(action.Id, previous, registration);
+            }
+            throw;
+        }
+        return registration;
+    }
+
+    /// <summary>宿主的命令块动作通知入口:交给登记时的回调(后台线程,异常记日志)。</summary>
+    internal void OnBlockAction(TerminalCommandBlockInvocation invocation)
+    {
+        if (!_blockActions.TryGetValue(invocation.ActionId, out BlockActionRegistration? registration))
+        {
+            return;
+        }
+        PluginSdk.Terminal.TerminalCommandBlock block = invocation.ToBlock();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await registration.Action.ExecuteAsync(block, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                log.Error($"Command block action '{invocation.ActionId}' threw.", ex);
+            }
+        });
+    }
+
+    private void Unregister(BlockActionRegistration registration)
+    {
+        // 只撤自己这一份:被同 id 的新登记替换之后,旧句柄释放什么都不动。
+        if (_blockActions.TryRemove(new(registration.Action.Id, registration)))
+        {
+            _ = rpc.NotifyAsync(PluginRpc.TerminalBlockActionUnregister, new CommandRef(registration.Action.Id));
+        }
+    }
+
+    private sealed class BlockActionRegistration(RpcTerminal owner, PluginSdk.Terminal.CommandBlockActionDescriptor action) : IDisposable
+    {
+        public PluginSdk.Terminal.CommandBlockActionDescriptor Action { get; } = action;
+
+        public void Dispose() => owner.Unregister(this);
+    }
+
     // 回写可能等用户在对话框上做选择,给足时间。
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan WriteTimeout = TimeSpan.FromMinutes(5);

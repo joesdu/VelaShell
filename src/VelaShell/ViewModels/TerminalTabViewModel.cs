@@ -62,6 +62,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // OSC 7:shell 上报当前工作目录 → 供「文件浏览器跟随终端目录」用。仅在 cwd 真正变化时向外播报。
         TerminalEmulator.WorkingDirectoryChanged += OnEmulatorWorkingDirectoryChanged;
 
+        // OSC 133 C / D:命令开始与结束 → 全局命令历史补上退出码与耗时(没装 shell 集成的会话不会触发)。
+        TerminalEmulator.CommandStarted += OnEmulatorCommandStarted;
+        TerminalEmulator.CommandFinished += OnEmulatorCommandFinished;
+
         // 输出规则的自动应答:命中判定(只在主屏、只看远端输出、冷却与上限)都在终端控件里做完了,
         // 这里只管发 —— 与快捷命令同一条程序注入路径,同步输入频道转不转由规则决定。
         TerminalEmulator.OutputTriggerFired += OnOutputTriggerFired;
@@ -307,7 +311,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// </summary>
     public Func<QuickCommand, Task<string?>>? QuickCommandTextResolver { get; set; }
 
-    /// <summary>用户在本标签提交了一条通过回显校验的命令(宿主记入全局命令历史)。</summary>
+    /// <summary>
+    /// 用户在本标签提交了一条通过回显校验的命令(宿主记入补全用的命令历史与全局命令历史)。在 UI 线程上触发。
+    /// 行首的空格原样保留(全局命令历史按 bash 的 ignorespace 惯例不记这种行)。
+    /// </summary>
     public event Action<string>? CommandLineSubmitted;
 
     /// <summary>最多记多少个不进历史的值(见 <see cref="KeepOutOfCommandHistory" />);再多就丢掉最早的。</summary>
@@ -451,8 +458,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             return null;
         }
-        string command = line[(best + 2)..].Trim();
-        return command.Length == 0 ? null : command;
+        string command = line[(best + 2)..].TrimEnd();
+        string trimmed = command.TrimStart();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+        // 行首的空格留一个:bash 的 HISTCONTROL=ignorespace 惯例 —— 用户特意不想进历史的那一行,
+        // 改从屏幕上取的时候也得认得出来(全局命令历史据此不记;补全历史自己会 Trim)。
+        return trimmed.Length == command.Length ? command : " " + trimmed;
     }
 
     private static bool CursorLineContains(VelaTerminalControl control, string command)
@@ -612,6 +626,42 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         }
         TerminalWorkingDirectory = path;
         WorkingDirectoryChanged?.Invoke(path);
+    }
+
+    /// <summary>
+    /// 对端 shell 报「命令开始执行」(OSC 133 C),参数是收到它的时刻。在 UI 线程上触发,
+    /// 与 <see cref="CommandLineSubmitted" /> 同一条线程,宿主据此把两者按先后配对。
+    /// </summary>
+    public event Action<DateTimeOffset>? ShellCommandStarted;
+
+    /// <summary>
+    /// 一条命令结束(OSC 133 D,或集成不发 D 时由下一个 A 补发):退出码(未知为 null)与收到它的时刻。在 UI 线程上触发。
+    /// </summary>
+    public event Action<int?, DateTimeOffset>? ShellCommandFinished;
+
+    private void OnEmulatorCommandStarted()
+    {
+        // 时刻在 feed 线程上取:耗时按对端报的先后算,不掺进 UI 线程排队的延迟。
+        DateTimeOffset at = DateTimeOffset.UtcNow;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed)
+            {
+                ShellCommandStarted?.Invoke(at);
+            }
+        });
+    }
+
+    private void OnEmulatorCommandFinished(int? exitCode)
+    {
+        DateTimeOffset at = DateTimeOffset.UtcNow;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed)
+            {
+                ShellCommandFinished?.Invoke(exitCode, at);
+            }
+        });
     }
 
     // ---- 嵌套 shell 的目录跟随(#637,见 NestedShellFollower) ----
@@ -931,6 +981,8 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalEmulator.PtySizeChanged -= OnPtySizeChanged;
         TerminalEmulator.TypedInput -= OnUserInputForTracker;
         TerminalEmulator.WorkingDirectoryChanged -= OnEmulatorWorkingDirectoryChanged;
+        TerminalEmulator.CommandStarted -= OnEmulatorCommandStarted;
+        TerminalEmulator.CommandFinished -= OnEmulatorCommandFinished;
         InputTracker.CommandSubmitted -= OnTrackedCommandSubmitted;
         InputTracker.UnknownLineSubmitted -= OnUnknownLineSubmitted;
 
