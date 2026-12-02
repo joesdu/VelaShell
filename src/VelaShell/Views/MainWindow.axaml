@@ -39,8 +39,13 @@
     <!-- 遮罩 scrim:铺在图片之上、所有内容之下的一层半透明主题底色。有图时所有内容背景令牌置透明,
          于是整窗内容一律透出「scrim+图片」,不存在多层嵌套叠加。Background/Opacity/可见性由 ApplyBackgroundOpacities 装配。 -->
     <Border x:Name="BackgroundScrim" IsHitTestVisible="False" IsVisible="False" />
-    <Grid RowDefinitions="Auto,*"
+    <Grid x:Name="WindowGrid" RowDefinitions="Auto,*"
           Margin="{Binding $parent[Window].OffScreenMargin}">
+
+    <!-- 主密码锁屏:主密码开着、锁着时盖住标题栏以下的全部内容(MainWindow.LockScreen.cs 同时把这一行别的层设成全透明、不参与命中,
+         标题栏只留窗口按钮)。ZIndex 高于提示浮层:锁着时连提示也不该露出来。 -->
+    <views:LockScreenView x:Name="LockScreenHost" Grid.Row="1" ZIndex="100"
+                          IsVisible="{Binding IsLockScreenVisible}" />
 
     <!-- 浮动传输提示(设计帧 9Ralg):右上角,非模态,仅在有传输进行时出现(规范 §9)。 -->
     <views:FileTransferView Grid.Row="1"

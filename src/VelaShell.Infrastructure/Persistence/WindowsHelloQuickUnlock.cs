@@ -34,6 +34,12 @@ namespace VelaShell.Infrastructure.Persistence;
 /// 解密的输出缓冲区直接给模长(256 字节),不先问长度 —— 先问长度的那一次调用也可能弹一次验证框。
 /// 这些路径只能在开了 Windows Hello 的真机上验证(CI 只编译到)。
 /// </para>
+/// <para>
+/// <b>每次解密都要验证。</b>Passport 提供程序默认会复用最近一次验证(PIN 缓存):2026-12-02 真机上开启快速解锁时输过一次 PIN,
+/// 之后每次锁定、锁屏自动发起解密都在 0.2 秒内静默成功,一次都没再问 —— 锁定形同虚设。所以建密钥时在 <c>NCryptFinalizeKey</c> 之前设
+/// <c>PinCacheIsGestureRequired = 1</c>(随密钥持久保存);在已经建好的密钥上设它不会持久(实测重新打开又是 0),
+/// 所以每次解密前还在句柄上再设一次、并 <c>PinCacheClear</c> 清掉本进程的验证缓存,照顾这个修复之前建的密钥。
+/// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatform
@@ -52,6 +58,10 @@ internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatf
     private const string KeyUsageProperty = "Key Usage";
     private const string WindowHandleProperty = "HWND Handle";
     private const string UseContextProperty = "Use Context";
+    private const string PinCacheIsGestureRequiredProperty = "PinCacheIsGestureRequired";
+    private const string PinCacheClearProperty = "PinCacheClear";
+    private const uint PinCacheRequireGestureFlag = 0x00000001;
+    private const uint PinCacheClearForCallingProcessOption = 0x00000001;
 
     private const uint OverwriteKeyFlag = 0x00000080;
     private const uint PadPkcs1Flag = 0x00000002;
@@ -129,6 +139,11 @@ internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatf
             }
             if (status == ErrorSuccess)
             {
+                // 每次用这把私钥都要验证(不复用 PIN 缓存);随密钥持久保存,只能在 finalize 之前设。
+                status = SetUInt32(key, PinCacheIsGestureRequiredProperty, PinCacheRequireGestureFlag);
+            }
+            if (status == ErrorSuccess)
+            {
                 status = SetPromptContext(key, ownerWindow, prompt);
             }
             if (status == ErrorSuccess)
@@ -187,6 +202,7 @@ internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatf
             {
                 return Failure(status);
             }
+            RequireFreshGesture(key);
             status = SetPromptContext(key, ownerWindow, prompt);
             if (status != ErrorSuccess)
             {
@@ -256,6 +272,28 @@ internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatf
         string sid = WindowsIdentity.GetCurrent().User?.Value
                      ?? throw new InvalidOperationException("The current Windows account has no SID.");
         return $"{sid}//{KeyDomain}/{KeySubDomain}/{credentialId}";
+    }
+
+    /// <summary>
+    /// 解密之前:这一次必须由用户验证,不复用之前的验证。修复之前建的密钥没有持久的「要求验证」,在句柄上补设并清掉本进程的 PIN 缓存。
+    /// 都是尽力而为 —— 设不上只记日志(密钥照样能用,只是可能不问 PIN;关掉再开快速解锁就换成持久要求验证的新密钥)。
+    /// </summary>
+    private static void RequireFreshGesture(nint key)
+    {
+        uint persisted = 0;
+        if (NCryptGetProperty(key, PinCacheIsGestureRequiredProperty, (byte*)&persisted, sizeof(uint), out _, 0) == ErrorSuccess
+            && persisted == 0)
+        {
+            Log.LogInformation("This Windows Hello key was created without requiring a verification on every use; " +
+                               "turn quick unlock off and on again in Settings to replace it");
+        }
+        int gesture = SetUInt32(key, PinCacheIsGestureRequiredProperty, PinCacheRequireGestureFlag);
+        int clear = SetUInt32(key, PinCacheClearProperty, PinCacheClearForCallingProcessOption);
+        if ((gesture != ErrorSuccess || clear != ErrorSuccess) && Log.IsEnabled(LogLevel.Warning))
+        {
+            Log.LogWarning("Could not require a fresh Windows Hello verification (gesture {Gesture}, cache clear {Clear})",
+                Describe(gesture), Describe(clear));
+        }
     }
 
     /// <summary>给验证框定父窗口与说明(两项都是尽力而为:父窗口给不上只是框可能不在最前)。</summary>
@@ -334,6 +372,9 @@ internal sealed unsafe partial class WindowsHelloQuickUnlock : IQuickUnlockPlatf
 
     [LibraryImport(NCrypt, StringMarshalling = StringMarshalling.Utf16)]
     private static partial int NCryptSetProperty(nint hObject, string pszProperty, byte* pbInput, uint cbInput, uint dwFlags);
+
+    [LibraryImport(NCrypt, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int NCryptGetProperty(nint hObject, string pszProperty, byte* pbOutput, uint cbOutput, out uint pcbResult, uint dwFlags);
 
     [LibraryImport(NCrypt)]
     private static partial int NCryptFinalizeKey(nint hKey, uint dwFlags);

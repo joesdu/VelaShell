@@ -575,8 +575,21 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         OpenTraceRouteCommand = ReactiveCommand.Create(OpenTraceRoute, canToggleFileBrowser);
         CloseActiveTabCommand = ReactiveCommand.Create(CloseActiveTab);
         RegisterCommands();
-        RunCommand = ReactiveCommand.Create<string>(id => Commands.Execute(id));
-        ShortcutCommand = ReactiveCommand.Create<string>(id => ExecuteShortcut(id));
+        // 锁屏期间(主密码锁着)一律不执行:菜单、命令面板、快捷键都被锁屏挡着,这里再兜一层底。
+        RunCommand = ReactiveCommand.Create<string>(id =>
+        {
+            if (!IsLockScreenVisible)
+            {
+                Commands.Execute(id);
+            }
+        });
+        ShortcutCommand = ReactiveCommand.Create<string>(id =>
+        {
+            if (!IsLockScreenVisible)
+            {
+                ExecuteShortcut(id);
+            }
+        });
         localization?.LanguageChanged += _ => RefreshLocalizedText();
     }
 

@@ -84,7 +84,10 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
                          nameof(Title), nameof(Description), nameof(ConfirmText), nameof(CancelText), nameof(ShowsPassword),
                          nameof(ShowsNewPassword), nameof(ShowsRecoveryInput), nameof(ShowsRecoveryDisplay), nameof(ShowsEnableOptions),
                          nameof(ShowsUnlockLinks), nameof(IsDestructive), nameof(PasswordLabel), nameof(ShowsStrengthHint),
-                         nameof(ShowsQuickUnlockButton)
+                         nameof(ShowsQuickUnlockButton), nameof(LockScreenTitle), nameof(LockScreenDescription),
+                         nameof(ShowsLockScreenConfirm), nameof(ShowsLockScreenSecondary), nameof(LockScreenSecondaryText),
+                         nameof(LockScreenConfirmColumn), nameof(LockScreenConfirmColumnSpan), nameof(ShowsQuickUnlockSetupHint),
+                         nameof(LockScreenSecondaryColumnSpan), nameof(ShowsLockScreenPassword), nameof(ShowsLockScreenRecoveryInput)
                      })
             {
                 this.RaisePropertyChanged(name);
@@ -108,6 +111,67 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
 
     /// <summary>快速解锁按钮的字。</summary>
     public string QuickUnlockButtonText => Strings.Format("MasterPassword_QuickUnlockButton", QuickUnlockName);
+
+    /// <summary>这台设备支持快速解锁、但这份数据目录没开:锁屏上提示解锁后可以去设置里开。</summary>
+    public bool ShowsQuickUnlockSetupHint => Mode == MasterPasswordDialogMode.Unlock && !HasProblem
+                                             && QuickUnlockKind != QuickUnlockKind.None && !HasQuickUnlockOnFile;
+
+    /// <summary>「解锁后可在设置里开启 Windows Hello / Touch ID」那句提示。</summary>
+    public string QuickUnlockSetupHint => Strings.Format("LockScreen_QuickUnlockHint", QuickUnlockName);
+
+    /// <summary>锁屏上的标题(解锁那一步是「VelaShell 已锁定」,别的步骤同对话框)。</summary>
+    public string LockScreenTitle => Mode == MasterPasswordDialogMode.Unlock ? Strings.Get("LockScreen_Title") : Title;
+
+    /// <summary>锁屏上的说明(解锁那一步说清楚解锁之前什么都用不了,别的步骤同对话框)。</summary>
+    public string LockScreenDescription => Mode == MasterPasswordDialogMode.Unlock ? Strings.Get("LockScreen_Description") : Description;
+
+    /// <summary>锁屏上显示确定(解锁 / 设新主密码)按钮;解不了锁时不显示(按了也只是再说一遍原因)。</summary>
+    public bool ShowsLockScreenConfirm => Mode switch
+    {
+        MasterPasswordDialogMode.Unlock => !HasProblem,
+        MasterPasswordDialogMode.SetAfterRecovery => true,
+        _ => false
+    };
+
+    /// <summary>
+    /// 锁屏上显示次要按钮:忘了主密码那一步是「返回」,恢复后设新密码那一步是「以后再说」,
+    /// 解不了锁(头丢了、密钥链用不了)时是「先不解锁」—— 这时没有任何口令解得开,总不能把人关在门外。
+    /// </summary>
+    public bool ShowsLockScreenSecondary => Mode switch
+    {
+        MasterPasswordDialogMode.Forget or MasterPasswordDialogMode.SetAfterRecovery => true,
+        MasterPasswordDialogMode.Unlock => HasProblem,
+        _ => false
+    };
+
+    /// <summary>锁屏上次要按钮的字。</summary>
+    public string LockScreenSecondaryText => Strings.Get(Mode switch
+    {
+        MasterPasswordDialogMode.Forget => "LockScreen_Back",
+        MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_Skip",
+        _ => "LockScreen_ContinueLocked"
+    });
+
+    /// <summary>锁屏上显示主密码输入框(解不了锁时不显示:没有口令解得开)。</summary>
+    public bool ShowsLockScreenPassword => ShowsPassword && !(Mode == MasterPasswordDialogMode.Unlock && HasProblem);
+
+    /// <summary>锁屏上显示恢复码输入框(解不了锁时不显示)。</summary>
+    public bool ShowsLockScreenRecoveryInput => ShowsRecoveryInput && !HasProblem;
+
+    /// <summary>锁屏上显示「用恢复码解锁」链接:有恢复码、而且解得了锁。</summary>
+    public bool ShowsLockScreenRecoveryLink => HasRecoveryCodeOnFile && !HasProblem;
+
+    /// <summary>锁屏上次要按钮跨的列数:旁边没有确定 / 红框按钮时占满整行。</summary>
+    public int LockScreenSecondaryColumnSpan => ShowsLockScreenConfirm || IsDestructive ? 1 : 3;
+
+    /// <summary>锁屏上确定按钮所在的列:没有次要按钮时占满整行。</summary>
+    public int LockScreenConfirmColumn => ShowsLockScreenSecondary ? 2 : 0;
+
+    /// <summary>锁屏上确定按钮跨的列数。</summary>
+    public int LockScreenConfirmColumnSpan => ShowsLockScreenSecondary ? 1 : 3;
+
+    /// <summary>从「忘了主密码」回到解锁(锁屏上没有可关的框,「取消」就是回去)。</summary>
+    public void BackToUnlock() => Mode = MasterPasswordDialogMode.Unlock;
 
     /// <summary>解锁框一打开就先弹一次系统验证框(取消了再输主密码)。</summary>
     public bool ShouldAutoStartQuickUnlock => ShowsQuickUnlockButton;
@@ -232,6 +296,8 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
             ErrorText = null;
             this.RaisePropertyChanged(nameof(ShowsPassword));
             this.RaisePropertyChanged(nameof(ShowsRecoveryInput));
+            this.RaisePropertyChanged(nameof(ShowsLockScreenPassword));
+            this.RaisePropertyChanged(nameof(ShowsLockScreenRecoveryInput));
             this.RaisePropertyChanged(nameof(RecoveryToggleText));
         }
     }

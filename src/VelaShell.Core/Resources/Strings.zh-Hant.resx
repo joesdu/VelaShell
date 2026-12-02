@@ -10866,4 +10866,25 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
     <value>這個版本沒有 Touch ID 所需的鑰匙圈授權簽章(需要 Developer ID 簽章的版本)</value>
   </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell 已鎖定</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>主密碼保護已開啟。解鎖後才能檢視和使用工作階段、檔案與設定。</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>正在檢查主密碼…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>或輸入主密碼</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>解鎖後可以在 設定 → 一般 → 隱私與安全 中開啟 {0},下次直接用它解鎖。</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>先不解鎖,繼續使用</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>返回</value>
+  </data>
 </root>

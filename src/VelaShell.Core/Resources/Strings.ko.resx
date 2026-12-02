@@ -10381,4 +10381,25 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
     <value>이 빌드에는 Touch ID에 필요한 키체인 권한 서명이 없습니다(Developer ID로 서명된 빌드가 필요합니다)</value>
   </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell이 잠겨 있습니다</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>마스터 비밀번호 보호가 켜져 있습니다. 잠금을 해제해야 세션, 파일, 설정을 보고 사용할 수 있습니다.</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>마스터 비밀번호를 확인하는 중…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>또는 마스터 비밀번호 입력</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>잠금 해제 후 설정 → 일반 → 개인 정보 및 보안에서 {0}을(를) 켜면 다음부터 바로 잠금을 해제할 수 있습니다.</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>잠금 해제하지 않고 계속</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>뒤로</value>
+  </data>
 </root>

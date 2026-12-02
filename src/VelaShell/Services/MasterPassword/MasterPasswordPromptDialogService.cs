@@ -9,10 +9,17 @@ using VelaShell.Views;
 namespace VelaShell.Services.MasterPassword;
 
 /// <summary>
-/// 交互式解锁框(<see cref="IMasterPasswordPrompt" /> 的界面实现):模态于此刻活动的窗口(没有就是主窗口)。
-/// 同一时刻只有一个框由 <c>MasterPasswordService</c> 保证,这里只管弹。
+/// 交互式解锁(<see cref="IMasterPasswordPrompt" /> 的界面实现):主窗口在时一律交给主窗口的锁屏,等它解开;
+/// 同一时刻只有一个请求由 <c>MasterPasswordService</c> 保证,这里只管等。
 /// </summary>
-public sealed class MasterPasswordPromptDialogService(Func<IMasterPasswordService?> service, Action<string>? notify = null)
+/// <remarks>
+/// 解锁框(<see cref="MasterPasswordDialogView" />)只在锁屏用不上时才弹:没有主窗口(headless 外壳),
+/// 或者此刻有模态框开着(锁屏在被禁用的主窗口上点不动)—— 后者只发生在解不了锁、用户选了先不解锁之后。
+/// </remarks>
+public sealed class MasterPasswordPromptDialogService(
+    Func<IMasterPasswordService?> service,
+    Action<string>? notify = null,
+    Func<MainWindowViewModel?>? lockScreenHost = null)
     : IMasterPasswordPrompt
 {
     /// <inheritdoc />
@@ -21,7 +28,15 @@ public sealed class MasterPasswordPromptDialogService(Func<IMasterPasswordServic
 
     private async Task<bool> ShowAsync()
     {
-        if (service() is not { } masterPassword || Owner() is not { } owner)
+        if (service() is not { } masterPassword)
+        {
+            return false;
+        }
+        if (lockScreenHost?.Invoke() is { } host && LockScreenUsable())
+        {
+            return await host.WaitForLockScreenAsync() && !masterPassword.IsLocked;
+        }
+        if (Owner() is not { } owner)
         {
             return false;
         }
@@ -33,6 +48,16 @@ public sealed class MasterPasswordPromptDialogService(Func<IMasterPasswordServic
             notify?.Invoke(notice); // 忘记主密码:说明旧密钥留在哪、已存的密码要重输
         }
         return done && !masterPassword.IsLocked;
+    }
+
+    /// <summary>主窗口在,而且没有模态框把它禁用着。</summary>
+    private static bool LockScreenUsable()
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main } desktop)
+        {
+            return false;
+        }
+        return !desktop.Windows.Any(w => !ReferenceEquals(w, main) && w.IsVisible && w.IsDialog);
     }
 
     private static Window? Owner()

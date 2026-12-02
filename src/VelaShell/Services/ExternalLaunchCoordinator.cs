@@ -44,6 +44,8 @@ public sealed class ExternalLaunchCoordinator(
             {
                 return;
             }
+            // 主密码锁着:先等锁屏解开,确认框与连接都在解锁之后(解锁之前什么都不做)。
+            await _viewModel.WaitForLockScreenAsync().ConfigureAwait(true);
 
             AppSettings settings = settingsService is not null
                 ? await settingsService.GetSettingsAsync().ConfigureAwait(true)

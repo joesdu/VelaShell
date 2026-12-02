@@ -160,11 +160,12 @@ public class App : Application
             // keyboard-interactive(2FA / OTP):服务端要动态码时弹框问。
             .AddSingleton<IKeyboardInteractivePrompt, KeyboardInteractivePromptDialogService>()
             .AddSingleton<ISudoPrompt, SudoPromptDialogService>()
-            // 主密码的交互式解锁框(启动时、主动连接、手动重连、插件读机密…):模态于此刻活动的窗口。
-            // 「忘了主密码」之后的那句说明投成主窗口的浮层提示。
+            // 主密码的交互式解锁(启动时、主动连接、手动重连、插件读机密…):交给主窗口的锁屏,等它解开;
+            // 锁屏用不上时(没有主窗口、有模态框开着)才弹解锁框。「忘了主密码」之后的那句说明投成主窗口的浮层提示。
             .AddSingleton<IMasterPasswordPrompt>(sp => new Services.MasterPassword.MasterPasswordPromptDialogService(
                 () => sp.GetService<IMasterPasswordService>(),
-                notice => sp.GetService<MainWindowViewModel>()?.Toasts.Info(notice)))
+                notice => sp.GetService<MainWindowViewModel>()?.Toasts.Info(notice),
+                () => sp.GetService<MainWindowViewModel>()))
             .AddSingleton(_ => new TailscaleSshCheckDialogService(() =>
                 (Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow))
             .AddSingleton<Func<TailscaleSshCheckNotification, Task>>(sp =>
@@ -297,6 +298,13 @@ public class App : Application
                 // 先回填会影响布局的侧栏/标签状态，再构造首帧；否则 InitializeAsync 在窗口
                 // 已显示后才把折叠和多行设置套上，会触发一次可见的布局跳变。
                 viewModel.PrepareForStartup(startupSettings);
+            }
+            // 数据目录里有主密码的头:第一帧就盖上锁屏,等问清了锁没锁再决定收不收(问状态要解析密钥,不在这里等)。
+            // 只看文件在不在,不读内容 —— 头孤立、读不出来这些情形由之后的状态说清楚。
+            if (_serviceProvider?.GetService<Infrastructure.Persistence.VelaShellStoragePaths>() is { } lockPaths
+                && File.Exists(lockPaths.SecretKeyFile + Infrastructure.Persistence.MasterKeyResolver.HeaderSuffix))
+            {
+                viewModel.BeginProvisionalLockScreen();
             }
             var mainWindow = new MainWindow { DataContext = viewModel };
             if (_startupSettings is { } startupAppearanceSettings)
