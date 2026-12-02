@@ -104,7 +104,10 @@ public sealed class MasterPasswordAutoLock : IDisposable
         {
             return false;
         }
-        Log.LogInformation("Auto-locked: {Reason}", reason);
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("Auto-locked: {Reason}", reason);
+        }
         return true;
     }
 
