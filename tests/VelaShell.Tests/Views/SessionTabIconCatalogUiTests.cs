@@ -43,15 +43,82 @@ public sealed class SessionTabIconCatalogUiTests
     {
         OnUi(() =>
         {
-            List<Geometry> glyphs = [];
+            List<object> glyphs = [];
             foreach (SessionTabIconChoice choice in SessionTabIcons.All)
             {
-                Geometry? geometry = ConnectionIcon.GeometryFor(SessionTabIcons.ResourceKey(choice.Id));
+                string? key = SessionTabIcons.ResourceKey(choice.Id);
+                if (choice.IsLogo)
+                {
+                    ColorGlyph? logo = ConnectionIcon.GlyphFor(key);
+                    Assert.IsNotNull(logo, $"logo {choice.Id} 在 TabLogoIcons.axaml 里不存在 —— 挑了它,标签上会静默少一个图标。");
+                    Assert.IsNull(ConnectionIcon.GeometryFor(key), $"logo {choice.Id} 不该同时解析成单色几何");
+                    Assert.IsNotEmpty(logo.Layers, $"logo {choice.Id} 没有图层");
+                    foreach (ColorGlyphLayer layer in logo.Layers)
+                    {
+                        Assert.IsNotNull(layer.Data, $"logo {choice.Id} 有一层没有几何");
+                        Assert.IsGreaterThan(0d, layer.Data.Bounds.Width, $"logo {choice.Id} 有一层路径是空的");
+                    }
+                    glyphs.Add(logo);
+                    continue;
+                }
+                Geometry? geometry = ConnectionIcon.GeometryFor(key);
                 Assert.IsNotNull(geometry, $"图标 {choice.Id} 在 Icons.axaml 里不存在 —— 挑了它,标签上会静默少一个图标。");
                 Assert.IsGreaterThan(0d, geometry.Bounds.Width, $"图标 {choice.Id} 的路径是空的");
                 glyphs.Add(geometry);
             }
-            Assert.HasCount(glyphs.Count, glyphs.Distinct(), "两个 id 指向了同一个几何");
+            Assert.HasCount(glyphs.Count, glyphs.Distinct(), "两个 id 指向了同一个图形");
+            Assert.HasCount(SessionTabIcons.All.Count, SessionTabIcons.All.Select(c => c.Id).Distinct(), "id 重复了");
+        });
+    }
+
+    [TestMethod]
+    public void PickedLogo_IsDrawnInItsOwnColorsOnTheTabTheExplorerAndThePicker()
+    {
+        OnUi(() =>
+        {
+            ColorGlyph ubuntu = ConnectionIcon.GlyphFor("Icon.logo-ubuntu")!;
+            var profile = new SessionProfile { Name = "web-1", Host = "10.0.0.4", Terminal = new() { TabIcon = "logo-ubuntu" } };
+
+            TabIcon icon = ConnectionIcon.ForSession(profile, PluginIcon.Stroked("M4 4h16v16H4Z"))!;
+            Assert.AreSame(ubuntu, icon.Glyph, "挑的 logo 同样压过插件自报的");
+            Assert.IsNull(icon.Geometry);
+
+            var document = new TerminalDocument(new TerminalTabViewModel(FakeTerminal.Emulator()) { Profile = profile });
+            Show(new DockTabItem { DataContext = document }, tab =>
+                Assert.Contains(i => ReferenceEquals(i.Glyph, ubuntu), VisibleIcons(tab), "标签页上应当画出挑的那枚 logo"));
+
+            var tree = new SessionTreeViewModel(Substitute.For<ISessionRepository>());
+            tree.AddSession(profile);
+            Show(new SessionTreeView { DataContext = tree }, view =>
+            {
+                LucideIcon row = VisibleIcons(view).Single(i => i.Classes.Contains("sessionIcon"));
+                Assert.AreSame(ubuntu, row.Glyph, "资源管理器画的是同一枚 logo");
+                Assert.IsNull(row.Data);
+            });
+
+            var field = new IconPickerField { Value = "logo-ubuntu", EmptyText = "跟随协议" };
+            Show(field, _ =>
+            {
+                Assert.AreEqual("Ubuntu", field.ValueTextForTest);
+                Button cell = field.CellsForTest.Single(c => Equals(c.Tag, "logo-ubuntu"));
+                Assert.IsTrue(cell.Classes.Contains("current"));
+                Assert.AreSame(ubuntu, ((LucideIcon)cell.Content!).Glyph);
+            });
+        });
+    }
+
+    [TestMethod]
+    public void LogoGlyph_PaintsEachLayerInItsOwnColor_AndBlankLayersInTheForeground()
+    {
+        OnUi(() =>
+        {
+            // Windows 四色方块:每一层都有自己的品牌色。Apple 原稿没写颜色:那一层随前景色。
+            ColorGlyph windows = ConnectionIcon.GlyphFor("Icon.logo-windows")!;
+            Assert.HasCount(4, windows.Layers);
+            Assert.HasCount(4, windows.Layers.Select(l => (l.Fill as ISolidColorBrush)?.Color).OfType<Color>().Distinct());
+
+            ColorGlyph apple = ConnectionIcon.GlyphFor("Icon.logo-apple")!;
+            Assert.IsTrue(apple.Layers.All(l => l.Fill is null), "没写颜色的层随前景色,深色主题下才看得见");
         });
     }
 

@@ -231,6 +231,7 @@
                          DataContext="{Binding Terminal.TabIcon}"
                          x:DataType="services:TabIcon"
                          Data="{Binding Geometry}"
+                         Glyph="{Binding Glyph}"
                          ViewBoxSize="{Binding ViewBoxSize}"
                          Fill="{Binding Fill}"
                          IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"

@@ -537,6 +537,7 @@
                              Width="12" Height="12"
                              IsVisible="{Binding HasTabIcon}"
                              Data="{Binding TabIconId, Converter={x:Static conv:TabIconIdToGeometryConverter.Instance}}"
+                             Glyph="{Binding TabIconId, Converter={x:Static conv:TabIconIdToGlyphConverter.Instance}}"
                              VerticalAlignment="Center" />
 
               <TextBlock Classes="sessionName"

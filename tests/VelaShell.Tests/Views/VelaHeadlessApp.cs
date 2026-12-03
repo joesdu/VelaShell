@@ -30,6 +30,7 @@ public class VelaHeadlessApp : Application
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/VelaTokens.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/VelaShellTokens.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/Icons.axaml"));
+        Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/TabLogoIcons.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell/Themes/ButtonThemes.axaml"));
         // 滚动条控件主题:覆盖 Fluent 的 {x:Type ScrollBar},必须在 Resources 里(查找先于 Styles)。
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell/Themes/ScrollBarThemes.axaml"));
