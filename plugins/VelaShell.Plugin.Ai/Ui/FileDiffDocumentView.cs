@@ -406,6 +406,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         AlignedDiffEditor leftEditor = LeftEditor = Editor("DiffLeftEditor", left, readOnly: true);
         AlignedDiffEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
         if (IsBusy) rightEditor.IsReadOnly = true;
+        leftEditor.DiffMargin!.OldSide = true;
         _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"));
         _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"));
         leftEditor.TextArea.TextView.BackgroundRenderers.Add(_leftTint);

@@ -157,6 +157,24 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     [TestMethod]
+    public void DiffDocument_GutterShowsOnlyRealLineNumbersOnEachSide()
+    {
+        var context = new DiffLine(DiffLineKind.Context, 5, 7, "same");
+        var removed = new DiffLine(DiffLineKind.Removed, 6, 0, "old");
+        var added = new DiffLine(DiffLineKind.Added, 0, 8, "new");
+        var gap = new DiffLine(DiffLineKind.Gap, 0, 0, "", 10);
+
+        Assert.AreEqual(5, DiffLineNumberMargin.NumberFor(context, oldSide: true));
+        Assert.AreEqual(7, DiffLineNumberMargin.NumberFor(context, oldSide: false), "右侧上下文行显示新行号,不是旧行号");
+        Assert.AreEqual(6, DiffLineNumberMargin.NumberFor(removed, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(removed, oldSide: false), "右侧占位行不画号码");
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(added, oldSide: true), "左侧占位行不画号码");
+        Assert.AreEqual(8, DiffLineNumberMargin.NumberFor(added, oldSide: false));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: false));
+    }
+
+    [TestMethod]
     public void DiffDocument_CSharpIndentationFollowsBlockDepth()
     {
         OnUi(() =>

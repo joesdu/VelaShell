@@ -17,6 +17,18 @@ internal sealed class DiffLineNumberMargin : LineNumberMargin
     private IReadOnlyList<DiffLine> _lines = [];
     private Func<DiffLineKind, IBrush?>? _markerBrush;
 
+    /// <summary>true 表示这是左侧(旧文档)的 gutter,显示旧行号;false 为右侧(新文档),显示新行号。</summary>
+    internal bool OldSide { get; set; }
+
+    /// <summary>某一侧该显示的行号;该侧没有这一行(占位行)或为折叠行时返回 0,不画号码。</summary>
+    internal static int NumberFor(DiffLine line, bool oldSide) => line.Kind switch
+    {
+        DiffLineKind.Context => oldSide ? line.OldNumber : line.NewNumber,
+        DiffLineKind.Removed => oldSide ? line.OldNumber : 0,
+        DiffLineKind.Added => oldSide ? 0 : line.NewNumber,
+        _ => 0
+    };
+
     internal void SetLines(IReadOnlyList<DiffLine> lines, Func<DiffLineKind, IBrush?> markerBrush)
     {
         _lines = lines;
@@ -56,12 +68,7 @@ internal sealed class DiffLineNumberMargin : LineNumberMargin
                 }
             }
 
-            int number = diffLine.Kind switch
-            {
-                DiffLineKind.Removed or DiffLineKind.Context => diffLine.OldNumber,
-                DiffLineKind.Added => diffLine.NewNumber,
-                _ => 0
-            };
+            int number = NumberFor(diffLine, OldSide);
             if (number <= 0) continue;
 
             string text = number.ToString(CultureInfo.CurrentCulture);
