@@ -69,7 +69,7 @@ public partial class FileBrowserView : UserControl
     private const double DragThreshold = 5;
     private CancellationTokenSource? _dragPreparation;
     private bool _nativeDragRunning;
-    internal bool ExternalDragEnabled { get; set; } = OperatingSystem.IsWindows();
+    internal bool ExternalDragEnabled { get; set; } = RemoteDragOut.IsSupported;
     internal Func<RemoteDragDownload, string, Task>? StartExternalDrag { get; set; }
 
     /// <summary>按下拖拽条那一刻的列宽快照(列键 → 像素),拖拽期间按位移量增量应用。</summary>
@@ -113,7 +113,7 @@ public partial class FileBrowserView : UserControl
             FilePaneLayoutMemory.RestoreColumns(this, vm);
         };
 
-        // Windows:整行用于拖出,只有真正空白处起框;其它平台保持原来的跨栏表面。
+        // 能拖到系统文件管理器的平台(RemoteDragOut):整行用于拖出,只有真正空白处起框;其它平台保持原来的跨栏表面。
         if (this.FindControl<ListBox>("FileList") is { } list
             && this.FindControl<Border>("MarqueeOverlay") is { } overlay)
         {
@@ -1060,7 +1060,21 @@ public partial class FileBrowserView : UserControl
             _activeRemoteDrag = active;
             try
             {
-                if (ExternalDragEnabled)
+                if (ExternalDragEnabled && StartExternalDrag is null && OperatingSystem.IsLinux() && TopLevel.GetTopLevel(this) is { } linuxTop)
+                {
+                    // XdndDirectSave / 暂存回退:放下后才下载(见 LinuxRemoteFileDrag)。
+                    _nativeDragRunning = true;
+                    await LinuxRemoteFileDrag.RunAsync(vm, active.Entries, active.Text, pointerArgs, linuxTop);
+                }
+                else if (ExternalDragEnabled && StartExternalDrag is null && OperatingSystem.IsMacOS() && TopLevel.GetTopLevel(this) is { } macTop
+                    && MacRemoteFileDrag.RunAsync(vm, active.Entries, macTop) is { } promised)
+                {
+                    // 文件承诺:必须在这次指针事件里同步开始(上面没有 await),Finder 放下后才下载。
+                    _nativeDragRunning = true;
+                    pointerArgs.Pointer.Capture(null);
+                    await promised;
+                }
+                else if (ExternalDragEnabled && (StartExternalDrag is not null || OperatingSystem.IsWindows()))
                 {
                     using var preparing = new CancellationTokenSource();
                     _dragPreparation = preparing;
