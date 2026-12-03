@@ -3,6 +3,7 @@
 #
 #   用法:build/appimage/Build-AppImage.sh <发布目录> <RID> <版本号> <输出目录>
 #   例:  build/appimage/Build-AppImage.sh out/VelaShell-1.2.3-linux-x64 linux-x64 1.2.3 dist
+#        → dist/VelaShell-1.2.3-x86_64.AppImage
 #
 # 与 macOS 的 dmg 同属"给人用"的安装资产:布局上就是 tar.gz 那份扁平发布目录整个搬进
 # AppDir/usr/bin,再由 AppRun 按挂载点相对定位启动 —— 应用侧看到的 BaseDirectory 结构不变。
@@ -62,7 +63,7 @@ chmod +x "$tools/appimagetool.AppImage"
 
 # 搭 AppDir。
 appdir="$work/AppDir"
-mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications"
+mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/metainfo"
 cp -a "$publish_dir/." "$appdir/usr/bin/"
 # 两个可执行体:主程序,以及隔离插件的宿主进程(由主程序按需拉起)。
 chmod +x "$appdir/usr/bin/VelaShell" "$appdir/usr/bin/VelaShell.PluginHost"
@@ -80,9 +81,26 @@ cp "$desktop" "$appdir/usr/share/applications/VelaShell.desktop"
 cp "$repo_root/src/VelaShell/Assets/velashell.png" "$appdir/velashell.png"
 ln -sf velashell.png "$appdir/.DirIcon"
 
+# AppStream 元数据:软件中心与 AppImageHub 的目录页从这里取名称、简介与许可证。版本与日期打包时填进去;
+# 日期取 UTC,与 GitHub Release 的时间同一口径。
+metainfo_name=io.github.joesdu.VelaShell.appdata.xml
+sed -e "s|@VERSION@|$version|" -e "s|@DATE@|$(date -u +%Y-%m-%d)|" \
+  "$script_dir/$metainfo_name" > "$appdir/usr/share/metainfo/$metainfo_name"
+# 与 AppImageHub 的 appdir-lint.sh 同一条命令:它在那边报错就判失败,所以在这里先拦住。
+# 没装 appstreamcli(本地打包)就跳过并说一声;release.yml 显式装了它,CI 里每次都校验。
+# --no-net:不在发版时去探 URL 可不可达,免得 GitHub 一抖就发不出版本;URL 改动时手工核对。
+if command -v appstreamcli >/dev/null 2>&1; then
+  appstreamcli validate-tree --no-net "$appdir"
+else
+  echo "Build-AppImage: 没有 appstreamcli,跳过 AppStream 校验(apt install appstream)" >&2
+fi
+
+# 文件名用 AppImage 惯例的 <名称>-<版本>-<uname -m 架构>,不用 .NET RID:AppImage 本来就只有 Linux 版,
+# 名字里带 linux 是多余的,AppImageHub 的测试也会为此给警告。
 # 改这个文件名要同步 src/VelaShell/Services/Update/LinuxReleaseAsset.cs:Linux 检查更新按它拼出 AppImage 的直接下载地址。
-output="$out_dir/VelaShell-$version-$rid.AppImage"
-# --no-appstream:仓库没有 AppStream 元数据,不该因为没装 appstreamcli 就让打包失败。
+output="$out_dir/VelaShell-$version-$arch.AppImage"
+# --no-appstream:AppStream 校验上面已经用 appstreamcli 显式做过(没装就跳过);交给 appimagetool
+# 的话,没装 appstreamcli 时整个打包会失败。
 # ARCH:AppDir 里全是 .NET 的产物,让 appimagetool 自己猜架构既慢又可能猜错,直接告诉它。
 ARCH="$arch" "$tools/squashfs-root/AppRun" \
   --no-appstream \
