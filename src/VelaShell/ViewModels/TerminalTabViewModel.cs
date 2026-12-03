@@ -304,6 +304,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>补全建议提供器(宿主 MainWindowViewModel 注入;null = 补全不可用)。</summary>
     public CommandSuggestionProvider? SuggestionProvider { get; set; }
 
+    /// <summary>本标签的目录候选与短期目录快照,不与其他会话共享路径上下文。</summary>
+    public DirectorySuggestionProvider? DirectorySuggestions { get; set; }
+
     /// <summary>
     /// 补全里选中一条带 <c>{{变量}}</c> 的快捷命令时,把它换成要写进命令行的正文:
     /// 弹与快捷命令区同一个询问框(预填上一次的值),取消返回 null(一个字节都不写)。
@@ -625,6 +628,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             return;
         }
         TerminalWorkingDirectory = path;
+        DirectorySuggestions?.Reset();
         WorkingDirectoryChanged?.Invoke(path);
     }
 
@@ -985,6 +989,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalEmulator.CommandFinished -= OnEmulatorCommandFinished;
         InputTracker.CommandSubmitted -= OnTrackedCommandSubmitted;
         InputTracker.UnknownLineSubmitted -= OnUnknownLineSubmitted;
+        DirectorySuggestions?.Dispose();
 
         // 即时、UI 安全的拆除,使标签立即关闭:这里只解绑模拟器的
         // Updated 事件处理,不涉及网络 I/O。
@@ -1518,6 +1523,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             return;
         }
+        DirectorySuggestions?.Reset();
         if (!string.IsNullOrEmpty(reason))
         {
             ConnectionError = reason;

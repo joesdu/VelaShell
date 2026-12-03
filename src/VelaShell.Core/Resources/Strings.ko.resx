@@ -4651,7 +4651,7 @@
     <value>현재 세션 복제</value>
   </data>
   <data name="Sc_CompletionPopup" xml:space="preserve">
-    <value>명령 자동 완성 표시</value>
+    <value>명령 기록 열기</value>
   </data>
   <data name="Sc_DeleteWord" xml:space="preserve">
     <value>이전 단어 삭제</value>
@@ -10516,4 +10516,12 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="LockScreen_Back" xml:space="preserve">
     <value>뒤로</value>
   </data>
+  <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab 키로 고스트 완성 우선</value></data>
+  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>후보가 있으면 Tab / Shift+Tab으로 순환하고 Enter로 입력합니다. 후보가 없으면 셸의 완성을 사용합니다.</value></data>
+  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>고스트 완성 후보 순환</value></data>
+  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>Tab 우선이 켜져 있고 후보가 있을 때</value></data>
+  <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 우선이 꺼져 있거나 후보가 없을 때</value></data>
+  <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>디렉터리</value></data>
+  <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>후보 목록 또는 인라인 고스트가 표시될 때</value></data>
+  <data name="Svc_CommandHistory" xml:space="preserve"><value>명령 기록</value></data>
 </root>

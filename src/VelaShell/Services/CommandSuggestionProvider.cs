@@ -38,6 +38,21 @@ public sealed class CommandSuggestionProvider
         _repository?.Changed += (_, _) => _customLoadedAt = DateTime.MinValue;
     }
 
+    /// <summary>命令历史入口:只显示真正提交过的历史,按 MRU 排序,不混入常用或快捷命令。</summary>
+    public async Task<IReadOnlyList<CommandSuggestion>> GetHistorySuggestionsAsync(string prefix, int max)
+    {
+        List<QuickCommand> quick = await GetQuickCommandsAsync();
+        var byText = new Dictionary<string, QuickCommand>(StringComparer.Ordinal);
+        foreach (QuickCommand command in quick) byText.TryAdd(command.CommandText, command);
+        string source = Strings.Get("Svc_History");
+        return _history.Entries
+            .Where(entry => !QuickCommandText.IsMultiline(entry)
+                && (string.IsNullOrEmpty(prefix) || entry.Contains(prefix, StringComparison.OrdinalIgnoreCase)))
+            .Take(Math.Max(0, max))
+            .Select(entry => new CommandSuggestion(entry, null, source, byText.GetValueOrDefault(entry)))
+            .ToArray();
+    }
+
     /// <summary>
     /// 返回按相关度排序的建议。多来源加权合并:历史前缀命中(带最近加成)>
     /// 常用子命令(git/docker 等上下文)> 快捷命令前缀命中 > 快捷命令松散命中 >

@@ -313,6 +313,13 @@
     <TextBlock Classes="section-title" Text="{loc:Localize SetTerm_InputSection}" />
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_TabGhostPriority}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_TabGhostPriorityDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.TabPrioritizesGhostCompletion}" VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
         <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_ConfirmMultilinePaste}" />
         <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_ConfirmMultilinePasteDesc}" />
       </StackPanel>

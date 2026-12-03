@@ -347,11 +347,15 @@ Like `sudo`, an administrator terminal needs your UAC approval every time. Once 
 
 **Result and how it works:** Search covers content retained in the current terminal, not remote disk logs. Output discarded beyond the scrollback limit cannot be recovered by searching. The Command Palette can export the selection or current buffer as plain text: this is a snapshot, not continuous logging or a timed recording. Clearing the screen neither deletes remote files nor erases local logs or audits.
 
-### 7.5 Command Suggestions and Native Shell Completion
+### 7.5 Command History, Ghost Suggestions, and Native Shell Completion
 
-**Entry point and operation:** `Alt+Enter` opens suggestions; use ↑↓ to select, Enter to adopt, and Esc to close. Empty input can show quick commands/history. Right/End accepts available ghost text; Tab remains native shell completion.
+**Entry point and operation:** Typing shows strict-prefix ghost suggestions. Multiple candidates use the existing suggestion list, with the selected continuation also shown inline. Each character narrows the list; deleting restores choices. `Alt+Enter` opens **Command history**, containing submitted history only, ordered by recency and filtered as you type. Use ↑↓ to select, Enter to insert, and Esc to close.
 
-**Result and how it works:** Local suggestions rank recent history, common subcommands, and quick commands. They do not guarantee awareness of the remote program, permissions, paths, or command safety. Adopting usually inserts text; review before executing. Adopting a quick command with `{{placeholders}}` (including accepting it as ghost text with Right/End) first opens the same value prompt as the quick-command panel and writes the expanded command only after you confirm; cancelling writes nothing. Multiline quick commands are excluded from completion.
+**Directory candidates:** When the terminal has reported its current directory and a filesystem source is available, `cd ` prefers folders in that directory. Relative, parent, and known absolute paths use the argument's parent directory. An already-complete folder name is excluded from pending completions. For folders `aaa`, `aaaa`, `aaaaa`, `aabbb`, `abbbb`, and `aaabbb`, prefixes `a`, `aa`, and `aaa` leave 6, 5, and 3 candidates; input longer than every name hides the list. Each tab caches one directory snapshot for about five seconds and shares pending listings; changing directory, disconnecting, or closing the tab invalidates it. SSH uses that session's SFTP source and local terminals use the corresponding host directory. Unknown directories, unavailable filesystems, and WSL paths without a host mapping fall back to history and native completion.
+
+**Tab setting:** **Settings → Terminal → Input → Tab prioritizes ghost completion** defaults to off. When enabled and candidates exist, Tab / Shift+Tab cycle them; a single ghost opens a one-item list. Enter inserts the selection, and the next Enter executes. With the setting off or no candidates, Tab stays native. Right / End still accept a visible ghost directly. Enter on an automatic list that you have not navigated executes your typed line rather than adopting a suggestion. Editing or deleting after Esc re-enables suggestions.
+
+**Result and how it works:** Ambiguous input such as `sudo ` prefers history. Other automatic suggestions strictly filter common subcommands and quick commands by prefix. Candidates follow logical input while rendering checks actual echo, so split backspace echo cannot permanently remove recommendations. Quick commands with `{{placeholders}}` still ask for values first; cancelling writes nothing. Multiline quick commands are excluded, and inserting a candidate does not execute it.
 
 **Command history window:** `Ctrl+Shift+H` (rebindable on the shortcuts page) or **Command History** in the Command Palette opens a non-modal window listing the commands submitted in **all** terminals: time, host (`user@host`, or the shell name for local terminals), the working directory at submission, command, exit code and duration, newest first. The search box ignores case, and every space-separated word must appear in the command, host or directory; you can limit the list to the current session's host or to failures only (exit code known and non-zero). Select a row to copy the command or **Insert into current terminal** (no Enter; double-click and Enter also insert). **Clear all** asks before deleting. Exit codes and durations need the shell integration from §7.6: without it only the command is recorded and the exit code shows "—" (unknown, not success); if the next command is submitted before the previous one ends, the previous exit code is also recorded as unknown. Only lines that pass the echo check are recorded (a password typed at a prompt is not echoed and never enters), and lines starting with a space, empty lines, lines longer than 8,192 characters and lines filled from quick-command credential placeholders are skipped. It is stored on this computer, keeps the newest 10,000 entries, and is not part of cloud sync or session-archive export; if the process is killed within a second of a command, the last few entries may be lost. Command suggestions (above) use a separate, shorter history and behave as before.
 
@@ -1338,10 +1342,11 @@ These are factory defaults; customized bindings in Settings take precedence. Glo
 | Close disconnected tab | Esc | Only while the disconnected overlay is visible |
 | Clear terminal | Ctrl+Shift+K | Not shared-password filling |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 | Ctrl+- occupies ^_; Ctrl+Shift+- sends that control character |
-| Open suggestions | Alt+Enter | Command suggestions |
+| Open command history | Alt+Enter | Submitted history only, filtered by input |
 | Select / adopt suggestion | ↑↓ / Enter | Popup open |
 | Dismiss suggestions | Esc, Ctrl+C, click terminal | Last two also continue normal input/click |
-| Native shell completion | Tab | Not suggestion confirmation |
+| Navigate ghost candidates | Tab / Shift+Tab | Tab priority enabled and candidates available; Enter inserts only |
+| Native shell completion | Tab | Tab priority disabled or no candidates |
 | Accept ghost text | Right / End | Available suggestion |
 | Select shared password | ↑↓ | Password list open |
 | Fill / close password list | Enter / Esc | Must select first; on a recognized password prompt it submits with an automatic Enter (otherwise it fills only, see 5.2); with no selection Enter goes remotely |

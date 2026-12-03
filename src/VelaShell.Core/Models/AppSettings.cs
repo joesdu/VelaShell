@@ -816,6 +816,13 @@ public class AppearanceOptions : ObservableOptions
 /// <summary>设置 - 终端(设计 08FpM;字体/字号/回滚沿用 AppSettings 顶层字段)。</summary>
 public class TerminalBehaviorOptions : ObservableOptions
 {
+    /// <summary>有幽灵候选时 Tab 优先导航候选,Enter 填入;默认关闭,Tab 保持 shell 原生语义。</summary>
+    public bool TabPrioritizesGhostCompletion
+    {
+        get;
+        set => Set(ref field, value);
+    }
+
     /// <summary>行间距倍数;1.0 = 字体自然行高(与历史版本渲染一致)。</summary>
     public double LineHeight
     {
@@ -838,8 +845,8 @@ public class TerminalBehaviorOptions : ObservableOptions
     /// 新连接的远程会话是否自动打开 SFTP 文件浏览器。只决定标签首次连接时面板的
     /// 初始状态,保存后即对之后的新连接生效;本项只由用户在设置页改动,标签上手动
     /// 开/关面板不会回写它(#377)。每个标签此后的开/关由用户在该标签上
-    /// 的操作各自记忆,互不影响。面板不显示时不做任何 SFTP 拉取(文件列表、
-    /// 属主/属组等),首次展开才加载。
+    /// 的操作各自记忆,互不影响。面板不显示时不做面板的 SFTP 刷新(文件列表、
+    /// 属主/属组等),首次展开才加载;终端目录补全独立按需枚举目录。
     /// </summary>
     public bool AutoOpenFileBrowser
     {

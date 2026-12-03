@@ -4263,3 +4263,10 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **测试**:改写 `RepeatedReadsAndSeek_UseOneDownload_AndCompletionClosesStreamsTheShellNeverDisposes`(完成后不 Dispose 流也删缓存,其后读取抛 `ObjectDisposedException`);新增 `Cleanup_SkipsAnUnreadableLease_AndKeepsSweepingTheRest`,修复前失败、修复后通过。
 - **验证**:合并结果 Debug 全解决方案 `-warnaserror` 构建 0 警告 / 0 错误。`VelaShell.Tests` 全量 3723 通过、25 跳过、0 失败;`VelaShell.Core.Tests` 全量 1637 通过、56 跳过、0 失败;`VelaShell.Controls.Tests` 31 项通过;AI 插件 LineDiff 26 项、终端 SemanticMatcher 17 项、Infrastructure SessionMetrics 12 项定向通过。设 `VELASHELL_SHELL_DRAG_TESTS=1` 后真实 Windows Shell 文件夹接收用例通过(无 [SKIP])。其余测试工程这次没跑;未做真实远端拖到资源管理器的手工验收。
 - **未解决的风险**:`DoDragDrop` 在 UI 线程(STA)上运行,资源管理器跨进程读取 IStream 时,调用按 COM 规则回到这条线程;`CachedStream.Read` 在那里同步等待整个文件下载完成。大文件拖出期间界面可能卡住;若上传批次占满全部传输名额,还可能互相等待。仓库里的 Shell 集成用例把源放在独立的 STA 线程、且没有名额争用,覆盖不到这条路径。合并前需在真实远端上手工拖一个大文件到资源管理器核对界面响应。
+
+## 终端幽灵补全：退格恢复、目录候选与命令历史 (2026-12-03)
+
+- **退格恢复**：稳定复现“回删时光标已移动、旧字符尚未擦除”使候选永久丢失；改为按逻辑输入保留候选、绘制按实际回显决定是否叠画。Esc 拒绝后继续编辑恢复，异步查询核对输入代次、前缀及活动上下文。
+- **候选与历史**：cd 按终端已上报 cwd 查询所属会话的目录，严格前缀过滤，六个示例目录随 a/aa/aaa/超长输入变为 6/5/3/0 项；每标签一份约 5 秒快照并共享在途枚举。未知 cwd、不可用来源及无宿主映射的 WSL 回退历史与原生补全。sudo 等输入历史优先；Alt+Enter 仅列提交历史，保留参数询问与不自动执行。
+- **设置与按键**：新增默认关闭的 TerminalBehavior.TabPrioritizesGhostCompletion，接入终端输入设置、持久化分类与已开终端应用。开启且有候选时 Tab/Shift+Tab 循环选择，单幽灵可打开单项列表，Enter 只填入；自动列表未导航时 Enter 仍提交用户输入。无候选或开关关闭时保留原生 Tab。
+- **验证与文档**：退格回显用例修复前失败、修复后通过；当前工作区集成补全/目录/按键/设置/本地化/快捷键及 Headless 守卫 111 项通过，0 失败/0 跳过；Debug 全解决方案 -warnaserror 构建 0 警告/0 错误。同步五份 resx、中英手册及 velashell-docs 中英交互规格、快捷键和设置审计。以上为旧功能基线的预验证记录；功能已移植到远端 06476847 的合并基线，保留其开发版本与拖出缓存修复，新基线验证单独记录。

@@ -278,6 +278,10 @@
                Deactivated,若焦点落进弹层,切回后所有按键都进了(已被系统隐藏的)
                弹层窗口——终端表现为"彻底失灵"选中态全部由
                代码控制(SelectedIndex),不需要焦点。 -->
+          <StackPanel Spacing="4">
+          <TextBlock x:Name="SuggestTitle" Margin="8,4,8,0"
+                     FontSize="{DynamicResource VelaFontSize11}"
+                     Foreground="{DynamicResource VelaTextSecondary}" />
           <ListBox x:Name="SuggestList"
                    Background="Transparent"
                    BorderThickness="0"
@@ -347,6 +351,7 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          </StackPanel>
         </Border>
       </Popup>
 
