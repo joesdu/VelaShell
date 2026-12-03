@@ -4242,14 +4242,24 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **验证**:扩展既有上传选择器 UI 用例,通过真实鼠标悬停打开提示并核对四行文本顺序及完整路径,随后验证映射点击仍能恢复勾选与切换目标。官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误;上传选择器 / 映射 / 设计与本地化守卫 62 项、Core 本地化 29 项通过,合计 91 项通过、0 失败 / 0 跳过、无 [SKIP] 环境早退。五语新键均唯一且齐全,中英文交互规格的 56 条相对链接可达。未执行 Release、全量测试或真实桌面验收。
 - **文档**:同步中英文用户手册「管理上传映射」与 velashell-docs 中英文交互规格的目录映射条目;保留已有工作区修改。
 
-## 380. 0.0.2-dev 跨模块性能优化 (2026-12-03)
+## 380. 跨模块性能优化(PR #868) (2026-12-03)
 
 - **覆盖与实现**:按资源占用、UI 绘制、计算耗时、文件读写、通讯和冗余检查宿主、Controls、Core、Infrastructure、Presentation、PluginHost、Terminal、SSH、X Server 与 AI 插件。资源悬停面板合并在途探测、缓存展示快照并定向通知;时序曲线缓存当前几何;语义匹配二分检查相邻区间并消除无命中列表分配;录制导出逐块写流;中转只链接两个独立取消令牌;AI diff 合并上下文标记范围并递增计算前置行号。
 - **保持的边界**:字形数组仍按保留模式绘制的所有权规则持有;中转仍有 4 MiB 背压;SonnetDB 共享引擎仍串行访问;SSH 密码算法、协议窗口和 X Server 请求/输出预算保持。录制播放仍加载原始数据,本次消除额外整份导出文本。新增宿主流式导出方法不涉及插件 SDK 契约。
-- **证据**:增加匹配密集行/零分配空结果、曲线缓存失效/分配、在途采样与定向通知、两个取消令牌/持续读、流式导出字节一致性及 6.25 MiB 导出分配的回归。合成测量脚本包含基线语义匹配控制实现;2 万次展示读取的分配由 10.56 MB 降为零,1000 次相同采样的全量通知由 1000 次降为零。原全量基线有一项高负载私钥用例超时,低负载重跑三组均通过;不通过放宽超时隐藏它。完整的最终构建、测试和测量结果以 changelogs/release-notes-0.0.2-dev.md 为准。
-- **版本与文档**:用户选择保留当前功能分支,开发占位版本 0.0.1-dev → 0.0.2-dev,AssemblyVersion/FileVersion 同步为 0.0.2;当时未并入上游新主线(合并整合见 §382)。同步中英 README、用户手册和 velashell-docs 中英性能审查。开发验证使用 Debug,最后才构建 Release。
+- **证据**:增加匹配密集行/零分配空结果、曲线缓存失效/分配、在途采样与定向通知、两个取消令牌/持续读、流式导出字节一致性及 6.25 MiB 导出分配的回归。合成测量脚本包含基线语义匹配控制实现;2 万次展示读取的分配由 10.56 MB 降为零,1000 次相同采样的全量通知由 1000 次降为零。原全量基线有一项高负载私钥用例超时,低负载重跑三组均通过;不通过放宽超时隐藏它。完整的最终构建、测试和测量结果以 scripts/perf/results-pr868.md 为准。
+- **版本与文档**:用户选择保留当前功能分支,当时在分支上把开发占位版本改为 0.0.2-dev;合并时撤回(见 §382)。同步用户手册和 velashell-docs 中英性能审查。开发验证使用 Debug,最后才构建 Release。
 
 ## 381. 指标迟到响应的缓存生命周期 (2026-12-03)
 
 - **修复**:复现实时/静态指标请求在断连或替换客户端后完成时重新写入缓存的竞态。网络等待仍在锁外,提交与断连清理共用短锁,提交前核对当前客户端身份与连接状态,拒绝旧连接的结果。
-- **验证**:四个可控时序用例在修复前全部失败,修复后连同既有缓存生命周期用例共 7 项 Debug 测试通过;完整验证结果归档于 changelogs/release-notes-0.0.2-dev.md。中英文性能审查同步说明生命周期规则。
+- **验证**:四个可控时序用例在修复前全部失败,修复后连同既有缓存生命周期用例共 7 项 Debug 测试通过;完整验证结果归档于 scripts/perf/results-pr868.md。中英文性能审查同步说明生命周期规则。
+
+## 382. PR #868 并入 main 的整合与审查修正 (2026-12-03)
+
+- **合并冲突**:五份 resx 保留两侧新增键(无重复键);`UploadMappingDialog.axaml` 保留本地侧「选择」按钮,按 main 的全局按钮样式去掉 `Height="28"`;中英手册以 main 的上传映射新规则(§337:映射本地目录只在添加时确定、删除当前映射后仍可上传)为准,补入本 PR 的 Windows 拖出、本地「选择」与四行悬停提示;本 PR 的进展章节续编为 §376–§381。main 把 `FileBrowserViewModel._sftpService` 改名为 `UploadDirectoryService`,拖出下载随之改用新名。
+- **版本纪律**:撤回分支上的 0.0.1-dev → 0.0.2-dev。版本由 Release 标签经 `-p:Version` 注入,`0.0.1-dev` 只是开发占位(README、问题模板均按此写);`changelogs/` 只放正式版本的 Release 正文,原 `release-notes-0.0.2-dev.md` 移到 `scripts/perf/results-pr868.md`,作为 `measure.cs` 的测量归档。
+- **拖出缓存只靠终结器释放**:Shell 释放 IStream 时只放掉 COM 包装,`ExportStream` / 缓存流在生产路径上从不 Dispose,引用计数要等 GC 终结器才归零 —— 进程退出前没跑终结器时,拖出文件的完整副本留在 `%TEMP%\velashell-remote-drag`,要等启动清理的 1 天期限。现在 `RemoteDragDownload` 记下打开的缓存流,`Complete`(`EndOperation` 或同步 `DoDragDrop` 返回、取消)时一并关闭,随即放开租约并删缓存。
+- **其余**:下载失败不再在 `Complete` 之外重复上报一次最终状态;启动清理遇到读不了的租约(`UnauthorizedAccessException`)跳过该目录,不再中断整轮清理。
+- **测试**:改写 `RepeatedReadsAndSeek_UseOneDownload_AndCompletionClosesStreamsTheShellNeverDisposes`(完成后不 Dispose 流也删缓存,其后读取抛 `ObjectDisposedException`);新增 `Cleanup_SkipsAnUnreadableLease_AndKeepsSweepingTheRest`,修复前失败、修复后通过。
+- **验证**:合并结果 Debug 全解决方案 `-warnaserror` 构建 0 警告 / 0 错误。`VelaShell.Tests` 全量 3723 通过、25 跳过、0 失败;`VelaShell.Core.Tests` 全量 1637 通过、56 跳过、0 失败;`VelaShell.Controls.Tests` 31 项通过;AI 插件 LineDiff 26 项、终端 SemanticMatcher 17 项、Infrastructure SessionMetrics 12 项定向通过。设 `VELASHELL_SHELL_DRAG_TESTS=1` 后真实 Windows Shell 文件夹接收用例通过(无 [SKIP])。其余测试工程这次没跑;未做真实远端拖到资源管理器的手工验收。
+- **未解决的风险**:`DoDragDrop` 在 UI 线程(STA)上运行,资源管理器跨进程读取 IStream 时,调用按 COM 规则回到这条线程;`CachedStream.Read` 在那里同步等待整个文件下载完成。大文件拖出期间界面可能卡住;若上传批次占满全部传输名额,还可能互相等待。仓库里的 Shell 集成用例把源放在独立的 STA 线程、且没有名额争用,覆盖不到这条路径。合并前需在真实远端上手工拖一个大文件到资源管理器核对界面响应。

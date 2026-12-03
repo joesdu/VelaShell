@@ -24,6 +24,8 @@ internal sealed class RemoteDragDownload : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<int, Task<string>> _files = [];
     private readonly List<RemoteDragEntry> _entries = [];
+    // Shell 只释放 COM 包装,不调用 Dispose;完成时由这里关闭仍打开的缓存流,不等终结器才放租约、删缓存。
+    private readonly List<CachedStream> _open = [];
     private FileStream? _lease;
     private bool _dropped, _completed;
     private Exception? _failure;
@@ -95,7 +97,9 @@ internal sealed class RemoteDragDownload : IDisposable
             if (!_dropped) { throw new InvalidOperationException(Strings.Get("Sftp_DragNotDropped")); }
             if ((uint)index >= (uint)_entries.Count || _entries[index].IsDirectory) { throw new ArgumentOutOfRangeException(nameof(index)); }
             _references++;
-            return new CachedStream(this, index);
+            var stream = new CachedStream(this, index);
+            _open.Add(stream);
+            return stream;
         }
     }
 
@@ -178,7 +182,7 @@ internal sealed class RemoteDragDownload : IDisposable
         }
         catch (Exception ex)
         {
-            Report(new(entry, ex is OperationCanceledException ? RemoteDragStage.Cancelled : RemoteDragStage.Failed, Error: ex));
+            // Complete 会为每个已开始的条目(含本条)各报一次最终状态,这里不再重复上报。
             Complete(false, ex);
             throw;
         }
@@ -193,12 +197,15 @@ internal sealed class RemoteDragDownload : IDisposable
     internal void Complete(bool success, Exception? error = null)
     {
         int[] started;
+        CachedStream[] open;
         lock (_gate)
         {
             if (_completed) { return; }
             _completed = true;
             _failure = success ? null : error;
             started = [.. _files.Keys];
+            open = [.. _open];
+            _open.Clear();
         }
         if (!success) { _cancel.Cancel(); }
         foreach (int index in started)
@@ -206,6 +213,8 @@ internal sealed class RemoteDragDownload : IDisposable
             Updated?.Invoke(new(_entries[index], success ? RemoteDragStage.Completed
                 : error is OperationCanceledException ? RemoteDragStage.Cancelled : RemoteDragStage.Failed, Error: error));
         }
+        // 走到这里接收方已结束读取(EndOperation 或同步 DoDragDrop 返回),或批次已取消。
+        foreach (CachedStream stream in open) { stream.Dispose(); }
         Release();
     }
 
@@ -243,7 +252,7 @@ internal sealed class RemoteDragDownload : IDisposable
                     }
                     TryDelete(directory);
                 }
-                catch (IOException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -294,15 +303,15 @@ internal sealed class RemoteDragDownload : IDisposable
     {
         private FileStream? _file;
         private long _position;
-        private bool _disposed;
-        public override bool CanRead => !_disposed;
-        public override bool CanSeek => !_disposed;
+        private int _disposed;
+        public override bool CanRead => Volatile.Read(ref _disposed) == 0;
+        public override bool CanSeek => Volatile.Read(ref _disposed) == 0;
         public override bool CanWrite => false;
         public override long Length => owner._entries[index].Size;
         public override long Position { get => _position; set => Seek(value, SeekOrigin.Begin); }
         public override int Read(byte[] buffer, int offset, int count)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             owner.Token.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(buffer);
             ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -328,7 +337,7 @@ internal sealed class RemoteDragDownload : IDisposable
         }
         public override long Seek(long offset, SeekOrigin origin)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             long position = checked((origin switch { SeekOrigin.Begin => 0, SeekOrigin.Current => _position,
                 SeekOrigin.End => Length, _ => throw new ArgumentOutOfRangeException(nameof(origin)) }) + offset);
             if (position < 0) { throw new IOException("Negative stream position."); }
@@ -336,8 +345,8 @@ internal sealed class RemoteDragDownload : IDisposable
         }
         protected override void Dispose(bool disposing)
         {
-            if (_disposed) { return; }
-            _disposed = true;
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
+            lock (owner._gate) { owner._open.Remove(this); }
             _file?.Dispose();
             owner.Release();
             base.Dispose(disposing);

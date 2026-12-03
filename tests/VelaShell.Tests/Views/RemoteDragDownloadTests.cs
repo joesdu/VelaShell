@@ -31,7 +31,7 @@ public sealed class RemoteDragDownloadTests
     }
 
     [TestMethod]
-    public async Task RepeatedReadsAndSeek_UseOneDownload_AndCacheLivesUntilEveryStreamCloses()
+    public async Task RepeatedReadsAndSeek_UseOneDownload_AndCompletionClosesStreamsTheShellNeverDisposes()
     {
         using var tree = new ExportTree();
         RemoteFileInfo file = tree.Add("/file.txt");
@@ -47,12 +47,46 @@ public sealed class RemoteDragDownloadTests
         second.Seek(2, SeekOrigin.Begin);
         Assert.AreEqual('c', second.ReadByte());
         Assert.AreEqual(1, tree.Downloads);
-        download.Complete(true);
-        Assert.IsTrue(Directory.Exists(download.CacheDirectory));
         first.Dispose();
         Assert.IsTrue(Directory.Exists(download.CacheDirectory));
-        second.Dispose();
+        // Shell 释放 IStream 时只放掉 COM 包装,托管流不会被 Dispose:
+        // 完成后必须由导出自己关闭剩余的流、放开租约并删缓存,不能等终结器。
+        download.Complete(true);
         Assert.IsFalse(Directory.Exists(download.CacheDirectory));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => second.ReadByte());
+        second.Dispose();
+    }
+
+    [TestMethod]
+    public async Task Cleanup_SkipsAnUnreadableLease_AndKeepsSweepingTheRest()
+    {
+        using var tree = new ExportTree();
+        Directory.CreateDirectory(tree.Root);
+        // NTFS 按名称顺序枚举:让读不了的租约排在前面,旧实现会在这里整轮退出。
+        string locked = Path.Combine(tree.Root, new string('0', 32));
+        string stale = Path.Combine(tree.Root, new string('f', 32));
+        foreach (string directory in new[] { locked, stale })
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, RemoteDragDownload.LeaseName), "");
+        }
+        string lockedLease = Path.Combine(locked, RemoteDragDownload.LeaseName);
+        File.SetAttributes(lockedLease, FileAttributes.ReadOnly);
+        try
+        {
+            foreach (string directory in new[] { locked, stale })
+            {
+                Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-2));
+            }
+            // 只读的租约以读写方式打开时抛 UnauthorizedAccessException;它不能中断其余目录的清理。
+            await Task.Run(() => RemoteDragDownload.Cleanup(tree.Root));
+            Assert.IsTrue(Directory.Exists(locked));
+            Assert.IsFalse(Directory.Exists(stale));
+        }
+        finally
+        {
+            File.SetAttributes(lockedLease, FileAttributes.Normal);
+        }
     }
 
     [TestMethod]
