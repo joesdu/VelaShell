@@ -2,6 +2,25 @@
 
 > 给 AI 代理与新加入者的操作约定。**动手之前先读完本文件,以及它指向的文档。**
 
+## 零、红线速查
+
+> 最容易被漏掉的硬规则:动手前逐条对照,提交前再对一遍。细则见后文各节,与后文冲突时以后文为准。
+
+1. **提交信息与 PR 描述不附加 AI 工具署名**:不加 `Co-Authored-By: Claude …`,也不加 `🤖 Generated with Claude Code` 之类的行。
+2. **改了行为、接口、配置项、命令行、构建流程或版本纪律,必须同时在 velashell-docs 提 PR**,`zh/` 与 `en/` 两棵树一起改,两个 PR 正文互相引用(第二节)。
+3. **不许用「自研」「自建」(英文 in-house)给东西贴标签**,同义招牌词也不行;直接写名字和具体事实。
+4. **不用 Python 写脚本或做操作**:用 PowerShell,或 C# 单文件脚本([file-based apps](https://learn.microsoft.com/zh-cn/dotnet/core/sdk/file-based-apps))。
+5. **调用的实参列表里不许出现 `await`**(如 `Assert.AreSequenceEqual(x, await …)`):net11 + preview 下集合实参会隐式转成 `ReadOnlySpan<T>`,`await` 真挂起后它变空,编译器不报。先 `await` 到局部变量再调用。
+6. **P/Invoke 优先 `LibraryImport`**:显式写 `EntryPoint`(不靠 A/W 后缀探测)、字符串编码与 `SetLastError`;保留 `DllImport` 必须在旁边写明具体限制。
+7. **界面文案五份 resx 必须齐**(`Strings` / `zh-Hans` / `zh-Hant` / `ja` / `ko`),不许硬编码字符串;XAML 与 C# 里不许出现颜色字面量,一律用 `DynamicResource` 令牌(先读 `DESIGN.md`)。
+8. **快捷键先改 `ShortcutCatalog.cs`**;`MainWindow.axaml` 不许写死 `KeyBinding`,出厂键位不许占 `Ctrl+字母`。
+9. **日志只走 `ILogger`**:不写 `Trace.WriteLine` / `Debug.WriteLine`,不在 `DiagnosticLog.cs` 以外引 `Serilog`。
+10. **`Span` / ref struct 不许跨 `await` 存活**(`runtime-async=on` 下编译器不报 CS4007);headless UI 测试用带返回值的 `Dispatch` 重载。
+11. **改 `src/VelaShell.Ssh/` 或 `src/VelaShell.XServer/` 之前先读各自的 AGENTS.md**(净室规程:不许打开其它 SSH / X 服务端实现的源码)。
+12. **SDK 一律走 NuGet 包**,不做工程引用,不造本地包,不自己定版本号。
+13. **发 Release**:标题只写版本号,正文一次写完并先归档到 `changelogs/`,发布后不要反复编辑(每次编辑都会再触发一次流水线);正文模板见 `.github/release-changelog-template.md`。
+14. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
+
 ## 一、开工前必读:velashell-docs
 
 VelaShell 生态的**全部文档**集中在一个仓库:
@@ -20,6 +39,7 @@ VelaShell 生态的**全部文档**集中在一个仓库:
 | [`zh/cli/`](https://github.com/VelaShell/velashell-docs/tree/main/zh/cli)             | `vela-plugin` 命令行手册、CLI 仓库的发版流程                                                                                                               |
 | [`zh/templates/`](https://github.com/VelaShell/velashell-docs/tree/main/zh/templates) | 插件开发指南、打包与发布、模板仓库的发版流程                                                                                                                        |
 | [`zh/ssh/`](https://github.com/VelaShell/velashell-docs/tree/main/zh/ssh)             | SSH 库 `src/VelaShell.Ssh` 的架构与原理(含净室论证)、行为规格 00–09、上手                                                                                      |
+| [`zh/xserver/`](https://github.com/VelaShell/velashell-docs/tree/main/zh/xserver) | 可嵌入的 X11 服务端库 VelaShell.XServer:架构、里程碑与排障 |
 
 
 英文镜像在 [`en/`](https://github.com/VelaShell/velashell-docs/tree/main/en),与 `zh/` 同构。
@@ -148,90 +168,9 @@ velashell-docs 的 [`host/architecture.md` §11](https://github.com/VelaShell/ve
 ### 提交约束
 
 - **所有提交信息与 PR 描述都不要附加 Claude Code 等 AI 工具的作者信息** —— 不加 `Co-Authored-By: Claude …` 行,也不加 `🤖 Generated with Claude Code` 之类的署名。VelaShell 下所有仓库一致适用。
+- **`dev` 分支上没有未合并的 PR 时,提交与建 PR 都走 `dev`**:直接在 `dev` 上提交,再从 `dev` 创建 PR 合并到 `main`,无需另开分支来合并。只有 `dev` 上已经有未合并的 PR、需要并行处理另一件独立的事时,才按 `feat/xxx` / `fix/xxx` 另开分支(`xxx` 为简短英文描述,不许用中文)。
 - 只有仓库所有者才需要从dev分支发 PR,其他人都从 feature 分支发 PR。feature 分支的命名规则是 `feat/xxx` 或 `fix/xxx`,其中 `xxx` 是简短描述,不许用中文。仓库所有者处理同一任务中的连续调整时,若不是多个独立任务并行产生的不同改动,统一直接提交到 `dev`,从 `dev` 创建 PR 合并到 `main`,无需为每次调整另建分支。
 - 创建PR的时候直接选择合并到main分支,但是在PR描述中必须写明本次PR的主要改动内容,以及是否涉及到文档的修改,如果涉及到文档的修改,请在PR描述中附上对应的文档链接。
 - **发布 Release 时避免重复触发发布流水线**：`.github/workflows/release.yml` 同时监听 `published` 与 `edited`。创建 Release 后，必须一次性写好标题与正文（包括对应 PR 链接），不要再通过编辑 Release 反复修正文案；每次编辑都会为同一标签新增一次 Actions 运行。若正文确需修改，先确认已有同标签运行已结束，再只编辑一次，并等待该次 `edited` 运行完成。发布前先检查同一标签是否已有 Release、标签和运行，避免重复创建、删除后重建或并发补发。
 - **Release 标题只填写版本号**：标题必须与标签一致（例如标签为 `1.7.4` 时标题填写 `1.7.4`），不要添加产品名或其他前后缀。创建 Release 时直接使用版本号作为标题，避免后续手动修改并再次触发发布流水线。
-- **Release 正文统一使用以下 Changelog 模板**：每次发版都按固定章节组织内容，使用 Emoji 区分功能领域；每项功能必须说明用户可感知的变化、适用范围或限制，并附上真实的 Git 提交短 ID 与对应 PR 链接。只引用本次版本范围内实际存在的提交 / PR，不要猜测、编造或只写笼统的「修复若干问题」。
-
-```markdown
-本次更新聚焦 <版本主题 1>、<版本主题 2> 与 <版本主题 3>，为 <目标用户 / 使用场景> 带来 <一句话总结>。
-
-## ✨ 重点更新
-
-- **<功能名称>**：<一句话说明对用户的直接价值>。
-  - <详细行为：用户在哪里可以使用、如何使用、默认行为是什么>
-  - <适用范围 / 限制 / 兼容性 / 安全边界>
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-- **<功能名称>**：<一句话说明对用户的直接价值>。
-  - <详细行为>
-  - <适用范围或限制>
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-## 🖥️ <功能领域一>
-
-### <子功能名称>
-
-- **<变化名称>**：<用户可感知的变化，以及与旧版本相比的差异>。
-  - <操作路径、配置项、默认值或触发条件>
-  - <边界行为、兼容性说明或不会改变的行为>
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-### <子功能名称>
-
-- **<变化名称>**：<详细说明>。
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-## 🧩 插件更新
-
-- **<插件仓库> `<插件版本>`**：<本次插件发布为用户带来的直接价值>。
-  - <插件名称、版本号、发布页、安装 / 更新方式、适用范围或兼容性>
-  - **<插件功能或修复>**：<用户可感知的变化、默认行为和限制>。
-    - 变更：`<commit-sha>` · [<插件仓库> PR #<number>](https://github.com/<owner>/<repo>/pull/<number>)
-  - 发布：[`<插件仓库> <插件版本>`](https://github.com/<owner>/<repo>/releases/tag/<version>)
-
-## 🔐 安全与隐私
-
-- **<安全改进>**：<说明保护了什么、何时生效，以及用户是否需要采取行动>。
-  - <迁移、回退、兼容性或已知限制>
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-## 🐛 修复与稳定性
-
-- **<问题名称>**：<说明旧版本中的现象、触发条件和现在的修复结果>。
-  - 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-## ⚠️ 升级说明 / 不兼容变更
-
-- <配置迁移、默认值变化、数据格式变化、插件 / SDK 要求或需要用户重新操作的事项>。
-- 没有需要用户注意的升级事项时，写：`无需要用户额外操作的不兼容变更。`
-
-## 📚 文档与生态
-
-- <用户手册、隐私说明、插件 SDK 或相关生态仓库的同步内容>。
-- 变更：`<commit-sha>` · [PR #<number>](https://github.com/joesdu/VelaShell/pull/<number>)
-
-## ✅ 验证
-
-- <构建命令与结果，例如 `dotnet build VelaShell.slnx -c Debug -warnaserror`：通过。>
-- <测试范围与结果：宿主 / 插件 / 协议互操作 / 本地化 / Headless UI / 跨平台 CI。>
-- <未运行或被环境跳过的验证必须明确写出原因，不要把跳过写成通过。>
-
-## 🔗 相关变更
-
-- [PR #<number>：<标题>](https://github.com/joesdu/VelaShell/pull/<number>)
-- `<commit-sha>`：<变更摘要>
-
-```
-
-Release Changelog 编写规则：
-
-1. 标题只写版本号，正文首段先给出本版本的一句话主题总结。
-2. 章节顺序固定为「重点更新 → 功能领域 → 插件更新 → 安全与隐私 → 修复与稳定性 → 升级说明 → 文档与生态 → 验证 → 相关变更」；没有内容的章节可以省略，但不能改变剩余章节的顺序。
-3. 功能说明优先写用户收益，再写操作方式、默认值、适用范围、限制和兼容性；不要把内部实现细节当作唯一说明。
-4. 每个重要功能或修复至少附一个真实提交短 ID；涉及多个 PR 时，逐项列出对应 PR，不要只在文末堆一串无法对应的链接。
-5. PR 链接统一使用 `https://github.com/joesdu/VelaShell/pull/<number>`；跨仓库变更使用对应仓库的真实链接，并在文字中注明仓库名。
-6. 「验证」只填写实际执行过的构建、测试和 CI 结果；区分通过、失败和跳过，并保留失败或跳过原因。
-7. Release 创建时一次性填入版本号标题和完整正文，发布后不要为了格式问题反复编辑 Release，以免触发额外的 `edited` 发布流水线运行。
-8. **Release 更新日志必须归档到本仓库的 `changelogs/release-notes-<版本号>.md`**（例如 `changelogs/release-notes-1.7.5.md`），并提交到版本控制。每次发版先完成并核对该文件，再直接使用文件内容作为 GitHub Release 的完整正文，确保归档与线上内容一致；在会话或临时目录中起草的文件必须移动到此目录，不能只留在临时目录或 GitHub Release 页面。
+- **Release 正文使用固定 Changelog 模板**:模板与编写规则在 [`.github/release-changelog-template.md`](.github/release-changelog-template.md),发版前先读。更新日志必须先归档到 `changelogs/release-notes-<版本号>.md`,再原文作为 GitHub Release 的完整正文,不能只留在临时目录或 Release 页面;只引用本版本范围内真实存在的提交 / PR,不要猜测或编造,「验证」一节不要把跳过写成通过。
