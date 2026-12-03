@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Infrastructure.Persistence;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Hosting;
@@ -18,6 +19,8 @@ namespace VelaShell.Services;
 /// </summary>
 internal static class HostRegistrationService
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>
     /// 登记本次运行的安装信息。失败只记一行日志:这个文件是工具链的捷径,不是功能依赖。
     /// </summary>
@@ -39,7 +42,7 @@ internal static class HostRegistrationService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Host registration failed: {ex.Message}");
+            Log.LogWarning("Host registration failed: {Error}", ex.Message);
         }
     }
 

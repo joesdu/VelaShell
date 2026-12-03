@@ -12,6 +12,11 @@ using VelaShell.PluginSdk;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
+internal sealed record WorkspaceModelRow(AiModelConfig Model, string DisplayName, string Label, bool CanReorder, string DeleteLabel)
+{
+    public string InputLimit => Model.MaxInputTokens > 0 ? Model.MaxInputTokens.ToString("N0") : "—";
+}
+
 /// <summary>左栏一行:供应商行(<see cref="Model" /> 为 null)或其下的模型行。</summary>
 /// <remarks>
 /// 是<b>类</b>不是 record:行尾那颗连通性状态点要在"测试"跑完的那一刻就地变色。
@@ -32,6 +37,13 @@ public sealed class ProviderNavItem(
 
     /// <summary>行上显示的名字。</summary>
     public string Text { get; } = text;
+
+    /// <summary>侧栏标识取名称的首个完整文字元素。</summary>
+    public string Mark => System.Globalization.StringInfo.GetNextTextElement(Text);
+    /// <summary>供应商当前协议的本地化说明。</summary>
+    public string ProtocolCaption { get; set => Set(ref field, value, nameof(ProtocolCaption)); } = "";
+    /// <summary>仅在本窗口实际测试过时显示状态点。</summary>
+    public bool HasTestResult { get; set => Set(ref field, value, nameof(HasTestResult)); }
 
     /// <summary>左缩进:模型行比供应商行进一档。</summary>
     public Thickness Indent { get; } = indent;
@@ -76,7 +88,7 @@ public sealed class ProviderNavItem(
     /// 折起来时也得看得出这一家有多少个模型 —— 数字就贴在名字后面。
     /// </summary>
     /// <remarks>展开时也照显:一家有 300 个还是 3 个,是决定"要不要折起来"的依据本身。</remarks>
-    public string CountText => CanCollapse ? ModelCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+    public string CountText => ModelCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>折叠箭头的悬停说明(展开态与折叠态是两句话)。</summary>
     public string ToggleTip { get; } = toggleTip;
@@ -110,7 +122,7 @@ public sealed class ProviderNavItem(
 }
 
 /// <summary>
-/// 设置页:左栏是"供应商 › 模型"两层树,右侧表单随选中的层切换 ——
+/// 设置页:左栏选择供应商，右侧切换连接配置、模型清单和单个模型详情。
 /// 供应商管地址 / 默认协议 / 共用 API Key,模型管模型 id 与其余一切(可覆盖协议、Key、地址)。
 /// 直接编辑面板共享的 <see cref="AiSettings" /> 实例,保存后经回调通知聊天面板刷新。
 /// </summary>
@@ -139,7 +151,6 @@ public partial class SettingsView : UserControl
     private List<ProviderNavItem> _nav = [];
     private bool _loadingEditor;
     private bool _refreshingNav;
-    private int _authStatusRun;
     private int _editorRun;
     private Task _editorLoad = Task.CompletedTask;
     private string _loadedProviderName = "";
@@ -155,7 +166,7 @@ public partial class SettingsView : UserControl
 
     private Dictionary<Control, object?> CaptureModelForm() => new Control[]
     {
-        NameBox, ModelBox, ProtocolCombo, OwnKeyCheck, ApiKeyBox, BaseUrlBox, MaxTokensBox,
+        NameBox, ModelBox, ModelOverrideCheck, ProtocolCombo, OwnKeyCheck, ApiKeyBox, BaseUrlBox, MaxTokensBox,
         MaxInputTokensBox, ReasoningCombo, PromptCacheCheck, TemperatureBox, TopPBox, StopBox,
         PriceInBox, PriceOutBox, PriceCachedBox, ProviderPromptBox
     }.ToDictionary(control => control, control => control switch
@@ -250,8 +261,6 @@ public partial class SettingsView : UserControl
     private IBrush? _modelTint;
     private IBrush? _selectedTint;
 
-    /// <summary>两击确认删供应商:记着第一击是冲着谁的,换了选择就作废。</summary>
-    private string? _pendingDeleteProviderId;
     private readonly List<ProviderKeyRowState> _keyRows = [];
     private ProviderKeyRowState? _keyDraft;
     private ProviderKeyRowState? _savingKeyRow;
@@ -272,10 +281,7 @@ public partial class SettingsView : UserControl
     private bool _settingStore;
     private int _keyRowsRun;
 
-    /// <summary>
-    /// 新增供应商传 null;管理登录传选中实例 id(同目录的不同账号不可混用)。
-    /// 窗口的开合与置前由聊天面板统一管理。
-    /// </summary>
+    /// <summary>请求新增自定义供应商。保留原有事件签名，仅发送 null。</summary>
     public event Action<string?>? ProviderCatalogRequested;
 
     /// <summary>模型清单刷新已落库；只刷新派生视图，不作为普通配置保存清空全局健康。</summary>
@@ -294,25 +300,33 @@ public partial class SettingsView : UserControl
         _models = new ModelsDevCatalog(context);
         _catalogueHttp = catalogueHttp;
         InitializeComponent();
+        ConfigureModelDetails();
+        InitProviderConnection();
         ApplyLoc();
 
         ProviderProtocolCombo.ItemsSource = ProtocolLabels;
 
         ProvidersList.SelectionChanged += (_, _) =>
         {
-            if (_refreshingNav)
+            if (_refreshingNav || ProvidersList.SelectedItem is not ProviderNavItem target) return;
+            // Keep the current owner selected while a discard prompt is open.
+            _refreshingNav = true;
+            try { ProvidersList.SelectedItem = _providerSetup is null ? _nav.Find(row => row.Provider == SelectedProvider) : null; }
+            finally { _refreshingNav = false; }
+            _ = NavigateAsync(() =>
             {
-                return;
-            }
-            _pendingDeleteProviderId = null;
-            ApplyTints();
-            _ = LoadEditorAsync();
+                _inventory = false;
+                ReloadList(target.Provider.Id);
+                EditorScroller.ScrollToHome();
+            }, () => _settings.Providers.Any(p => p.Id == target.Provider.Id && p.Auth == AuthMethod.ApiKey));
         };
-        // 树形控件的键盘约定:→ 展开、← 折起(模型行上的 ← 是"回到我这一家")。
-        // 光有那枚小箭头的话,一路用键盘走下来的人在这儿就没辙了。
-        // 走<b>隧道</b>而不是 KeyDown 事件:ListBox 自己的类处理器把左右键当成条目导航吃掉了,
-        // 冒泡阶段再挂已经晚了(那时 Handled 已经是 true)。
-        ProvidersList.AddHandler(KeyDownEvent, OnNavKeyDown, RoutingStrategies.Tunnel);
+        ProvidersList.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && TryOpenCurrentProvider()) e.Handled = true;
+        };
+        ConnectionTabButton.Click += (_, _) => ChangeProviderTab(false);
+        ModelsTabButton.Click += (_, _) => ChangeProviderTab(true);
+        ModelSearchBox.TextChanged += (_, _) => FilterInventory();
         // 从清单里挑一个:不光填模型 id,连<b>上下文窗口与三档单价</b>一起填好 ——
         // 那几项才是这一页最难填、填错了又不报错的东西(窗口错则占比错,单价错则花费估算错)。
         // _loadingEditor 期间不理会:那是重填表单时的程序性赋值,不是用户在挑。
@@ -353,9 +367,17 @@ public partial class SettingsView : UserControl
         };
         BaseUrlBox.TextChanged += (_, _) => UpdateCrossOriginKeyHint();
         CrossOriginKeyFillButton.Click += (_, _) => _ = FillCrossOriginKeyAsync();
-        AddButton.Click += (_, _) => ProviderCatalogRequested?.Invoke(null);
+        AddButton.Click += (_, _) =>
+        {
+            if (_providerSetup is { } setup) setup.FocusNavigation();
+            else _ = NavigateAsync(() => ProviderCatalogRequested?.Invoke(null));
+        };
+        BackToProviderButton.Click += (_, _) =>
+        {
+            if (SelectedItem is { Model: not null } row)
+                _ = NavigateAsync(() => ShowInventory(row.Provider.Id));
+        };
         // 同目录多账号按左栏选中的实例定位,不是随目录 id 找最近一份。
-        ManageSignInButton.Click += (_, _) => ProviderCatalogRequested?.Invoke(SelectedProvider?.Id);
         PullModelsButton.Click += (_, _) => _ = PullModelsAsync();
         AddModelButton.Click += OnAddModelClick;
         SaveButton.Click += OnSaveClick;
@@ -381,24 +403,39 @@ public partial class SettingsView : UserControl
             UpdateContextWindowHint();
         };
         ModelBox.TextChanged += (_, _) => UpdateContextWindowHint();
-        SizeChanged += (_, _) => SettingsLayout.ColumnDefinitions[0].Width = new GridLength(Bounds.Width < 650 ? 120 : 230);
+        SizeChanged += (_, _) =>
+        {
+            double currentWidth = SettingsLayout.ColumnDefinitions[0].Width.Value;
+            double navigationWidth = Bounds.Width < 650
+                ? 120
+                : Math.Clamp(currentWidth, 120, 420);
+            SettingsLayout.ColumnDefinitions[0].Width = new GridLength(navigationWidth);
+        };
 
-        // 默认折叠的供应商只选中父行，不因活跃模型自动展开。
-        AiProvider? activeProvider = _settings.Providers.FirstOrDefault(p => p.Models.Exists(m => m.Id == _settings.ActiveModelId));
-        ReloadList(selectId: activeProvider is not null && !IsExpanded(activeProvider)
-            ? activeProvider.Id
-            : _settings.ActiveModelId ?? _settings.Providers.FirstOrDefault()?.Id);
+        AiProvider? active = _settings.Providers.FirstOrDefault(p => p.Models.Exists(m => m.Id == _settings.ActiveModelId));
+        ReloadList(active?.Id);
     }
 
     /// <summary>语言切换时由面板调用。</summary>
     public void ApplyLoc()
     {
-        ProvidersHeader.Text = _loc["Providers"];
-        SectionProviderTitle.Text = _loc["SecProvider"];
+        ApplyProviderConnectionLoc();
+        ProvidersHeader.Text = _loc["SecProvider"];
+        ConnectionTabButton.Content = _loc["WorkspaceConnection"];
+        ModelsTabLabel.Text = _loc["WorkspaceInventory"];
+        InventoryFooterHint.Text = _loc["WorkspaceInventoryHint"];
+        foreach (ProviderNavItem row in _nav) row.ProtocolCaption = ProtocolCaption(row.Provider);
+        InventoryNameHeader.Text = _loc["DisplayName"];
+        InventoryIdHeader.Text = _loc["ModelId"];
+        InventoryCapacityHeader.Text = _loc["WorkspaceInputLimit"];
+        ToolTip.SetTip(InventoryCapacityHeader, _loc["MaxInputTokens"]);
+        ModelSearchBox.PlaceholderText = _loc["WorkspaceSearch"];
+        Avalonia.Automation.AutomationProperties.SetName(ModelSearchBox, _loc["WorkspaceSearch"]);
+        SectionProviderTitle.Text = "ENDPOINT";
         SectionEndpointTitle.Text = _loc["SecEndpoint"];
         SectionCapacityTitle.Text = _loc["SecCapacity"];
-        SectionSamplingTitle.Text = _loc["SecSampling"];
-        AddText.Text = _loc["AddProvider"];
+        ApplyModelDetailsLoc();
+        AddText.Text = _loc["WorkspaceAddProvider"];
         AddModelText.Text = _loc["AddModel"];
         ProviderNameLabel.Text = _loc["Name"];
         ProviderBaseUrlLabel.Text = _loc["BaseUrl"];
@@ -406,6 +443,8 @@ public partial class SettingsView : UserControl
         ProviderProtocolHintText.Text = _loc["DefaultProtocolHint"];
         ProviderApiKeyLabel.Text = _loc["ApiKey"];
         ProviderApiKeyHintText.Text = _loc["SetupKeySaveHint"];
+        IdleFooterText.Text = $"○  {_loc["StatusReady"]}";
+        PolicyNotice.Content = ProviderProxyLinks.CreateNotice(_loc);
         ProviderAddApiKeyButton.Content = _loc["SetupAddApiKey"];
         ProviderNewApiKeyBox.PlaceholderText = _loc["SetupAddApiKey"];
         Avalonia.Automation.AutomationProperties.SetName(ProviderNewApiKeyBox, _loc["SetupAddApiKey"]);
@@ -418,11 +457,11 @@ public partial class SettingsView : UserControl
         RefreshAllKeysProbeControls();
         ProviderKeyBadgeText.Text = _loc["KeyEncrypted"];
         ModelKeyBadgeText.Text = _loc["KeyEncrypted"];
-        ProviderAuthLabel.Text = _loc["SubscriptionAuth"];
-        ProviderAuthHintText.Text = _loc["SubscriptionHint"];
-        ManageSignInText.Text = _loc["ManageSignIn"];
         PullModelsText.Text = _loc["ModelsPull"];
-        PullModelsHintText.Text = _loc["ModelsPullHint"];
+        ToolTip.SetTip(PullModelsButton, _loc["ModelsPullHint"]);
+        ToolTip.SetTip(BackToProviderButton, _loc["WorkspaceBackToProvider"]);
+        Avalonia.Automation.AutomationProperties.SetName(BackToProviderButton, _loc["WorkspaceBackToProvider"]);
+        RefreshWorkspace(SelectedProvider, SelectedModel);
         NameLabel.Text = _loc["DisplayName"];
         ProtocolLabel.Text = _loc["Protocol"];
         BaseUrlLabel.Text = _loc["BaseUrlOverride"];
@@ -466,10 +505,8 @@ public partial class SettingsView : UserControl
 
     // ---- 选中项 ----
 
-    private ProviderNavItem? SelectedItem
-        => ProvidersList.SelectedIndex >= 0 && ProvidersList.SelectedIndex < _nav.Count
-            ? _nav[ProvidersList.SelectedIndex]
-            : null;
+    private ProviderNavItem? SelectedItem { get; set; }
+    private bool _inventory;
 
     /// <summary>选中行所属的供应商(选中的是供应商行就是它自己)。</summary>
     private AiProvider? SelectedProvider => SelectedItem?.Provider;
@@ -499,6 +536,7 @@ public partial class SettingsView : UserControl
         };
         item.Dot = this.TryFindResource(brushKey, ActualThemeVariant, out object? brush) ? brush as IBrush : null;
         item.DotTip = _loc[tipKey];
+        item.HasTestResult = result.HasValue;
     }
 
     /// <summary>
@@ -544,7 +582,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private void ApplyTints()
     {
-        ProviderNavItem? selected = SelectedItem;
+        var selected = ProvidersList.SelectedItem as ProviderNavItem;
         foreach (ProviderNavItem item in _nav)
         {
             item.Tint = ReferenceEquals(item, selected)
@@ -574,139 +612,35 @@ public partial class SettingsView : UserControl
             : null;
     }
 
-    /// <summary>
-    /// 这一家自己的展开状态：未手动选择时默认折叠，与模型数量无关。
-    /// </summary>
-    private static bool IsExpanded(AiProvider provider)
-        => provider.ModelsExpanded ?? false;
-
-    /// <summary>
-    /// 列表里这一家实际展不展开。
-    /// </summary>
-    /// <remarks>
-    /// 选中项落在这一家的某个模型上时<b>强制展开</b> —— 否则选中行不在列表里,
-    /// 右边的表单会停在一个左栏看不见的模型上,而用户没有任何办法看出自己在编辑谁。
-    /// </remarks>
-    private static bool IsVisiblyExpanded(AiProvider provider, string? selectId)
-        => IsExpanded(provider) || provider.Models.Exists(m => m.Id == selectId);
+    private string ProtocolCaption(AiProvider provider) => _loc[provider.DefaultProtocol == ChatProtocol.AnthropicMessages
+        ? "SetupAnthropicCompatible" : "SetupOpenAiCompatible"];
 
     private void ReloadList(string? selectId, bool selectFallback = true)
     {
         ProviderNavItem? before = SelectedItem;
-        _nav = [];
-        int selectIndex = -1;
-        foreach (AiProvider provider in _settings.Providers)
-        {
-            if (provider.Id == selectId)
-            {
-                selectIndex = _nav.Count;
-            }
-            bool expanded = IsVisiblyExpanded(provider, selectId);
-            _nav.Add(new ProviderNavItem(provider, null,
+        _nav = [.. _settings.Providers.Where(provider => provider.Auth == AuthMethod.ApiKey)
+            .Select(provider => new ProviderNavItem(provider, null,
                 string.IsNullOrWhiteSpace(provider.Name) ? _loc["Unnamed"] : provider.Name,
-                new Thickness(0), FontWeight.Medium,
-                provider.Models.Count, expanded, _loc[expanded ? "NavCollapse" : "NavExpand"]));
-            if (!expanded)
-            {
-                continue; // 折起来的这一家,模型行整批不进列表
-            }
-            foreach (AiModelConfig model in provider.Models)
-            {
-                if (model.Id == selectId)
-                {
-                    selectIndex = _nav.Count;
-                }
-                _nav.Add(new ProviderNavItem(provider, model,
-                    string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName,
-                    new Thickness(14, 0, 0, 0), FontWeight.Normal));
-            }
+                new Thickness(0), FontWeight.Medium, provider.Models.Count)
+            { ProtocolCaption = ProtocolCaption(provider) })];
+        ProviderNavItem? owner = _nav.Find(row => row.Provider.Id == selectId || row.Provider.Models.Exists(m => m.Id == selectId));
+        owner ??= selectFallback ? _nav.FirstOrDefault() : null;
+        AiModelConfig? model = owner?.Provider.Models.Find(m => m.Id == selectId);
+        SelectedItem = owner is not null && model is not null
+            ? new ProviderNavItem(owner.Provider, model, model.DisplayName, new Thickness(0), FontWeight.Normal)
+            : owner;
+        bool passive = _refreshingNav;
+        _refreshingNav = true;
+        try
+        {
+            ProvidersList.ItemsSource = _nav;
+            ProvidersList.SelectedItem = _providerSetup is null ? owner : null;
         }
-        ProvidersList.ItemsSource = _nav;
-        ProvidersList.SelectedIndex = selectIndex >= 0 ? selectIndex : selectFallback ? Math.Min(0, _nav.Count - 1) : -1;
-        if (!ReferenceEquals(before?.Provider, SelectedProvider) || !ReferenceEquals(before?.Model, SelectedModel))
-            _pendingDeleteProviderId = null;
-        // 图标/状态点排在选中项定下来之后:选中那一行的图标要转强调色,得先知道是哪一行。
-        // (SelectedIndex 没变时 SelectionChanged 不会再触发,所以这里必须自己补一次。)
+        finally { _refreshingNav = passive; }
+        if (before?.Provider != SelectedProvider) ModelSearchBox.Text = "";
+        if (before?.Provider != SelectedProvider || before?.Model != SelectedModel) KeyResetConfirm.Dismiss();
         RefreshNavVisuals();
-        if (ProvidersList.SelectedIndex < 0 && !_refreshingNav)
-        {
-            _ = LoadEditorAsync();
-        }
-    }
-
-    // ---- 折叠 ----
-
-    /// <summary>
-    /// 点供应商行 —— 名字、图标、那枚箭头,<b>整行都算</b>:折/展它的模型列表。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 文件树里点文件夹名就该折叠,只让一枚 10px 的三角管这件事是把功能藏起来。
-    /// 模型行与没挂模型的供应商行不在此列:它们照常只是被选中。
-    /// </para>
-    /// <para>
-    /// <b>吃掉这次按下</b>(<c>e.Handled</c>)并由 <see cref="Toggle" /> 自己把选中项落到这一行上,
-    /// 而不是放给 <see cref="ListBox" /> 去选:折叠会整个重建列表,被点中的那个容器当场失效,
-    /// 让它在一个已经拆掉的容器上算选中项,选出来的是哪一行没人说得准。
-    /// </para>
-    /// </remarks>
-    private void OnNavRowPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.Handled && sender is Control { DataContext: ProviderNavItem { CanCollapse: true } item })
-        {
-            e.Handled = true;
-            Toggle(item.Provider);
-        }
-    }
-
-    /// <summary>→ 展开、← 折起;模型行上的 ← 收回到它那一家的行上。</summary>
-    private void OnNavKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (SelectedItem is not { } item)
-        {
-            return;
-        }
-        // 模型行上的 ← 只是"回到我这一家",不顺手把它折起来 ——
-        // 一次按键做两件事,想再展开时会发现自己已经不在原来那一行了
-        if (item.Model is not null && e.Key == Key.Left)
-        {
-            e.Handled = true;
-            ReloadList(item.Provider.Id);
-            return;
-        }
-        if (!item.CanCollapse || e.Key is not (Key.Left or Key.Right))
-        {
-            return;
-        }
-        bool expand = e.Key == Key.Right;
-        if (expand == IsVisiblyExpanded(item.Provider, NavKey(item)))
-        {
-            return; // 已经是这个状态了,别白重建一次列表(那会闪一下)
-        }
-        e.Handled = true;
-        Toggle(item.Provider);
-    }
-
-    /// <summary>
-    /// 翻转这一家的展开状态并落盘,选中项落到<b>这一家的供应商行</b>上。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 选中项一律收到供应商行上,而不是留在原处:折起来时,原先选中的模型会连同整批模型一起
-    /// 从列表里消失,而右边的表单还停在它上面 —— 用户没有任何办法看出自己在编辑谁。
-    /// 展开时收上来则是点这一行的应有之义(用户点的就是它)。
-    /// </para>
-    /// <para>
-    /// 算当前状态时要把"选中项强制展开"一起算进去(<see cref="IsVisiblyExpanded" />),
-    /// 否则一家被自动折起、却因为选中了它的模型而展着时,第一下点击会把它从"折"翻成"展" ——
-    /// 而用户眼睛看到的是展开的,点下去却没反应。
-    /// </para>
-    /// </remarks>
-    private void Toggle(AiProvider provider)
-    {
-        provider.ModelsExpanded = !IsVisiblyExpanded(provider, SelectedItem is { } cur ? NavKey(cur) : null);
-        _ = PersistAsync(notify: false);
-        ReloadList(provider.Id);
+        if (!passive) _ = LoadEditorAsync();
     }
 
     private Task LoadEditorAsync() => _editorLoad = LoadEditorCoreAsync(++_editorRun);
@@ -732,18 +666,18 @@ public partial class SettingsView : UserControl
     private async Task LoadEditorCoreAsync(int run)
     {
         ResetKeyEditor();
+        RevealKeyToggle.IsChecked = false;
         _loadingEditor = true;
         try
         {
             AiProvider? provider = SelectedProvider;
             AiModelConfig? model = SelectedModel;
             bool hasSelection = provider is not null;
-            ProviderEditor.IsVisible = hasSelection && model is null;
+            ProviderEditor.IsVisible = hasSelection && model is null && !_inventory;
             ModelEditor.IsVisible = model is not null;
             SaveButton.IsEnabled = hasSelection;
             TestButton.IsEnabled = hasSelection;
             DeleteButton.IsEnabled = hasSelection;
-            AddModelButton.IsEnabled = hasSelection;
             StatusText.Text = "";
             RefreshEditorContext(provider, model);
             UpdateTestBadge();
@@ -761,21 +695,13 @@ public partial class SettingsView : UserControl
             _loadedProviderProtocol = ProviderProtocolCombo.SelectedIndex;
             _loadedKey = "";
 
+            ModelDetailTabs.SelectedIndex = 0;
             // 模型表单
             ShowSavedModelForm(provider, model);
 
-            bool subscription = RefreshAuthPanels(provider);
-
             if (provider is not null && model is null)
             {
-                if (subscription)
-                {
-                    await RefreshSubscriptionStatusAsync(provider);
-                }
-                else
-                {
-                    await RefreshProviderKeyRowsAsync(provider, run);
-                }
+                await RefreshProviderKeyRowsAsync(provider, run);
                 if (run != _editorRun || !ReferenceEquals(SelectedProvider, provider) || SelectedModel is not null
                     || !_settings.Providers.Contains(provider))
                 {
@@ -817,6 +743,9 @@ public partial class SettingsView : UserControl
         _windowSpecDraft = null;
         _windowEdited = false;
         _windowDraftRun = _editorRun;
+        ShowModelInheritance(provider);
+        ModelOverrideCheck.IsChecked = model is not null && (model.Protocol.HasValue
+            || !string.IsNullOrWhiteSpace(model.BaseUrlOverride) || model.HasOwnApiKey);
         NameBox.Text = model?.Name ?? "";
         ModelBox.Text = model?.Model ?? "";
         List<string> available = provider?.AvailableModels ?? [];
@@ -849,13 +778,13 @@ public partial class SettingsView : UserControl
 
     /// <summary>
     /// 模型表单此刻(含未保存的覆盖地址与勾选)是不是「跨源又不自带 Key」:是就说明请求不带 Key,
-    /// 并给出照旧用供应商第 1 把 Key 的入口。只对填 Key 的供应商成立(订阅登录不在这条口径里)。
+    /// 并给出照旧用供应商第 1 把 Key 的入口。
     /// </summary>
     private void UpdateCrossOriginKeyHint()
     {
         string url = BaseUrlBox.Text?.Trim() ?? "";
         CrossOriginKeyPanel.IsVisible = SelectedProvider is { Auth: AuthMethod.ApiKey } provider
-            && SelectedModel is not null && OwnKeyCheck.IsChecked != true
+            && SelectedModel is not null && UseModelOverrides && OwnKeyCheck.IsChecked != true
             && AiSettingsStore.InheritsNoKeyAcrossOrigins(provider, new AiModelConfig { BaseUrlOverride = url });
     }
 
@@ -875,8 +804,10 @@ public partial class SettingsView : UserControl
     /// </summary>
     private async Task FillCrossOriginKeyAsync()
     {
-        if (SelectedProvider is not { Auth: AuthMethod.ApiKey } provider || SelectedModel is not { } model) return;
+        if (!UseModelOverrides || OwnKeyCheck.IsChecked == true || SelectedProvider is not { Auth: AuthMethod.ApiKey } provider
+            || SelectedModel is not { } model) return;
         int run = _editorRun;
+        string? target = BaseUrlBox.Text;
         string? primary;
         try { primary = await _store.GetApiKeyAsync(provider.Id); }
         catch (Exception ex)
@@ -885,7 +816,8 @@ public partial class SettingsView : UserControl
             if (run == _editorRun) StatusText.Text = _loc.F("TestFail", KeyErrorText(ex));
             return;
         }
-        if (run != _editorRun || !ReferenceEquals(SelectedProvider, provider) || !ReferenceEquals(SelectedModel, model)) return;
+        if (run != _editorRun || !ReferenceEquals(SelectedProvider, provider) || !ReferenceEquals(SelectedModel, model)
+            || !UseModelOverrides || OwnKeyCheck.IsChecked == true || BaseUrlBox.Text != target) return;
         OwnKeyCheck.IsChecked = true;
         if (string.IsNullOrWhiteSpace(primary))
         {
@@ -918,63 +850,109 @@ public partial class SettingsView : UserControl
 
     private void RefreshEditorContext(AiProvider? provider, AiModelConfig? model)
     {
-        // 面包屑属于已保存的选择上下文,不是右侧尚未保存的草稿。
-        string providerName = provider is null
-            ? ""
-            : string.IsNullOrWhiteSpace(provider.Name) ? _loc["Unnamed"] : provider.Name;
-        string modelName = model is null
-            ? ""
-            : string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName;
-        BreadcrumbText.Text = model is null ? providerName : $"{providerName}  ›  {modelName}";
         if (provider is not null && model is null) UpdateCrossOriginModelsHint(provider);
         else CrossOriginModelsHintText.IsVisible = false;
-        // 拉取是整家的事;端点或目录任意一条路可用就显示入口。
-        PullModelsPanel.IsVisible = provider is not null && model is null
-                                    && (!string.IsNullOrWhiteSpace(provider.BaseUrl)
+        RefreshWorkspace(provider, model);
+    }
+
+    private void RefreshWorkspace(AiProvider? provider, AiModelConfig? model)
+    {
+        BackToProviderButton.IsVisible = model is not null;
+        bool show = provider is not null && model is null;
+        ProviderTabs.IsVisible = show;
+        ProviderEditor.IsVisible = show && !_inventory;
+        ProviderModelsWorkspace.IsVisible = AddModelButton.IsEnabled = show && _inventory;
+        SaveButton.IsVisible = TestButton.IsVisible = DeleteButton.IsVisible = !ProviderModelsWorkspace.IsVisible;
+        WorkspaceHeading.IsVisible = provider is not null;
+        string owner = string.IsNullOrWhiteSpace(provider?.Name) ? _loc["Unnamed"] : provider.Name;
+        WorkspaceTitle.Text = model is null ? owner : string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName;
+        WorkspaceDescription.Text = _loc[model is not null ? "WorkspaceModelIntro" : _inventory ? "WorkspaceInventoryIntro" : "WorkspaceConnectionIntro"];
+        WorkspaceType.Text = _loc[model is null ? "SecProvider" : "Model"];
+        BreadcrumbText.Text = $"{_loc["WorkspaceAiSettings"]}  ›  {_loc["ModelSettings"]}  ›  {(model is null ? _loc["SecProvider"] : "")}";
+        BackToProviderButton.Content = $"{owner}  /  {_loc["WorkspaceInventory"]}";
+        ConnectionTabButton.Classes.Set("current", !_inventory);
+        ModelsTabButton.Classes.Set("current", _inventory);
+        InventoryTabCount.Text = (provider?.Models.Count ?? 0).ToString(System.Globalization.CultureInfo.CurrentCulture);
+        Avalonia.Automation.AutomationProperties.SetName(ModelsTabButton, _loc.F("WorkspaceProviderModels", provider?.Models.Count ?? 0));
+        FilterInventory();
+        PullModelsPanel.IsVisible = show && (!string.IsNullOrWhiteSpace(provider!.BaseUrl)
                                         || ProviderCatalog.Find(provider.CatalogId)?.ModelsDevId.Length > 0);
     }
 
-    private bool RefreshAuthPanels(AiProvider? provider)
+    private void FilterInventory()
     {
-        bool subscription = provider is { Auth: AuthMethod.Subscription };
-        ProviderKeyPanel.IsVisible = !subscription;
-        ProviderAuthPanel.IsVisible = subscription;
-        ProviderAuthStatusText.Text = "";
-        ++_authStatusRun;
-        if (subscription)
-        {
-            foreach (ProviderKeyRowState row in _keyRows)
-            {
-                CancelKeyProbe(row);
-                row.Revealed = false;
-                row.Picker.IsVisible = false;
-                ApplyKeyRowLoc(row);
-            }
-        }
-        return subscription;
+        EndInventoryDrag();
+        string query = ModelSearchBox.Text?.Trim() ?? "";
+        List<WorkspaceModelRow> rows = ProviderModelsWorkspace.IsVisible && SelectedProvider is { } provider
+            ? [.. provider.InventoryModels().Select(m => WorkspaceRow(m, query.Length == 0 && provider.Models.Count > 1)).Where(r => r.Label.Contains(query, StringComparison.OrdinalIgnoreCase))] : [];
+        ProviderModelsList.ItemsSource = rows;
+        InventoryEmptyText.IsVisible = rows.Count == 0;
+        InventoryEmptyText.Text = _loc[query.Length > 0 ? "WorkspaceNoMatches" : "WorkspaceEmpty"];
     }
 
-    private async Task RefreshSubscriptionStatusAsync(AiProvider provider)
+    private WorkspaceModelRow WorkspaceRow(AiModelConfig model, bool canReorder)
     {
-        int run = ++_authStatusRun;
-        try
-        {
-            OAuthTokens? tokens = await _store.GetTokensAsync(provider.Id);
-            if (run == _authStatusRun && ReferenceEquals(SelectedProvider, provider) && SelectedModel is null
-                && provider.Auth == AuthMethod.Subscription && _settings.Providers.Contains(provider))
-            {
-                ProviderAuthStatusText.Text = tokens is null
-                    ? _loc["SubscriptionNotSignedIn"]
-                    : _loc.F("SubscriptionSignedIn", tokens.ObtainedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-            }
-        }
-        catch (Exception ex)
-        {
-            _context.Log.Error("Refresh subscription status failed.", ex);
-        }
+        string name = string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName;
+        string label = string.IsNullOrWhiteSpace(model.Model) || name == model.Model ? name : $"{name} · {model.Model}";
+        return new WorkspaceModelRow(model, name, label, canReorder, $"{_loc["DeleteModelTitle"]}: {label}");
     }
 
-    /// <summary>空串表示"不发这个参数",所以解析失败与留空都返回 null。</summary>
+    private void OnCurrentProviderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: ProviderNavItem row } control && row.Provider == SelectedProvider
+            && e.GetCurrentPoint(control).Properties.IsLeftButtonPressed && TryOpenCurrentProvider()) e.Handled = true;
+    }
+
+    private bool TryOpenCurrentProvider()
+    {
+        if (SelectedProvider is not { } owner || SelectedModel is null && !_inventory) return false;
+        _ = NavigateAsync(() =>
+        {
+            _inventory = false;
+            ReloadList(owner.Id);
+            EditorScroller.ScrollToHome();
+        });
+        return true;
+    }
+
+    private void ChangeProviderTab(bool inventory)
+    {
+        if (_inventory == inventory || SelectedProvider is null || SelectedModel is not null) return;
+        _ = NavigateAsync(() =>
+        {
+            _inventory = inventory;
+            RefreshWorkspace(SelectedProvider, null);
+            EditorScroller.ScrollToHome();
+        });
+    }
+
+    private void ShowInventory(string providerId)
+    {
+        _inventory = true;
+        ReloadList(providerId);
+        EditorScroller.ScrollToHome();
+        AddModelButton.Focus();
+    }
+
+    private async Task NavigateAsync(Action navigate, Func<bool>? targetAvailable = null)
+    {
+        if (_providerSetup is { } setup)
+        {
+            if (await setup.CanLeaveAsync() && targetAvailable?.Invoke() != false && CloseSetup(setup)) navigate();
+            return;
+        }
+        if (KeyResetConfirm.IsOpen) return;
+        if (!CanLeaveWorkspace())
+        {
+            int run = _editorRun;
+            if (!await KeyResetConfirm.AskAsync(_loc["WorkspaceLeave"], _loc["SetupLeaveBody"], _loc["DiffDiscard"], _loc["Cancel"])
+                || run != _editorRun || targetAvailable?.Invoke() == false) return;
+            // A tab switch or cancelled onboarding can return to this same editor.
+            _ = LoadEditorAsync();
+        }
+        navigate();
+    }
+
     private static float? ParseOptional(string? text)
         => float.TryParse(text?.Trim(), out float value) ? value : null;
 
@@ -988,9 +966,9 @@ public partial class SettingsView : UserControl
     /// <summary>表单里此刻解出的协议(模型覆盖 → 供应商默认)。</summary>
     private ChatProtocol? FormProtocol()
     {
-        if (ProtocolCombo.SelectedIndex > 0)
+        if (DraftModelProtocol is { } protocol)
         {
-            return (ChatProtocol)(ProtocolCombo.SelectedIndex - 1);
+            return protocol;
         }
         return SelectedProvider is { } provider
             ? ProviderProtocolCombo.SelectedIndex >= 0 && SelectedModel is null
@@ -1028,11 +1006,10 @@ public partial class SettingsView : UserControl
     /// </remarks>
     private async Task PullModelsAsync()
     {
-        if (SelectedProvider is not { } provider)
+        if (SelectedProvider is not { } provider || SelectedModel is not null)
         {
             return;
         }
-        // 订阅登录的凭据不在表单里,靠 Id 去机密存储取(与「测试」那边同一个判断)
         if (ProviderConnectionDirty(provider) || _keyDraft is not null)
         {
             StatusText.Text = _loc["SetupSaveProviderFirst"];
@@ -1105,6 +1082,11 @@ public partial class SettingsView : UserControl
     /// <param name="providerId">要选中的供应商 id。</param>
     public void ReloadFromCatalog(string providerId)
     {
+        if (_providerSetup is not null)
+        {
+            RefreshCatalogModels();
+            return;
+        }
         ClearStaleNoModels();
         ProviderNavItem? before = SelectedItem;
         _refreshingNav = true;
@@ -1145,11 +1127,6 @@ public partial class SettingsView : UserControl
         _loadedProviderUrl = provider.BaseUrl;
         _loadedProviderProtocol = (int)provider.DefaultProtocol;
         UpdateProtocolOnlyFields();
-        if (RefreshAuthPanels(provider))
-        {
-            await RefreshSubscriptionStatusAsync(provider);
-            return;
-        }
         _settingBalance = true;
         try { BalanceApiKeysCheck.IsChecked = provider.BalanceApiKeys; }
         finally { _settingBalance = false; }
@@ -1215,7 +1192,6 @@ public partial class SettingsView : UserControl
         DefaultProtocol = model.Protocol,
         CatalogId = model.Provider.CatalogId,
         Auth = model.Provider.Auth,
-        OAuth = model.Provider.OAuth,
         AdditionalApiKeyIds = [.. model.Provider.AdditionalApiKeyIds],
         ActiveApiKeyId = model.Provider.ActiveApiKeyId,
         StoreResponses = model.Provider.StoreResponses,
@@ -1335,6 +1311,7 @@ public partial class SettingsView : UserControl
             Name = "ProviderKeyRevealButton",
             Tag = row.Id,
             Content = row.Label,
+            CornerRadius = new CornerRadius(3),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             MinWidth = 0,
@@ -1414,6 +1391,7 @@ public partial class SettingsView : UserControl
         {
             Name = name,
             Classes = { "host" },
+            CornerRadius = new CornerRadius(3),
             Content = new Viewbox { Width = 11, Height = 11, Child = icon },
             Margin = new Thickness(2, 0),
             Width = 26,
@@ -2012,7 +1990,7 @@ public partial class SettingsView : UserControl
             return false;
         }
 
-        (ProviderCredential now, string? _) = await _store.ResolveCredentialWithKeyIdAsync(saved, refreshTokens: false, keyId: row.Id, cancellationToken: token);
+        (ProviderCredential now, string? _) = await _store.ResolveCredentialWithKeyIdAsync(saved, keyId: row.Id, cancellationToken: token);
         return !token.IsCancellationRequested && probeRun == row.ProbeRun && KeyRowCurrent(row, editorRun)
             && version == (_health?.Version ?? 0) && snapshot == KeyRequestSnapshot.Capture(saved)
             && credential == now;
@@ -2149,16 +2127,43 @@ public partial class SettingsView : UserControl
             // 外部删除时保留原表单与独立 Key 草稿，不能自动将它们换绑到第一行。
             if (before is not null) ++_editorRun;
             _loadingEditor = false;
-            SaveButton.IsEnabled = TestButton.IsEnabled = DeleteButton.IsEnabled = AddModelButton.IsEnabled = false;
+            SaveButton.IsEnabled = TestButton.IsEnabled = DeleteButton.IsEnabled = false;
+            RefreshWorkspace(null, null);
             if (before is not null) StatusText.Text = _loc["SetupConfigChanged"];
             return;
         }
         RefreshAfterCatalog(before);
     }
 
+    private bool CanLeaveWorkspace()
+    {
+        bool dirty = ModelEditor.IsVisible
+            ? _windowEdited || _windowSpecDraft is not null || CaptureModelForm().Any(field =>
+                !_loadedModelForm.TryGetValue(field.Key, out object? loaded) || !Equals(field.Value, loaded))
+            : ProviderEditor.IsVisible && (ProviderNameBox.Text != _loadedProviderName
+                || ProviderBaseUrlBox.Text != _loadedProviderUrl || ProviderProtocolCombo.SelectedIndex != _loadedProviderProtocol
+                || _keyDraft is not null || !string.IsNullOrEmpty(ProviderNewApiKeyBox.Text));
+        if (dirty) StatusText.Text = _loc["WorkspaceUnsavedChanges"];
+        return !dirty;
+    }
+
+    private void OnWorkspaceModelClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: WorkspaceModelRow row }
+            || SelectedItem is not { Model: null } item || !item.Provider.Models.Contains(row.Model)
+            || !CanLeaveWorkspace())
+        {
+            return;
+        }
+
+        ReloadList(row.Model.Id);
+        EditorScroller.ScrollToHome();
+        BackToProviderButton.Focus();
+    }
+
     private void OnAddModelClick(object? sender, RoutedEventArgs e)
     {
-        if (SelectedProvider is not { } provider)
+        if (SelectedProvider is not { } provider || SelectedModel is not null || !CanLeaveWorkspace())
         {
             return;
         }
@@ -2213,9 +2218,7 @@ public partial class SettingsView : UserControl
         {
             model.Name = NameBox.Text?.Trim() ?? "";
             model.Model = ModelBox.Text?.Trim() ?? "";
-            model.Protocol = ProtocolCombo.SelectedIndex > 0 ? (ChatProtocol)(ProtocolCombo.SelectedIndex - 1) : null;
-            model.HasOwnApiKey = OwnKeyCheck.IsChecked == true;
-            model.BaseUrlOverride = string.IsNullOrWhiteSpace(BaseUrlBox.Text) ? null : BaseUrlBox.Text.Trim();
+            ApplyModelConnectionDraft(model);
             if (int.TryParse(MaxTokensBox.Text?.Trim(), out int maxTokens) && maxTokens > 0)
             {
                 model.MaxTokens = maxTokens;
@@ -2316,7 +2319,7 @@ public partial class SettingsView : UserControl
     /// <returns>确认框里点了确认、要带着这份确认重新提交时返回它;其余(保存完了、取消、出错)返回 null。</returns>
     private async Task<KeyResetPrompt?> SaveProviderFormAsync(AiProvider provider, int run, KeyResetPrompt? confirmed)
     {
-        if (_keyMutation || !_settings.Providers.Contains(provider)) return null;
+        if (provider.Auth != AuthMethod.ApiKey || _keyMutation || !_settings.Providers.Contains(provider)) return null;
         ProviderKeyRowState? draft = _keyDraft;
         Control? draftFocus = draft?.EditBox.IsFocused == true ? draft.EditBox : null;
         string? replacement = PendingProviderKey;
@@ -2333,7 +2336,6 @@ public partial class SettingsView : UserControl
         _savingKeyRow = draft;
         SetKeyMutation(true);
         IReadOnlyList<string> cleared = [];
-        bool signedOut = false;
         try
         {
             if (replacement is not null)
@@ -2357,31 +2359,17 @@ public partial class SettingsView : UserControl
                 return null;
             }
 
-            if (provider.Auth == AuthMethod.ApiKey)
-            {
-                string expected = JsonSerializer.Serialize(provider);
-                AiProvider detached = JsonSerializer.Deserialize<AiProvider>(expected)!;
-                detached.Name = name;
-                detached.BaseUrl = url;
-                detached.DefaultProtocol = protocol;
-                string keyId = replacement is null ? provider.Id : draft!.Id;
-                string? expectedKey = replacement is null ? await _store.GetApiKeyAsync(keyId)
-                    : string.IsNullOrEmpty(draft!.OriginalKey) ? null : draft.OriginalKey;
-                if (run != _editorRun || !ReferenceEquals(SelectedProvider, provider)) return null;
-                cleared = await _store.SaveProviderApiKeyFormAsync(_settings, provider, detached, expected, replacement,
-                    keyId: keyId, expectedKey: expectedKey, confirmedKeyReset: confirmed?.For(provider, url));
-            }
-            else
-            {
-                string expected = JsonSerializer.Serialize(provider);
-                AiProvider detached = JsonSerializer.Deserialize<AiProvider>(expected)!;
-                detached.Name = name;
-                detached.BaseUrl = url;
-                detached.DefaultProtocol = protocol;
-                // 订阅登录的地址换到别的源:保存会退出登录、清掉跟着旧地址走的模型 Key,同样先弹确认框(见下面的 catch)
-                (cleared, signedOut) = await _store.SaveProviderFormAsync(_settings, provider, detached, expected,
-                    confirmed?.For(provider, url));
-            }
+            string expected = JsonSerializer.Serialize(provider);
+            AiProvider detached = JsonSerializer.Deserialize<AiProvider>(expected)!;
+            detached.Name = name;
+            detached.BaseUrl = url;
+            detached.DefaultProtocol = protocol;
+            string keyId = replacement is null ? provider.Id : draft!.Id;
+            string? expectedKey = replacement is null ? await _store.GetApiKeyAsync(keyId)
+                : string.IsNullOrEmpty(draft!.OriginalKey) ? null : draft.OriginalKey;
+            if (run != _editorRun || !ReferenceEquals(SelectedProvider, provider)) return null;
+            cleared = await _store.SaveProviderApiKeyFormAsync(_settings, provider, detached, expected, replacement,
+                keyId: keyId, expectedKey: expectedKey, confirmedKeyReset: confirmed?.For(provider, url));
             if (draft is not null)
             {
                 CancelKeyProbe(draft);
@@ -2398,14 +2386,11 @@ public partial class SettingsView : UserControl
             try { ReloadList(provider.Id); }
             finally { _refreshingNav = false; }
             RefreshEditorContext(provider, null);
-            if (provider.Auth == AuthMethod.Subscription) await RefreshSubscriptionStatusAsync(provider);
-            else await RefreshProviderKeyRowsAsync(provider, run);
+            await RefreshProviderKeyRowsAsync(provider, run);
             // 换源清了 Key 就一定要说:正编辑着另一把 Key 也照样盖掉
             if (run == _editorRun && (cleared.Count > 0 || _keyDraft is null || ReferenceEquals(_keyDraft, draft)))
             {
-                StatusText.Text = signedOut
-                    ? _loc.WithClearedModelKeys(_loc["SetupSavedSignedOut"], KeyResetPrompt.ClearedModels(provider, cleared, _loc))
-                    : SavedText(provider, cleared, replacement is not null);
+                StatusText.Text = SavedText(provider, cleared, replacement is not null);
             }
         }
         catch (ArgumentException) { if (run == _editorRun) StatusText.Text = _loc["SetupUniqueApiKey"]; }
@@ -2455,31 +2440,48 @@ public partial class SettingsView : UserControl
 
     private void OnDeleteClick(object? sender, RoutedEventArgs e) => _ = DeleteAsync();
 
-    private async Task DeleteAsync()
+    private void OnInventoryDeleteClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: WorkspaceModelRow row }) return;
+        e.Handled = true;
+        _ = DeleteTargetAsync(row);
+    }
+
+    private Task DeleteAsync() => DeleteTargetAsync(null);
+
+    private async Task DeleteTargetAsync(WorkspaceModelRow? row)
     {
         if (SelectedItem is not { } item)
         {
             return;
         }
         AiProvider provider = item.Provider;
+        if (row is not null && (!_inventory || item.Model is not null || _providerSetup is not null || !provider.Models.Contains(row.Model))) return;
         int index = ProvidersList.SelectedIndex;
         int run = _editorRun;
         try
         {
-            if (item.Model is { } model)
+            if ((row?.Model ?? item.Model) is { } model)
             {
+                if (KeyResetConfirm.IsOpen) return;
+                string name = string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName;
+                bool accepted = await KeyResetConfirm.AskTwiceAsync(
+                    _loc["DeleteModelTitle"], _loc.F("DeleteModelConfirm", row?.Label ?? name), _loc["Delete"],
+                    _loc["DeleteAgainTitle"], _loc.F("DeleteAgainBody", row?.Label ?? name), _loc["DeleteAgainConfirm"], _loc["Cancel"]);
+                if (!accepted || run != _editorRun || !ReferenceEquals(SelectedProvider, provider)
+                    || !ReferenceEquals(SelectedModel, item.Model) || !provider.Models.Contains(model)
+                    || (row is not null && (!_inventory || _providerSetup is not null))) return;
                 await _store.DeleteModelAsync(_settings, provider, model);
             }
             else
             {
-                // 删供应商连带删它下面所有模型 —— 两击确认,第一击只是提示
-                if (_pendingDeleteProviderId != provider.Id)
-                {
-                    _pendingDeleteProviderId = provider.Id;
-                    StatusText.Text = _loc.F("DeleteProviderConfirm", provider.Models.Count);
-                    return;
-                }
-                _pendingDeleteProviderId = null;
+                if (KeyResetConfirm.IsOpen) return;
+                string providerName = string.IsNullOrWhiteSpace(provider.Name) ? _loc["Unnamed"] : provider.Name;
+                bool accepted = await KeyResetConfirm.AskTwiceAsync(
+                    _loc.F("DeleteProviderTitle", providerName), _loc["DeleteProviderBody"], _loc["Delete"],
+                    _loc["DeleteAgainTitle"], _loc.F("DeleteAgainBody", providerName), _loc["DeleteAgainConfirm"], _loc["Cancel"]);
+                if (!accepted || run != _editorRun || !ReferenceEquals(SelectedProvider, provider)
+                    || !ReferenceEquals(SelectedModel, item.Model) || !_settings.Providers.Contains(provider)) return;
                 await _store.DeleteProviderAsync(_settings, provider);
             }
             _onProvidersChanged();
@@ -2497,7 +2499,10 @@ public partial class SettingsView : UserControl
         }
         if (run != _editorRun) return;
         // 删完落在上一行(模型删了落回供应商;供应商删了落到前一个供应商末尾)
-        string? next = index > 0 && index - 1 < _nav.Count ? (_nav[index - 1].Model?.Id ?? _nav[index - 1].Provider.Id) : null;
+        if (row is not null) { RefreshCatalogModels(); return; }
+        if (item.Model is not null) { ShowInventory(provider.Id); return; }
+        _inventory = false;
+        string? next = index > 0 && index - 1 < _nav.Count ? _nav[index - 1].Provider.Id : null;
         ReloadList(next);
     }
 
@@ -2534,15 +2539,14 @@ public partial class SettingsView : UserControl
                 Id = model.Id,
                 Name = NameBox.Text ?? "",
                 Model = ModelBox.Text?.Trim() ?? "",
-                Protocol = ProtocolCombo.SelectedIndex > 0 ? (ChatProtocol)(ProtocolCombo.SelectedIndex - 1) : null,
-                HasOwnApiKey = OwnKeyCheck.IsChecked == true,
-                BaseUrlOverride = string.IsNullOrWhiteSpace(BaseUrlBox.Text) ? null : BaseUrlBox.Text.Trim(),
+
                 MaxTokens = int.TryParse(MaxTokensBox.Text?.Trim(), out int maxTokens) && maxTokens > 0 ? maxTokens : model.MaxTokens,
                 Reasoning = ReasoningCombo.SelectedIndex >= 0 ? (ReasoningLevel)ReasoningCombo.SelectedIndex : model.Reasoning,
                 Temperature = ParseOptional(TemperatureBox.Text),
                 TopP = ParseOptional(TopPBox.Text),
                 StopSequences = StopBox.Text ?? ""
             };
+            ApplyModelConnectionDraft(draft);
             candidate = new ResolvedModel(provider, draft);
             // 独立 Key 用表单里的;继承的走供应商已保存的那把
             apiKeyOverride = draft.HasOwnApiKey ? ApiKeyBox.Text : null;
@@ -2581,16 +2585,11 @@ public partial class SettingsView : UserControl
                 CustomResponsesStore = provider.CustomResponsesStore,
                 AllowSystemMessages = provider.AllowSystemMessages,
                 UnsupportedParameters = provider.UnsupportedParameters,
-                // 订阅登录那家的凭据不在表单里,靠 Id 去机密存储取(见 ResolveCredentialAsync)
-                Auth = provider.Auth,
-                OAuth = provider.OAuth,
                 AdditionalApiKeyIds = [.. provider.AdditionalApiKeyIds],
                 ActiveApiKeyId = provider.ActiveApiKeyId
             };
             AiModelConfig first = provider.Models[0];
-            apiKeyOverride = first.HasOwnApiKey || provider.Auth == AuthMethod.Subscription
-                ? null
-                : PendingProviderKey;
+            apiKeyOverride = first.HasOwnApiKey ? null : PendingProviderKey;
             if (apiKeyOverride is not null && _keyDraft is { } pendingSlot && pendingSlot.Id != provider.Id
                 && !AiSettingsStore.SameOrigin(EffectiveBaseUrl(first), draft.BaseUrl))
             {
@@ -2659,34 +2658,7 @@ public partial class SettingsView : UserControl
                     }
                 }
             }
-            // 订阅登录的地址换了源还没保存:旧地址签出的令牌(与首模型自带、跟着供应商地址走的那把 Key)不带去测。
-            // 还登着(或那把 Key 还在)就请用户先保存 —— 保存会退出登录,在新地址登录后再测;都没有就照常测,同样不带(见 keyless)
-            if (provider.Auth == AuthMethod.Subscription && string.IsNullOrWhiteSpace(first.BaseUrlOverride)
-                && AiSettingsStore.MovesOrigin(provider.BaseUrl, draft.BaseUrl))
-            {
-                long version = AiSettingsStore.ProviderConfigurationVersion(provider);
-                bool credentialFollows;
-                try
-                {
-                    credentialFollows = first.HasOwnApiKey
-                        ? !string.IsNullOrWhiteSpace(await _store.GetApiKeyAsync(first.Id))
-                        : await _store.GetTokensAsync(provider.Id) is not null;
-                }
-                catch (Exception ex)
-                {
-                    _context.Log.Warn($"Reading the saved sign-in of '{provider.Id}' failed: {ex.Message}");
-                    if (editorRun == _editorRun && originKeyRead == _originKeyRead) StatusText.Text = _loc.F("TestFail", KeyErrorText(ex));
-                    return;
-                }
-                if (editorRun != _editorRun || originKeyRead != _originKeyRead) return;
-                if (credentialFollows || AiSettingsStore.ProviderConfigurationVersion(provider) != version)
-                {
-                    StatusText.Text = _loc["SetupTestNeedsSaveSignIn"];
-                    return;
-                }
-            }
             candidate = new ResolvedModel(draft, first);
-            // 首模型跟着供应商地址走、地址又换了源:它会带上的已存凭据(主槽、它自带的那把、订阅登录的令牌)都属于旧地址
             keyless = apiKeyOverride is null
                 && string.IsNullOrWhiteSpace(first.BaseUrlOverride)
                 && AiSettingsStore.MovesOrigin(provider.BaseUrl, draft.BaseUrl);
@@ -2906,7 +2878,7 @@ public partial class SettingsView : UserControl
             // 令牌文本即使不变,刷新后的端点或账号头也可能指向另一份接入。
             try
             {
-                (ProviderCredential now, string? nowKeyId) = await _store.ResolveCredentialWithKeyIdAsync(saved, refreshTokens: false);
+                (ProviderCredential now, string? nowKeyId) = await _store.ResolveCredentialWithKeyIdAsync(saved);
                 if (nowKeyId != sentKeyId) return false;
                 return string.Equals(sentCredential.Value, now.Value, StringComparison.Ordinal)
                     && sentCredential.IsBearerToken == now.IsBearerToken

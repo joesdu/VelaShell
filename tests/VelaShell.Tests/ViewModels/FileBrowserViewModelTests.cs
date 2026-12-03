@@ -51,7 +51,7 @@ public class FileBrowserViewModelTests
         delayed.SetResult([]);
         Assert.IsFalse(await pending);
         Assert.AreEqual("/home/user", _vm.CurrentPath);
-        Assert.IsTrue(_vm.Files.Any(file => file.Name == "readme.txt"));
+        Assert.Contains(file => file.Name == "readme.txt", _vm.Files);
         Assert.IsFalse(_vm.IsDirectoryLoading);
     }
 
@@ -1290,7 +1290,9 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
         {
             // 这个会话故意留着一次没上传的改动,收尾时会<b>刻意保留</b>本地副本
             //(那是改动唯一的存身之处)。所以得自己把它删掉,别在 %TEMP% 下积草稿。
-            RemoteEditSessionManager.CleanupAll();
+            // 限时给短:那次回传要回 UI 线程,而本用例不在 headless UI 线程上,永远等不到 ——
+            // 用 CleanupAll() 的 5 秒预算就是白等满 5 秒。会话照样先摘掉、再逐个 Dispose,与超时多久无关。
+            await RemoteEditSessionManager.CleanupAllAsync(TimeSpan.FromMilliseconds(200));
             if (tempDirectory is not null && Directory.Exists(tempDirectory))
             {
                 Directory.Delete(tempDirectory, true);
@@ -1410,6 +1412,12 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
             {
                 capturedProgress = ci.ArgAt<IProgress<SftpDeleteProgress>?>(2);
                 capturedProgress?.Report(new(2, 4, "/home/user/readme.txt"));
+                // Progress<T> 不当场回调:它把回调 Post 到构造时捕获的 SynchronizationContext —— 这里没有,于是落到线程池。
+                // 替身若立刻返回,回调可能晚于删除收尾的 finally(进度归零)才跑,又把进度写回 50(macOS CI run 44440518454 撞上过)。
+                // 等回调真的落定再返回:次序就此确定,也顺带验了用例名说的「进度条跟着更新」。
+                Assert.IsTrue(SpinWait.SpinUntil(() => _vm.DeleteProgressPercent == 50d, TimeSpan.FromSeconds(5)),
+                    "报告的 2/4 进度没反映到进度条上");
+                Assert.IsFalse(_vm.IsDeleteProgressIndeterminate);
                 await Task.CompletedTask;
             });
         var file = new RemoteFileInfoViewModel(CreateTestFiles()[1]);
@@ -2256,7 +2264,7 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
                 Assert.AreEqual("/original", destination);
                 await Task.Yield();
                 _vm.CurrentPath = "/changed-by-background";
-                return new[] { file };
+                return [file];
             };
             await _vm.UploadCommand.Execute().FirstAsync();
             await _sftpService.Received(1).UploadFileAsync(_sessionId, file,

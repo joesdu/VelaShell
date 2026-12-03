@@ -191,16 +191,13 @@
 
       <!-- 底部操作:解除卡住(不必停服)| 停止 X Server(有程序连着先确认) -->
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="12,10">
-        <Button Padding="12,5" CornerRadius="3" Background="Transparent" Cursor="Hand"
-                BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1"
+        <Button Theme="{StaticResource VelaOutlineButtonTheme}"
                 ToolTip.Tip="{loc:Localize XServer_PanelBreakGrabsTip}"
                 Command="{Binding BreakGrabsCommand}">
           <TextBlock Text="{loc:Localize XServer_PanelBreakGrabs}"
-                     Foreground="{DynamicResource VelaTextSecondary}"
                      FontFamily="{DynamicResource VelaUiFont}" FontSize="{DynamicResource VelaFontSize12}" />
         </Button>
-        <Button Padding="12,5" CornerRadius="3" Background="Transparent" Cursor="Hand"
-                BorderBrush="{DynamicResource VelaError}" BorderThickness="1"
+        <Button Theme="{StaticResource VelaDangerButtonTheme}"
                 Command="{Binding StopCommand}">
           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
             <pc:LucideIcon Width="12" Height="12"

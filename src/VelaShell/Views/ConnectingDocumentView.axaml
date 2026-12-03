@@ -9,37 +9,6 @@
              x:Class="VelaShell.Views.ConnectingDocumentView"
              x:DataType="docking:ConnectingDocument">
 
-  <UserControl.Styles>
-    <!-- 与终端标签页内的断开覆盖层(设计 yxjmg / dcOverlay)同一套卡片:连接中只有一句话,
-         窄卡片居中最好看;失败原因是多行技术文本(认证链、算法名单),要宽卡片左对齐才读得下去。 -->
-    <Style Selector="Border.dc-card">
-      <Setter Property="Width" Value="340" />
-    </Style>
-    <Style Selector="Border.dc-card.error">
-      <Setter Property="Width" Value="560" />
-    </Style>
-    <Style Selector="Border.dc-detail">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Padding" Value="0" />
-    </Style>
-    <Style Selector="Border.dc-detail.error">
-      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="14,12" />
-    </Style>
-    <Style Selector="SelectableTextBlock.dc-detail">
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="MaxWidth" Value="280" />
-    </Style>
-    <Style Selector="SelectableTextBlock.dc-detail.error">
-      <Setter Property="TextAlignment" Value="Left" />
-      <Setter Property="MaxWidth" Value="Infinity" />
-      <Setter Property="LineHeight" Value="18" />
-    </Style>
-  </UserControl.Styles>
-
   <Border Background="{DynamicResource VelaBgDockDocument}">
     <Border Classes="dc-card" Classes.error="{Binding HasError}"
             Background="{DynamicResource VelaBgSurface}"
@@ -107,12 +76,8 @@
         <Button IsVisible="{Binding IsConnecting}"
                 HorizontalAlignment="Center"
                 Click="Cancel_Click"
-                Background="Transparent"
-                BorderBrush="{DynamicResource VelaBorderSecondary}"
-                BorderThickness="1"
-                CornerRadius="4" Padding="16,8">
+                Theme="{StaticResource VelaOutlineButtonTheme}">
           <TextBlock Text="{loc:Localize Cancel}"
-                     Foreground="{DynamicResource VelaTextSecondary}"
                      FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                      VerticalAlignment="Center" />
         </Button>
@@ -123,10 +88,7 @@
                 HorizontalAlignment="Center"
                 IsVisible="{Binding HasAlgorithmRemedy}"
                 Click="AllowAlgorithms_Click"
-                Background="Transparent"
-                BorderBrush="{DynamicResource VelaBorderSecondary}"
-                BorderThickness="1"
-                CornerRadius="4" Padding="14,6"
+                Theme="{StaticResource VelaOutlineButtonTheme}"
                 ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                 AutomationProperties.Name="{loc:Localize SshAlgoFix_Button}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -134,7 +96,6 @@
                            Data="{StaticResource Icon.triangle-alert}"
                            Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
             <TextBlock Text="{loc:Localize SshAlgoFix_Button}"
-                       Foreground="{DynamicResource VelaTextSecondary}"
                        FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
@@ -143,24 +104,18 @@
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"
                     IsVisible="{Binding HasError}">
           <Button Click="Retry_Click"
-                  Background="{DynamicResource VelaAccent}"
-                  CornerRadius="4" Padding="16,8"
-                  BorderThickness="0">
+                  Theme="{StaticResource VelaAccentPillButtonTheme}">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <pc:LucideIcon Width="13" Height="13"
                              Data="{StaticResource Icon.refresh-cw}"
-                             Foreground="{DynamicResource VelaAccentForeground}" VerticalAlignment="Center" />
-              <TextBlock Text="{loc:Localize Reconnect}" Foreground="{DynamicResource VelaAccentForeground}"
+                             Foreground="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Localize Reconnect}"
                          FontSize="{DynamicResource VelaFontSize12}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Click="Close_Click"
-                  Background="Transparent"
-                  BorderBrush="{DynamicResource VelaBorderSecondary}"
-                  BorderThickness="1"
-                  CornerRadius="4" Padding="16,8">
+                  Theme="{StaticResource VelaOutlineButtonTheme}">
             <TextBlock Text="{loc:Localize CloseTab}"
-                       Foreground="{DynamicResource VelaTextSecondary}"
                        FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium" VerticalAlignment="Center" />
           </Button>
         </StackPanel>

@@ -29,6 +29,8 @@ internal sealed record FileDiffDocument(string Path, string? Location, string? O
     /// <summary>位置原值(<c>local:…</c> / <c>remote:…</c>),读写文件用;不知道在哪儿为 null。</summary>
     public string? RawLocation { get; init; }
 
+    internal ChangedFileEntry? ReviewEntry { get; init; }
+
     /// <summary>改动前的全文(新建为 null)。只有 <see cref="HasFullText" /> 时有意义。</summary>
     public string? Before { get; init; }
 
@@ -59,6 +61,8 @@ internal interface IFileDiffHost
 
     /// <summary>保存成功:更新「已修改文件」里这个文件的 After。</summary>
     void Saved(FileDiffDocument document, string text);
+
+    Task<string?> ReviewAsync(ChangedFileEntry entry, int revision, bool keep);
 }
 
 /// <summary>
@@ -69,7 +73,7 @@ internal interface IFileDiffHost
 /// <b>并排</b>(默认):两个 AvaloniaEdit 编辑器,左旧右新,都带行号与 TextMate 语法高亮(<see cref="TextMateColorizer" />),
 /// 增删行底色由 <see cref="DiffLineBackgroundRenderer" /> 画。右侧是改动后的<b>真实全文</b>,能编辑:
 /// 停手约 300ms 重算差异,刷新底色、<c>+N −M</c> 与上一处 / 下一处;两侧滚动同步:未改动的行对齐,
-/// 改动块按两侧行数比例摊开,横向照搬(不补空行)。
+/// 缺失的一侧用不可编辑的空占位行补齐,因此改动块也按相同行号物理对齐,横向照搬。
 /// </para>
 /// <para>
 /// <b>内联</b>:只读的统一差异(<see cref="DiffView" />),反映右侧当前内容;想改就切回并排。
@@ -98,10 +102,13 @@ internal sealed class FileDiffDocumentView : DockPanel
     private readonly Button _loadFull;
     private readonly ToggleButton _sideBySide;
     private readonly ToggleButton _inline;
+    private readonly ToggleButton _ignoreWhitespace;
     private readonly Border _conflict;
     private readonly Border _host2 = new();
     private readonly DispatcherTimer _recompute;
-    // 滚动同步的锚点:两侧未改动行的行顶(以行为单位、从 0 起),下标一一对应;两个锚点之间夹着的改动按比例摊开
+    private long _diffRevision;
+    private bool _computing;
+    // 滚动同步的锚点:两侧使用同一组对齐后的物理行号(从 0 起),缺失内容也能在占位行上同步
     private double[] _oldAnchors = [0];
     private double[] _newAnchors = [0];
     private bool _syncing;
@@ -111,10 +118,10 @@ internal sealed class FileDiffDocumentView : DockPanel
     private string? _reloadText;
 
     /// <summary>左侧(旧)编辑器;只在并排模式下有。</summary>
-    internal TextEditor? LeftEditor { get; private set; }
+    internal AlignedDiffEditor? LeftEditor { get; private set; }
 
     /// <summary>右侧(新)编辑器;只在并排模式下有。</summary>
-    internal TextEditor? RightEditor { get; private set; }
+    internal AlignedDiffEditor? RightEditor { get; private set; }
 
     /// <summary>内联模式下的统一差异控件(测试用)。</summary>
     internal DiffView? InlineView { get; private set; }
@@ -129,7 +136,7 @@ internal sealed class FileDiffDocumentView : DockPanel
     internal string Baseline { get; private set; } = "";
 
     /// <summary>右侧有没有未保存的修改。</summary>
-    internal bool IsDirty => RightEditor is not null && Document.CanEdit && !SameText(RightEditor.Text, Baseline);
+    internal bool IsDirty => Document.CanEdit && (RightEditor?.Text ?? _editedRight) is { } draft && !SameText(draft, Baseline);
 
     /// <summary>当前左右两侧之间的差异(并排模式按编辑器内容重算)。</summary>
     internal LineDiffResult? CurrentDiff { get; private set; }
@@ -160,15 +167,11 @@ internal sealed class FileDiffDocumentView : DockPanel
         });
         this[!BackgroundProperty] = new DynamicResourceExtension("VelaBgTerminal");
         _recompute = new DispatcherTimer { Interval = RecomputeDelay };
-        _recompute.Tick += (_, _) =>
-        {
-            _recompute.Stop();
-            Recompute();
-        };
+        _recompute.Tick += async (_, _) => await RecomputeEditsAsync();
 
         var toolbar = new Grid
         {
-            ColumnDefinitions = [with("Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto")],
+            ColumnDefinitions = [with("Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto")],
             Margin = new Thickness(12, 8, 12, 4)
         };
         toolbar.Children.Add(new Decorator
@@ -208,13 +211,13 @@ internal sealed class FileDiffDocumentView : DockPanel
         Grid.SetColumn(_removed, 5);
         toolbar.Children.Add(_removed);
 
-        _loadFull = TextButton("DiffLoadFull", _loc["DiffLoadFull"], () => _ = LoadFullFileAsync());
+        _loadFull = TextButton("DiffLoadFull", _loc["DiffLoadFull"], TextActionRole.Secondary, () => _ = LoadFullFileAsync());
         Grid.SetColumn(_loadFull, 6);
         toolbar.Children.Add(_loadFull);
-        _revert = TextButton("DiffRevert", _loc["DiffRevert"], Revert);
+        _revert = TextButton("DiffRevert", _loc["DiffRevert"], TextActionRole.Danger, () => _ = RevertOrDiscardAsync());
         Grid.SetColumn(_revert, 7);
         toolbar.Children.Add(_revert);
-        _save = TextButton("DiffSave", _loc["DiffSave"], () => _ = SaveAsync());
+        _save = TextButton("DiffSave", _loc["DiffSave"], TextActionRole.Primary, () => _ = SaveAsync());
         ToolTip.SetTip(_save, _loc["DiffSaveTip"]);
         _save.Margin = new Thickness(4, 0, 12, 0);
         Grid.SetColumn(_save, 8);
@@ -238,6 +241,17 @@ internal sealed class FileDiffDocumentView : DockPanel
         toolbar.Children.Add(_inline);
         _sideBySide.Click += (_, _) => SetMode(sideBySide: true);
         _inline.Click += (_, _) => SetMode(sideBySide: false);
+        _ignoreWhitespace = ModeToggle("DiffIgnoreWhitespace", "␠");
+        _ignoreWhitespace.Margin = new Thickness(4, 0, 0, 0);
+        ToolTip.SetTip(_ignoreWhitespace, _loc["DiffIgnoreWhitespace"]);
+        AutomationProperties.SetName(_ignoreWhitespace, _loc["DiffIgnoreWhitespace"]);
+        Grid.SetColumn(_ignoreWhitespace, 13);
+        toolbar.Children.Add(_ignoreWhitespace);
+        _ignoreWhitespace.Click += (_, _) =>
+        {
+            if (IsSideBySide) Recompute();
+            else Rebuild();
+        };
 
         _status = DiffView.Text("", "VelaTextTertiary");
         _status.Name = "DiffDocStatus";
@@ -273,9 +287,17 @@ internal sealed class FileDiffDocumentView : DockPanel
         if (IsDirty && document.HasFullText)
         {
             Document = document with { After = Document.After };
-            LeftEditor?.Text = document.Before ?? "";
+            if (LeftEditor is { } left)
+            {
+                left.Text = document.Before ?? "";
+                Recompute();
+            }
+            else
+            {
+                Rebuild();
+            }
+
             ShowStatus(_loc["DiffChangedWhileEditing"]);
-            Recompute();
             return;
         }
         Load(document, keepEdits: false);
@@ -287,7 +309,11 @@ internal sealed class FileDiffDocumentView : DockPanel
         _pendingOverwrite = null;
         _reloadText = null;
         _conflict.IsVisible = false;
-        if (!keepEdits) Baseline = document.After ?? "";
+        if (!keepEdits)
+        {
+            Baseline = document.After ?? "";
+            _editedRight = null;
+        }
         _path.Text = document.OldPath is { Length: > 0 } old ? $"{old} → {document.Path}" : document.Path;
         ToolTip.SetTip(_path, _path.Text);
         _location.Text = document.Location ?? "";
@@ -319,9 +345,10 @@ internal sealed class FileDiffDocumentView : DockPanel
     private void SetMode(bool sideBySide)
     {
         // 切到内联前把右侧的修改记下来,内联显示的就是当前内容;切回并排时再放回编辑器
-        if (!sideBySide && RightEditor is not null) _editedRight = RightEditor.Text;
         _sideBySide.IsChecked = sideBySide;
         _inline.IsChecked = !sideBySide;
+        if (sideBySide && RightEditor is not null || !sideBySide && InlineView is not null) return;
+        if (!sideBySide && RightEditor is not null) _editedRight = RightEditor.Text;
         Rebuild();
     }
 
@@ -351,6 +378,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             _editedRight = null;
             _host2.Child = BuildEditors(left, right);
             Recompute();
+            RevealFirstChangeWhenLoaded(RightEditor!);
             if (!Document.CanEdit && Document.HasFullText && Document.Kind != FileChangeKind.Deleted)
             {
                 ShowStatus(_loc["DiffNotEditable"]);
@@ -358,13 +386,16 @@ internal sealed class FileDiffDocumentView : DockPanel
         }
         else
         {
-            CurrentDiff = LineDiff.Compute(left, right);
+            CurrentDiff = LineDiff.Compute(left, right, _ignoreWhitespace.IsChecked == true);
             var diff = new ToolFileDiff(Document.Path, [CurrentDiff], Document.HasFullText);
             InlineView = new DiffView(diff, _loc, DiffViewMode.Window, languagePath: Document.Path) { Margin = new Thickness(12, 8, 12, 12) };
             // 头部的 +N −M 工具条上已经有了,不重复
             InlineView.Children[0].IsVisible = false;
             _host2.Child = InlineView;
-            ChangeStarts = FindRowStarts(InlineView.Rows);
+            DiffView inline = InlineView;
+            ChangeStarts = FindRowStarts(inline.Rows);
+            inline.RowsChanged += () => ChangeStarts = FindRowStarts(inline.Rows);
+            RevealFirstChangeWhenLoaded(inline);
             if (Document.CanEdit) ShowStatus(_loc["DiffInlineReadOnly"]);
             UpdateChrome();
         }
@@ -374,16 +405,19 @@ internal sealed class FileDiffDocumentView : DockPanel
 
     private Grid BuildEditors(string left, string right)
     {
-        TextEditor leftEditor = LeftEditor = Editor("DiffLeftEditor", left, readOnly: true);
-        TextEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
-        _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"));
-        _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"));
+        AlignedDiffEditor leftEditor = LeftEditor = Editor("DiffLeftEditor", left, readOnly: true);
+        AlignedDiffEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
+        if (IsBusy) rightEditor.IsReadOnly = true;
+        leftEditor.DiffMargin!.OldSide = true;
+        _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"), () => Brush("VelaTextMuted"));
+        _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"), () => Brush("VelaTextMuted"));
         leftEditor.TextArea.TextView.BackgroundRenderers.Add(_leftTint);
         rightEditor.TextArea.TextView.BackgroundRenderers.Add(_rightTint);
         ApplyColorizers();
 
-        rightEditor.Document.TextChanged += (_, _) =>
+        rightEditor.ProjectedTextChanged += (_, _) =>
         {
+            _diffRevision++;
             UpdateChrome();
             _recompute.Stop();
             _recompute.Start();
@@ -453,14 +487,13 @@ internal sealed class FileDiffDocumentView : DockPanel
     /// <summary>测试用:当前左栏比例。</summary>
     internal double LeftShare { get; private set; } = 0.5;
 
-    private static TextEditor Editor(string name, string text, bool readOnly)
+    private AlignedDiffEditor Editor(string name, string text, bool readOnly)
     {
-        var editor = new TextEditor
+        var editor = new AlignedDiffEditor(text)
         {
             Name = name,
-            Document = new TextDocument(text),
             IsReadOnly = readOnly,
-            ShowLineNumbers = true,
+            ShowLineNumbers = false,
             WordWrap = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -471,6 +504,17 @@ internal sealed class FileDiffDocumentView : DockPanel
         editor[!TemplatedControl.ForegroundProperty] = new DynamicResourceExtension("VelaTextPrimary");
         editor[!TemplatedControl.BackgroundProperty] = new DynamicResourceExtension("VelaBgInput");
         editor[!TextEditor.LineNumbersForegroundProperty] = new DynamicResourceExtension("VelaTextMuted");
+        var margin = new DiffLineNumberMargin();
+        margin[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("VelaTextMuted");
+        editor.TextArea.LeftMargins.Insert(0, margin);
+        editor.DiffMargin = margin;
+        if (!readOnly)
+        {
+            if (Path.GetExtension(Document.Path).ToLowerInvariant() is ".cs" or ".csx")
+                editor.TextArea.IndentationStrategy = new AvaloniaEdit.Indentation.CSharp.CSharpIndentationStrategy(editor.Options);
+            editor.Options.HighlightCurrentLine = true;
+            editor.TextArea.TextView[!AvaloniaEdit.Rendering.TextView.CurrentLineBackgroundProperty] = new DynamicResourceExtension("VelaBgHover");
+        }
         AutomationProperties.SetName(editor, name);
         return editor;
     }
@@ -503,6 +547,7 @@ internal sealed class FileDiffDocumentView : DockPanel
 
     private void DetachEditors()
     {
+        _diffRevision++;
         _recompute.Stop();
         _leftColorizer?.Detach();
         RightColorizer?.Detach();
@@ -511,66 +556,111 @@ internal sealed class FileDiffDocumentView : DockPanel
         _leftTint = _rightTint = null;
     }
 
-    /// <summary>按左右编辑器当前内容重算差异:底色、行映射、统计与导航。</summary>
-    internal void Recompute()
+    private async Task RecomputeEditsAsync()
     {
-        if (LeftEditor is null || RightEditor is null) return;
+        if (_computing) return;
         _recompute.Stop();
-        LineDiffResult diff = CurrentDiff = LineDiff.Compute(LeftEditor.Text, RightEditor.Text);
-        int oldCount = Math.Max(1, LeftEditor.Document.LineCount);
-        int newCount = Math.Max(1, RightEditor.Document.LineCount);
-        var oldAnchors = new List<double> { 0 };
-        var newAnchors = new List<double> { 0 };
-        var removed = new HashSet<int>();
-        var added = new HashSet<int>();
-        var starts = new List<int>();
-        int lastNew = 1;
-        bool inChange = false, seenContext = false;
-        foreach (DiffLine line in diff.Lines)
+        if (LeftEditor is null || RightEditor is null) return;
+        string before = LeftEditor.Text;
+        string after = RightEditor.Text;
+        bool ignoreWhitespace = _ignoreWhitespace.IsChecked == true;
+        long revision = _diffRevision;
+        _computing = true;
+        try
         {
-            switch (line.Kind)
-            {
-                case DiffLineKind.Context:
-                    lastNew = line.NewNumber;
-                    seenContext = true;
-                    AddAnchor(line.OldNumber - 1, line.NewNumber - 1);
-                    inChange = false;
-                    break;
-                case DiffLineKind.Removed:
-                    removed.Add(line.OldNumber);
-                    if (!inChange) starts.Add(Math.Min(seenContext ? lastNew + 1 : 1, newCount));
-                    inChange = true;
-                    break;
-                default:
-                    added.Add(line.NewNumber);
-                    if (!inChange) starts.Add(line.NewNumber);
-                    inChange = true;
-                    break;
-            }
+            LineDiffResult diff = await Task.Run(() => LineDiff.Compute(before, after, ignoreWhitespace));
+            if (revision == _diffRevision) ApplyDiff(diff);
         }
-        AddAnchor(oldCount, newCount);
-        _oldAnchors = [.. oldAnchors];
-        _newAnchors = [.. newAnchors];
-        ChangeStarts = starts;
-        _leftTint?.Lines = removed;
-        _rightTint?.Lines = added;
-        LeftEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
-        RightEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
-        UpdateChrome();
-
-        // 锚点两侧都必须严格递增:开头就是一段纯新增 / 纯删除时,第一行未改动内容的行顶在一侧还是 0,
-        // 跳过它,让那段改动和这一行一起按比例摊开,不至于一侧原地不动、另一侧一下跳过去
-        void AddAnchor(double oldTop, double newTop)
+        finally
         {
-            if (oldTop <= oldAnchors[^1] || newTop <= newAnchors[^1]) return;
-            oldAnchors.Add(oldTop);
-            newAnchors.Add(newTop);
+            _computing = false;
         }
     }
 
+    internal void Recompute()
+    {
+        if (LeftEditor is null || RightEditor is null) return;
+        _diffRevision++;
+        _recompute.Stop();
+        ApplyDiff(LineDiff.Compute(LeftEditor.Text, RightEditor.Text, _ignoreWhitespace.IsChecked == true));
+    }
+
+    private void ApplyDiff(LineDiffResult diff)
+    {
+        if (LeftEditor is null || RightEditor is null) return;
+        CurrentDiff = diff;
+        // 仿 Visual Studio:同一处改动的删除行与新增行左右并排,较短一侧在块尾补占位行(画斜线阴影)
+        IReadOnlyList<SideBySideRow> rows = diff.SideBySide();
+        int rowCount = rows.Count;
+        var leftSide = new DiffLine?[rowCount];
+        var rightSide = new DiffLine?[rowCount];
+        var leftPlaceholders = new HashSet<int>();
+        var rightPlaceholders = new HashSet<int>();
+        var leftBrushes = new Dictionary<int, IBrush?>();
+        var rightBrushes = new Dictionary<int, IBrush?>();
+        var starts = new List<int>();
+        IBrush? removedBrush = Brush("VelaError");
+        IBrush? addedBrush = Brush("VelaStatusConnected");
+        (Dictionary<int, DiffTextSpan>? oldSpans, Dictionary<int, DiffTextSpan>? newSpans) = diff.ChangedSpans();
+        var alignedOldSpans = new Dictionary<int, DiffTextSpan>();
+        var alignedNewSpans = new Dictionary<int, DiffTextSpan>();
+        bool inChange = false;
+        for (int index = 0; index < rowCount; index++)
+        {
+            SideBySideRow pair = rows[index];
+            int row = index + 1;
+            leftSide[index] = pair.Old;
+            rightSide[index] = pair.New;
+            if (!pair.IsChange)
+            {
+                inChange = false;
+                continue;
+            }
+            if (!inChange) starts.Add(row);
+            inChange = true;
+            if (pair.Old is { } old)
+            {
+                leftBrushes[row] = removedBrush;
+                if (oldSpans.TryGetValue(old.OldNumber, out DiffTextSpan oldSpan)) alignedOldSpans[row] = oldSpan;
+            }
+            else
+            {
+                leftPlaceholders.Add(row);
+            }
+            if (pair.New is { } added)
+            {
+                rightBrushes[row] = addedBrush;
+                if (newSpans.TryGetValue(added.NewNumber, out DiffTextSpan newSpan)) alignedNewSpans[row] = newSpan;
+            }
+            else
+            {
+                rightPlaceholders.Add(row);
+            }
+        }
+
+        LeftEditor.SetAlignedText(LeftEditor.Text, leftPlaceholders, rowCount);
+        RightEditor.SetAlignedText(RightEditor.Text, rightPlaceholders, rowCount);
+        LeftEditor.DiffMargin?.SetLines(leftSide, kind => kind == DiffLineKind.Removed ? Brush("VelaError") : null);
+        RightEditor.DiffMargin?.SetLines(rightSide, kind => kind == DiffLineKind.Added ? Brush("VelaStatusConnected") : null);
+        _oldAnchors = [0, Math.Max(1, rowCount)];
+        _newAnchors = [0, Math.Max(1, rowCount)];
+        ChangeStarts = starts;
+        _leftTint?.Lines = leftBrushes.Keys.ToHashSet();
+        _rightTint?.Lines = rightBrushes.Keys.ToHashSet();
+        _leftTint?.LineBrushes = leftBrushes;
+        _rightTint?.LineBrushes = rightBrushes;
+        _leftTint?.PlaceholderRows = leftPlaceholders;
+        _rightTint?.PlaceholderRows = rightPlaceholders;
+        _leftTint?.ChangedSpans = alignedOldSpans;
+        _rightTint?.ChangedSpans = alignedNewSpans;
+        LeftEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+        RightEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+        UpdateChrome();
+    }
+
     /// <summary>
-    /// 一侧滚动后把另一侧带过去(仿 VS Code / Visual Studio 的对比视图):纵向按锚点映射 ——
-    /// 未改动的行两边对齐,夹在中间的改动按两侧行数比例摊开,滚过一段新增时另一侧慢慢走、不跳;横向照搬。
+    /// 一侧滚动后把另一侧带过去(仿 VS Code / Visual Studio 的对比视图):纵向按对齐后的物理行号映射;
+    /// 缺失内容对应的不可编辑占位行也会同步滚动,横向照搬。
     /// </summary>
     /// <remarks>
     /// 不用 <c>TextEditor.ScrollToVerticalOffset</c>:AvaloniaEdit 12.0.0 里它和 <c>ScrollToHorizontalOffset</c>
@@ -598,8 +688,8 @@ internal sealed class FileDiffDocumentView : DockPanel
     }
 
     /// <summary>
-    /// 按锚点把一侧的位置(以行为单位,从 0 起,可带小数)换算到另一侧:落在两个锚点之间就线性插值,
-    /// 越过最后一个锚点就一比一往后顺延。
+    /// 按锚点把一侧的位置(以行为单位,从 0 起,可带小数)换算到另一侧;
+    /// 并排编辑器当前使用相同的对齐行号,因此缺失内容也能保持物理位置一致。
     /// </summary>
     internal static double MapAcross(double position, double[] from, double[] to)
     {
@@ -658,8 +748,54 @@ internal sealed class FileDiffDocumentView : DockPanel
         _added.IsVisible = _removed.IsVisible = CurrentDiff is not null || Document.Diff is not null;
         bool dirty = IsDirty;
         _dirtyDot.IsVisible = dirty;
-        _save.IsVisible = _revert.IsVisible = Document.CanEdit && _host is not null;
-        _save.IsEnabled = _revert.IsEnabled = dirty;
+        bool review = !dirty && Document.ReviewEntry is { } entry && entry.Owner.Entries.Contains(entry);
+        _save.IsVisible = _revert.IsVisible = (Document.CanEdit || review) && _host is not null;
+        _save.IsEnabled = _revert.IsEnabled = !IsBusy && (dirty || review);
+        _save.Content = _loc[review ? "DiffKeep" : "DiffSave"];
+        _revert.Content = _loc[review ? "DiffDiscard" : "DiffRevert"];
+        AutomationProperties.SetName(_save, (string)_save.Content);
+        AutomationProperties.SetName(_revert, (string)_revert.Content);
+        ToolTip.SetTip(_save, review ? _save.Content : _loc["DiffSaveTip"]);
+    }
+
+    internal bool IsBusy { get; private set; }
+
+    internal void SetBusy(bool busy)
+    {
+        IsBusy = busy;
+        if (RightEditor is { } right) right.IsReadOnly = busy || !Document.CanEdit;
+        UpdateChrome();
+    }
+
+    internal void FinishReview(ChangedFileEntry entry, bool keep)
+    {
+        if (Document.ReviewEntry != entry) return;
+        if (keep)
+        {
+            Document = Document with { ReviewEntry = null };
+        }
+        else
+        {
+            var restored = new FileDiffDocument(entry.OldPath ?? entry.Path, Document.Location, null, null)
+            { Before = entry.Before, After = entry.Before, HasFullText = entry.Before is not null };
+            Load(restored, keepEdits: false);
+        }
+        ShowStatus(_loc[keep ? "DiffKept" : "DiffDiscarded"]);
+        UpdateChrome();
+    }
+
+    private async Task ReviewAsync(bool keep)
+    {
+        if (_host is null || Document.ReviewEntry is not { } entry) return;
+        string? error = await _host.ReviewAsync(entry, entry.Revision, keep);
+        if (error is not null) ShowStatus(ErrorText(error));
+    }
+
+    internal async Task RevertOrDiscardAsync()
+    {
+        if (IsBusy) return;
+        if (IsDirty) Revert();
+        else await ReviewAsync(keep: false);
     }
 
     private void ShowStatus(string text)
@@ -670,7 +806,7 @@ internal sealed class FileDiffDocumentView : DockPanel
 
     private string ErrorText(string error) => error switch
     {
-        FileTextStore.ErrorSessionGone or FileTextStore.ErrorPathRejected or FileTextStore.ErrorNotText => _loc[error],
+        FileTextStore.ErrorSessionGone or FileTextStore.ErrorPathRejected or FileTextStore.ErrorNotText or "DiffReviewConflict" or "DiffReviewUnavailable" or "DiffReviewDraft" => _loc[error],
         _ => _loc.F("DiffSaveFailed", error)
     };
 
@@ -681,8 +817,21 @@ internal sealed class FileDiffDocumentView : DockPanel
     /// </summary>
     internal async Task SaveAsync()
     {
-        if (_host is null || RightEditor is null || !Document.CanEdit || !IsDirty || Document.RawLocation is not { } location) return;
-        string text = RightEditor.Text;
+        if (IsBusy || _host is null) return;
+        if (!IsDirty)
+        {
+            await ReviewAsync(keep: true);
+            return;
+        }
+        SetBusy(true);
+        try { await SaveDraftAsync(); }
+        finally { SetBusy(false); }
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        if (_host is null || !Document.CanEdit || Document.RawLocation is not { } location) return;
+        string text = RightEditor?.Text ?? _editedRight ?? Baseline;
         FileTextReadResult current = await _host.ReadAsync(location, Document.Path);
         if (current.Error is { } readError)
         {
@@ -731,11 +880,12 @@ internal sealed class FileDiffDocumentView : DockPanel
     /// <summary>冲突提示里选「重新载入」:右侧换成磁盘上的当前内容,作为新的基线(放弃本标签里的修改)。</summary>
     internal void ReloadFromDisk()
     {
-        if (RightEditor is null) return;
         string text = _reloadText ?? "";
         Baseline = text;
         Document = Document with { After = text };
-        RightEditor.Text = text;
+        _editedRight = text;
+        if (RightEditor is { } editor) editor.Text = text;
+        else Rebuild();
         _conflict.IsVisible = false;
         _pendingOverwrite = null;
         ShowStatus(_loc["DiffReloaded"]);
@@ -745,8 +895,19 @@ internal sealed class FileDiffDocumentView : DockPanel
     /// <summary>还原:右侧回到基线。</summary>
     internal void Revert()
     {
-        if (RightEditor is null || !Document.CanEdit) return;
-        RightEditor.Text = Baseline;
+        if (!Document.CanEdit) return;
+        if (RightEditor is null)
+        {
+            _editedRight = Baseline;
+            Rebuild();
+        }
+        else
+        {
+            RightEditor.Text = Baseline;
+        }
+
+        _conflict.IsVisible = false;
+        _pendingOverwrite = null;
         ShowStatus("");
         Recompute();
     }
@@ -779,9 +940,9 @@ internal sealed class FileDiffDocumentView : DockPanel
     {
         TextBlock message = DiffView.Text(_loc["DiffConflict"], "VelaWarning");
         message.TextWrapping = TextWrapping.Wrap;
-        Button overwrite = TextButton("DiffConflictOverwrite", _loc["DiffOverwrite"], () => _ = OverwriteAsync());
-        Button reload = TextButton("DiffConflictReload", _loc["DiffReload"], ReloadFromDisk);
-        Button cancel = TextButton("DiffConflictCancel", _loc["Cancel"], () =>
+        Button overwrite = TextButton("DiffConflictOverwrite", _loc["DiffOverwrite"], TextActionRole.Danger, () => _ = OverwriteAsync());
+        Button reload = TextButton("DiffConflictReload", _loc["DiffReload"], TextActionRole.Secondary, ReloadFromDisk);
+        Button cancel = TextButton("DiffConflictCancel", _loc["Cancel"], TextActionRole.Secondary, () =>
         {
             _conflict.IsVisible = false;
             _pendingOverwrite = null;
@@ -840,12 +1001,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             int? target = direction > 0
                 ? ChangeStarts.Where(l => l > anchor).Cast<int?>().FirstOrDefault()
                 : ChangeStarts.Where(l => l < anchor).Cast<int?>().LastOrDefault();
-            if (target is { } line)
-            {
-                double y = view.GetVisualTopByDocumentLine(Math.Max(1, line - 2));
-                SetScrollOffset(right, new Vector(right.HorizontalOffset, line <= 3 ? 0 : y));
-                right.TextArea.Caret.Line = line;
-            }
+            if (target is { } line) ScrollRightTo(right, line);
             return;
         }
         if (InlineView is null) return;
@@ -866,6 +1022,52 @@ internal sealed class FileDiffDocumentView : DockPanel
         if (to is { } t) scroll.Offset = new Vector(scroll.Offset.X, Math.Max(0, t));
     }
 
+    /// <summary>把右侧编辑器滚到某一行(上面留两行上下文),光标放到那一行;两侧滚动同步把左侧带过去。</summary>
+    private static void ScrollRightTo(AlignedDiffEditor right, int line)
+    {
+        AvaloniaEdit.Rendering.TextView view = right.TextArea.TextView;
+        double y = view.GetVisualTopByDocumentLine(Math.Max(1, line - 2));
+        SetScrollOffset(right, new Vector(right.HorizontalOffset, line <= 3 ? 0 : y));
+        right.TextArea.Caret.Line = line;
+    }
+
+    /// <summary>
+    /// 打开(或重建)后定位到第一处改动,仿 Visual Studio 的对比视图。滚动要等布局完成、ScrollViewer 有了范围才生效,
+    /// 所以挂在 <paramref name="target" /> 的 Loaded 之后执行;其间内容又被重建(换了控件)就作罢。
+    /// </summary>
+    private void RevealFirstChangeWhenLoaded(Control target)
+    {
+        if (target.IsLoaded)
+        {
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Background);
+            return;
+        }
+        target.Loaded += OnLoaded;
+
+        void OnLoaded(object? sender, RoutedEventArgs e)
+        {
+            target.Loaded -= OnLoaded;
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Background);
+        }
+
+        void Reveal()
+        {
+            if (ChangeStarts.Count == 0) return;
+            int first = ChangeStarts[0];
+            try
+            {
+                if (ReferenceEquals(target, RightEditor)) ScrollRightTo(RightEditor, first);
+                else if (ReferenceEquals(target, InlineView) && first < InlineView.Rows.Children.Count)
+                    InlineView.Scroll.Offset = new Vector(InlineView.Scroll.Offset.X,
+                        Math.Max(0, InlineView.Rows.Children[Math.Max(0, first - 2)].Bounds.Y));
+            }
+            catch (Exception)
+            {
+                // 布局还没好(标签已关闭、控件被摘下)时取不到行位置:这次不定位
+            }
+        }
+    }
+
     // ---------- 小部件 ----------
 
     private IBrush? Brush(string key)
@@ -880,6 +1082,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         {
             Name = name,
             Content = DiffView.Icon(icon, "VelaTextSecondary", 12),
+            CornerRadius = new CornerRadius(3),
             Width = 26,
             Height = 24,
             Padding = new Thickness(0),
@@ -894,7 +1097,7 @@ internal sealed class FileDiffDocumentView : DockPanel
         return button;
     }
 
-    private static Button TextButton(string name, string text, Action click)
+    private static Button TextButton(string name, string text, TextActionRole role, Action click)
     {
         var button = new Button
         {
@@ -905,7 +1108,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center
         };
-        button[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+        TextActionStyle.Apply(button, role);
         button[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();

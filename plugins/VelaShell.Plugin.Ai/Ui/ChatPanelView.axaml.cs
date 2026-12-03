@@ -6,7 +6,6 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using LiveMarkdown.Avalonia;
 using Microsoft.Extensions.AI;
@@ -14,6 +13,10 @@ using TextMateSharp.Grammars;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Agent.Web;
 using VelaShell.Plugin.Ai.Chat;
+using VelaShell.Plugin.Ai.Chat.Extensions;
+using VelaShell.Plugin.Ai.Chat.Memory;
+using VelaShell.Plugin.Ai.Chat.Runtime;
+using VelaShell.Plugin.Ai.Chat.Skills;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Sessions;
@@ -23,10 +26,15 @@ namespace VelaShell.Plugin.Ai.Ui;
 /// <summary>顶栏会话下拉的一项:主机标签 + 连接状态点(<c>SessionCombo</c> 的 ItemTemplate 用)。</summary>
 /// <param name="Text">显示文字(<c>用户@主机</c>)。</param>
 /// <param name="Dot">状态点的颜色。画笔在构造项时就解析好,免得为它写一个 bool→Brush 的转换器。</param>
-public sealed record SessionNavItem(string Text, IBrush Dot);
+/// <param name="SessionId">SSH 会话标识;本机为 null。</param>
+public sealed record SessionNavItem(string Text, IBrush Dot, string? SessionId = null);
 
 /// <summary>输入框旁边的本地工作区选择项。</summary>
-public sealed record WorkspaceNavItem(string? Id, string Text, bool IsAdd);
+public sealed record WorkspaceNavItem(string? Id, string Text, bool IsAdd)
+{
+    /// <summary>这一行是不是一个已保存的工作区(「不使用」与「选择…」两行没有可移除的东西)。</summary>
+    public bool CanRemove => !IsAdd && Id is not null;
+}
 
 /// <summary>
 /// 审批方式下拉的一项(<c>ApprovalCombo</c> 的 ItemTemplate 用)。
@@ -64,11 +72,11 @@ public partial class ChatPanelView : UserControl
 
     // ---------- 按会话分桶的对话 ----------
     // 每台机器(顶栏下拉选中的会话;""=不绑机器的通用对话)各持一份 Conversation。
-    // 切下拉 = 换 _active 的引用并把它的面板挂进 ChatScroll;各自的请求在后台独立跑完。
+    // 切下拉 = 换 ActiveConversation 的引用并把它的面板挂进 ChatScroll;各自的请求在后台独立跑完。
     private readonly Dictionary<string, Conversation> _conversations = [with(StringComparer.Ordinal)];
 
     /// <summary>当前正显示的这一份(顶栏共享控件——状态行/用量/忙态——反映的都是它)。</summary>
-    private Conversation _active = null!;
+    internal Conversation ActiveConversation { get; private set; }
 
     /// <summary>
     /// "这一轮属于哪一份"。一轮开始时置为它所属的 Conversation,那之后被 await 串起来的
@@ -78,13 +86,14 @@ public partial class ChatPanelView : UserControl
     private readonly AsyncLocal<Conversation?> _turnScope = new();
 
     /// <summary>本次读写落到哪一份:在某一轮里 = 那一轮的;否则 = 正显示的那一份。</summary>
-    private Conversation Cur => _turnScope.Value ?? _active;
+    private Conversation Cur => _turnScope.Value ?? ActiveConversation;
 
     /// <summary>当前上下文是否就是正显示的那一份(后台轮次据此跳过一切对共享控件的改动)。</summary>
-    private bool IsForeground => _turnScope.Value is null || ReferenceEquals(_turnScope.Value, _active);
+    private bool IsForeground => _turnScope.Value is null || ReferenceEquals(_turnScope.Value, ActiveConversation);
 
     /// <summary>正在重建会话下拉(别把代码回填选中项当成用户在切对话)。</summary>
     private bool _switchingSessions;
+    private int _sessionRefreshVersion;
 
     // 下面这些以前是散落各处的实例字段,现在一律代理到 Cur(=某一轮的那一份 / 正显示的那一份)。
     // 好处是原来一百多处 `_history`/`_cts`/... 的写法一个字都不用改,后台并行却能落到对的那一份上。
@@ -184,45 +193,6 @@ public partial class ChatPanelView : UserControl
         }
     }
 
-    private readonly record struct OAuthAccountSnapshot(string? Id, string? Account, string? Catalog,
-        string? Client, string? Authorization, string? Token, string? Device, string? AccountClaim,
-        string? Exchange, OAuthFlow? Flow, long LoginVersion)
-    {
-        public bool Known => !string.IsNullOrEmpty(Id); // 显示名不是账号身份,不能授权外部令牌替换。
-    }
-
-    private async Task<OAuthAccountSnapshot?> CaptureOAuthAccountAsync(ResolvedModel model,
-        ProviderCredential credential, CancellationToken token)
-    {
-        if (!credential.IsBearerToken) return null;
-        (OAuthTokens? Tokens, long Version) snapshot = await _store.GetTokenSnapshotAsync(model.Provider.Id, token);
-        OAuthTokens? tokens = snapshot.Tokens;
-        if (tokens is null || tokens.AccessToken != credential.Value) throw new ProviderConfigurationChangedException();
-        return CaptureOAuthIssuer(model.Provider) with
-        { Id = tokens.AccountId, Account = tokens.Account, LoginVersion = snapshot.Version };
-    }
-
-    private static OAuthAccountSnapshot CaptureOAuthIssuer(AiProvider provider)
-    {
-        OAuthConfig? oauth = provider.OAuth;
-        return new OAuthAccountSnapshot(null, null, provider.CatalogId, oauth?.ClientId,
-            oauth?.AuthorizationUrl, oauth?.TokenUrl, oauth?.DeviceCodeUrl, oauth?.AccountIdClaim,
-            oauth?.ExchangeUrl, oauth?.Flow, 0);
-    }
-
-    private static bool SameOAuthAccount(OAuthAccountSnapshot? a, OAuthAccountSnapshot? b)
-    {
-        if (a is not { } left || b is not { } right) return a == b;
-        if (left.Known && right.Known)
-            return left with { Account = null, LoginVersion = 0 } == right with { Account = null, LoginVersion = 0 };
-        return left == right;
-    }
-
-    private static bool SameRenewingAccount(ProviderCredential before, ProviderCredential after,
-        OAuthAccountSnapshot? oldAccount, OAuthAccountSnapshot? newAccount, ResolvedModel model)
-        => before.IsBearerToken && after.IsBearerToken && SameOAuthAccount(oldAccount, newAccount)
-            && SameSuggestionDestination(model, before, after)
-            && SameCredential(before with { Value = after.Value, BaseUrl = after.BaseUrl }, after);
     private bool _detached;
     private List<SessionInfo> _sessions = [];
     private bool _switchingView;
@@ -240,14 +210,15 @@ public partial class ChatPanelView : UserControl
         _generatedImages = new GeneratedImageStore(context.DataDirectory);
         // 至少要有一份对话在手(不绑机器的通用对话):任何代理到 Cur 的读写都得有落点。
         // 连上机器后顶栏下拉一选,就切到对应机器那一份(见 SwitchConversation)。
-        _active = NewConversation("");
-        _conversations[""] = _active;
+        ActiveConversation = NewConversation("");
+        _conversations[""] = ActiveConversation;
         _toolbox = new AgentToolbox(context)
         {
             // 工具打在<b>这一轮所属对话</b>绑的那台机器上,而不是此刻下拉选中的那台 ——
             // 否则后台跑着的 A 轮会把命令打到你刚切过去正看的 B 上。工具调用发生在本轮的异步流里,
             // Cur 经 _turnScope 落到 A,取到的正是 A 绑的会话。
             SessionIdProvider = CurrentToolSessionId,
+            UseOpenedSessionAsDefault = false,
             ApprovalHandler = RequestApprovalAsync,
             // 改文件成功后带着前后全文报上来:汇进输入框上方的「已修改文件」、挂到对应工具卡片上画差异。
             // 回调在工具所在的异步流里(可能不在 UI 线程),OnToolFileChanged 先记下所属对话再投递回 UI 线程。
@@ -279,7 +250,7 @@ public partial class ChatPanelView : UserControl
             RequestAutoScroll(force: true);
         };
         // 消息流的实际容器是"当前这一份对话"的面板,运行时挂上;切对话时整体替换(见 SwitchConversation)。
-        ChatScroll.Content = _active.Messages;
+        ChatScroll.Content = ActiveConversation.Messages;
         NewChatButton.Click += (_, _) => StartNewChat();
         // 顶栏下拉换一台机器 = 换一份对话:面板即时切到那台机器自己的聊天(它的请求在后台照跑)。
         // 重建下拉时的代码回填不算(_switchingSessions 挡着),那一步由 RefreshSessionsAsync 自己收尾。
@@ -300,6 +271,7 @@ public partial class ChatPanelView : UserControl
         SetUpInputEditor();
         SetUpAttachments();
         FilePopup.PlacementTarget = InputWrap;
+        CollaborationButton.Click += (_, _) => _context.Commands.TryExecute($"{_context.PluginId}.collaboration");
         SettingsButton.Click += (_, _) => OpenSettingsDialog();
         ToolsButton.Click += (_, _) => OpenToolsDialog();
         HistoryToggle.IsCheckedChanged += (_, _) =>
@@ -541,6 +513,8 @@ public partial class ChatPanelView : UserControl
         ToolTip.SetTip(NewChatButton, $"{_loc["NewChat"]} — {_loc["NewChatTip"]}");
         ToolTip.SetTip(JumpToBottomButton, _loc["ScrollToBottom"]);
         ToolTip.SetTip(UsageMeterTrack, _loc["MeterTip"]);
+        ToolTip.SetTip(CollaborationButton, _loc["CmdCollaboration"]);
+        Avalonia.Automation.AutomationProperties.SetName(CollaborationButton, _loc["CmdCollaboration"]);
         ToolTip.SetTip(SettingsButton, _loc["ModelSettings"]);
         ToolTip.SetTip(ToolsButton, _loc["ConfigureTools"]);
         ToolTip.SetTip(HistoryToggle, _loc["History"]);
@@ -652,6 +626,69 @@ public partial class ChatPanelView : UserControl
     }
 
     /// <summary>
+    /// 把一个工作区从已保存的清单里拿掉(只动清单,不碰磁盘上的目录)。
+    /// </summary>
+    /// <remarks>
+    /// 清单以前只进不出:每选一次新目录就多一行,用久了下拉里全是早就不用的目录。
+    /// 拿掉的若正是当前选中的那个,选择退回「不使用本地工作区」—— 与手动选「无」同一个效果,
+    /// 正在跑的那一轮也当场失去这个目录的授权(工具每次执行前都按当前选择重新校验)。
+    /// </remarks>
+    private async Task RemoveWorkspaceAsync(string id)
+    {
+        try
+        {
+            if (_settings.LocalWorkspaces.RemoveAll(workspace =>
+                    string.Equals(workspace.Id, id, StringComparison.OrdinalIgnoreCase)) == 0)
+            {
+                return;
+            }
+            if (string.Equals(_settings.LocalDefaultWorkspaceId, id, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.LocalDefaultWorkspaceId = null;
+            }
+            RefreshWorkspaceSelector();
+            await PersistSettingsAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message);
+        }
+    }
+
+    private void OnWorkspaceRemoveClick(object? sender, RoutedEventArgs e)
+    {
+        // 按钮长在下拉行里:不吃掉这次点击,行会顺带被选中 —— 刚要删的那个反而成了当前工作区
+        e.Handled = true;
+        if (sender is Control { DataContext: WorkspaceNavItem { CanRemove: true, Id: { } id } })
+        {
+            _ = RemoveWorkspaceAsync(id);
+        }
+    }
+
+    private void OnWorkspaceRemoveAttached(object? sender, VisualTreeAttachmentEventArgs e) => SyncWorkspaceRemove(sender);
+
+    private void OnWorkspaceRemoveDataContextChanged(object? sender, EventArgs e) => SyncWorkspaceRemove(sender);
+
+    /// <summary>
+    /// 移除钮只在<b>展开的下拉行</b>里出现。
+    /// </summary>
+    /// <remarks>
+    /// 同一个 ItemTemplate 也用来画收起时的选中项;那里不能有它 —— 一是输入区那枚芯片要保持紧凑,
+    /// 二是误触的代价不对等(本想点开下拉,却把当前工作区删了)。所以按"祖先里有没有 ComboBoxItem"分。
+    /// </remarks>
+    private void SyncWorkspaceRemove(object? sender)
+    {
+        if (sender is not Button button)
+        {
+            return;
+        }
+        button.IsVisible = button.DataContext is WorkspaceNavItem { CanRemove: true }
+                           && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ComboBoxItem>(button) is not null;
+        ToolTip.SetTip(button, _loc["WorkspaceRemove"]);
+        Avalonia.Automation.AutomationProperties.SetName(button, _loc["WorkspaceRemove"]);
+    }
+
+    /// <summary>
     /// 审批下拉的三档数据项(盾牌形状 + 语义色都挂在数据项上)。
     /// </summary>
     /// <remarks>
@@ -736,15 +773,7 @@ public partial class ChatPanelView : UserControl
         }
     }
 
-    /// <summary>Markdown 链接点击:只放行 http/https,交给宿主的默认浏览器打开。</summary>
-    private void OnMarkdownLinkClicked(object? sender, LinkClickedEventArgs e)
-    {
-        if (e.HRef is { IsAbsoluteUri: true } uri && uri.Scheme is "http" or "https")
-        {
-            _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(uri);
-        }
-        e.Handled = true;
-    }
+    private void OnMarkdownLinkClicked(object? sender, LinkClickedEventArgs e) => OnMarkdownLinkClicked(e);
 
     private void OnLocaleChanged(string locale) => Dispatcher.UIThread.Post(() =>
     {
@@ -849,7 +878,7 @@ public partial class ChatPanelView : UserControl
                 Padding = new Thickness(14, 0),
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
             };
-            ApplyThemeResource(cta, "VelaAccentPillButtonTheme");
+            TextActionStyle.Apply(cta, TextActionRole.Primary);
             cta.Click += (_, _) => OpenSettingsDialog();
             EmptyStateHost.Children.Add(cta);
         }
@@ -1153,8 +1182,9 @@ public partial class ChatPanelView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             conv.Breakdown = breakdown;
-            if (ReferenceEquals(conv, _active)) UpdateUsageText();
+            if (ReferenceEquals(conv, ActiveConversation)) UpdateUsageText();
         });
+        _context.Log.Debug(conv.CacheDiagnostics.Observe(outgoing, options, conv.SummarizedThrough, conv.DroppedFromContext));
     }
 
     /// <summary>用量悬停面板(第一次有用量时建,之后就地刷新)。</summary>
@@ -1262,9 +1292,7 @@ public partial class ChatPanelView : UserControl
         System.Globalization.CultureInfo.InvariantCulture);
 
     private string? SelectedSessionId
-        => _sessions.Count > 0 && SessionCombo.SelectedIndex >= 0 && SessionCombo.SelectedIndex < _sessions.Count
-            ? _sessions[SessionCombo.SelectedIndex].SessionId
-            : null;
+        => (SessionCombo.SelectedItem as SessionNavItem)?.SessionId;
 
     /// <summary>
     /// 当前这一轮的工具该打在哪台机器上:本轮所属对话绑的那条会话(<c>""</c> 通用对话 = 不绑,给 null)。
@@ -1273,7 +1301,7 @@ public partial class ChatPanelView : UserControl
     /// 工具调用发生在本轮的异步流里,<see cref="Cur" /> 经 <see cref="_turnScope" /> 落到本轮那份对话,
     /// 所以后台轮次取到的是它自己那台机器,而不是此刻下拉选中的那台。
     /// </remarks>
-    private string? CurrentToolSessionId()
+    internal string? CurrentToolSessionId()
     {
         string key = Cur.SessionKey;
         return string.IsNullOrEmpty(key) ? null : key;
@@ -1285,15 +1313,17 @@ public partial class ChatPanelView : UserControl
     {
         try
         {
+            int version = ++_sessionRefreshVersion;
             IReadOnlyList<SessionInfo> all = await _context.Sessions.ListAsync();
-            string? previous = SelectedSessionId;
-            _sessions = [.. all.Where(s => s.State == SessionState.Connected)];
             // 顶栏的会话行显示的是<b>连接的名字</b>,不是 user@host。名字在已保存的配置里
             // (会话树上那个用户认得的名),而在途会话本身不带它 —— 按 主机/端口/用户 对回去取。
             // 对不上的(临时会话、没起名的)退回 user@host,总有个能认的落点。
             Dictionary<(string, int, string), string> names = await LoadSessionNamesAsync();
-            // 顶栏的会话行前面带一颗状态点。列表里只有"已连接"的会话,所以点恒为绿;
-            // 一台都没有时那条占位项给灰点 —— 空着不画反而会让整行的对齐跳一下。
+            if (version != _sessionRefreshVersion)
+            {
+                return;
+            }
+            _sessions = [.. all.Where(s => s.State == SessionState.Connected)];
             IBrush online = FindBrush("VelaStatusConnected") ?? Brushes.LimeGreen;
             IBrush offline = FindBrush("VelaTextMuted") ?? Brushes.Gray;
             // 重建下拉这一下会连带触发 SelectionChanged,但那只是代码回填、不是用户在切对话 ——
@@ -1301,11 +1331,13 @@ public partial class ChatPanelView : UserControl
             _switchingSessions = true;
             try
             {
-                SessionCombo.ItemsSource = _sessions.Count == 0
-                    ? (IReadOnlyList<SessionNavItem>)[new SessionNavItem(_loc["NoSession"], offline)]
-                    : [.. _sessions.Select(s => new SessionNavItem(SessionLabel(s, names), online))];
-                int keep = _sessions.FindIndex(s => s.SessionId == previous);
-                SessionCombo.SelectedIndex = keep >= 0 ? keep : 0;
+                // 首次打开仍默认第一台已连接机器。之后按当前对话恢复,包括没有 SSH id 的本机。
+                bool first = SessionCombo.ItemsSource is null;
+                List<SessionNavItem> items = [.. _sessions.Select(s => new SessionNavItem(SessionLabel(s, names), online, s.SessionId)),
+                    new SessionNavItem(_loc["LocalWorkspace"], offline)];
+                int keep = items.FindIndex(i => (i.SessionId ?? "") == ActiveConversation.SessionKey);
+                SessionCombo.ItemsSource = items;
+                SessionCombo.SelectedIndex = first || keep < 0 ? 0 : keep;
             }
             finally
             {
@@ -1331,12 +1363,18 @@ public partial class ChatPanelView : UserControl
         };
         // 链接是冒泡路由事件,挂在这条面板上就覆盖它里面的所有气泡。
         messages.AddHandler(MarkdownTextBlock.LinkClickEvent, OnMarkdownLinkClicked);
-        return new Conversation(sessionKey, messages);
+        var conversation = new Conversation(sessionKey, messages);
+        // 「你应该知道」条目可能在后台轮次里、不在 UI 线程上写入:投递回来,只在它正显示时重画
+        conversation.Notes.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(conversation, ActiveConversation)) RefreshNotes();
+        });
+        return conversation;
     }
 
     /// <summary>
     /// 切到某台机器(<paramref name="key" /> = 会话 id;<c>""</c> = 通用对话)的那份对话:
-    /// 换 <see cref="_active" /> 的引用、把它的面板挂进 <c>ChatScroll</c>、再把共享顶栏对齐到它。
+    /// 换 <see cref="ActiveConversation" /> 的引用、把它的面板挂进 <c>ChatScroll</c>、再把共享顶栏对齐到它。
     /// </summary>
     /// <remarks>
     /// 是<b>换引用</b>不是重建:目标那份对话(含它的历史气泡、在途请求)一直在内存里活着,
@@ -1344,7 +1382,7 @@ public partial class ChatPanelView : UserControl
     /// </remarks>
     private void SwitchConversation(string key)
     {
-        if (ReferenceEquals(Cur, _active) && _active.SessionKey == key)
+        if (ReferenceEquals(Cur, ActiveConversation) && ActiveConversation.SessionKey == key)
         {
             return;
         }
@@ -1353,27 +1391,29 @@ public partial class ChatPanelView : UserControl
             target = NewConversation(key);
             _conversations[key] = target;
         }
-        if (ReferenceEquals(target, _active))
+        if (ReferenceEquals(target, ActiveConversation))
         {
             return;
         }
-        _active = target;
-        ChatScroll.Content = _active.Messages;
+        ActiveConversation = target;
+        ChatScroll.Content = ActiveConversation.Messages;
         RefreshForeground();
     }
 
     /// <summary>把共享的顶栏控件(忙态 / 状态行 / 用量 / 排队芯片 / 空状态)对齐到当前显示的这份对话。</summary>
     private void RefreshForeground()
     {
-        SetBusy(_active.Busy);
-        StatusText.Text = _active.Status;
+        SetBusy(ActiveConversation.Busy);
+        StatusText.Text = ActiveConversation.Status;
         StatusText.Classes.Remove("retrying");
         RenderQueuedChips();
         UpdateUsageText();
         UpdateEmptyState();
         // 切到别的对话时上一份的后续提问药丸不再相关;各份的后续提问是即时算的,不做保留。
         RefreshChangedFiles();
+        RefreshNotes();
         ClearSuggestions();
+        RenderRuntimeCard(ActiveConversation.RuntimeTelemetry);
         RequestAutoScroll(force: true);
         UpdateJumpToBottomButton();
     }
@@ -1388,6 +1428,24 @@ public partial class ChatPanelView : UserControl
         if (IsForeground)
         {
             StatusText.Text = text;
+        }
+    }
+
+    private void RenderRuntimeCard(AgentRunTelemetry? telemetry)
+    {
+        RuntimeBar.IsVisible = telemetry is not null;
+        if (telemetry is not { } value) return;
+        RuntimeText.Text = _loc.F("AgentRuntime", value.Status, value.ToolCalls,
+            value.SuccessfulToolCalls, value.FailedToolCalls,
+            value.ElapsedMilliseconds / 1000d);
+    }
+
+    private void RecordRuntimeTelemetry(Conversation conversation, AgentRunTelemetry telemetry)
+    {
+        conversation.RuntimeTelemetry = telemetry;
+        if (ReferenceEquals(ActiveConversation, conversation))
+        {
+            RenderRuntimeCard(telemetry);
         }
     }
 
@@ -1594,7 +1652,11 @@ public partial class ChatPanelView : UserControl
     /// 已经备好的那一条(排队时就展开过引用、并过附件)。给了它就不再重新展开 ——
     /// 排队期间远端文件可能已经变了,发出去的该是用户按下回车那一刻的那份。
     /// </param>
-    private async Task SendAsync(string text, bool fromUser = true, SteeringMessage? prepared = null)
+    /// <param name="userInitiated">
+    /// 这一轮是否由用户本人发起(决定能否拿到 <c>run_local_command</c>)。省略时与 <paramref name="fromUser" /> 相同;
+    /// 排队、编辑重发、继续这些「不是从输入框直接发、但确是用户操作」的路径显式传 true。
+    /// </param>
+    private async Task SendAsync(string text, bool fromUser = true, SteeringMessage? prepared = null, bool? userInitiated = null)
     {
         // 初始化不再随构造跑完(见 InitAsync),设置可能还没到手。这时直接往下走会撞上
         // "尚未配置模型"并把设置窗口弹到脸上 —— 而用户什么都没配错。已完成时这里是一次同步返回。
@@ -1676,9 +1738,19 @@ public partial class ChatPanelView : UserControl
         CancellationToken token = Cts.Token;
         string runId = Guid.NewGuid().ToString("N");
         CommandJobRunScope runScope = _toolbox.BeginRun(conv.ConversationId, runId, cancellationToken: token);
-        var execution = new AgentExecution(runId, () => runScope.HasUnknownOutcome, () => runScope.HasDeniedExecution);
-        var coordinator = new AgentRunCoordinator(runScope, execution);
+        AgentRuntimeBundle runtime = AgentRuntimeFactory.Create(runId, runScope, _settings.Approval,
+            _toolbox.ApprovalHandler, () => runScope.HasUnknownOutcome, () => runScope.HasDeniedExecution,
+            runScope.MarkExecutionDenied, _toolbox);
+        AgentExecution execution = runtime.Execution;
+        AgentRunCoordinator coordinator = runtime.Coordinator;
         conv.RunScope = runScope;
+        conv.RuntimeTelemetry = null;
+        void OnRuntimeEvent(AgentRunEvent _)
+        {
+            AgentRunTelemetry telemetry = runtime.Snapshot.ToTelemetry();
+            Dispatcher.UIThread.Post(() => RecordRuntimeTelemetry(conv, telemetry));
+        }
+        runtime.Events.Appended += OnRuntimeEvent;
         var runCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         conv.RunCompleted = runCompleted;
         AssistantBubble? bubble = null;
@@ -1705,7 +1777,6 @@ public partial class ChatPanelView : UserControl
         // 这一轮的回答是被截断 / 过滤收尾的(照常完成):终止原因的文案键,收尾时附一句提示
         string? truncation = null;
         ProviderCredential verifiedCredential = default;
-        OAuthAccountSnapshot? verifiedAccount = null;
         long verifiedProviderVersion = AiSettingsStore.ProviderConfigurationVersion(provider.Provider);
         string? selectedKeyId = null;
         var keyStates = _settings.Providers.Where(p => p.Auth == AuthMethod.ApiKey && p.Models.Any(m => !m.HasOwnApiKey))
@@ -1744,6 +1815,16 @@ public partial class ChatPanelView : UserControl
                 {
                     AddAttachmentFailureNote(unreadable);
                 }
+                // /技能名 请求:送给模型的那份附上该技能的指令;气泡与历史里仍是用户敲的那一行(见 SkillInvocation)
+                if (fromUser && SkillInvocation.TryExpand(modelText, InvocableSkills()) is { } invoked)
+                {
+                    modelText = invoked;
+                }
+                // 扩展包的 /命令 参数:按它的提示词模板展开(技能同名时上面先用了技能)
+                else if (fromUser && ExtensionRuntime.TryExpandCommand(modelText, ActivePacks()) is { } command)
+                {
+                    modelText = command;
+                }
                 // 本地附件并进这一轮:图片作为视觉输入,文本附件接在正文后面
                 userMessage = new ChatMessage(ChatRole.User, BuildUserContents(modelText));
             }
@@ -1757,6 +1838,7 @@ public partial class ChatPanelView : UserControl
             ClearAttachments();
             bubble = new AssistantBubble(this);
             BindTransfers(runScope, bubble);
+            bubble.CommandRun = runScope;
             ActiveBubble = bubble;
             MessagesPanel.Children.Add(bubble.Root);
             TrimMessageWindow(); // 常驻条数封顶,别让可视树越聊越长
@@ -1770,6 +1852,10 @@ public partial class ChatPanelView : UserControl
             // 中途有人改了模式下拉,也不该把正在跑的这一轮升格成 Agent:那会让同一轮
             // 前后带的工具不一致,甚至给本该只读的对话补上能动手的。
             ChatMode mode = _settings.Mode;
+            if (mode == ChatMode.Agent)
+            {
+                runtime.BeginImplicitPlan(userMessage.Text);
+            }
             string? imageModelId = _settings.ImageModelId;
             bool imageToolsEnabled = mode != ChatMode.Plan && _settings.ImageToolsEnabled && !AiSettingsStore.IsImageModel(provider);
             bool usesToolLoop = !AiSettingsStore.IsImageModel(provider) && (mode != ChatMode.Chat || imageToolsEnabled);
@@ -1783,7 +1869,8 @@ public partial class ChatPanelView : UserControl
             if (usesToolLoop && mode == ChatMode.Agent)
             {
                 checkpointWriter = new RunCheckpointWriter(Checkpoints, execution, turnConversationId, runId,
-                    userMessage.Text, modelLabel, () => activeCompactor?.Summary ?? "");
+                    userMessage.Text, modelLabel, () => activeCompactor?.Summary ?? "",
+                    () => runtime.Orchestration.State);
             }
 
             ReasoningLevel? turnOverride = provider.ReasoningOverride;
@@ -1850,7 +1937,7 @@ public partial class ChatPanelView : UserControl
             }
 
             void RecordProbeUsage(UsageDetails usage) => RecordUsage(usage, isContext: false);
-            // 已选 Key 槽保持固定;MCP/摘要等待后订阅续期和思考能力变化仍须重新证明。
+            // 已选 Key 槽保持固定;MCP/摘要等待后仍须复验凭据与思考能力。
             async Task<bool> RefreshBeforeSendAsync()
             {
                 if (AiSettingsStore.ProviderConfigurationVersion(current.Provider) != verifiedProviderVersion)
@@ -1861,11 +1948,9 @@ public partial class ChatPanelView : UserControl
                     throw new ProviderConfigurationChangedException();
                 }
                 (ProviderCredential latest, string? latestKeyId) = await _store.ResolveCredentialWithKeyIdAsync(current, keyId: selectedKeyId, cancellationToken: token);
-                OAuthAccountSnapshot? latestAccount = await CaptureOAuthAccountAsync(current, latest, token);
-                bool renewal = SameRenewingAccount(verifiedCredential, latest, verifiedAccount, latestAccount, current);
-                if (!SameOAuthAccount(verifiedAccount, latestAccount) || (!SameCredential(verifiedCredential, latest) && !renewal))
+                if (!SameCredential(verifiedCredential, latest))
                     throw new ProviderConfigurationChangedException();
-                bool stillVerified = latestKeyId == selectedKeyId && SameCredential(verifiedCredential, latest)
+                bool stillVerified = latestKeyId == selectedKeyId
                     && await StillVerifiedAsync(current, verifiedCredential, token, verifiedModel, selectedKeyId, verifiedProviderVersion);
                 ResolvedModel? latestModel = _settings.FindModel(current.Id);
                 if (stillVerified && latestModel is not null
@@ -1878,7 +1963,6 @@ public partial class ChatPanelView : UserControl
                 {
                     throw new ProviderConfigurationChangedException();
                 }
-                // 已在发送前刷新;下面的复验只读取落库凭据,不再次旋转令牌。
                 if (hop == 0 && !mustRevalidateProbe && selectedKeyId is null)
                 {
                     current = WithTurn(_settings.FindModel(current.Id)!);
@@ -1886,10 +1970,6 @@ public partial class ChatPanelView : UserControl
                 }
                 else
                 {
-                    if (!renewal && !SameCredential(verifiedCredential, latest))
-                    {
-                        throw new ProviderConfigurationChangedException();
-                    }
                     ResolvedModel fresh = _settings.FindModel(current.Id)!;
                     current = WithTurn(fresh);
                     verifiedVersion = _health.Version;
@@ -1902,7 +1982,6 @@ public partial class ChatPanelView : UserControl
                     }
                     verifiedCredential = latest;
                 }
-                verifiedAccount = latestAccount;
                 if (!await StillVerifiedAsync(current, verifiedCredential, token, verifiedModel, selectedKeyId, verifiedProviderVersion)
                     || _settings.FindModel(current.Id) is not { } verifiedFresh
                     || current.Reasoning != WithTurn(verifiedFresh).Reasoning)
@@ -1928,28 +2007,13 @@ public partial class ChatPanelView : UserControl
                 }
 
                 (ProviderCredential latestCredential, string? latestKeyId) = await _store.ResolveCredentialWithKeyIdAsync(current, keyId: selectedKeyId, cancellationToken: cancellationToken);
-                OAuthAccountSnapshot? account = await CaptureOAuthAccountAsync(current, latestCredential, cancellationToken);
-                bool renewed = !SameCredential(verifiedCredential, latestCredential);
-                if (latestKeyId != selectedKeyId || !SameOAuthAccount(verifiedAccount, account)
-                    || (renewed && !SameRenewingAccount(verifiedCredential, latestCredential, verifiedAccount, account, current))
-                    || !await StillVerifiedAsync(current, latestCredential, cancellationToken, verifiedModel, selectedKeyId, verifiedProviderVersion)
-                    || !SameOAuthAccount(account, await CaptureOAuthAccountAsync(current, latestCredential, cancellationToken)))
+                if (latestKeyId != selectedKeyId || !SameCredential(verifiedCredential, latestCredential)
+                    || !await StillVerifiedAsync(current, latestCredential, cancellationToken, verifiedModel, selectedKeyId, verifiedProviderVersion))
                 {
                     throw new ProviderConfigurationChangedException();
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                if (hop > 0 && renewed)
-                {
-                    string oldEndpoint = string.IsNullOrWhiteSpace(verifiedCredential.BaseUrl) ? current.BaseUrl : verifiedCredential.BaseUrl;
-                    string newEndpoint = string.IsNullOrWhiteSpace(latestCredential.BaseUrl) ? current.BaseUrl : latestCredential.BaseUrl;
-                    // 最后发送护栏不重新授权目的地；下一站必须先经过正常候选探活。
-                    if (!string.Equals(oldEndpoint, newEndpoint, StringComparison.Ordinal))
-                        throw new ProviderConfigurationChangedException();
-                }
-                if (renewed) Steering!.ReplaceInnerClient(_store.CreateClient(current, latestCredential, callerCountsRetries: true));
-                verifiedCredential = latestCredential;
-                verifiedAccount = account;
                 ApiKeyTurnState? state = keyStates.GetValueOrDefault(current.Provider.Id);
                 if (formal && selectedKeyId is { } firstKey && state is { Balance: true, CursorAdvanced: false })
                 {
@@ -2097,11 +2161,8 @@ public partial class ChatPanelView : UserControl
                     {
                         throw new ProviderConfigurationChangedException();
                     }
-                    OAuthAccountSnapshot issuerBeforeResolve = CaptureOAuthIssuer(current.Provider);
                     (ProviderCredential initialCredential, string? initialKeyId) = await SelectFirstApiKeyAsync(current, keyStates.GetValueOrDefault(current.Provider.Id), automatic: false, token)
                         ?? throw new ProviderConfigurationChangedException();
-                    if (initialCredential.IsBearerToken && CaptureOAuthIssuer(current.Provider) != issuerBeforeResolve)
-                        throw new ProviderConfigurationChangedException();
                     if (AiSettingsStore.ProviderConfigurationVersion(current.Provider) != verifiedProviderVersion)
                         throw new ProviderConfigurationChangedException();
                     if (!string.Equals(current.Model, verifiedModel, StringComparison.Ordinal)
@@ -2110,7 +2171,6 @@ public partial class ChatPanelView : UserControl
                         throw new ProviderConfigurationChangedException();
                     }
                     verifiedCredential = initialCredential;
-                    verifiedAccount = await CaptureOAuthAccountAsync(current, verifiedCredential, token);
                     selectedKeyId = initialKeyId;
                     credentialReady = true;
                 }
@@ -2121,20 +2181,7 @@ public partial class ChatPanelView : UserControl
                 SteeringChatClient steering = WrapForSteering(inner);
                 client = steering;
                 await BeginSteering(steering);
-                options = new ChatOptions
-                {
-                    MaxOutputTokens = current.MaxTokens,
-                    Temperature = current.Temperature,
-                    TopP = current.TopP,
-                    StopSequences = SplitLines(current.StopSequences)
-                };
-                // 思考档位:Default 表示"不带这个参数",交给服务端的默认行为。两家协议的翻译方式
-                // 不同(OpenAI 认 ChatOptions.Reasoning,Anthropic 只认请求体里的 thinking),
-                // 差异全收在 AiSettingsStore.ApplyReasoning 里。
-                AiSettingsStore.ApplyReasoning(options, current);
-                // 这一家端点不认的参数在这儿摘掉(私有后端常常只是标准协议的受限子集,
-                // 多发一个字段就整轮 400)。差异全在目录数据里,见 UnsupportedParameters。
-                AiSettingsStore.ApplyEndpointQuirks(options, current);
+                options = CreateRequestOptions(current, turnConversationId);
                 // 检索优先走供应商自带的服务端工具:它跑在模型那一侧,不经本机,结果自带引用。
                 // 但只有 Anthropic Messages 与 OpenAI Responses 认这套,其余协议(Chat Completions、
                 // Ollama、多数中转站)解不出来,回落到插件自带的 web_search。用户可以在全局设置里关掉。
@@ -2142,6 +2189,12 @@ public partial class ChatPanelView : UserControl
                                     && _settings.WebSearch.Enabled
                                     && _settings.WebSearch.PreferProviderNative
                                     && NativeWebSearch.IsSupported(current.Protocol);
+                // 技能:每轮现扫(用户级目录 + 允许读取的已授权工作区),新放进去的技能下一轮就能用;
+                // 停用的、解析失败的不进来。技能目录只在本轮真的暴露了 load_skill 时进系统提示词。
+                // 扩展包:每轮现取生效的(已安装、启用),它们的技能并进技能目录,已确认的 MCP 服务器并进 MCP 来源
+                IReadOnlyList<ActivePack> turnPacks = ActivePacks();
+                IReadOnlyList<SkillInfo> turnSkills = mode == ChatMode.Chat ? []
+                    : SkillCatalog.Enabled(_settings.DisabledSkills, GetActiveLocalWorkspaces(), ExtensionRuntime.SkillDirectories(turnPacks));
                 // 纯对话模式不给任何工具;计划模式只给只读工具(见 AgentToolbox.CreateTools)
                 if (usesToolLoop)
                 {
@@ -2155,11 +2208,9 @@ public partial class ChatPanelView : UserControl
                         // 子任务的请求同样是已计费的真实用量,并进这段对话的收发计数(不算进上下文占用)
                         usage => Dispatcher.UIThread.Post(() => RecordUsage(usage, isContext: false)),
                         compactContext: _settings.CompactContext);
-                    subagents ??= new SubagentOrchestrator(
-                        (request, childToken) => subagentRunner!.RunAsync(subagents!, request, childToken), token);
-                    subagents.ModelChoices = SubagentRunner.ModelChoices(_settings, current.Provider.Id);
-                    subagents.ModelCatalog = SubagentRunner.ModelCatalog(_settings, current.Provider.Id, current.Id);
-                    subagents.DefaultModelId = current.Id;
+                    subagents ??= subagentRunner.CreateOrchestrator(token);
+                    // 换站后候选按新的这一站重排(编排器沿用,已在跑的子任务不受影响)
+                    SubagentRunner.UseCandidates(subagents, _settings, current.Provider.Id, current.Id);
                     if (bubble is not null && !_subagentSnapshotSources.ContainsKey(bubble))
                     {
                         SubagentOrchestrator observed = subagents;
@@ -2184,27 +2235,37 @@ public partial class ChatPanelView : UserControl
                     _toolbox.LocalMaxFileBytes = _settings.LocalMaxFileBytes;
                     _toolbox.LocalMaxDirectoryEntries = _settings.LocalMaxDirectoryEntries;
                     subagentTemplate ??= _toolbox.CreateSubagentToolbox();
-                    IList<AITool> tools = mode == ChatMode.Chat ? [] : _toolbox.CreateTools(mode, nativeSearch, runScope);
-                    if (bubble?.ImageTools is { } imageTools)
-                        foreach (AITool tool in imageTools.CreateTools(_settings, current.Provider.Id)) tools.Add(tool);
-                    // 计划模式下不接 MCP:那些工具的副作用由第三方服务器说了算,插件无从判断,
-                    // 而"计划"的承诺是这一步不动任何东西。
-                    if (mode == ChatMode.Agent && _settings.McpServers.Any(s => s.Enabled))
+                    // 本轮工具:内置 → 作图 → 「你应该知道」→ MCP,模式与停用规则在 TurnToolAssembly 里统一执行
+                    SubagentOrchestrator turnSubagents = subagents;
+                    var mcpSource = new McpToolSource(_mcp, ExtensionRuntime.McpServers(_settings, turnPacks), _mcpApproval, GetActiveLocalWorkspaces())
                     {
-                        SetStatus(_loc["McpConnecting"]);
-                        McpManager.ToolLease lease = await _mcp.AcquireToolsAsync(
-                            _settings.McpServers, _mcpApproval, token, GetActiveLocalWorkspaces());
-                        mcpLeases.Add(lease);
-                        List<AITool> mcpTools = lease.Tools;
-                        List<string> mcpErrors = lease.Errors;
-                        subagents.ReadOnlyMcpTools = McpManager.FilterReadOnlyTools(mcpTools);
-                        foreach (AITool tool in mcpTools)
-                        {
-                            tools.Add(tool);
-                        }
-                        SetStatus(mcpErrors.Count > 0
-                            ? $"{_loc["Error"]} (MCP): {string.Join("; ", mcpErrors)}"
-                            : "");
+                        Connecting = () => SetStatus(_loc["McpConnecting"]),
+                        Connected = errors => SetStatus(errors.Count > 0 ? $"{_loc["Error"]} (MCP): {string.Join("; ", errors)}" : ""),
+                        ReadOnlyTools = readOnly => turnSubagents.ReadOnlyMcpTools = readOnly
+                    };
+                    IList<AITool> tools;
+                    try
+                    {
+                        tools = await new TurnToolAssembly(mode, _toolbox.DisabledTools)
+                            .Add(m => m != ChatMode.Chat, () => _toolbox.CreateTools(mode, nativeSearch, runScope,
+                                // 本机命令只给用户本人发起的轮次:键入、排队、编辑重发、继续都算;外部注入(SendExternal)不算。
+                                // 本机工作区与远端会话是两套目标;即使当前对话绑定 SSH,也允许用户明确批准本机 shell 命令。
+                                interactiveLocal: userInitiated ?? fromUser,
+                                workspaceGate: async action => await Dispatcher.UIThread.InvokeAsync(() => action(GetActiveLocalWorkspaces()))))
+                            // 作图:是否启用在开跑时已定(bubble.ImageTools 只在启用时有),对话模式也给
+                            .Add(_ => bubble?.ImageTools is not null, () => bubble!.ImageTools!.CreateTools(_settings, current.Provider.Id))
+                            // 「你应该知道」:只写进这份对话自己的提示条,没有副作用,计划模式也给;只在桌面面板有
+                            .Add(m => m != ChatMode.Chat, () => [conv.Notes.CreateTool()])
+                            .Add(new SkillToolSource(turnSkills))
+                            // 记忆:只在桌面面板、记忆开启时给保存 / 修改 / 删除(仅 Agent 模式,见 MemoryToolSource)
+                            .Add(new MemoryToolSource(Memories) { Enabled = _settings.MemoryEnabled })
+                            .Add(mcpSource)
+                            .BuildAsync(token);
+                    }
+                    finally
+                    {
+                        // 租约拿到就登记,装配中途出错也在轮次结束时释放
+                        if (mcpSource.Lease is { } lease) mcpLeases.Add(lease);
                     }
                     // MCP await 后先复验；更新后必须同时重建裸客户端与正式请求参数。
                     if (await RefreshBeforeSendAsync())
@@ -2215,15 +2276,7 @@ public partial class ChatPanelView : UserControl
                         steering = WrapForSteering(inner);
                         client = steering;
                         await BeginSteering(steering);
-                        options = new ChatOptions
-                        {
-                            MaxOutputTokens = current.MaxTokens,
-                            Temperature = current.Temperature,
-                            TopP = current.TopP,
-                            StopSequences = SplitLines(current.StopSequences)
-                        };
-                        AiSettingsStore.ApplyReasoning(options, current);
-                        AiSettingsStore.ApplyEndpointQuirks(options, current);
+                        options = CreateRequestOptions(current, turnConversationId);
                     }
                     if (nativeSearch)
                     {
@@ -2257,6 +2310,7 @@ public partial class ChatPanelView : UserControl
                     client = new RecoveringChatClient(client, execution, _loc["ContinuationBoundary"],
                             (attempt, failure) => Dispatcher.UIThread.Post(() => SetStatus(retryStatus = _loc.F(
                                 failure is HealthProbe.EmptyReplyException ? "RetryingEmptyReply" : "Retrying", attempt))),
+                            delay: RetryDelayOverride,
                             recovered: () => Dispatcher.UIThread.Post(() =>
                             {
                                 if (Cur.Status == retryStatus) SetStatus("");
@@ -2272,15 +2326,7 @@ public partial class ChatPanelView : UserControl
                     steering = WrapForSteering(inner);
                     client = steering;
                     await BeginSteering(steering);
-                    options = new ChatOptions
-                    {
-                        MaxOutputTokens = current.MaxTokens,
-                        Temperature = current.Temperature,
-                        TopP = current.TopP,
-                        StopSequences = SplitLines(current.StopSequences)
-                    };
-                    AiSettingsStore.ApplyReasoning(options, current);
-                    AiSettingsStore.ApplyEndpointQuirks(options, current);
+                    options = CreateRequestOptions(current, turnConversationId);
                 }
                 if (!AiSettingsStore.IsImageModel(current))
                 {
@@ -2291,15 +2337,17 @@ public partial class ChatPanelView : UserControl
                     }, token);
                 }
                 // 装配上下文:摘要 + 近几轮原文,按窗口裁剪并把相邻同角色的消息并起来(见 ContextBuilder)
-                RequestContext request = ContextBuilder.Build(
-                    BuildSystemPrompt(current, mode, nativeSearch)
-                    + (SubagentRunner.HasDelegation(options.Tools) ? SubagentRunner.DelegationGuidance : "")
-                    + (SubagentRunner.HasTeam(options.Tools) ? SubagentRunner.TeamGuidance : "")
-                    + (imageToolsEnabled
-                        ? "\nImage tools are available. For explicit image creation requests, use generate_image with a standalone prompt incorporating the relevant conversation details. " +
-                          "For changes to an existing image use edit_image with its exact conversation image ID. Do not claim success before the tool succeeds. " +
-                          "Never automatically retry failed image operations. Do not include unrelated terminal content or secrets in image prompts.\n" + ImagesFor(conv).Describe()
-                        : ""), History, current.MaxInputTokens, current.MaxTokens,
+                string systemPrompt = new SystemPromptBuilder()
+                    .Add(SystemPromptBuilder.Base, BuildSystemPrompt(mode, nativeSearch))
+                    .AddToolGuidance(options.Tools)
+                    .Add(SystemPromptBuilder.Images, imageToolsEnabled ? ImageGuidance : null)
+                    .AddSkills(options.Tools, turnSkills)
+                    // 记忆清单:三种模式都放(对话 / 计划模式只读);关了记忆就不放
+                    .Add(SystemPromptBuilder.Memory, _settings.MemoryEnabled ? MemoryToolSource.Index(Memories.List()) : null)
+                    // 专用提示词按当前这一站取(故障转移换站后跟着换),不读界面选中的那家,免得把别家的专用提示词发出去
+                    .AddCustom(current.SystemPrompt, _settings.SystemPrompt)
+                    .Build();
+                RequestContext request = ContextBuilder.Build(systemPrompt, History, current.MaxInputTokens, current.MaxTokens,
                     ContextSummary, SummarizedThrough);
                 requestMessages = request.Messages;
                 DroppedFromContext = request.DroppedMessages;
@@ -2312,16 +2360,6 @@ public partial class ChatPanelView : UserControl
                 }
                 // 这一段(系统提示词、历史、这次的用户消息)运行内压缩不清不折
                 runCompactor?.PrefixCount = requestMessages.Count;
-                // Anthropic 的提示词缓存断点(其它协议不认这个标记,打了也只是多一个被忽略的字段)
-                if (current.Protocol == ChatProtocol.AnthropicMessages && current.PromptCaching)
-                {
-                    PromptCache.Apply(requestMessages);
-                }
-                else
-                {
-                    // 关掉之后要把历史上残留的标记抹干净,否则一直挂着(内容对象跨轮复用)
-                    PromptCache.Clear(History);
-                }
             }
 
             // ── 站与站之间:开口之前断掉或空结先原地重来一次,再换一家 ──
@@ -2354,7 +2392,7 @@ public partial class ChatPanelView : UserControl
                             }
                             // 空答不是连接失败,与 Agent / 计划模式的补试同一句提示(#651 复审③)
                             SetStatus(_loc.F(ex is HealthProbe.EmptyReplyException ? "RetryingEmptyReply" : "Retrying", attempt + 1));
-                            await Task.Delay(TimeSpan.FromMilliseconds(400 * (attempt + 1)), token);
+                            await (RetryDelayOverride ?? Task.Delay)(TimeSpan.FromMilliseconds(400 * (attempt + 1)), token);
                             bubble.ResetUnopenedContent();
                             updates.Clear(); // 前一次可能只有 role / usage 等不可见帧,不并进重试的回答
                             lock (pendingSync)
@@ -2365,6 +2403,10 @@ public partial class ChatPanelView : UserControl
                         }
                     }
                     answered = true;
+                    if (mode == ChatMode.Agent)
+                    {
+                        runtime.CompleteWithVerification(["The model response completed without an execution failure."]);
+                    }
                     // 成功也是健康数据:不记的话,一家失败后被手动切过去、这轮又答成功了,
                     // 它先前那次失败的 60s 冷却还压着,后续自动转移会跳过这个已被证明可用的选择
                     _health.Record(current.Id, true, verifiedVersion, verifiedObservation);
@@ -2415,7 +2457,6 @@ public partial class ChatPanelView : UserControl
                                 if (replacement.ProviderVersion != verifiedProviderVersion)
                                     throw new ProviderConfigurationChangedException();
                                 verifiedCredential = replacement.Credential;
-                                verifiedAccount = await CaptureOAuthAccountAsync(current, verifiedCredential, token);
                                 verifiedModel = replacement.ProbedModel;
                                 selectedKeyId = replacement.KeyId;
                                 mustRevalidateProbe = true;
@@ -2454,7 +2495,6 @@ public partial class ChatPanelView : UserControl
                     current = nextStop.Value.Model;
                     verifiedCredential = nextStop.Value.Credential;
                     verifiedProviderVersion = nextStop.Value.ProviderVersion;
-                    verifiedAccount = await CaptureOAuthAccountAsync(current, verifiedCredential, token);
                     verifiedModel = nextStop.Value.ProbedModel;
                     selectedKeyId = nextStop.Value.KeyId;
                     credentialReady = true;
@@ -2550,7 +2590,8 @@ public partial class ChatPanelView : UserControl
                 // 思考、工具调用、模型、耗时另存一行 —— 翻回旧会话时这些才是"Agent 做了什么"的证据
                 await _historyStore.AppendMetaAsync(ConversationId, sequence,
                     bubble.Snapshot(modelLabel,
-                        TimeSpan.FromMilliseconds(Environment.TickCount64 - startedAt)));
+                        TimeSpan.FromMilliseconds(Environment.TickCount64 - startedAt),
+                        mode == ChatMode.Agent ? runtime.Snapshot.ToTelemetry() : null));
             }
             if (bubble is { HasImages: true })
                 History.Add(new ChatMessage(ChatRole.Assistant, $"Generated image IDs: {string.Join(", ", bubble.ImageIds)}"));
@@ -2564,6 +2605,7 @@ public partial class ChatPanelView : UserControl
         }
         catch (OperationCanceledException)
         {
+            runtime.MarkCancelled();
             // 取消是"这条回复"的属性,记在气泡头部;状态行不留话(留了就一直挂着,见截图反馈)
             cancelled = true;
             // 故障转移途中状态行可能挂着「已切换到 X」,取消回滚后它就成了无主的话 ——
@@ -2580,7 +2622,7 @@ public partial class ChatPanelView : UserControl
                 if (partial.Length == 0 && bubble is { HasImages: true }) partial = _loc["GeneratedImage"];
                 History.AddRange(execution.InterruptedHistory(partial));
                 int interruptedSequence = await PersistAsync("assistant", partial);
-                await PersistInterruptedMetaAsync(interruptedSequence, bubble, modelLabel, startedAt);
+                await PersistInterruptedMetaAsync(interruptedSequence, bubble, modelLabel, startedAt, runtime);
                 KeepCheckpoint(checkpointWriter, bubble);
             }
             else
@@ -2592,6 +2634,8 @@ public partial class ChatPanelView : UserControl
         catch (Exception ex)
         {
             failed = true;
+            runtime.MarkFailure(ex.GetBaseException() is AgentPausedException agentPaused ? agentPaused.ReasonKey : ex.GetType().Name,
+                ex.GetBaseException() is AgentPausedException);
             // 故障转移途中状态行可能还挂着"已切换到 X"——错误卡才是这次的结论,那句话撤掉
             SetStatus("");
             // 带上服务端正文:Anthropic 的异常消息只有一句 "Status Code: BadRequest",
@@ -2624,7 +2668,7 @@ public partial class ChatPanelView : UserControl
                 if (partial.Length == 0 && bubble is { HasImages: true }) partial = _loc["GeneratedImage"];
                 History.AddRange(execution.InterruptedHistory(partial));
                 int interruptedSequence = await PersistAsync("assistant", partial);
-                await PersistInterruptedMetaAsync(interruptedSequence, bubble, modelLabel, startedAt);
+                await PersistInterruptedMetaAsync(interruptedSequence, bubble, modelLabel, startedAt, runtime);
                 KeepCheckpoint(checkpointWriter, bubble);
             }
             else
@@ -2709,6 +2753,11 @@ public partial class ChatPanelView : UserControl
                 try { await runScope.DisposeAsync(); }
                 finally
                 {
+                    runtime.Events.Appended -= OnRuntimeEvent;
+                    conv.RuntimeTelemetry = runtime.Snapshot.ToTelemetry();
+                    if (ReferenceEquals(ActiveConversation, conv))
+                        RenderRuntimeCard(conv.RuntimeTelemetry);
+                    runtime.Dispose();
                     runCompleted.TrySetResult();
                     conv.RunCompleted = null;
                 }
@@ -2739,7 +2788,7 @@ public partial class ChatPanelView : UserControl
         if (SteeringQueue.DrainMerged() is { } next)
         {
             RenderQueuedChips();
-            await SendAsync(next.DisplayText, fromUser: false, prepared: next);
+            await SendAsync(next.DisplayText, fromUser: false, prepared: next, userInitiated: next.UserInitiated);
             return;
         }
 
@@ -2748,7 +2797,7 @@ public partial class ChatPanelView : UserControl
         if (replyText.Length > 0 && IsForeground)
         {
             await SuggestFollowUpsAsync(provider, text, replyText, verifiedCredential,
-                turnConversationId, verifiedModel, verifiedAccount, verifiedProviderVersion, selectedKeyId);
+                turnConversationId, verifiedModel, verifiedProviderVersion, selectedKeyId);
         }
     }
 
@@ -2783,46 +2832,36 @@ public partial class ChatPanelView : UserControl
             ResolvedModel target = WithTurn(candidate);
             if (AiSettingsStore.IsImageModel(target) || _health.IsCooling(target.Id)) continue;
             long candidateProviderVersion = AiSettingsStore.ProviderConfigurationVersion(target.Provider);
-            OAuthAccountSnapshot issuerBeforeResolve = CaptureOAuthIssuer(target.Provider);
             for (int round = 0; round < 2; round++)
             {
                 int version = _health.Version;
                 long observation = _health.BeginObservation();
                 string? probedKeyId = null;
                 ProviderCredential? probedCredential = null;
-                OAuthAccountSnapshot? probedAccount = null;
                 try
                 {
                     ApiKeyTurnState? state = keyStates.GetValueOrDefault(target.Provider.Id);
                     (ProviderCredential Credential, string? KeyId)? first = await SelectFirstApiKeyAsync(target, state, automatic: true, token);
                     probedKeyId = first?.KeyId;
                     if (first is null) break;
-                    if (first.Value.Credential.IsBearerToken && CaptureOAuthIssuer(target.Provider) != issuerBeforeResolve)
-                        throw new ProviderConfigurationChangedException();
                     probedCredential = first.Value.Credential;
-                    probedAccount = await CaptureOAuthAccountAsync(target, first.Value.Credential, token);
                     (ProviderCredential Credential, string ProbedModel, string? KeyId, long ProviderVersion)? result = await ProbeApiKeysAsync(target, turnOverride, state, first, recordProbeUsage, candidateProviderVersion, token);
                     if (result is not null)
                     {
-                        OAuthAccountSnapshot? afterProbe = await CaptureOAuthAccountAsync(target, result.Value.Credential, token);
-                        if (!SameOAuthAccount(probedAccount, afterProbe)) throw new ProviderConfigurationChangedException();
                         return (target, result.Value.Credential, result.Value.ProbedModel, result.Value.KeyId, result.Value.ProviderVersion);
                     }
                     break;
                 }
                 catch (ProviderConfigurationChangedException) when (round == 0)
                 {
-                    if (CaptureOAuthIssuer(target.Provider) != issuerBeforeResolve) break;
                     if (probedKeyId is not null) break; // 固定槽不得换值重试;无槽模型保留原有一次新配置探测。
                     if (_settings.FindModel(target.Id) is not { } fresh) break;
                     if (probedCredential is { } previous)
                     {
                         try
                         {
-                            ProviderCredential latest = await _store.ResolveCredentialAsync(fresh, refreshTokens: false, cancellationToken: token);
-                            OAuthAccountSnapshot? account = await CaptureOAuthAccountAsync(fresh, latest, token);
-                            if (!SameOAuthAccount(probedAccount, account) || (!SameCredential(previous, latest)
-                                && !SameRenewingAccount(previous, latest, probedAccount, account, target)))
+                            ProviderCredential latest = await _store.ResolveCredentialAsync(fresh, cancellationToken: token);
+                            if (!SameCredential(previous, latest))
                             {
                                 break;
                             }
@@ -2967,8 +3006,7 @@ public partial class ChatPanelView : UserControl
         {
             throw new InvalidOperationException("Image models cannot run subagent tools. Select a chat model with tool support.");
         }
-        if (model.Provider.Id != parentModel.Provider.Id)
-            throw new InvalidOperationException("Subagents must use a model from the current provider.");
+        // 别家供应商的模型同样可选(候选见 SubagentRunner.ModelChoices):下面按它自己的配置现取凭据
         if (model.Id == parentModel.Id)
         {
             if (!await StillVerifiedAsync(parentModel, parentCredential, token, parentModel.Model, parentKeyId))
@@ -2995,7 +3033,7 @@ public partial class ChatPanelView : UserControl
         try
         {
             ResolvedModel fresh = _settings.FindModel(target.Id)!;
-            (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, refreshTokens: false, keyId: selectedKeyId, cancellationToken: token);
+            (ProviderCredential currentCredential, string? currentKeyId) = await _store.ResolveCredentialWithKeyIdAsync(fresh, keyId: selectedKeyId, cancellationToken: token);
             token.ThrowIfCancellationRequested();
             return (probedModel is null || string.Equals(probedModel, target.Model, StringComparison.Ordinal))
                 && SameEndpoint(target, _settings.FindModel(target.Id))
@@ -3026,6 +3064,13 @@ public partial class ChatPanelView : UserControl
     /// 拖到二十秒后才告诉用户。
     /// </summary>
     private const int StreamRetries = 1;
+
+    /// <summary>
+    /// 测试替身:补试之间的退避怎么等(聊天流自己的补试与 <see cref="RecoveringChatClient" /> 的补试共用)。
+    /// 正式运行为 null,即 <see cref="Task.Delay(TimeSpan, CancellationToken)" />;UI 用例把 400 / 800 ms 的退避按比例缩短,
+    /// 不然每条走补试或故障转移的用例都要白挂一两秒。
+    /// </summary>
+    internal Func<TimeSpan, CancellationToken, Task>? RetryDelayOverride { get; set; }
 
     /// <summary>回复底部显示的模型名:优先模型 id,没填就退回接入名称。</summary>
     private static string ModelLabel(ResolvedModel provider)
@@ -3077,6 +3122,7 @@ public partial class ChatPanelView : UserControl
         TotalCachedInputTokens = 0;
         TotalCacheWriteTokens = 0;
         Cur.Breakdown = null;
+        Cur.CacheDiagnostics = new();
         UpdateUsageText();
     }
 
@@ -3117,7 +3163,8 @@ public partial class ChatPanelView : UserControl
     /// 工具调用之后被停下 / 出错的那一轮:半截回复已入库(<paramref name="sequence" />),附加信息只在有东西要留时写 ——
     /// 生成过图片就整份快照(图片引用不能丢),否则只留这一轮的切换提示(没切过就不写)。
     /// </summary>
-    private async Task PersistInterruptedMetaAsync(int sequence, AssistantBubble? bubble, string modelLabel, long startedAt)
+    private async Task PersistInterruptedMetaAsync(int sequence, AssistantBubble? bubble, string modelLabel,
+        long startedAt, AgentRuntimeBundle? runtime = null)
     {
         if (sequence < 0 || bubble is null)
         {
@@ -3126,13 +3173,15 @@ public partial class ChatPanelView : UserControl
         if (bubble.HasImages)
         {
             await _historyStore.AppendMetaAsync(ConversationId, sequence,
-                bubble.Snapshot(modelLabel, TimeSpan.FromMilliseconds(Environment.TickCount64 - startedAt)));
+                bubble.Snapshot(modelLabel, TimeSpan.FromMilliseconds(Environment.TickCount64 - startedAt),
+                    runtime?.Snapshot.ToTelemetry()));
         }
-        else if (bubble.SwitchNotice is not null || bubble.HasSubagents || bubble.HasTeam)
+        else if (bubble.SwitchNotice is not null || bubble.HasSubagents || bubble.HasTeam || runtime is not null)
         {
             // 中断的一轮照旧不存思考与工具卡;切换提示、子任务卡片与团队入口是这一轮"发生过什么"的仅有记录,留下
             await _historyStore.AppendMetaAsync(ConversationId, sequence,
-                new ChatTurnMeta(Switch: bubble.SwitchNotice, Subagents: bubble.SubagentRuns, Team: bubble.TeamRun));
+                new ChatTurnMeta(Switch: bubble.SwitchNotice, Subagents: bubble.SubagentRuns, Team: bubble.TeamRun,
+                    Runtime: runtime?.Snapshot.ToTelemetry()));
         }
     }
 
@@ -3226,32 +3275,48 @@ public partial class ChatPanelView : UserControl
     }
 
     /// <summary>
-    /// 系统提示词:接入专用的优先,其次全局的,最后才是内置默认。
-    /// 内置那份会按对话模式追加不同的交代 —— 三种模式对模型的要求本来就不一样。
+    /// 按这一站的模型配置建请求参数:输出上限、温度、top-p、停止序列,再套上思考档位与端点怪癖。
+    /// 开跑、MCP 连接后复验到配置变化、对话模式复验到配置变化,三处都用它(ai-plan §12.2 的 1e)。
+    /// </summary>
+    internal static ChatOptions CreateRequestOptions(ResolvedModel current, string conversationId)
+    {
+        var options = new ChatOptions
+        {
+            MaxOutputTokens = current.MaxTokens,
+            Temperature = current.Temperature,
+            TopP = current.TopP,
+            StopSequences = SplitLines(current.StopSequences)
+        };
+        // 思考档位:Default 表示"不带这个参数",交给服务端的默认行为。两家协议的翻译方式
+        // 不同(OpenAI 认 ChatOptions.Reasoning,Anthropic 只认请求体里的 thinking),
+        // 差异全收在 AiSettingsStore.ApplyReasoning 里。
+        AiSettingsStore.ApplyReasoning(options, current);
+        // 这一家端点不认的参数在这儿摘掉(私有后端常常只是标准协议的受限子集,
+        // 多发一个字段就整轮 400)。差异全在目录数据里,见 UnsupportedParameters。
+        AiSettingsStore.ApplyEndpointQuirks(options, current);
+        OpenAiPromptAffinity.Apply(options, current, conversationId);
+        return options;
+    }
+
+    /// <summary>图片 ID 随消息传递；找不到较早的 ID 时按需查清单，不改写系统前缀。</summary>
+    internal const string ImageGuidance =
+        "\nImage tools are available. For explicit image creation requests, use generate_image with a standalone prompt incorporating the relevant conversation details. " +
+        "For changes to an existing image use edit_image with its exact conversation image ID. If an earlier ID is missing from context, use list_image_references. Do not claim success before the tool succeeds. " +
+        "Never automatically retry failed image operations. Do not include unrelated terminal content or secrets in image prompts.\n";
+
+    /// <summary>
+    /// 内置的基础系统提示词:身份与语气,并按对话模式追加不同的交代 —— 三种模式对模型的要求本来就不一样。
     /// </summary>
     /// <remarks>
-    /// 用户自定义的提示词<b>不追加模式说明</b>:他既然自己写了,就该完全由他说了算。
-    /// 模式的实际约束靠"给不给工具"来兜底(计划模式根本拿不到写工具),不依赖提示词自觉。
+    /// 用户自定义的提示词不在这里:它作为最后一段由 <see cref="SystemPromptBuilder.AddCustom" /> 追加,
+    /// 不再整段替换这份说明(ai-plan §12.2 的 1b)。
     /// </remarks>
-    /// <param name="current">
-    /// 按<b>当前这一站</b>取专用提示词,不看界面选中的那家:故障转移切到 B 时选择可能
-    /// 仍指着 A(或已被用户改去 C)—— 读 <c>ActiveProvider</c> 会把别家的专用提示词
-    /// 发给这一站,那是跨接入泄露。
-    /// </param>
-    /// <param name="mode">对话模式(纯对话 / 计划 / Agent),决定默认提示词的尾段。</param>
-    /// <param name="nativeWebSearch">本轮服务端检索可用时,默认提示词要点破"你连着网"。</param>
-    private string BuildSystemPrompt(ResolvedModel current, ChatMode mode, bool nativeWebSearch = false)
+    /// <param name="mode">对话模式(纯对话 / 计划 / Agent),决定提示词的尾段。</param>
+    /// <param name="nativeWebSearch">本轮服务端检索可用时,要点破"你连着网"。</param>
+    private string BuildSystemPrompt(ChatMode mode, bool nativeWebSearch = false)
     {
-        if (current is { SystemPrompt: { } own } && !string.IsNullOrWhiteSpace(own))
-        {
-            return own;
-        }
-        if (!string.IsNullOrWhiteSpace(_settings.SystemPrompt))
-        {
-            return _settings.SystemPrompt;
-        }
         string prompt =
-            "You are the AI assistant embedded in VelaShell, an SSH terminal application. " +
+            "You are VelaShell Copilot, the AI assistant embedded in VelaShell, an SSH terminal application. " +
             "Help the user with servers, shell commands, log analysis and DevOps questions. Be concise and practical. " +
             "Format responses in Markdown. " +
             $"Respond in the user's language (UI locale: {_context.Host.Locale}). " +
@@ -3300,7 +3365,7 @@ public partial class ChatPanelView : UserControl
         List<string> dirs =
         [
             // 本地进程型的每台都有工作目录(没填就是 ~/.velashell),都告诉模型;HTTP 型的没有"本机目录"可言
-            .. _settings.McpServers
+            .. ExtensionRuntime.McpServers(_settings, ActivePacks()) // 含已确认的扩展包服务器
                         .Where(s => s.Enabled && s.Transport == McpTransportType.Stdio)
                         .Select(s => $"{DisplayName(s)}: {McpWorkspace.Resolve(s.WorkingDirectory)}")
         ];
@@ -3340,6 +3405,7 @@ public partial class ChatPanelView : UserControl
         _inputHistoryIndex = -1;
         StatusText.Text = "";
         ClearChangedFiles(); // 改过的文件属于上一段对话
+        Cur.Notes.Clear(); // 「你应该知道」同样属于上一段对话
         ClearSuggestions();
         SetActiveView(PanelView.Chat);
         UpdateEmptyState();
@@ -3599,19 +3665,23 @@ public partial class ChatPanelView : UserControl
         stack.Children.Add(new Border
         {
             Classes = { "cardCode" },
-            // 团队计划比一条命令长得多(成员 + 任务 + 依赖),放宽到能看全
-            Child = new SelectableTextBlock { Classes = { "mono" }, Text = Truncate(request.Summary, request.Kind == "team_run" ? 2000 : 600) }
+            // 团队计划比一条命令长得多(成员 + 任务 + 依赖),放宽到能看全。
+            // 本机命令必须让人看到全文(审批的就是这段),但再长也只占卡片里一块可滚动的区域,不把面板撑爆
+            Child = request.Kind == "run_local_command"
+                ? new ScrollViewer
+                {
+                    Name = "ApprovalCommandScroll",
+                    MaxHeight = 320,
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                    Content = new SelectableTextBlock { Classes = { "mono" }, Text = request.Summary }
+                }
+                : new SelectableTextBlock { Classes = { "mono" }, Text = Truncate(request.Summary, request.Kind == "team_run" ? 2000 : 600) }
         });
         // 主/次操作对齐宿主按钮方案:批准 = 强调药丸,拒绝 = 描边换危险色
         var approveButton = new Button { Content = _loc["Approve"], Height = 24, Padding = new Thickness(12, 0) };
         var denyButton = new Button { Content = _loc["Deny"], Height = 24, Padding = new Thickness(12, 0) };
-        ApplyThemeResource(approveButton, "VelaAccentPillButtonTheme");
-        ApplyThemeResource(denyButton, "VelaOutlineButtonTheme");
-        if (FindBrush("VelaError") is { } error)
-        {
-            denyButton.Foreground = error;
-            denyButton.BorderBrush = error;
-        }
+        TextActionStyle.Apply(approveButton, TextActionRole.Primary);
+        TextActionStyle.Apply(denyButton, TextActionRole.Danger);
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
         buttons.Children.Add(approveButton);
 
@@ -3629,7 +3699,7 @@ public partial class ChatPanelView : UserControl
                 Height = 24,
                 Padding = new Thickness(12, 0)
             };
-            ApplyThemeResource(alwaysButton, "VelaOutlineButtonTheme");
+            TextActionStyle.Apply(alwaysButton, TextActionRole.Secondary);
             ToolTip.SetTip(alwaysButton, _loc.F("ApproveAlwaysTip", repeatKey));
             buttons.Children.Add(alwaysButton);
         }
@@ -3756,11 +3826,11 @@ public partial class ChatPanelView : UserControl
     }
 
     /// <summary>消息上的一枚小图标按钮(编辑/删除/重新生成共用)。</summary>
-    private Button IconAction(string iconKey, string tip, Action onClick)
+    private static Button IconAction(string iconKey, string tip, Action onClick)
     {
         var host = new Decorator { Child = MakeIcon(iconKey, "VelaTextMuted", 12) };
         var button = new Button { Content = host };
-        ApplyThemeResource(button, "AiGhostIconButtonTheme");
+        button[!ThemeProperty] = new DynamicResourceExtension("AiGhostIconButtonTheme");
         ToolTip.SetTip(button, tip);
         button.Click += (_, _) => onClick();
         return button;
@@ -3784,15 +3854,6 @@ public partial class ChatPanelView : UserControl
 
     private static string Truncate(string text, int max)
         => text.Length <= max ? text : text[..max] + "…";
-
-    /// <summary>套用宿主 ControlTheme(进程内可查;隔离进程缺失时保持默认外观)。</summary>
-    private void ApplyThemeResource(Avalonia.Controls.Primitives.TemplatedControl control, string themeKey)
-    {
-        if (this.TryFindResource(themeKey, ActualThemeVariant, out object? value) && value is ControlTheme theme)
-        {
-            control.Theme = theme;
-        }
-    }
 
     /// <summary>
     /// 按当前主题变体查资源。<b>必须带 <see cref="StyledElement.ActualThemeVariant" /></b>:
@@ -3877,7 +3938,7 @@ public partial class ChatPanelView : UserControl
         public bool HasThinking => _thinkingText.Length > 0;
 
         /// <summary>这一轮除正文以外的东西,用于入库(见 <see cref="ChatTurnMeta" />)。</summary>
-        public ChatTurnMeta Snapshot(string model, TimeSpan elapsed) => new(
+        public ChatTurnMeta Snapshot(string model, TimeSpan elapsed, AgentRunTelemetry? runtime = null) => new(
             model,
             (long)elapsed.TotalMilliseconds,
             _thinkingText.ToString(),
@@ -3886,7 +3947,8 @@ public partial class ChatPanelView : UserControl
             [.. _images],
             SwitchNotice,
             SubagentRuns,
-            TeamRun);
+            TeamRun,
+            runtime);
 
         /// <summary>从历史回放:先摆切换提示与思考,再摆工具卡,最后才是正文(与直播时的先后一致)。</summary>
         public void Restore(ChatTurnMeta meta)
@@ -4135,6 +4197,11 @@ public partial class ChatPanelView : UserControl
             {
                 return;
             }
+            // 「你应该知道」的内容就显示在输入框上方的提示条里,不再在回复里摆一张工具卡
+            if (name == ConversationNotes.ToolName)
+            {
+                return;
+            }
             var card = new ToolCard(_owner, name, argumentsJson);
             _toolCards[callId] = card;
             PlaceToolCard(card, name);
@@ -4148,6 +4215,7 @@ public partial class ChatPanelView : UserControl
             ShowToolImage(result);
             if (_toolCards.TryGetValue(callId, out ToolCard? card))
             {
+                card.CommandRun ??= CommandRun;
                 if (Transfers?.Bind(card, result) != true) card.Complete(result);
                 card.Group?.Refresh();
             }
@@ -4168,6 +4236,12 @@ public partial class ChatPanelView : UserControl
             // Markdown 段不需要收口:LiveMarkdown 自己会把最后一次追加渲染完
             _thinking?.SetBody(_thinkingText.ToString());
             MarkThinkingDone();
+            // 没等到结果的前台命令(被停掉、出错、历史里缺结果):计时定格,别让秒数一直往上跳。
+            // 已转入后台的任务不受影响,它们由各自的轮询跟踪到终态。
+            foreach (ToolCard card in _toolCards.Values)
+            {
+                card.SettleForegroundClock();
+            }
             _phaseChip.IsVisible = false; // 一轮到此为止,阶段芯片退场(历史回放也走这里)
             // 默认本来就是收起的;这里不再强制折叠 —— 用户中途点开了就让它开着,
             // 别在他正读的时候把内容抽走。
@@ -4223,13 +4297,13 @@ public partial class ChatPanelView : UserControl
             };
             var copyIcon = new Decorator { Child = MakeIcon("Icon.copy", "VelaTextMuted", 12) };
             var copy = new Button { Content = copyIcon };
-            _owner.ApplyThemeResource(copy, "AiGhostIconButtonTheme");
+            copy[!ThemeProperty] = new DynamicResourceExtension("AiGhostIconButtonTheme");
             ToolTip.SetTip(copy, _owner._loc["CopyReply"]);
             copy.Click += (_, _) => _owner.CopyToClipboard(_replyText.ToString(), copy, copyIcon);
             buttons.Children.Add(copy);
             // 重新生成只挂在<b>最后一条</b>回复上:重跑中间那条,后面的全都作废了,
             // 与其悄悄连坐,不如让用户走"编辑上一条"这条明确的路。
-            buttons.Children.Add(_owner.IconAction("Icon.refresh-cw", _owner._loc["Regenerate"],
+            buttons.Children.Add(IconAction("Icon.refresh-cw", _owner._loc["Regenerate"],
                 () => _ = _owner.RegenerateIfLastAsync(Root)));
             Grid.SetColumn(buttons, 1);
             grid.Children.Add(buttons);
@@ -4459,11 +4533,11 @@ public partial class ChatPanelView : UserControl
             ToolName = name;
             _argumentsJson = argumentsJson;
 
-            // 类别图标 | 工具名 | 参数摘要 | +N −M | 状态 | 箭头
+            // 类别图标 | 工具名 | 参数摘要 | +N −M | 命令耗时 / 退出码 | 状态 | 箭头
             // 左边一眼看出「这是读文件 / 改文件 / 跑命令」,右边状态图标照旧着色(运行 / 成功 / 需留意)
             var header = new Grid
             {
-                ColumnDefinitions = [with("Auto,Auto,*,Auto,Auto,Auto")],
+                ColumnDefinitions = [with("Auto,Auto,*,Auto,Auto,Auto,Auto")],
                 Background = Brushes.Transparent,
                 Cursor = new Cursor(StandardCursorType.Hand)
             };
@@ -4512,8 +4586,9 @@ public partial class ChatPanelView : UserControl
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             };
             ToolTip.SetTip(_statusIconHost, owner._loc["ToolRunning"]);
-            Grid.SetColumn(_statusIconHost, 4);
+            Grid.SetColumn(_statusIconHost, 5);
             header.Children.Add(_statusIconHost);
+            InitCommandStatus(header, column: 4);
             Diff = ToolDiff.FromArguments(name, argumentsJson);
             UpdateDiffStats();
 
@@ -4531,7 +4606,7 @@ public partial class ChatPanelView : UserControl
             _chevron[!Avalonia.Controls.Shapes.Shape.StrokeProperty] =
                 new DynamicResourceExtension("VelaTextMuted");
             var chevronBox = new Viewbox { Width = 10, Height = 10, Child = _chevron, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-            Grid.SetColumn(chevronBox, 5);
+            Grid.SetColumn(chevronBox, 6);
             header.Children.Add(chevronBox);
 
             _detailsText = new SelectableTextBlock { Classes = { "mono" } };
@@ -4565,6 +4640,11 @@ public partial class ChatPanelView : UserControl
             {
                 _statusIconHost.Child = MakeIcon("Icon.circle-alert", "VelaWarning", 11);
                 ToolTip.SetTip(_statusIconHost, _owner._loc["TransferUnknown"]);
+                return;
+            }
+            // 命令类:按退出码 / 任务状态着色并标上耗时;转入后台的继续实时跟踪(见 ChatPanelView.CommandStatus.cs)
+            if (CompleteCommand(result))
+            {
                 return;
             }
             if (IsFailedToolResult(result))

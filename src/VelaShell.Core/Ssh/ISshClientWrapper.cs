@@ -48,6 +48,9 @@ public interface ISshClientWrapper : IAsyncDisposable
         IReadOnlyDictionary<TerminalMode, uint>? terminalModeValues = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>取走握手时缓存的、已清洗的服务端提示。仅供独占连接的文件标签显示;共用终端连接的调用方应留给 shell。</summary>
+    IReadOnlyList<ShellStreamNotice> TakeServerNotices() => [];
+
     /// <summary>在远端主机上执行一次性命令并返回其标准输出。</summary>
     Task<string> RunCommandAsync(string commandText, CancellationToken cancellationToken = default);
 

@@ -58,24 +58,6 @@
   </Window.Resources>
 
   <Window.Styles>
-    <!-- 关闭键:27×27、无圆角,规格同主窗口的窗口键(与回放中心、资源监视同一套本地样式)。
-         这是对话框,不挂 window-caption —— macOS 上没有红绿灯替它,× 要照常显示。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
     <!-- 协议轨迹的行:等宽小字,发出的那一列箭头用强调色,收到的用次要色。 -->
     <Style Selector="Grid.trace-row TextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
@@ -193,23 +175,6 @@
                                  Classes.st-fail="{Binding IsFailed}"
                                  Classes.st-muted="{Binding IsMuted}"
                                  Classes.st-running="{Binding IsRunning}">
-                        <TextBlock.Styles>
-                          <Style Selector="TextBlock.st-ok">
-                            <Setter Property="Foreground" Value="{DynamicResource VelaStatusConnected}" />
-                          </Style>
-                          <Style Selector="TextBlock.st-warn">
-                            <Setter Property="Foreground" Value="{DynamicResource VelaWarning}" />
-                          </Style>
-                          <Style Selector="TextBlock.st-fail">
-                            <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-                          </Style>
-                          <Style Selector="TextBlock.st-muted">
-                            <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
-                          </Style>
-                          <Style Selector="TextBlock.st-running">
-                            <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-                          </Style>
-                        </TextBlock.Styles>
                       </TextBlock>
                     </Grid>
                     <TextBlock Text="{Binding Detail}"
@@ -361,10 +326,7 @@
                           Margin="0,4,0,0"
                           IsVisible="{Binding HasAlgorithmRemedy}"
                           Command="{Binding AllowAlgorithmsCommand}"
-                          Background="Transparent"
-                          BorderBrush="{DynamicResource VelaBorderSecondary}"
-                          BorderThickness="1"
-                          CornerRadius="4" Padding="12,5"
+                          Theme="{StaticResource VelaOutlineButtonTheme}"
                           ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                           AutomationProperties.Name="{loc:Localize SshAlgoFix_ButtonRediagnose}">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -372,7 +334,6 @@
                                      Data="{StaticResource Icon.triangle-alert}"
                                      Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
                       <TextBlock Text="{loc:Localize SshAlgoFix_ButtonRediagnose}"
-                                 Foreground="{DynamicResource VelaTextSecondary}"
                                  FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>

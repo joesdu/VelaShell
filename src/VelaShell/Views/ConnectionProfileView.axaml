@@ -335,23 +335,6 @@
     <Style Selector="AdornerLayer">
       <Setter Property="DefaultFocusAdorner" Value="{x:Null}" />
     </Style>
-    <!-- 关闭键:27×27、无圆角,规格同主窗口的窗口键。这是对话框,不挂 window-caption,macOS 上照常显示 ×。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
 
     <!-- 协议栏 -->
     <Style Selector="TextBlock.rail-group">
@@ -424,25 +407,11 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource VelaBorderPrimary}" />
     </Style>
-    <Style Selector="TextBlock.field-label">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="Margin" Value="0,0,0,5" />
-    </Style>
     <!-- 字段下方的内联校验提示:按钮灰着的时候,得让人看见是为什么。
          没有错误时 IsVisible=false,整行不占高度,布局不跳。 -->
     <Style Selector="TextBlock.field-error">
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
       <Setter Property="Margin" Value="0,4,0,0" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <!-- 说明文字用 TextTertiary 而不是 TextMuted:后者在 VelaBgSurface 上对比度不够读整段话。 -->
-    <Style Selector="TextBlock.field-hint">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <!-- 系统密钥库那一把钥的位置、类型、指纹:等宽小字;存过却找不到的标警示色。 -->
     <Style Selector="TextBlock.keystore-detail, TextBlock.field-detail">
@@ -555,20 +524,8 @@
     </Style>
     <!-- 错误信息旁的「复制」小按钮:比页脚按钮矮一圈,免得抢走测试/保存的分量 -->
     <Style Selector="Button.copy-chip">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+      <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
       <Setter Property="VerticalAlignment" Value="Top" />
-    </Style>
-    <Style Selector="Button.copy-chip:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
     </Style>
   </Window.Styles>
 
@@ -856,8 +813,10 @@
                   <Grid ColumnDefinitions="*,12,Auto">
                     <StackPanel Grid.Column="0">
                       <TextBlock Classes="field-label" Text="{Binding HostLabel}" />
+                      <!-- 失焦时把「主机:端口」里的端口拆进右边的端口栏(见 SplitPortFromHost)。 -->
                       <TextBox Text="{Binding Host}" PlaceholderText="{Binding HostPlaceholder}"
-                               IsVisible="{Binding HostIsText}" />
+                               IsVisible="{Binding HostIsText}"
+                               LostFocus="HostBox_LostFocus" />
                       <!-- 只读下拉:值只能取自候选项。 -->
                       <ComboBox ItemsSource="{Binding HostChoices}" SelectedItem="{Binding SelectedHostChoice}"
                                 IsVisible="{Binding HostIsChoice}" HorizontalAlignment="Stretch">
@@ -938,7 +897,7 @@
                                 ItemsSource="{Binding CredentialSources}"
                                 SelectedItem="{Binding SelectedCredentialSource}"
                                 AutomationProperties.Name="{loc:Localize Profile_CredSource}" />
-                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                      <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                               Command="{Binding NewSharedCredentialCommand}"
                               ToolTip.Tip="{loc:Localize Profile_CredNewTip}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1083,7 +1042,7 @@
                       <Grid ColumnDefinitions="*,8,Auto">
                         <TextBox Grid.Column="0" Text="{Binding CertificatePath}"
                                  PlaceholderText="~/.ssh/id_ed25519-cert.pub" />
-                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                 Click="BrowseCertificateFile_Click">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1101,7 +1060,7 @@
                         <Grid ColumnDefinitions="*,8,Auto">
                           <TextBox Grid.Column="0" Text="{Binding PrivateKeyPath}"
                                    PlaceholderText="~/.ssh/id_ed25519" />
-                          <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                          <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                   Click="BrowseKeyFile_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1164,7 +1123,7 @@
                         <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.refresh-cw}"
                                        Foreground="{Binding $parent[Button].Foreground}" />
                       </Button>
-                      <Button Grid.Column="4" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                      <Button Grid.Column="4" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                               Command="{Binding CopySystemKeyPublicKeyCommand}"
                               ToolTip.Tip="{loc:Localize Profile_KeyStoreCopyPublicKeyTip}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1192,7 +1151,7 @@
                       <TextBlock Classes="field-label" Text="{loc:Localize Profile_KeyStoreCertificate}" />
                       <Grid ColumnDefinitions="*,8,Auto">
                         <TextBox Grid.Column="0" Text="{Binding CertificatePath}" />
-                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineButtonTheme}" Height="32"
+                        <Button Grid.Column="2" Theme="{StaticResource VelaOutlineFieldButtonTheme}"
                                 Click="BrowseCertificateFile_Click">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.folder-open}"
@@ -1246,7 +1205,13 @@
                                 ItemsSource="{Binding Groups}"
                                 SelectedItem="{Binding SelectedGroup}"
                                 Text="{Binding GroupText}"
-                                PlaceholderText="{loc:Localize Profile_GroupPlaceholder}" />
+                                PlaceholderText="{loc:Localize Profile_GroupPlaceholder}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:GroupOption">
+                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
                       <TextBlock Classes="field-label" Text="{loc:Localize Profile_TagsLabel}" TextTrimming="CharacterEllipsis" />
@@ -1365,19 +1330,28 @@
               <!-- ============================== SSH 选项(SSH 与 SFTP) ==============================
                    各项默认全关(按键时序混淆与 OpenSSH 不同,理由是带宽代价),每项下面一行灰字说清「什么时候该开」。 -->
               <StackPanel Grid.Row="1" Spacing="24" IsVisible="{Binding IsSshOptionsSection}">
-                <StackPanel Spacing="12">
+                <StackPanel Spacing="12" IsVisible="{Binding SupportsPostAuthCommand}">
                   <Grid ColumnDefinitions="Auto,*">
                     <TextBlock Classes="section-title" Text="{loc:Localize Profile_SecTransport}" />
                     <Border Grid.Column="1" Classes="section-rule" />
                   </Grid>
                   <StackPanel Spacing="4">
-                    <CheckBox IsChecked="{Binding SshCompression}">
-                      <TextBlock Classes="check-title" Text="{loc:Localize Profile_SshCompression}" />
-                    </CheckBox>
-                    <TextBlock Classes="check-desc" Text="{loc:Localize Profile_SshCompressionHint}" />
+                    <TextBlock Classes="field-label" Text="{loc:Localize Profile_TerminalCompression}" />
+                    <ComboBox SelectedIndex="{Binding TerminalCompressionIndex}" AutomationProperties.Name="{loc:Localize Profile_TerminalCompression}">
+                      <ComboBoxItem Content="{loc:Localize Profile_TerminalCompressionOff}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_TerminalCompressionInput}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_TerminalCompressionBoth}" />
+                    </ComboBox>
+                    <TextBlock Classes="field-hint" Text="{loc:Localize Profile_TerminalCompressionHint}" />
+                    <StackPanel Spacing="4" IsVisible="{Binding IsBidirectionalCompression}">
+                      <CheckBox IsChecked="{Binding TerminalCompressionConfirmed}">
+                        <TextBlock Classes="check-title" TextWrapping="Wrap" Text="{loc:Localize Profile_TerminalCompressionConfirm}" />
+                      </CheckBox>
+                      <TextBlock Classes="check-desc" Text="{loc:Localize Profile_TerminalCompressionRisk}" />
+                    </StackPanel>
                   </StackPanel>
                   <!-- 按键时序混淆只挂在交互式 shell 上:SFTP 配置没有 shell,不显示也不存。灰字说清带宽代价。 -->
-                  <StackPanel Spacing="4" IsVisible="{Binding SupportsPostAuthCommand}">
+                  <StackPanel Spacing="4">
                     <CheckBox IsChecked="{Binding SshObscureKeystrokeTiming}">
                       <TextBlock Classes="check-title" Text="{loc:Localize Profile_SshObscureKeystrokeTiming}" />
                     </CheckBox>
@@ -1685,10 +1659,7 @@
                   Margin="23,2,0,0"
                   IsVisible="{Binding HasAlgorithmRemedy}"
                   Command="{Binding AllowAlgorithmsCommand}"
-                  Background="Transparent"
-                  BorderBrush="{DynamicResource VelaBorderSecondary}"
-                  BorderThickness="1"
-                  CornerRadius="4" Padding="12,4"
+                  Theme="{StaticResource VelaOutlineButtonTheme}"
                   ToolTip.Tip="{Binding AlgorithmRemedyTip}"
                   AutomationProperties.Name="{loc:Localize SshAlgoFix_ButtonRetest}">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1696,7 +1667,6 @@
                              Data="{StaticResource Icon.triangle-alert}"
                              Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
               <TextBlock Text="{loc:Localize SshAlgoFix_ButtonRetest}"
-                         Foreground="{DynamicResource VelaTextSecondary}"
                          FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
@@ -1784,9 +1754,6 @@
               </StackPanel>
             </Button>
             <Button x:Name="ConnectButton" Theme="{StaticResource VelaAccentPillButtonTheme}"
-                    Height="28" Padding="16,0"
-                    FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium"
-                    VerticalContentAlignment="Center"
                     IsVisible="{Binding !IsPickingType}"
                     Command="{Binding ConnectCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1797,9 +1764,6 @@
             </Button>
             <!-- 下一步:对话框级 Enter(IsDefault)。只在卡片那一屏可见、可用。 -->
             <Button x:Name="NextButton" Theme="{StaticResource VelaAccentPillButtonTheme}"
-                    Height="28" Padding="16,0"
-                    FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium"
-                    VerticalContentAlignment="Center"
                     IsDefault="True"
                     IsVisible="{Binding IsPickingType}"
                     Command="{Binding NextCommand}">

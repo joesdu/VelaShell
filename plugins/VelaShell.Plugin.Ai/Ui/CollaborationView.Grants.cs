@@ -135,6 +135,7 @@ public partial class CollaborationView
         };
         kind.Classes.Add("hint");
         Button remove = HostButton(_loc["ChannelRemove"], 64);
+        TextActionStyle.MarkDanger(remove);
 
         var head = new Grid { ColumnDefinitions = [with("*,Auto,Auto")] };
         head.Children.Add(chatId);

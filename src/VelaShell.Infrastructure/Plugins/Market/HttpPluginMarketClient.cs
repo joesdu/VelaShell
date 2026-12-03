@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Plugins.Market;
 
@@ -11,7 +12,7 @@ namespace VelaShell.Infrastructure.Plugins.Market;
 /// <para>
 /// 规矩与 <c>HttpAnnouncementFeed</c> 一套:**只走 https**(明文取回的版本号与下载地址
 /// 可被中间人换掉,而那头连着的是要在本机跑起来的代码)、响应体有上限、元数据请求短超时、
-/// 查更新失败只留一行 <see cref="Trace" />,浏览与详情失败则抛错供界面重试。出站自动继承进程级
+/// 查更新失败只在诊断日志里留一行,浏览与详情失败则抛错供界面重试。出站自动继承进程级
 /// <c>HttpClient.DefaultProxy</c>(由 <c>VelaWebProxy</c> 接管),因此与更新检查、
 /// 资讯源同样遵守「设置 → 网络代理」。
 /// </para>
@@ -24,6 +25,8 @@ namespace VelaShell.Infrastructure.Plugins.Market;
 /// <param name="httpClient">注入以便测试;省略时用内置的短超时客户端。</param>
 public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? httpClient = null) : IPluginMarketClient
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>官方插件商店地址。</summary>
     public const string DefaultBaseUrl = "https://market.easilynet.top";
 
@@ -36,6 +39,8 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
     private static readonly HttpClient Shared = new() { Timeout = TimeSpan.FromMinutes(10) };
 
     private readonly HttpClient _http = httpClient ?? Shared;
+    private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(250);
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <inheritdoc />
     public string BaseUrl { get; } = (baseUrl ?? DefaultBaseUrl).TrimEnd('/');
@@ -44,12 +49,15 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
 
     /// <inheritdoc />
     public async Task<PluginMarketPage> SearchAsync(string? query = null, string sort = "updated", int page = 1,
-        CancellationToken cancellationToken = default)
+        string[]? installedIds = null, CancellationToken cancellationToken = default)
     {
         if (sort is not ("updated" or "downloads" or "rating" or "created"))
             throw new ArgumentOutOfRangeException(nameof(sort));
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         string url = $"{BaseUrl}/api/plugins/?q={Uri.EscapeDataString(query?.Trim() ?? "")}&sort={sort}&page={page}&size=20";
+        if (installedIds is { Length: > 0 })
+            url += string.Concat(installedIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
+                .Select(id => "&installedIds=" + Uri.EscapeDataString(id)));
         PluginMarketPage result = await ReadCatalogAsync<PluginMarketPage>(url, cancellationToken).ConfigureAwait(false);
         if (result.Items is null || result.Total < 0 || result.Page != page || result.Size is < 1 or > 100
             || result.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Id)
@@ -114,7 +122,7 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
             }
             catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
             {
-                Trace.WriteLine($"[VelaShell] Plugin marketplace returned an unreadable version list: {ex.Message}");
+                Log.LogWarning("Plugin marketplace returned an unreadable version list: {Error}", ex.Message);
             }
         }
         return found;
@@ -125,7 +133,7 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
         string pluginId,
         string version,
         string destinationPath,
-        IProgress<int>? progress = null,
+        IProgress<PluginDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
@@ -219,14 +227,15 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
             // 商店不可达是常态(离线、内网、代理没配好)。当作"这次没查到",
             // 但留一行 —— 否则看到的人无从判断该查网络还是查代码。
             cancellationToken.ThrowIfCancellationRequested();
-            Trace.WriteLine($"[VelaShell] Plugin marketplace is unreachable ({url}): {ex.Message}");
+            Log.LogWarning("Plugin marketplace is unreachable ({Url}): {Error}", url, ex.Message);
             return null;
         }
     }
 
     /// <summary>流式下载到 <c>*.partial</c>、边下边算 SHA-256,完整后才改名到位。返回整包摘要。</summary>
     private async Task<string> DownloadToFileAsync(
-        Uri url, string destinationPath, long declaredSize, IProgress<int>? progress, CancellationToken cancellationToken)
+        Uri url, string destinationPath, long declaredSize, IProgress<PluginDownloadProgress>? progress,
+        CancellationToken cancellationToken)
     {
         string partial = destinationPath + ".partial";
         string directory = Path.GetDirectoryName(destinationPath)!;
@@ -260,33 +269,41 @@ public sealed class HttpPluginMarketClient(string? baseUrl = null, HttpClient? h
                    .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
-            long total = response.Content.Headers.ContentLength ?? declaredSize;
+            long? total = response.Content.Headers.ContentLength ?? (declaredSize > 0 ? declaredSize : null);
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             await using FileStream target = new(partial, options);
             byte[] buffer = new byte[81920];
             long copied = 0;
-            int lastPercent = -1;
+            long lastTimestamp = Clock.GetTimestamp();
+            long lastBytes = 0;
             int read;
             while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 sha.AppendData(buffer, 0, read);
                 copied += read;
-                if (total > 0 && progress is not null)
-                {
-                    int percent = (int)Math.Min(copied * 100 / total, 100);
-                    if (percent != lastPercent)
-                    {
-                        lastPercent = percent;
-                        progress.Report(percent);
-                    }
-                }
+                ReportProgress(final: false);
             }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (copied != lastBytes || copied == 0)
+                ReportProgress(final: true);
             hash = Convert.ToHexStringLower(sha.GetHashAndReset());
+
+            void ReportProgress(bool final)
+            {
+                if (progress is null) return;
+                long now = Clock.GetTimestamp();
+                TimeSpan elapsed = Clock.GetElapsedTime(lastTimestamp, now);
+                if (!final && elapsed < ProgressInterval) return;
+                double rate = elapsed > TimeSpan.Zero ? (copied - lastBytes) / elapsed.TotalSeconds : 0;
+                progress.Report(new(copied, total, rate));
+                lastTimestamp = now;
+                lastBytes = copied;
+            }
         }
+        cancellationToken.ThrowIfCancellationRequested();
         File.Move(partial, destinationPath, true);
-        progress?.Report(100);
         return hash;
     }
 

@@ -20,7 +20,8 @@ namespace VelaShell.Ssh.Auth;
 /// <remarks>用一个签名器构造。</remarks>
 /// <param name="signer">签名器。</param>
 /// <param name="label">给使用者看的标签（如私钥文件路径）。</param>
-public sealed class PublicKeyCredential(ISshSigner signer, string? label = null) : SshCredential
+public sealed class PublicKeyCredential(ISshSigner signer, string? label = null)
+    : SshCredential(signer?.CanSignWithoutInteraction ?? throw new ArgumentNullException(nameof(signer)))
 {
 
     /// <inheritdoc />
@@ -30,5 +31,5 @@ public sealed class PublicKeyCredential(ISshSigner signer, string? label = null)
     public override string Label { get; } = label ?? $"publickey ({signer.PublicKey.KeyType})";
 
     /// <summary>签名器。</summary>
-    public ISshSigner Signer { get; } = signer ?? throw new ArgumentNullException(nameof(signer));
+    public ISshSigner Signer { get; } = signer;
 }

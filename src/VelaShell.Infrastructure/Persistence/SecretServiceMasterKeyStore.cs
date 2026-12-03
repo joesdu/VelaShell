@@ -32,7 +32,9 @@ namespace VelaShell.Infrastructure.Persistence;
 /// 但 keyring 锁着时会等用户在系统解锁框里作答 —— 所以只在启动时的后台线程上解析一次。
 /// </para>
 /// </remarks>
-internal sealed unsafe partial class SecretServiceMasterKeyStore : IMasterKeyStore
+/// <param name="dataRoot">数据根(写进条目标签:同一用户开了几个 <c>--data-root</c> 时在 Seahorse 里分得清)。</param>
+/// <param name="libraryProbe">先探测的库名(测试里换成一个不存在的库,验证「没装 libsecret」时的回落)。</param>
+internal sealed unsafe partial class SecretServiceMasterKeyStore(string dataRoot, string libraryProbe = SecretServiceMasterKeyStore.LibSecret) : IMasterKeyStore
 {
     /// <summary>libsecret 的库名。</summary>
     internal const string LibSecret = "libsecret-1.so.0";
@@ -60,17 +62,8 @@ internal sealed unsafe partial class SecretServiceMasterKeyStore : IMasterKeySto
     private static readonly Lazy<nint> Schema = new(BuildSchema, LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<(nint Hash, nint Equal)> StringFunctions = new(LoadStringFunctions, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private readonly string _label;
-    private readonly string _libraryProbe;
-
-    /// <summary>构造。</summary>
-    /// <param name="dataRoot">数据根(写进条目标签:同一用户开了几个 <c>--data-root</c> 时在 Seahorse 里分得清)。</param>
-    /// <param name="libraryProbe">先探测的库名(测试里换成一个不存在的库,验证「没装 libsecret」时的回落)。</param>
-    public SecretServiceMasterKeyStore(string dataRoot, string libraryProbe = LibSecret)
-    {
-        _label = $"VelaShell local encryption key ({dataRoot})";
-        _libraryProbe = libraryProbe;
-    }
+    private readonly string _label = $"VelaShell local encryption key ({dataRoot})";
+    private readonly string _libraryProbe = libraryProbe;
 
     /// <inheritdoc />
     public string Name => "Secret Service";

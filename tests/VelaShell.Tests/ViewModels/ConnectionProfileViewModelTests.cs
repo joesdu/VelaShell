@@ -72,6 +72,41 @@ public sealed class ConnectionProfileViewModelTests
         Assert.AreEqual($"tzraeq@{savedHost}", saved.Name, "名称留空时的兜底也用去掉方括号的地址");
     }
 
+    /// <summary>
+    /// 主机栏填了「主机:端口」,失焦时端口挪进端口栏、主机栏只留 IP 或域名。
+    /// 写不出端口的(裸 IPv6、Windows 路径、URL、越界端口)原样不动。
+    /// </summary>
+    [TestMethod]
+    [DataRow("192.168.1.1:22", "192.168.1.1", 22, true)]
+    [DataRow(" example.com:2222 ", "example.com", 2222, true)]
+    [DataRow("[2001:db8::1]:2200", "2001:db8::1", 2200, true)]
+    [DataRow("example.com", "example.com", 8022, false)]
+    [DataRow("2001:db8::1:22", "2001:db8::1:22", 8022, false)]
+    [DataRow(@"C:\data\app.db", @"C:\data\app.db", 8022, false)]
+    [DataRow("https://s3.example.com", "https://s3.example.com", 8022, false)]
+    [DataRow("example.com:70000", "example.com:70000", 8022, false)]
+    public void SplitPortFromHost_MovesAnExplicitPortIntoThePortField(
+        string host, string expectedHost, int expectedPort, bool split)
+    {
+        var vm = new ConnectionProfileViewModel { Host = host, Port = 8022, Username = "root" };
+
+        Assert.AreEqual(split, vm.SplitPortFromHost());
+        Assert.AreEqual((expectedHost, expectedPort), (vm.Host, vm.Port));
+    }
+
+    /// <summary>没失焦就直接保存(焦点还在主机栏时按快捷键)也照样拆:存进去的主机不带端口。</summary>
+    [TestMethod]
+    public async Task HostWithPort_IsSplitOnSaveEvenWithoutLosingFocus()
+    {
+        var vm = new ConnectionProfileViewModel { Host = "10.0.0.5:2222", Port = 22, Username = "root" };
+
+        SessionProfile? saved = await vm.SaveCommand.Execute().FirstAsync();
+
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(("10.0.0.5", 2222), (saved.Host, saved.Port));
+        Assert.AreEqual("root@10.0.0.5", saved.Name);
+    }
+
     /// <summary>只有空格的命令等于没配:存下去会让 <c>SendSilentCommand</c> 每次连接多敲一个回车。</summary>
     [TestMethod]
     public async Task PostAuthCommand_WhenBlank_IsSavedAsNull()
@@ -215,7 +250,7 @@ public sealed class ConnectionProfileViewModelTests
     }
 
     /// <summary>
-    /// SSH 可选能力(压缩 / agent 转发 / X11 转发)打开编辑对话框要回显,保存要原样带回;
+    /// SSH 可选能力(agent 转发 / X11 转发)打开编辑对话框要回显,保存要原样带回;
     /// 全部关掉要存回 null,不给配置留一段全 false 的对象。
     /// </summary>
     [TestMethod]
@@ -237,7 +272,6 @@ public sealed class ConnectionProfileViewModelTests
         };
 
         var vm = new ConnectionProfileViewModel(existing);
-        Assert.IsTrue(vm.SshCompression);
         Assert.IsTrue(vm.SshAgentForwarding);
         Assert.IsTrue(vm.SshX11Forwarding);
         Assert.AreEqual("localhost:1.0", vm.SshX11Display);
@@ -245,33 +279,75 @@ public sealed class ConnectionProfileViewModelTests
 
         SessionProfile? saved = await vm.SaveCommand.Execute().FirstAsync();
         Assert.IsNotNull(saved?.Ssh);
-        Assert.IsTrue(saved.Ssh.Compression);
+        Assert.IsFalse(saved.Ssh.Compression);
         Assert.IsTrue(saved.Ssh.AgentForwarding);
         Assert.IsTrue(saved.Ssh.X11Forwarding);
         Assert.AreEqual("localhost:1.0", saved.Ssh.X11Display);
         Assert.IsFalse(saved.Ssh.X11Trusted);
 
-        vm.SshCompression = false;
         vm.SshAgentForwarding = false;
         vm.SshX11Forwarding = false;
         SessionProfile? off = await vm.SaveCommand.Execute().FirstAsync();
         Assert.IsNotNull(off);
-        Assert.IsNull(off.Ssh, "三项都关了就不该留下一个全 false 的对象。");
+        Assert.IsNull(off.Ssh, "转发都关了就不该留下一个全 false 的对象。");
+    }
+
+    [TestMethod]
+    public async Task TerminalCompression_RequiresManagedServerConfirmationAndRoundTripsForSshOnly()
+    {
+        var vm = new ConnectionProfileViewModel(new SessionProfile
+        {
+            Host = "managed.example.com",
+            Username = "ops",
+            Ssh = new() { Compression = true },
+        });
+        Assert.AreEqual((int)SshTerminalCompressionMode.Off, vm.TerminalCompressionIndex);
+        Assert.IsFalse(vm.IsSshOptionsSectionModified);
+
+        vm.TerminalCompressionIndex = (int)SshTerminalCompressionMode.UploadOnly;
+        SessionProfile? input = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.AreEqual(SshTerminalCompressionMode.UploadOnly, input?.Ssh?.TerminalCompression);
+
+        vm.TerminalCompressionIndex = (int)SshTerminalCompressionMode.Bidirectional;
+        Assert.IsTrue(vm.IsSshOptionsSectionModified);
+        Assert.IsFalse(await vm.SaveCommand.CanExecute.FirstAsync());
+        Assert.IsNull(await vm.SaveCommand.Execute().FirstAsync());
+        vm.TerminalCompressionConfirmed = true;
+        SessionProfile? both = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.AreEqual(SshTerminalCompressionMode.Bidirectional, both?.Ssh?.TerminalCompression);
+
+        var reopened = new ConnectionProfileViewModel(both);
+        Assert.IsTrue(reopened.TerminalCompressionConfirmed);
+        reopened.Host = "other.example.com";
+        Assert.IsTrue(reopened.NeedsTerminalCompressionConfirmation);
+        reopened.TerminalCompressionConfirmed = true;
+        reopened.Port = 2222;
+        Assert.IsTrue(reopened.NeedsTerminalCompressionConfirmation);
+        reopened.TerminalCompressionConfirmed = true;
+        reopened.SelectedJumpHost = new(Guid.NewGuid(), "another-bastion");
+        Assert.IsTrue(reopened.NeedsTerminalCompressionConfirmation);
+
+        reopened.SelectConnectionTypeCommand.Execute(ConnectionType.SFTP).Subscribe();
+        Assert.IsFalse(reopened.NeedsTerminalCompressionConfirmation);
+        Assert.IsFalse(reopened.IsSshOptionsSectionModified);
+        SessionProfile? sftp = await reopened.SaveCommand.Execute().FirstAsync();
+        Assert.IsNotNull(sftp);
+        Assert.IsNull(sftp.Ssh);
     }
 
     /// <summary>
     /// SFTP 配置没有交互式 shell:两个转发存下来永远不生效,切回 SSH 时却会突然起作用 ——
-    /// 所以只留压缩。
+    /// 因此不存转发。
     /// </summary>
     [TestMethod]
-    public async Task SshFeatures_SftpKeepsCompressionButDropsForwarding()
+    public async Task SshFeatures_SftpDropsForwarding()
     {
         var vm = new ConnectionProfileViewModel
         {
             Host = "files.example.com",
             Username = "root",
             Password = SecureStringConvert.FromPlaintext("secret"),
-            SshCompression = true,
+            SshAgentEndpoint = "/agent.sock",
             SshAgentForwarding = true,
             SshX11Forwarding = true,
         };
@@ -280,7 +356,7 @@ public sealed class ConnectionProfileViewModelTests
         SessionProfile? profile = await vm.SaveCommand.Execute().FirstAsync();
 
         Assert.IsNotNull(profile?.Ssh);
-        Assert.IsTrue(profile.Ssh.Compression);
+        Assert.IsFalse(profile.Ssh.Compression);
         Assert.IsFalse(profile.Ssh.AgentForwarding);
         Assert.IsFalse(profile.Ssh.X11Forwarding);
         Assert.IsNull(profile.Ssh.AgentForwardKeys, "SFTP 没有 shell,限定的密钥也不该留下");
@@ -1606,6 +1682,54 @@ public sealed class ConnectionProfileViewModelTests
         SessionProfile? profile = await vm.SaveCommand.Execute().FirstAsync();
         Assert.IsNotNull(profile);
         Assert.AreEqual(existing.Id, profile.GroupId);
+        await repository.DidNotReceive().SaveGroupAsync(Arg.Any<ServerGroup>());
+    }
+
+    [TestMethod]
+    public async Task SaveCommand_PathText_CreatesMissingParentsAndSelectsLeaf()
+    {
+        ISessionRepository? repository = Substitute.For<ISessionRepository>();
+        repository.GetAllGroupsAsync().Returns(Task.FromResult(new List<ServerGroup>()));
+        repository.GetAllSessionsAsync().Returns(Task.FromResult(new List<SessionProfile>()));
+        var vm = new ConnectionProfileViewModel(sessionRepository: repository)
+        {
+            Host = "h",
+            Port = 22,
+            Username = "root",
+        };
+        await vm.LoadGroupsAsync();
+        vm.GroupText = " 项目 > 项目A > 生产 ";
+
+        SessionProfile? profile = await vm.SaveCommand.Execute().FirstAsync();
+
+        Assert.IsNotNull(profile?.GroupId);
+        await repository.Received(3).SaveGroupAsync(Arg.Any<ServerGroup>());
+        await repository.Received(1).SaveGroupAsync(Arg.Is<ServerGroup>(group =>
+            group.Name == "项目A" && group.ParentGroupId != null));
+        await repository.Received(1).SaveGroupAsync(Arg.Is<ServerGroup>(group =>
+            group.Name == "生产" && group.ParentGroupId != null));
+        Assert.AreEqual("项目 > 项目A > 生产", vm.Groups.Single(option => option.Id == profile.GroupId).Path);
+    }
+
+    [TestMethod]
+    public async Task SaveCommand_ExactLegacyNameContainingSeparator_WinsOverPathParsing()
+    {
+        var legacy = new ServerGroup { Name = "项目 > 生产", SortOrder = 0 };
+        ISessionRepository? repository = Substitute.For<ISessionRepository>();
+        repository.GetAllGroupsAsync().Returns(Task.FromResult(new List<ServerGroup> { legacy }));
+        repository.GetAllSessionsAsync().Returns(Task.FromResult(new List<SessionProfile>()));
+        var vm = new ConnectionProfileViewModel(sessionRepository: repository)
+        {
+            Host = "h",
+            Port = 22,
+            Username = "root",
+        };
+        await vm.LoadGroupsAsync();
+        vm.GroupText = "项目 > 生产";
+
+        SessionProfile? profile = await vm.SaveCommand.Execute().FirstAsync();
+
+        Assert.AreEqual(legacy.Id, profile?.GroupId);
         await repository.DidNotReceive().SaveGroupAsync(Arg.Any<ServerGroup>());
     }
 

@@ -5,11 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -27,8 +29,14 @@ namespace VelaShell.ViewModels;
 /// <summary>“会话分组”下拉的一项;Id 为 null 表示未分组。</summary>
 public sealed record GroupOption(Guid? Id, string Name)
 {
-    /// <summary>下拉项以分组名称展示。</summary>
-    public override string ToString() => Name;
+    /// <summary>分组在树中的完整路径;旧调用方只提供名称时路径就是名称。</summary>
+    public string Path { get; init; } = Name;
+
+    /// <summary>下拉项显示完整路径,让同名子分组可以区分。</summary>
+    public string DisplayName => Path;
+
+    /// <summary>下拉项以完整分组路径展示。</summary>
+    public override string ToString() => DisplayName;
 }
 
 /// <summary>
@@ -59,6 +67,9 @@ public sealed record CredentialSourceOption(CredentialReference? Reference, stri
 /// <summary>新建/编辑连接配置对话框的视图模型:承载表单字段、认证方式切换、分组与跳板主机选择,并提供保存、连接、测试等命令。</summary>
 public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger KeyStoreLog = AppLog.For("KeyStore");
+    private static readonly ILogger PluginProtocolsLog = AppLog.For("PluginProtocols");
+
     /// <summary>
     /// “未分组”选项/输入的显示名;输入等于该名或留空即保存为未分组。
     /// 属性而非 static readonly:后者按类型加载时的语言冻结,换语言后新开的
@@ -135,8 +146,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     private int _overrideKeepAliveSeconds = -1;
     private int _antiIdleSeconds;
 
-    // ---- SSH 协议层可选能力(压缩 / agent 转发 / X11 转发);默认全关 ----
-    private bool _sshCompression;
+    // ---- SSH 协议层可选能力(agent 转发 / X11 转发);默认全关 ----
+    private SshTerminalCompressionMode _terminalCompression;
+    private bool _terminalCompressionConfirmed;
     private bool _sshObscureKeystrokeTiming;
     private bool _sshAgentForwarding;
     private bool _sshAgentForwardRestrict;
@@ -281,7 +293,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             }
             if (existing.Ssh is { } ssh)
             {
-                _sshCompression = ssh.Compression;
+                _terminalCompression = SupportsPostAuthCommand ? ssh.TerminalCompression : SshTerminalCompressionMode.Off;
+                _terminalCompressionConfirmed = IsBidirectionalCompression;
                 _sshObscureKeystrokeTiming = ssh.ObscureKeystrokeTiming;
                 _sshAgentForwarding = ssh.AgentForwarding;
                 _sshAgentForwardRestrict = ssh.AgentForwardKeys is not null;
@@ -346,12 +359,20 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 _groupId = option?.Id;
                 if (option is not null)
                 {
-                    GroupText = option.Name;
+                    GroupText = option.DisplayName;
                 }
             });
         this.WhenAnyValue(x => x.SelectedJumpHost)
             .Skip(1)
-            .Subscribe(option => _jumpHostProfileId = option?.Id);
+            .Subscribe(option =>
+            {
+                if (_jumpHostProfileId != option?.Id)
+                {
+                    // 同一内网地址经过另一台跳板可能指向不同的服务器。
+                    TerminalCompressionConfirmed = false;
+                    _jumpHostProfileId = option?.Id;
+                }
+            });
         // 「必须填用户名」这条并非对所有协议成立:FTP 匿名登录,以及声明了
         // AnonymousAccess 的插件协议(如 S3 的公开只读桶)都不需要。
         // 保存/连接按钮不能因为这个永远灰着(串口调研里踩过同一个坑)。
@@ -381,7 +402,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                  // 插件不可用时也放行:否则一条「用户名为空的 S3 配置」在禁用插件后
                  // 保存/连接/测试三个按钮同时灰死,连改个名字都存不下去。
                  (type == ConnectionType.Plugin && (pluginAnonymous || pluginUnavailable))) &&
-                port is >= 1 and <= 65535);
+                port is >= 1 and <= 65535)
+            .CombineLatest(this.WhenAnyValue(x => x.NeedsTerminalCompressionConfirmation), (valid, needsConfirmation) => valid && !needsConfirmation);
         SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, canExecute);
         ConnectCommand = ReactiveCommand.CreateFromTask(ConnectAsync, canExecute);
         CancelCommand = ReactiveCommand.Create(() => (SessionProfile?)null);
@@ -486,7 +508,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             {
                 return;
             }
+            TerminalCompressionConfirmed = false;
             this.RaiseAndSetIfChanged(ref _connectionType, normalized);
+            this.RaisePropertyChanged(nameof(NeedsTerminalCompressionConfirmation));
             this.RaisePropertyChanged(nameof(IsSshSelected));
             this.RaisePropertyChanged(nameof(IsSftpSelected));
             this.RaisePropertyChanged(nameof(IsFtpSelected));
@@ -754,6 +778,10 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         get => _host;
         set
         {
+            if (_host != value)
+            {
+                TerminalCompressionConfirmed = false;
+            }
             this.RaiseAndSetIfChanged(ref _host, value);
             // 下拉形态下当前值与选中项是同一件事;不补这一发,程序化改 Host
             // (读入既有配置、刷新后归位)时下拉显示的还是上一项。
@@ -768,6 +796,10 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         get => _port;
         set
         {
+            if (_port != value)
+            {
+                TerminalCompressionConfirmed = false;
+            }
             this.RaiseAndSetIfChanged(ref _port, value);
             this.RaisePropertyChanged(nameof(PortError));
         }
@@ -872,17 +904,66 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// 去掉方括号,方括号后面的端口取代端口栏(#611);配置里存裸地址(见 <see cref="HostAddress" />)。
     /// </summary>
     /// <remarks>
-    /// 只认方括号这一种写法,别的原样(去两端空白):主机栏在串口协议下装的是设备名,插件协议的主机写法由插件定;
-    /// 不带方括号的 IPv6 本来就是裸地址,不用动。
+    /// <para>
+    /// 端口栏显示着时,<c>192.168.1.1:22</c> / <c>example.com:2222</c> 这种只有一个冒号、冒号后是 1–65535 的写法
+    /// 也拆开 —— 平时主机栏一失焦就由 <see cref="SplitPortFromHost" /> 拆进端口栏了,这里兜的是没失焦就保存的那一下。
+    /// </para>
+    /// <para>
+    /// 别的原样(去两端空白):多个冒号又没方括号的是裸 IPv6,拆不出端口;串口的设备名(<c>COM3</c>)、
+    /// SQLite 的文件路径(<c>C:\db.sqlite</c>)、插件的 URL(<c>https://…</c>)冒号后面都不是纯数字,
+    /// <see cref="HostAddress.TrySplit" /> 认不成端口,不会被拆。
+    /// </para>
     /// </remarks>
     private (string Host, int Port) EffectiveEndpoint()
     {
         string host = _host.Trim();
-        if (host.StartsWith('[') && HostAddress.TrySplit(host, out string bare, out int? port))
+        if (TrySplitHostPort(host, out string bare, out int? port))
         {
-            return (bare, ShowPortField && port is { } explicitPort ? explicitPort : _port);
+            return (bare, port ?? _port);
         }
         return (host, _port);
+    }
+
+    /// <summary>
+    /// 主机栏里该不该拆、拆成什么:方括号写法照旧去掉方括号(端口栏收起时端口不取);
+    /// 不带方括号的,只在端口栏显示着、且真写了端口时才拆。
+    /// </summary>
+    private bool TrySplitHostPort(string host, out string bare, out int? port)
+    {
+        port = null;
+        if (!HostAddress.TrySplit(host, out bare, out int? parsed))
+        {
+            return false;
+        }
+        if (host.StartsWith('['))
+        {
+            port = ShowPortField ? parsed : null;
+            return true;
+        }
+        if (ShowPortField && parsed is not null)
+        {
+            port = parsed;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 主机栏里写了 <c>主机:端口</c>(<c>192.168.1.1:22</c>、<c>example.com:2222</c>、<c>[2001:db8::1]:22</c>)时,
+    /// 把端口挪进端口栏、主机栏只留主机。由视图在主机栏失焦时调用 —— 不在每次按键时拆,
+    /// 否则打到 <c>host:2</c> 就被拆走,后面的数字落回主机栏。
+    /// </summary>
+    /// <returns>拆了为 true;没写端口、端口栏收起或写法认不出时什么都不动,返回 false。</returns>
+    public bool SplitPortFromHost()
+    {
+        string host = _host.Trim();
+        if (!TrySplitHostPort(host, out string bare, out int? port) || port is not { } explicitPort)
+        {
+            return false;
+        }
+        Host = bare;
+        Port = explicitPort;
+        return true;
     }
 
     /// <summary>端口越界时的提示;没问题为 null。</summary>
@@ -1401,7 +1482,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// <summary>「终端」页:认证后命令与会话级终端覆盖都只对有 shell 的 SSH 成立。</summary>
     public bool ShowTerminalSection => SupportsPostAuthCommand;
 
-    /// <summary>「SSH 选项」页:压缩与算法协商对 SSH 与 SFTP 都有意义(同一条 SSH 连接)。</summary>
+    /// <summary>「SSH 选项」页:算法协商对 SSH 与 SFTP 都有意义(同一条 SSH 连接)。</summary>
     public bool ShowSshOptionsSection => RequiresSshAuth;
 
     /// <summary>「转发」页:两个转发只挂在交互式 shell 上,只对 SSH 出现。</summary>
@@ -1457,7 +1538,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
     /// <summary>「SSH 选项」页是否有非默认值。</summary>
     public bool IsSshOptionsSectionModified =>
-        _sshCompression || (SupportsPostAuthCommand && _sshObscureKeystrokeTiming) || _sshLegacyAlgorithms || _sshCustomAlgorithms
+        (SupportsPostAuthCommand && (_terminalCompression != SshTerminalCompressionMode.Off || _sshObscureKeystrokeTiming)) || _sshLegacyAlgorithms || _sshCustomAlgorithms
         || !SshAgentEndpoints.IsDefault(_sshAgentEndpoint);
 
     /// <summary>「转发」页是否有非默认值。</summary>
@@ -1561,7 +1642,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> SshOptionsSectionInputs =
-        new[] { nameof(SshCompression), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms), nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint) }
+        new[] { nameof(TerminalCompressionIndex), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms), nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint) }
             .ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> ForwardingSectionInputs =
@@ -1684,7 +1765,6 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
     // ---- SSH 协议层可选能力 ----
     //
-    // 压缩对 SSH 与 SFTP 都有意义(两者走同一条 SSH 连接),显示条件跟 RequiresSshAuth;
     // 两个转发只挂在交互式 shell 上,SFTP 配置没有 shell,显示条件跟 SupportsPostAuthCommand。
 
     /// <summary>当前是否选了 SSH Agent 认证;控制那一行说明的可见性。</summary>
@@ -1772,7 +1852,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             // 列不出来就只剩存过的那一把,照样能保存。
-            System.Diagnostics.Trace.WriteLine($"[KeyStore] Listing keys failed: {ex.Message}");
+            KeyStoreLog.LogWarning("Listing keys failed: {Error}", ex.Message);
         }
         finally
         {
@@ -1811,12 +1891,39 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// <summary>认证方式分段按钮:点哪段切到哪种认证。</summary>
     public ReactiveCommand<AuthMethod, RxVoid> SelectAuthMethodCommand { get; }
 
-    /// <summary>启用压缩(高延迟 / 低带宽链路)。</summary>
-    public bool SshCompression
+    /// <summary>下拉选项与配置枚举顺序一致。切走再选双向时需重新确认。</summary>
+    public int TerminalCompressionIndex
     {
-        get => _sshCompression;
-        set => this.RaiseAndSetIfChanged(ref _sshCompression, value);
+        get => (int)_terminalCompression;
+        set
+        {
+            if (!Enum.IsDefined((SshTerminalCompressionMode)value) || value == (int)_terminalCompression)
+            {
+                return;
+            }
+            TerminalCompressionConfirmed = false;
+            this.RaiseAndSetIfChanged(ref _terminalCompression, (SshTerminalCompressionMode)value);
+            this.RaisePropertyChanged(nameof(IsBidirectionalCompression));
+            this.RaisePropertyChanged(nameof(NeedsTerminalCompressionConfirmation));
+        }
     }
+
+    /// <summary>双向模式显示单独的受管服务器确认项。</summary>
+    public bool IsBidirectionalCompression => _terminalCompression == SshTerminalCompressionMode.Bidirectional;
+
+    /// <summary>用户已核实当前目标服务器发送压缩数据时同样防止字典匹配。</summary>
+    public bool TerminalCompressionConfirmed
+    {
+        get => _terminalCompressionConfirmed;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _terminalCompressionConfirmed, value);
+            this.RaisePropertyChanged(nameof(NeedsTerminalCompressionConfirmation));
+        }
+    }
+
+    /// <summary>缺少针对当前终端服务器的确认时，禁止保存或连接。</summary>
+    public bool NeedsTerminalCompressionConfirmation => SupportsPostAuthCommand && IsBidirectionalCompression && !TerminalCompressionConfirmed;
 
     /// <summary>
     /// 按键时序混淆(OpenSSH 的 <c>ObscureKeystrokeTiming</c>);只挂在交互式 shell 上,显示条件跟 <see cref="SupportsPostAuthCommand" />。
@@ -1829,7 +1936,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
     // ---- 算法清单(连老设备)----
     //
-    // 与压缩同一个显示条件(SSH 与 SFTP 都有):两者走同一条 SSH 连接。
+    // SSH 与 SFTP 都显示:两者走同一条 SSH 连接。
     // 「默认」取决于有没有放开老算法,所以老算法开关一变,四个提示与校验都要跟着重算。
 
     /// <summary>放开老算法(<c>diffie-hellman-group14-sha1</c>、<c>ssh-rsa</c>、<c>hmac-sha1</c>),追加在默认之后。</summary>
@@ -2378,15 +2485,20 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         try
         {
             List<ServerGroup> groups = await _sessionRepository.GetAllGroupsAsync();
+            var groupTree = new ServerGroupTree(groups);
             while (Groups.Count > 1)
             {
                 Groups.RemoveAt(Groups.Count - 1);
             }
-            foreach (ServerGroup group in groups)
+            foreach (ServerGroup group in groupTree.OrderedGroups)
             {
-                Groups.Add(new(group.Id, group.Name));
+                Groups.Add(new GroupOption(group.Id, group.Name)
+                {
+                    Path = groupTree.PathOf(group.Id),
+                });
             }
             SelectedGroup = Groups.FirstOrDefault(option => option.Id == _groupId) ?? Groups[0];
+            GroupText = SelectedGroup?.DisplayName ?? UngroupedName;
         }
         catch
         {
@@ -2452,6 +2564,10 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             BeginBusy();
             ErrorMessage = null;
             await ResolveGroupFromTextAsync();
+            if (NeedsTerminalCompressionConfirmation)
+            {
+                throw new InvalidOperationException(Strings.Get("Profile_TerminalCompressionConfirm"));
+            }
             // 限定了密钥却一把都没勾:存下去就是一条永远不转发的配置,而用户以为转发开着。
             if (SupportsPostAuthCommand && RequiresSshAuth && _sshAgentForwarding
                 && SelectedAgentForwardKeys() is { Count: 0 })
@@ -2570,22 +2686,24 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// 把分组框文本解析为 GroupId:留空/“未分组”→ null;命中已有分组(不区分
-    /// 大小写)→ 其 Id;否则新建分组落库并归属。无仓储(设计时)只回退未分组,
-    /// 避免产生指向不存在分组的悬空 Id。
+    /// 把分组框文本解析为 GroupId。先尝试完整名称匹配，以保留旧数据中包含 “&gt;” 的分组名称，
+    /// 再按 “&gt;” 分段解析并在每个缺失的父级下创建分组。
     /// </summary>
     private async Task ResolveGroupFromTextAsync()
     {
         string text = GroupText.Trim();
-        if (text.Length == 0 || text == UngroupedName)
+        if (text.Length == 0 || string.Equals(text, UngroupedName, StringComparison.OrdinalIgnoreCase))
         {
             SelectedGroup = Groups[0];
             return;
         }
-        GroupOption? existing = Groups.FirstOrDefault(option => option.Id is not null && string.Equals(option.Name, text, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
+
+        // 完整名称优先于路径解析,这样旧版允许的名称“A > B”仍然可以直接选中。
+        GroupOption? exact = Groups.FirstOrDefault(option =>
+            option.Id is not null && string.Equals(option.Name, text, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
         {
-            SelectedGroup = existing;
+            SelectedGroup = exact;
             return;
         }
         if (_sessionRepository is null)
@@ -2593,18 +2711,57 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             SelectedGroup = Groups[0];
             return;
         }
-        // 排在已有分组之后:取现有最大序号 + 1。不能按「当前个数」取号 —— 分组可以删、也可以拖动重排(#571),
-        // 序号早就不连续了,按个数取出来的号会和某个已有分组撞上,新分组就不一定落在最后。
+
         List<ServerGroup> stored = await _sessionRepository.GetAllGroupsAsync();
-        var group = new ServerGroup
+        List<string> segments = [.. text.Split('>')
+            .Select(static segment => segment.Trim())
+            .Where(static segment => segment.Length > 0)];
+        if (segments.Count == 0)
         {
-            Name = text,
-            SortOrder = stored.Count == 0 ? 0 : stored.Max(static g => g.SortOrder) + 1
-        };
-        await _sessionRepository.SaveGroupAsync(group);
-        var option = new GroupOption(group.Id, group.Name);
-        Groups.Add(option);
-        SelectedGroup = option;
+            SelectedGroup = Groups[0];
+            return;
+        }
+
+        Guid? parentId = null;
+        ServerGroup? resolved = null;
+        foreach (string segment in segments)
+        {
+            resolved = stored.FirstOrDefault(group =>
+                group.ParentGroupId == parentId
+                && string.Equals(group.Name, segment, StringComparison.OrdinalIgnoreCase));
+            if (resolved is null)
+            {
+                int sortOrder = stored
+                    .Where(group => group.ParentGroupId == parentId)
+                    .Select(static group => group.SortOrder)
+                    .DefaultIfEmpty(-1)
+                    .Max() + 1;
+                resolved = new ServerGroup
+                {
+                    Name = segment,
+                    ParentGroupId = parentId,
+                    SortOrder = sortOrder,
+                };
+                await _sessionRepository.SaveGroupAsync(resolved);
+                stored.Add(resolved);
+            }
+            parentId = resolved.Id;
+        }
+
+        var groupTree = new ServerGroupTree(stored);
+        while (Groups.Count > 1)
+        {
+            Groups.RemoveAt(Groups.Count - 1);
+        }
+        foreach (ServerGroup group in groupTree.OrderedGroups)
+        {
+            Groups.Add(new GroupOption(group.Id, group.Name)
+            {
+                Path = groupTree.PathOf(group.Id),
+            });
+        }
+        SelectedGroup = Groups.FirstOrDefault(candidate => candidate.Id == resolved!.Id) ?? Groups[0];
+        GroupText = SelectedGroup?.DisplayName ?? UngroupedName;
     }
 
     private SessionProfile BuildProfile()
@@ -2709,8 +2866,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         bool shell = SupportsPostAuthCommand;
         SshSessionOptions options = new()
         {
-            Compression = _sshCompression,
             // 与两个转发同理:SFTP 配置没有交互式 shell,存下来永远不生效,切回 SSH 时却会突然起作用。
+            TerminalCompression = shell && !NeedsTerminalCompressionConfirmation ? _terminalCompression : SshTerminalCompressionMode.Off,
             ObscureKeystrokeTiming = shell && _sshObscureKeystrokeTiming,
             AgentForwarding = shell && _sshAgentForwarding,
             AgentForwardKeys = shell && _sshAgentForwarding ? SelectedAgentForwardKeys() : null,
@@ -3155,7 +3312,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[PluginProtocols] Fetching choices for '{fieldKey}' failed: {ex.Message}");
+            PluginProtocolsLog.LogWarning("Fetching choices for '{FieldKey}' failed: {Error}", fieldKey, ex.Message);
             return [];
         }
     }

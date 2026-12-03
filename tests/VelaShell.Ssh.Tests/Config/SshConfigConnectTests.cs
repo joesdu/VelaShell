@@ -56,7 +56,8 @@ public sealed class SshConfigConnectTests
         Assert.AreEqual("deploy", options.UserName);
         Assert.AreEqual("10.0.0.9", options.Host);
         Assert.AreEqual(2222, options.Port);
-        Assert.AreEqual(SshAlgorithmNames.ZlibOpenSsh, options.Algorithms.CompressionClientToServer[0], "Compression yes 没生效");
+        Assert.AreSequenceEqual([SshAlgorithmNames.None], [.. options.Algorithms.CompressionClientToServer]);
+        Assert.AreSequenceEqual([SshAlgorithmNames.None], [.. options.Algorithms.CompressionServerToClient]);
         Assert.AreEqual(TimeSpan.FromSeconds(15), options.KeepAlive.Interval);
         Assert.AreEqual(4, options.KeepAlive.MaxMissed);
         Assert.AreEqual(TimeSpan.FromSeconds(7), options.ConnectTimeout);
@@ -493,6 +494,39 @@ public sealed class SshConfigConnectTests
         var targetKey = (Ssh.Auth.PublicKeyCredential)options.Credentials.Single();
         var jumpKey = (Ssh.Auth.PublicKeyCredential)jump.Credentials.Single();
         Assert.AreSame(targetKey.Signer, jumpKey.Signer, "跳板与目标用的是同一个解好的签名器");
+    }
+
+    [TestMethod]
+    public async Task BatchMode逐跳取首值且跳过加密钥不妨碍其他跳询问()
+    {
+        string key = Path.Combine(AppContext.BaseDirectory, "Keys", "Fixtures", "ed25519-aes256ctr");
+        IReadOnlyList<SshConfigBlock> blocks = SshConfigFile.Parse($"""
+            Host target
+                ProxyJump interactive,inner
+                BatchMode YES
+            Host interactive
+                BatchMode no
+            Host target interactive inner
+                BatchMode yes
+                IdentityFile "{key}"
+            Host *
+                BatchMode no
+            """);
+        int asked = 0;
+        SshConnectionOptions target = await SshConfigFile.CreateConnectionOptionsAsync(blocks, "target", new()
+        {
+            PassphraseProvider = (_, _) => { asked++; return ValueTask.FromResult<string?>("correct horse battery staple"); },
+        });
+        SshConnectionOptions inner = ((SshJumpDialer)target.Dialer).JumpHost;
+        SshConnectionOptions interactive = ((SshJumpDialer)inner.Dialer).JumpHost;
+        Assert.IsTrue(target.BatchMode);
+        Assert.IsFalse(interactive.BatchMode);
+        Assert.IsTrue(inner.BatchMode);
+        Assert.IsEmpty(target.Credentials);
+        var unlocked = (Ssh.Auth.PublicKeyCredential)interactive.Credentials.Single();
+        using var signer = (Ssh.Auth.InMemorySshSigner)unlocked.Signer;
+        Assert.AreSame(signer, ((Ssh.Auth.PublicKeyCredential)inner.Credentials.Single()).Signer);
+        Assert.AreEqual(1, asked);
     }
 
     [TestMethod]

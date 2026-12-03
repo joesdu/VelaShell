@@ -255,6 +255,14 @@
       <NumericUpDown Grid.Column="1" Width="80" Value="{Binding General.ReconnectIntervalSeconds}" Minimum="1" Maximum="300" Increment="1" FormatString="0" VerticalAlignment="Center" />
     </Grid>
 
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetGeneral_PreserveOutputOnSshReconnect}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetGeneral_PreserveOutputOnSshReconnectDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding General.PreserveOutputOnSshReconnect}" VerticalAlignment="Center" />
+    </Grid>
+
     <Border Classes="sep" />
 
     <!-- 隐私与安全 -->
@@ -279,6 +287,21 @@
                 IsVisible="{Binding MasterPasswordSettings.IsEnabled}" Click="MasterPasswordChange_Click" />
         <Button Classes="dlg-danger" Content="{loc:Localize SetGeneral_MasterPasswordDisable}"
                 IsVisible="{Binding MasterPasswordSettings.IsEnabled}" Click="MasterPasswordDisable_Click" />
+      </StackPanel>
+    </Grid>
+    <!-- 快速解锁(Windows Hello / Touch ID):主密码开着、这台设备有这一项时显示。它是与主密码、恢复码并列的又一把钥匙,不是第二因子;
+         开启要输当前主密码,关闭只减少进门的路、直接做。用不了时状态里写明原因、不给开(macOS 的 ad-hoc 签名包就是这样)。 -->
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding MasterPasswordSettings.ShowsQuickUnlock}">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetGeneral_QuickUnlock}" />
+        <TextBlock Classes="row-desc" Text="{Binding MasterPasswordSettings.QuickUnlockDescription}" />
+        <TextBlock x:Name="QuickUnlockStatus" Classes="row-desc" Text="{Binding MasterPasswordSettings.QuickUnlockStatusText}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button x:Name="QuickUnlockEnableButton" Classes="dlg-outline" Content="{loc:Localize SetGeneral_QuickUnlockEnable}"
+                IsVisible="{Binding MasterPasswordSettings.CanEnableQuickUnlock}" Click="QuickUnlockEnable_Click" />
+        <Button x:Name="QuickUnlockDisableButton" Classes="dlg-outline" Content="{loc:Localize SetGeneral_QuickUnlockDisable}"
+                IsVisible="{Binding MasterPasswordSettings.CanDisableQuickUnlock}" Click="QuickUnlockDisable_Click" />
       </StackPanel>
     </Grid>
     <TextBlock Classes="row-desc"

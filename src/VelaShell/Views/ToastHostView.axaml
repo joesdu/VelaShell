@@ -62,8 +62,8 @@
 
             <!-- 操作按钮(如断线的「立即重连」):这是用户看到这条消息时唯一想做的事,
                  让他去别处找入口等于把提示又变成了纯文字。 -->
-            <Button Grid.Column="3" Classes="dlg-outline"
-                    Margin="10,0,0,0" Padding="10,3"
+            <Button Grid.Column="3" Theme="{StaticResource VelaOutlineButtonTheme}"
+                    Margin="10,0,0,0"
                     IsVisible="{Binding HasAction}"
                     Content="{Binding ActionLabel}"
                     Command="{Binding $parent[ItemsControl].((vm:ToastHostViewModel)DataContext).InvokeCommand}"

@@ -122,9 +122,9 @@ public sealed class GistSyncLayoutTemplatesTests
             {
                 return null;
             }
-            (_, string? note) = await Sync.MergeRemoteLayoutTemplatesAsync(
+            GistSyncService.LayoutMergeOutcome outcome = await Sync.MergeRemoteLayoutTemplatesAsync(
                 Config, gist.GetValueOrDefault(GistSyncService.LayoutTemplatesFileName), CancellationToken.None);
-            return note;
+            return outcome is string note ? note : null;
         }
 
         public async Task<string[]> NamesAsync() => [.. (await Templates.LoadAllAsync()).Select(t => t.Name)];
@@ -259,11 +259,11 @@ public sealed class GistSyncLayoutTemplatesTests
         var other = new Device("other", passphrase: passphrase);
         await other.Templates.SaveAsync(Template("mine"));
 
-        (LayoutTemplateMergeResult? merge, string? note) =
+        GistSyncService.LayoutMergeOutcome outcome =
             await other.Sync.MergeRemoteLayoutTemplatesAsync(other.Config, file, CancellationToken.None);
 
-        Assert.IsNull(merge);
-        Assert.AreEqual(Core.Resources.Strings.Get("SyncSvc_LayoutsLocked"), note);
+        Assert.IsTrue(outcome is string);
+        Assert.AreEqual(Core.Resources.Strings.Get("SyncSvc_LayoutsLocked"), outcome.Value);
         Assert.IsNull(await other.Sync.BuildLayoutTemplatesUploadAsync(other.Config, file, CancellationToken.None),
             "读不了就不写:不能拿本机的明文盖掉别人加了密的那份");
         Assert.AreSequenceEqual(["mine"], await other.NamesAsync());
@@ -279,11 +279,11 @@ public sealed class GistSyncLayoutTemplatesTests
               "data": { "templates": [], "tombstones": [] }, "somethingNew": {} }
             """;
 
-        (LayoutTemplateMergeResult? merge, string? note) =
+        GistSyncService.LayoutMergeOutcome outcome =
             await desktop.Sync.MergeRemoteLayoutTemplatesAsync(desktop.Config, newer, CancellationToken.None);
 
-        Assert.IsNull(merge);
-        Assert.AreEqual(Core.Resources.Strings.Get("SyncSvc_LayoutsNewer"), note);
+        Assert.IsTrue(outcome is string);
+        Assert.AreEqual(Core.Resources.Strings.Get("SyncSvc_LayoutsNewer"), outcome.Value);
         Assert.IsNull(await desktop.Sync.BuildLayoutTemplatesUploadAsync(desktop.Config, newer, CancellationToken.None),
             "写回去就是拿旧形状盖掉新版本的数据");
     }
@@ -300,7 +300,8 @@ public sealed class GistSyncLayoutTemplatesTests
         string? rewritten = await desktop.Sync.BuildLayoutTemplatesUploadAsync(desktop.Config, damaged, CancellationToken.None);
 
         Assert.IsNotNull(rewritten, "坏文件没法合并,用本机的重写;旧内容还在 Gist 的历史版本里");
-        Assert.AreEqual("mine", desktop.Sync.ReadLayoutTemplatesFile(desktop.Config, rewritten).State!.Templates.Single().Name);
+        var state = (LayoutTemplateSyncState)desktop.Sync.ReadLayoutTemplatesFile(desktop.Config, rewritten).Value;
+        Assert.AreEqual("mine", state.Templates.Single().Name);
     }
 
     [TestMethod]
@@ -338,8 +339,8 @@ public sealed class GistSyncLayoutTemplatesTests
         string? pushed = await desktop.Sync.BuildLayoutTemplatesUploadAsync(desktop.Config, current, CancellationToken.None);
 
         Assert.AreSequenceEqual(["prod"], await desktop.NamesAsync());
-        Assert.AreEqual("prod", desktop.Sync.ReadLayoutTemplatesFile(desktop.Config, pushed).State!.Templates.Single().Name,
-            "恢复之后的推送胜过云端那块墓碑");
+        var state = (LayoutTemplateSyncState)desktop.Sync.ReadLayoutTemplatesFile(desktop.Config, pushed).Value;
+        Assert.AreEqual("prod", state.Templates.Single().Name, "恢复之后的推送胜过云端那块墓碑");
     }
 
     /// <summary>
@@ -348,6 +349,8 @@ public sealed class GistSyncLayoutTemplatesTests
     private sealed class FakeGistApi : HttpMessageHandler
     {
         public Dictionary<string, string> Files { get; } = [with(StringComparer.Ordinal)];
+
+        public Dictionary<string, string> OlderRevision { get; } = [with(StringComparer.Ordinal)];
 
         public int Revision { get; set; } = 1;
 
@@ -371,7 +374,8 @@ public sealed class GistSyncLayoutTemplatesTests
                 Revision++;
             }
             var files = new System.Text.Json.Nodes.JsonObject();
-            foreach ((string name, string content) in Files)
+            Dictionary<string, string> requested = request.RequestUri!.AbsolutePath.EndsWith("/older", StringComparison.Ordinal) ? OlderRevision : Files;
+            foreach ((string name, string content) in requested)
             {
                 files[name] = new System.Text.Json.Nodes.JsonObject { ["content"] = content };
             }
@@ -458,6 +462,57 @@ public sealed class GistSyncLayoutTemplatesTests
             SyncSettings after = await desktop.GetSyncSettingsAsync();
             Assert.AreEqual(api.Version, after.LastRemoteVersion);
             Assert.IsNull(after.LastLocalChangeAtUtc);
+        }
+        finally
+        {
+            GistApiClient.UseHttpClientForTests(null);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RestoreRevision_ValidatesHistoryAndRetainsCurrentGistHierarchySchema(bool invalid)
+    {
+        var api = new FakeGistApi();
+        api.Files[SyncFile] = """{"schemaVersion":4,"payload":{"schemaVersion":4,"groups":[]}}""";
+        api.OlderRevision[SyncFile] = invalid
+            ? """{"schemaVersion":4,"payload":{"schemaVersion":4,"groups":[{"name":"orphan","parentGroupId":"1a4ac47b-71cc-42cc-b68e-1972f66b0b59"}]}}"""
+            : """{"schemaVersion":2,"payload":{"schemaVersion":2,"groups":[{"name":"restored"}]}}""";
+        ISessionRepository sessions = Substitute.For<ISessionRepository>();
+        var groups = new List<ServerGroup>();
+        sessions.GetAllGroupsAsync().Returns(groups);
+        sessions.GetAllSessionsAsync().Returns([]);
+        sessions.When(s => s.SaveGroupAsync(Arg.Any<ServerGroup>())).Do(call => groups.Add(call.Arg<ServerGroup>()));
+        ISecretProtector protector = Substitute.For<ISecretProtector>();
+        protector.TryUnprotect("token", out Arg.Any<string?>()).Returns(call => { call[1] = "test-token"; return true; });
+        var service = new GistSyncService(Substitute.For<ISettingsService>(), sessions, new MemoryStore(),
+            Substitute.For<IQuickCommandRepository>(), protector);
+        await service.SaveSyncSettingsAsync(new SyncSettings
+        {
+            Enabled = true,
+            GistId = "gist-1",
+            ProtectedToken = "token",
+            SyncAppSettings = false,
+            SyncSnippets = false
+        });
+        GistApiClient.UseHttpClientForTests(new HttpClient(api));
+        try
+        {
+            SyncResult result = await service.RestoreRevisionAsync("older");
+            if (invalid)
+            {
+                Assert.IsFalse(result.Success);
+                Assert.IsEmpty(groups);
+                Assert.IsEmpty(api.Patches);
+                return;
+            }
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.HasCount(1, api.Patches);
+            SyncEnvelope restored = GistSyncService.ParseEnvelope(api.Files[SyncFile]);
+            Assert.AreEqual(4, restored.SchemaVersion);
+            Assert.AreEqual("restored", restored.Payload!.Groups!.Single().Name);
+            Assert.IsNull(restored.Payload.Groups.Single().ParentGroupId);
         }
         finally
         {

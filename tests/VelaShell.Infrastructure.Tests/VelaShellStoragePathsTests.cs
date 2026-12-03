@@ -6,6 +6,43 @@ namespace VelaShell.Infrastructure.Tests;
 public sealed class VelaShellStoragePathsTests
 {
     [TestMethod]
+    public void ResolvePortableRoot_RequiresMarker()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "portable-marker-test");
+        string data = Path.Combine(directory, "data");
+        Directory.CreateDirectory(data);
+        try
+        {
+            Assert.IsNull(VelaShellStoragePaths.ResolvePortableRoot(Path.Combine(directory, "VelaShell.exe")));
+            File.WriteAllText(Path.Combine(data, ".portable"), string.Empty);
+            Assert.AreEqual(Path.GetFullPath(data), VelaShellStoragePaths.ResolvePortableRoot(Path.Combine(directory, "VelaShell.exe")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void ExplicitRoot_TakesPrecedenceOverPortableMarker()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "portable-precedence-test");
+        string data = Path.Combine(directory, "data");
+        string explicitRoot = Path.Combine(directory, "explicit");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, ".portable"), string.Empty);
+        try
+        {
+            var paths = new VelaShellStoragePaths(explicitRoot);
+            Assert.AreEqual(Path.GetFullPath(explicitRoot), paths.RootDirectory);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Paths_AreGenerated_Under_UserProfile_DotVelaShell_Root()
     {
         var paths = new VelaShellStoragePaths();

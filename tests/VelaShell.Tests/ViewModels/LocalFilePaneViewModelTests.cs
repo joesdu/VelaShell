@@ -1,5 +1,6 @@
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
+using VelaShell.Services;
 using VelaShell.ViewModels;
 
 namespace VelaShell.Tests.ViewModels;
@@ -579,13 +580,9 @@ public sealed class LocalFilePaneViewModelTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // 盘符只在 Windows 上有意义。
     public void ResolvePathInput_TreatsABareDriveLetterAsTheDriveRoot()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("盘符只在 Windows 上有意义。");
-            return;
-        }
 
         // 按 Windows 的规矩 "D:" 是「D 盘上的当前目录」;当前就在 D 盘深处时尤其容易原地不动。
         Assert.AreEqual(@"D:\", LocalFilePaneViewModel.ResolvePathInput("D:", @"D:\Books\123"));
@@ -617,6 +614,56 @@ public sealed class LocalFilePaneViewModelTests
                 Directory.Delete(Path, true);
             }
         }
+    }
+
+    private static readonly LocalShellInfo TerminalPwsh = new("pwsh", "PowerShell 7", "pwsh.exe");
+    private static readonly LocalShellInfo TerminalCmd = new("cmd", "Command Prompt", "cmd.exe");
+
+    // ---- 本地文件栏右键「在此处打开本地终端」(方案 D) ----
+
+    [TestMethod]
+    public void LocalPane_OffersTheMenuOnlyWhenTheHostWiresIt()
+    {
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), new FakeLocalFileSystem(), new FakeLocalRootProvider());
+        Assert.IsFalse(vm.CanOpenLocalTerminalHere, "本地路径选择对话框里没有这一项");
+
+        vm.OpenLocalTerminalAt = (_, _) => Task.CompletedTask;
+        Assert.IsFalse(vm.CanOpenLocalTerminalHere, "没有可列的 shell 时也不出现");
+
+        vm.LocalShellMenuItems = [new LocalShellMenuItem(TerminalPwsh)];
+        Assert.IsTrue(vm.CanOpenLocalTerminalHere);
+    }
+
+    [TestMethod]
+    public async Task LocalPane_StartsInTheRightClickedFolder_OtherwiseTheCurrentDirectory()
+    {
+        var fs = new FakeLocalFileSystem();
+        string work = Path.GetFullPath("/work");
+        fs.SetChildren(work,
+            new LocalFileSystemEntry("src", Path.Combine(work, "src"), true, 0, DateTime.UtcNow),
+            new LocalFileSystemEntry("readme.md", Path.Combine(work, "readme.md"), false, 1, DateTime.UtcNow));
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
+        await vm.NavigateToAsync(work);
+        List<(LocalShellInfo Shell, string Directory)> opened = [];
+        vm.LocalShellMenuItems = [new LocalShellMenuItem(TerminalPwsh), new LocalShellMenuItem(TerminalCmd)];
+        vm.OpenLocalTerminalAt = (shell, directory) =>
+        {
+            opened.Add((shell, directory));
+            return Task.CompletedTask;
+        };
+
+        await vm.OpenLocalTerminalHereCommand.Execute(TerminalCmd).FirstAsync();
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "src"));
+        await vm.OpenLocalTerminalHereCommand.Execute(TerminalPwsh).FirstAsync();
+        vm.SelectedEntries.Clear();
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+        await vm.OpenLocalTerminalHereCommand.Execute(TerminalPwsh).FirstAsync();
+
+        Assert.HasCount(3, opened);
+        Assert.AreEqual((TerminalCmd, vm.CurrentPath), opened[0], "什么都没选:当前目录");
+        Assert.AreSame(TerminalPwsh, opened[1].Shell);
+        Assert.AreEqual(vm.Entries.Single(e => e.Name == "src").FullPath, opened[1].Directory, "右键点在文件夹上:那个文件夹");
+        Assert.AreEqual(vm.CurrentPath, opened[2].Directory, "点在文件上:仍是当前目录");
     }
 
     private sealed class FakeLocalFileSystem : ILocalFileSystem

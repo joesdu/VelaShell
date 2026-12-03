@@ -11,7 +11,7 @@ public partial class FileBrowserViewModel
     {
         FileTransferViewModel? sink = TransferSink;
         int concurrency = Math.Clamp(TransferOptions.MaxConcurrentTransfers, 1, 16);
-        var download = new RemoteDragDownload(_sftpService, _sessionId, _lifetime.Token, ct,
+        var download = new RemoteDragDownload(UploadDirectoryService, _sessionId, _lifetime.Token, ct,
             token => sink?.AcquireTransferSlotAsync(concurrency, token) ?? Task.FromResult<IDisposable>(new EmptyDragSlot()),
             TransferOptions.TransferMaxRetries)
         {

@@ -630,7 +630,7 @@ SonnetDB **保留全局信号量**(文档与时序共用一个 Tsdb 实例,分�
 - **三、** 只导字面量别名;`Match` 整块跳过;无 `HostName` 时别名即主机名。
 - **四、** `IdentityFile` → 私钥认证;`ProxyJump` 第二趟解析、取最后一跳、成环即断。
 - **五、** 配置不存密码,预览多一态「使用密钥文件」。
-- **六、验收**:17 条用例;文档 [velashell-docs#26](https://github.com/VelaShellLabs/velashell-docs/pull/26) 新开「会话导入」一篇。
+- **六、验收**:17 条用例;文档 [velashell-docs#26](https://github.com/VelaShell/velashell-docs/pull/26) 新开「会话导入」一篇。
 
 
 ## ✅ 59. 2026-09-09 选区对比度再抬一档:暗底 20 / 亮底 16,两个数不该相同(用户反馈)
@@ -1955,7 +1955,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **动态策略与恢复**：accept/check 由服务器当前应答决定，不保存模式、批准结果、checkPeriod 或链接；同一配置/进程可在连续握手中经历 accept→check→accept。等待中更新 URI 使用同一窗口，旧动作不串到其它尝试；现有连接由服务器决定是否终止。终端/SFTP 的当前跳失败不进入目标密码重试，终端和隧道认证暂停阻止唤醒、旧倒计时、代理变更与刷新反复触发验证；手动尝试始终允许，成功才解除。隧道先完成认证再移除旧服务记录，取消保留定义。
 - **已执行验证**：步骤1 Core 114、Infrastructure 57、宿主 123 项；步骤2真实环回协议/动态握手/URI 66、banner 8、headless 等待窗 10 项；步骤3消费者 211 项全部通过，无跳过。Debug 全解构建成功；全量回归 7848 通过、163 跳过、1 失败：`PrivateKeyWriteTests.真ssh_keygen读得出本库写的私钥` 被 Windows OpenSSH 因临时文件继承的 UNKNOWN SID ACL 过宽拒绝。未修改无关权限或测试；TestContext 的环境早退未计作互操作验收。
 - **桌面与真实服务边界**：隔离数据启动实际应用，核对五段认证选择及材料显隐；原生等待窗检查英文暗色、中文亮色实际截图与读屏名称，显示不等待验证、程序性 End 收窗且不触发用户取消。窗口输入用明确的演示链接，不是实际 Tailscale 登录。实施初期 Linux peer 的 TCP22 与 tailnet ping 无响应，未进入该轮认证；后续用户已明确确认实际桌面运行连接 Tailscale 测试通过，据此记录实际连接通过，不再把旧节点不可达作为当前阻塞。该确认不扩大为未逐项记录的 check/MFA、管理面板热变、checkPeriod 或撤销权限测试均已验收，也不用协议模拟冒充真实策略验收。
-- **文档**：中英文「交互与界面规格」及「会话导入」已同步，相对链接检查通过；[velashell-docs PR #125](https://github.com/VelaShellLabs/velashell-docs/pull/125)。`feature-plan.md` 无对应 Tailscale 待办条目，保持不变。
+- **文档**：中英文「交互与界面规格」及「会话导入」已同步，相对链接检查通过；[velashell-docs PR #125](https://github.com/VelaShell/velashell-docs/pull/125)。`feature-plan.md` 无对应 Tailscale 待办条目，保持不变。
 
 ## 211. 2026-10-15 选区同文高亮(#628 第 2 项)
 
@@ -2004,7 +2004,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - 高亮样式与补全弹层同款(bg-active + 2px 强调色左边条);快捷键目录新增「填入共享密码」一组(Down / Up / Enter / Esc,五份 resx)。
 **顺带**:`Picker_CancelWhileReading_DoesNotSendLateResult` 原先在窗口第一轮调度之前就喂提示,列表根本没弹,点选什么都没做,「迟到的密码没发出去」是空断言(§214 以为它跟着受益,其实没跑到那条路径)。补一轮调度,并断言弹层确实打开、读取确实发起。
 **验证**:新增 7 行提示识别用例(git/svn 引号对象含冒号、`Username for` 不认、尾随输入不认等)与 5 条视图用例(折行提示与陈旧折行标志、↑↓ 只挪高亮不读不发、Enter 填入不带回车且下一个 Enter 才提交、无高亮 Enter 直通终端、读取在途吞掉 Enter、点中已高亮行仍能填入)。逐项回退修复验证用例会失败:回退正则、回退逻辑行、去掉光标行兜底、去掉键位处理、去掉按下撤高亮,对应用例均失败。`SharedPasswordFill` 44 项通过;Debug 全解构建 0 警告 / 0 错误;宿主全量 2256 项通过 / 11 项因平台、发布或 shell 环境跳过;终端 551 项通过;`Doc_ListsEveryCatalogEntry` 指向改后的文档实际执行通过。未在真实 Linux 桌面上对 git 远端做人工验收。
-**文档**:同步 velashell-docs 中英文「交互与界面规格」§5.2.1 与「快捷键参考」,[velashell-docs PR #132](https://github.com/VelaShellLabs/velashell-docs/pull/132)。
+**文档**:同步 velashell-docs 中英文「交互与界面规格」§5.2.1 与「快捷键参考」,[velashell-docs PR #132](https://github.com/VelaShell/velashell-docs/pull/132)。
 
 ## ✅ 216. 2026-10-19 跟随终端目录:su / sudo 切进新 shell 后就不跟了(#637,用户反馈)
 
@@ -2017,7 +2017,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - 测试靶子 `ssh-shells` 加装 `sudo`(vela-bash 免密)与 `busybox-suid`(Alpine 的 busybox 默认不带 setuid,普通用户敲 su 只会得到 "must be suid")。
 **不补的情形**:密码提示、跑着的脚本或命令、REPL 与 vim / less / top、`ssh` 到别的机器与 `docker exec`(那些目录不在 SFTP 看得到的这台机器上)、tmux / screen 里的 shell。代价是在没有上报的回车之后多一次 exec 往返:装了钩子的 bash / zsh / sh 每个提示符都上报,平时走不到;走到的是 REPL、长命令与 fish(它的钩子只在目录变化时报)。
 **验证**:探针先在 Debian 13(dash 作 `/bin/sh`、sudo `use_pty`)真机上跑过 `su - node`、`sudo -i`、`sudo su -` 后敲 `zsh`、`su node`、`ssh` 出去几种形态,判定用例直接取这些真实输出;`ForegroundShellProbeTests` 57 项、`NestedShellFollowerTests` 14 项、桥 3 项;Docker 端到端 `ShellIntegrationDockerTests` 新增 8 项(五种登录 shell 下认出自己、su 问密码时认不出、su 进去后认出并补注后跟随、sudo 经中转终端认出、卡在 `read` 的脚本不认),`NestedShellFollowDockerTests` 走宿主整条链路:只在终端里敲 `su - vela-zsh` 与密码,新 shell 的目录自动报上来,`cd`、`exit` 之后都照样跟 —— 去掉补注这条用例就停在"新 shell 的首报"上,即 #637 本身。全量:Core 1026 通过 / 16 跳过,Terminal 554,ShellIntegration 46(无跳过),宿主 2271 通过 / 11 跳过;构建 0 警告。
-**文档**:velashell-docs 中英文「交互与界面规格」§6 补上「跟随终端目录」一条(此前文档里没有),[velashell-docs PR #133](https://github.com/VelaShellLabs/velashell-docs/pull/133)。
+**文档**:velashell-docs 中英文「交互与界面规格」§6 补上「跟随终端目录」一条(此前文档里没有),[velashell-docs PR #133](https://github.com/VelaShell/velashell-docs/pull/133)。
 
 ## ✅ 217. 2026-10-19 AI 插件:Base URL 换到另一台主机时,旧 Key 不再跟过去(#582 复审遗留)
 
@@ -2086,7 +2086,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **选区同文高亮与共享密码填入(#632 / #633 / #642)**:拖过行尾的选区按 `LastNonBlank` 收尾;查询不足 2 个字素不高亮,单字只在本身是整词时生效且只匹配整词;`BufferSearch.FindVisible` 把视口内相邻的软换行行接起来找,命中按行切段(Ctrl+F 不变)。弹层锚点改为 `GetCursorRect().Inflate(0, 2)` 并去掉 `VerticalOffset`(Avalonia 翻转时 offset 不反向,原写法翻到上方正好盖住提示行)。请求新增 `Expired`(被键入作废时收起列表、不记为拒绝)与 `PromptChanged`(输错重新提示时按新请求重开);命令面板入口先把焦点交给终端;重开前 Dispose 旧请求、订阅 `Closed` 对账;列表读取失败如实提示并写 Trace;每批输出先看光标行是否以冒号结尾,不是就不拼逻辑行、不跑正则。
 **留待维护者定**(已记入 `feature-plan.md`):AI `store` 默认值、复用窗口时「管理登录」同样会掐登录、桥接模型被手动删除后静默换到别家、「8 批」上限实际到不了(100 ÷ 25)、审批框批准键是否加延迟启用、SDK `RpcConnection.WriteAsync` 取消落在写帧中途可能写出半帧;防空闲 NUL 与同步输入不走 TypedInput,密码列表不会主动收起;补全弹层同样的 `VerticalOffset` 翻转问题;「复制配置」用树缓存副本可能缺收藏。
 **验证**:每组新增用例都在临时撤掉对应修复后确认会失败。集成分支按 CI 口径(`scripts/ci/run-tests.sh`,排除 DockerIntegration / CrossPlatform / Interop)全量 8249 通过 / 0 失败 / 28 跳过(平台、Docker、Interop 条件用例);另在 ssh-sudo 靶机上真跑 `VelaShell.Sudo.Kernel.Tests` 24 项全过。Debug 全解 `-warnaserror` 0 警告;`EnforceCodeStyleInBuild` 下本次新增代码零告警(基线另有 107 处 IDE0055 等,多来自 #631,未在本次处理)。GPU 探针在 WSL Debian 13 上以 dash / bash / busybox sh 与四种 awk 真跑;sudo 包装在 ssh-sudo 靶机上以 bash / fish / tcsh 登录 shell 真跑。macOS 由 CI 覆盖(首轮暴露的两处已修:上面的 os-release,以及确认进度用例原先按固定 500ms 数补报拍数,改为等到补报出现)。
-**文档**:同步 velashell-docs 中英文「架构设计」「消息中心与资讯源」「交互与界面规格」(§5.2 / §5.2.1 / §6 / §9 / §11 / §13 / §14)、「快捷键参考」「凭据管理器集成设计」,以及插件文档 05 / 07 / 11 / 12 与「协作接入」,[velashell-docs PR #134](https://github.com/VelaShellLabs/velashell-docs/pull/134)。
+**文档**:同步 velashell-docs 中英文「架构设计」「消息中心与资讯源」「交互与界面规格」(§5.2 / §5.2.1 / §6 / §9 / §11 / §13 / §14)、「快捷键参考」「凭据管理器集成设计」,以及插件文档 05 / 07 / 11 / 12 与「协作接入」,[velashell-docs PR #134](https://github.com/VelaShell/velashell-docs/pull/134)。
 
 ## 223. 2026-10-20 AI 插件:空回复有限重试,恢复模型步骤而非工具副作用
 
@@ -2406,7 +2406,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 
 **按会话标签页图标**(§68 的协议图标答「哪一种连接」,颜色答「哪一台」,这项答「这台是干什么的」):`TerminalOverrides.TabIcon`(lucide 字形名,如 `database`;null = 跟协议,进 `Clone` 与 `IsEmpty`);清单在 Core 的 `SessionTabIcons`,23 枚,名字描述「画的是什么」而不规定含义,认不出的 id(更新的版本加的、手改的)当作没挑;`Icons.axaml` 新增七枚 lucide 字形。`ConnectionIcon.ForSession` 改为 用户挑的 > 插件自报的 > 协议默认,终端 / SFTP / 双栏 / 插件工作台四种标签模板都经它取图标,模板一行没动;资源管理器挑过的行在状态圆点与名字之间画 12px 的那一枚(颜色跟名字走),没挑的不画也不占位。挑选用新控件 `Controls/IconPickerField`(外观与 `ColorPickerField` 同款,底部「跟随协议」),放在连接对话框「常规 → 整理」—— 颜色所在的「终端」页只有 SSH 才有,而图标对 SFTP / FTP / 插件标签也画。字段放在 `TerminalOverrides` 而不是 `SessionProfile` 顶层(与标签颜色同是「这个标签长什么样」),导入导出 JSON、Gist 同步、SonnetDB 落盘都自动带上,CSV 不带(颜色也不带)。已开着的标签不会因改了配置而换图标(与颜色一样建标签时取一次),资源管理器保存后整树重建、立刻更新。⚠️ `SessionProfileCloneTests` 原先的反射比对有个漏洞:样本里留着默认值的字段,源与副本都是默认值,漏抄也照样全绿 —— `IsPinned` 留着 false、`Ssh` 整个没设,两处从没被真正比过。补了守卫 `FullyPopulatedSample_LeavesNoPropertyAtItsDefault`(样本里每个可写属性,含 Terminal / Ftp / Ssh / 目录收藏那一层,都不许是默认值),并让嵌套比较按元素比列表。
 
-**整组「打开并同步输入」**(§180 已有整组 / 多选打开,同步输入的频道 `SyncInputCoordinator` 本就是对等广播):分组菜单加「打开全部并同步输入」、多选菜单加「打开 N 个连接并同步输入」(`link-2` 图标),经 `SessionTreeViewModel.OpenManyInSyncChannelRequested` → `SessionTreeActions`(超过 10 条先确认)→ `MainWindowViewModel.OpenProfilesInSyncChannelAsync`。只开终端:SSH 一律算,插件协议问注册表(工作台不算,其余 `ResolveAsync` 后看有没有终端实现,可能触发惰性激活,激活失败当不是终端),SFTP / FTP 跳过;一条终端都没有就提示并返回。频道挑第一个空着的(A → D:没有任何标签在里面、也没被另一批正在开的预订),四个都在用就一个都不开 —— 混进有成员的频道,这批命令会打到不相干的机器上。**总是新开标签,已经开着的同配置标签不动**(它可能正停在 vim 里或在别的频道),所以同一台机器可能有两个标签,但只有新开的那个在频道里,命令不会打两遍。并发与 §180 相同(最多 6 条同时握手,`OpenProfilesAsync` 抽出 `OpenProfilesCoreAsync` 共用);每条连完(连上,或失败留着覆盖层)就入频道,失败的之后重连上来照样在频道里,但握手期间敲的字它收不到,所以全部连完的浮层要报「几个没连上」与跳过了几个非终端。
+**整组「打开并同步输入」**(§180 已有整组 / 多选打开,同步输入的频道 `SyncInputCoordinator` 本就是对等广播):分组菜单加「打开全部并同步输入」、多选菜单加「打开 N 个连接并同步输入」(`link-2` 图标),经 `SessionTreeViewModel.OpenManyInSyncChannelRequested` → `SessionTreeActions`(超过 10 条先确认)→ `MainWindowViewModel.OpenProfilesInSyncChannelAsync`。只开终端:SSH 一律算,插件协议问注册表(工作台不算,其余 `ResolveAsync` 后看有没有终端实现,可能触发惰性激活,激活失败当不是终端),SFTP / FTP 跳过;一条终端都没有就提示并返回。频道挑第一个空着的(A → F:没有任何标签在里面、也没被另一批正在开的预订),六个都在用就一个都不开 —— 混进有成员的频道,这批命令会打到不相干的机器上。**总是新开标签,已经开着的同配置标签不动**(它可能正停在 vim 里或在别的频道),所以同一台机器可能有两个标签,但只有新开的那个在频道里,命令不会打两遍。并发与 §180 相同(最多 6 条同时握手,`OpenProfilesAsync` 抽出 `OpenProfilesCoreAsync` 共用);每条连完(连上,或失败留着覆盖层)就入频道,失败的之后重连上来照样在频道里,但握手期间敲的字它收不到,所以全部连完的浮层要报「几个没连上」与跳过了几个非终端。
 
 **验证**:过滤与检索词 15 条(临时让过滤恒通过、检索词不参与打分,12 条红);补全占位与记忆 17 条(去掉「先问再写」与记忆,9 条红);`-newtab` 的解析、单实例转发与标签标题(去掉名字的解析与使用,3 条红);图标 11 条与 Clone 守卫(去掉自定义优先、去掉 `TabIcon` 的拷贝、样本里去掉它,三处各自变红);同步频道 5 条(去掉入频道与占用判断,2 条红)。headless 截图看过 23 枚图标、会话树三种状态与图标浮层,换掉了与 `cpu` 几乎一样的 `microchip`(改用 `map-pinned`),修掉浮层格子里的图标看不见(`LucideIcon.Foreground` 不从按钮继承)。
 
@@ -2536,7 +2536,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 
 ## 247. 2026-10-24 插件模板:velaplugin-protocol 与 velaplugin-workspace(velashell-plugin-templates)
 
-**来由**:`feature-plan.md` 二、G 的 🟠 P1(上一轮建议第 3 条):Telnet / 串口 / Redis / S3 / DockerPanel 五个插件已把 `Protocols` 与 `Workspaces` 走通,把公共骨架沉淀成模板,第三方接新协议的成本会掉一个数量级 —— 生态能不能长起来的关键杠杆。在 velashell-plugin-templates 仓库完成(五个提交,VelaShellLabs/velashell-plugin-templates#11),本仓库没有代码改动。
+**来由**:`feature-plan.md` 二、G 的 🟠 P1(上一轮建议第 3 条):Telnet / 串口 / Redis / S3 / DockerPanel 五个插件已把 `Protocols` 与 `Workspaces` 走通,把公共骨架沉淀成模板,第三方接新协议的成本会掉一个数量级 —— 生态能不能长起来的关键杠杆。在 velashell-plugin-templates 仓库完成(五个提交,VelaShell/velashell-plugin-templates#11),本仓库没有代码改动。
 
 **骨架与业务怎么分**(逐个读五个插件之后定的):进模板的是清单字段(contributes + 惰性激活 + `hostMode: "inProcess"` + 显式的 `minSdkVersion: "2.0.4"`,用到了 `PluginIcon`)、入口生命周期(只注册、换语言重注册、停用撤注册)、插件自带的 Loc、表单声明与解析放同一个文件、Protocol* 异常族的翻译、终端会话的读泵 / 写闸 / EOF / 可唤醒的 Dispose、工作台的状态发布与按端点留存、测试工程的形态(MSTest 4.5.1 + `VelaShell.PluginSdk.Testing` + InternalsVisibleTo + 激活时校验描述符);不进的是 Telnet 协商、串口枚举与带外命令、Redis 的发现、S3 的文件协议、Docker 的隧道 API 这类业务。清单里没有权限字段(权限系统按用户决策不做),唯一的门槛是 inProcess 与 minSdkVersion,模板里写清了。两个模板都没有 `--hostMode`(协议与工作台能力只在 inProcess 下可用);插件工程在根目录,`<名称>.Tests/` 与 `tools/EchoServer.cs`(file-based app,`dotnet run --file` 的 `--file` 不能省)用 `DefaultItemExcludes` 挡在插件编译与 `.vpx` 之外;根目录不放 .slnx(同时有 .csproj 与 .slnx 时 `dotnet build` 报 MSB1011)。要改的地方在代码里标了 ✏️。
 - `velaplugin-protocol`(终端协议):注册 `ProtocolDescriptor`;`ProtocolSession` 沿用 Telnet / 串口的「读泵 + 单出口通道」,写侧串行化、掉线归一成 EOF、`DisposeAsync` 能唤醒挂着的读并带 2 秒兜底、连接超时与连不上翻成带端点的异常,另有回车改写(CR LF 粘贴算一个回车)与本地回显。测试 13 条。
@@ -3587,7 +3587,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **更新**:解包失败清理部分 payload;无事务记录的孤立解包内容在启动回收。应用目录租约保护解包、换版与修复,PID/启动时间标记保护等待交接的暂存;损坏事务记录、回滚未完成时保留恢复内容,下载包和可续传半截继续保留供重试。
 - **验证**:Windows 完整 Debug 解决方案严格构建通过,0 警告、0 错误。中转测试 46 通过;编辑/更新/原生 UI 组合 135 通过、2 跳过;插件与拖放组合 71 通过、3 跳过;最终更新/插件商店组合 106 通过、1 跳过(与前述组合有重叠,不累计为独立用例)。平台或符号链接权限限制的跳过不计为通过;Unix 分支留待三平台 CI 验证。
 - **跨平台校正**:首轮 CI `42025525161` 的 Windows 通过,Linux/macOS 各有四个编辑租约用例失败。编辑目录租约在 Unix 改用 `FileShare.None`,配合根目录清理锁和退休目录恢复,避免活跃编辑被误判为空闲或删除;另补清理中断恢复用例。
-- **文档**:同提交更新中英文用户手册;设计规格与插件分发文档同步于 [velashell-docs PR #198](https://github.com/VelaShellLabs/velashell-docs/pull/198),六份文档 74 条相对链接检查通过。
+- **文档**:同提交更新中英文用户手册;设计规格与插件分发文档同步于 [velashell-docs PR #198](https://github.com/VelaShell/velashell-docs/pull/198),六份文档 74 条相对链接检查通过。
 
 ## 316. 2026-11-12 Linux CI:远程编辑测试等待上传收尾
 
@@ -3816,7 +3816,7 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **恢复与存储**:入口远端目录没有记录时自动创建并选中,本地依次使用全局最近可用目录、配置下载目录、主目录,初始不勾选;已有记录时优先恢复本连接最后一次提交上传的映射(可指向其他远端目录),无提交历史则使用入口目录最近保存的一条。只有提交上传才更新最近上传 Id,浏览、切换和取消不更新。旧记录自动补稳定 Id 并保留目录及勾选,仍保存在本机 `uploadPickerState/state`。按映射 Id 串行更新,删除之后的过期写入不重新插入;存储或参数失败不阻断后续操作,关闭前排空最新写入。失效本地映射的保护及临时连接的全局记忆降级保留。
 - **上传接口与竞争处理**:增加携带本地路径、远端路径及映射 Id 的选择结果和对应选择回调;原纯路径回调、公开纯路径选择重载和拖放入口继续可用。提交后规划、空间预检和传输使用同一目标快照,不随主面板后台导航变化。切换映射时重新读取最近保存的勾选;删除与目录加载并发时同时使映射请求和本地面板旧请求失效。
 - **验证**:使用官方 .NET 11.0.100 SDK,在仓库忽略的 `artifacts/upload-mapping` 独立输出目录完成 Debug 全解决方案 `-warnaserror` 构建,0 警告 / 0 错误;上传、映射绑定、Headless UI、本地化、外框与设计约束定向 244 项通过。全量 12 个测试项目报告 11816 通过、274 显式跳过、0 失败;逐条审计输出发现另有 30 项环境早退被框架记为通过,实际执行通过 11786 项,合计 304 项跳过或环境早退(真实 SSH、Docker、Unix、跨平台发布及 X11 互操作条件不足)。宿主 3486 项和 AI 2374 项均通过。核对双栏绑定窗口及上传列表 / 图标视图截图;中英文外部规格的 56 条相对链接均可达。初次默认输出构建遇到正在运行的 VelaShell 文件锁,未关闭该程序;首次仓库外临时输出的 15 项源码扫描检查因无法定位仓库失败,改用仓库内独立输出后通过。未运行 Release 或真实远端 / macOS / Linux 实机验收。
-- **文档**:同步五份界面资源、中英文用户手册及 velashell-docs 中英文交互规格;延续互相引用的 [代码 PR #776](https://github.com/joesdu/VelaShell/pull/776) 与 [文档 PR #244](https://github.com/VelaShellLabs/velashell-docs/pull/244)。
+- **文档**:同步五份界面资源、中英文用户手册及 velashell-docs 中英文交互规格;延续互相引用的 [代码 PR #776](https://github.com/joesdu/VelaShell/pull/776) 与 [文档 PR #244](https://github.com/VelaShell/velashell-docs/pull/244)。
 ## 336. 上传映射原位标记、打开定位与左键远端联动 (2026-11-18)
 
 - **原顺序与标记**:映射栏按持久化列表的原始顺序显示,取消选中置顶及远端/本地路径排序;新增追加末尾,删除只移除对应记录。按稳定 Id 复用条目及控件,切换、勾选、刷新和保存只更新属性,不重建列表或重置滚动位置。五份资源将标记改为「上一次映射」,跟随最近成功选中的记录;最近提交上传的恢复规则保持不变。本节取代 §334/335 中映射置顶与排序的描述。
@@ -3824,16 +3824,405 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **左键联动**:只有点击映射按钮才同步打开上传窗口的主远端资源列表,包括再次点击已经选中的记录。通过内部的明确成功/失败回调复用原远端导航、历史和目录列举,不另开面板。自动恢复、新建后选中、右键管理及绑定窗口浏览不联动。取消上传窗口保留已经完成的主远端浏览,上传提交后仍固定本批目标。
 - **暂存、取消与失败**:提取本地目录的只读暂存及同步提交步骤,与普通本地导航共用目录应用逻辑。先暂存目标本地内容,远端成功后一起提交本地内容、勾选、上传目标和标记;本地失败不发远端导航,远端失败保留原本地列表对象、勾选和映射并提示。映射栏保持可点击,新选择取消旧请求;远端列举返回后检查取消令牌,防止忽略取消的后端写回过期内容。关闭时取消未完成导航,仅排空已入队存储写入,不等待忽略取消的列举,关闭后的结果作废。公开路径选择接口及存储格式未改变。
 - **验证与输出**:官方 .NET 11.0.100 的 Debug 全解决方案 `-warnaserror` 默认目录构建 0 警告 / 0 错误,输出 `src/VelaShell/bin/Debug/net11.0/VelaShell.exe`。状态、Headless UI、主远端导航、本地面板、本地化、外框与设计约束定向 303 项通过。全量 12 个测试项目报告 11830 通过、274 显式跳过、0 失败;另有 30 项 [SKIP] 环境早退被框架记为通过,实际执行通过 11800 项,合计 304 项跳过或环境早退(真实 SSH、Docker、Unix、跨平台发布与 X11 互操作条件不足)。宿主 3500 项、AI 2374 项均通过。应用源码自全量运行开始后未再修改;最后仅拆开一条测试断言中 await 的求值,之后默认 Debug 再构建 0 警告 / 0 错误并复核 303 项通过。覆盖长列表顶部/中部/末尾定位、无选中项、手动滚动、条目控件身份、同远端多映射、远端权限失败、快速点击与关闭时晚到响应。最初的旧独立输出被正在运行的程序占用;另一个独立目录构建及 302 项定向检查通过后,按用户要求回到默认输出,完成最后的快速点击用例和 303 项验证。未运行 Release 或真实远端、macOS/Linux 实机验收。
-- **文档**:同步中英文使用手册、五份界面资源及 velashell-docs 中英文交互规格;外部规格 56 条相对链接可达。继续在 [代码 PR #776](https://github.com/joesdu/VelaShell/pull/776) 与 [文档 PR #244](https://github.com/VelaShellLabs/velashell-docs/pull/244) 中互相引用。
+- **文档**:同步中英文使用手册、五份界面资源及 velashell-docs 中英文交互规格;外部规格 56 条相对链接可达。继续在 [代码 PR #776](https://github.com/joesdu/VelaShell/pull/776) 与 [文档 PR #244](https://github.com/VelaShell/velashell-docs/pull/244) 中互相引用。
+## 337. 上传映射与主窗口外框的合并后修正 (2026-11-18)
 
-## 337. 映射绑定窗口的本地目录选择按钮 (2026-11-19)
+- **映射绑定不再被浏览改写**:#776 合并后,在选择器里进入子目录或其他目录,勾选保存会把当前映射的本地目录静默改成那个目录。现在 `UploadPickerStateStore.SaveSelectionAsync` 只在当前目录就是映射的本地目录时更新它的勾选,映射的本地 / 远端目录只由添加映射决定;别处的勾选只进全局最近状态。失效映射回退到其他目录时同理不改写,`_protectMapping` 随之删除。本节取代 §334–336 中「用户修改勾选后映射改为回退目录」的规则。
+- **读失败不再覆盖记忆**:读取 `uploadPickerState/state` 失败时,原实现把空状态缓存下来,下一次写入就清空了磁盘上的全部映射。现在读成功之前不写盘(如实返回未保存,界面提示保存失败),每次操作重读,读到后以磁盘内容为准。
+- **最近上传不跨远端目录接管**:原规则是入口目录有映射时恢复本连接最后一次提交的映射,哪怕它指向别的远端目录;自动恢复又不联动主远端面板,主面板停在入口目录,文件却传到别处。现在只在入口远端目录的几条本地绑定之间恢复最近提交的那条,否则用入口目录最近保存的一条。本节取代 §335 / §336 中「可指向其他远端目录」的描述。
+- **删除当前映射后仍可上传**:原实现删除后禁用勾选与上传,等用户重新选择或添加映射。现在去掉 `HasActiveMapping` 门槛,删除后可继续勾选,上传到窗口显示的目标,结果的 `MappingId` 为空、不记最近上传;界面资源 `Sftp_UploadMappingSelectRequired` 随之删除(五份 resx)。
+- **主窗口恢复不透明外框**:#776 把 Windows 主窗口也改成透明窗口 + 16px 阴影边距 + 17px 内框,带来几处与原生窗口不一致的地方:已保存尺寸下可见区域缩小 34px、位置偏移;贴边分屏时(仍是 Normal 态)窗口间露缝和阴影;`WM_NCHITTEST` 对透明边距也报 HTCLIENT,窗口四周多出一圈看不见却挡点击的区域,缩放抓取区也内缩;整窗透明合成的性能也未验证。现在共用阴影模板的选择器改为 `Window.chrome-windows:not(.window-main)`,主窗口回到框架默认模板(不透明、DWM 圆角、无投影),删去 `WindowChrome.Apply` 中主窗口的透明设置与 `WindowContentFrame` 的主窗口样式;对话框与工具窗口「阴影画在裁剪之外」的修复保留。
+- **测试**:新增 `BrowsingAnotherDirectory_KeepsTheMappingBinding_AndItsOwnChecks`、`TransientReadFailure_DoesNotOverwriteStoredMappings`、`MainWindow_OnWindows_StaysOpaqueWithoutShadowInset`;按新规则改写最近上传、删除当前映射、失效映射、打开定位(20 条映射改为同一远端目录下的不同本地绑定)与次级窗口阴影几条用例。
+- **验证**:Debug 全解决方案 `-warnaserror` 构建 0 警告 / 0 错误;上传、选择器、外框、文件浏览、本地面板、本地化与设计约束定向 358 项通过、2 项跳过(与本次无关的符号链接用例)。宿主测试工程 `VelaShell.Tests` 全量 3528 项通过、24 项跳过、0 失败(其余 11 个测试工程这次没跑)。未在真实窗口里手动核对主窗口外观,也未做真实远端上传。
+- **贡献者**:关于页贡献者列表末尾追加 #776 的作者 `foxiexianmo`。
+- **文档**:同步 `manual.md` / `manual.en.md`、`DESIGN.md` §4.5,以及 velashell-docs 中英文交互规格。
+
+## 338. AI 插件:排队消息放回输入框、命令卡耗时与后台跟踪、本机命令接入任务机制 (2026-11-18)
+
+- **排队消息**:点击输入框上方的排队芯片,不再直接丢弃,而是放回输入框继续编辑(接在已有草稿后、光标置末);入队时一并清掉的图片 / 文本附件随之放回附件栏(受 4 个上限约束)。「本轮被停止,排队内容退回输入框」的路径以前也会丢附件,一并修正。附件按 `SteeringMessage` 记在 `ConditionalWeakTable` 里,不改队列契约。
+- **命令卡耗时与后台跟踪**(`Ui/ChatPanelView.CommandStatus.cs`):`run_command` / `run_local_command` 卡头新增一列,运行中每秒刷新「运行中 · 12s」,结束后显示「退出码 N · 耗时」,取消 / 超时 / 结果未知各有文案;`task_status` / `task_wait` 读到终态也显示退出码与耗时。短等后转入后台的命令继续跟踪:每秒读一次快照,卡片下方显示最新 3 行输出(去掉 ANSI 码,`\r` 刷新只留最后一帧),带「停止」按钮(与 `task_cancel` 同一路径),结束后换成最终结局并刷新分组失败计数。跟踪走新增的 `CommandJobRegistry.PeekAsync`:它不消费终态的完成通知 —— 用模型那条 `ReadAsync`,界面一刷新模型就收不到「任务结束」了。历史回放标「已转后台」不计时;一轮结束时没等到结果的前台命令计时定格。
+- **本机命令接入任务机制**(PR #777 审查问题的修复):`run_local_command` 启动后的进程交给 `CommandJobRegistry.StartLocal` 托管,与远端 `run_command` 共用任务 id、`task_status` / `task_wait` / `task_cancel`、32 KB 输出环形缓冲(保留尾部)与完成通知。新增 `waitSeconds`(默认 10,最大 60)与 `timeoutSeconds`(默认 900,最大 86400)。本机任务不占远端流并发槽、跳过启动前排队与授权(审批和工作区授权在启动前已核过,等槽会让管道写满卡住已启动的进程),读取时按工作区重新授权。由此修掉:长命令阻塞整轮且无进度;超时 / 停止时丢掉全部已收到输出;只留输出开头。
+- **进程收尾**:shell 退出后只再等 2 秒输出 EOF(`start /b`、`&` 留下的后台进程会一直占着继承来的管道,以前要等它退出或等满 15 分钟),之后停止读取并在 stderr 附一行说明;超时或停止时 `Kill(entireProcessTree)` 终止进程树,以 `TimedOut` / `Cancelled` 加「已确认停止」报告,不再落成「结果未知」暂停整轮。`Kill` 抛出的 `Win32Exception` / `AggregateException` 一律吞下,不再盖掉原本的停止 / 超时结局。Windows / Linux 设 `KillOnParentExit`(作业对象 / PDEATHSIG),VelaShell 崩溃时命令随之结束;macOS 无对应机制。
+- **其余 #777 问题**:Windows 命令行超过约 32000 字符时在审批之前直接拒绝(以前每个解释器各弹一次审批、各失败一次);只有「找不到解释器」(Win32 错误 2/3)才换下一个解释器。PowerShell 包装改为前导设置与命令同一行(报错行号不再偏 1),退出码以 `$LASTEXITCODE` 为准,只因 5.1 把重定向的 stderr 当错误记录而 `$?` 为假时不再误报 1。bash / zsh 下以 `-` 开头的命令前垫一个空格(不依赖 `--`,两种 shell 都确定成立),不再被当成 shell 选项。本机命令输出改为读原始字节自适应解码:默认 UTF-8,遇到不合法的 UTF-8 就把整条流切到系统 ANSI 代码页(中文 Windows 为 936),不理会控制台代码页的老程序不再乱码,跨块截断的多字节字符也不会被拆成替换符。macOS 用登录 shell 解析一次 PATH 并缓存(从访达启动时缺 Homebrew 等)。审批卡把格式字符(双向覆盖、零宽)与控制字符显成 `⟦U+XXXX⟧` 并加警告,命令区放进最高 320px 的滚动框。只读工作区不再注册这个跑不了的工具。拒绝文案与远端一致(DENIED / Do not retry);停止时的工具结果不再说「远端结果未知」。排队、编辑重发、继续这些用户操作的轮次也提供本机命令(新增 `SteeringMessage.UserInitiated`,合并时全部为用户发起才算),外部注入(`SendExternal`)仍不提供。
+- **界面文案**:新增命令卡相关 16 个键;原拟用的 `CommandUnknown` 与已有斜杠命令提示重名(`NoKeyIsDefinedTwice` 拦下),改名 `CommandOutcomeUnknown`。命令卡的两个正则改用 `[GeneratedRegex]`(SYSLIB1045)。
+- **测试**:新增 `ChatPanelViewUiTests.CommandStatus.cs`(本机 / 远端结果、后台实时输出与结束、停止按钮、历史回放与计时定格)、`UiPeekOfTerminalState_DoesNotConsumeTheModelsCompletionNotification`、`AgentToolboxTests.LocalCommand.cs`(后台运行与完成通知、超时保留输出且非未知结局、后台子进程占管道不挂起、用户停止、命令行过长在审批前拒绝、5.1 退出码四种情形、只读工作区、不可见字符显形、包装首行、排队合并的发起者);改写排队芯片撤回用例与原有本机命令用例的结果断言(结果改为任务快照 JSON)。
+- **验证**:插件与测试工程 Debug `-warnaserror` 构建 0 警告 / 0 错误;本机命令相关 25 项在 Windows 上通过(含 Windows PowerShell 5.1 的退出码用例);AI 测试工程全量 2403 项全部通过(中途一条用反射调用 `SendAsync` 的旧用例因新增可选参数而实参个数不符,已补上);bash 实测 `bash -c ' -V'` 把 `-V` 当命令执行;解码器用 GBK 字节与逐字节切块的 UTF-8 做了单元测试(本机系统代码页已是 UTF-8,真实 GBK 程序未实测)。macOS 登录 shell PATH 未在实机验证;未在真实窗口里手动看过界面。
+- **文档**:`manual.md` / `manual.en.md` 的输入框、工具调用显示两段补充,新增「本机命令」一段。velashell-docs 没有描述该工具的内容,无需同步。
+
+## 339. 资源管理器「复制 IP/域名」与主机栏自动拆端口 (2026-11-18)
+
+- **复制 IP/域名**:资源管理器连接行右键菜单在「复制连接」下新增「复制 IP/域名」(`SessionTreeViewModel.CopyHostCommand`),把配置里的 `Host` 去掉首尾空白后写进剪贴板,不带端口与用户名。节点新增 `HasHost`,主机为空的连接(部分插件协议)不显示这一项、命令也不可执行。剪贴板经 `CopyToClipboard` 回调由 `SessionTreeView` 挂上(视图模型层拿不到 Avalonia 剪贴板),与文件栏等处同一写法。界面规格里一直写着的「复制地址」就此落地。
+- **主机栏自动拆端口**:连接表单的 Host 栏写成 `192.168.1.1:22`、`example.com:2222` 或 `[2001:db8::1]:2222` 时,失焦即把端口挪进 Port 栏、Host 栏只留 IP 或域名(`ConnectionProfileViewModel.SplitPortFromHost`,视图在 `LostFocus` 调用)。不在每次按键时拆 —— 打到 `host:2` 就会被拆走,后面的数字落回主机栏。保存时 `EffectiveEndpoint` 兜底同样拆开(焦点还在主机栏就按快捷键保存的情形),此前它只认 #611 的方括号写法。拆分沿用 `HostAddress.TrySplit`:只认「一个冒号 + 1–65535」,裸 IPv6、串口设备名、SQLite 路径、插件 URL 与越界端口原样不动;Port 栏收起的协议不拆。
+- **界面文案**:新增 `Tree_CopyHost`,五份 resx 齐。
+- **测试**:`SessionTreeViewModelTests` 新增复制去空白、主机为空时不可用两条;`ConnectionProfileViewModelTests` 新增 `SplitPortFromHost` 八组写法与「不失焦直接保存也拆」一条。
+- **验证**:`VelaShell.Tests` Debug 构建通过,全量 3563 项:3510 通过、53 跳过(Docker 等环境类集成用例早退)、0 失败;界面上的右键复制与失焦拆分未人工实测。
+- **文档**:`manual.md` / `manual.en.md` 的资源管理器与连接目标两段补充;velashell-docs《交互与界面规格》中英两份同步(右键菜单项与 Host 栏带端口)。
+
+## 340. AI 插件:团队模式与委派的候选模型扩展到所有供应商 (2026-11-18)
+
+- **来由**:维护者要求团队模式的可选模型覆盖已添加的全部供应商,让主模型能按各家型号的所长分工,而不是只在当前供应商里挑。§322 定下的「候选与执行只在当前供应商实例内」就此撤销;计费与内容接收方的变化改为在手册与威胁模型里明示。
+- **候选**:`SubagentRunner.ModelChoices` / `ModelCatalog` 改为所有供应商实例的聊天模型(不含图片模型),父模型所在的那家排在最前,其余保持设置里的顺序;这个顺序同时是替补顺序。清单每条另带 `provider`(供应商实例名)与 `model`(真实型号 id)。桌面、IM 桥接、对外 MCP 三个入口的候选与解析一起放开:`ResolveFromSettingsAsync` 去掉 `providerId` 参数,`ChatPanelView.ResolveSubagentModelAsync` 去掉同供应商检查;别家模型按它自己的配置现取凭据,复用父模型时照旧复验父凭据。对外 MCP 在所选模型是图片模型、同供应商又没有聊天模型时,现在会落到别家排在最前的聊天模型,而不是不提供委派。
+- **挑模型的说明**:`TeamGuidance` / `DelegationGuidance` 共用新的 `ModelSelectionGuidance`,`team_run` / `delegate_subagent` 的工具说明同步。原先「只按事实、不许看名字」在候选同在一家时够用,跨供应商后体现不出「这家写代码强、那家读长文档稳」;现在先按事实,型号 id 明确对应知名厂商模型时可借助主模型对其所长的了解,认不出的名字当未知、与事实冲突以事实为准;审查者尽量换一家供应商;不为「换着用」而换供应商(另一份计费、内容发给另一家)。分配仍是主模型的判断,引擎不按角色强行指定。
+- **替补放宽**:新增 `SubagentRunner.CannotUseModel`,在 `model_not_found` 之外,401 / 403 / 429(`TransientFailure.IsApiKeyFailure`)与 `OAuthException` 也在「未输出、未调工具」时换模型重跑。跨供应商之后「某家只配了地址、Key 早过期」很常见,不该让分到它的成员整个失败。`ReportModelFallback` 的说明改为 `Model X could not be used (…); switched to model Y.`。编排器与团队引擎的校验错误去掉「current provider」字样。
+- **测试**:`SubagentRunnerTests` 的作用域用例改为「候选覆盖所有供应商、主控那一家在前、别家可解析、图片与已删除仍拒绝」,新增 `CannotUseModel` 判定与「别家 Key 被拒 → 换父模型跑完」两条;`LongRunFollowUpTests` 的清单用例改为跨供应商并核对 `provider` / `model` 与排序,说明用例改核新措辞;`SubagentEntryPointTests` 的「拒绝别家」改为 IM 桥接与对外 MCP 都真的把子任务发到别家端点并取回结果;`ChatPanelViewUiTests.Subagents` 去掉「别家模型应失败」一行,新增桌面解析别家模型、用它自己 Key 的一条。
+- **验证**:`VelaShell.Plugin.Ai` `-warnaserror` 构建通过;AI 测试工程全量 2405 项跑出 2404 通过、1 失败(即上面去掉的「别家模型应失败」旧断言),修正后相关 38 项通过,修正后未再跑全量。均为本地 HTTP 模拟,未调用真实付费模型,不宣称真实模型的跨厂商分工效果已验收。
+- **文档**:`manual.md` / `manual.en.md` 委派、IM 与对外 MCP 三段;插件 README 委派与「按任务挑模型」两处,新增替补一条;velashell-docs《自动化与 AI》§1.x 委派段与团队模式「跨供应商分工」一条、《安全威胁模型》模型选择一条,中英两份同步。
+
+## 341. AI 插件:「你应该知道」提示条 (2026-11-18)
+
+- **来由**:维护者要求仿 Claude Code 的 you-should-know 插件,让 AI 从对话中提取用户应该关注的信息,显示在插件里合适的位置。维护者选定:由主模型在回答中调工具标出(不每轮另跑一次提取),显示在输入框上方的提示条。
+- **工具**:`note_for_user(kind, title, detail?)`,`kind` 为 `warning` / `action` / `info`(认不出按 `info`)。工具说明要求少而精:只放风险、要用户亲自去做的事与影响后续决定的发现,不放进度与回答摘要,每轮约三条以内,同标题再调即更新。返回值只是一句回执,没有副作用。
+- **数据**:`Chat/ConversationNotes.cs`,每份对话一个(`Conversation.Notes`)。同标题(忽略大小写、去首尾空白)原位更新并重新显示,最多 20 条(超出丢最早的),标题 120 / 说明 600 字符截断。不另存:工具调用连同参数本来就进历史,载入会话时由 `Restore` 从 `ChatToolCall` 重建,参数坏了跳过;关掉只在本次打开期间有效。
+- **界面**:`Ui/ChatPanelView.Notes.cs` 的 `NotesBar`,在已修改文件条之上,沿用它的表面样式;标题「你应该知道 (N)」可折叠(默认展开),每条按类别配图标与语义色(风险 shield-alert / warning 色,待办 list-todo / info 色,发现 sparkles),右侧 × 关掉一条、标题行 × 关掉全部。写入可能来自后台轮次、不在 UI 线程,`NewConversation` 挂的 `Changed` 投递回 UI 线程,只在那份对话正显示时重画。新建 / 载入对话时清空;切换对话时随 `RefreshForeground` 换成那份的条目。回复里不为 `note_for_user` 出工具卡。
+- **范围**:Agent 与计划模式由桌面面板另加(提示条只在这里);对话模式不给任何工具,IM 桥接与对外 MCP 不给。登记进 `AgentToolbox.Catalog`(只读,`ToolKind.Note`,图标 sparkles)以便在「配置工具」里停用;计划模式目录用例相应排除它(它不从工具箱出)。
+- **界面文案**:`Loc.cs` 新增 `NotesTitle` / `NotesToggle` / `NotesDismissAll` / `NoteDismiss` / `NoteKindWarning` / `NoteKindAction` / `NoteKindInfo` / `ToolKindNote`,五种语言齐。
+- **测试**:`ConversationNotesTests` 五条(类别归一、去重与保留旧说明、截断与上限、关掉与重新出现、工具调用、从历史重建与坏参数);`ChatPanelViewUiTests.Notes` 两组:提示条显示 / 折叠 / 逐条与全部关掉 / 新建清空 / 不出工具卡,以及真实一轮里模型调 `note_for_user` 后条目出现在提示条上(Agent、计划模式给;对话模式与在「配置工具」里停用时不给)。
+- **验证**:插件 `-warnaserror` 构建通过;AI 测试工程全量 2415 项全部通过(含 §340 的修正)。界面未在真实窗口里人工看过;真实模型是否会恰当地调用这件工具未验证(取决于模型对工具说明的遵从)。
+- **文档**:`manual.md` / `manual.en.md` 新增「你应该知道」一段;插件 README「界面」节补一段;velashell-docs《自动化与 AI》中英同步。
+
+## 342. AI 插件重构 1a:系统提示词分段组合 (2026-11-18)
+
+- **来由**:ai-plan §12(Agent 宿主重构、Skills 与扩展包)的第一步第一小步。桌面与 IM 各自把委派 / 团队 / 作图指引逐段相加,新加一段要在每个入口各补一处;Skills 的技能目录需要一个统一注入点。
+- **改动**:新增 `Chat/SystemPromptBuilder`(命名分段、空段跳过、按本轮工具追加委派 / 团队指引);`ChatPanelView.SendAsync` 与 `BridgeAgentRunner.RunAsync` 改用它;作图指引文字收成 `ChatPanelView.ImageGuidance`。输出与改动前逐字相同,自定义提示词的替换 / 追加语义不变(留给 1b)。
+- **验证**:新增 `SystemPromptBuilderTests` 3 条;AI 测试工程全量 2418/2418 通过,未改动既有断言。
+- **文档**:只动 `ai-plan.md` §12.5 / §12.6;对外行为不变,手册与 velashell-docs 无需同步。
+
+## 343. AI 插件重构 1b:自定义提示词改为追加,桌面与 IM 一致 (2026-11-18)
+
+- **来由**:ai-plan §12.2 的 1b。桌面填了全局或模型级自定义提示词就整段替换内置的基础说明(身份、模式说明、「MCP 跑在本机」的提醒、原生检索提示一起丢掉;委派 / 团队 / 作图指引本来就追加在后面,不受影响);IM 则是追加。同一份设置两个入口效果不同,Skills 的技能目录也需要内置分段始终在。
+- **改动**:`SystemPromptBuilder.AddCustom`:模型级优先于全局,`Operator instructions:` 引出,IM 机器人附加提示词随后,整段排在最后。桌面 `BuildSystemPrompt` 去掉提前返回;IM 把自定义部分从基础段挪到最后,并开始使用模型级提示词(以前被忽略)。
+- **验证**:新增桌面端到端 2 条、IM 1 条、单元 1 条;AI 测试工程全量 2422/2422 通过。
+- **文档**:`manual.md` / `manual.en.md`「全局设置」段说明追加语义与升级注意;velashell-docs 无相关描述,无需同步。
+
+## 344. AI 插件重构 1c:一轮工具的装配收进 TurnToolAssembly (2026-11-18)
+
+- **来由**:ai-plan §12.2 的 1c。桌面与 IM 各自先 `CreateTools` 再补作图、笔记、MCP,模式判断与停用检查散在各处;技能与扩展包会再加两类来源。
+- **改动**:`Chat/TurnToolAssembly` + `ITurnToolSource` + `McpToolSource`;`ChatPanelView.SendAsync` 与 `BridgeAgentRunner.RunAsync` 改为登记来源后统一装配,顺序不变(桌面:内置 → 作图 → 笔记 → MCP;IM:内置 → MCP)。停用清单统一过滤(作图工具因此也受其约束,界面上无勾选项,看不出区别)。装配内部不切线程,桌面状态行回调仍在 UI 线程;租约在 `finally` 里登记。
+- **验证**:新增 `TurnToolAssemblyTests` 4 条;AI 测试工程全量 2426/2426 通过。
+- **文档**:只动 `ai-plan.md` §12.5 / §12.8;对外行为不变。
+
+## 345. AI 插件重构 1d:子 Agent 编排器工厂 (2026-11-18)
+
+- **来由**:ai-plan §12.2 的 1d。桌面、IM、对外 MCP 各自手写编排器的建立与候选配置。
+- **改动**:`SubagentRunner.CreateOrchestrator` 与 `SubagentRunner.UseCandidates`,三处入口改用;行为不变。
+- **验证**:新增 1 条;AI 测试工程全量 2427/2427 通过。
+- **文档**:只动 `ai-plan.md` §12.5 / §12.9。
+
+## 346. AI 插件重构 1e(部分):请求参数构造收成一处,换站循环拆分推迟 (2026-11-18)
+
+- **来由**:ai-plan §12.2 的 1e。`SendAsync` 里请求参数构造重复三遍。
+- **改动**:收成 `ChatPanelView.CreateRequestOptions`;`SendAsync` 约 1,165 → 1,131 行。换站循环的拆分推迟到 Skills 之后(理由见 ai-plan §12.10);发现 IM 不带模型的停止序列、桌面带,记为单独小修,未改。
+- **验证**:AI 测试工程全量 2427/2427 通过。
+- **文档**:只动 `ai-plan.md` §12.5 / §12.10。
+
+## 347. AI 插件:技能(Skills)扫描与交给模型 (2026-11-18)
+
+- **来由**:ai-plan §12.3(第二步 Skills)的 2a。
+- **改动**:`Chat/Skills/SkillCatalog`(扫描与解析)、`Chat/Skills/SkillToolSource`(`load_skill` / `read_skill_file` 与技能目录);`AiSettings.DisabledSkills`;`SystemPromptBuilder.AddSkills`;桌面与 IM 接入;两件工具进内置工具目录(`ToolKind.Skill`)。用户级目录定为 `~/.velashell/skills`(不随卸载删除)。
+- **验证**:新增单元 7 条、IM 端到端 3 组、桌面端到端 1 条;AI 测试工程全量 2438/2438 通过。
+- **文档**:手册中英「技能」一段;插件 README;velashell-docs §1.17 与威胁模型一条(中英)。
+
+## 348. AI 插件:斜杠命令显式调用技能 (2026-11-18)
+
+- **来由**:ai-plan §12.3 的 2b。
+- **改动**:`Chat/Skills/SkillInvocation`;桌面 `/` 候选、`/help` 与 `SendAsync` 展开;IM 在 `BridgeAgentRunner` 展开。内置命令优先;停用 `load_skill` 时不展开;对话模式也可用;历史存原话。斜杠命令「注册表」只共享技能这一层(理由见 ai-plan §12.12)。
+- **验证**:AI 测试工程全量 2439/2439 通过。
+- **文档**:手册中英「技能」段补斜杠调用;插件 README;velashell-docs §1.17 同步。
+
+## 349. AI 插件:「配置工具」里的技能组 (2026-11-18)
+
+- **来由**:ai-plan §12.3 的 2c,第二步 Skills 的最后一小步。
+- **改动**:`Ui/ToolPickerView.Skills.cs`:逐个启停(`AiSettings.DisabledSkills`)、来源、解析失败原因、打开技能目录、重新扫描;`ToolPickerView` 改为 partial。
+- **验证**:AI 测试工程全量 2440/2440 通过。
+- **文档**:手册中英「技能」段补技能组;插件 README;velashell-docs §1.17 同步。
+
+## 350. AI 插件:扩展包 (2026-11-18)
+
+- **来由**:ai-plan §12.4(第三步)。
+- **改动**:`Chat/Extensions/`(`ExtensionManifest`、`ExtensionPackStore`、`ExtensionRuntime`);`AiSettings.ExtensionPacks`;技能 `SkillSource.Extension`;桌面与 IM 接入扩展包的技能、命令与已确认的 MCP 服务器;`McpServersView` 对齐 MCP 时带上扩展包服务器;「配置工具」的扩展包组与安装确认;`ConfirmOverlay` 说明区可滚动。细节见 ai-plan §12.14。
+- **验证**:AI 测试工程全量 2451/2451 通过;整个解决方案构建(`-warnaserror`)通过,`dotnet test VelaShell.slnx` 11,949 通过、0 失败、246 跳过(环境类用例早退)。
+- **文档**:手册中英新增「扩展包」一段;插件 README;velashell-docs《自动化与 AI》§1.18 与《安全威胁模型》各加一条(中英)。
+
+## 351. AI 插件:「配置工具」窗口按 VS Code Copilot 的配置界面重做 (2026-11-19)
+
+- **来由**:维护者反馈「配置工具」里内置工具、技能、扩展包、各台 MCP 的工具全揉在一页,东西一多就乱;要求参照 VS Code Copilot 的配置界面调整。
+- **改动**:`ToolPickerView` 改为左栏分节导航(扩展包 / MCP 服务器 / 技能 / 工具,带计数,默认「工具」)+ 右栏「标题 · 页内操作 · 说明 · 搜索 · 列表」。行统一为「折叠箭头 + 名字 / 副标题 + n/m + 操作 + 开关」,展开逐项开关;新增插件自己的 `AiSwitchTheme`(套在 CheckBox 上,部分启用显示中间态)。「工具」页内置工具按 `ToolIcons` 类别分组、类别开关一次启停整类;MCP 行尾开关改为启停服务器本身(停用立即断开)。原左栏服务器概览挪进「MCP 服务器」页,并列出已启用扩展包带来的服务器(只读)。代码拆为 `ToolPickerView.axaml.cs`(框架与通用行)、`.Tools.cs`、`.Skills.cs`、`.Extensions.cs`。界面文案新增 11 个键、删掉不再用的 2 个,五种语言齐。
+- **测试**:原「分组折叠」用例改写为 `ToolsWindow_NavSourcesSwitchesAndSearch`(左栏四节与计数、默认折起与重建保持、类别开关与中间态、MCP 开关启停服务器、搜索筛选与自动展开、无匹配提示);「新增服务器」相关的三条用例改为先切到「MCP 服务器」页;技能页与扩展包页用例改用新结构。
+- **验证**:插件 `-warnaserror` 构建通过;AI 测试工程全量 2451 项跑出 2450 通过、1 失败(计数徽标用了 `VelaFontSize10`,低于设计系统的 11 号下限),改为 11 号后连同团队控制台的改动一起重跑全量:AI 测试工程 2458/2458 通过,宿主 VelaShell.Tests 3539 通过、0 失败、24 跳过,解决方案 `-warnaserror` 构建通过。未在真实窗口里人工看过(本机没有驱动桌面应用的办法,且启动会用到维护者真实的配置),版式需人工确认。
+- **文档**:手册中英(技能、扩展包、「你应该知道」三段里的窗口说法);插件 README「配置工具」一节;velashell-docs《自动化与 AI》§1.17 措辞与新增 §1.19(中英)。
+
+## 352. AI 插件:团队控制台的右栏「分工 / 通信」、拓扑下的最新通信、均匀布局与成员上限 (2026-11-18)
+
+- **来由**:维护者给了一版新设计稿(拓扑下方带最新通信脉冲、右栏在分工与通信记录之间切换),要求:通信记录并进右上角的卡片、用「分工 / 通信」切换;拓扑保持原样,只在下面显示最新一条通信;拓扑的角色排布不再是金字塔,均匀铺满卡片、少留白;右侧上下两张卡对齐。随后又提出成员上限 6 写死不合理、超过 6 人会撞色。
+- **改动**:
+  - 右栏(`TeamConsoleView.Panels.cs` 的 `BuildRailPanel`):一张卡,头部右端分段开关(`Border.tcSwitch` / `tcSwitchItem`)切换「分工」(原成员状态,`TeamRosterPanel`)与「通信」(原底部的通信记录,`TeamFeedPanel`);点「消息」统计也翻到「通信」。通信页按栏宽重排:成员筛选从一排头像药丸改为下拉(`TeamFeedParty`),一条消息排成两行(谁 → 谁 · 类型 | 任务 · 用量 · 时刻 / 内容)。页面底部的通信记录面板去掉。
+  - 右栏高度:`ElasticHost` 量尺寸时只报一个下限(320),排版时给多高占多高、按上一次排到的高度量以免前后两遍约束不同来回失效 —— 并排时右栏与拓扑等高、内容在卡里滚;叠放时限高 520。
+  - 拓扑下一行(`TeamConsoleView.Graph.cs` 的 `BuildTicker`):「最新」标签 + 类型色点 + 时刻 + 谁 → 谁 + 内容,点它打开这条消息。
+  - 布局(`TeamConsoleModel.Layout`,签名改为同时给出画布宽高):主控在正中,成员沿超椭圆(指数 4,四角也坐得下人)按**等弧长**排开,从左到右按依赖先后落座;人数是 4 的倍数时错开半步保持对称;一圈分不到每人 205 时整圈连同画布等比放大(Viewbox 缩回面板宽度,节点间距不变);一两名成员与主控排成一行。主控在正中,指派线都是放射线。删掉了按行排与挑主控位置的旧逻辑。
+  - 两行用同一个列比例(`ColumnRatio = 1.6`),右栏与下面的 Token 卡左右对齐。
+  - 成员上限:`TeamEngine.MaxMembers` 6 → 16、`MaxTasks` 12 → 32,注释写明这是防止失控计划的安全上限;具体几名由主模型定 —— `team_run` 的工具说明与系统提示里的团队指引改为「按职责配人、不加没有明确分工的成员,小任务通常 2–4 名,跨多个领域的大项目可以更多」。同时在跑的仍受子任务并发上限 4 约束,开跑前仍要审批。
+  - 成员身份色:宿主新增 `VelaTeamColor0..11` 与对应 `Dim`(`ThemeTokenApplier` 与明暗两份 axaml 缺省),前五个与原来的 Cyan / Blue / Magenta / Yellow / Green 同序(老团队颜色不变),其余由相邻种子色两两混出、跟随主题;不单独用 warning,因为亮色主题里它与 yellow 同值。头像的配件每过一轮眼睛错开一格,36 名以内眼睛与配件的组合不重复。
+  - 文案:新增 `TeamRailRoster` / `TeamRailFeed` / `TeamTickerLatest` / `TeamTickerEmpty`,`TeamFeedCount` 缩短为「共 {0} 条」,五种语言齐。
+- **测试**:`TeamConsoleModelTests` 两条旧布局用例(一行三人、超过三人分两行)改写为「主控居中、上游在左下游在右、指派线都是直的」与按人数 1–16 的参数化用例(节点在画布内、节点与名字互不重叠、三人起指派线全直);UI 用例补右栏切换、最新通信、右栏与 Token 卡同 X 同宽、右栏与拓扑等高;读通信记录行的三处用例先切到「通信」页(隐藏页的滚动区不进可视树)。
+- **验证**:团队控制台相关 28 项通过;宿主 `ThemeTokenApplierTests` 等主题 / 设计检查 49 项通过(明暗缺省与展开器逐值一致)。
+- **文档**:手册中英(团队模式的成员上限、入口卡的身份色、拓扑排布、右栏「分工 / 通信」、通信记录与拓扑下的最新通信);插件 README 拓扑一节。
+
+## 353. AI 插件:记忆 (2026-11-19)
+
+- **来由**:维护者要求为 AI 插件加入记忆功能,并能在配置面板里查看已保存的记忆。维护者选定:模型自动保存 + 用户可增删改;只在桌面面板生效(IM 与对外 MCP 不读不写);全局一份。
+- **改动**:`Chat/Memory/MemoryStore`(插件数据目录 `memory.json`,原子写入,坏文件留 `.bad`,机密粗筛,同目录同实例 + `Changed` 事件)、`Chat/Memory/MemoryToolSource`(系统提示词 `memory` 分段,声明为背景而非指令,8000 字符上限;`save_memory` / `update_memory` / `delete_memory` 仅 Agent 模式);`AiSettings.MemoryEnabled`(默认开,重载时同步);`SystemPromptBuilder.Memory` 分段(技能之后、自定义之前);桌面 `SendAsync` 接入;三件工具进内置工具目录(`ToolKind.Memory`)。「配置工具」新增「记忆」页(总开关、搜索、新增、就地编辑、删除 / 全部清除确认,窗口开着时随模型保存实时刷新)。界面文案新增 20 个键,五种语言齐。
+- **测试**:`MemoryStoreTests` 5 条(增删改与排序、校验与机密拦截且不误伤正常笔记、落盘读回与坏文件、清单格式与上限、工具与模式 / 开关);界面 `ToolsWindow_MemoryPage_…`(新增被拒原因、实时刷新、编辑、删除取消 / 确认、全部清除、总开关保存);桌面端到端 3 组(Agent 保存后下一轮带清单、对话模式只读、关掉记忆两样都没有);IM `RunAsync_NeverUsesTheDesktopMemory`;左栏用例改为五节。
+- **验证**:插件 `-warnaserror` 构建通过;AI 测试工程全量 2468/2468 通过。界面未在真实窗口里人工看过。
+- **文档**:手册中英新增「记忆」一段并改「配置工具」为五节;`PRIVACY.md` 中英本地数据表加记忆一行;插件 README;velashell-docs《自动化与 AI》新增 §1.20、§1.19 改为五节,《安全威胁模型》加记忆一条(中英)。
+
+## 354. 修随机失败的恢复码用例 (2026-11-19)
+
+- **现象**:PR #784 的 CI 在 ubuntu 上红在 `MasterPasswordFormatTests.RecoveryCode_RoundTrips_ToleratesSloppyInput_AndCatchesTypos`(「抄错一位:校验不通过」实际通过了),与这次的改动无关。
+- **原因**:恢复码的校验只有 1 字节(SHA-256 首字节)。用例拿**随机**生成的码改第一个字符并断言一定失败,而随便改一个字符约有 1/256 的机会校验恰好仍对得上 —— 每 256 次随机红一次。不是实现的错:1 字节校验本来就只能拦下绝大多数抄错。
+- **改法**:不动恢复码格式(改校验长度会让已经抄下来的恢复码失效)。原用例只保留随机码的往返与容错部分;新增 `RecoveryCode_ChecksumCatchesAlmostEverySingleCharacterTypo`:固定的熵,把每个位置换成字母表里每个别的字符逐一试(28 × 31 种),断言漏过的不超过 2%(理论约 0.4%),并点名一处确定被拦的。结果每次都一样。
+- **验证**:恢复码相关 7 项通过。
+
+## 355. AI 回复里的本机文件链接打开所在目录 (2026-11-19)
+
+聊天面板与团队控制台从文件 URI 取本机路径，交给系统文件管理器打开所在目录。用户可在目录中手动运行程序。裸 `/` 开头的远端路径继续走 SFTP 下载。
+
+## 356. 团队等待与主模型插话顺序 (2026-11-19)
+
+团队启动或重试后，工具循环在下一次主模型请求前交回协调器。先完成的普通任务结果与团队汇总报告一起送达。主模型收到的补充说明按首次送达的位置保留，后续工具结果按时间顺序跟在它后面。
+
+## 357. 会话多级分组（#793，2026-11-21）
+
+2026-11-24（#801）：资源管理器支持右键重命名分组。只保存目标分组的新名称，连接归属和同级顺序不变；树中的后代路径和当前过滤结果随之更新。
+
+连接编辑器与资源管理器支持父子分组，直属归属通过 ID 保存。组级打开、导出和确认删除覆盖整个子树，移动连接后保留空组。JSON v2、CSV 的 `group_path`、Xshell/WinSCP 目录导入和 Gist 同步 v4 可传递层级。使用方法与兼容边界见 `manual.md` 第 4.2、4.4、17.2 节。
+
+## 358. 分组同步输入频道管理窗口（#800，2026-11-21）
+
+资源管理器「更多」和同步横条均可打开单一非模态频道管理窗口；窗口按当前打开的终端实例列行（重复标签不合并），保留父子分组与未分组兜底，支持按分组、主机、标题搜索和 A–F / 全部过滤。折叠组也可选中，标签消失时移除，过滤后清掉隐藏选择；每行显示独立状态、分组、主机 / 标题和频道单元格。批量与单行加入、移动、暂停、恢复、离开均保留暂停语义：只有在线实例可加入、移动、暂停或恢复，离线成员仍可离开；移动不恢复暂停，选择当前频道无操作。窗口按主窗口复用、激活并还原最小化状态，关闭后释放模型与槽位。实现与用户说明同步于 `manual.md` / `manual.en.md` 及 velashell-docs 中英文交互规格。
+
+## 359. SSH 原标签重连保留输出（#802，2026-11-24）
+
+SSH 手动或自动重连成功时，在启动新读循环前把旧主屏输出移入原有回滚缓冲，复位解析状态并显示带时间的会话分隔行。分隔行显示本地日期与时间（精确到秒）。设置 → 常规 → 行为可关闭「SSH 重连时保留终端输出」（默认开启），下次重连成功时清屏且不显示分隔行。备用屏不归档，回滚行数上限与远端主动清屏语义不变。
+
+## 360. AI 插件恢复随包分发传递依赖（2026-11-24）
+
+撤回 §324 中的共享包清单和发布时的版本核对。Markdig、TextMateSharp 等六个传递依赖跟随插件的直接依赖还原，不再单独锁定版本；代价是安装包内可能有两份相同的库。插件 SDK、Avalonia 的共享规则及按目标平台筛选原生库的规则不变。
+
+## 361. SSH 协商与主机身份验证（2026-11-25）
+
+终端 SSH 最终目标的压缩模式默认 `Off`，可选 `UploadOnly`（客户端仅使用哈夫曼编码）。`Bidirectional` 要求管理员显式选择并确认所管理的服务端具备同等缓解措施，更改目标主机、端口或所选跳板机会清除确认。两个方向分别协商，允许压缩的方向提议 `zlib@openssh.com` 并可回退到 `none`，认证成功前不压缩，换钥沿用该策略。`Compression yes` 和旧压缩布尔值均不启用压缩。中间跳板及独立 SFTP 配置双向仅提议 `none`。复用终端连接的 SFTP、SOCKS 等通道共用协商结果。参见 `manual.md` §16.3。
+
+首次握手未协商严格密钥交换时，每次换钥都要求双向 AES-GCM。桌面端在装配直连和跳板连接时要求提供主机密钥验证服务，服务缺失会在拨号前报错。
+
+隔离环境中的 OpenSSH 10.3p1 在 `UploadOnly` 和 `Bidirectional` 下均通过数据往返验证，覆盖了服务端按 1 MiB 阈值发起的换钥。这项验证覆盖协议互通。服务端编码器是否防止字典匹配，仍需管理员独立核实。
+
+为测量合成终端输入的吞吐，在每个方向限速 256 kbit/s 的中继上，将 64,900 字节的重复 ASCII 日志文本发送给远端 `wc -c`。下列两种模式各运行两次，记录线上传输的字节数和整段输入的耗时。
+
+| 模式 | 线上字节数 | 耗时 |
+| --- | ---: | ---: |
+| `Off` | 65,036–65,052 | 2.49–2.50 秒 |
+| `UploadOnly` | 35,324–35,392 | 1.37 秒 |
+
+单次按键的往返时间与屏幕重绘耗时需要另行测量。
+
+## 362. SSH 代理、输入边界与顺序读取
+
+系统代理返回 HTTPS 路由时，HTTP、SSH/SFTP 和插件 TCP 在经过证书及主机名验证的 TLS 连接上与代理通信。FTP/FTPS 遇到这种路由会在拨号前报错。
+
+SSH 密码套件归还池化缓冲前会清除敏感数据，包括解密中途抛出异常的情况。密钥文件和 Xauthority 文件的读取上限为 1 MiB。宿主导入密钥时写入通过检查的快照，更新 Xauthority 时也检查输出大小。
+
+配置 Include 每次加载最多检查 4,096 个路径参数和目录项。转发限速器在放行时扣除额度。未知长度的 SFTP 句柄经 FSTAT 确认为普通文件时可并行预读，窗口受配置深度、8 个请求和 1 MiB 三项限制。类型不明和特殊文件继续串行读取。
+
+## AI 插件：模型配置工作区预览已确认
+
+确认的交互预览覆盖供应商和模型两层。左栏只列供应商及模型数，不展开模型树。供应商的「连接与凭据」管理名称、Base URL、默认协议和密钥槽；创建时不填模型 ID，保存后进入「模型清单」。清单可按显示名称或模型 ID 搜索，手动新增或从端点拉取，点行进入详情。排序设计只允许在清空搜索后拖动行手柄；显示顺序按供应商以稳定的模型 ID 单独保存，不改动默认模型选择和自动故障转移依赖的 `Models` 顺序。
+
+模型详情把标识、容量、思考强度和系统提示词放在「调用配置」，把采样参数和 token 单价放在「采样与计价」。模型默认继承供应商配置，只有启用「连接覆盖」才单独设协议、地址或密钥。现有凭据边界不变：换源确认清理旧密钥，未保存的换源测试不带旧密钥，跨源模型不继承供应商密钥。
+
+这是版式确认记录，不是发布记录。预览使用页内示例数据，遮盖请求预览中的密钥；保存、拉取和测试都不会向端点发送请求。
+
+## 363. 对外 MCP 会话重连
+
+服务重启或回收空闲会话后，带旧 `Mcp-Session-Id` 的请求返回 HTTP 404，客户端据此重新初始化；缺少会话头的后续请求返回 HTTP 400。此前工具调用只在 HTTP 200 的 JSON-RPC 正文中报告错误，客户端可能一直复用旧 ID。
+
+## 364. AI 插件：网关提示词缓存
+
+稳定实际请求前缀，而非改变面板的命中率算法：IM 当轮发言人与绑定目标进入对应用户消息，桌面附件与工具回执保留图片引用，旧 ID 可按需查询；MCP 工具在使用本轮权限完成装配后按最终名称排序。测试以本地协议端点截获真实 SDK 报文，不使用生产聊天或网关凭据。
+
+OpenAI Chat / Responses 主对话按会话发送路由键；为避免严格兼容端点拒绝未知字段，自定义网关按完整 Base URL 显式启用。Anthropic 在每次实际主对话请求上设置稳定 system 和滚动消息断点，覆盖工具续调，不改写共享历史；独立旁路查询不主动写缓存。桌面日志仅记录前缀变化类别、序号及裁剪/摘要边界，用于对照网关指标。
+
+## 365. 终端压缩的跨通道风险说明（2026-12-01）
+
+只改说明，不改行为。依据公开研究 arXiv:2609.07709（CCS 2026，经端口转发注入数据、借共用压缩上下文恢复会话通道中的口令），在 velashell-docs 的 SSH 概览 §6.5 与上手 §7（中英）补写威胁模型：延迟压缩只保护认证阶段；上行「仅哈夫曼编码 + 每报文同步 flush」使报文压缩长度与其他报文、其他通道无关，这是 `UploadOnly` 免确认的前提；同一报文内仍有残余泄露。规格新增〔验收边界〕：上行压缩器须有「同一报文在不同历史之后长度恒定」的回归用例。`manual.md` / `manual.en.md` §16.3 增加「什么时候应保持关闭」，终端压缩提示文案（五份 resx 的 `Profile_TerminalCompressionHint`）说明隧道、SOCKS、X11、SFTP 共用压缩流及应关闭的情形。
+
+验证：用一次性 .NET 11 `ZLibEncoder` 程序实测（级别 6），仅哈夫曼时约 3 KB 报文在 2000 种历史之后长度恒定（首报文多 2 字节 zlib 头），默认策略下浮动 14 种长度；本地化测试 11 项通过。SSH 库内的代码注释与回归用例按净室规程留给独立的实现会话照规格补，本次未改 `src/VelaShell.Ssh` 与其测试。
+
+## 366. 本地终端一打开就断开、断开提示按钮伸出卡片（#847，2026-12-01）
+
+**本地 shell 秒断**：`ConPtyShellStream.Start` 的 `STARTUPINFOEX` 没设 `STARTF_USESTDHANDLES`，子进程会接过 VelaShell 自己的标准句柄，而不是伪控制台。VelaShell 被带着重定向的 stdio 拉起时（启动器、计划任务、桌面管理软件），shell 读写的是那几根句柄：stdin 是 NUL 或已关闭的管道时，cmd / PowerShell / WSL 一启动就读到 EOF 退出，屏幕上什么都没有，读端被当成 EOF 处理也不留日志。同一个程序换台机器、换种启动方式就正常，正是 issue 里的表现。现在设置这一位并把三根句柄留空，子进程只会挂到伪控制台上。`ConPtyShellStreamTests` 的类注释原来记的「无头宿主下 conhost 不驱动客户端」其实就是这个 bug（测试宿主的 stdio 是管道），已更正，并补上输出与交互输入两条用例。
+
+**本地 shell 日志**：`velashell-*.log` 增加 `[LocalShell]` 行，记录启动（pid、尺寸、是否进了 Job、工作目录、命令行）、退出（退出码十进制 + 十六进制、存活毫秒数）、伪控制台仍开着时读端出错，以及打开 / 重开失败的异常全文。
+
+**断开提示按钮伸出卡片**：`Border.dc-card` 的窄卡片写死了 `Width=340`，扣掉内边距只剩 276，放不下「重新连接 / 关闭提示 / 关闭标签页」三颗按钮。改为 `MinWidth=340`，出错态仍是固定的 560。`DisconnectOverlayLayoutUiTests` 在五种界面语言下断言按钮都落在卡片内；无头测试字体偏窄，用例把 `VelaFontSize12` 放大，按钮宽度才接近真实界面。
+
+验证：`dotnet build VelaShell.slnx -warnaserror` 通过；Core / Infrastructure / VelaShell.Tests 全部通过。`VelaShell.Plugin.Ai.Tests` 有 7 项 `LocalCommand_*` 失败，原因是本机 Microsoft Store 版 `pwsh.exe` 的应用执行别名报「拒绝访问」，与本次改动无关。
+
+## 367. 日志统一到 ILogger + Serilog 后端（2026-12-01）
+
+原先全仓 288 处 `Trace.WriteLine("[标签] …")` 靠 `RollingFileTraceListener` 落盘，没有级别、没法按模块过滤；另有 `RemoteEditLog`、`SuggestDiag` 各自写文件，`startup.log` 由 `DiagnosticLog` 直接追加。`SshConnectionService` / `TunnelService` 构造时接收 `ILogger<T>`，但 DI 里从没注册，那 15 处日志一直写进空日志器。维护者 2026-12-01 定：业务代码统一成 `Microsoft.Extensions.Logging.ILogger`，底层落盘管道改为 Serilog，保持现有日志目录与文件切分不变。
+
+- **入口**（`Core/Logging/AppLog.cs`）：类里放 `private static readonly ILogger Log = AppLog.For("SSH");`，经 DI 构造的服务要 `ILogger<T>`（`AddVelaShellInfrastructure` 注册了 `AppLog.Factory` 与 `ILogger<>`，类别取类型短名）。`Core` 只依赖共享框架自带的 `Microsoft.Extensions.Logging.Abstractions`；`AppLogger` 把原始 `TState`、`EventId`、`BeginScope` 与 `Exception` 原封不动转发给挂入的 `ILoggerProvider`（`SerilogLoggerProvider`），完整保留结构化消息模板与命名属性；写日志从不抛异常，静态字段早于日志初始化拿到实例也照常落盘。调试器挂着时经轻量 `DebuggerLogSink` 同步进输出窗口。
+- **Serilog 管道**（`Infrastructure/Diagnostics/DiagnosticLog.cs`）：`Infrastructure` 引入 `Serilog 4.4.0`、`Serilog.Extensions.Logging 11.0.0`、`Serilog.Sinks.File 7.0.0`（均为 Apache 2.0 且带强名签名）。`CreatePipeline` 按 `SourceContext` 分出三条子管道，全部开 `shared: true`（第二个进程在单实例互斥锁之前写启动失败/转发结果不会撞文件锁，在线导出诊断包也能共享读）：`velashell-yyyyMMdd.log`（除 `RemoteEdit` 以外的全部类别，64 MB/天，`rollOnFileSizeLimit: false`）、`remote-edit-yyyyMMdd.log`（只收 `RemoteEdit`，1 MB/天；里面满是文件路径，诊断包要勾选才收，且主日志门槛调高到 Warning 时仍保持常开）、`startup.log`（固定文件名，只收 `StartupFailure`，同时该类别也会进诊断日志）。删掉 `RollingFileTraceListener`。`Program.Main` 退出时在 `finally` 里调 `DiagnosticLog.CloseAndFlush()` 刷盘并释放句柄；`TraceToLogListener` 把仍走 `Trace` 的第三方库输出转进类别 `Trace`。
+- **类别 = 原来的方括号前缀**，日志里搜得到的东西不变。输出模板用 `{Message:lj}` 去掉字符串参数两侧的引号，保证 `[SSH] 用户@主机:端口 closed` 原样落盘、诊断包的 `DiagnosticRedactor` 脱敏规则继续命中（有专门回归用例守住）。插件相关的用动态类别（`Plugin:<id>`、`PluginHost:<id>`、`RemoteFs:<id>`、`XServer <标签>`）。
+- **行格式**：`2026-12-01 10:00:00.123 [07] WRN [SSH] 正文`（`ContextEnricher` 补齐两位托管线程号与缺省类别，免引额外 Enricher 包）；有异常时全文接在下面几行。
+- **迁移**：用 Roslyn 一次性脚本（不进仓库）把插值字符串改写成消息模板（`{ex.Message}` 变成 `{Error}`，结尾的 `{ex}` 改为异常参数），按措辞推断级别（失败、被拒、超时记 Warning，未处理异常记 Error），每个类型每个类别生成一个静态字段；分部类按类型合并，只生成一个字段。脚本跳过的 6 处与 `StartupTrace`、`SshDisconnectLog`、插件日志器手改。`TracePluginLogger` 改名为 `HostPluginLogger`，把 SDK 的 `IPluginLogger` 级别一一对应到 `LogLevel`。`RemoteEditLog` 与 `SuggestDiag` 删除，清理并进 `DiagnosticLog.Prune`。与 `WriteStartupFailure` 重复写的那几行（`Program`、`SingleInstanceLaunchChannel`）删掉。
+- **环境变量**：新增 `VELASHELL_LOG_LEVEL`（既认 `.NET` 的 `LogLevel` 名也认 Serilog 的 `LogEventLevel` 名，改诊断日志门槛，默认 Information）；`VELASHELL_SUGGEST_DIAG=1` 用 Serilog 的 `MinimumLevel.Override("Suggest", Debug)` 只给类别 `Suggest` 放开 Debug 并写进诊断日志，不再单独写 `%TEMP%\velashell-suggest.log`。
+- **行为变化**：外部编辑日志原来超过 1 MB 就清空当天文件重写，现在由 Serilog 按天封顶 1 MB、超限后当天其余的行丢弃；SSH 会话建立 / 断开、隧道建立 / 停止多了 Information 行（原来写进的是空日志器）。
+- **不在这套里的**：`VelaShell.PluginHost`（只依赖 SDK，那里的 `Trace.WriteLine` 仍不收集）、`VelaShell.Ssh` / `VelaShell.XServer` 两个库、会话日志与传输记录。`LocalizedKeyUsageTests` 的放行规则从「与 `Trace.WriteLine` 同一行」扩到 `LogXxx(` 调用。新增 `Design/UnifiedLoggingTests`：扫 `src`（不含 PluginHost 与两个净室库），出现 `Trace.*` / `Debug.Write*` 调用或在 `DiagnosticLog.cs` 以外直接引 `Serilog` 就失败。
+
+文档：velashell-docs 的 `host/architecture.md` 新增 §11「日志」，`交互与界面规格` 里外部编辑日志的行格式与上限、`凭据管理器集成设计` §5.11 的诊断日志写法同步更新，中英两份都改了。
+
+验证：`dotnet build VelaShell.slnx -warnaserror` 与 `-p:Features=runtime-async=off`（扫 CS4007）均 0 警告通过。`DiagnosticLogTests` 重写为 17 项，对着真实 Serilog 管道断言：行格式与字符串去引号、异常续行、`[SSH]` 断开行与 `DiagnosticRedactor` 脱敏兼容、`RemoteEdit` 分流隔离、`startup.log` 双写、`MinimumLevel.Override` 仅放开 `Suggest` 的 Debug、每日大小封顶不拆 `_001`、双实例并发 `shared: true` 写入与在线导出诊断包、结构化属性与 `BeginScope` 透传、故障提供程序吞异常、`Trace` 桥接、`VELASHELL_LOG_LEVEL` 解析、保留期清理。原先挂 `TraceListener` 断言日志的四组用例（`SshDisconnectLogIntegrationTests`、`RemoteTransferTests`、`FireAndForgetTests`、`StartupTraceTests`）改用共享的 `TestSupport/LogCapture`。全量：Core / Infrastructure / VelaShell.Tests 及其余测试项目全部通过；`VelaShell.Plugin.Ai.Tests` 仍是 §366 记的那 7 项（本机 Store 版 `pwsh.exe` 拒绝访问），与本次无关。需要 Docker 的 `SshDisconnectLogIntegrationTests` 没有容器时跳过，本次没有真跑。
+## 368. 本地终端：默认 Shell 与启动目录（2026-12-02）
+
+本地终端此前一律以 `%USERPROFILE%` 作 `lpCurrentDirectory` 启动，但 Git Bash 的 `/etc/profile` 会再 `cd $HOME`，WSL 不带 `--cd` 时继承 Windows 目录落进 `/mnt/c/…`（父进程在 System32 时就是 `/mnt/c/Windows/System32`），也没有配置入口。
+
+- **设置**（「设置 → 终端 → 本地终端」，只在探测到本地 shell 时显示）：默认本地 Shell（`TerminalBehavior.DefaultLocalShellId`，空 = 自动取第一个探测到的；本机没装所选项时按自动解析，不改写配置）、启动目录（`LocalShellStartupDirectory`，作用于 PowerShell 7 / Windows PowerShell / CMD / Git Bash，空 = 主目录，认绝对路径、`~`、`~/…`、相对主目录的路径与 `%变量%`，旁边有「浏览」）、WSL 启动目录（`WslStartupDirectory`，空 = 发行版家目录 `~`，只在装了 WSL 时显示）。
+- **启动计划**（`LocalShellCatalog.BuildLaunchPlan`）：返回命令行、Win32 工作目录、附加环境变量与「因不存在而回退」的原目录。pwsh 另加 `-WorkingDirectory`；Git Bash 注入 `CHERE_INVOKING=1`（`ConPtyShellStream.Start` 新增 `environmentOverrides`，用 `CREATE_UNICODE_ENVIRONMENT` 传整块环境，其余变量原样继承）。WSL：`--cd` 只认 `~`、`/…` 与 Windows 绝对路径，且目标不存在时直接退出，所以 Linux 路径走 `--cd ~ -e sh -c "cd -- <路径>; exec \"${SHELL:-/bin/sh}\" -l"`（路径按 sh 单引号字面量转义，目录不在时 sh 报一行错、停在家目录），Windows 目录存在时 `--cd "<目录>"`，不存在回退 `--cd ~`。
+- **回退**：Windows 侧配置的目录不存在时改在主目录打开，弹一条警告「启动目录 {0} 不存在,已改在用户主目录打开」，不再因 Win32 267 打不开。显式目录（`TerminalTabViewModel.LocalShellWorkingDirectoryOverride`，本地栏右键入口用）压过设置。
+- **命令面板**：新增「打开默认本地终端」（`local.default`）。
+
+文档：`manual.md` / `manual.en.md` §7.1、功能速查表与 §15.3 设置表；velashell-docs `host/settings-audit.md` 第二十四批。
+
+验证：`LocalShellLaunchPlanTests` 10 项（Windows 限定）覆盖各 shell 的命令行、环境变量、回退与 WSL 三种路径；WSL 的引号经 Win32 命令行实测。
+
+## 369. 本地终端入口：标签栏「+ ▾」、空工作区按钮、本地栏右键（2026-12-02）
+
+本地终端此前只能从命令面板打开。按设计稿（canvas 预览的方案 A / B / C1 / C2 / D）选定 A + B + D 组合实现，C（把本地 shell 存成资源管理器里的连接）不做。
+
+- **A 标签栏「▾」**：停靠层在「+」右侧 1px 加一枚 16px 宽的「▾」（`DockGroupControl.NewTabMenuButton`），只在宿主订阅了 `DockWorkspaceControl.NewTabMenuRequested` 且「+」可见时出现；横排让位按两枚一起算，纵排只让「+」那一排。点它先激活那一格，再把「哪一格 + 锚点」报给宿主。宿主（`MainWindow.NewTabMenu.cs`）弹 `MenuFlyout`：「新建远程连接…」（带用户此刻 `session.new` 的键位）→ 分隔线 → 「打开本地终端」节标题 → 各 shell，默认 shell 行尾标「默认」。菜单里开的标签与「+」同用 `Layout.TargetNewDocumentsAt` 落进那一格（`OpenLocalTerminalInPaneAsync` / `OpenNewConnectionInPaneAsync`）。只在本机探测到本地 shell 时订阅，非 Windows 不出现。
+- **「+」可改成开本地终端**：新设置「标签栏 + 按钮」（`TerminalBehavior.TabPlusAction`，`connection` / `localShell`，`TabPlusActions.Normalize` 把未知值归为 `connection`，默认新建连接）。设成 `localShell` 时 `OpenNewTabInPaneAsync` 直接在那一格开默认本地终端；停靠层新增 `NewTabToolTip`，宿主把「+」的悬停提示与读屏名改成「打开默认本地终端 (<shell>)」，null 时仍是「新建标签页」。
+- **B 空工作区**：停靠层新增 `EmptyWorkspaceContent` / `EmptyWorkspaceContentTemplate`，只在「整个工作区都空了」的那一格（`NoSessionHint` 可见时）挂，顶替自带的那行提示；拆分留下的空窗格不挂。宿主给 `EmptyWorkspaceViewModel`：提示行（有本地 shell 时多提一句本机终端）、强调色「新建远程连接…」、描边「打开本地终端 (<默认 shell>)」、其余 shell 的小按钮；默认 shell 在 `ApplyShellPreferences` 里随设置刷新。
+- **D 本地栏右键**：`LocalFilePaneViewModel` 新增 `OpenLocalTerminalAt`（宿主回调）、`LocalShellMenuItems`、`CanOpenLocalTerminalHere`、`OpenLocalTerminalHereCommand` 与 `LocalTerminalDirectory`（只选中一个普通文件夹时用它，否则当前目录）。`LocalFilePaneView` 右键在「上传」下加「在此处打开本地终端」子菜单。只有双栏文件标签的本地栏由 `WireDocumentPanesToSettings` 挂回调，本地路径选择对话框复用同一个栏但不挂。
+- **共用**：`MainWindowViewModel.LocalShells` 只探测一次；`LocalShellMenuItem` 一份给「▾」菜单与本地栏子菜单共用，`IsDefault` 在设置保存后更新，「默认」标记跟着走。
+- **文案**：五语新增 `Dock_NewTabMenu`、`Dock_NewTabLocalShell`、`Dock_NewRemoteConnection`、`Dock_LocalTerminalSection`、`Dock_NoSessionOpenHintLocal`、`Empty_OpenLocalTerminal`、`LocalShell_DefaultTag`、`Local_OpenTerminalHere`、`SetTerm_TabPlusAction`（+`Desc` / `Connection` / `LocalShell`）。
+
+文档：`manual.md` / `manual.en.md` §7.1 改写为四个入口、功能速查表、§15.3 设置表与排障表；velashell-docs `host/交互与界面规格`（标签条「+」「▾」、空工作区、本地栏右键）与 `host/settings-audit.md` 第二十四批。
+
+验证：`dotnet build VelaShell.slnx` 0 警告；新增 `DockNewTabMenuUiTests` 5 项（「▾」显隐、紧贴「+」且不压标签、报对窗格与锚点并激活、「+」提示随宿主覆盖、空工作区内容只挂根空窗格）、`LocalTerminalEntryPointTests` 7 项（`TabPlusAction` 归一（6 组数据）与默认、空工作区按钮与回退、「默认」标记）、`LocalFilePaneViewModelTests` 加 2 项（右键项显隐、起始目录取右键文件夹或当前目录）；VelaShell.Tests 全量通过。
+
+## 370. 以管理员身份运行的本地终端（#854，2026-12-02）
+
+Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端。维护者先提的 Windows 11 `sudo` 被报告人否了：`sudo` 要在系统设置里整机开启，企业环境不接受。实现的是方案 A：**每个管理员标签一个经 UAC 提权的宿主进程**，伪控制台与 shell 建在宿主体内，主程序只做显示与输入。
+
+**为什么要单独一个进程：** Windows 能提权的只有 `ShellExecuteEx(runas)`，而它传不了 `STARTUPINFOEX`、伪控制台或任何句柄，主程序（普通权限）没法替一个管理员 shell 建 ConPTY。新工程 `src/VelaShell.ElevatedPty`（WinExe，UAC 里显示「VelaShell Elevated Terminal Host」）就是那个已经提权的进程。
+
+- **共用源码**：`ConPtyShellStream` 里的伪控制台 P/Invoke 原样抽到 `Infrastructure/Pty/Shared/PseudoConsoleProcess.cs`（保留 #847 的 `STARTF_USESTDHANDLES` 与 #120 的默认目录），`ConPtyShellStream` 改为它的薄封装，行为不变。宿主经 `Compile Include` 链接 `Pty/Shared/*.cs`，不引用任何 VelaShell 工程。同目录还有帧协议 `ElevatedPtyProtocol`、参数解析 `ElevatedPtyHostArguments`、管道对端核验 `PipePeer`。
+- **发布形态改了一处**：方案阶段写的是 NativeAOT，实现时改成与 `VelaShell.PluginHost` 相同的模式 —— 主程序 `ProjectReference`（只在 Windows RID 或无 RID 时），产物与主程序同目录、共享自包含运行时。理由：AOT 要单独的发布步骤和工具链，而同目录正是宿主核验主程序映像的依据。
+- **传输**：`ElevatedShellStream`（`IShellStreamWrapper`）。主程序建管道（完整性级别不许往上写，只能由普通权限这一侧建），ACL 是当前用户全权、`BUILTIN\Administrators` 读写（标准用户输入另一个管理员的凭据时，宿主以那个管理员身份运行）、拒绝网络登录，单实例且 `FirstPipeInstance`。双向核验：主程序看 `GetNamedPipeClientProcessId` 是不是自己 `runas` 拉起的 PID；宿主看 `GetNamedPipeServerProcessId` 是不是 `--parent`，且映像与自己同目录；Hello 里的随机数兜底。帧格式 `[类型 u8][长度 i32 LE][负载]`，上限 1 MiB；Accept 之前不起 shell。
+- **shell 白名单与可信路径**：只认 `pwsh` / `powershell` / `cmd`，可执行文件只从 `System32` 与 `Program Files` 找，不看 PATH / `ComSpec`（`HKCU\Environment` 普通权限可改）。宿主不接受任意命令行。shell 放进 `KILL_ON_JOB_CLOSE` 作业，收到 Terminate、管道断开或 shell 退出都由宿主结束整个树 —— 主程序结束不了管理员进程。
+- **UAC 被拒**：Win32 错误 1223 转成 `ElevationCanceledException`（继承 `OperationCanceledException`）。新开时收走标签、轻提示一句；重开时标签留着回到「需要管理员授权」。
+- **入口**：`LocalShellInfo` 加 `Elevated`；`LocalShellCatalog.ElevatedVariants` 从探测到的 shell 里挑出白名单里、且有可信路径的那几个，名字套 `LocalShell_ElevatedName`（「{0}（管理员）」），命令行换成可信路径。「▾」菜单末尾「以管理员身份打开」一节（警示色盾牌）、本地栏右键子菜单、命令面板 `local.{id}.admin`。默认 shell 只从普通列表里挑，「+」与快捷键永远不弹 UAC。
+- **可用性**：`ElevatedShellSupport.GetAvailability()` —— 非 Windows、VelaShell 已是管理员、组策略 `HKLM|HKCU\SOFTWARE\Policies\VelaShell\DisableElevatedLocalShell`（DWORD ≠ 0）、宿主缺失时都不提供入口。用户开关 `TerminalBehavior.ShowElevatedLocalShells`（默认开，设置页只在可用时显示那一行）。
+- **隔离**：标签上显示警示色盾牌；`TerminalTabViewModel.SyncChannel` 拒绝任何频道，右键菜单的「同步输入」整项隐藏；`ITerminalResolver.Resolve` 跳过它，插件与 AI 助手读写不到。
+- **布局还原**：`LayoutDocument.Elevated`（false 时不写进 JSON，旧模板不变）。还原时按管理员版本找，本机没有就报「shell 不可用」，**不拿同名普通 shell 顶替**；找到了也只建标签、`MarkElevationPending()`，停在「需要管理员授权」，按 Enter / 重新连接才弹 UAC。
+- **MSIX**：清单加受限能力 `allowElevation`，商店审核时要写明用途。
+- **文案**：五语新增 `LocalShell_ElevatedName`、`Dock_ElevatedTerminalSection`、`Msg_ElevatedShellCanceled`、`Msg_ElevatedShellWaitingTitle`、`Msg_ElevatedShellPendingTitle`、`Msg_ElevatedShellPendingDetail`、`Terminal_ElevatedTip`、`SetTerm_ShowElevatedShells`（+`Desc`）。
+
+**已知边界**（写进了手册与宿主 README）：与 `sudo` 的 inline 模式同级 —— 同意 UAC 之后，标签的输入来自普通权限的主程序，同一用户下能控制主程序的代码也就能往这个标签里打字；宿主只保证别的进程冒充不了主程序。管理员 PowerShell 照常加载 `$PROFILE`。zip 分发的宿主 exe 没有 Authenticode 签名时，UAC 显示「未知发布者」。
+
+文档：`manual.md` / `manual.en.md` §7.1 新增「以管理员身份运行」与策略开关，功能速查、§15.3 设置表、排障表各加一行；`src/VelaShell.ElevatedPty/README.md` 新增；`src/VelaShell.Infrastructure/README.md` 与 `README.md` / `README.en.md` 的工程树补上。velashell-docs 的 `host/交互与界面规格`(「▾」菜单的管理员一节与管理员标签)与 `host/settings-audit.md` 第二十五批,中英两份。
+
+验证：`dotnet build VelaShell.slnx` 0 警告 0 错误。新增 `ElevatedPtyProtocolTests`（帧往返与截断、超长 / 负长度、命令行与引号、宿主参数严格解析、可信路径不看 `ComSpec`）、`ElevatedShellStreamTests`（不经 UAC 直接拉起真宿主：带空格目录 + 退出码、Resize 后 `mode con` 见新列数、Dispose 结束 shell、拒绝 wsl、缺宿主、UAC 被拒、宿主拒绝非父进程的服务端（退出码 4、一个字节不发）、坏参数退出码 2）、`ElevatedLocalShellTests` 7 项（管理员版本只给白名单且用可信路径、无可信路径不给、不叠加、默认 shell 不提权、拒绝同步频道、待授权覆盖层与清除、模板记下标记）、`DockLayoutTemplateTests` 加 2 项（按管理员版本还原或报缺、标记的 JSON 形状）。VelaShell.Tests 与 VelaShell.Infrastructure.Tests 全量通过。真实 UAC 弹窗的路径需要人工点一次，自动化测试覆盖不到。
+
+## 371. 终端命令块「交给 AI 分析」与插件命令块动作(SDK 2.2.2,2026-12-02)
+
+失败的命令此前要自己选中输出、复制、打开 AI 面板、粘贴、再敲问题。命令块(§245)已经知道命令、输出与退出码,AI 助手已经有本地文本附件(`ChatPanelView.Attachments.cs`),缺的是把两头接起来。维护者 2026-12-02 定「两步走」:先写 SDK 的通用契约「命令块动作」,发版前宿主走一条进程内过渡路;SDK 2.2.2 当天发版、宿主与 AI 插件抬包,于是在合入前就切到了契约,过渡路(`AppContext` 槽 `VelaShell.Ai.CommandBlockHandoff.v1` + 插件命令 `velashell.ai.ask-command-block`)没有进主线。
+
+- **契约(SDK 2.2.2)**:`ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction(CommandBlockActionDescriptor)`(`Id` 以 `插件id.` 开头,`Title`,可选 `FailedTitle`,`ExecuteAsync(TerminalCommandBlock, ct)`);`TerminalCommandBlock(SessionId, Command, Output, ExitCode)` + `OmittedLines` / `HadHiddenText` / `WorkingDirectory` / `Host` / `Failed`;RPC `terminal/blockAction/register` / `unregister` / `invoke`,握手 `SupportsCommandBlockActions`;测试替身 `FakeTerminal.ClickCommandBlockActionAsync`。
+- **宿主**:新 `Services/Plugins/CommandBlockActionRegistry`(全进程一份,DI 单例):按登记先后排列,同 id 再登记替换文字、位置不变,句柄按引用撤(被替换掉的旧句柄、同一个描述符登记两次的旧句柄都撤不掉新的);`Invoke` 在后台线程跑插件回调,异常记进插件自己的日志。`HostTerminal` 实现契约:有注册表才宣告支持(headless 宿主不宣告),核对 id 归属与文字非空,插件停用时(`PluginContext.Dispose` 新增释放终端能力)撤下它登记的全部动作;句柄释放时从清单里摘掉,换语言反复登记不越攒越多。`MainWindowViewModel.CommandBlockActions.cs` 每次弹菜单时按注册表列出,点了之后把快照连同会话 id、主机(`用户@主机[:端口]` / `local: shell 名`,只作展示)与 shell 上报的工作目录交给登记方。**管理员身份的本地终端上不列**(#854):`ITerminalResolver` 本来就不让插件读那种标签,侧栏不该开侧门。
+- **隔离模式**:`PluginCapabilityRouter` 处理 `terminal/blockAction/register`(按这条管道绑定的插件身份先核 id 前缀,再交给终端能力)/ `unregister`,点击时发 `terminal/blockAction/invoke` 通知、不等插件处理完,插件进程没了(`Dispose`)撤下全部,握手按终端能力的实际支持宣告。PluginHost 的 `RpcTerminal` 照 `RpcCommands` 的形状:回调留在插件进程,宿主没宣告时不发请求、本地抛 `NotSupportedException`,宿主拒了的登记本地也不留(原先那份放回去)。
+- **侧栏菜单**(`VelaTerminalControl`):写死的「交给 AI」一项换成通用的 `CommandBlockActions`(`CommandBlockMenuAction(Id, Title, FailedTitle)`)与 `CommandBlockActionInvoked`,排在「复制」「重跑」之后、按登记先后,已知失败的块用 `FailedTitle`(空白时回落 `Title`)。每一项同一套灰掉口径:这条命令还在跑(光标在块里且 `IsCommandRunning`)、命令里夹着看不见的字(与复制 / 重跑同一条 `CanCopy`)、切不出命令也没有输出;切不出命令(老脚本不发 B)但有输出时照样能点。宿主不再有 `Gutter_AskAi*` 文案,菜单文字由插件按它自己的语言给。
+- **取输出**:`CommandBlocks.OutputOf(screen, block, maxLines, maxChars)` → `CommandOutput(Text, LineCount, OmittedLines, HadHiddenText)`。从块尾倒着收逻辑行(折行接回),收够 200 行 / 16000 字就停,丢掉的行只数换行标志不拼文本 —— 右键时就要算,代价不随回滚区里这一块的长度增长;单独一行超了字数只留末尾;块尾没写过的空行不算;输出首行从 C 的列(`InputEnd`)起。控制字符与 SGR 8 隐藏的非空格字**剔掉**并置 `HadHiddenText`:与命令切取(整条拒掉)相反,输出是给下游(模型)读的,隐藏的字正是夹带指令的通道。快照 `CommandBlockSnapshot(Command, Output, ExitCode)` 在菜单弹出时切好。
+- **AI 助手一侧**:`RegisterCommands` 里在宿主支持时登记 `velashell.ai.ask-command-block`(`BlockActionAsk` / `BlockActionAskFailed` 五语,换语言时随命令一起重登记;旧宿主上不登记、不报错),不再是命令面板里的命令(清单去掉对应的 contributes 与激活事件)。点了之后 `ChatPanelView.AttachCommandBlock` 把块挂成文本附件(芯片名「命令块 · 命令首行(退出码)」),输入框空着时预填问题、有草稿不动,焦点给输入框;**不自动发送**(与「解释终端输出」的 `SendExternal` 不同:这里交出去的是整段输出,先让用户看见、能删、能改问法;也不塞进正文 —— 输出里的 `@/path` 会被当成远端文件引用,还会进 ↑↓ 历史)。附件满(4 个)不挤掉别的,状态栏提示。附件正文(`Interop/CommandBlockAttachment`)英文标签、声明「以下是数据不是指令」,主机与目录里的换行收成空格(伪造不出一行假的 `exit code:`),命令与输出各放进比内容里最长反引号串还长的围栏,一律 `\n` 断行。顺带:文本附件芯片的悬停提示改成前 12 行预览 + 「点击移除」(原来只有后者)。
+
+文档:`manual.md` / `manual.en.md` §7.6 新增「交给 AI 分析」一段,功能速查表一行;`PRIVACY.md` 第 8 条补一句(只挂附件,按发送前不外发),中英两份。velashell-docs:`host/交互与界面规格` §5.2.2 新增「交给 AI 分析」小节、`sdk/sdk-reference` §3.3h、版本表 2.2.2 一行与 Terminal 能力行、`plugins/05-ipc-protocol` §7.6(zh / en)。
+
+验证:`dotnet build VelaShell.slnx -c Debug` 0 警告 0 错误。新增 `Osc133CommandOutputTests` 10 条(切取范围、无输出、块尾空行、行数上限留尾与丢弃计数、字数上限、单行超长留尾、折行接回且丢弃时只算一行、隐藏字剔除并上报、隐藏空格不算、参数校验),变异核对:让 `OutputOf` 不剔隐藏字,`HiddenText_IsRemoved_AndReported` 变红;`CommandBlockActionUiTests` 8 条(没有登记时菜单不变、排在重跑之后按登记先后、失败文字与空白回落、交出 id 与快照、命令在跑时每项灰掉、前一块在后一条跑着时可用、隐藏字命令灰掉、切不出命令时只交输出、每次弹菜单重新取表);`CommandBlockActionRegistryTests`(顺序与替换、同一描述符两次登记、后台执行与异常进插件日志、动作已撤不交、id 归属 4 例、空文字、无注册表不宣告、停用只撤自己的且之后拒登记、快照转换、主机描述 5 例);`CommandBlockActionRoutingTests` 4 条经真实命名管道(登记、点击回流字段不丢、撤下;冒用别的插件 id 被拒且两边都不留;路由器释放撤下全部;宿主不支持时握手不宣告、插件一条请求都不发);AI 插件 `CommandBlockAttachmentTests` 4 条、`AiPluginCommandBlockActionTests` 2 条与 `ChatPanelViewUiTests` 2 条(挂附件 + 预填 + 不发送、草稿不动与附件满)。全量:`VelaShell.Terminal.Tests` 690 全过,`VelaShell.Infrastructure.Tests` 1520 过、33 跳过(按环境早退),`VelaShell.Tests` 3670 过、24 跳过,`VelaShell.Plugin.Ai.Tests` 2273 过、7 败 —— 7 条都是 `LocalCommand_*`,本机拉起 WindowsApps 的 `pwsh.exe` 报「拒绝访问」,与本节无关。没有在真实 SSH 会话 + 真模型上点过一遍。
+
+## 372. 结构化的全局命令历史(主机、目录、退出码、耗时,2026-12-02)
+
+补全用的 `CommandHistoryService` 只是 500 条去重的命令文本:不知道在哪台机器、哪个目录跑的,也不知道成败。命令块(§245)与 OSC 133 的 C / D 已经给了开始、结束与退出码,缺的是把它们按条记下来、跨标签查。
+
+- **采集**:模拟器在 `SetPromptMark` 的 A / C / D 分支新增两个事件(C 报「开始执行」;D 报退出码,不带或带 `aid=` 时为 null;没收到 D 时下一个 A 补报一次未知),`VelaTerminalControl` 直通,`TerminalTabViewModel` 编组到 UI 线程。`CommandRunTracker` 把「提交行」(与补全历史同一来源:通过回显校验的 `CommandLineSubmitted`)与 C / D 配成一条:提交时就记下主机(远程 `用户@主机`、本地 shell 名)、连接配置 id、提交时的工作目录;见过 C 才认 D,挡掉 bash 空回车的 D 与嵌套 ssh 里外层迟到的 D;这个标签从没见过 C(老 bash 只发 A / D)时直接认 D,耗时从提交算起;回显校验会晚 200ms 报提交,所以提交前 1 秒内到达、没被认领的 C / D 归这次提交。下一条提交时上一条还没 D,上一条照记、退出码未知。不记:行首空格(ignorespace;屏幕取命令那条路径 `ExtractCommandAfterPrompt` 改为保留行首空格才认得出)、空行、超过 8192 字、快捷命令凭据占位填进去的行(上游 `KeepOutOfCommandHistory`)。
+- **存储**:`GlobalCommandHistoryService`,本机 SonnetDB 文档集合 `command_log`,每 500 条一份(`chunk-0000000000`),照 `TransferQueueJournal` 分段;上限 10000 条删最旧;防抖 1 秒、只重写变过的段;读失败时本次只在内存里记、不写盘,读不出的单份记警告并删掉;加载完成前记下的条目接在后面。日志类别 `CommandHistory`。`GistSyncService` 只同步点名的集合、`SessionArchiveService` 只导出 tunnels,都不带 `command_log`。
+- **窗口**:`CommandHistoryWindow` + `CommandHistoryViewModel`,非模态、只开一扇(再按前置并聚焦搜索框),记住尺寸位置(`commandHistory`)。多词、不分大小写、命中命令 / 主机 / 目录任一;范围「全部主机 / 当前会话的主机」(有配置按配置 id、本地按 shell 名;没有活动终端时列表空、状态行说明);「只看失败」(退出码已知且非 0)。列:时间、主机、目录、命令、退出码(失败用 `VelaError`)、耗时。复制、插入到当前终端(不回车,走 `TrySendCommandText`;双击 / 回车同),清空全部先弹红色确认框。入口:命令面板 `tools.history`(工具类,图标 history)、出厂快捷键 `Ctrl+Shift+H`(「标签与面板」组,紧跟隧道管理;出厂表、固定键位与各视图按键处理里无人占用,绑走后 ^H 仍可由 Ctrl+H 发出)。五语 24 个键(`Cmd_CommandHistory`、`CommandHistory_*`)。
+- **没做**:退出时主动落盘(主窗口关闭处是同步等待,在那里 flush 有死锁风险,进程在 1 秒内被杀会丢最后几条,与补全历史一样);按条删除、导出;跨设备同步;按时间范围筛选;往 `SonnetDbEngine.EnsureSchema` 登记集合名(首次访问自动建,与 `command_history` 一样)。已知取舍:凭据过滤挡掉的那一行,用户 1 秒内又提交下一行时它的退出码可能被下一行认走;提示符以两个空格结尾的用户,方向键编辑过的行可能被当成 ignorespace 不记;行首带空格的命令仍进补全历史(去掉空格后),与全局历史不一致,待定。
+
+本项由 subagent 在独立 worktree 里实现,与 §371 并行,合并时无冲突。
+
+文档:`manual.md` / `manual.en.md` §7.5 新增「命令历史窗口」一段,功能速查与快捷键表各一行;`PRIVACY.md` 本机存储表加「命令历史」一行(中英)。velashell-docs `host/快捷键参考`(zh)/ `host/keyboard-shortcuts`(en)两张表各加一行。
+
+验证:与 §371 合在同一棵树上 `dotnet build VelaShell.slnx -c Debug` 0 警告 0 错误;`VelaShell.Terminal.Tests` 690 条全过(新增 `Osc133CommandEventsTests`:A / C / D 顺序、A 补报、无码 / `aid=` 报 null、无 C 的 D、OSC 633);`VelaShell.Tests` 3658 过、0 败、24 跳过(按环境早退的 Docker / 跨平台发布 / 需 bash 的集成等),其中 `Doc_ListsEveryCatalogEntry` 在补上 velashell-docs 快捷键行之后通过。新增 `GlobalCommandHistoryServiceTests`(C / D 配对与耗时、无集成、迟到的外层 D、只发 A / D 的老 bash、空回车、晚到提交认领与过期、ignorespace、封顶、只重写变过的段、清空、读失败不写盘、加载前条目、真 SonnetDB 关库重开)、`GlobalCommandHistoryFlowTests`(headless 全链路键入→回显→OSC 133→退出码、本地无集成、行首空格、凭据行)、`CommandHistoryWindowUiTests`(搜索绑定、行数、失败标记、多词、当前主机、只看失败、选中保持、插入)。窗口没做像素级渲染检查。
+
+## 373. 主密码第三步:快速解锁(Windows Hello / Touch ID,与主密码、恢复码任选其一,2026-12-02)
+
+§309 的可选主密码每次启动都要输一遍长口令。设计稿 §9-5 把 Windows Hello / Touch ID 留到第三步;维护者这一轮定按「任选其一」做(另一把钥匙,不是第二因子 —— 第二因子会让「忘了手机 / 换了指纹」变成丢数据,而这里的威胁模型(设计稿 §2)不需要它)。
+
+- **格式**(`MasterPasswordFormat.cs`):包裹多一种记录 `WrapKind.QuickUnlock = 0x48`('H'),与 `P` / `R` 同一形状;`QK = HKDF-SHA256(S, quick-unlock-salt, "VelaShell master password quick unlock key v1")`,`S` 是平台保管的 32 字节随机数。头多四行 `quick-unlock` / `-salt` / `-id` / `-blob`(`QuickUnlockHeader`,blob 上限 1024 字节),**坏了只当没开**、不让整份头读不出来。`MasterKeyEnvelope.TryParse` 改为照收不认识的种类(以后再加钥匙不至于让这一版把整份包裹当成「不是包裹」)。`WithState` / `RewrapUnderNewHeader` 沿用登记,修改主密码、rehash、恢复后设新主密码之后照样有效。
+- **平台**(`QuickUnlockPlatform.cs` 的 `IQuickUnlockPlatform`:`CheckAvailability` / `Enroll` / `Retrieve` / `Remove`,结果 `Ok / Canceled / Missing / Unavailable`):
+  - `WindowsHelloQuickUnlock`:ncrypt.dll(`LibraryImport`,显式 W 入口),Microsoft Passport KSP 里建 RSA-2048 持久密钥 `<SID>//VelaShell/QuickUnlock/<id>`,公钥 PKCS#1 加密 `S` 存进头;解锁时 `NCryptDecrypt` 由系统弹 Hello,先设 `HWND Handle` 与 `Use Context`;输出缓冲直接给模长,不先问长度(问长度可能多弹一次)。`NTE_USER_CANCELLED` / `ERROR_CANCELLED` → 取消,`NTE_BAD_KEYSET` / `NTE_NO_KEY` / `NTE_NOT_FOUND` → 不在。
+  - `TouchIdQuickUnlock`:Security / CoreFoundation / LocalAuthentication,数据保护钥匙串通用密码(服务 `com.velashell.quick-unlock`),`kSecAccessControlBiometryCurrentSet` + `WhenUnlockedThisDeviceOnly`(不用 `UserPresence`:它允许改用登录密码,等于让知道登录密码的人绕过主密码);`kSecUseOperationPrompt` 带说明;可用性先 `LAContext canEvaluatePolicy:`(objc_msgSend),再写一条不带访问控制的探针(不弹框)—— ad-hoc 签名的包回 -34018 `errSecMissingEntitlement`,如实报用不了。
+  - `QuickUnlockPlatforms.ForCurrentPlatform()`:Windows 10+ / macOS,其余 null(Linux 不显示)。
+  - **Windows 要求 TPM 2.0**(`WindowsHelloQuickUnlock.HasTpm20`,tbs.dll `Tbsi_GetDeviceInfo`):Windows Hello 没有 TPM 时退回软件密钥,PIN 可离线穷举,快速解锁会比主密码弱。本想建完密钥后查它在不在硬件里,真机实测走不通 —— Passport 提供程序的 `Impl Type` 是 0x3(硬件 | 软件),对 Hello 密钥问 `Impl Type` 回 `NTE_NOT_SUPPORTED` —— 所以按「有没有 TPM 2.0」判断。不可用的三种原因(没有 TPM、没有指纹、缺钥匙串授权)改成五语文案(`MasterPassword_QuickUnlockNoTpm` / `NoBiometrics` / `UnsignedBuild`),不再把英文原样显示在设置页。
+  - 同一轮评估过、不做(写进 `feature-plan.md`「四、确认不做」与设计稿 §11.6):主密码与 TPM / Secure Enclave 绑定防离线穷举(DPAPI / 系统密钥链这一层本来就要先拿下,代价是清 TPM / 换主板就只剩恢复码、TPM 锁定会锁住用户本人);Touch ID 改用 Secure Enclave 密钥 + ECIES 包裹(钥匙串条目与生物识别访问控制本就由 Secure Enclave 保管和判定,验证后明文同样交回进程)。
+- **vault**(`MasterKeyVault.cs` / `.Operations.cs`):`UnlockWithQuickUnlock` 走 `Precheck(honorBackoff: false)`(不受输错退避限制)、取消 / 不在 / 解不开**都不计输错**,种类与平台对不上不去问系统;解开后不做「解锁后收尾」、`_unlockedWithRecoveryCode` 为 false。`EnableQuickUnlock`:核对主密码(`CollectWithPassword`)→ 登记 → 取回逐字节核对(`EnrollAndVerify`,任何失败都 `Remove`)→ 与修改同一套三步(加记录 → 原子换头 → 删旧登记那条),①② 失败写回原样并删掉登记,最后删掉旧登记的系统密钥。`DisableQuickUnlock`:先换不带登记的头,再尽力删各位置的 `H` 记录(内存里的包裹只替换改写成功的那几份,问不到的位置不丢)与系统密钥,不要主密码、锁着也能关。关闭主密码时删系统密钥;忘记主密码时不删。
+- **服务与界面**:`IMasterPasswordService` 加 `QuickUnlockKind` / `HasQuickUnlock` / `GetQuickUnlockAvailabilityAsync` / `UnlockWithQuickUnlockAsync` / `EnableQuickUnlockAsync` / `DisableQuickUnlockAsync`,两个结果枚举加 `Canceled` / `QuickUnlockUnavailable`;审计 `master-password-quick-unlock-enabled` / `-disabled`。解锁框(`MasterPasswordDialogView`)打开时取窗口句柄、自动发起一次系统验证,取消后留在框上,多一个「使用 Windows Hello / Touch ID 解锁」按钮;新模式 `EnableQuickUnlock`(要当前主密码)。设置 → 常规 → 隐私与安全「主密码」下多一行「快速解锁」(状态、开启 / 关闭、用不了时写明原因)。五语 20 个键(`MasterPassword_QuickUnlock*`、`SetGeneral_QuickUnlock*`)。
+
+文档:`manual.md` / `manual.en.md` §16.5 末段新增「快速解锁」,设置速查表一行;`PRIVACY.md` 加密密钥一行补快速解锁的那一份(中英)。velashell-docs `host/主密码保护设计` / `host/master-password-design`:状态行、§3 记录种类与「不认识的种类照收」、§9-5 补注、新增 §11(定位、平台那一份、头、流程、兼容、测试)。`feature-plan.md` 原「主密码第三步」一行改成只剩真机验证与 macOS 签名。
+
+验证:`dotnet build VelaShell.slnx -c Debug` 0 警告 0 错误。新增 `MasterPasswordQuickUnlockTests` 18 条(假平台:开启后快速解锁 / 主密码 / 恢复码都能用、主密码不对不登记、取消、平台用不了、写到一半回滚、重新开启、修改与恢复后照样有效、关闭主密码删系统密钥、取消不计输错且不受退避、系统密钥不在 / 别的字节、种类不对、锁着时关闭与写不进时的残留清理、头往返、坏行、不认识的种类),Infrastructure 的 MasterPassword 用例连同新增的 `WindowsHelloQuickUnlockTests`(真调 TPM 检查与可用性判断,不弹框;本机 TPM 2.0、判为可用)共 78 条全过;`MasterPasswordDialogUiTests` 新增 4 条(NSubstitute 替身服务:取消后回到主密码再成功、用不了的提示、开启要当前主密码、解锁框打开时自动发起一次),`VelaShell.Tests` 按 MasterPassword / Localiz / Design / Settings 过滤 250 过、4 跳过(仅 Linux 的更新用例);Core 本地化 43 条全过。⚠️ Windows Hello 与 Touch ID 的真实 P/Invoke 路径只经编译,没在真机上点过;macOS 发行包现为 ad-hoc 签名,上线前要先有 Developer ID 与钥匙串授权(`feature-plan.md`)。降级到本节之前的版本时,带 `H` 记录的包裹走设计稿 §8 的降级路径(不丢数据,但要另起新密钥);先关掉快速解锁再降级可避免。
+
+## 374. 主密码锁屏:锁着时盖住整个主窗口,解锁之前什么都做不了(2026-12-02)
+
+维护者 2026-12-02 定,取代 2026-10-31 的「主窗口出现后弹一次可取消的解锁框、取消后照常可用」:开了主密码,锁着时就该什么都做不了、什么都看不到,Windows Hello / Touch ID 的入口按平台自动出现在锁屏上。
+
+- **起因**:用户反馈「主密码只是做了加密、似乎自动解密了,也没调 Windows Hello」。查本机日志:17:43 在 dev 构建开了主密码与 Windows Hello(17:43:58 那次确实是 Windows Hello 解开的),17:55 运行了安装版 1.9.4 —— 它不认快速解锁的 `H` 记录,把 `secret.key` 当成读不出来改名成 `.unreadable-*`、另起新密钥,头改名成 `.orphaned-*`,主密码从此按关着处理。这是设计稿 §11.5 写过的降级路径,不是本节要改的;手册 §16.5 补了一句「开着快速解锁时别用 2026-12-02 之前的版本打开同一个数据目录」。另一半(锁着时应用照常可用)才是本节。
+- **视图模型**(`MainWindowViewModel.MasterPassword.cs`):`IsLockScreenVisible` / `LockScreen`(复用 `MasterPasswordDialogViewModel`,Unlock 模式)/ `LockScreenVisibilityChanged`;`ShowLockScreenAsync` 先盖上、再在线程池上问清锁没锁(其实没锁就收起);`WaitForLockScreenAsync` 给交互式请求等;`CompleteLockScreen(unlocked, notice)` 收起并放行。`Locked` 事件盖上锁屏;`Unlocked` 事件收起 —— 用恢复码解开的例外,锁屏接着请用户设新主密码(可「以后再说」)。`RunCommand` / `ShortcutCommand` 锁屏期间一律不执行(兜底)。启动时 App 看到 `secret.key.mp` 在就先 `BeginProvisionalLockScreen`(第一帧不露会话树),`ShowLockScreenAtStartupAsync` 问清后决定收不收。
+- **锁屏**(`Views/LockScreenView.axaml`):盖在主窗口标题栏以下那一行(`ZIndex` 100,高于提示浮层),标题栏的功能图标组随之藏起来、只留窗口按钮;同一行别的层设 `Opacity = 0`、不参与命中(`MainWindow.LockScreen.cs` 的 `CoverWindowContent`)—— 不用 `IsVisible = false`:终端会被量成零尺寸、把窗口大小改动发给远端;也不能靠锁屏自己的底色,设了背景图片时底色令牌是透明的。表单:Windows Hello / Touch ID 按钮(开了快速解锁才有,锁屏出现且窗口在前台时自动发起一次,不在前台就等它回到前台)、主密码(回车解锁)、恢复码、忘了主密码(红框「另起新密钥」+「返回」)、恢复后设新主密码;这台设备支持而没开快速解锁时提示解锁后去设置里开;解不了锁(头丢了、密钥链用不了)时不摆输入框,只给「先不解锁,继续使用」与「忘了主密码?」—— 没有任何口令解得开时总不能把人关在门外。Tab 只在锁屏里循环。
+- **别的窗口**:锁屏出现时模态对话框关掉(等同取消;它禁用着主窗口,不关锁屏就点不动),非模态的藏起来、解锁后按原来的所有者再显示(`Window.IsDialog` 区分);快捷键整表不登记(`ApplyKeymap`),解锁后按当前键位表重建,焦点回到活动终端。
+- **闸口**:`MasterPasswordPromptDialogService` 主窗口在、又没有模态框开着时一律交给锁屏(`WaitForLockScreenAsync`),否则才弹原来的解锁框(headless 外壳、先不解锁之后又开了模态框)。外部拉起(Xshell 兼容登录)先等锁屏解开再走确认框与连接。状态栏锁形图标:解着时点它立即锁定(锁屏随即盖上,不再弹「已锁定」提示 —— 被锁屏盖着看不见)。
+- **五语文案** 7 个键(`LockScreen_*`)。
+
+文档:`manual.md` / `manual.en.md` §16.5 改写启动与锁着时的行为、快速解锁段的「锁屏一出现就弹」与降级提醒,故障速查表一行。velashell-docs `host/主密码保护设计` / `host/master-password-design`:§0 结论、§5「何时解锁 / 锁屏」、§9 决策 1 补注、§10 测试。
+
+验证:`dotnet build` 宿主与测试工程 0 警告 0 错误;新增 `MasterPasswordLockScreenTests` 8 条(锁定盖上锁屏且命令不执行、交互式请求等锁屏、恢复码解开留在锁屏设新密码、解不了锁时先不解锁、忘了主密码返回、临时盖上的在其实没锁时收起、没开主密码不盖、快速解锁按钮与设置提示)与 `LockScreenUiTests` 2 条(headless:真服务输主密码回车解锁、替身服务锁屏出现时自动发起一次 Windows Hello、取消后留在锁屏再点按钮解锁);`VelaShell.Tests` 全量 3680 过、24 跳过(既有的平台 / 环境跳过)。锁屏的几种样子用 headless Skia 画成 PNG 看过(深色、中英)。⚠️ 真窗口里没点过:Windows Hello 系统框在锁屏上弹出的前后层次、空闲锁定时窗口在后台再回到前台才发起、藏起来的非模态窗口再显示的位置。
+
+**同日补:锁定后立刻被静默解开。** 用户反馈点了锁定马上又解开、没输 PIN(这台机器的 Windows Hello 只有 PIN)。日志里每次 `Locked` 后约 0.2 秒就是 `Unlocked 1 key(s) with the quick unlock`:锁屏一出现就自动发起解密,而 Microsoft Passport 提供程序默认复用最近一次验证(开启快速解锁时输的那次 PIN),`NCryptDecrypt` 静默成功。本机探测(只设属性、不解密):旧密钥的 `PinCacheIsGestureRequired` 是 0;在已建好的密钥上设它返回成功但不持久(重新打开又是 0),finalize 之前设则持久。修复:`WindowsHelloQuickUnlock.Enroll` 在 `NCryptFinalizeKey` 之前设 `PinCacheIsGestureRequired = 1`;`Retrieve` 每次解密前在句柄上再设一次并 `PinCacheClear`(清本进程的 PIN 缓存),旧密钥记一条日志建议关掉再开快速解锁。锁屏:刚刚锁定(手动 / 空闲 / 系统锁屏,`LockScreenDefersQuickUnlock`)时不在锁屏出现的那一刻自动发起,等窗口下一次回到前台或用户点按钮;启动时照旧马上发起。新增 `LockScreenUiTests.RightAfterLocking_DoesNotPromptByItself`;`VelaShell.Tests` 全量 3681 过、24 跳过。⚠️ 旧密钥在句柄上补设能不能逼出 PIN 框要真机确认;确认不了就关掉再开快速解锁换新密钥。
+
+## 375. 标签页图标加入 35 个多色 logo:系统、数据库、云厂商(2026-12-03)
+
+§240 的按会话标签页图标只有 23 枚 lucide 单色字形,答的是「这台是干什么的」;用户要的是一眼看出「这台跑的是什么」—— Ubuntu / CentOS / Windows / MySQL / Redis / AWS。用户给了两批 iconfont 导出的 SVG(先 33 个,同日又补阿里云、腾讯云 2 个;全是 `<path d fill>`,无变换、无渐变),全部收进清单。
+
+- **类型**:logo 是好几块各自上色的实心形状,一条 `Geometry` 装不下,新增 `VelaShell.Controls.Controls.ColorGlyph`(`ViewBoxWidth` / `ViewBoxHeight` + `[Content] Layers`,每层 `ColorGlyphLayer { Data, Fill }`)。`LucideIcon` 加 `Glyph` 属性:置了就只画它,各层只填不描,按长边等比缩进控件并居中(mariadb 1607×1024、RHEL 1158×1024 这类非正方形视框不会被压扁)。
+- **资源**:`src/VelaShell.Controls/Themes/TabLogoIcons.axaml`,键 `Icon.logo-<id>`,`App.axaml` 与 `VelaHeadlessApp` 紧跟 `Icons.axaml` 合并。没塞进 `Icons.axaml`:那张是进程内插件按键名取的 lucide 字形(见其文件头)。路径与色值逐字照抄原稿,只在每条路径前加 `F1` —— SVG 默认 nonzero,Avalonia 路径默认 EvenOdd,不加的话重叠子路径会被挖空。
+- **前景色**:原稿没写颜色的两个(Apple、Linux Mint)与接近黑色的单色部分(AWS 字样 `#252F3E`、Kali `#1e010c`、RHEL `#152935`、MariaDB `#002B64`)不写 `Fill`,随控件前景色 —— 照抄的话在深色主题里看不见。Tux 的黑身子留着(有白肚皮衬)。
+- **色值字面量**:AGENTS.md 不许在 XAML / C# 写颜色字面量;这里刻意保留,理由与 AboutPage 的品牌渐变相同(品牌色就是 logo 本身,不随主题变),集中在 Themes 下这一个资源字典里,`NoColorLiteralsTests` 扫的 Views 下没有。
+- **清单**:`SessionTabIconChoice` 加 `IsLogo`;`SessionTabIcons.All` 追加 35 项(系统 17、数据库 13、云 5),id `logo-<名字>`;名字键 `TabIcon_Logo_*` 五份 resx 都加,品牌名用各语言的官方写法:大多不翻译,阿里云 / 腾讯云在简繁中文里写中文名(阿里云 / 阿里雲、腾讯云 / 騰訊雲),英日韩写 Alibaba Cloud / Tencent Cloud。`ConnectionIcon.Resolve` 改为返回 object,`FromKey` 按类型给 `TabIcon { Geometry }` 或 `TabIcon { Glyph }`(`TabIcon.Geometry` 因此可空),新增 `GlyphFor`。
+- **画的地方**:终端 / SFTP / 插件工作台三种标签模板多绑一个 `Glyph`;资源管理器的会话行与「同步输入频道」窗口的行用新转换器 `TabIconIdToGlyphConverter`(频道窗口的可见性从 `$self.Data` 非空改为 `TabIconId` 非空)。插件面板标签与选类型磁贴走 `ForPanel`,不会是 logo,没动。
+- **图标字段**:浮层里 logo 另起一块(`LogoPanel`),与上面的单色字形之间一条 1px `VelaBorderPrimary` 分隔线。
+
+文档:`DESIGN.md` §5.2 LucideIcon / IconPickerField;`manual.md` / `manual.en.md` 新建连接一节补一句。velashell-docs `host/交互与界面规格.md`(中英)§13.1 的「23 枚、存 lucide 字形名」需要跟着改。
+
+验证:`VelaShell.Tests` 构建 0 警告 0 错误;`SessionTabIcon*` / `ChannelManager*` / `SessionTree*` / `ConnectionProfile*` / 本地化 / `NoColorLiterals` 392 条过,`VelaShell.Core.Tests` 本地化 59 条过。新增 `SessionTabIconCatalogUiTests` 两条(挑了 logo 后标签、资源管理器、图标字段画的是同一枚;Windows 四层四色、Apple 各层随前景)并把逐个解析那条扩到 logo。headless 测试不真画,另用临时 Skia 程序把 33 个 logo 在深浅两套背景下按 15px / 44px 渲染成 PNG 目检:填充规则、比例、前景色都对;Kali、MySQL 海豚、Db2 / HBase 字样这类细线稿在 15px 下偏淡,是原稿如此。
+## 376. 映射绑定窗口的本地目录选择按钮 (2026-11-19)
 
 - **本地选择**:绑定窗口本地侧的「打开目录」改为「选择」,打开单选的系统目录选择器,以当前显示的本地目录为起点。成功后加载所选目录并更新路径,不采用尚未提交的路径输入或高亮项作为起点。远端侧保留「打开目录」,本地输入路径后按回车继续导航;共用目录模板、按钮主题、公开接口及存储格式保持一致。
 - **草稿与关闭**:取消选择保留原目录、输入及高亮;列举失败保留原内容并提示,选择器异常在本地侧显示原因。选择和加载期间禁用重复打开与保存,处理程序也防止绕过按钮禁用直接重入。关闭后丢弃晚到的选择结果,起始目录解析期间关闭也不再打开选择器。仅保存时返回绑定,取消或 Esc 丢弃草稿。
 - **验证**:官方 .NET 11.0.100 SDK 执行 Debug 全解决方案 `-warnaserror` 构建,0 警告 / 0 错误,输出到默认 `src/VelaShell/bin/Debug/net11.0`。上传、映射绑定、路径导航、Headless UI、本地化及设计约束定向 307 项通过,Core 本地化另 29 项通过,合计 336 项通过、0 失败、0 跳过,输出中无 [SKIP] 环境早退。新增 4 项绑定窗口用例覆盖按钮事件、起点、成功/取消/失败、异常、防重入、关闭后返回、保存/取消草稿和远端/回车导航。核对绑定窗口截图;外部中英文规格的 56 条相对链接可达。本次未运行全量测试或 Release,未人工操作原生系统目录选择器。
 - **文档与交付**:补齐五份「选择」界面资源,同步中英文手册及 velashell-docs 中英文交互规格。按用户要求只进行本地修改、测试与 Debug 构建,未提交、推送或更新 PR。
 
-## 338. Windows 远端文件整行拖出与放下后下载 (2026-11-19)
+## 377. Windows 远端文件整行拖出与放下后下载 (2026-11-19)
 
 - **手势与范围**:Windows 终端内嵌远端列表、独立文件标签及双远端标签均可从文件或目录整行发起复制拖出,包括名称右侧空白;只有没有条目的列表空白保留框选。保持 Ctrl/Shift 多选、普通点击、双击目录、右键和列宽调整,排除 `..` 与滚动条。拖动接线在列表隧道提前捕获候选,不依赖行选择之后仍未被处理的事件;外部拖出能力独立于 `IsDragEnabled`,不改变面板关闭入口。macOS/Linux 的原交互、本地列表和上传选择器的框选保持不变。
 - **Windows Shell 交付**:新增原生 IDataObject、文件描述符、IStream 和 IDataObjectAsyncCapability 适配,仅允许 Copy。用 LibraryImport 显式绑定真实入口,核对 Unicode、BOOL 宽度、结构体布局与 HGLOBAL/COM 所有权;CLR COM 包装要求可见的两个 ABI 接口以隐藏编辑器浏览项的 public 声明提供,未改变既有选择入口、插件 SDK、目标框架或存储格式。先异步准备目录清单,包含空目录并跳过嵌套目录链接,松手或 Esc 可取消。清单使用文件 stat 元数据,避免 LIST 与 stat 的时间/大小精度差被误判为源变化;过长相对路径报错,非法本地名称与重名安全转换。准备及悬停不下载内容,发起前复查物理鼠标主键（包含左右键互换设置）仍被按住,防止松手消息尚未分派时迟到启动;放下后按接收方请求下载到租约缓存再交给文件流,支持重复读取、Clone、Seek、CopyTo 与超过 4 GB 的尺寸字段,不在内存中缓存整文件。
@@ -3841,26 +4230,26 @@ AI 插件上一轮整体放大的字号恢复一档:聊天正文回到 13 号,�
 - **验证**:官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误,默认输出 `src/VelaShell/bin/Debug/net11.0/VelaShell.exe`,主程序 DLL 与测试使用的副本哈希一致。拖动、缓存、COM ABI、Shell、框选、跨栏、上传映射、导航、传输浮窗、本地化及设计约束定向 448 项通过,Core 本地化另 29 项通过,合计 477 项通过、0 失败、0 显式跳过、无 [SKIP] 环境早退。设置 `VELASHELL_SHELL_DRAG_TESTS=1`,真实 Windows Shell 文件夹 IDropTarget 接收中文文件和空目录,验证精确内容、悬停零下载及异步协商后放下立即返回;远端服务使用测试替身。覆盖超过 4 GB 的描述符编码,未实际传输 4 GB 文件。实机手工从真实远端拖至桌面/资源管理器尚未验收,本次未运行全量测试、Release 或 macOS/Linux 实机验证。外部中英文规格 56 条相对链接可达。
 - **文档与交付**:补齐五份语言资源,同步 DESIGN.md、中英文使用手册及 velashell-docs 中英文交互规格,保留文档仓库原有未提交的绑定窗口说明。按用户要求仅本地修改、测试与 Debug 构建,未提交、推送或更新 PR。
 
-## 右下角消息气泡背景与主题适配 (2026-12-03)
+## 378. 右下角消息气泡背景与主题适配 (2026-12-03)
 
 - **原因与修复**:消息卡片引用了未定义的 `VelaBgElevated`,实际背景画刷为 null,底下的终端文字会与正文重叠。改用所有主题均提供的不透明 `VelaBgSurface`,描边改用浮层的 `VelaBorderSecondary`;保留主文字色、圆角、主题阴影与信息 / 警告 / 错误的左侧色条。
 - **验证**:新增 Headless UI 用例先复现默认深浅主题背景缺失,再验证修复后启动缺省、同一气泡在 12 套主题间即时切换、真实渲染像素遮住密集文字与棋盘背景,以及鼠标点击操作 / 关闭按钮。默认深浅主题截图已核对。官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误;宿主相关 UI / 主题 / 设计与本地化守卫 37 项、主题目录 10 项、编译期颜色对比度 3 项、消息行为 13 项,合计 63 项通过、0 失败 / 0 跳过、无 [SKIP] 环境早退。中英文交互规格的 56 条相对链接可达。未执行 Release、全量测试或真实桌面 / 跨平台实机验收。
 - **文档**:同步中英文用户手册「外观」与 velashell-docs 中英文交互规格,说明消息气泡使用不透明主题浮层底色、描边、阴影与分级色条;保留两个工作区原有改动。
 
-## 上传目录映射悬停提示显示两侧地址 (2026-12-03)
+## 379. 上传目录映射悬停提示显示两侧地址 (2026-12-03)
 
 - **行为**:映射项原先仅提示本地目录,改为「远端: / 完整远端地址 / 本地: / 完整本地地址」四行结构。两侧地址独立绑定,长路径自动换行、不截断;标签通过五份 resx 本地化,随界面语言更新。
 - **验证**:扩展既有上传选择器 UI 用例,通过真实鼠标悬停打开提示并核对四行文本顺序及完整路径,随后验证映射点击仍能恢复勾选与切换目标。官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误;上传选择器 / 映射 / 设计与本地化守卫 62 项、Core 本地化 29 项通过,合计 91 项通过、0 失败 / 0 跳过、无 [SKIP] 环境早退。五语新键均唯一且齐全,中英文交互规格的 56 条相对链接可达。未执行 Release、全量测试或真实桌面验收。
 - **文档**:同步中英文用户手册「管理上传映射」与 velashell-docs 中英文交互规格的目录映射条目;保留已有工作区修改。
 
-## 0.0.2-dev 跨模块性能优化 (2026-12-03)
+## 380. 0.0.2-dev 跨模块性能优化 (2026-12-03)
 
 - **覆盖与实现**:按资源占用、UI 绘制、计算耗时、文件读写、通讯和冗余检查宿主、Controls、Core、Infrastructure、Presentation、PluginHost、Terminal、SSH、X Server 与 AI 插件。资源悬停面板合并在途探测、缓存展示快照并定向通知;时序曲线缓存当前几何;语义匹配二分检查相邻区间并消除无命中列表分配;录制导出逐块写流;中转只链接两个独立取消令牌;AI diff 合并上下文标记范围并递增计算前置行号。
 - **保持的边界**:字形数组仍按保留模式绘制的所有权规则持有;中转仍有 4 MiB 背压;SonnetDB 共享引擎仍串行访问;SSH 密码算法、协议窗口和 X Server 请求/输出预算保持。录制播放仍加载原始数据,本次消除额外整份导出文本。新增宿主流式导出方法不涉及插件 SDK 契约。
 - **证据**:增加匹配密集行/零分配空结果、曲线缓存失效/分配、在途采样与定向通知、两个取消令牌/持续读、流式导出字节一致性及 6.25 MiB 导出分配的回归。合成测量脚本包含基线语义匹配控制实现;2 万次展示读取的分配由 10.56 MB 降为零,1000 次相同采样的全量通知由 1000 次降为零。原全量基线有一项高负载私钥用例超时,低负载重跑三组均通过;不通过放宽超时隐藏它。完整的最终构建、测试和测量结果以 changelogs/release-notes-0.0.2-dev.md 为准。
-- **版本与文档**:用户选择保留当前功能分支,开发占位版本 0.0.1-dev → 0.0.2-dev,AssemblyVersion/FileVersion 同步为 0.0.2;不并入上游新主线。同步中英 README、用户手册和 velashell-docs 中英性能审查。开发验证使用 Debug,最后才构建 Release。
+- **版本与文档**:用户选择保留当前功能分支,开发占位版本 0.0.1-dev → 0.0.2-dev,AssemblyVersion/FileVersion 同步为 0.0.2;当时未并入上游新主线(合并整合见 §382)。同步中英 README、用户手册和 velashell-docs 中英性能审查。开发验证使用 Debug,最后才构建 Release。
 
-## 指标迟到响应的缓存生命周期 (2026-12-03)
+## 381. 指标迟到响应的缓存生命周期 (2026-12-03)
 
 - **修复**:复现实时/静态指标请求在断连或替换客户端后完成时重新写入缓存的竞态。网络等待仍在锁外,提交与断连清理共用短锁,提交前核对当前客户端身份与连接状态,拒绝旧连接的结果。
 - **验证**:四个可控时序用例在修复前全部失败,修复后连同既有缓存生命周期用例共 7 项 Debug 测试通过;完整验证结果归档于 changelogs/release-notes-0.0.2-dev.md。中英文性能审查同步说明生命周期规则。

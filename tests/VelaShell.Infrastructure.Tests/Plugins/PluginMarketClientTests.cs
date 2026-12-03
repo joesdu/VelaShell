@@ -66,6 +66,17 @@ public class PluginMarketClientTests : IDisposable
     }
 
     [TestMethod]
+    public async Task SearchAsync_SendsDistinctInstalledIdsAsOptionalRepeatedKeys()
+    {
+        StubHandler handler = new(_ => Json("""{"total":0,"page":1,"size":20,"items":[]}"""));
+        HttpPluginMarketClient client = new("https://market.test", new(handler));
+        await client.SearchAsync(installedIds: []);
+        await client.SearchAsync(installedIds: ["acme.one", "", "acme.two&three", "acme.one"]);
+        Assert.DoesNotContain("installedIds", handler.Requested[0]);
+        Assert.EndsWith("&installedIds=acme.one&installedIds=acme.two%26three", handler.Requested[1]);
+    }
+
+    [TestMethod]
     public async Task SearchAsync_DistinguishesAnEmptyCatalogFromNetworkFailure()
     {
         HttpPluginMarketClient empty = new("https://market.test", new(new StubHandler(_ => Json("""{"total":0,"page":1,"size":20,"items":[]}"""))));
@@ -138,6 +149,87 @@ public class PluginMarketClientTests : IDisposable
         var client = new HttpPluginMarketClient("https://market.test", new(handler));
         string destination = Path.Combine(_dir, "interrupted.vpx");
         await Assert.ThrowsExactlyAsync<IOException>(() => client.DownloadAsync("acme.test", "1.0.0", destination));
+        Assert.IsFalse(File.Exists(destination));
+        Assert.IsFalse(File.Exists(destination + ".partial"));
+    }
+
+    private sealed class StreamClock : TimeProvider
+    {
+        private long _milliseconds;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => _milliseconds;
+        public void Advance(long milliseconds) => _milliseconds += milliseconds;
+    }
+
+    private sealed class MeteredStream(byte[] bytes, StreamClock clock) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position < Length) clock.Advance(Position < 5 ? 50 : 100);
+            return base.ReadAsync(buffer[..1], cancellationToken);
+        }
+    }
+
+    private sealed class InlineProgress(Action<PluginDownloadProgress> report) : IProgress<PluginDownloadProgress>
+    {
+        public void Report(PluginDownloadProgress value) => report(value);
+    }
+
+    private static HttpPluginMarketClient MeteredClient(byte[] payload, int? contentLength, int ticketSize)
+    {
+        var clock = new StreamClock();
+        string digest = Convert.ToHexStringLower(SHA256.HashData(payload));
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.Host == "market.test")
+                return Json($$"""{"url":"https://download.test/package.vpx","fileSha256":"{{digest}}","packageSize":{{ticketSize}}}""");
+            var content = new StreamContent(new MeteredStream(payload, clock));
+            content.Headers.ContentLength = contentLength;
+            return new(HttpStatusCode.OK) { Content = content };
+        });
+        return new("https://market.test", new(handler)) { Clock = clock };
+    }
+
+    [TestMethod]
+    [DataRow(7, 42, 7)]
+    [DataRow(null, 7, 7)]
+    [DataRow(null, 0, null)]
+    public async Task DownloadAsync_ReportsThrottledStreamBytesAndIntervalRate(int? contentLength, int ticketSize, int? expectedTotal)
+    {
+        byte[] payload = "abcdefg"u8.ToArray();
+        HttpPluginMarketClient client = MeteredClient(payload, contentLength, ticketSize);
+        string destination = Path.Combine(_dir, "metered.vpx");
+        List<PluginDownloadProgress> snapshots = [];
+
+        await client.DownloadAsync("acme.test", "1.0", destination, new InlineProgress(snapshots.Add));
+
+        // 前 5 字节耗时 250 ms,余下 2 字节耗时 200 ms,未满采样间隔也要报尾数。
+        Assert.AreSequenceEqual([new(5, expectedTotal, 20), new(7, expectedTotal, 10)], snapshots);
+        Assert.AreSequenceEqual(payload, await File.ReadAllBytesAsync(destination));
+    }
+
+    [TestMethod]
+    [DataRow(0, 0d)]
+    [DataRow(2, 20d)]
+    [DataRow(5, 20d)]
+    public async Task DownloadAsync_ReportsShortOrEmptyTransferExactlyOnce(int size, double rate)
+    {
+        HttpPluginMarketClient client = MeteredClient(new byte[size], size, 0);
+        List<PluginDownloadProgress> snapshots = [];
+        await client.DownloadAsync("acme.test", "1.0", Path.Combine(_dir, "short.vpx"), new InlineProgress(snapshots.Add));
+        Assert.AreEqual(new PluginDownloadProgress(size, size, rate), snapshots.Single());
+    }
+
+    [TestMethod]
+    public async Task DownloadAsync_CancelledDuringProgress_RemovesPartialPackage()
+    {
+        HttpPluginMarketClient client = MeteredClient(new byte[7], null, 0);
+        string destination = Path.Combine(_dir, "cancelled.vpx");
+        using var cancellation = new CancellationTokenSource();
+        var progress = new InlineProgress(_ => cancellation.Cancel());
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            client.DownloadAsync("acme.test", "1.0", destination, progress, cancellation.Token));
         Assert.IsFalse(File.Exists(destination));
         Assert.IsFalse(File.Exists(destination + ".partial"));
     }
@@ -299,13 +391,10 @@ public class PluginMarketClientTests : IDisposable
 
     /// <summary>Unix 上新建的下载目录只给自己(0700)、包只给自己读写(0600)。</summary>
     [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")] // 告诉 CA1416:下面的 File.GetUnixFileMode 不会在 Windows 上跑。
     public async Task DownloadAsync_OnUnix_CreatesAPrivateDirectoryAndFile()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("[SKIP] Unix file modes only");
-            return;
-        }
         byte[] payload = Encoding.ASCII.GetBytes("pretend-this-is-a-vpx");
         string digest = Convert.ToHexStringLower(SHA256.HashData(payload));
         HttpPluginMarketClient client = new("https://market.test", new(TicketThen(payload, digest)));

@@ -43,7 +43,8 @@
       </Style>
     </ControlTheme>
 
-    <!-- 图标格:28 见方,图标描边;悬停换底色,当前选中的描边加粗,键盘聚焦描 accent。 -->
+    <!-- 图标格:28 见方,图标描边;悬停换底色,当前选中的描边加粗,键盘聚焦描 accent。
+         logo 格同一个主题:logo 用自己的品牌色,下面那几条前景样式只影响它随前景色的那几块。 -->
     <ControlTheme x:Key="IconCellTheme" TargetType="Button">
       <Setter Property="Width" Value="28" />
       <Setter Property="Height" Value="28" />
@@ -127,9 +128,12 @@
       <Flyout Placement="BottomEdgeAlignedLeft">
         <StackPanel Width="224" Spacing="10">
           <WrapPanel x:Name="IconPanel" Margin="0,0,-4,-4" />
+          <!-- 多色 logo(系统 / 数据库 / 云厂商)另起一块:它们带品牌色,与上面的单色字形混排会很花。 -->
+          <Border Height="1" Background="{DynamicResource VelaBorderPrimary}" />
+          <WrapPanel x:Name="LogoPanel" Margin="0,0,-4,-4" />
           <!-- 跟协议:清掉自己挑的,标签回到按协议的默认图标(§68)。 -->
           <Button x:Name="DefaultButton" Theme="{StaticResource VelaOutlineButtonTheme}"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  HorizontalAlignment="Stretch" />
         </StackPanel>
       </Flyout>
     </Button.Flyout>

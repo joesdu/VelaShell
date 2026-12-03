@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -29,6 +30,34 @@ public class SettingsViewUiTests
     [ClassInitialize]
     public static void Init(TestContext _) =>
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SettingsViewUiTests).Assembly);
+
+    [TestMethod]
+    public void KeyManagementAndFooter_PairedActionsHaveMatchingBounds()
+    {
+        OnUi(() =>
+        {
+            var vm = new SettingsViewModel(Substitute.For<ISettingsService>(), Substitute.For<IThemeService>())
+            {
+                SelectedSectionIndex = 4
+            };
+            var window = new SettingsView { DataContext = vm };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                Button[] actions = [.. window.GetVisualDescendants().OfType<Button>()];
+                foreach (ICommand command in new ICommand[] { vm.SaveCommand, vm.SshKeys.GenerateCommand })
+                {
+                    Button primary = actions.Single(b => b.Command == command);
+                    Button secondary = ((Panel)primary.Parent!).Children.OfType<Button>().Single(b => b.Classes.Contains("dlg-outline"));
+                    Assert.IsGreaterThan(0, secondary.Bounds.Width);
+                    Assert.AreEqual(secondary.Bounds.Size, primary.Bounds.Size);
+                }
+            }
+            finally { window.Close(); }
+            return Task.CompletedTask;
+        });
+    }
 
     [TestMethod]
     public void Escape_FromTextBox_ClosesWindowAndRollsBackPreview()

@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using SonnetDB.Catalog;
 using SonnetDB.Documents;
 using SonnetDB.Engine;
@@ -7,6 +7,7 @@ using SonnetDB.Model;
 using SonnetDB.Sql;
 using SonnetDB.Sql.Execution;
 using SonnetDB.Storage.Format;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -22,6 +23,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </summary>
 public sealed class SonnetDbEngine : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>服务器分组文档集合名。</summary>
     public const string GroupsCollection = "session_groups";
     /// <summary>会话连接配置文档集合名(按 $.groupId 建索引)。</summary>
@@ -93,17 +96,41 @@ public sealed class SonnetDbEngine : IDisposable
         RootDirectory = rootDirectory;
         // 快照要在开库**之前**取,删除要在开库**之后**做 —— 见 SweepOrphanSegmentTempFiles。
         SegmentTempFile[] orphans = SnapshotSegmentTempFiles(rootDirectory);
-        _db = Tsdb.Open(new()
+        _db = Tsdb.Open(CreateOptions(rootDirectory,
+            fsync: Environment.GetEnvironmentVariable(NoFsyncEnvironmentVariable) != "1"));
+        SweepOrphanSegmentTempFiles(orphans);
+        EnsureSchema();
+    }
+
+    /// <summary>
+    /// 关掉逐次写入落盘同步的环境变量(<c>VELASHELL_NO_DB_FSYNC=1</c>),只给自动化测试用 —— tests/velashell.runsettings 统一设上。
+    /// </summary>
+    /// <remarks>
+    /// SonnetDB 默认每次 KV / 文档写入都把 WAL 同步到磁盘(<c>KvOptions.SyncWalOnEveryWrite</c>)、段文件提交时 fsync
+    /// (<c>SegmentWriterOptions.FsyncOnCommit</c>)。在 Windows 上那是一次 <c>FlushFileBuffers</c>,GitHub 的 Windows runner 上极慢:
+    /// 同一次 CI(run 44429052817)里每条用例都新开一个库的测试类,Windows 比 Linux 慢 10–40 倍
+    /// (QuickCommandsViewModelTests 61.9 秒 vs 1.5 秒、ConfigAuditTests 29.0 秒 vs 1.2 秒)。
+    /// 关掉之后写入仍照常交给操作系统(<c>FlushWalToOsOnWrite</c> 不动),同一台机器上关库再开读到的是同一份数据,
+    /// 测试验的「落盘后重开还在」不受影响;放弃的只是掉电时的持久性,没有用例验它。
+    /// 用户不会设这个变量;即便设了,代价也只是掉电时可能丢最近的写入,不涉及机密。
+    /// </remarks>
+    public const string NoFsyncEnvironmentVariable = "VELASHELL_NO_DB_FSYNC";
+
+    /// <summary>开库参数。<paramref name="fsync" /> 为 false 时关掉 WAL 与段文件的逐次落盘同步(见 <see cref="NoFsyncEnvironmentVariable" />)。</summary>
+    internal static TsdbOptions CreateOptions(string rootDirectory, bool fsync)
+    {
+        var defaults = new TsdbOptions();
+        return new TsdbOptions
         {
             RootDirectory = rootDirectory,
             SegmentReaderOptions = new()
             {
                 UseMemoryMappedFileForLargeSegments = true,
                 MemoryMappedFileThresholdBytes = SegmentMemoryMapThresholdBytes
-            }
-        });
-        SweepOrphanSegmentTempFiles(orphans);
-        EnsureSchema();
+            },
+            Kv = fsync ? defaults.Kv : defaults.Kv with { SyncWalOnEveryWrite = false },
+            SegmentWriterOptions = fsync ? defaults.SegmentWriterOptions : defaults.SegmentWriterOptions with { FsyncOnCommit = false }
+        };
     }
 
     /// <summary>数据库根目录(统计磁盘占用用)。</summary>
@@ -192,6 +219,22 @@ public sealed class SonnetDbEngine : IDisposable
             return action(OpenStore(collection));
         }, cancellationToken);
     }
+
+    /// <summary>在同一把锁内更新会话及直属组成员，防止并行移动交错写回。</summary>
+    internal Task WithSessionsAndGroupsAsync(Action<DocumentCollectionStore, DocumentCollectionStore> action) =>
+        InLockAsync(() =>
+        {
+            ThrowIfDisposed();
+            action(OpenStore(ProfilesCollection), OpenStore(GroupsCollection));
+        }, CancellationToken.None);
+
+    /// <summary>在同一把锁内读取会话及直属组成员,避免资源树加载分两次访问数据库。</summary>
+    internal Task<T> ReadSessionsAndGroupsAsync<T>(Func<DocumentCollectionStore, DocumentCollectionStore, T> read) =>
+        InLockAsync(() =>
+        {
+            ThrowIfDisposed();
+            return read(OpenStore(ProfilesCollection), OpenStore(GroupsCollection));
+        }, CancellationToken.None);
 
     /// <summary>写入一条时序数据点。</summary>
     public Task WritePointAsync(
@@ -417,12 +460,15 @@ public sealed class SonnetDbEngine : IDisposable
                     continue; // 开库过程中被动过,不是孤儿
                 }
                 info.Delete();
-                Trace.WriteLine($"[VelaShell] Removed an orphaned SonnetDB segment temp file: {orphan.Path}");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Removed an orphaned SonnetDB segment temp file: {Path}", orphan.Path);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // 删不掉(被占用/无权限)就算了:开库绝不能因为一次清理失败而崩。
-                Trace.WriteLine($"[VelaShell] Could not remove the orphaned segment temp file {orphan.Path}: {ex.Message}");
+                Log.LogWarning("Could not remove the orphaned segment temp file {Path}: {Error}", orphan.Path, ex.Message);
             }
         }
     }

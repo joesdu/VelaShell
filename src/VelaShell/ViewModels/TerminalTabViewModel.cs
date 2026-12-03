@@ -1,6 +1,8 @@
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.OutputRules;
@@ -21,6 +23,8 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShellSession
 {
+    private static readonly ILogger Log = AppLog.For("Suggest");
+
     /// <summary>「已复制」回执停留的时长;与连接配置页保持一致。</summary>
     private static readonly TimeSpan CopyFeedbackDuration = TimeSpan.FromSeconds(2);
 
@@ -57,6 +61,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
         // OSC 7:shell 上报当前工作目录 → 供「文件浏览器跟随终端目录」用。仅在 cwd 真正变化时向外播报。
         TerminalEmulator.WorkingDirectoryChanged += OnEmulatorWorkingDirectoryChanged;
+
+        // OSC 133 C / D:命令开始与结束 → 全局命令历史补上退出码与耗时(没装 shell 集成的会话不会触发)。
+        TerminalEmulator.CommandStarted += OnEmulatorCommandStarted;
+        TerminalEmulator.CommandFinished += OnEmulatorCommandFinished;
 
         // 输出规则的自动应答:命中判定(只在主屏、只看远端输出、冷却与上限)都在终端控件里做完了,
         // 这里只管发 —— 与快捷命令同一条程序注入路径,同步输入频道转不转由规则决定。
@@ -193,11 +201,19 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     // ---- 同步输入频道(标签右键菜单 → 同步输入,对等转发见 SyncInputCoordinator) ----
 
     /// <summary>所属同步输入频道;null = 未加入。经 <see cref="JoinSyncChannel" /> / <see cref="LeaveSyncChannel" /> 变更。</summary>
+    /// <remarks>
+    /// 管理员身份的本地终端永远不进频道(#854):否则在任何一个普通标签里打的字都会被转发进管理员 shell。
+    /// 闸门放在这个 setter 上,加入、管理窗口的「移动」、批量开会话进频道几条路一处管住。
+    /// </remarks>
     public SyncInputChannel? SyncChannel
     {
         get;
         private set
         {
+            if (value is not null && IsElevatedLocalShell)
+            {
+                return;
+            }
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(SyncChannelLetter));
             this.RaisePropertyChanged(nameof(SyncChannelBrush));
@@ -208,7 +224,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>是否已加入某个同步输入频道(标签头字母与终端上方横条的可见性)。</summary>
     public bool IsInSyncChannel => SyncChannel is not null;
 
-    /// <summary>频道字母(A/B/C/D),未加入频道时为空串。</summary>
+    /// <summary>频道字母(A/B/C/D/E/F),未加入频道时为空串。</summary>
     public string SyncChannelLetter => SyncChannel?.ToString() ?? string.Empty;
 
     /// <summary>频道标识色,未加入频道时透明。</summary>
@@ -241,6 +257,17 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     {
         IsSyncPaused = false;
         SyncChannel = channel;
+    }
+
+    // 管理窗口的“移动”不应把一台已暂停的机器重新接入广播。
+    internal void MoveToSyncChannel(SyncInputChannel channel) => SyncChannel = channel;
+
+    internal void SetSyncPaused(bool paused)
+    {
+        if (IsInSyncChannel)
+        {
+            IsSyncPaused = paused;
+        }
     }
 
     /// <summary>退出当前频道并清除暂停态(未加入时为空操作)。</summary>
@@ -284,7 +311,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// </summary>
     public Func<QuickCommand, Task<string?>>? QuickCommandTextResolver { get; set; }
 
-    /// <summary>用户在本标签提交了一条通过回显校验的命令(宿主记入全局命令历史)。</summary>
+    /// <summary>
+    /// 用户在本标签提交了一条通过回显校验的命令(宿主记入补全用的命令历史与全局命令历史)。在 UI 线程上触发。
+    /// 行首的空格原样保留(全局命令历史按 bash 的 ignorespace 惯例不记这种行)。
+    /// </summary>
     public event Action<string>? CommandLineSubmitted;
 
     /// <summary>最多记多少个不进历史的值(见 <see cref="KeepOutOfCommandHistory" />);再多就丢掉最早的。</summary>
@@ -353,14 +383,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         InputTracker.UseEncoding(TerminalEmulator.SessionEncoding);
         InputTracker.Process(data);
         // 每键路径:先查开关再拼实参,否则关着诊断每键也分配 3 个字符串。
-        if (SuggestDiag.IsEnabled)
+        if (Log.IsEnabled(LogLevel.Debug))
         {
-            SuggestDiag.Log(
-                "typed",
-                $"""
-                bytes=[{Convert.ToHexString(data)}] input="{InputTracker.CurrentInput ?? "<unknown>"}"
-                """
-            );
+            Log.LogDebug("[typed] bytes=[{ToHexString}] input=\"{CurrentInput}\"", Convert.ToHexString(data), InputTracker.CurrentInput ?? "<unknown>");
         }
     }
 
@@ -433,8 +458,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             return null;
         }
-        string command = line[(best + 2)..].Trim();
-        return command.Length == 0 ? null : command;
+        string command = line[(best + 2)..].TrimEnd();
+        string trimmed = command.TrimStart();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+        // 行首的空格留一个:bash 的 HISTCONTROL=ignorespace 惯例 —— 用户特意不想进历史的那一行,
+        // 改从屏幕上取的时候也得认得出来(全局命令历史据此不记;补全历史自己会 Trim)。
+        return trimmed.Length == command.Length ? command : " " + trimmed;
     }
 
     private static bool CursorLineContains(VelaTerminalControl control, string command)
@@ -476,6 +508,50 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// 用它重新拉起本地进程。
     /// </summary>
     public LocalShellInfo? LocalShell { get; set; }
+
+    /// <summary>
+    /// 以管理员身份运行的本地终端(#854)。这种标签:标签头带盾牌、不进同步输入频道、
+    /// 不对插件与 AI 开放读写(<c>ITerminalResolver</c> 解析不到它),重开要再过一次 UAC。
+    /// </summary>
+    public bool IsElevatedLocalShell => LocalShell is { Elevated: true };
+
+    /// <summary>可以加入同步输入频道(标签右键菜单「同步输入」的可见性):管理员终端不行。</summary>
+    public bool CanJoinSyncChannel => !IsElevatedLocalShell;
+
+    /// <summary>
+    /// 管理员终端在等用户开口才提权(#854):布局还原出来的管理员标签不自动弹 UAC,
+    /// 而是停在这个状态,覆盖层说明「按 Enter / 点重新连接后确认 UAC」。开始连接时自动清除。
+    /// </summary>
+    public bool ElevationPending
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(DisconnectOverlayTitle));
+            this.RaisePropertyChanged(nameof(DisconnectOverlayDetail));
+        }
+    }
+
+    /// <summary>
+    /// 把一个还没启动过的管理员终端标签挂成「需要管理员授权」:断开态的覆盖层(带「重新连接」),
+    /// 但不打印「连接已断开」横幅 —— 它从来就没连上过。
+    /// </summary>
+    public void MarkElevationPending()
+    {
+        if (_disposed || !IsElevatedLocalShell)
+        {
+            return;
+        }
+        ElevationPending = true;
+        _disconnectedOverlayDismissed = false;
+        ConnectionStatus = SessionStatus.Disconnected;
+    }
+
+    /// <summary>
+    /// 打开本地终端时显式指定的起始目录(如「在此处打开本地终端」);null = 按终端设置里的默认目录解析。
+    /// </summary>
+    public string? LocalShellWorkingDirectoryOverride { get; set; }
 
     /// <summary>
     /// true = 本次断开由用户主动触发(断开按钮),自动重连(设置 → 常规)不介入;
@@ -552,6 +628,42 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         WorkingDirectoryChanged?.Invoke(path);
     }
 
+    /// <summary>
+    /// 对端 shell 报「命令开始执行」(OSC 133 C),参数是收到它的时刻。在 UI 线程上触发,
+    /// 与 <see cref="CommandLineSubmitted" /> 同一条线程,宿主据此把两者按先后配对。
+    /// </summary>
+    public event Action<DateTimeOffset>? ShellCommandStarted;
+
+    /// <summary>
+    /// 一条命令结束(OSC 133 D,或集成不发 D 时由下一个 A 补发):退出码(未知为 null)与收到它的时刻。在 UI 线程上触发。
+    /// </summary>
+    public event Action<int?, DateTimeOffset>? ShellCommandFinished;
+
+    private void OnEmulatorCommandStarted()
+    {
+        // 时刻在 feed 线程上取:耗时按对端报的先后算,不掺进 UI 线程排队的延迟。
+        DateTimeOffset at = DateTimeOffset.UtcNow;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed)
+            {
+                ShellCommandStarted?.Invoke(at);
+            }
+        });
+    }
+
+    private void OnEmulatorCommandFinished(int? exitCode)
+    {
+        DateTimeOffset at = DateTimeOffset.UtcNow;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed)
+            {
+                ShellCommandFinished?.Invoke(exitCode, at);
+            }
+        });
+    }
+
     // ---- 嵌套 shell 的目录跟随(#637,见 NestedShellFollower) ----
 
     private long _workingDirectoryReports;
@@ -614,7 +726,43 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>连接 shell 流与终端模拟器的桥接器;未连接时为 null。</summary>
     public SshTerminalBridge? Bridge { get; private set; }
 
-    internal long ConnectionGeneration { get; private set; }
+    private const int ProbeWindowSize = 20;
+    private readonly Queue<bool> _recentProbeReplies = new(ProbeWindowSize);
+
+    internal long ConnectionGeneration
+    {
+        get;
+        private set
+        {
+            field = value;
+            ClearLatencyProbes();
+        }
+    }
+
+    internal void ClearLatencyProbes()
+    {
+        _recentProbeReplies.Clear();
+        PacketLossPercent = null;
+        Latency = null;
+    }
+
+    internal void RecordLatencyProbe(TimeSpan? latency)
+    {
+        if (_recentProbeReplies.Count == ProbeWindowSize)
+        {
+            _recentProbeReplies.Dequeue();
+        }
+        _recentProbeReplies.Enqueue(latency.HasValue);
+        Latency = latency;
+        PacketLossPercent = 100d * _recentProbeReplies.Count(reply => !reply) / _recentProbeReplies.Count;
+    }
+
+    /// <summary>最近最多二十次延迟探测中未收到应答的百分比。</summary>
+    public double? PacketLossPercent
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
 
     /// <summary>
     /// 本标签的连接状态。赋值时同步 <see cref="IsConnected" />、在连接成功时清除错误,
@@ -641,6 +789,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             if (value is SessionStatus.Connecting or SessionStatus.Connected)
             {
                 _disconnectedOverlayDismissed = false;
+                ElevationPending = false;
             }
             this.RaisePropertyChanged(nameof(ShowDisconnectedOverlay));
             this.RaisePropertyChanged(nameof(DisconnectOverlayTitle));
@@ -709,22 +858,32 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         && ConnectionStatus == SessionStatus.Connecting
         && (Profile is not null || LocalShell is not null);
 
-    /// <summary>「连接中」覆盖层的标题:正在连接 &lt;会话名&gt;。</summary>
-    public string ConnectingOverlayTitle => Strings.Format("Msg_ConnectingToTitle", OverlayHostLabel);
+    /// <summary>
+    /// 「连接中」覆盖层的标题:正在连接 &lt;会话名&gt;。管理员终端这一段其实是在等用户回应 UAC(#854),
+    /// 照实写「等待管理员授权」—— 关了安全桌面的机器上 UAC 可能只在任务栏闪,用户得知道该去点它。
+    /// </summary>
+    public string ConnectingOverlayTitle =>
+        IsElevatedLocalShell
+            ? Strings.Format("Msg_ElevatedShellWaitingTitle", OverlayHostLabel)
+            : Strings.Format("Msg_ConnectingToTitle", OverlayHostLabel);
 
-    /// <summary>失败/断开覆盖层的标题:有错误时为“连接失败”,否则为“连接已断开”。</summary>
+    /// <summary>失败/断开覆盖层的标题:有错误时为“连接失败”,否则为“连接已断开”;待提权的管理员终端为「需要管理员授权」。</summary>
     public string DisconnectOverlayTitle =>
         HasConnectionError
             ? Strings.Get("Msg_ConnectionFailedTitle")
-            : Strings.Get("Msg_ConnectionClosedTitle");
+            : ElevationPending
+                ? Strings.Get("Msg_ElevatedShellPendingTitle")
+                : Strings.Get("Msg_ConnectionClosedTitle");
 
-    /// <summary>失败/断开覆盖层的详情:有错误时显示具体原因,否则显示掉线主机提示。</summary>
+    /// <summary>失败/断开覆盖层的详情:有错误时显示具体原因,否则显示掉线主机提示;待提权的管理员终端说明怎么启动它。</summary>
     public string DisconnectOverlayDetail =>
         HasConnectionError
             ? ConnectionError!
-            : Profile is null && LocalShell is not null
-                ? Strings.Format("Msg_LocalShellExitedDetail", OverlayHostLabel)
-                : Strings.Format("Msg_SshConnectionLostDetail", OverlayHostLabel);
+            : ElevationPending
+                ? Strings.Format("Msg_ElevatedShellPendingDetail", OverlayHostLabel)
+                : Profile is null && LocalShell is not null
+                    ? Strings.Format("Msg_LocalShellExitedDetail", OverlayHostLabel)
+                    : Strings.Format("Msg_SshConnectionLostDetail", OverlayHostLabel);
 
     /// <summary>换语言后让绑定重取覆盖层的标题与详情(断开状态会一直挂着,不重取就停在旧语言)。</summary>
     public void RefreshLocalizedText()
@@ -822,6 +981,8 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalEmulator.PtySizeChanged -= OnPtySizeChanged;
         TerminalEmulator.TypedInput -= OnUserInputForTracker;
         TerminalEmulator.WorkingDirectoryChanged -= OnEmulatorWorkingDirectoryChanged;
+        TerminalEmulator.CommandStarted -= OnEmulatorCommandStarted;
+        TerminalEmulator.CommandFinished -= OnEmulatorCommandFinished;
         InputTracker.CommandSubmitted -= OnTrackedCommandSubmitted;
         InputTracker.UnknownLineSubmitted -= OnUnknownLineSubmitted;
 

@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -20,6 +22,8 @@ public sealed class ConnectionWorkflowService(
     ICredentialResolver? credentialResolver = null)
     : IConnectionWorkflowService
 {
+    private static readonly ILogger Log = AppLog.For("Connect");
+
     private readonly ISessionRepository _sessionRepository = sessionRepository ?? throw new ArgumentNullException(nameof(sessionRepository));
     private readonly ISshConnectionService _sshConnectionService = sshConnectionService ?? throw new ArgumentNullException(nameof(sshConnectionService));
 
@@ -174,7 +178,7 @@ public sealed class ConnectionWorkflowService(
         {
             // 会话已经建好了:记一个时间没写进库(库读写出错、保存途中主密码恰好锁上……)不该让这次连接报失败 ——
             // 那样调用方拿不到会话,建好的连接也就没人收拾。
-            System.Diagnostics.Trace.WriteLine($"[Connect] Recording the last connected time of {profile.Id} failed: {ex.Message}");
+            Log.LogWarning("Recording the last connected time of {Id} failed: {Error}", profile.Id, ex.Message);
         }
         // 历史里记实际登录的用户名 —— 引用共享凭据的配置自己可以不填用户名。
         await RecordHistoryAsync(profile, session.ConnectionInfo.Username, startedAt, true).ConfigureAwait(false);
@@ -373,6 +377,12 @@ public sealed class ConnectionWorkflowService(
             // 跳板只开隧道、不开 SFTP:文件名编码只带在终点那一跳上。
             jump = await BuildChainAsync(jumpProfile, visited, depth + 1, automaticReconnect, unattended, null, packetTrace: null, cancellationToken).ConfigureAwait(false);
         }
+        SshSessionOptions? ssh = effective.Ssh?.Clone();
+        if (ssh is not null && (depth != 0 || effective.ConnectionType != ConnectionType.SSH))
+        {
+            // 独立 SFTP 连接和仅承载隧道的中间跳不使用终端压缩设置。
+            ssh.TerminalCompression = SshTerminalCompressionMode.Off;
+        }
         return new()
         {
             // 早先存下的配置里可能还是 [2001:db8::1]:去掉方括号再交出去(见 HostAddress)。
@@ -387,7 +397,7 @@ public sealed class ConnectionWorkflowService(
             KeyStoreKey = effective.KeyStoreKey,
             // 会话级保活覆盖(F-06);null = 跟随全局。跳板链上每一跳各带各的。
             KeepAliveSeconds = effective.Terminal?.KeepAliveSeconds,
-            Ssh = effective.Ssh?.Clone(),
+            Ssh = ssh,
             FileNameEncoding = fileNameEncoding,
             JumpHost = jump,
             // 一条链共用一个主机指纹策略(由最外层这一跳决定),每一跳都标上只是让每份 ConnectionInfo 自己说得清。

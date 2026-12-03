@@ -1,3 +1,7 @@
+using Microsoft.Extensions.Logging;
+
+using VelaShell.Core.Logging;
+
 namespace VelaShell.ViewModels;
 
 /// <summary>一个可选中的本地文件系统根。</summary>
@@ -66,6 +70,8 @@ internal interface ILocalRootProvider
 
 internal sealed class PhysicalLocalFileSystem : ILocalFileSystem
 {
+    private static readonly ILogger Log = AppLog.For("LocalFilePane");
+
     /// <summary>
     /// 列举选项。
     /// <para>
@@ -245,7 +251,7 @@ internal sealed class PhysicalLocalFileSystem : ILocalFileSystem
                                        or UnauthorizedAccessException or NotSupportedException)
         {
             // 网络盘、已消失的目录、句柄耗尽:退化为"不自动刷新",不是错误,不弹任何东西。
-            System.Diagnostics.Trace.WriteLine($"[LocalFilePane] 无法监视 {directory}:{ex.Message}");
+            Log.LogWarning("无法监视 {Directory}:{Error}", directory, ex.Message);
             return null;
         }
     }

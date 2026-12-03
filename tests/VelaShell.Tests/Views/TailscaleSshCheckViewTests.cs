@@ -257,7 +257,7 @@ public class TailscaleSshCheckViewTests
             var owner = new Window();
             owner.Show();
             using var lifetime = new CancellationTokenSource();
-            static void keepOpen(object? _, WindowClosingEventArgs e) => e.Cancel = true;
+            static void KeepOpen(object? _, WindowClosingEventArgs e) => e.Cancel = true;
             try
             {
                 var service = new TailscaleSshCheckDialogService(() => owner);
@@ -266,7 +266,7 @@ public class TailscaleSshCheckViewTests
                 await service.HandleAsync(Start(id, U1, () => cancelled++, lifetime.Token));
                 var window = (TailscaleSshCheckView)owner.OwnedWindows.Single();
                 var vm = (TailscaleSshCheckViewModel)window.DataContext!;
-                owner.Closing += keepOpen;
+                owner.Closing += KeepOpen;
 
                 owner.Close();
                 Dispatcher.UIThread.RunJobs();
@@ -282,7 +282,7 @@ public class TailscaleSshCheckViewTests
             }
             finally
             {
-                owner.Closing -= keepOpen;
+                owner.Closing -= KeepOpen;
                 owner.Close();
                 Dispatcher.UIThread.RunJobs();
             }
@@ -339,17 +339,12 @@ public class TailscaleSshCheckViewTests
             {
                 var service = new TailscaleSshCheckDialogService(owner);
                 int cancelled = 0;
-                try
-                {
-                    await service.HandleAsync(Start(Guid.NewGuid(), U1, () => cancelled++, CancellationToken.None));
-                    Assert.Fail("无宿主时必须明确失败,不能静默等待。");
-                }
-                catch (VelaSshTailscaleAuthenticationException ex)
-                {
-                    Assert.AreEqual(Strings.Get("SshErr_TailscaleCheckUiUnavailable"), ex.Message);
-                    Assert.IsNull(ex.InnerException);
-                    Assert.DoesNotContain("VELA_UI_SECRET", ex.ToString());
-                }
+                VelaSshTailscaleAuthenticationException ex = await Assert.ThrowsAsync<VelaSshTailscaleAuthenticationException>(
+                    () => service.HandleAsync(Start(Guid.NewGuid(), U1, () => cancelled++, CancellationToken.None)),
+                    "无宿主时必须明确失败,不能静默等待。");
+                Assert.AreEqual(Strings.Get("SshErr_TailscaleCheckUiUnavailable"), ex.Message);
+                Assert.IsNull(ex.InnerException);
+                Assert.DoesNotContain("VELA_UI_SECRET", ex.ToString());
                 Assert.AreEqual(0, cancelled);
             }
         });

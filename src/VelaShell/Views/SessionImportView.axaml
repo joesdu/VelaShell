@@ -13,58 +13,6 @@
         SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterOwner">
-  <Window.Styles>
-    <!-- 关闭键:27×27、无圆角,规格同主窗口的窗口键。这是对话框,不挂 window-caption,macOS 上照常显示 ×。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="Button.dlg-primary">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccentForeground}" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="16,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="Button.link">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.link-accent">
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-  </Window.Styles>
 
   <Border Classes="window-card"
           Background="{DynamicResource VelaBgSurface}"
@@ -133,10 +81,10 @@
                      Foreground="{DynamicResource VelaTextSecondary}"
                      FontSize="{DynamicResource VelaFontSize11}" VerticalAlignment="Center" />
         </CheckBox>
-        <Button Grid.Column="1" Classes="link"
+        <Button Grid.Column="1" Classes="compact-action"
                 Content="{loc:Localize XImport_SelectAll}"
                 Command="{Binding SelectAllCommand}" VerticalAlignment="Center" />
-        <Button Grid.Column="2" Classes="link"
+        <Button Grid.Column="2" Classes="compact-action" Margin="6,0,0,0"
                 Content="{loc:Localize XImport_SelectNone}"
                 Command="{Binding SelectNoneCommand}" VerticalAlignment="Center" />
       </Grid>
@@ -171,14 +119,14 @@
                                  Foreground="{DynamicResource VelaTextTertiary}"
                                  FontSize="{DynamicResource VelaFontSize10}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
                                 VerticalAlignment="Center"
                                 IsVisible="{Binding ShowSourceActions}">
-                      <Button Classes="link" Content="{loc:Localize XImport_Browse}"
+                      <Button Classes="compact-action" Content="{loc:Localize XImport_Browse}"
                               IsVisible="{Binding CanBrowse}"
                               ToolTip.Tip="{Binding SourceLabel}"
                               Click="Browse_Click" />
-                      <Button Classes="link" Content="{loc:Localize XImport_Rescan}"
+                      <Button Classes="compact-action" Content="{loc:Localize XImport_Rescan}"
                               Command="{Binding ScanCommand}" />
                     </StackPanel>
                   </Grid>
@@ -256,13 +204,13 @@
               BorderThickness="0,1,0,0"
               BorderBrush="{DynamicResource VelaBorderPrimary}">
         <Grid ColumnDefinitions="Auto,*,Auto">
-          <Button Grid.Column="0" Classes="link link-accent"
+          <Button Grid.Column="0" Classes="compact-action"
                   Content="{Binding ModeToggleText}"
                   Command="{Binding ToggleAdvancedCommand}"
                   VerticalAlignment="Center" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
                       VerticalAlignment="Center">
-            <Button Classes="link" Content="{loc:Localize XImport_Rescan}"
+            <Button Classes="compact-action" Content="{loc:Localize XImport_Rescan}"
                     Command="{Binding RescanAllCommand}" />
             <Button Classes="dlg-outline" Content="{loc:Localize Cancel}" Click="Cancel_Click" />
             <Button Classes="dlg-primary" Content="{Binding ImportButtonText}"

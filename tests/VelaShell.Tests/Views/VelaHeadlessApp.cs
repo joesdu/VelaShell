@@ -30,6 +30,7 @@ public class VelaHeadlessApp : Application
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/VelaTokens.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/VelaShellTokens.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/Icons.axaml"));
+        Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell.Controls/Themes/TabLogoIcons.axaml"));
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell/Themes/ButtonThemes.axaml"));
         // 滚动条控件主题:覆盖 Fluent 的 {x:Type ScrollBar},必须在 Resources 里(查找先于 Styles)。
         Resources.MergedDictionaries.Add(LoadDictionary("avares://VelaShell/Themes/ScrollBarThemes.axaml"));
@@ -39,6 +40,8 @@ public class VelaHeadlessApp : Application
         Resources.ThemeDictionaries[ThemeVariant.Light] = Wrap("avares://VelaShell/Themes/LightTheme.axaml");
         Styles.Add(LoadStyles("avares://VelaShell/Themes/DockStyles.axaml"));
         Styles.Add(LoadStyles("avares://VelaShell/Themes/InputStyles.axaml"));
+        Styles.Add(LoadStyles("avares://VelaShell/Themes/ButtonStyles.axaml"));
+        Styles.Add(LoadStyles("avares://VelaShell/Themes/CommonStyles.axaml"));
         Styles.Add(LoadStyles("avares://VelaShell/Themes/WindowChrome.axaml"));
         // 与 App.axaml 末尾那条同源:设置 → 外观 → 界面字体/字号靠它下发到每个窗口,
         // 没有它,测试里的窗口用的是 Fluent 默认字体/字号,与生产不是一回事。

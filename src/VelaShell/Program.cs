@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Avalonia;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Diagnostics;
 using VelaShell.Infrastructure.Persistence;
@@ -17,6 +18,8 @@ namespace VelaShell;
 
 internal static partial class Program
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     // 整个进程生命周期内持有,以便第二次启动能检测到我们。退出时释放。
     private static Mutex? _singleInstanceMutex;
 
@@ -31,7 +34,7 @@ internal static partial class Program
             return;
         }
 
-        // 插件开发用的启动参数(--dev-root / --wait-debugger / --data-root / --dev-watch)。
+        // 插件开发与启动控制参数(--dev-root / --wait-debugger / --data-root / --newwin / --dev-watch)。
         // 必须排在任何一次存储路径解析之前:--data-root 连带切换单实例互斥键、数据库位置与
         // 全部数据文件,晚一步设就会有半套路径指向旧根。
         var startup = VelaShellStartupArguments.Parse(args);
@@ -43,11 +46,22 @@ internal static partial class Program
 
         NormalizeWorkingDirectory();
 
-        // 诊断日志要尽早挂上:它一挂,后面每一处 Trace.WriteLine 都自动落盘。
+        // 诊断日志要尽早挂上:它一挂,后面每一处日志(AppLog / ILogger → Serilog)都自动落盘。
         // 必须排在 --data-root 解析之后(日志跟着数据根走),排在异常守卫之前
         // (守卫要往里写崩溃记录)。自己内部全 try/catch,建不出目录也不会挡启动。
         DiagnosticLog.Initialize(new VelaShellStoragePaths().LogsDirectory);
+        try
+        {
+            RunAfterLoggingInitialized(args, startup);
+        }
+        finally
+        {
+            DiagnosticLog.CloseAndFlush();
+        }
+    }
 
+    private static void RunAfterLoggingInitialized(string[] args, VelaShellStartupArguments startup)
+    {
         // 启动打点的第一个点。刻意排在日志初始化之后 —— 打点本身要落进日志才有意义;
         // 基准是进程创建时刻,所以这一点的数值里已经含了运行时初始化与 JIT 的开销。
         StartupTrace.Mark("Main");
@@ -64,14 +78,23 @@ internal static partial class Program
         // 因文件被占用而抛出 IOException 崩溃。改为在启动前检测运行中的实例,并以友好提示干净退出。
         // 自更新后重启(--after-update)时,前一个进程仍在关闭中,因此等待其释放锁,而非立即退出。
         bool afterUpdate = args.Contains("--after-update", StringComparer.Ordinal);
+        // SonnetDB 的 WAL 与同一数据根下的 named launch pipe 都是单实例资源。
+        // --newwin 因此禁止把互斥体直接跳过:只有显式指定不同的 --data-root 才能安全开第二个窗口。
         if (!TryAcquireSingleInstanceLock(afterUpdate ? TimeSpan.FromSeconds(15) : TimeSpan.Zero))
         {
+            if (startup.NewWindow)
+            {
+                DiagnosticLog.WriteStartupFailure("--newwin was refused because its data root is already in use.");
+                ShowMessage(Strings.Get("Boot_NewWindowRequiresDataRoot"), Strings.Get("Boot_StartupErrorTitle"));
+                return;
+            }
             // 已经有实例在跑:把这次拉起交给它(开标签页/唤到前台),自己干净退出。
             // 只有转发确实失败了才退回提示框 —— 否则用户在网页上点了登录,这边毫无反应。
             if (TryForwardToRunningInstance(launch))
             {
                 return;
             }
+            DiagnosticLog.WriteStartupFailure("Forwarding launch to the running instance failed.");
             ShowMessage(Strings.Get("Boot_AlreadyRunning"), "VelaShell");
             return;
         }
@@ -106,7 +129,7 @@ internal static partial class Program
             // 上面的单实例守卫挡不住这一类:持锁者可能压根不是一个正常实例(Avalonia 预览器 /
             // VS 设计器曾经就会 —— 见 App.Initialize 的设计期守卫),也可能是上一个实例
             // 尚未退干净;两种情况下互斥锁都是空的。给一句说得清的提示后干净退出,不再 rethrow。
-            Trace.WriteLine($"[VelaShell] Database locked at startup: {ex}");
+            DiagnosticLog.WriteStartupFailure("Database locked at startup.", ex);
             // 先收掉启动画面再弹框,否则提示框会被画面压在底下。
             SplashScreen.Close(wait: true);
             ShowMessage(Strings.Get("Boot_DatabaseLocked"), Strings.Get("Boot_StartupErrorTitle"));
@@ -114,7 +137,7 @@ internal static partial class Program
         catch (Exception ex)
         {
             // 最后手段:向测试人员弹出可读对话框,而非原始的 .NET 崩溃框。
-            Trace.WriteLine($"[VelaShell] Fatal startup error: {ex}");
+            DiagnosticLog.WriteStartupFailure("Fatal startup error.", ex);
             DiagnosticLog.WriteCrash("FatalStartupError", ex);
             SplashScreen.Close(wait: true);
             ShowMessage(Strings.Format("Boot_StartupFailed", ex.Message), Strings.Get("Boot_StartupErrorTitle"));
@@ -280,7 +303,7 @@ internal static partial class Program
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Forwarding to running instance failed: {ex}");
+            Log.LogWarning(ex, "Forwarding to running instance failed");
             return false;
         }
     }
@@ -302,7 +325,7 @@ internal static partial class Program
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-    /// <summary>在 Windows 上显示原生消息框;其他平台退路为 Trace。</summary>
+    /// <summary>在 Windows 上显示原生消息框;其他平台退路为写进诊断日志。</summary>
     private static void ShowMessage(string text, string caption)
     {
         if (OperatingSystem.IsWindows())
@@ -312,7 +335,10 @@ internal static partial class Program
         }
         else
         {
-            Trace.WriteLine($"[VelaShell] {caption}: {text}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("{Caption}: {Text}", caption, text);
+            }
         }
     }
 
@@ -324,13 +350,13 @@ internal static partial class Program
     {
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            Trace.WriteLine($"[VelaShell] Unobserved task exception: {e.Exception}");
+            Log.LogError(e.Exception, "Unobserved task exception");
             DiagnosticLog.WriteCrash("UnobservedTaskException", e.Exception);
             e.SetObserved();
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            Trace.WriteLine($"[VelaShell] Unhandled domain exception: {e.ExceptionObject}");
+            Log.LogError("Unhandled domain exception: {ExceptionObject}", e.ExceptionObject);
             DiagnosticLog.WriteCrash("UnhandledException", e.ExceptionObject);
         };
     }

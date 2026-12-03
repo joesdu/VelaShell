@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.PluginSdk;
@@ -694,7 +696,11 @@ internal sealed partial class RemoteFsCapability
             // 取消、到期、断线、撤权只打断了等待,后端任务可能还在跑:先给它一段有界的宽限期真正停下来,再定终态。
             Task? backend = commitTask ?? remoteWrite;
             if (backend is { IsCompleted: false })
-                await Task.WhenAny(backend, Task.Delay(StopGracePeriod)).ConfigureAwait(false);
+            {
+                using var graceTimer = new CancellationTokenSource();
+                await Task.WhenAny(backend, Task.Delay(StopGracePeriod, graceTimer.Token)).ConfigureAwait(false);
+                graceTimer.Cancel();
+            }
             // 提交应答赶在宽限期内到了:成功就是成功,取消不宣称回滚。
             if (commitTask is { IsCompletedSuccessfully: true })
             {
@@ -703,7 +709,7 @@ internal sealed partial class RemoteFsCapability
             else
             {
                 // 后端自己的失败原因比「等待被打断」有用;同步抛出的提交失败就是 ex 本身。
-                Exception cause = backend is { IsFaulted: true } ? backend.Exception!.InnerException ?? ex : ex;
+                Exception cause = backend is { IsFaulted: true } ? backend.Exception.InnerException ?? ex : ex;
                 // 只有收不到应答的提交才是 Unknown;根本没发出去或服务端明确拒绝,目标就确认没被提交。
                 commitRejected = refused || committing && (commitTask is null or { IsFaulted: true }) && IsDefiniteCommitRejection(cause);
                 FailUpload(op, ex, cause, writeStopped: remoteWrite is not { IsCompleted: false },
@@ -847,7 +853,7 @@ internal sealed partial class RemoteFsCapability
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.WriteLine($"[RemoteFs:{pluginId}] create mode for the upload temporary unknown: {PeerText.Sanitize(ex.Message)}");
+            AppLog.For($"RemoteFs:{pluginId}").LogWarning("create mode for the upload temporary unknown: {Error}", PeerText.Sanitize(ex.Message));
             return null;
         }
     }
@@ -913,7 +919,11 @@ internal sealed partial class RemoteFsCapability
         RemoteTransferSnapshot snapshot = Read(op);
         // 各种换行(含 U+2028/U+2029,不少查看器把它们当换行)先换成空格,其余控制字符与双向控制符交给 PeerText 换成 ?
         string text = PeerText.Sanitize(cause.ToString().ReplaceLineEndings(" "), LogCauseLimit);
-        Trace.WriteLine($"[RemoteFs:{pluginId}] {snapshot.Direction} {snapshot.TransferId} ended {state} ({code}): {text}");
+        ILogger log = AppLog.For($"RemoteFs:{pluginId}");
+        if (log.IsEnabled(LogLevel.Information))
+        {
+            log.LogInformation("{Direction} {TransferId} ended {State} ({Code}): {Text}", snapshot.Direction, snapshot.TransferId, state, code, text);
+        }
     }
 
     private static async Task TransferHeartbeatAsync(UploadOperation op, CancellationToken ct)

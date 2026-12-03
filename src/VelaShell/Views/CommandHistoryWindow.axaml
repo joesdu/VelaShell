@@ -1,0 +1,215 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:VelaShell.ViewModels"
+        xmlns:loc="using:VelaShell.Localization"
+        xmlns:pc="using:VelaShell.Controls.Controls"
+        mc:Ignorable="d" d:DesignWidth="980" d:DesignHeight="600"
+        x:Class="VelaShell.Views.CommandHistoryWindow"
+        x:DataType="vm:CommandHistoryViewModel"
+        Title="{loc:Localize Cmd_CommandHistory}"
+        Width="980" Height="600"
+        MinWidth="720" MinHeight="360"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+  <!-- 命令历史(命令面板 / Ctrl+Shift+H):与布局模板、远程搜索窗口同一副外形 ——
+       标题栏 28px、条件区、表头 + 列表、底部操作条。非模态:要一边看着它一边往终端里插命令。 -->
+  <Window.Styles>
+    <Style Selector="Button.toolbar-btn">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+    </Style>
+    <!-- 搜索框高 28,与远程搜索窗口的条件框一致;MinHeight 一起写,否则吃 Fluent 的最小高度 32。 -->
+    <Style Selector="TextBox.search">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    </Style>
+    <Style Selector="TextBlock.column-header">
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.cell">
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.cell.mono">
+      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+    </Style>
+    <Style Selector="TextBlock.cell.command">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    </Style>
+    <Style Selector="TextBlock.cell.muted">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+    </Style>
+    <!-- 失败的退出码用错误色;颜色只能走样式,写成本地值的话样式就盖不过它。 -->
+    <Style Selector="TextBlock.cell.failed">
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox#HistoryList ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.status">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+    </Style>
+  </Window.Styles>
+
+  <Panel>
+    <Border Classes="window-card" ClipToBounds="True"
+            Background="{DynamicResource VelaBgSurface}"
+            BorderBrush="{DynamicResource VelaBorderSecondary}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="window-titlebar window-card-top"
+                Height="28" Padding="12,0"
+                Background="{DynamicResource VelaBgSurface}"
+                BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1"
+                PointerPressed="OnTitleBarPointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <pc:LucideIcon Width="14" Height="14" Data="{StaticResource Icon.history}"
+                             Foreground="{DynamicResource VelaAccent}" />
+              <TextBlock Text="{Binding $parent[Window].Title}"
+                         Foreground="{DynamicResource VelaTextPrimary}"
+                         FontSize="{DynamicResource VelaFontSize12}" FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="toolbar-btn window-caption"
+                    Width="27" Height="27" Padding="0" Click="OnCloseClick"
+                    ToolTip.Tip="{loc:Localize Close}"
+                    AutomationProperties.Name="{loc:Localize Close}">
+              <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.x}"
+                             Foreground="{DynamicResource VelaTextSecondary}" />
+            </Button>
+          </Grid>
+        </Border>
+
+        <!-- 条件区:搜索(空格隔开的每个词都得命中)、主机范围、只看失败。 -->
+        <Border DockPanel.Dock="Top" Padding="14,10"
+                Background="{DynamicResource VelaBgInput}"
+                BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+            <TextBox x:Name="SearchBox" Classes="search" Text="{Binding SearchText}"
+                     PlaceholderText="{loc:Localize CommandHistory_SearchPlaceholder}"
+                     AutomationProperties.Name="{loc:Localize CommandHistory_SearchPlaceholder}"
+                     KeyDown="OnSearchKeyDown" />
+            <ComboBox x:Name="ScopeBox" Grid.Column="1" MinWidth="150" MinHeight="28" Padding="8,1"
+                      VerticalAlignment="Center"
+                      FontSize="{DynamicResource VelaFontSize11}"
+                      SelectedIndex="{Binding ScopeIndex}"
+                      AutomationProperties.Name="{loc:Localize CommandHistory_ScopeLabel}">
+              <ComboBoxItem Content="{loc:Localize CommandHistory_ScopeAll}" />
+              <ComboBoxItem Content="{loc:Localize CommandHistory_ScopeCurrent}" />
+            </ComboBox>
+            <CheckBox Grid.Column="2" IsChecked="{Binding OnlyFailed}" VerticalAlignment="Center">
+              <TextBlock Text="{loc:Localize CommandHistory_OnlyFailed}" FontSize="{DynamicResource VelaFontSize11}" />
+            </CheckBox>
+          </Grid>
+        </Border>
+
+        <!-- 底部操作条:状态 | 清空全部 · 复制 · 插入到终端。 -->
+        <Border DockPanel.Dock="Bottom" Height="48" Padding="14,0"
+                BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <TextBlock Classes="status" Text="{Binding StatusText}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" Click="OnClearClick"
+                      IsEnabled="{Binding HasAnyHistory}"
+                      AutomationProperties.Name="{loc:Localize CommandHistory_ClearAll}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
+                                 Foreground="{DynamicResource VelaError}" />
+                  <TextBlock Text="{loc:Localize CommandHistory_ClearAll}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" Click="OnCopyClick"
+                      IsEnabled="{Binding HasSelection}"
+                      AutomationProperties.Name="{loc:Localize CommandHistory_Copy}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.copy}"
+                                 Foreground="{Binding $parent[Button].Foreground}" />
+                  <TextBlock Text="{loc:Localize CommandHistory_Copy}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Theme="{StaticResource VelaAccentPillCompactButtonTheme}" Click="OnInsertClick"
+                      IsEnabled="{Binding HasSelection}"
+                      AutomationProperties.Name="{loc:Localize CommandHistory_Insert}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.terminal}"
+                                 Foreground="{Binding $parent[Button].Foreground}" />
+                  <TextBlock Text="{loc:Localize CommandHistory_Insert}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- 表头:列宽与行模板一致。 -->
+        <Border DockPanel.Dock="Top" Padding="14,6"
+                BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="128,140,170,*,48,72" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnTime}" />
+            <TextBlock Grid.Column="1" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnHost}" />
+            <TextBlock Grid.Column="2" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnDirectory}" />
+            <TextBlock Grid.Column="3" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnCommand}" />
+            <TextBlock Grid.Column="4" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnExit}" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="5" Classes="column-header" Text="{loc:Localize CommandHistory_ColumnDuration}" HorizontalAlignment="Right" />
+          </Grid>
+        </Border>
+
+        <!-- 列表:双击或回车插入到当前终端(不回车)。最新的在最上面。 -->
+        <Grid>
+          <ListBox x:Name="HistoryList" ItemsSource="{Binding Rows}"
+                   SelectedItem="{Binding SelectedRow}"
+                   Background="Transparent" BorderThickness="0"
+                   DoubleTapped="OnRowDoubleTapped" KeyDown="OnListKeyDown">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CommandHistoryRowViewModel">
+                <Border Padding="14,5" BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="128,140,170,*,48,72" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Classes="cell mono muted" Text="{Binding Time}" />
+                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Host}" ToolTip.Tip="{Binding Host}" />
+                    <TextBlock Grid.Column="2" Classes="cell mono muted" Text="{Binding Directory}" ToolTip.Tip="{Binding Directory}" />
+                    <TextBlock Grid.Column="3" Classes="cell mono command" Text="{Binding Command}" ToolTip.Tip="{Binding Command}" />
+                    <TextBlock Grid.Column="4" Classes="cell mono" Classes.failed="{Binding IsFailure}"
+                               Text="{Binding ExitCode}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="5" Classes="cell mono muted" Text="{Binding Duration}" HorizontalAlignment="Right" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="{Binding EmptyText}"
+                     IsVisible="{Binding IsEmpty}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                     TextWrapping="Wrap" MaxWidth="460"
+                     Foreground="{DynamicResource VelaTextMuted}"
+                     FontSize="{DynamicResource VelaFontSize12}" />
+        </Grid>
+      </DockPanel>
+    </Border>
+
+    <Panel x:Name="ResizeGrips" ZIndex="200">
+      <Border Tag="North" Height="16" VerticalAlignment="Top" Margin="22,0" Background="Transparent" Cursor="TopSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="South" Height="16" VerticalAlignment="Bottom" Margin="22,0" Background="Transparent" Cursor="BottomSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="West" Width="16" HorizontalAlignment="Left" Margin="0,22" Background="Transparent" Cursor="LeftSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="East" Width="16" HorizontalAlignment="Right" Margin="0,22" Background="Transparent" Cursor="RightSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+    </Panel>
+  </Panel>
+</Window>

@@ -4,6 +4,7 @@ using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -54,7 +55,46 @@ public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
         BeginPathEditCommand = ReactiveCommand.Create(BeginPathEdit);
         CancelPathEditCommand = ReactiveCommand.Create(CancelPathEdit);
         CommitPathEditCommand = ReactiveCommand.CreateFromTask(() => CommitPathEditAsync(_lifetime.Token));
+        OpenLocalTerminalHereCommand = ReactiveCommand.CreateFromTask<LocalShellInfo>(
+            shell => OpenLocalTerminalAt is { } open && shell is not null ? open(shell, LocalTerminalDirectory) : Task.CompletedTask);
     }
+
+    /// <summary>
+    /// 右键「在此处打开本地终端」的宿主回调(shell、起始目录)。只有双栏文件标签的本地栏挂它;
+    /// 本地路径选择对话框里不挂,右键里也就没有这一项。
+    /// </summary>
+    public Func<LocalShellInfo, string, Task>? OpenLocalTerminalAt
+    {
+        get;
+        set
+        {
+            field = value;
+            this.RaisePropertyChanged(nameof(CanOpenLocalTerminalHere));
+        }
+    }
+
+    /// <summary>子菜单里列出的本地 shell(主窗口共用的一份,带「默认」标记)。</summary>
+    public IReadOnlyList<LocalShellMenuItem> LocalShellMenuItems
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value ?? []);
+            this.RaisePropertyChanged(nameof(CanOpenLocalTerminalHere));
+        }
+    } = [];
+
+    /// <summary>右键菜单里的「在此处打开本地终端」是否出现。</summary>
+    public bool CanOpenLocalTerminalHere => OpenLocalTerminalAt is not null && LocalShellMenuItems.Count > 0;
+
+    /// <summary>「在此处打开本地终端」;参数是子菜单里选的 shell。</summary>
+    public ReactiveCommand<LocalShellInfo, RxVoid> OpenLocalTerminalHereCommand { get; }
+
+    /// <summary>
+    /// 终端从哪里起步:只选中了一个文件夹(右键点在文件夹上)就是那个文件夹,否则是当前浏览的目录。
+    /// </summary>
+    public string LocalTerminalDirectory =>
+        SelectedEntries is [{ IsRegularDirectory: true } folder] ? folder.FullPath : CurrentPath;
 
     /// <summary>可见的本地行,包含文件系统根之外的一个合成父目录行。</summary>
     public ObservableCollection<LocalFileEntry> Entries { get; }

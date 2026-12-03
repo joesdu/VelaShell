@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using Avalonia.Controls;
@@ -9,8 +8,10 @@ using Avalonia.Reactive;
 using Avalonia.Styling;
 using LiveMarkdown.Avalonia;
 using Markdig.Syntax;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
 using TextMateSharp.Grammars;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.PluginSdk.Versioning;
 using VelaShell.Services;
@@ -22,6 +23,8 @@ namespace VelaShell.Views;
 /// <summary>展示当前版本或可用正式版的更新说明,更新操作固定到展示的清单。</summary>
 public partial class ReleaseNotesDialog : Window
 {
+    private static readonly ILogger Log = AppLog.For("ReleaseNotes");
+
     private readonly IReleaseNotesSource? _source;
     private readonly SettingsViewModel? _updates;
     private readonly string? _currentVersion;
@@ -158,7 +161,7 @@ public partial class ReleaseNotesDialog : Window
                     : await _source.GetReleaseNotesForVersionAsync(_currentVersion!, request.Token);
                 if (checkError != null && !_closed)
                 {
-                    Trace.WriteLine($"[ReleaseNotes] Update discovery failed: {checkError}");
+                    Log.LogWarning("Update discovery failed: {CheckError}", checkError);
                     CheckStatusText.Text = Strings.Get("ReleaseNotes_CheckFailed");
                     CheckStatusText.IsVisible = true;
                     RetryButton.IsVisible = true;
@@ -199,7 +202,7 @@ public partial class ReleaseNotesDialog : Window
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[ReleaseNotes] {ex}");
+            Log.LogError(ex, "Unhandled exception");
             if (!_closed)
             {
                 // 下载服务仍可能限制请求;保留状态码提示,不把所有失败都归为网络故障。

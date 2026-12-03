@@ -16,31 +16,10 @@
 
   <Window.Styles>
     <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-    </Style>
-    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.action">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="7,0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
     <Style Selector="TextBlock.field-label">
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
       <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
     <!-- 条件框高 28,与同从文件面板打开的目录同步窗口(TextBox.field)及其它工具窗口的输入框一致;
@@ -52,25 +31,12 @@
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
     </Style>
-    <Style Selector="TextBlock.path">
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    </Style>
     <!-- 状态行:平时是次要的灰,说的是问题(不支持、出错、结果不全)时转警示色。颜色只能走样式,写成本地值的话样式就盖不过它。 -->
     <Style Selector="TextBlock.status">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
     </Style>
     <Style Selector="TextBlock.status.warning">
       <Setter Property="Foreground" Value="{DynamicResource VelaWarning}" />
-    </Style>
-    <Style Selector="TextBlock.name">
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
   </Window.Styles>
 
@@ -136,16 +102,16 @@
                 <TextBlock Text="{loc:Localize Sftp_SearchIgnoreCase}" FontSize="{DynamicResource VelaFontSize11}" />
               </CheckBox>
               <Panel Grid.Column="1">
-                <Button Classes="action" Command="{Binding SearchCommand}"
+                <Button Theme="{StaticResource VelaAccentPillCompactButtonTheme}" Command="{Binding SearchCommand}"
                         IsVisible="{Binding !IsSearching}"
                         AutomationProperties.Name="{loc:Localize Sftp_SearchStart}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.search}"
-                                   Foreground="{DynamicResource VelaAccent}" />
+                                   Foreground="{Binding $parent[Button].Foreground}" />
                     <TextBlock Text="{loc:Localize Sftp_SearchStart}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Classes="action" Command="{Binding StopCommand}"
+                <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" Command="{Binding StopCommand}"
                         IsVisible="{Binding IsSearching}"
                         AutomationProperties.Name="{loc:Localize Sftp_SearchStop}">
                   <StackPanel Orientation="Horizontal" Spacing="6">

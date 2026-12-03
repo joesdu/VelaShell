@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
+using VelaShell.Plugin.Ai.Agent.Policy;
 using VelaShell.Plugin.Ai.Agent.Web;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk;
@@ -57,6 +58,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
         return new AgentToolbox(context)
         {
             SessionIdProvider = () => sessionId,
+            UseOpenedSessionAsDefault = UseOpenedSessionAsDefault,
             Scope = Scope,
             LocalWorkspaces = [.. LocalWorkspaces.Select(workspace => new LocalWorkspace
             {
@@ -72,6 +74,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             DisabledTools = new HashSet<string>(DisabledTools, StringComparer.OrdinalIgnoreCase),
             WebSearch = WebSearch,
             _fileMutationGate = _fileMutationGate,
+            PolicyGate = PolicyGate,
             _parentToolbox = _parentToolbox ?? this
         };
     }
@@ -139,6 +142,8 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
     /// <summary>当前选中的目标会话 id(由聊天面板提供;null = 未选)。</summary>
     public Func<string?>? SessionIdProvider { get; set; }
 
+    internal bool UseOpenedSessionAsDefault { get; init; } = true;
+
     /// <summary>本地 Agent 的工作区配置。</summary>
     public IReadOnlyList<LocalWorkspace> LocalWorkspaces { get; set; } = [];
 
@@ -172,6 +177,9 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
 
     /// <summary>审批方式(见 <see cref="ApprovalMode" />)。</summary>
     public ApprovalMode Approval { get; set; } = ApprovalMode.Ask;
+
+    /// <summary>宿主无关的策略闸门；审批 UI 仍由本工具箱保持兼容处理。</summary>
+    internal IAgentPolicyGate? PolicyGate { get; set; }
 
     internal RemoteTransferApprovalContext TransferApprovalContext { get; init; }
     internal bool AutoApproveUploads { get; init; }
@@ -268,6 +276,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
         ("open_session", "按已保存的配置连一台机器(宿主会再向用户确认一次)", false),
         ("close_session", "关掉本插件自己开的那条会话", false),
         ("run_command", "在独立通道托管前台命令,长任务返回 taskId", false),
+        ("run_local_command", "按当前审批设置在本机工作区运行前台命令", false),
         ("task_status", "查看本轮托管任务状态与增量输出", true),
         ("task_wait", "等待本轮任务,等待到期不取消远端执行", true),
         ("task_cancel", "请求取消本轮托管任务", false),
@@ -297,7 +306,16 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
         ("team_status", "查看团队看板与成员发给主控的消息", true),
         ("team_message", "给团队成员发消息", false),
         ("team_cancel", "停下正在运行的团队", false),
-        ("team_retry", "重跑团队里失败 / 受阻的任务,可改派给另一名成员", false)
+        ("team_retry", "重跑团队里失败 / 受阻的任务,可改派给另一名成员", false),
+        // 只在桌面面板加(提示条在那儿,见 ChatPanelView 与 Chat.ConversationNotes);登记在这里是为了能在「配置工具」里停用
+        ("note_for_user", "把要用户留意的风险 / 待办 / 要紧发现钉到输入框上方的「你应该知道」条(只在桌面面板有)", true),
+        // 技能的两件工具由 Chat.Skills.SkillToolSource 另加(装有可用技能时);登记在这里同样是为了能停用
+        ("load_skill", "按名字取一个技能的完整指令与附带文件清单(技能目录在系统提示词里)", true),
+        ("read_skill_file", "读技能附带的文本文件(只读,不执行脚本,限技能目录内)", true),
+        // 记忆的三件工具由桌面面板的 Chat.Memory.MemoryToolSource 另加(仅 Agent 模式、记忆开启时);登记在这里是为了能停用
+        ("save_memory", "把值得跨对话保留的事(偏好、环境事实、被纠正的做法)记进记忆(只在桌面面板有)", false),
+        ("update_memory", "按 id 修改一条记忆(只在桌面面板有)", false),
+        ("delete_memory", "按 id 删除一条记忆(只在桌面面板有)", false)
     ];
 
     /// <summary>
@@ -311,7 +329,10 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
     /// web_fetch 照给:原生检索给的是它自己挑好的结果,用户点名要读某个 URL 时还得靠它。
     /// </param>
     /// <param name="runScope">显式绑定入口所有者的运行作用域;不作为模型可见参数。</param>
-    public IList<AITool> CreateTools(ChatMode mode, bool nativeWebSearch = false, CommandJobRunScope? runScope = null)
+    /// <param name="interactiveLocal">Only set by a user-initiated desktop turn; the selected local workspace remains the command target even when the conversation also has a remote session.</param>
+    /// <param name="workspaceGate">Runs a synchronous check/action against the current desktop workspace selection.</param>
+    public IList<AITool> CreateTools(ChatMode mode, bool nativeWebSearch = false, CommandJobRunScope? runScope = null,
+        bool interactiveLocal = false, LocalWorkspaceGate? workspaceGate = null)
     {
         // 记下这一轮的模式:"没有会话可用"那句提示要据此决定该不该提 open_session ——
         // 计划模式里它压根没注册,提了只会让模型去调一个不存在的工具。
@@ -520,9 +541,11 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
                     : "Returns an id immediately; results are not pushed, so collect each one with subagent_wait. ")
                 + $"timeoutSeconds sets the execution limit ({SubagentOrchestrator.MinTimeoutSeconds}-{SubagentOrchestrator.MaxTimeoutSeconds}, default 120; "
                 + "time spent waiting for user approval is not counted). "
-                + "Set modelId to the allowed model that fits this subtask, judged by the facts listed below (context window, output limit, configured prices per million tokens, reasoning) "
-                + "and never by a model's name; omit it to inherit the parent model. "
-                + "Use delegation for substantial independent tasks, not trivial steps; do not invent model capabilities or prices beyond what is listed. Allowed models: "
+                + "Set modelId to the allowed model that fits this subtask. The list may span several providers (each entry gives provider and real model id): "
+                + "judge first by the listed facts (context window, output limit, configured prices per million tokens, reasoning), then by what you reliably know "
+                + "about a well-known vendor model's strengths when its model id clearly identifies it; unrecognised names are unknown and listed facts win. "
+                + "Omit modelId to inherit the parent model. "
+                + "Use delegation for substantial independent tasks, not trivial steps; do not invent prices or limits beyond what is listed. Allowed models: "
                 + orchestrator.DescribeModels()), false));
             all.Add(("subagent_status", AIFunctionFactory.Create(bound.SubagentStatusAsync, "subagent_status",
                 "Get the current status of a delegated subagent by id without waiting."
@@ -535,6 +558,18 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             all.Add(("subagent_cancel", AIFunctionFactory.Create(bound.SubagentCancelAsync, "subagent_cancel",
                 "Cancel a delegated subagent by id. Changes it already made are not rolled back."), false));
         }
+        if (interactiveLocal && workspaceGate is not null && mode == ChatMode.Agent && _parentToolbox is null && ApprovalHandler is not null
+            // 运行时要求工作区可读可写(见 LocalCommandBinding.Allowed),注册条件与之一致:只读工作区不暴露一个永远跑不了的工具
+            && TryResolveLocal(null, ".", write: true, out LocalPath cwd, out _) && cwd.Workspace.AllowRead && cwd.Workspace.AllowWrite)
+        {
+            var binding = new LocalCommandBinding(this, cwd, workspaceGate, context.Shutdown);
+            all.Add(("run_local_command", AIFunctionFactory.Create(binding.RunAsync, "run_local_command",
+                $"Run a command on the local computer with the selected workspace as the working directory. {(OperatingSystem.IsWindows() ? "Uses pwsh when available, with Windows PowerShell as a fallback." : "Uses an executable bash or zsh from $SHELL when available, otherwise prefers zsh over bash.")} "
+                + "Use for local CLI commands such as dotnet test or docker. Interpreter launches follow the desktop approval mode. "
+                + "Returns the same task snapshot as run_command (state, exitCode, stdout/stderr output, timestamps). If it is still running after waitSeconds, "
+                + "it continues in the background with a taskId: use task_status/task_wait/task_cancel, and you are notified when it finishes. "
+                + "Background processes the command leaves behind (e.g. `&`, start /b) are not monitored. Do not use SSH tools as a fallback."), false));
+        }
         // 团队模式:成员分角色、任务带依赖与审查,由引擎调度并汇成一份报告(见 TeamEngine)。
         // 汇总报告只能经协调器推回去;对外 MCP 唤不醒外部模型(DeliversResults=false),那条路不给团队工具
         if (mode == ChatMode.Agent && Subagents is { DeliversResults: true } teamOrchestrator)
@@ -542,7 +577,9 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             var teamTools = new SubagentToolBinding(teamOrchestrator, this);
             all.Add(("team_run", AIFunctionFactory.Create(teamTools.TeamRun, "team_run",
                 "Run a team of AI members on a larger task that benefits from specialists building on each other's work. "
-                + $"Define up to {TeamEngine.MaxMembers} members (name, role such as researcher/engineer/reviewer/tester/writer, optional modelId, allowWrites) "
+                + "Size the team to the work: one member per distinct responsibility, as few as the task needs; "
+                + $"large projects may use more specialists (hard limit {TeamEngine.MaxMembers}). "
+                + "Define the members (name, role such as researcher/engineer/reviewer/tester/writer, optional modelId, allowWrites) "
                 + $"and up to {TeamEngine.MaxTasks} tasks (id, title, self-contained detail, assignee, dependsOn, optional verifies). "
                 + "The engine starts each task when its dependencies are done, hands upstream reports to dependents, lets members message each other, "
                 + $"sends a task back once (max {TeamEngine.MaxReworks} rework) when its reviewer ends with VERDICT: FAIL, "
@@ -550,10 +587,12 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
                 + "Members have the same limits as subagents: read-only unless allowWrites=true, and they run shell commands only with allowCommands=true "
                 + "(each command still needs the user's approval) — give that only to members whose task really requires commands. "
                 + $"timeoutSeconds is per task ({SubagentOrchestrator.MinTimeoutSeconds}-{TeamEngine.MaxTaskTimeoutSeconds}, default {TeamEngine.DefaultTaskTimeoutSeconds}). "
-                + "Set each member's modelId to the allowed model that fits its task, judged by the facts listed below "
-                + "(context window, output limit, configured prices per million tokens, reasoning) and never by a model's name: cheaper for routine collection, "
-                + "large context for heavy reading, reasoning-capable / higher-priced for design, hard debugging and important changes, "
-                + "and preferably a different model for a reviewer than for the author it reviews. Omit modelId to inherit your own model (marked parent). "
+                + "Set each member's modelId to the allowed model that fits its task. The list may span several providers (each entry gives provider and real model id): "
+                + "judge first by the listed facts (context window, output limit, configured prices per million tokens, reasoning) — cheaper for routine collection, "
+                + "large context for heavy reading, reasoning-capable / higher-priced for design, hard debugging and important changes — then by what you reliably know "
+                + "about a well-known vendor model's strengths (coding, long documents, multilingual writing…) when its model id clearly identifies it; "
+                + "unrecognised names are unknown and listed facts win. Give a reviewer a different model than the author it reviews, "
+                + "preferably from another provider. Omit modelId to inherit your own model (marked parent). "
                 + "Allowed models: " + teamOrchestrator.DescribeModels()), false));
             all.Add(("team_status", AIFunctionFactory.Create(teamTools.TeamStatus, "team_status",
                 "Show the team board (task status, owners, finished reports) and unread messages members sent to you. "
@@ -684,7 +723,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             return Scope is null ? "No sessions. " + NoSession : OutOfScopeEmpty;
         }
         // 与 ResolveAsync 同一套优先级:界面选中的 > 自己开出来的。标错默认目标比不标更糟。
-        string? selected = SessionIdProvider?.Invoke() ?? _openedSessionId;
+        string? selected = SessionIdProvider?.Invoke() ?? (UseOpenedSessionAsDefault ? _openedSessionId : null);
         var sb = new StringBuilder();
         foreach (SessionInfo s in sessions)
         {
@@ -1186,11 +1225,12 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             }
             bool existed = File.Exists(localPath.FullPath);
             bool keepBom = existed && LocalFileHasUtf8Bom(localPath.FullPath);
-            string? before = existed && FileChangedHandler is not null ? TryReadLocalTextForEvent(localPath.FullPath) : null;
+            string? before = existed && FileChangedHandler is not null ? TryReadLocalTextForEvent(localPath.FullPath, out _) : null;
             await WriteLocalTextAsync(localPath.FullPath, content, keepBom, cancellationToken)
                 .ConfigureAwait(false);
             RaiseFileChanged(new FileChange("write_local_file", LocalLocation(localPath), localPath.RelativePath,
-                existed ? FileChangeKind.Modified : FileChangeKind.Created, before, content));
+                existed ? FileChangeKind.Modified : FileChangeKind.Created, before, content)
+            { BeforeHasBom = existed ? keepBom : null });
             return $"Wrote {byteCount} bytes to {localPath.RelativePath}.";
         }
         catch (Exception ex)
@@ -1266,7 +1306,8 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             await WriteLocalTextAsync(localPath.FullPath, patched, hasBom, cancellationToken)
                 .ConfigureAwait(false);
             RaiseFileChanged(new FileChange("patch_local_file", LocalLocation(localPath), localPath.RelativePath,
-                FileChangeKind.Modified, original, patched));
+                FileChangeKind.Modified, original, patched)
+            { BeforeHasBom = hasBom });
             return DescribePatchResult(localPath.RelativePath, original, patched, editList, replacements);
         }
         catch (Exception ex)
@@ -1358,9 +1399,10 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
                 // 只为文件发事件:目录改名牵动的是一整棵子树,逐个文件报既贵又不准
                 if (FileChangedHandler is not null)
                 {
-                    string? text = TryReadLocalTextForEvent(destination.FullPath);
+                    string? text = TryReadLocalTextForEvent(destination.FullPath, out bool? hasBom);
                     RaiseFileChanged(new FileChange("rename_local_path", LocalLocation(destination), destination.RelativePath,
-                        FileChangeKind.Renamed, text, text, source.RelativePath));
+                        FileChangeKind.Renamed, text, text, source.RelativePath)
+                    { BeforeHasBom = hasBom });
                 }
             }
             return $"Renamed {source.RelativePath} → {destination.RelativePath}.";
@@ -1410,10 +1452,12 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             }
             else
             {
-                string? before = FileChangedHandler is not null ? TryReadLocalTextForEvent(localPath.FullPath) : null;
+                bool? hasBom = null;
+                string? before = FileChangedHandler is not null ? TryReadLocalTextForEvent(localPath.FullPath, out hasBom) : null;
                 File.Delete(localPath.FullPath);
                 RaiseFileChanged(new FileChange("delete_local_path", LocalLocation(localPath), localPath.RelativePath,
-                    FileChangeKind.Deleted, before, null));
+                    FileChangeKind.Deleted, before, null)
+                { BeforeHasBom = hasBom });
             }
             return $"Deleted {localPath.RelativePath}.";
         }
@@ -1801,12 +1845,12 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             SessionInfo opened = await context.Sessions
                 .OpenAsync(wanted, new SessionOpenOptions(reason.Trim(), reuseConnected), cancellationToken)
                 .ConfigureAwait(false);
-            bool isDefault = SessionIdProvider?.Invoke() is null;
+            bool isDefault = UseOpenedSessionAsDefault && SessionIdProvider?.Invoke() is null;
             _openedSessionId = opened.SessionId;
             return $"Connected to {opened.Username}@{opened.Host}:{opened.Port}. session_id = {opened.SessionId}. "
                    + (isDefault
                        ? "The other tools now act on it by default; close_session it when you are done."
-                       : "Pass that session_id explicitly to the other tools — without it they keep acting on the session the user selected. "
+                       : "Pass that session_id explicitly to target this connection. The conversation target has not changed. "
                          + "Close it with close_session when you are done.");
         }
         catch (PluginPermissionDeniedException ex)
@@ -1993,13 +2037,14 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
         }
         try
         {
-            (bool existed, _, string? before) = FileChangedHandler is not null
+            (bool existed, _, string? before, bool? keepBom) = FileChangedHandler is not null
                 ? await TryReadRemoteTextForEventAsync(id, path, cancellationToken).ConfigureAwait(false)
-                : (false, false, null);
+                : (false, false, null, null);
             await context.RemoteFs.WriteAllBytesAsync(id, path, Encoding.UTF8.GetBytes(content), cancellationToken)
                          .ConfigureAwait(false);
             RaiseFileChanged(new FileChange("write_remote_file", RemoteLocation(id), path,
-                existed ? FileChangeKind.Modified : FileChangeKind.Created, before, content));
+                existed ? FileChangeKind.Modified : FileChangeKind.Created, before, content)
+            { BeforeHasBom = existed ? keepBom : null });
             return $"Wrote {Encoding.UTF8.GetByteCount(content)} bytes to {path}.";
         }
         catch (Exception ex)
@@ -2039,10 +2084,14 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             return editError;
         }
         string original;
+        string? beforeSnapshot;
+        bool hadBom;
         try
         {
             byte[] bytes = await context.RemoteFs.ReadAllBytesAsync(id, path, MaxFileBytes, cancellationToken).ConfigureAwait(false);
             original = Encoding.UTF8.GetString(bytes);
+            beforeSnapshot = FileChangedHandler is not null ? DecodeStrictUtf8(bytes) : null;
+            hadBom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
         }
         catch (InvalidOperationException)
         {
@@ -2072,7 +2121,8 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             await context.RemoteFs.WriteAllBytesAsync(id, path, Encoding.UTF8.GetBytes(patched), cancellationToken)
                          .ConfigureAwait(false);
             RaiseFileChanged(new FileChange("patch_remote_file", RemoteLocation(id), path,
-                FileChangeKind.Modified, original, patched));
+                FileChangeKind.Modified, beforeSnapshot, patched.StartsWith('\uFEFF') ? patched[1..] : patched)
+            { BeforeHasBom = hadBom });
             return DescribePatchResult(path, original, patched, editList, replacements);
         }
         catch (Exception ex)
@@ -2130,12 +2180,13 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             if (FileChangedHandler is not null)
             {
                 // 只为文件发事件(目录改名牵动整棵子树);内容不变,改动前后给同一份
-                (bool exists, bool isDirectory, string? text) =
+                (bool exists, bool isDirectory, string? text, bool? hasBom) =
                     await TryReadRemoteTextForEventAsync(id, newPath, CancellationToken.None).ConfigureAwait(false);
                 if (exists && !isDirectory)
                 {
                     RaiseFileChanged(new FileChange("rename_remote_path", RemoteLocation(id), newPath,
-                        FileChangeKind.Renamed, text, text, oldPath));
+                        FileChangeKind.Renamed, text, text, oldPath)
+                    { BeforeHasBom = hasBom });
                 }
             }
             return $"Renamed {oldPath} → {newPath}.";
@@ -2661,7 +2712,7 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             return (current, null);
         }
         // 自己开的那条:用户手动关掉之后就不该再往它上面发东西,所以每次都核实一下还在不在。
-        if (_openedSessionId is { } opened)
+        if (UseOpenedSessionAsDefault && _openedSessionId is { } opened)
         {
             if (await context.Sessions.GetAsync(opened, cancellationToken).ConfigureAwait(false) is { } live)
             {
@@ -2763,6 +2814,16 @@ public sealed partial class AgentToolbox(IPluginContext context) : IAsyncDisposa
             finally
             {
                 parent._invocationScope.Value = previous;
+            }
+        }
+        if (PolicyGate is { } policy)
+        {
+            AgentPolicyDecision preflight = policy.Preflight(new AgentPolicyRequest(
+                request.Kind, request.Detail, AgentSideEffect.Possible, isKnownSafe: false,
+                request.RepeatKey, request.Origin));
+            if (preflight.Kind is AgentPolicyDecisionKind.ExecutionDenied or AgentPolicyDecisionKind.UnknownOutcome)
+            {
+                return false;
             }
         }
         if ((request.Kind is "upload_local_file" or "transfer_resume" && AutoApprovesTransfer(RemoteTransferDirection.Upload))

@@ -22,10 +22,6 @@
     </Style>
     <Style Selector="Button">
       <Setter Property="Theme" Value="{StaticResource VelaOutlineButtonTheme}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
-    </Style>
-    <Style Selector="GridSplitter.market-splitter:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
     </Style>
     <Style Selector="md|MarkdownRenderer md|MarkdownTextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiFont}" />
@@ -62,7 +58,7 @@
                 SelectionChanged="Sort_SelectionChanged" />
       <Button Grid.Column="2" Content="{loc:Localize PluginMarket_Search}" Click="Search_Click" IsEnabled="{Binding CanBrowse}" />
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="2*,4,3*">
+    <Grid Grid.Row="1" ColumnDefinitions="2*,5,3*">
       <Grid RowDefinitions="*,Auto" MinWidth="220">
         <ListBox x:Name="CatalogList" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" BorderThickness="0"
@@ -97,10 +93,12 @@
           <Button Grid.Column="2" Content="{loc:Localize PluginMarket_Next}" Click="Next_Click" IsEnabled="{Binding CanNext}" />
         </Grid>
       </Grid>
-      <GridSplitter x:Name="MarketSplitter" Grid.Column="1" Classes="market-splitter"
-                    Background="{DynamicResource VelaBorderPrimary}" ResizeDirection="Columns"
-                    ResizeBehavior="PreviousAndNext" />
-      <Border Grid.Column="2" BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="1,0,0,0" Padding="14,0,0,0" MinWidth="260">
+      <Border Grid.Column="1" Width="1" HorizontalAlignment="Center"
+              Background="{DynamicResource VelaBorderPrimary}" IsHitTestVisible="False" />
+      <GridSplitter x:Name="MarketSplitter" Grid.Column="1" Background="Transparent"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+      <Border Grid.Column="2" Padding="14,0,0,0" MinWidth="260">
         <Panel>
           <pc:CircularProgressRing IsVisible="{Binding IsLoadingDetail}" IsIndeterminate="True" Width="24" Height="24"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />

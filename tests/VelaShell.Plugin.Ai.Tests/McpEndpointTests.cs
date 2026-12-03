@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
@@ -40,6 +39,7 @@ public sealed class McpEndpointTests
             BaseAddress = new Uri($"http://127.0.0.1:{port}/"),
             Timeout = TimeSpan.FromSeconds(30)
         };
+        client.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
         if (token is not null)
         {
             client.DefaultRequestHeaders.Authorization = new("Bearer", token);
@@ -61,6 +61,13 @@ public sealed class McpEndpointTests
 
     private static async Task<JsonDocument> RpcAsync(HttpClient client, object request, string? sessionId = null)
     {
+        using HttpResponseMessage response = await PostRpcAsync(client, request, sessionId);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<HttpResponseMessage> PostRpcAsync(HttpClient client, object request, string? sessionId = null,
+        string? protocolVersion = null)
+    {
         using var message = new HttpRequestMessage(HttpMethod.Post, "mcp")
         {
             Content = JsonContent.Create(request)
@@ -69,8 +76,11 @@ public sealed class McpEndpointTests
         {
             message.Headers.TryAddWithoutValidation("Mcp-Session-Id", sessionId);
         }
-        using HttpResponseMessage response = await client.SendAsync(message);
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (protocolVersion is not null)
+        {
+            message.Headers.TryAddWithoutValidation("MCP-Protocol-Version", protocolVersion);
+        }
+        return await client.SendAsync(message);
     }
 
     [TestMethod]
@@ -102,6 +112,56 @@ public sealed class McpEndpointTests
             JsonElement result = document.RootElement.GetProperty("result");
             Assert.AreEqual("velashell", result.GetProperty("serverInfo").GetProperty("name").GetString());
             Assert.AreEqual("2025-06-18", result.GetProperty("protocolVersion").GetString());
+        }
+    }
+
+    [TestMethod]
+    public async Task Initialize_NegotiatesLatestVersion_AndRequiresItsHeader()
+    {
+        using var context = new TestPluginContext();
+        (McpEndpoint endpoint, int port, string token) = await StartAsync(context);
+        await using (endpoint)
+        {
+            using HttpClient client = CreateClient(port, token);
+            using HttpResponseMessage initializeResponse = await PostRpcAsync(client, new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "initialize",
+                @params = new { protocolVersion = "2025-11-25", clientInfo = new { name = "test", version = "1" } }
+            });
+            Assert.AreEqual(HttpStatusCode.OK, initializeResponse.StatusCode);
+            string sessionId = initializeResponse.Headers.GetValues("Mcp-Session-Id").Single();
+            using (var initialize = JsonDocument.Parse(await initializeResponse.Content.ReadAsStringAsync()))
+            {
+                Assert.AreEqual("2025-11-25", initialize.RootElement.GetProperty("result").GetProperty("protocolVersion").GetString());
+            }
+
+            using HttpResponseMessage missing = await PostRpcAsync(client,
+                new { jsonrpc = "2.0", id = 2, method = "tools/list" }, sessionId);
+            Assert.AreEqual(HttpStatusCode.BadRequest, missing.StatusCode);
+
+            using HttpResponseMessage valid = await PostRpcAsync(client,
+                new { jsonrpc = "2.0", id = 3, method = "tools/list" }, sessionId, "2025-11-25");
+            Assert.AreEqual(HttpStatusCode.OK, valid.StatusCode);
+        }
+    }
+
+    [TestMethod]
+    public async Task Request_FromNonLoopbackOrigin_IsRejected()
+    {
+        using var context = new TestPluginContext();
+        (McpEndpoint endpoint, int port, string token) = await StartAsync(context);
+        await using (endpoint)
+        {
+            using HttpClient client = CreateClient(port, token);
+            using var message = new HttpRequestMessage(HttpMethod.Post, "mcp")
+            {
+                Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "initialize" })
+            };
+            message.Headers.TryAddWithoutValidation("Origin", "https://attacker.example");
+            using HttpResponseMessage response = await client.SendAsync(message);
+            Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
         }
     }
 
@@ -438,10 +498,41 @@ public sealed class McpEndpointTests
         {
             using HttpClient client = CreateClient(port, token);
 
-            using JsonDocument document = await RpcAsync(client,
+            using HttpResponseMessage response = await PostRpcAsync(client,
                 new { jsonrpc = "2.0", id = 9, method = "tools/list" });
-
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.AreEqual(-32001, document.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        }
+    }
+
+    [TestMethod]
+    public async Task EndpointRestart_StaleToolCallReturns404_ThenNewSessionCanListSshSessions()
+    {
+        using var context = new TestPluginContext();
+        context.FakeSessions.AddConnected(host: "test-host", username: "user");
+        (McpEndpoint endpoint, int port, string token) = await StartAsync(context);
+        await using (endpoint)
+        {
+            using HttpClient client = CreateClient(port, token);
+            string stale = await InitializeAsync(client);
+            await endpoint.ReloadAsync();
+
+            using HttpResponseMessage response = await PostRpcAsync(client, new
+            {
+                jsonrpc = "2.0",
+                id = 7,
+                method = "tools/call",
+                @params = new { name = "list_sessions" }
+            }, stale);
+            Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+            using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.AreEqual(7, error.RootElement.GetProperty("id").GetInt32());
+            Assert.AreEqual(-32001, error.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+
+            string fresh = await InitializeAsync(client);
+            Assert.AreNotEqual(stale, fresh);
+            Assert.Contains("test-host", await CallTextAsync(client, fresh, "list_sessions", new { }));
         }
     }
 
@@ -532,6 +623,18 @@ public sealed class McpEndpointTests
 
             Assert.IsTrue(document.RootElement.TryGetProperty("result", out _));
         }
+    }
+
+    [TestMethod]
+    public void OversizedToolResult_IsTruncated()
+    {
+        MethodInfo limit = typeof(McpEndpoint).GetMethod("LimitToolResult", BindingFlags.Static | BindingFlags.NonPublic)!;
+        string source = new('x', 300 * 1024);
+        string result = (string)limit.Invoke(null, [source])!;
+
+        Assert.AreEqual(256 * 1024 + "\n[Output truncated at 262,144 characters by VelaShell MCP.]".Length, result.Length);
+        Assert.StartsWith(new string('x', 256 * 1024), result);
+        Assert.Contains("[Output truncated at 262,144 characters by VelaShell MCP.]", result);
     }
 
     /// <summary>

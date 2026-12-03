@@ -2,12 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Logging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
+using VelaShell.Core.Resources;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Views;
 
@@ -40,11 +42,51 @@ public class SessionTreeMenusUiTests
         repository.GetAllSessionsAsync().Returns(Task.FromResult(new List<SessionProfile>
         {
             new() { Name = "a", Host = "a", GroupId = first.Id },
-            new() { Name = "b", Host = "b", GroupId = second.Id }
+            new() { Name = "b", Host = "b", GroupId = second.Id },
+            new() { Name = "root", Host = "root" }
         }));
         var viewModel = new SessionTreeViewModel(repository);
         await viewModel.LoadCommand.Execute().FirstAsync();
         return viewModel;
+    }
+
+    [TestMethod]
+    public void SessionRowPadding_BindsForRootAndGroupedSessions()
+    {
+        _session.Dispatch(async () =>
+        {
+            var window = new Window { Width = 280, Height = 400 };
+            ILogSink sink = Substitute.For<ILogSink>();
+            sink.IsEnabled(Arg.Any<LogEventLevel>(), LogArea.Binding).Returns(true);
+            ILogSink? previous = Logger.Sink;
+            Logger.Sink = sink;
+            try
+            {
+                var view = new SessionTreeView { DataContext = await LoadTreeAsync() };
+                window.Content = view;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var rows = view.GetVisualDescendants().OfType<Border>()
+                    .Where(row => row.Classes.Contains("session") && row.IsVisible)
+                    .ToDictionary(row => ((SessionTreeNodeViewModel)row.DataContext!).Name);
+                IEnumerable<string?> messages = sink.ReceivedCalls().SelectMany(call => call.GetArguments())
+                    .Select(arg => arg is object?[] values ? string.Join(", ", values) : arg?.ToString());
+                Assert.DoesNotContain(text => text?.Contains("ParentGroup", StringComparison.Ordinal) == true, messages,
+                    "会话行读取了空的父分组。");
+                Assert.AreEqual(12d, rows["root"].Padding.Left);
+                Assert.AreEqual(36d, rows["a"].Padding.Left);
+                ((SessionTreeNodeViewModel)rows["a"].DataContext!).IsPinned = true;
+                Dispatcher.UIThread.RunJobs();
+                Assert.AreEqual(12d, rows["a"].Padding.Left);
+            }
+            finally
+            {
+                window.Close();
+                Logger.Sink = previous;
+            }
+            return true;
+        }, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     [TestMethod]
@@ -116,7 +158,9 @@ public class SessionTreeMenusUiTests
             {
                 Assert.Contains(command, commands, "「更多」菜单少了一项,或者绑定路径写错成了 null");
             }
-            Assert.HasCount(7, flyout.Items.OfType<MenuItem>().ToList(), "六项命令 + 原有的「从其他工具导入会话」");
+            Assert.HasCount(9, flyout.Items.OfType<MenuItem>().ToList(), "新建分组 + 六项命令 + 导入会话 + 频道管理");
+            Assert.Contains(Strings.Get("Tree_NewRootGroup"), flyout.Items.OfType<MenuItem>().Select(static item => item.Header));
+            Assert.Contains(Strings.Get("ChannelManager_Title"), flyout.Items.OfType<MenuItem>().Select(static item => item.Header));
             flyout.Hide();
 
             window.Close();

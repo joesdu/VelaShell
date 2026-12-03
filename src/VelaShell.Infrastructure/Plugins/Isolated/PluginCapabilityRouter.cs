@@ -21,6 +21,7 @@ internal sealed class PluginCapabilityRouter : IDisposable
     private readonly string _expectedToken;
     private readonly TaskCompletionSource _handshake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentDictionary<string, IDisposable> _commandRegistrations = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IDisposable> _blockActionRegistrations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Stream> _openStreams = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PluginSdk.TimeSeries.ITimeSeries> _openSeries = new(StringComparer.Ordinal);
     private readonly string _hostVersion;
@@ -377,6 +378,31 @@ internal sealed class PluginCapabilityRouter : IDisposable
                     _commandRegistrations[registration.Id] = handle;
                     return null;
                 }
+            case PluginRpc.TerminalBlockActionRegister:
+                {
+                    CommandBlockActionRegistration registration = Get<CommandBlockActionRegistration>(payload);
+                    // 与命令同一个形状:回调留在插件进程,用户点了之后宿主发通知过去(不等插件处理完)。
+                    // id 归属按这条管道绑定的插件身份先核一遍(终端能力自己也核),越权的登记抛回插件。
+                    if (!registration.Id.StartsWith(_context.PluginId + ".", StringComparison.Ordinal))
+                    {
+                        throw new ArgumentException(
+                            $"Command block action id '{registration.Id}' must start with '{_context.PluginId}.'.");
+                    }
+                    IDisposable handle = _context.Terminal.RegisterCommandBlockAction(
+                        new(registration.Id, registration.Title, (block, invokeToken) =>
+                        {
+                            _ = _rpc.NotifyAsync(PluginRpc.TerminalBlockActionInvoke,
+                                TerminalCommandBlockInvocation.From(registration.Id, block));
+                            return Task.CompletedTask;
+                        })
+                        { FailedTitle = registration.FailedTitle });
+                    if (_blockActionRegistrations.TryRemove(registration.Id, out IDisposable? replaced))
+                    {
+                        replaced.Dispose();
+                    }
+                    _blockActionRegistrations[registration.Id] = handle;
+                    return null;
+                }
             case PluginRpc.CommandsTryExecute:
                 return _context.Commands.TryExecute(Get<CommandRef>(payload).Id);
             case PluginRpc.StorageGet:
@@ -543,6 +569,14 @@ internal sealed class PluginCapabilityRouter : IDisposable
                     }
                     break;
                 }
+            case PluginRpc.TerminalBlockActionUnregister:
+                {
+                    if (_blockActionRegistrations.TryRemove(Get<CommandRef>(payload).Id, out IDisposable? handle))
+                    {
+                        handle.Dispose();
+                    }
+                    break;
+                }
         }
     }
 
@@ -579,7 +613,9 @@ internal sealed class PluginCapabilityRouter : IDisposable
             SupportsDownloadOperations = _context.RemoteFs.SupportsDownloadOperations,
             // 条件撤回按实际能力宣告:插件进程据此决定发 fs/transfer/withdraw 还是在本地直接抛不支持。
             SupportsTransferWithdraw = _context.RemoteFs.SupportsTransferWithdraw,
-            SupportsNotifications = _context.Ui.SupportsNotifications
+            SupportsNotifications = _context.Ui.SupportsNotifications,
+            // 命令块动作按终端能力的实际支持宣告;没宣告时插件进程不发 terminal/blockAction/register、本地直接抛不支持。
+            SupportsCommandBlockActions = _context.Terminal.SupportsCommandBlockActions
         };
     }
 
@@ -633,6 +669,11 @@ internal sealed class PluginCapabilityRouter : IDisposable
             handle.Dispose();
         }
         _commandRegistrations.Clear();
+        foreach (IDisposable handle in _blockActionRegistrations.Values)
+        {
+            handle.Dispose();
+        }
+        _blockActionRegistrations.Clear();
         // 在途的流式读取随插件停用释放。
         // 走异步释放、不等它:远端文件流的关闭是一次 SSH_FXP_CLOSE 往返,同步 Dispose
         // 只能阻塞着等网络(sync-over-async),而这里在插件停用 / 崩溃的路径上。

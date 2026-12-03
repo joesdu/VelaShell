@@ -4,6 +4,7 @@ using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
+using VelaShell.Core.Tests.Ssh;
 using VelaShell.Infrastructure.Ssh;
 
 namespace VelaShell.Core.Tests.Sftp;
@@ -192,29 +193,29 @@ public sealed class RemoteSearchDockerTests
         RequireContainer();
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         var gbk = System.Text.Encoding.GetEncoding("GBK");
-        const string Directory = "中文目录";
-        const string File = "报告.txt";
+        const string directoryName = "中文目录";
+        const string fileName = "报告.txt";
         await using VelaSshClientWrapper ssh = await ConnectAsync("vela-bash", TestContext.CancellationToken);
         string root = $"{Root}/gbk";
         RemoteCommandResult created = await ssh.RunCommandDetailedAsync(
             "sh -c 'd=$(printf \"$2_\"); d=${d%_}; f=$(printf \"$3_\"); f=${f%_}; mkdir -p \"$1/$d\" && printf \"needle\\n\" > \"$1/$d/$f\"' fixture " +
-            RemoteSha256.Quote(root) + " " + RemoteSha256.Quote(Octal(gbk, Directory)) + " " + RemoteSha256.Quote(Octal(gbk, File)),
+            RemoteSha256.Quote(root) + " " + RemoteSha256.Quote(Octal(gbk, directoryName)) + " " + RemoteSha256.Quote(Octal(gbk, fileName)),
             TestContext.CancellationToken);
         Assert.AreEqual(0, created.ExitCode, created.StandardError);
 
         RemoteSearchService gbkService = Service(ssh, "vela-bash", out Guid gbkSession, fileNameEncoding: "GBK");
         (RemoteSearchOutcome outcome, List<RemoteSearchHit> hits) = await SearchAsync(gbkService, gbkSession, new(root, "报告"));
         Assert.AreEqual(RemoteSearchStatus.Completed, outcome.Status, outcome.Detail);
-        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{Directory}/{File}", false)], hits);
+        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{directoryName}/{fileName}", false)], hits);
 
-        (_, List<RemoteSearchHit> fromGbkDirectory) = await SearchAsync(gbkService, gbkSession, new($"{root}/{Directory}", null, "needle"));
-        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{Directory}/{File}", false)], fromGbkDirectory,
+        (_, List<RemoteSearchHit> fromGbkDirectory) = await SearchAsync(gbkService, gbkSession, new($"{root}/{directoryName}", null, "needle"));
+        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{directoryName}/{fileName}", false)], fromGbkDirectory,
             "从 GBK 名字的目录起找:目录名要编成 GBK 字节交给 find");
 
         RemoteSearchService utf8Service = Service(ssh, "vela-bash", out Guid utf8Session);
         (_, List<RemoteSearchHit> utf8) = await SearchAsync(utf8Service, utf8Session, new(root, "*.txt"));
         Assert.HasCount(1, utf8);
-        Assert.DoesNotContain(Directory, utf8[0].Path, "UTF-8 会话照旧按 UTF-8 解:GBK 字节显示不出中文");
+        Assert.DoesNotContain(directoryName, utf8[0].Path, "UTF-8 会话照旧按 UTF-8 解:GBK 字节显示不出中文");
     }
 
     /// <summary>
@@ -228,19 +229,19 @@ public sealed class RemoteSearchDockerTests
         RequireContainer();
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         var big5 = System.Text.Encoding.GetEncoding("Big5");
-        const string File = "功能.txt";
+        const string fileName = "功能.txt";
         await using VelaSshClientWrapper ssh = await ConnectAsync("vela-bash", TestContext.CancellationToken);
         string root = $"{Root}/big5";
         RemoteCommandResult created = await ssh.RunCommandDetailedAsync(
             "sh -c 'f=$(printf \"$2_\"); f=${f%_}; mkdir -p \"$1\" && printf \"x\\n\" > \"$1/$f\" && printf \"x\\n\" > \"$1/other.txt\"' fixture " +
-            RemoteSha256.Quote(root) + " " + RemoteSha256.Quote(Octal(big5, File)),
+            RemoteSha256.Quote(root) + " " + RemoteSha256.Quote(Octal(big5, fileName)),
             TestContext.CancellationToken);
         Assert.AreEqual(0, created.ExitCode, created.StandardError);
 
         RemoteSearchService service = Service(ssh, "vela-bash", out Guid session, fileNameEncoding: "Big5");
         (RemoteSearchOutcome outcome, List<RemoteSearchHit> hits) = await SearchAsync(service, session, new(root, "功能"));
         Assert.AreEqual(RemoteSearchStatus.Completed, outcome.Status, outcome.Detail);
-        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{File}", false)], hits);
+        Assert.AreSequenceEqual([new RemoteSearchHit($"{root}/{fileName}", false)], hits);
     }
 
     private static string Octal(System.Text.Encoding encoding, string value) =>
@@ -293,7 +294,7 @@ public sealed class RemoteSearchDockerTests
             Password = TestPassword,
         };
         SshConnectionAssembler.Assembled assembled = SshConnectionAssembler.Create(
-            info, hostKey: null, settings: null, prompt: null, alerts: null, proxyResolver: null);
+            info, hostKey: FixtureHostKeys.Create(), settings: null, prompt: null, alerts: null, proxyResolver: null);
         VelaSshClientWrapper wrapper = new(assembled.Connect, assembled.ConnectTimeout, info.Ssh);
         await wrapper.ConnectAsync(cancellationToken);
         return wrapper;

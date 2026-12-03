@@ -92,8 +92,10 @@
            “同步输入”频道,不再占用标题栏图标)。
            侧栏折叠按钮不放这里:它是布局开关,而这一排全是"打开某个东西",
            混进去这排就开始变成杂物抽屉 —— 折叠入口在侧栏工具栏自己那一行。 -->
+      <!-- 主密码锁屏期间整组藏起来:解锁之前什么都打不开。 -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
-                  VerticalAlignment="Center" Margin="0,0,10,0">
+                  VerticalAlignment="Center" Margin="0,0,10,0"
+                  IsVisible="{Binding !IsLockScreenVisible}">
         <Button Theme="{StaticResource VelaTitleActionButtonTheme}"
                 ToolTip.Tip="{loc:Localize Menu_SearchTerminalTip}"
                 Command="{Binding RunCommand}" CommandParameter="search.terminal">

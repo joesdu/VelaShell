@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Protocols;
 using VelaShell.PluginSdk.Protocols;
@@ -46,6 +47,8 @@ public sealed record PluginWorkspaceSession(Guid SessionId, string TypeName, IWo
 /// <param name="registry">连接类型注册表。</param>
 public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : IPluginConnectionSource
 {
+    private static readonly ILogger Log = AppLog.For("PluginWorkspace");
+
     private readonly ConcurrentDictionary<Guid, (string TypeId, IWorkspaceDocument Document)> _sessions = new();
 
     /// <summary>界面层提供的同步关闭入口;设置后更新会等待标签页和隧道完成收尾。</summary>
@@ -105,14 +108,17 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
                 {
                     // 会话已经从登记里摘掉了;不通知的话,随后停用插件时它不会再收到 SessionAbandoned,
                     // 标签页就挂在一个已死的插件上。继续关剩下的会话。
-                    Trace.WriteLine($"[PluginWorkspace] Close callback for '{pair.Value.TypeId}' threw: {ex.Message}");
+                    Log.LogWarning("Close callback for '{TypeId}' threw: {Error}", pair.Value.TypeId, ex.Message);
                     try
                     {
                         SessionAbandoned?.Invoke(pair.Key);
                     }
                     catch (Exception abandonEx)
                     {
-                        Trace.WriteLine($"[PluginWorkspace] Abandon handler for '{pair.Value.TypeId}' threw: {abandonEx.Message}");
+                        if (Log.IsEnabled(LogLevel.Information))
+                        {
+                            Log.LogInformation("Abandon handler for '{TypeId}' threw: {Message}", pair.Value.TypeId, abandonEx.Message);
+                        }
                     }
                 }
             }
@@ -124,7 +130,7 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[PluginWorkspace] Close handler for '{pair.Value.TypeId}' threw: {ex.Message}");
+                    Log.LogWarning("Close handler for '{TypeId}' threw: {Error}", pair.Value.TypeId, ex.Message);
                 }
                 try
                 {
@@ -132,7 +138,7 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[PluginWorkspace] Dispose for '{pair.Value.TypeId}' threw: {ex.Message}");
+                    Log.LogWarning("Dispose for '{TypeId}' threw: {Error}", pair.Value.TypeId, ex.Message);
                 }
             }
         }
@@ -146,7 +152,7 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginWorkspace] Surface change handler threw: {ex.Message}");
+            Log.LogWarning("Surface change handler threw: {Error}", ex.Message);
         }
     }
 
@@ -269,7 +275,7 @@ public sealed class PluginWorkspaceLauncher(PluginProtocolRegistry registry) : I
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[PluginWorkspace] Abandon handler for '{connectionTypeId}' threw: {ex.Message}");
+                Log.LogWarning("Abandon handler for '{ConnectionTypeId}' threw: {Error}", connectionTypeId, ex.Message);
             }
         }
     }

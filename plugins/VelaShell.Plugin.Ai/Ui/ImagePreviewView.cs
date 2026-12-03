@@ -55,9 +55,9 @@ internal sealed class ImagePreviewView : Grid
             Margin = new Thickness(8, 4),
             Children =
             {
-                Action("−", loc["ImageZoomOut"], () => SetZoom(_zoom / 1.25)),
+                Action("−", loc["ImageZoomOut"], () => SetZoom(_zoom / 1.25), glyph: true),
                 _percentage,
-                Action("+", loc["ImageZoomIn"], () => SetZoom(_zoom * 1.25)),
+                Action("+", loc["ImageZoomIn"], () => SetZoom(_zoom * 1.25), glyph: true),
                 Action(loc["ImageActualSize"], loc["ImageActualSize"], () => SetZoom(1)),
                 Action(loc["ImageFitWindow"], loc["ImageFitWindow"], Fit)
             }
@@ -129,9 +129,10 @@ internal sealed class ImagePreviewView : Grid
         _percentage.Text = (_zoom * 100).ToString("0.#", CultureInfo.CurrentCulture) + "%";
     }
 
-    private static Button Action(string text, string description, Action action)
+    private static Button Action(string text, string description, Action action, bool glyph = false)
     {
         var button = new Button { Content = text };
+        if (glyph) button.CornerRadius = new CornerRadius(3);
         button[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
         ToolTip.SetTip(button, description);
         AutomationProperties.SetName(button, description);

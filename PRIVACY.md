@@ -45,7 +45,7 @@ computer unless you explicitly enable the optional sync feature described below.
 | --- | --- |
 | Connection profiles (host, port, username), groups, and settings | `~/.velashell` |
 | Passwords and private-key passphrases you choose to save, including those of shared credentials (one username and password / key reused by many connections) and the network proxy password in your settings | Same folder, encrypted with AES-256 |
-| The encryption key protecting the above | Generated on your device. On macOS it is kept in the login keychain and on Linux in the Secret Service (gnome-keyring, KWallet and the like); the data folder only holds entry ids. If the system keychain is unavailable it is kept in the data folder (plain, readable only by you). On Windows it is kept in the data folder, bound to your Windows account with DPAPI. If you turn on the optional master password, the key is additionally wrapped with a key derived from it (Argon2id); the data folder then also holds `secret.key.mp` (salt and parameters only) |
+| The encryption key protecting the above | Generated on your device. On macOS it is kept in the login keychain and on Linux in the Secret Service (gnome-keyring, KWallet and the like); the data folder only holds entry ids. If the system keychain is unavailable it is kept in the data folder (plain, readable only by you). On Windows it is kept in the data folder, bound to your Windows account with DPAPI. If you turn on the optional master password, the key is additionally wrapped with a key derived from it (Argon2id); the data folder then also holds `secret.key.mp` (salt and parameters only). If you also turn on quick unlock, one more random key is created that unwraps it as well: on Windows it is encrypted by a Windows Hello key held in the TPM (the ciphertext goes into `secret.key.mp`), on macOS it is kept in a keychain item that only Touch ID can read; it never leaves the device |
 | Known SSH host keys | Same folder |
 | Saved commands and snippets | Same folder |
 | Window sizes and positions, plus the file panes' column widths and split ratio (one copy for all connections, not part of the settings) | Same folder |
@@ -54,8 +54,10 @@ computer unless you explicitly enable the optional sync feature described below.
 | Diagnostic logs — application events, crash reports, and one line per ended SSH connection (`user@host:port`, when it connected, reason) | `logs` subfolder, auto-deleted after 7 days |
 | Transfer records — one line per upload or download (local path, remote path, result; on by default, Settings → File transfer) — plus the external-editing log (`remote-edit-yyyyMMdd.log`), the VcXsrv log (`vcxsrv-yyyyMMdd.log`, Windows only) and each plugin's own log | `logs` subfolder (the transfer-record folder can be changed); transfer records are deleted after the retention period you set, external-editing and VcXsrv logs are stored by day and kept for 7 days by default, plugin logs are stored as `plugins/<plugin id>-yyyyMMdd.log` and kept for 7 days by default |
 | Audit log — connection results (`user@host:port`), host-key decisions, external logins, and changes to connection profiles (name and `user@host:port`), settings and shared credentials: which part changed and where the change came from (local edit, cloud sync, import, login prompt), never passwords or setting values | `~/.velashell`; records older than the retention period you set (default 180 days) are deleted at startup |
+| Command history — each command line you submit in a terminal (shown with echo, so passwords typed at a prompt are not recorded), with the host (`user@host` or the local shell name), the working directory, the exit code and the duration; lines starting with a space are skipped. Used by the command-history window (`Ctrl+Shift+H`) and, as a separate shorter list, by command suggestions | `~/.velashell`; the newest 10,000 entries are kept, older ones are removed; "Clear all" in the window deletes them. Not included in cloud sync or session-archive export |
 | Offline IP geolocation database, if you add one | `geoip` subfolder |
 | Plugins you manually install | `~/.velashell/plugins` |
+| AI assistant memory — notes the agent saves during conversations, or that you add yourself, carried across conversations (preferences, facts about your environment); used only in the desktop chat panel, and you can view, edit, delete or turn it off under Configure tools → Memory | The AI plugin's own data folder (`memory.json`), removed when the plugin is uninstalled |
 
 The application data folder is `~/.velashell` on Windows, macOS, and Linux. On first launch
 after this location changed, VelaShell migrates the former platform-specific data directory
@@ -114,7 +116,9 @@ VelaShell connects to the network only in these situations:
    <https://market.easilynet.top> for updates using **the ids of user-installed plugins**; bundled
    plugins and development mounts are excluded. You can also check again manually. Opening the
    **Plugin Store** tab loads its catalog; searching, sorting and paging send the entered search
-   text, sort order, page number and page size. Selecting an entry (including the first result
+   text, sort order, page number and page size. Catalog requests also send the ids of locally present
+   plugins (including disabled, bundled and development plugins) so the store can exclude them before
+   paging. After the catalog has been opened, installing or removing a plugin refreshes it. Selecting an entry (including the first result
    selected automatically) requests details using its plugin id. These requests contain no account,
    token or installation identifier; the server also sees your IP address. Requests happen through
    these actions, not at startup or on a background timer. Store descriptions do not load remote
@@ -142,7 +146,10 @@ VelaShell connects to the network only in these situations:
 
 8. **AI assistant web search — off by default.** The AI assistant plugin sends your questions,
    and the context you let it read, to the model provider **you** configure; nothing goes there
-   until you add one. Separately, it can give the model two web tools, `web_search` and
+   until you add one. **Ask AI about this command** in the terminal gutter likewise only attaches
+   that command block (the command, the tail of its output, the exit code, `user@host` and the
+   working directory) and prefills a question; nothing is sent until you press Send. Separately,
+   it can give the model two web tools, `web_search` and
    `web_fetch`, but only after you tick "Let the assistant search and read the web" in its global
    settings. With that on, the search words the model writes — in troubleshooting these are often
    error messages, host names, or internal service names — are sent to the SearXNG instance set
@@ -270,7 +277,7 @@ VelaShell 发起的每一个网络连接,都完整列在下方。
 | --- | --- |
 | 连接配置(主机、端口、用户名)、分组与应用设置 | `~/.velashell` |
 | 你选择保存的密码与私钥口令,包括共享凭据(多条连接共用的一套用户名与密码 / 密钥)里的,以及设置里的网络代理密码 | 同上,以 AES-256 加密 |
-| 保护上述内容的加密密钥 | 在你的设备上生成。macOS 上存进登录钥匙串,Linux 上存进 Secret Service(gnome-keyring、KWallet 等),数据目录里只留条目编号;系统密钥链用不了时存在数据目录里(明文,仅本人可读)。Windows 上存在数据目录里,以 DPAPI 绑定当前 Windows 用户。开了可选的主密码时,这把密钥另用主密码派生的密钥(Argon2id)包一层,数据目录里多一个 `secret.key.mp`(只有盐与参数) |
+| 保护上述内容的加密密钥 | 在你的设备上生成。macOS 上存进登录钥匙串,Linux 上存进 Secret Service(gnome-keyring、KWallet 等),数据目录里只留条目编号;系统密钥链用不了时存在数据目录里(明文,仅本人可读)。Windows 上存在数据目录里,以 DPAPI 绑定当前 Windows 用户。开了可选的主密码时,这把密钥另用主密码派生的密钥(Argon2id)包一层,数据目录里多一个 `secret.key.mp`(只有盐与参数)。再开了快速解锁时,另有一串同样能解开它的随机密钥:Windows 上由放在 TPM 里的 Windows Hello 密钥加密(密文记在 `secret.key.mp` 里),macOS 上存成一条只有 Touch ID 读得出的钥匙串条目;都不离开本机 |
 | 已知的 SSH 主机密钥 | 同上 |
 | 快捷命令与代码片段 | 同上 |
 | 窗口的尺寸与位置,以及文件栏的列宽与分栏比例(所有连接共用一份,不在设置里) | 同上 |
@@ -279,8 +286,10 @@ VelaShell 发起的每一个网络连接,都完整列在下方。
 | 诊断日志 —— 应用事件、崩溃记录,以及每条 SSH 连接结束时的一行(`用户@主机:端口`、连上的时刻、原因) | `logs` 子目录,7 天后自动清理 |
 | 传输记录 —— 每次上传、下载一行(本机路径、远端路径、结果;默认开,设置 → 文件传输),以及外部编辑日志(`remote-edit-yyyyMMdd.log`)、VcXsrv 日志(`vcxsrv-yyyyMMdd.log`,仅 Windows)与各插件自己的日志 | `logs` 子目录(传输记录的目录可改);传输记录按你设定的保留天数清理,外部编辑与 VcXsrv 日志按天保存、默认保留 7 天,插件日志保存为 `plugins/<插件 id>-yyyyMMdd.log`、默认保留 7 天 |
 | 审计日志 —— 连接成败(`用户@主机:端口`)、主机指纹的裁决、外部拉起的登录,以及连接配置(名称与 `用户@主机:端口`)、设置、共享凭据的改动:只记改了哪一块与改动的来源(本机编辑、云同步、导入、登录框),不记密码与设置的值 | `~/.velashell`;启动时删掉超过保留期(默认 180 天,可设)的记录 |
+| 命令历史 —— 你在终端里提交的每一行命令(经回显校验,所以在提示符下敲的密码不会进来),以及主机(`用户@主机` 或本地 shell 名)、工作目录、退出码与耗时;以空格开头的行不记。供命令历史窗口(`Ctrl+Shift+H`)使用;命令建议另有一份更短的列表 | `~/.velashell`;只留最新的 10000 条,更早的删掉;窗口里的「清空全部」会删光。云同步与会话归档导出都不带它 |
 | 离线 IP 归属地数据库(如果你添加了) | `geoip` 子目录 |
 | 你手动安装的插件 | `~/.velashell/plugins` |
+| AI 助手的记忆 —— Agent 在对话中保存、或你手动添加的跨对话笔记(偏好、环境事实等),只在桌面聊天面板使用,可在「配置工具 → 记忆」查看、编辑、删除或整体关闭 | AI 插件自己的数据目录(`memory.json`),卸载插件时随之删除 |
 
 应用数据目录在 Windows、macOS 与 Linux 上统一为 `~/.velashell`。位置变更后的首次启动会把
 原平台数据目录迁入此目录，校验成功后删除原目录。
@@ -326,7 +335,8 @@ VelaShell 仅在以下情形联网:
 5. **插件商店浏览、安装与更新检查。** 打开「插件管理」时,向
    <https://market.easilynet.top> 查询**用户安装插件的 id** 是否有新版;不包含应用自带与开发挂载的插件,
    也可手动再次检查。切换到「插件商店」才加载目录;搜索、排序、翻页会发送输入的关键词、排序方式、
-   页码与每页条数。选择条目(包括自动选中的首个结果)时,用插件 id 请求详情。这些请求不带账号、
+   页码与每页条数。目录请求还会发送本机已有的插件 ID（含已禁用、内置和开发挂载的插件），供服务端在分页前排除。
+   商店打开后，安装或卸载插件会重新加载目录。选择条目(包括自动选中的首个结果)时,用插件 id 请求详情。这些请求不带账号、
    令牌或安装标识符;服务器也会看到你的 IP 地址。请求由上述操作触发,不在启动时或后台定时发生。
    商店描述不加载远程图片,链接只有点击后才在浏览器打开。只有点「安装」「更新到 …」「全部更新」
    才按所选插件 id 与版本请求下载;只走 https,且商店必须声明 SHA-256 摘要,安装前核对。
@@ -344,7 +354,9 @@ VelaShell 仅在以下情形联网:
    可随时关闭或删除该 Gist。
 
 8. **AI 助手的网络检索 —— 默认关闭。** AI 助手插件把你的提问、以及你允许它读取的上下文,
-   发给**你自己**配置的模型供应商;一家都没配之前什么都不发。另外,它能给模型两个网络工具
+   发给**你自己**配置的模型供应商;一家都没配之前什么都不发。终端侧栏的「交给 AI 分析」也只是把
+   那条命令块(命令、块尾的输出、退出码、`用户@主机` 与工作目录)挂成附件、在输入框里预填一句问题,
+   你按发送之前不会发出去。另外,它能给模型两个网络工具
    `web_search` 与 `web_fetch`,但只有在你于它的全局设置里勾上「允许助手检索并阅读网页」之后才有。
    打开后,模型写的检索词 —— 排障时常常是报错原文、主机名或内网服务名 —— 会发到那个开关下方
    设置的 SearXNG 实例。**默认是开发者运营的公共实例 <https://searxng.easilynet.top>**,

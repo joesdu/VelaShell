@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Net.NetworkInformation;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Net;
 
@@ -34,6 +35,8 @@ public interface IConnectivityMonitor : IDisposable
 /// </remarks>
 public sealed class ConnectivityMonitor : IConnectivityMonitor
 {
+    private static readonly ILogger Log = AppLog.For("ConnectivityMonitor");
+
     /// <summary>信号合并窗口。见类型注释:唤醒时网卡会连着抖好几下。</summary>
     private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(2);
 
@@ -50,7 +53,7 @@ public sealed class ConnectivityMonitor : IConnectivityMonitor
         }
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
         {
-            Trace.WriteLine($"[ConnectivityMonitor] 网络事件不可用:{ex.Message}");
+            Log.LogWarning("网络事件不可用:{Error}", ex.Message);
         }
     }
 
@@ -96,7 +99,7 @@ public sealed class ConnectivityMonitor : IConnectivityMonitor
         }
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
         {
-            Trace.WriteLine($"[ConnectivityMonitor] 退订网络事件失败(订阅时多半也失败过):{ex.Message}");
+            Log.LogWarning("退订网络事件失败(订阅时多半也失败过):{Error}", ex.Message);
         }
         _debounce.Dispose();
     }

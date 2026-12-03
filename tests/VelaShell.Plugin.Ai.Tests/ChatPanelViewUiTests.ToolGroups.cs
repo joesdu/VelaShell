@@ -42,16 +42,15 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsTrue(group.Classes.Contains("grouped"));
                 List<Border> cards = ToolItems(group);
                 Assert.HasCount(4, cards);
-                CollectionAssert.AreEqual(new[] { false, false, true, true }, cards.Select(c => c.IsVisible).ToArray(),
-                    "运行中只露出最近两张");
+                Assert.AreSequenceEqual([false, false, true, true], [.. cards.Select(c => c.IsVisible)], "运行中只露出最近两张");
 
                 bubble.AppendText("Disk usage is fine.");
                 await PumpAsync();
                 Assert.IsTrue(cards.All(c => !c.IsVisible), "模型开始写字后,前面这一串收成一行");
                 string header = string.Join(" ", group.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
-                StringAssert.Contains(header, "Ran 4 actions");
-                StringAssert.Contains(header, "run_command ×3");
-                StringAssert.Contains(header, "1 need attention");
+                Assert.Contains("Ran 4 actions", header);
+                Assert.Contains("run_command ×3", header);
+                Assert.Contains("1 need attention", header);
 
                 Grid groupHeader = group.GetVisualDescendants().OfType<Grid>().First(g => g.IsVisible);
                 Press(groupHeader);
@@ -61,11 +60,11 @@ public sealed partial class ChatPanelViewUiTests
                 bubble.FinishStreaming("model", DateTimeOffset.Now, TimeSpan.FromSeconds(42));
                 await PumpAsync();
                 Border fold = bubble.Root.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("processFold"));
-                Assert.IsTrue(fold.GetVisualDescendants().Contains(group), "工具组收进「工作过程」");
+                Assert.Contains(group, fold.GetVisualDescendants(), "工具组收进「工作过程」");
                 Assert.Contains(t => t.Text?.StartsWith("Work log · 4 actions", StringComparison.Ordinal) == true,
                     fold.GetVisualDescendants().OfType<TextBlock>());
                 MarkdownRenderer conclusion = bubble.Root.GetVisualDescendants().OfType<MarkdownRenderer>().Single();
-                Assert.IsFalse(fold.GetVisualDescendants().Contains(conclusion), "结论正文留在外面");
+                Assert.DoesNotContain(conclusion, fold.GetVisualDescendants(), "结论正文留在外面");
             }
             finally { panel.Detach(); window.Close(); }
         });
@@ -97,7 +96,7 @@ public sealed partial class ChatPanelViewUiTests
                 cancelled.AppendText("partial");
                 cancelled.FinishStreaming(cancelled: true);
                 await PumpAsync();
-                Assert.IsFalse(cancelled.Root.GetVisualDescendants().OfType<Border>().Any(b => b.Classes.Contains("processFold")));
+                Assert.DoesNotContain(b => b.Classes.Contains("processFold"), cancelled.Root.GetVisualDescendants().OfType<Border>());
             }
             finally { panel.Detach(); window.Close(); }
         });
@@ -126,8 +125,8 @@ public sealed partial class ChatPanelViewUiTests
                 Press(card.GetVisualDescendants().OfType<Grid>().First());
                 await PumpAsync();
                 string details = card.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text!.ReplaceLineEndings("\n");
-                StringAssert.Contains(details, "command:\n  python3 - <<'PY'\n  print('中文')\n  PY");
-                StringAssert.Contains(details, "output: 中文");
+                Assert.Contains("command:\n  python3 - <<'PY'\n  print('中文')\n  PY", details);
+                Assert.Contains("output: 中文", details);
                 Assert.DoesNotContain("\\u", details);
             }
             finally { panel.Detach(); window.Close(); }

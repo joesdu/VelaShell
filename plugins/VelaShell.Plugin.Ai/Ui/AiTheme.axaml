@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+  <StreamGeometry x:Key="AiIcon.cable">M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z M17 21v-2 M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10 M21 21v-2 M3 5V3 M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z M7 5V3</StreamGeometry>
   <!-- lucide brain:聊天面板顶栏"模型配置"按钮的图标(原来用宿主的 Icon.settings 齿轮,
        与设置窗口标题栏上的"全局设置"齿轮撞了含义)。几何内联,不依赖宿主 Icon.* 资源。 -->
   <StreamGeometry x:Key="AiIcon.brain">M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4 M17.599 6.5a3 3 0 0 0 .399-1.375 M6.003 5.125A3 3 0 0 0 6.401 6.5 M3.477 10.896a4 4 0 0 1 .585-.396 M19.938 10.5a4 4 0 0 1 .585.396 M6 18a4 4 0 0 1-1.967-.516 M19.967 17.484A4 4 0 0 1 18 18</StreamGeometry>
@@ -115,7 +116,7 @@
        选中态换 VelaAccentDim 半透明底 + 强调色描边(与宿主"强调药丸"同一配方)。
        之所以自带 ControlTheme 而不是依赖宿主资源:隔离进程宿主只下发 Vela* 令牌,
        不下发宿主的 ControlTheme;令牌缺失时属性回落默认值,依然可用。 -->
-  <ControlTheme x:Key="AiChipToggleTheme" TargetType="ToggleButton">
+  <ControlTheme x:Key="AiChipButtonTheme" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
@@ -149,6 +150,15 @@
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="AiChipToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource AiChipButtonTheme}">
     <Style Selector="^:checked">
       <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
@@ -337,6 +347,52 @@
     <Style Selector="^:disabled">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
       <Setter Property="Cursor" Value="Arrow" />
+    </Style>
+  </ControlTheme>
+
+  <!-- 开关(「配置工具」里每一行行尾那枚,仿 VS Code Copilot 的配置界面)。
+       套在 CheckBox 上而不是另起一个控件:勾选语义(IsChecked、IsCheckedChanged、三态的"部分启用")原样沿用,
+       只换外观。宿主的 ToggleSwitch 是 Fluent 默认样子,而且隔离进程拿不到宿主样式,所以插件自己画:
+       28×16 轨道 + 10 的圆钮;关 = 主描边 + 灰钮,开 = 强调色底 + AccentForeground 钮,
+       部分启用(IsChecked = null)= 强调描边 + 钮停在中间。几何与颜色全走令牌,不写颜色字面量。 -->
+  <ControlTheme x:Key="AiSwitchTheme" TargetType="CheckBox">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="PART_Track" Width="28" Height="16" CornerRadius="8" BorderThickness="1"
+                Background="Transparent" BorderBrush="{DynamicResource VelaBorderSecondary}">
+          <Ellipse x:Name="PART_Knob" Width="10" Height="10" HorizontalAlignment="Left" Margin="2,0,0,0"
+                   VerticalAlignment="Center" Fill="{DynamicResource VelaTextMuted}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#PART_Track">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+    </Style>
+    <Style Selector="^:checked /template/ Border#PART_Track">
+      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:checked /template/ Ellipse#PART_Knob">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+      <Setter Property="Fill" Value="{DynamicResource VelaAccentForeground}" />
+    </Style>
+    <Style Selector="^:indeterminate /template/ Border#PART_Track">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:indeterminate /template/ Ellipse#PART_Knob">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Fill" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:focus-visible /template/ Border#PART_Track">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
     </Style>
   </ControlTheme>
 

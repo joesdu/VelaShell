@@ -9,12 +9,14 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
 using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Import;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Processes;
 using VelaShell.Core.Resources;
@@ -23,6 +25,8 @@ using VelaShell.Core.Ssh;
 using VelaShell.Docking;
 using VelaShell.Docking.Controls;
 using VelaShell.Infrastructure.Diagnostics;
+using VelaShell.Infrastructure.Plugins;
+using VelaShell.PluginSdk;
 using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Security;
@@ -34,6 +38,11 @@ namespace VelaShell.Views;
 /// <summary>应用主窗口:自绘无边框标题栏、侧边栏与终端主区的宿主,统筹连接、设置、会话恢复与关闭链路。</summary>
 public partial class MainWindow : Window
 {
+    private static readonly ILogger ConnectLog = AppLog.For("Connect");
+    private static readonly ILogger CredLog = AppLog.For("Cred");
+    private static readonly ILogger SecretsLog = AppLog.For("Secrets");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+
     /// <summary>任务管理器窗口尺寸在文档存储里的键。</summary>
     private const string ProcessManagerLayoutKey = "processManager";
 
@@ -49,8 +58,17 @@ public partial class MainWindow : Window
     /// <summary>「管理布局模板」窗口尺寸与位置在文档存储里的键。</summary>
     private const string LayoutTemplatesLayoutKey = "layoutTemplates";
 
+    /// <summary>同步输入频道管理窗口尺寸与位置在文档存储里的键。</summary>
+    private const string ChannelManagerLayoutKey = "channelManager";
+
     /// <summary>开着(或正在读布局、还没 Show)的「管理布局模板」窗口;读布局那一下之间连点两次也只开一扇。</summary>
     private LayoutTemplatesWindow? _layoutTemplatesWindow;
+
+    /// <summary>命令历史窗口尺寸与位置在文档存储里的键。</summary>
+    private const string CommandHistoryLayoutKey = "commandHistory";
+
+    /// <summary>开着(或正在读布局、还没 Show)的命令历史窗口;全程至多一扇。</summary>
+    private CommandHistoryWindow? _commandHistoryWindow;
 
     /// <summary>每个会话至多一扇任务管理器窗口,按会话标识去重。</summary>
     private readonly Dictionary<Guid, ProcessManagerView> _processManagers = [];
@@ -72,6 +90,9 @@ public partial class MainWindow : Window
 
     /// <summary>开着的会话健康巡检窗口(全程至多一扇)。</summary>
     private SessionHealthCheckWindow? _healthCheckWindow;
+
+    /// <summary>同步输入频道管理窗口;每个主窗口至多一扇,可从全局或频道入口复用。</summary>
+    private ChannelManagerWindow? _channelManagerWindow;
 
     private IDisposable? _fileBrowserVisibilitySub;
     private IDisposable? _sidebarCollapsedSub;
@@ -191,11 +212,17 @@ public partial class MainWindow : Window
             sidebar.SettingsRequested += (_, _) => _ = OpenSettingsAsync();
             sidebar.PluginsRequested += (_, _) => OpenPluginManager();
             sidebar.ImportSessionsRequested += (_, _) => _ = OpenSessionImportDialogAsync();
+            sidebar.ChannelManagerRequested += (_, _) => OpenChannelManager();
         }
         // 标签条上的「+」:停靠层只报是哪一格,在那一格里走 Ctrl+T 同一条新建逻辑。
         if (this.FindControl<DockWorkspaceControl>("DockHost") is { } dockHost)
         {
             dockHost.NewTabRequested += pane => (DataContext as MainWindowViewModel)?.OpenNewTabInPane(pane);
+            // 「+」旁边的「▾」:本机有本地 shell(Windows)才接,没接时停靠层不显示它。
+            if (LocalShellCatalog.DetectShells().Count > 0)
+            {
+                dockHost.NewTabMenuRequested += ShowNewTabMenu;
+            }
         }
         DataContextChanged += (_, _) =>
         {
@@ -204,6 +231,7 @@ public partial class MainWindow : Window
             RestoreAiRegion();
             UpdateAiRegionSize();
             ApplyKeymap(_keymapService?.Current ?? ShortcutKeymap.Default);
+            HookLockScreen();
         };
         ContentAreaGrid.SizeChanged += (_, _) => UpdateAiRegionSize();
         SidebarHost.SizeChanged += (_, _) => UpdateAiRegionSize();
@@ -225,6 +253,7 @@ public partial class MainWindow : Window
         ActualThemeVariantChanged += (_, _) =>
             ApplyBackgroundOpacities(_lastImageOpacity, _lastContentOpacity);
         Opened += OnWindowOpened;
+        Closed += (_, _) => _channelManagerWindow?.Close();
         Opened += (_, _) =>
             Win32WindowChrome.Attach(
                 this,
@@ -536,6 +565,9 @@ public partial class MainWindow : Window
             vm.LayoutTemplates.Dialogs = new LayoutTemplateDialogs(this);
             vm.LayoutTemplates.ManagerRequested += () =>
                 Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowLayoutTemplatesWindowAsync(vm.LayoutTemplates)));
+            // 命令面板「命令历史」/ Ctrl+Shift+H:非模态,全程至多一扇。
+            vm.CommandHistoryRequested += () =>
+                Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowCommandHistoryWindowAsync(vm)));
             // 标题栏"链路追踪":每个目标最多一扇窗,非模态。
             vm.TraceRouteRequested += (host, label) =>
                 Dispatcher.UIThread.Post(() => _ = OpenTraceRouteAsync(vm, host, label));
@@ -605,9 +637,10 @@ public partial class MainWindow : Window
                     new SessionTreeActions(this, vm, treeServices).Attach(tree);
                 }
             }
+            // 主密码开着、锁着:盖上锁屏(App 里看到主密码的头时已先临时盖上),解锁之前什么都做不了;
+            // 启动时恢复的会话也等它解开。不等它 —— 会话树照常在锁屏底下载入。
+            _ = vm.ShowLockScreenAtStartupAsync();
             await vm.InitializeAsync();
-            // 主密码开着、锁着:主窗口出现之后弹一次解锁框(可取消;下面恢复的会话与它共用同一个框)。不等它。
-            _ = vm.PromptUnlockAtStartupAsync();
         }
 
         // 外观/行为设置:启动时应用一次,设置保存后热更新。
@@ -1029,6 +1062,7 @@ public partial class MainWindow : Window
             {
                 e.Cancel = true;
                 Hide();
+                app.NotifyTrayHidden();
                 base.OnClosing(e);
                 return;
             }
@@ -1190,7 +1224,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    Trace.WriteLine($"[VelaShell] Saving the session layout failed: {ex.Message}");
+                    VelaShellLog.LogWarning("Saving the session layout failed: {Error}", ex.Message);
                 }
             }
             _settingsService.SaveSettingsAsync(settings).GetAwaiter().GetResult();
@@ -1564,6 +1598,100 @@ public partial class MainWindow : Window
         window.Show(this);
     }
 
+    /// <summary>
+    /// 打开(或前置)命令历史窗口。非模态:用户要一边看着它,一边往终端里插命令。
+    /// 已经开着时前置并把焦点交回搜索框。
+    /// </summary>
+    private async Task ShowCommandHistoryWindowAsync(MainWindowViewModel host)
+    {
+        if (_commandHistoryWindow is { } open)
+        {
+            if (open.IsVisible)
+            {
+                if (open.WindowState == WindowState.Minimized)
+                {
+                    open.WindowState = WindowState.Normal;
+                }
+                open.Activate();
+                open.SearchBox.Focus();
+            }
+            return;
+        }
+        var window = new CommandHistoryWindow
+        {
+            DataContext = new CommandHistoryViewModel(
+                host.GlobalCommandHistory, () => host.ActiveCommandOrigin, host.InsertIntoActiveTerminal),
+        };
+        _commandHistoryWindow = window;
+        window.Closed += (_, _) => _commandHistoryWindow = null;
+        // 尺寸与位置记忆(同布局模板、插件管理)。
+        if (Application.Current is App app && app.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
+        {
+            await layoutStore.RememberAsync(CommandHistoryLayoutKey, window);
+        }
+        window.Show(this);
+    }
+
+    /// <summary>打开或前置频道管理窗口，默认显示全部终端。</summary>
+    internal void OpenChannelManager() => FireAndForget.Run(OpenChannelManagerAsync);
+
+    private async Task OpenChannelManagerAsync()
+    {
+        if (DataContext is not MainWindowViewModel host)
+        {
+            return;
+        }
+
+        if (_channelManagerWindow is { } existing)
+        {
+            if (!existing.IsVisible)
+            {
+                return;
+            }
+            else
+            {
+                if (existing.WindowState == WindowState.Minimized)
+                {
+                    existing.WindowState = WindowState.Normal;
+                }
+                existing.Activate();
+                if (existing.DataContext is ChannelManagerViewModel model)
+                {
+                    model.FilterIndex = 0;
+                }
+                return;
+            }
+        }
+
+        ChannelManagerViewModel viewModel = new(host);
+        ChannelManagerWindow window = new() { DataContext = viewModel };
+        _channelManagerWindow = window;
+        window.Closed += (_, _) =>
+        {
+            viewModel.Dispose();
+            if (ReferenceEquals(_channelManagerWindow, window))
+            {
+                _channelManagerWindow = null;
+            }
+        };
+        if (Application.Current is App app && app.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
+        {
+            await layoutStore.RememberAsync(ChannelManagerLayoutKey, window);
+        }
+        if (IsVisible)
+        {
+            window.Show(this);
+        }
+        else
+        {
+            viewModel.Dispose();
+            if (ReferenceEquals(_channelManagerWindow, window))
+            {
+                _channelManagerWindow = null;
+            }
+        }
+    }
+
     /// <summary>打开(或前置)某个目标的链路追踪窗口。非模态,尺寸与位置与任务管理器一样记忆。</summary>
     private async Task OpenTraceRouteAsync(MainWindowViewModel vm, string host, string label)
     {
@@ -1680,7 +1808,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>打开设置窗口;<paramref name="section" /> 非空时直接落到那一分区。</summary>
-    private async Task OpenSettingsAsync(SettingsSectionKey? section = null)
+    private async Task OpenSettingsAsync(SettingsSectionKey? section = null, bool checkForUpdates = false)
     {
         if (Application.Current is not App app || app.Services?.GetService<SettingsViewModel>() is not { } settingsViewModel)
         {
@@ -1693,7 +1821,54 @@ public partial class MainWindow : Window
             settingsViewModel.SelectSection(target);
         }
         var dialog = new SettingsView { DataContext = settingsViewModel };
+        if (checkForUpdates)
+        {
+            dialog.Opened += (_, _) => FireAndForget.Run(async () =>
+                await settingsViewModel.CheckUpdatesCommand.Execute().FirstAsync());
+        }
         await dialog.ShowDialog(this);
+    }
+
+    /// <summary>提示用户升级宿主,以恢复因版本要求不满足而未启用的插件。</summary>
+    public async Task PromptForPluginUpgradeAsync(PluginManager pluginManager)
+    {
+        ArgumentNullException.ThrowIfNull(pluginManager);
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        (PluginDescriptor Plugin, string? Blocker)[] blockedPlugins = [.. pluginManager.Plugins
+            .Where(static plugin => plugin.State == PluginState.Incompatible && plugin.Manifest is not null)
+            .Select(plugin =>
+            {
+                PluginManifest manifest = plugin.Manifest!;
+                return (Plugin: plugin, Blocker: pluginManager.DescribeUpdateBlocker(
+                    manifest.ApiLevel, manifest.MinHostVersion, manifest.MinSdkVersion));
+            })
+            .Where(static item => item.Blocker is not null)
+            .OrderBy(static item => item.Plugin.Manifest!.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
+        if (blockedPlugins.Length == 0)
+        {
+            return;
+        }
+
+        string requirements = string.Join(Environment.NewLine,
+            blockedPlugins.Select(item => Strings.Format(
+                "PluginUpgrade_Requirement",
+                item.Plugin.Manifest!.DisplayName,
+                item.Blocker!)));
+        bool checkUpdates = await MessageDialog.ConfirmAsync(
+            this,
+            Strings.Get("PluginUpgrade_Title"),
+            Strings.Format("PluginUpgrade_Message", pluginManager.HostVersion, requirements),
+            Strings.Get("PluginUpgrade_CheckUpdates"),
+            Strings.Cancel,
+            MessageDialogKind.Warning);
+        if (checkUpdates && IsVisible)
+        {
+            await OpenSettingsAsync(SettingsSectionKey.About, checkForUpdates: true);
+        }
     }
 
     private PluginManagerWindow? _pluginManagerWindow;
@@ -1710,14 +1885,14 @@ public partial class MainWindow : Window
             return;
         }
         if (Application.Current is not App { Services: { } services }
-            || services.GetService<Infrastructure.Plugins.PluginManager>() is not { } manager)
+            || services.GetService<PluginManager>() is not { } manager)
         {
             return;
         }
         var viewModel = new PluginManagerViewModel(manager,
-            services.GetService<Infrastructure.Plugins.PluginPermissionGate>(),
+            services.GetService<PluginPermissionGate>(),
             services.GetService<Infrastructure.Plugins.Market.IPluginMarketClient>(),
-            services.GetService<Infrastructure.Plugins.PluginNotificationService>());
+            services.GetService<PluginNotificationService>());
         // 先占住槽位再去读布局:读的那一下里再点一次侧栏,只会激活这一扇,不会叠出第二扇。
         PluginManagerWindow window = new() { DataContext = viewModel };
         _pluginManagerWindow = window;
@@ -1896,7 +2071,7 @@ public partial class MainWindow : Window
                 catch (Exception ex)
                 {
                     // 说不出原因就按「解不开」说,不影响弹框。
-                    Trace.WriteLine($"[Secrets] Master key status unavailable for the login prompt: {ex.Message}");
+                    SecretsLog.LogWarning("Master key status unavailable for the login prompt: {Error}", ex.Message);
                 }
             }
             // 主密码锁着:说的是「锁着」,不是「密钥不在」。
@@ -1932,7 +2107,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
                 // 没存进去不影响这一次连接:副本上带着刚输的那一份。
-                Trace.WriteLine($"[Cred] Updating shared credential {updated.Id} failed: {ex.Message}");
+                CredLog.LogWarning("Updating shared credential {Id} failed: {Error}", updated.Id, ex.Message);
             }
         }
         if (result.SaveAsConnection && services?.GetService<IConnectionWorkflowService>() is { } workflow)
@@ -1948,7 +2123,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
             {
                 // 没存成不影响这一次连接:副本上带着刚输的凭据,照常去连,只是仍是一条临时连接。
-                Trace.WriteLine($"[Connect] Saving temporary profile {copy.Id} as a connection failed: {ex.Message}");
+                ConnectLog.LogWarning("Saving temporary profile {Id} as a connection failed: {Error}", copy.Id, ex.Message);
                 (DataContext as MainWindowViewModel)?.Toasts.Error(Strings.Format("Auth_SaveAsConnectionFailed", ex.Message));
             }
         }
@@ -2066,6 +2241,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyKeymap(ShortcutKeymap keymap)
     {
+        if (DataContext is MainWindowViewModel { IsLockScreenVisible: true })
+        {
+            KeyBindings.Clear(); // 锁屏期间一条都不登记:按键全交给锁屏上的输入框,解锁后按当前键位表重建
+            return;
+        }
         if (DataContext is MainWindowViewModel vm)
         {
             ShortcutKeyBindings.Apply(KeyBindings, keymap, vm.ShortcutCommand);
@@ -2087,6 +2267,7 @@ public partial class MainWindow : Window
     {
         if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Alt
             || DataContext is not MainWindowViewModel vm
+            || vm.IsLockScreenVisible
             || !vm.Layout.HasMultipleGroups
             || vm.RunCommand is null
             // 焦点在文件栏里时 Alt+← / Alt+→ 是那一栏的后退 / 前进(资源管理器口径),这里让路。

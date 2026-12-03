@@ -6,6 +6,7 @@
         xmlns:pvm="using:VelaShell.Presentation.ViewModels"
         xmlns:views="using:VelaShell.Views"
         xmlns:dockc="using:VelaShell.Docking.Controls"
+        xmlns:pc="using:VelaShell.Controls.Controls"
         xmlns:loc="using:VelaShell.Localization"
         mc:Ignorable="d" d:DesignWidth="1440" d:DesignHeight="900"
         x:Class="VelaShell.Views.MainWindow"
@@ -32,16 +33,19 @@
        窗口四周为自绘缩放抓取区(BeginResizeDrag)。
        macOS 例外:WindowChrome 在代码里换成 Full + 扩展客户区,用系统红绿灯、圆角与阴影,
        自绘的窗口按钮与缩放抓取区随之关闭(这里的 WindowDecorations="None" 是其余平台的值)。 -->
-  <!-- Windows 的阴影与 1px 外边框由 WindowChrome.axaml 的共用窗口模板绘制,
-       本面板由模板的内层框裁剪;最大化 / 全屏时模板撤掉阴影与边距。 -->
   <Panel>
     <!-- 背景图层(设置→外观→背景图片):铺在窗口最底层,UniformToFill。默认无图=不可见,行为与旧版一致。 -->
     <Image x:Name="BackgroundImageLayer" Stretch="UniformToFill" IsHitTestVisible="False" IsVisible="False" />
     <!-- 遮罩 scrim:铺在图片之上、所有内容之下的一层半透明主题底色。有图时所有内容背景令牌置透明,
          于是整窗内容一律透出「scrim+图片」,不存在多层嵌套叠加。Background/Opacity/可见性由 ApplyBackgroundOpacities 装配。 -->
     <Border x:Name="BackgroundScrim" IsHitTestVisible="False" IsVisible="False" />
-    <Grid RowDefinitions="Auto,*"
+    <Grid x:Name="WindowGrid" RowDefinitions="Auto,*"
           Margin="{Binding $parent[Window].OffScreenMargin}">
+
+    <!-- 主密码锁屏:主密码开着、锁着时盖住标题栏以下的全部内容(MainWindow.LockScreen.cs 同时把这一行别的层设成全透明、不参与命中,
+         标题栏只留窗口按钮)。ZIndex 高于提示浮层:锁着时连提示也不该露出来。 -->
+    <views:LockScreenView x:Name="LockScreenHost" Grid.Row="1" ZIndex="100"
+                          IsVisible="{Binding IsLockScreenVisible}" />
 
     <!-- 浮动传输提示(设计帧 9Ralg):右上角,非模态,仅在有传输进行时出现(规范 §9)。 -->
     <views:FileTransferView Grid.Row="1"
@@ -124,7 +128,58 @@
         <!-- Top Area: VelaDock 终端工作区(拖拽重排、边缘拖放/右键拆分分屏;
              浮动窗口按产品决策禁用)。视图按文档缓存复用 —— 切换标签不重建
              TerminalTabView,这是多标签切换流畅度的关键。 -->
-        <dockc:DockWorkspaceControl x:Name="DockHost" Grid.Row="0" Workspace="{Binding Layout}" />
+        <!-- 整个工作区空了时,「还没有打开任何会话」下面是 EmptyWorkspace 的快捷入口(新建远程连接 / 本地终端)。 -->
+        <dockc:DockWorkspaceControl x:Name="DockHost" Grid.Row="0" Workspace="{Binding Layout}"
+                                    EmptyWorkspaceContent="{Binding EmptyWorkspace}"
+                                    NewTabToolTip="{Binding NewTabToolTip}">
+          <dockc:DockWorkspaceControl.EmptyWorkspaceContentTemplate>
+            <DataTemplate x:DataType="vm:EmptyWorkspaceViewModel">
+              <StackPanel Spacing="14" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Hint}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           FontFamily="{DynamicResource VelaUiMonoFont}"
+                           FontSize="{DynamicResource VelaFontSize10}"
+                           Foreground="{DynamicResource VelaTextMuted}"
+                           Opacity="0.75" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                  <Button Theme="{StaticResource VelaAccentPillButtonTheme}" Command="{Binding NewConnectionCommand}"
+                          AutomationProperties.Name="{loc:Localize Dock_NewRemoteConnection}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.plus}" Foreground="{DynamicResource VelaAccentForeground}" />
+                      <TextBlock Text="{loc:Localize Dock_NewRemoteConnection}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Theme="{StaticResource VelaOutlineButtonTheme}" Command="{Binding OpenDefaultShellCommand}"
+                          IsVisible="{Binding HasLocalShells}"
+                          AutomationProperties.Name="{Binding OpenDefaultShellLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaAccent}" />
+                      <TextBlock Text="{Binding OpenDefaultShellLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding OtherShells}" HorizontalAlignment="Center" IsVisible="{Binding HasLocalShells}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalShellButton">
+                      <Button Classes="pane-action" Margin="3" Command="{Binding OpenCommand}"
+                              AutomationProperties.Name="{Binding Name}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <pc:LucideIcon Width="11" Height="11" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaTextTertiary}" />
+                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </dockc:DockWorkspaceControl.EmptyWorkspaceContentTemplate>
+        </dockc:DockWorkspaceControl>
 
         <!-- 水平拖拽条:5px 透明抓取区画成 1px 细线,使面板可在无粗分隔线的情况下拖拽。 -->
         <Border Grid.Row="1" Height="1" VerticalAlignment="Center"

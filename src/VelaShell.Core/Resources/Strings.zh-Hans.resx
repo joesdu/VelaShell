@@ -946,7 +946,7 @@
     <value>下载</value>
   </data>
   <data name="DownloadAs" xml:space="preserve">
-    <value>下载为…</value>
+    <value>下载为</value>
   </data>
   <data name="Refresh" xml:space="preserve">
     <value>刷新</value>
@@ -985,7 +985,7 @@
     <value>编辑路径 (Ctrl+L)</value>
   </data>
   <data name="Sftp_SearchOpen" xml:space="preserve">
-    <value>搜索远端文件…</value>
+    <value>搜索远端文件</value>
   </data>
   <data name="Sftp_FilterToggle" xml:space="preserve">
     <value>过滤当前目录</value>
@@ -994,7 +994,7 @@
     <value>按名称过滤</value>
   </data>
   <data name="Sftp_SearchHere" xml:space="preserve">
-    <value>在此目录中搜索…</value>
+    <value>在此目录中搜索</value>
   </data>
   <data name="Sftp_OpenTerminalHere" xml:space="preserve">
     <value>在此处打开终端</value>
@@ -1149,6 +1149,9 @@
   <data name="Disconnected" xml:space="preserve">
     <value>已断开</value>
   </data>
+  <data name="PacketLoss" xml:space="preserve">
+    <value>丢包率</value>
+  </data>
   <data name="Latency" xml:space="preserve">
     <value>延迟</value>
   </data>
@@ -1222,7 +1225,7 @@
     <value>主机密钥验证</value>
   </data>
   <data name="BrowseKeyFile" xml:space="preserve">
-    <value>浏览...</value>
+    <value>浏览</value>
   </data>
   <data name="ConnectionProfile" xml:space="preserve">
     <value>连接配置</value>
@@ -1303,7 +1306,7 @@
     <value>重命名</value>
   </data>
   <data name="MoveTo" xml:space="preserve">
-    <value>移动到…</value>
+    <value>移动到</value>
   </data>
   <data name="MoveToPrompt" xml:space="preserve">
     <value>移动到（目标完整路径）</value>
@@ -1318,7 +1321,7 @@
     <value>{0} 项失败,首个错误:{1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
-    <value>复制到…</value>
+    <value>复制到</value>
   </data>
   <data name="SftpCopyToPrompt" xml:space="preserve">
     <value>输入复制目标路径</value>
@@ -1526,6 +1529,9 @@
   </data>
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>打开本地终端:{0}</value>
+  </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>打开默认本地终端</value>
   </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>打开设置</value>
@@ -1954,10 +1960,10 @@
     <value>布局模板</value>
   </data>
   <data name="LayoutTemplate_SaveCurrent" xml:space="preserve">
-    <value>将当前布局存为模板…</value>
+    <value>将当前布局存为模板</value>
   </data>
   <data name="LayoutTemplate_Manage" xml:space="preserve">
-    <value>管理布局模板…</value>
+    <value>管理布局模板</value>
   </data>
   <data name="LayoutTemplate_None" xml:space="preserve">
     <value>还没有布局模板</value>
@@ -2050,10 +2056,10 @@
     <value>未命名标签页</value>
   </data>
   <data name="LayoutTemplate_Export" xml:space="preserve">
-    <value>导出…</value>
+    <value>导出</value>
   </data>
   <data name="LayoutTemplate_Import" xml:space="preserve">
-    <value>导入…</value>
+    <value>导入</value>
   </data>
   <data name="LayoutTemplate_ExportDialogTitle" xml:space="preserve">
     <value>导出布局模板</value>
@@ -2108,6 +2114,30 @@
   </data>
   <data name="Dock_NewTab" xml:space="preserve">
     <value>新建标签页</value>
+  </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>打开本地终端或新建连接</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>打开默认本地终端 ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>新建远程连接…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>打开本地终端</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>从资源管理器里选一台机器,新建一个远程连接,或者直接打开本机终端</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>打开本地终端 ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>在此处打开本地终端</value>
   </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>关闭</value>
@@ -2174,6 +2204,12 @@
   </data>
   <data name="Editor_DiscardAndClose" xml:space="preserve">
     <value>放弃并关闭</value>
+  </data>
+  <data name="Editor_CaretStatus" xml:space="preserve">
+    <value>行 {0}，列 {1}</value>
+  </data>
+  <data name="Editor_WordWrap" xml:space="preserve">
+    <value>自动换行</value>
   </data>
   <data name="Editor_LoadedStatusFallback" xml:space="preserve">
     <value>已加载 {0} 字节 —— 不是合法 UTF-8,按 {1} 解码</value>
@@ -2300,7 +2336,7 @@
     <value>终端输出已导出:{0}</value>
   </data>
   <data name="Menu_AiAssistantTip" xml:space="preserve">
-    <value>AI 助手</value>
+    <value>VelaShell Copilot</value>
   </data>
   <data name="Menu_CommandPaletteTip" xml:space="preserve">
     <value>命令面板 (Ctrl+P)</value>
@@ -2514,6 +2550,9 @@
   </data>
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>启动 {0} 失败:{1}</value>
+  </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>启动目录 {0} 不存在,已改在用户主目录打开</value>
   </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>内存: {0} / {1} GB（{2:F1}%）</value>
@@ -2768,7 +2807,7 @@
     <value>文件</value>
   </data>
   <data name="Profile_MoreProtocols" xml:space="preserve">
-    <value>获取更多协议…</value>
+    <value>获取更多协议</value>
   </data>
   <data name="Profile_PickTypeHeading" xml:space="preserve">
     <value>选择连接类型</value>
@@ -2902,6 +2941,111 @@
   <data name="TabIcon_User" xml:space="preserve">
     <value>人像</value>
   </data>
+  <data name="TabIcon_Logo_Linux" xml:space="preserve">
+    <value>Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Ubuntu" xml:space="preserve">
+    <value>Ubuntu</value>
+  </data>
+  <data name="TabIcon_Logo_Debian" xml:space="preserve">
+    <value>Debian</value>
+  </data>
+  <data name="TabIcon_Logo_Centos" xml:space="preserve">
+    <value>CentOS</value>
+  </data>
+  <data name="TabIcon_Logo_Rhel" xml:space="preserve">
+    <value>Red Hat Enterprise Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Rocky" xml:space="preserve">
+    <value>Rocky Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Almalinux" xml:space="preserve">
+    <value>AlmaLinux</value>
+  </data>
+  <data name="TabIcon_Logo_Fedora" xml:space="preserve">
+    <value>Fedora</value>
+  </data>
+  <data name="TabIcon_Logo_Opensuse" xml:space="preserve">
+    <value>openSUSE</value>
+  </data>
+  <data name="TabIcon_Logo_Archlinux" xml:space="preserve">
+    <value>Arch Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Manjaro" xml:space="preserve">
+    <value>Manjaro</value>
+  </data>
+  <data name="TabIcon_Logo_Linuxmint" xml:space="preserve">
+    <value>Linux Mint</value>
+  </data>
+  <data name="TabIcon_Logo_Gentoo" xml:space="preserve">
+    <value>Gentoo</value>
+  </data>
+  <data name="TabIcon_Logo_Alpine" xml:space="preserve">
+    <value>Alpine Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Kali" xml:space="preserve">
+    <value>Kali Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Windows" xml:space="preserve">
+    <value>Windows</value>
+  </data>
+  <data name="TabIcon_Logo_Apple" xml:space="preserve">
+    <value>Apple</value>
+  </data>
+  <data name="TabIcon_Logo_Mysql" xml:space="preserve">
+    <value>MySQL</value>
+  </data>
+  <data name="TabIcon_Logo_Mariadb" xml:space="preserve">
+    <value>MariaDB</value>
+  </data>
+  <data name="TabIcon_Logo_Postgresql" xml:space="preserve">
+    <value>PostgreSQL</value>
+  </data>
+  <data name="TabIcon_Logo_Oracle" xml:space="preserve">
+    <value>Oracle</value>
+  </data>
+  <data name="TabIcon_Logo_Sqlserver" xml:space="preserve">
+    <value>SQL Server</value>
+  </data>
+  <data name="TabIcon_Logo_Db2" xml:space="preserve">
+    <value>Db2</value>
+  </data>
+  <data name="TabIcon_Logo_Sqlite" xml:space="preserve">
+    <value>SQLite</value>
+  </data>
+  <data name="TabIcon_Logo_Mongodb" xml:space="preserve">
+    <value>MongoDB</value>
+  </data>
+  <data name="TabIcon_Logo_Redis" xml:space="preserve">
+    <value>Redis</value>
+  </data>
+  <data name="TabIcon_Logo_Memcached" xml:space="preserve">
+    <value>Memcached</value>
+  </data>
+  <data name="TabIcon_Logo_Cassandra" xml:space="preserve">
+    <value>Cassandra</value>
+  </data>
+  <data name="TabIcon_Logo_Hbase" xml:space="preserve">
+    <value>HBase</value>
+  </data>
+  <data name="TabIcon_Logo_Neo4j" xml:space="preserve">
+    <value>Neo4j</value>
+  </data>
+  <data name="TabIcon_Logo_Aws" xml:space="preserve">
+    <value>AWS</value>
+  </data>
+  <data name="TabIcon_Logo_Azure" xml:space="preserve">
+    <value>Azure</value>
+  </data>
+  <data name="TabIcon_Logo_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
+  <data name="TabIcon_Logo_Aliyun" xml:space="preserve">
+    <value>阿里云</value>
+  </data>
+  <data name="TabIcon_Logo_Tencentcloud" xml:space="preserve">
+    <value>腾讯云</value>
+  </data>
   <data name="Profile_AesNote" xml:space="preserve">
     <value>(将使用 AES-256 加密存储)</value>
   </data>
@@ -2909,7 +3053,7 @@
     <value>显示名称</value>
   </data>
   <data name="Profile_GroupPlaceholder" xml:space="preserve">
-    <value>选择或输入新分组名</value>
+    <value>选择或输入分组路径（A &gt; B）</value>
   </data>
   <data name="Profile_ErrHostRequired" xml:space="preserve">
     <value>请填写主机</value>
@@ -3266,7 +3410,7 @@
     <value>// 铺在应用背后的图片,配合下方不透明度滑块调节</value>
   </data>
   <data name="SetAppear_BackgroundImageBrowse" xml:space="preserve">
-    <value>浏览…</value>
+    <value>浏览</value>
   </data>
   <data name="SetAppear_BackgroundImageClear" xml:space="preserve">
     <value>清除</value>
@@ -3569,7 +3713,7 @@
     <value>「{0}」里带着下面这些分类。只覆盖勾上的,其余设置保持不变;导入后确认无误再保存。</value>
   </data>
   <data name="SetTransfer_ExportButton" xml:space="preserve">
-    <value>导出…</value>
+    <value>导出</value>
   </data>
   <data name="SetTransfer_ImportButton" xml:space="preserve">
     <value>导入</value>
@@ -3722,10 +3866,10 @@
     <value>导出密钥</value>
   </data>
   <data name="SetKeys_ExportPublicKey" xml:space="preserve">
-    <value>导出公钥…</value>
+    <value>导出公钥</value>
   </data>
   <data name="SetKeys_ExportPrivateKey" xml:space="preserve">
-    <value>导出私钥…</value>
+    <value>导出私钥</value>
   </data>
   <data name="SetKeys_ExportPrivateKeyTitle" xml:space="preserve">
     <value>导出私钥</value>
@@ -3737,6 +3881,9 @@
   </data>
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>仍然导出</value>
+  </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>生成</value>
   </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>生成密钥</value>
@@ -3817,10 +3964,10 @@
     <value>// 导入 known_hosts，与命令行 ssh 共用一份信任基线（@cert-authority 与 @revoked 行进下面的受信主机 CA）；或把已信任主机导出成 OpenSSH 格式</value>
   </data>
   <data name="KnownHosts_Import" xml:space="preserve">
-    <value>导入…</value>
+    <value>导入</value>
   </data>
   <data name="KnownHosts_Export" xml:space="preserve">
-    <value>导出…</value>
+    <value>导出</value>
   </data>
   <data name="KnownHosts_HashOnExport" xml:space="preserve">
     <value>导出时散列主机名</value>
@@ -4363,6 +4510,45 @@
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>连接后(以及之后 su / sudo 进入新 shell 时)静默安装目录上报钩子,供文件浏览器「跟随终端目录」使用;关闭则不注入任何命令</value>
   </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>本地终端</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>默认本地 Shell</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「打开默认本地终端」使用的 Shell;本机未安装所选项时自动取第一个探测到的</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>自动(取第一个探测到的)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>启动目录</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash 的起始目录。支持绝对路径、~ 与 %环境变量%;留空为用户主目录,目录不存在时回退到主目录</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL 启动目录</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>可填 Linux 路径(~/src、/home/...)或 Windows 目录;留空为发行版家目录 ~,比 /mnt/c 快得多</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>选择启动目录</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>标签栏 + 按钮</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>标签栏末尾 + 的动作;旁边的 ▾ 始终列出全部本地 Shell</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>新建连接</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>打开默认本地终端</value>
+  </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>Shell 集成(命令块)</value>
   </data>
@@ -4412,7 +4598,7 @@
     <value>// 限制文件传输的最大带宽</value>
   </data>
   <data name="SetTransfer_Browse" xml:space="preserve">
-    <value>浏览…</value>
+    <value>浏览</value>
   </data>
   <data name="SetTransfer_ConflictAsk" xml:space="preserve">
     <value>询问</value>
@@ -5125,11 +5311,17 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Tree_DuplicateConnection" xml:space="preserve">
     <value>复制连接</value>
   </data>
+  <data name="Tree_CopyHost" xml:space="preserve">
+    <value>复制IP/域名</value>
+  </data>
   <data name="Tree_DeleteGroup" xml:space="preserve">
     <value>删除分组</value>
   </data>
   <data name="Tree_DeleteGroupConfirm" xml:space="preserve">
     <value>确定要删除分组“{0}”吗？组内的 {1} 个连接会一并删除，此操作不可撤销。</value>
+  </data>
+  <data name="Tree_DeleteGroupConfirmSubtree" xml:space="preserve">
+    <value>确定删除“{0}”及其下的 {1} 个子分组和 {2} 个连接吗？此操作不可撤销。</value>
   </data>
   <data name="Tree_DeleteGroupConfirmEmpty" xml:space="preserve">
     <value>确定要删除空分组“{0}”吗？此操作不可撤销。</value>
@@ -5337,6 +5529,12 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="SyncInput_JoinChannelD" xml:space="preserve">
     <value>加入频道 D</value>
+  </data>
+  <data name="SyncInput_JoinChannelE" xml:space="preserve">
+    <value>加入频道 E</value>
+  </data>
+  <data name="SyncInput_JoinChannelF" xml:space="preserve">
+    <value>加入频道 F</value>
   </data>
   <data name="SyncInput_LeaveAll" xml:space="preserve">
     <value>离开所有频道</value>
@@ -5621,7 +5819,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>打开日志目录</value>
   </data>
   <data name="SetAbout_ExportDiagnostics" xml:space="preserve">
-    <value>导出诊断包…</value>
+    <value>导出诊断包</value>
   </data>
   <data name="SetAbout_ExportDiagnosticsTip" xml:space="preserve">
     <value>收集诊断日志、崩溃记录、版本与插件清单（传输记录、插件日志等可另外勾选），按规则遮盖主机名、用户名、IP 等后打成 zip 存到本机，不会上传。遮盖认不全，发送前请先打开检查。</value>
@@ -5657,7 +5855,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>没有其它可收的日志。</value>
   </data>
   <data name="DiagBundle_PickConfirm" xml:space="preserve">
-    <value>导出…</value>
+    <value>导出</value>
   </data>
   <data name="DiagBundle_OptionTransfer" xml:space="preserve">
     <value>传输记录</value>
@@ -6214,6 +6412,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Trace_Failed" xml:space="preserve">
     <value>追踪失败:{0}</value>
   </data>
+  <data name="Trace_AutoRotate" xml:space="preserve">
+    <value>自动旋转</value>
+  </data>
   <data name="Trace_Continuous" xml:space="preserve">
     <value>持续追踪</value>
   </data>
@@ -6239,7 +6440,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>下载数据库</value>
   </data>
   <data name="Trace_GeoPick" xml:space="preserve">
-    <value>选择本地文件…</value>
+    <value>选择本地文件</value>
   </data>
   <data name="Trace_GeoFileType" xml:space="preserve">
     <value>IP 归属地数据库 (*.mmdb, *.gz)</value>
@@ -6254,7 +6455,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>IP 归属地数据由 DB-IP.com 提供 (CC BY 4.0)</value>
   </data>
   <data name="XImport_Browse" xml:space="preserve">
-    <value>浏览…</value>
+    <value>浏览</value>
   </data>
   <data name="XImport_Rescan" xml:space="preserve">
     <value>重新扫描</value>
@@ -6300,6 +6501,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="XImport_Duplicate" xml:space="preserve">
     <value>已存在</value>
+  </data>
+  <data name="SshCfgImport_NoteCompressionDisabled" xml:space="preserve">
+    <value>已忽略 OpenSSH 的 Compression yes。如需启用终端压缩，请在「SSH 选项」中手动选择模式。</value>
   </data>
   <data name="SshCfgImport_NoteForwardsImported" xml:space="preserve">
     <value>{0} 条端口转发导入为这条连接的隧道（停止状态，在隧道面板里启动）。</value>
@@ -6444,7 +6648,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>插件“{0}”请求连接 {1}。它给出的理由:</value>
   </data>
   <data name="PluginManager_Install" xml:space="preserve">
-    <value>安装 .vpx…</value>
+    <value>安装 .vpx</value>
   </data>
   <data name="PluginManager_Uninstall" xml:space="preserve">
     <value>卸载</value>
@@ -6499,12 +6703,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="PluginManager_UpdatesFound" xml:space="preserve">
     <value>{0} 个插件有新版本。</value>
-  </data>
-  <data name="PluginManager_Updating" xml:space="preserve">
-    <value>正在更新“{0}”…</value>
-  </data>
-  <data name="PluginManager_UpdateFailed" xml:space="preserve">
-    <value>更新失败：{0}</value>
   </data>
   <data name="PluginManager_ActiveConnectionsTitle" xml:space="preserve">
     <value>插件存在活动连接</value>
@@ -6603,7 +6801,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>信任并连接</value>
   </data>
   <data name="XImport_MenuItemAll" xml:space="preserve">
-    <value>从其他工具导入会话…</value>
+    <value>从其他工具导入会话</value>
   </data>
   <data name="XImport_TitleAll" xml:space="preserve">
     <value>导入会话</value>
@@ -6734,6 +6932,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Msg_ProxyHttpSshPortHint" xml:space="preserve">
     <value>代理要是不肯 CONNECT 到 22 端口,把代理类型改成 SOCKS5(如 127.0.0.1:10808);开着 TUN 模式的话改成「无代理」。</value>
   </data>
+  <data name="Msg_ProxyHttpsFtpUnsupported" xml:space="preserve">
+    <value>FTP 和 FTPS 无法通过 HTTPS 代理连接。请为此次连接选择受支持的代理。</value>
+  </data>
   <data name="Msg_ProxyHttpFtpHint" xml:space="preserve">
     <value>代理要是不肯 CONNECT,把代理类型改成 SOCKS5;开着 TUN 模式的话改成「无代理」。</value>
   </data>
@@ -6849,7 +7050,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>连接配置 {0} 已经不在了(可能刚被删除),没有改动。</value>
   </data>
   <data name="SshInfo_Menu" xml:space="preserve">
-    <value>连接信息…</value>
+    <value>连接信息</value>
   </data>
   <data name="SshInfo_Title" xml:space="preserve">
     <value>连接信息</value>
@@ -7170,7 +7371,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>对话框与窗口</value>
   </data>
   <data name="Sc_GroupAi" xml:space="preserve">
-    <value>AI 助手插件</value>
+    <value>VelaShell Copilot插件</value>
   </data>
   <data name="Sc_KeyLeftClick" xml:space="preserve">
     <value>左键</value>
@@ -7437,7 +7638,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>取消会话重命名</value>
   </data>
   <data name="Sc_AiClosePanel" xml:space="preserve">
-    <value>关闭 AI 二级窗口</value>
+    <value>关闭 VelaShell Copilot 窗口</value>
   </data>
   <data name="Sc_NoteDisconnected" xml:space="preserve">
     <value>仅在会话已断开时</value>
@@ -7697,7 +7898,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>在两栏各自选中当前目录里不同的条目(仅当前一层)</value>
   </data>
   <data name="Sync_SynchronizeEllipsis" xml:space="preserve">
-    <value>同步…</value>
+    <value>同步</value>
   </data>
   <data name="Sync_SynchronizeTip" xml:space="preserve">
     <value>比较两棵目录树并同步,或保持远端目录最新</value>
@@ -7715,7 +7916,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>远端目录</value>
   </data>
   <data name="Sync_Browse" xml:space="preserve">
-    <value>浏览…</value>
+    <value>浏览</value>
   </data>
   <data name="Sync_Direction" xml:space="preserve">
     <value>方向</value>
@@ -8076,6 +8277,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="SshErr_HostKeyAlgorithmMismatch" xml:space="preserve">
     <value>服务器出示的是 {0} 密钥,与协商出的主机密钥算法 {1} 不匹配。</value>
+  </data>
+  <data name="SshErr_StrictKexRequired" xml:space="preserve">
+    <value>未协商严格密钥交换。请升级 SSH 服务端或在两个方向都使用 AES-GCM。</value>
   </data>
   <data name="SshErr_HostKeyTooShort" xml:space="preserve">
     <value>服务器的 RSA 主机密钥只有 {0} 位,低于要求的 {1} 位。</value>
@@ -8455,11 +8659,26 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Profile_SshLegacyAlgorithmsHint" xml:space="preserve">
     <value>在默认清单之后追加 diffie-hellman-group14-sha1、ssh-rsa(SHA-1)与 hmac-sha1,只有对端一个现代算法都不支持时才会用上。这些算法已经不安全,只对连不上的老交换机、老系统打开。</value>
   </data>
-  <data name="Profile_SshCompression" xml:space="preserve">
-    <value>启用压缩(适合高延迟 / 低带宽链路)</value>
+  <data name="Profile_TerminalCompression" xml:space="preserve">
+    <value>终端压缩</value>
   </data>
-  <data name="Profile_SshCompressionHint" xml:space="preserve">
-    <value>延迟较高(跨境、跨洋,往返 100 ms 以上)或带宽紧张时建议开启:终端输出与文本文件能省下大量流量。局域网、或主要传输图片 / 压缩包这类已压缩数据时不建议开 —— 只会白白多占 CPU。服务端不支持时自动退回不压缩。</value>
+  <data name="Profile_TerminalCompressionOff" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Profile_TerminalCompressionInput" xml:space="preserve">
+    <value>仅输入（客户端到服务器）</value>
+  </data>
+  <data name="Profile_TerminalCompressionBoth" xml:space="preserve">
+    <value>输入和输出（双向）</value>
+  </data>
+  <data name="Profile_TerminalCompressionHint" xml:space="preserve">
+    <value>服务器支持时，登录后才开始压缩。仅压缩输入可以减少粘贴大段文本时的流量。这条连接上的隧道、SOCKS、X11 和 SFTP 共用同一条压缩流。若它们转发不受你控制的流量，同时你又在这条连接上输入口令，请保持关闭。</value>
+  </data>
+  <data name="Profile_TerminalCompressionConfirm" xml:space="preserve">
+    <value>我管理这台服务器，并已确认其 SSH 编码器使用仅 Huffman 编码的 DEFLATE，或采取了等效措施来防止字典匹配。</value>
+  </data>
+  <data name="Profile_TerminalCompressionRisk" xml:space="preserve">
+    <value>勾选后，即使服务器使用 LZ77，VelaShell 也会接受压缩输出。字典匹配可能通过报文长度泄露敏感信息。请确认服务端已采用 OpenSSH 10.6 的修复或等效措施；无法确认时选「仅输入」。</value>
   </data>
   <data name="Profile_SshObscureKeystrokeTiming" xml:space="preserve">
     <value>按键时序混淆</value>
@@ -8867,7 +9086,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>复制截图</value>
   </data>
   <data name="XServer_SaveScreenshot" xml:space="preserve">
-    <value>截图另存为…</value>
+    <value>截图另存为</value>
   </data>
   <data name="XServer_SaveScreenshotTitle" xml:space="preserve">
     <value>保存截图</value>
@@ -9543,7 +9762,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>(引用的共享凭据已不存在)</value>
   </data>
   <data name="Profile_CredNew" xml:space="preserve">
-    <value>新建…</value>
+    <value>新建</value>
   </data>
   <data name="Profile_CredNewTip" xml:space="preserve">
     <value>用表单里现有的用户名与密码 / 密钥新建一条共享凭据,并让这条连接使用它</value>
@@ -9700,13 +9919,13 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>更多</value>
   </data>
   <data name="Tree_ImportFile" xml:space="preserve">
-    <value>导入连接文件…</value>
+    <value>导入连接文件</value>
   </data>
   <data name="Tree_ExportAll" xml:space="preserve">
-    <value>导出全部连接…</value>
+    <value>导出全部连接</value>
   </data>
   <data name="Tree_SaveCsvTemplate" xml:space="preserve">
-    <value>保存 CSV 导入模板…</value>
+    <value>保存 CSV 导入模板</value>
   </data>
   <data name="Tree_SortGroupsByName" xml:space="preserve">
     <value>分组按名称排序</value>
@@ -9716,6 +9935,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="Tree_ExpandAll" xml:space="preserve">
     <value>全部展开</value>
+  </data>
+  <data name="Tree_LoadingSessions" xml:space="preserve">
+    <value>正在加载连接…</value>
   </data>
   <data name="Tree_FilterPlaceholder" xml:space="preserve">
     <value>按名称、主机、标签、备注过滤</value>
@@ -9736,10 +9958,10 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>下移</value>
   </data>
   <data name="Tree_ExportGroup" xml:space="preserve">
-    <value>导出此分组…</value>
+    <value>导出此分组</value>
   </data>
   <data name="Tree_ImportIntoGroup" xml:space="preserve">
-    <value>导入到此分组…</value>
+    <value>导入到此分组</value>
   </data>
   <data name="Tree_OpenSelected" xml:space="preserve">
     <value>打开 {0} 个连接</value>
@@ -9754,10 +9976,10 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>确定要删除选中的 {0} 个连接吗？此操作不可撤销。</value>
   </data>
   <data name="Tree_BatchEdit" xml:space="preserve">
-    <value>批量修改…</value>
+    <value>批量修改</value>
   </data>
   <data name="Tree_ExportSelected" xml:space="preserve">
-    <value>导出所选…</value>
+    <value>导出所选</value>
   </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>打开连接</value>
@@ -9784,7 +10006,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>这些连接都开不出终端，没有可以同步输入的（SFTP、FTP 与工作台开出来的不是终端）。</value>
   </data>
   <data name="Tree_SyncedNoFreeChannel" xml:space="preserve">
-    <value>四个同步输入频道（A–D）都在用。先关掉一个频道再试。</value>
+    <value>六个同步输入频道（A–F）都在用。先关掉一个频道再试。</value>
   </data>
   <data name="Tree_SyncedDone" xml:space="preserve">
     <value>{0} 个终端已加入同步输入频道 {1}</value>
@@ -9821,6 +10043,15 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="SessFile_NotVelaShell" xml:space="preserve">
     <value>这不是 VelaShell 导出的连接文件。</value>
+  </data>
+  <data name="SessFile_InvalidGroupTree" xml:space="preserve">
+    <value>文件包含重复的分组 ID 或无效的父子关系。</value>
+  </data>
+  <data name="SessFile_GroupPathTooDeep" xml:space="preserve">
+    <value>分组路径最多可包含 {0} 层。</value>
+  </data>
+  <data name="SessImport_GroupCountFmt" xml:space="preserve">
+    <value>分组数：{0}</value>
   </data>
   <data name="SessFile_SectionInvalid" xml:space="preserve">
     <value>文件中的「{0}」部分格式不正确：{1}</value>
@@ -10024,7 +10255,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>可以用 Excel 编辑后再导入的表格。只含常用字段（名称、主机、端口、用户名、分组、认证、跳板主机……），不含密码。</value>
   </data>
   <data name="SessExport_SshConfigHint" xml:space="preserve">
-    <value>写成 ~/.ssh/config 的 Host 块：SSH / SFTP 连接的主机、用户、私钥与证书、跳板主机、压缩、agent 转发、算法与端口转发。不含密码；别的协议跳过。</value>
+    <value>写成 ~/.ssh/config 的 Host 块：SSH / SFTP 连接的主机、用户、私钥与证书、跳板主机、agent 转发、算法与端口转发。不含密码；别的协议跳过。</value>
   </data>
   <data name="SessExport_IncludeSecrets" xml:space="preserve">
     <value>包含密码等敏感信息</value>
@@ -10051,7 +10282,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>两次输入的口令不一致。</value>
   </data>
   <data name="SessExport_ExportButton" xml:space="preserve">
-    <value>导出…</value>
+    <value>导出</value>
   </data>
   <data name="SessExport_Failed" xml:space="preserve">
     <value>导出失败：{0}</value>
@@ -10124,6 +10355,21 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="Tree_DragGroupBefore" xml:space="preserve">
     <value>移到「{0}」之前</value>
+  </data>
+  <data name="Tree_DragGroupInside" xml:space="preserve">
+    <value>移入「{0}」</value>
+  </data>
+  <data name="Tree_NewRootGroup" xml:space="preserve">
+    <value>新建分组</value>
+  </data>
+  <data name="Tree_NewChildGroup" xml:space="preserve">
+    <value>新建子分组</value>
+  </data>
+  <data name="Tree_RenameGroupFailed" xml:space="preserve">
+    <value>无法重命名分组。请输入名称，不要与同级分组重名，也不要包含 &gt;。</value>
+  </data>
+  <data name="Tree_GroupNamePrompt" xml:space="preserve">
+    <value>请输入分组名称</value>
   </data>
   <data name="Tree_DragGroupToEnd" xml:space="preserve">
     <value>移到最后</value>
@@ -10351,9 +10597,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Relay_CacheFailed" xml:space="preserve">
     <value>无法访问本机传输缓存。请检查磁盘剩余空间及临时目录权限后重试。</value>
   </data>
-  <data name="AiRegion_Pin" xml:space="preserve"><value>固定 / 自动隐藏 AI 助手</value></data>
-  <data name="AiRegion_Collapse" xml:space="preserve"><value>折叠 AI 助手（保留对话）</value></data>
-  <data name="AiRegion_Hide" xml:space="preserve"><value>隐藏 AI 助手</value></data>
+  <data name="AiRegion_Pin" xml:space="preserve"><value>固定 / 自动隐藏 VelaShell Copilot</value></data>
+  <data name="AiRegion_Collapse" xml:space="preserve"><value>折叠 VelaShell Copilot（保留对话）</value></data>
+  <data name="AiRegion_Hide" xml:space="preserve"><value>隐藏 VelaShell Copilot</value></data>
   <data name="MasterPassword_ConnectWhileLocked" xml:space="preserve"><value>已存的密码被主密码锁着,这次没有解锁:请在登录框里手动输入,这次输入的密码不会保存。</value></data>
   <data name="MasterPassword_ReconnectLocked" xml:space="preserve"><value>已存的密码被主密码锁着,没有重连。解锁(状态栏的锁形图标)后再重连。</value></data>
   <data name="MasterPassword_AutoReconnectLocked" xml:space="preserve"><value>已锁定:自动重连不会弹出解锁框。解锁(状态栏的锁形图标)后会自动重试一次,也可以按回车或 Ctrl+R 重连。</value></data>
@@ -10424,11 +10670,11 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="SetGeneral_MasterPasswordStatusLocked" xml:space="preserve"><value>已开启 · 锁着</value></data>
   <data name="SetGeneral_MasterPasswordRecovery" xml:space="preserve"><value>有恢复码</value></data>
   <data name="SetGeneral_MasterPasswordNoRecovery" xml:space="preserve"><value>没有恢复码</value></data>
-  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>开启…</value></data>
-  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>解锁…</value></data>
+  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>开启</value></data>
+  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>解锁</value></data>
   <data name="SetGeneral_MasterPasswordLockNow" xml:space="preserve"><value>立即锁定</value></data>
-  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>修改…</value></data>
-  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>关闭…</value></data>
+  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>修改</value></data>
+  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>关闭</value></data>
   <data name="SetGeneral_AutoLock" xml:space="preserve"><value>空闲后自动锁定(分钟)</value></data>
   <data name="SetGeneral_AutoLockDesc" xml:space="preserve"><value>// VelaShell 的窗口这么多分钟没有键盘、鼠标操作就锁定;0 = 不自动锁。只在开了主密码时起作用</value></data>
   <data name="SetGeneral_LockOnSystemLock" xml:space="preserve"><value>系统锁屏时锁定</value></data>
@@ -10469,9 +10715,15 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="PluginMarket_NoStableRelease" xml:space="preserve"><value>暂无可安装的正式版。</value></data>
   <data name="PluginMarket_InstalledVersion" xml:space="preserve"><value>已安装：{0}</value></data>
   <data name="PluginMarket_Ready" xml:space="preserve"><value>与当前 VelaShell 版本兼容。</value></data>
-  <data name="PluginMarket_Downloading" xml:space="preserve"><value>正在下载插件包…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>已取消下载。</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>取消下载</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>正在下载更新 · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>正在下载插件 · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>已下载 {0} / {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>已下载 {0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>下载速度：{0}/秒</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>预计剩余：{0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>正在安装 · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>在网站查看</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>下载的包与所选插件或版本不符，已停止安装。</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>此插件包需要 {0}，请先更新 VelaShell。</value></data>
@@ -10481,8 +10733,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="PluginManager_HostModeInProcessTip" xml:space="preserve"><value>在 VelaShell 进程内运行:启动最快,但插件崩溃或泄漏会影响 VelaShell 本身。</value></data>
   <data name="PluginManager_HostModeIsolatedTip" xml:space="preserve"><value>在独立进程中运行:插件崩溃不会拖垮 VelaShell,并会自动重启。</value></data>
   <data name="PluginManager_GrantBadge" xml:space="preserve"><value>敏感权限</value></data>
-  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>该插件当前持有敏感能力授权(终端输入或上传)。可在「…」菜单中撤销。</value></data>
-  <data name="PluginManager_MoreActions" xml:space="preserve"><value>更多操作</value></data>
+  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>该插件当前持有敏感能力授权(终端输入或上传)。可在该插件行内撤销授权。</value></data>
   <data name="PluginManager_FilterHint" xml:space="preserve"><value>按名称、ID 或作者筛选</value></data>
   <data name="PluginManager_NoMatches" xml:space="preserve"><value>没有与「{0}」匹配的插件。</value></data>
   <data name="PluginManager_Summary" xml:space="preserve"><value>共 {0} 个插件 · {1} 个运行中</value></data>
@@ -10498,7 +10749,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sftp_UploadMappingUnavailable" xml:space="preserve"><value>映射目录不可用：{0}。</value></data>
   <data name="Sftp_UploadMemorySaveFailed" xml:space="preserve"><value>无法保存上传选择，本次运行内仍会保留。</value></data>
   <data name="Sftp_UploadDirectoryPickerFailed" xml:space="preserve"><value>无法选择目录：{0}</value></data>
-  <data name="Sftp_UploadMappingSelectRequired" xml:space="preserve"><value>请选择或添加映射后继续上传。</value></data>
   <data name="Sftp_UploadMappingAdd" xml:space="preserve"><value>添加映射</value></data>
   <data name="Sftp_UploadMappingDelete" xml:space="preserve"><value>删除映射</value></data>
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>绑定上传目录映射</value></data>
@@ -10519,4 +10769,236 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sftp_DragSourceChanged" xml:space="preserve"><value>远端文件在准备后发生变化：{0}</value></data>
   <data name="Sftp_DragFailed" xml:space="preserve"><value>拖出下载失败：{0}</value></data>
   <data name="Sftp_DragAwaitingDelivery" xml:space="preserve"><value>已下载，等待系统接收</value></data>
+  <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>暂停</value></data>
+  <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>未加入</value></data>
+  <data name="ChannelManager_All" xml:space="preserve"><value>全部</value></data>
+  <data name="ChannelManager_ColumnStatus" xml:space="preserve"><value>状态</value></data>
+  <data name="ChannelManager_Selected" xml:space="preserve"><value>已选 {0} 个终端</value></data>
+  <data name="ChannelManager_Paused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="ChannelManager_Title" xml:space="preserve"><value>频道管理</value></data>
+  <data name="ChannelManager_Empty" xml:space="preserve"><value>没有匹配的已打开终端。</value></data>
+  <data name="ChannelManager_Syncing" xml:space="preserve"><value>同步中</value></data>
+  <data name="ChannelManager_NotJoined" xml:space="preserve"><value>未加入</value></data>
+  <data name="ChannelManager_ColumnTerminal" xml:space="preserve"><value>终端实例</value></data>
+  <data name="ChannelManager_ResumeSelected" xml:space="preserve"><value>恢复</value></data>
+  <data name="ChannelManager_LeaveSelected" xml:space="preserve"><value>离开频道</value></data>
+  <data name="ChannelManager_Search" xml:space="preserve"><value>搜索终端</value></data>
+  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>加入 / 移至</value></data>
+  <data name="ChannelManager_MatrixHint" xml:space="preserve"><value>每个终端仅加入一个频道</value></data>
+  <data name="ChannelManager_ColumnSelection" xml:space="preserve"><value>选择</value></data>
+  <data name="ChannelManager_ChannelA" xml:space="preserve"><value>频道A</value></data>
+  <data name="ChannelManager_ChannelB" xml:space="preserve"><value>频道B</value></data>
+  <data name="ChannelManager_ChannelC" xml:space="preserve"><value>频道C</value></data>
+  <data name="ChannelManager_ChannelD" xml:space="preserve"><value>频道D</value></data>
+  <data name="ChannelManager_ChannelE" xml:space="preserve"><value>频道E</value></data>
+  <data name="ChannelManager_ChannelF" xml:space="preserve"><value>频道F</value></data>
+  <data name="ChannelManager_Heading" xml:space="preserve"><value>终端与频道</value></data>
+  <data name="Msg_SshReconnectBoundary" xml:space="preserve"><value>----- {0} 已重连 · 新 SSH 会话 -----</value></data>
+  <data name="SetGeneral_PreserveOutputOnSshReconnect" xml:space="preserve"><value>SSH 重连时保留终端输出</value></data>
+  <data name="SetGeneral_PreserveOutputOnSshReconnectDesc" xml:space="preserve"><value>手动或自动重连成功后，用带时间的分隔行区分新旧会话。关闭后会清空此标签的屏幕和回滚历史。</value></data>
+  <data name="PluginUpgrade_Title" xml:space="preserve"><value>需要更新插件</value></data>
+  <data name="PluginUpgrade_Message" xml:space="preserve"><value>以下插件无法在当前 VelaShell 能力下运行。当前版本：{0}
+
+{1}
+
+打开“关于”并检查更新吗？</value></data>
+  <data name="PluginUpgrade_Requirement" xml:space="preserve"><value>• {0} 需要 {1}</value></data>
+  <data name="PluginUpgrade_CheckUpdates" xml:space="preserve"><value>检查更新</value></data>
+
+  <data name="Tray_HiddenToTray" xml:space="preserve">
+    <value>VelaShell 仍在系统托盘中运行。点击托盘图标显示窗口。</value>
+  </data>
+
+  <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
+    <value>此数据目录已被使用。要打开单独窗口，请指定不同的 --data-root。</value>
+  </data>
+  <data name="LocalShell_ElevatedName" xml:space="preserve">
+    <value>{0} (管理员)</value>
+  </data>
+  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
+    <value>以管理员身份打开</value>
+  </data>
+  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
+    <value>未获得管理员授权,{0} 没有启动</value>
+  </data>
+  <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
+    <value>等待管理员授权:{0}</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingTitle" xml:space="preserve">
+    <value>需要管理员授权</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingDetail" xml:space="preserve">
+    <value>{0} 以管理员身份运行,不会自动启动。按 Enter 或点「重新连接」,在 UAC 提示中确认后启动。</value>
+  </data>
+  <data name="Terminal_ElevatedTip" xml:space="preserve">
+    <value>以管理员身份运行。这个标签不加入同步输入,插件与 AI 助手也不能读写它。</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
+    <value>提供「以管理员身份运行」入口</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
+    <value>在 ▾ 菜单和命令面板里列出 PowerShell / CMD 的管理员版本;每开一个标签都要确认 UAC</value>
+  </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>命令历史</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>搜索命令、主机与目录 —— 空格隔开的每个词都要命中</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>主机范围</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>全部主机</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>当前会话的主机</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>只看失败</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>时间</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>主机</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>目录</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>命令</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>退出码</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>耗时</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>复制命令</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>插入到终端</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>清空全部</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>清空命令历史</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>删除本机保存的全部命令历史?此操作无法撤销。</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>还没有命令。在终端里执行的命令会出现在这里。</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>没有符合当前搜索与筛选条件的命令。</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>共 {1} 条,显示 {0} 条</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>没有活动的终端 —— 切到一个终端标签后才能按它的主机筛选。</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>已插入到当前终端(未执行)。</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>没有可以插入的已连接终端。</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>命令已复制。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>使用 {0} 解锁</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>解锁 VelaShell 中保存的密码</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>解锁已保存的密码</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>开启 {0} 解锁</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>输入当前主密码。之后可以用 {0} 代替输入主密码来解锁 VelaShell。主密码和恢复码照样有效;{0} 失效时(被重置、指纹变了、数据目录换了电脑)改用主密码即可。设置过程中系统会请你验证一到两次。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>已开启 {0} 解锁。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>已关闭 {0} 解锁。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>已取消验证,可以改为输入主密码。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>此刻无法用 {0} 解锁,请输入主密码。</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>无法设置 {0}:{1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>快速解锁</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>用 {0} 代替输入主密码来解锁。它是另一把钥匙,不是第二重验证。</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>已开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>未开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>这台电脑用不了:{0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>这台电脑没有可用的 TPM 2.0。没有它时 Windows Hello 只用软件保存密钥,PIN 可能被离线猜出,快速解锁会比主密码更弱</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID 不可用,或者还没有录入指纹</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>这个版本没有 Touch ID 所需的钥匙串授权签名(需要 Developer ID 签名的版本)</value>
+  </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell 已锁定</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>主密码保护已开启。解锁后才能查看和使用会话、文件与设置。</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>正在检查主密码…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>或输入主密码</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>解锁后可以在 设置 → 常规 → 隐私与安全 中开启 {0},下次直接用它解锁。</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>先不解锁,继续使用</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>返回</value>
+  </data>
 </root>

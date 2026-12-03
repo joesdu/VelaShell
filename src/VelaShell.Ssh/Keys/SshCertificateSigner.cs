@@ -61,6 +61,9 @@ public sealed class SshCertificateSigner : ISshSigner, ISessionAwareSigner, IDis
     /// <inheritdoc />
     public bool IsLocalAndCheap => Inner.IsLocalAndCheap;
 
+    /// <inheritdoc />
+    public bool CanSignWithoutInteraction => Inner.CanSignWithoutInteraction;
+
     /// <summary>
     /// 把一张证书与它对应的私钥配成一个签名器。
     /// </summary>

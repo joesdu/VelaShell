@@ -1,8 +1,9 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using SonnetDB.Model;
 using SonnetDB.Sql;
 using SonnetDB.Sql.Execution;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Infrastructure.Persistence;
@@ -18,6 +19,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </remarks>
 public sealed class SonnetDbAuditLogService(SonnetDbEngine engine) : IAuditLogService
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>来源一列的列名。</summary>
     internal const string SourceColumn = "source";
 
@@ -68,7 +71,10 @@ public sealed class SonnetDbAuditLogService(SonnetDbEngine engine) : IAuditLogSe
             .ConfigureAwait(false);
         if (affected < 0)
         {
-            Trace.WriteLine($"[VelaShell] audit_log retention: DELETE by time is not supported, nothing was pruned (cutoff {cutoff:O}).");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("audit_log retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            }
         }
     }
 

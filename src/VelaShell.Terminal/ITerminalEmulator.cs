@@ -57,6 +57,9 @@ public interface ITerminalEmulator : IDisposable
     /// </summary>
     void Feed(byte[] data);
 
+    /// <summary>复位终端。提供分隔行时归档主屏输出，否则清空回滚并从空屏开始。</summary>
+    void BeginNewSession(string? separator);
+
     /// <summary>
     /// 改变终端尺寸
     /// </summary>
@@ -98,6 +101,17 @@ public interface ITerminalEmulator : IDisposable
     /// </para>
     /// </summary>
     event Action<string>? WorkingDirectoryChanged;
+
+    /// <summary>
+    /// 对端 shell 报「命令开始执行」(OSC 133 / 633 的 <c>C</c>)。来自 feed 线程。没装 shell 集成的会话不会触发。
+    /// </summary>
+    event Action? CommandStarted;
+
+    /// <summary>
+    /// 一条命令结束(OSC 133 / 633 的 <c>D</c>,参数为退出码,没报时为 null;
+    /// 集成不发 <c>D</c> 时由下一个 <c>A</c> 以 null 补发)。来自 feed 线程。没装 shell 集成的会话不会触发。
+    /// </summary>
+    event Action<int?>? CommandFinished;
 
     /// <summary>
     /// 一条自动应答规则(设置 → 输出规则)命中了远端一条等着输入的提示(UI 线程)。

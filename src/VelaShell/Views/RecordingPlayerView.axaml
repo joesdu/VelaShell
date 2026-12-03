@@ -14,53 +14,6 @@
   <!-- 会话录制与回放(设计 NceE6):左栏最近录制列表,右栏终端回放 + 时间轴。 -->
 
   <Window.Styles>
-    <!-- 窗口控制键:27×27、无圆角,规格同主窗口(与资源监视、任务管理器同一套本地样式)。 -->
-    <Style Selector="Button.caption">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Width" Value="27" />
-      <Setter Property="Height" Value="27" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.caption-close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaDangerHover}" />
-    </Style>
-    <Style Selector="Button.dlg-outline">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.dlg-accent">
-      <Setter Property="Background" Value="{DynamicResource VelaAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccentForeground}" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="Button.dlg-danger">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
-    </Style>
     <!-- 录制列表:选中/悬停用主题令牌(与设置导航一致),替换 Fluent 默认的
          低对比蓝色选中背景;选中项标题以强调色突出。 -->
     <Style Selector="ListBox.rec-list">
@@ -281,7 +234,7 @@
 
             <!-- 控制条 -->
             <Grid Grid.Row="3" Margin="12,0,12,10" ColumnDefinitions="Auto,8,Auto,8,Auto,*,Auto">
-              <Button Grid.Column="0" Classes="dlg-accent" Width="72"
+              <Button Grid.Column="0" Classes="dlg-primary" Width="72"
                       Content="{Binding PlayButtonText}"
                       Command="{Binding TogglePlayCommand}"
                       IsEnabled="{Binding HasSelection}" />

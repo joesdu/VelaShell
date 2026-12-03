@@ -21,4 +21,8 @@ public sealed class DangerousAcceptAnyHostKeyPolicy : IHostKeyPolicy
     public ValueTask<SshHostKeyVerdict> EvaluateAsync(
         SshHostKeyContext context, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(SshHostKeyVerdict.Accept);
+
+    /// <inheritdoc />
+    public ValueTask<SshHostKeyVerdict> EvaluateNonInteractiveAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        EvaluateAsync(context, cancellationToken);
 }

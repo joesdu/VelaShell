@@ -60,7 +60,7 @@
 
 | 部分 | 🔴 P0 | 🟠 P1 | 🟡 P2 | 🟢 P3 | 合计 |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| 一、欠账 | — | 1 | 5 | 18 | **24** |
+| 一、欠账 | — | 1 | 5 | 19 | **25** |
 | 二、路线图 | — | 1 | 7 | 27 | **35** |
 | 三、文档待同步 | — | — | — | — | **2** |
 
@@ -72,7 +72,7 @@
 
 > 共同点：**字段已持久化、设置页可能还展示着，但运行时零消费者**。用户拨了开关以为生效了，其实什么都没发生。
 > 闭合有两条路，二选一：**接上运行时**，或**从界面撤下并在 `AppSettings` 注释里写明原因**。
-> 统计口径见 velashell-docs 的 [`zh/host/settings-audit.md`](https://github.com/VelaShellLabs/velashell-docs/blob/main/zh/host/settings-audit.md)。
+> 统计口径见 velashell-docs 的 [`zh/host/settings-audit.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/settings-audit.md)。
 
 **目前为空。** 最后一项「主密码保护」(`AppSettings.MasterPasswordProtection`,R-04)随第二步做完、设置页那几行已恢复并接线(`plan.md` §253 第一步、§309 第二步);它的边角记在下面「🔒 安全与凭据」。
 新增设置项不当场接线的,照「🔧 维护约定」第 4 条进这张表。
@@ -103,6 +103,7 @@
 | ⏳ | 🟡 P2 | **SSH 库已有、宿主还没接的能力** | `plan.md` §161 在库里落地、宿主还没接的只剩两样:TLS 拨号器(维护者 2026-10-25 定暂缓)与 agent 加钥的目的地约束(`AllowedHops`,`plan.md` §163)。`AllowedHops` 已核实(§259):Win32-OpenSSH 的 agent 对 `restrict-destination-v00@openssh.com` 约束回 `SSH_AGENT_FAILURE`(PowerShell/openssh-portable#612),Pageant 没有实现(PuTTY wishlist `pageant-forwarding-path` 仍是 low / taxing),Windows 上接了只会加钥失败,照决定不接。(CNG 签名器、报文旁路、按连接的 agent 端点见 §259;转发吞吐 / 远程动态 / Unix 套接字见 §244;转发项导入导出见 §242;按键时序混淆见 §248) | TLS 进代理设置:先定 TLS 包在 HTTP / SOCKS 代理之外还是之内、证书校验与 SNI 的口径(全局代理设置的一整块),待维护者定。`AllowedHops` 要不要做成显式开启的选项、对端 agent 不支持时如实说明(受益者是 Linux / macOS / WSL 上 OpenSSH ≥ 8.9 的 agent;CVE-2023-51384 提示 9.6 之前对 PKCS#11 钥的约束应用不完整),待维护者定;不许去掉约束重试 |
 | ⏳ | 🟢 P3 | **SSH 互操作靶机上没跑过的核对** | 本机 Docker 这一轮没开,互操作用例全部早退:FIPS 预设拿掉群交换之后(`plan.md` §302)ssh-shells / ssh-pq 靶机上的 8 条 FIPS 用例没跑;两种 nistp 混合 KEX 只对 AlmaLinux 10.2(RHEL 10.2 下游补丁的 OpenSSH 9.9p1)核对过,还没与 OpenSSH 10.6、Apache MINA SSHD 对照(§164);`kex-gex.sh` 已追加 group18(§299),没在 2229 上跑过;远程转发「服务器端口 → 本机套接字」「服务器套接字 → 本机 TCP」只对测试服务器替身跑过,没对真 OpenSSH 的 `-R port:/sock` 与 `-R /sock:host:port` 实测(§301) | 开 Docker(⚠️ 与 compose 里的 ssh-2fa 抢 2224 端口,先停它)跑一遍 `TestCategory=Interop`,看 `[SKIP]` 行确认真跑过;补 OpenSSH 10.6 与 MINA SSHD 两份实现的核对 |
 | ⏳ | 🟢 P3 | **SSH 库剩余的中文诊断(配置不成立、TLS 拨号等)** | 九类透传已按结构化出处出五语文案(`plan.md` §246、§254),代理拨号器那句写死的英文提示(连同 FTP 的同类提示)已改走 resx(§301),「流水线已释放」的原因码已改 Aborted(§299)。`src/VelaShell.Ssh/AGENTS.md` 4.8 列着还剩的:配置不成立(`InvalidConfiguration`:ssh_config 的 ProxyJump 成环 / 跳数超限、ProxyCommand 模板与代入)、`TlsFailed`、`HostKeyStoreFailed`(宿主不走库的 known_hosts)、私钥 / 证书以外的 `Unsupported`、库自带主机密钥策略(`KnownHostsPolicy` / `PinnedFingerprintHostKeyPolicy`)写的拒绝理由 —— 宿主现在都碰不到或很少碰到。另:`SshConfigFile.Forwarding.cs` 的 `Unsupported(...)` 用 `new(...)` 写法,`StructuredFailureCoverageTests` 的源码扫描看不到它,抛出的 `SshForwardException` 也没带 `FailureKind`(宿主不走这条路) | 碰到了再照 §246 的做法补(库里补种类与参数,宿主映射);`SshConfigFile.Forwarding` 那一处顺手补上种类并让覆盖测试认 `new(...)` 写法 |
+| ⏳ | 🟢 P3 | **全局命令历史的遗留(`plan.md` §372)** | 已做:跨标签记命令、主机、目录、退出码、耗时,`Ctrl+Shift+H` 窗口。没做:退出时主动落盘(主窗口关闭是同步等待,flush 有死锁风险;1 秒内被杀丢最后几条)、按条删除、导出、按时间筛选、跨设备同步;窗口没做像素级渲染检查。口径不一致:行首带空格的命令不进全局历史,但去掉空格后仍进补全历史(`CommandHistoryService.Record` 没改) | 补全历史要不要也照 ignorespace 跳过,待维护者定;其余等需求。退出落盘先把关闭流程改成异步再说 |
 
 ### 🪟 窗口与外观
 
@@ -206,12 +207,12 @@
 | 状态 | 优先级 | 项 | 对标 | 架构落点 |
 | :---: | :---: | --- | --- | --- |
 | 🚧 | 🟠 P1 | **插件发布者的信任根** | VS Code / JetBrains | 已有：验签 + 发布者连续性（`plan.md` §57，钉住首装的公钥，换钥 / 去签名要用户看过两个指纹再点头）；市场 `GET /api/plugins/latest` 给出每版的发布者指纹、宿主有只读客户端 `IPluginMarketClient`，**更新路径**已拿它比对（`plan.md` §71）。⚠️ 但这仍是 TOFU：`velashell-identity` 是 OIDC 账号服务，不是公钥注册表。真要闭合，缺一份**由发布者身份背书**的 id ↔ 公钥映射（市场把上传者 `sub` 与公钥绑定并可对外验证），且**装包路径也去查它**。外呼仍只在打开插件管理页时发生，别改成开机外呼（`PRIVACY.md`） |
-| 🚧 | 🟡 P2 | **凭据管理器集成** | Termius | **设计已定稿**（velashell-docs [`zh/host/凭据管理器集成设计.md`](https://github.com/VelaShellLabs/velashell-docs/blob/main/zh/host/凭据管理器集成设计.md)，v3）。**已落地第一个凭据来源：本机共享凭据**（`plan.md` §157，#550）—— `CredentialReference` / `ICredentialProvider` / `ICredentialResolver` 契约、仓储不变量、五个构建点接线、解析失败退回登录框，以及设计 §3 的 D1 / D3。**还差外部保险库**：1Password / Bitwarden / KeePassXC 三家 CLI（`CliCredentialRunner`、解锁口令内存 TTL 缓存、`ICredentialUnlockPrompt`），届时给解析补上交互 / 非交互之分（自动重连不许弹解锁框，设计 §5.7）与单次尝试缓存，`CredentialReference` 再加 `Scope` 等字段（JSON 省略 null，零迁移）。⚠️ `ISecretProtector` **不是**那层抽象（它管加密不管来源，见设计 §1）。外部保险库的私钥走 SSH Agent。系统密钥链 provider 可复用 `IMasterKeyStore` 那一层 P/Invoke(`plan.md` §253 已落地 macOS / Linux;Windows 上 `IMasterKeyStore` 没有实现,provider 要另接 `CredReadW` / `CredEnumerateW`,见 [`系统密钥链与sudo凭据填充可行性调研.md`](https://github.com/VelaShellLabs/velashell-docs/blob/main/zh/host/系统密钥链与sudo凭据填充可行性调研.md))。设计 §3 的 D2（私钥口令不受「记住密码」控制）、D4（`SshSession.ConnectionInfo` 持有每一跳的密码）仍在；§16 另有 11 项待确认决策 |
+| 🚧 | 🟡 P2 | **凭据管理器集成** | Termius | **设计已定稿**（velashell-docs [`zh/host/凭据管理器集成设计.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/凭据管理器集成设计.md)，v3）。**已落地第一个凭据来源：本机共享凭据**（`plan.md` §157，#550）—— `CredentialReference` / `ICredentialProvider` / `ICredentialResolver` 契约、仓储不变量、五个构建点接线、解析失败退回登录框，以及设计 §3 的 D1 / D3。**还差外部保险库**：1Password / Bitwarden / KeePassXC 三家 CLI（`CliCredentialRunner`、解锁口令内存 TTL 缓存、`ICredentialUnlockPrompt`），届时给解析补上交互 / 非交互之分（自动重连不许弹解锁框，设计 §5.7）与单次尝试缓存，`CredentialReference` 再加 `Scope` 等字段（JSON 省略 null，零迁移）。⚠️ `ISecretProtector` **不是**那层抽象（它管加密不管来源，见设计 §1）。外部保险库的私钥走 SSH Agent。系统密钥链 provider 可复用 `IMasterKeyStore` 那一层 P/Invoke(`plan.md` §253 已落地 macOS / Linux;Windows 上 `IMasterKeyStore` 没有实现,provider 要另接 `CredReadW` / `CredEnumerateW`,见 [`系统密钥链与sudo凭据填充可行性调研.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/系统密钥链与sudo凭据填充可行性调研.md))。设计 §3 的 D2（私钥口令不受「记住密码」控制）、D4（`SshSession.ConnectionInfo` 持有每一跳的密码）仍在；§16 另有 11 项待确认决策 |
 | 💡 | 🟢 P3 | **共享凭据改完后批量试连** | — | #550 的场景是一百台同账号：改了共享凭据（`plan.md` §157）之后对引用它的连接逐台试一次认证、列出被拒的那几台，不必等逐台连接时登录框才暴露哪一台密码不同。⚠️ 这是一次批量外呼，由用户显式点开 |
 | 💡 | 🟡 P2 | **团队共享配置（只读策略分发）** | Termius / Xshell 企业版 | 「运维组长发一份机器清单，组员只读订阅」。Gist 云同步的载荷格式与版本回溯现成，差的是**方向**：现在是「我的多设备漫游」，团队要的是「一处发布、多处只读」。⚠️ 这条会把产品推向企业形态，**先想清楚商业授权边界再动手** |
 | 💡 | 🟢 P3 | **FIDO 安全密钥直连硬件（第二阶段）** | OpenSSH `ssh-sk-helper` | 第一阶段（经 agent 用 `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256`）已落地（`plan.md` §161）。第二阶段直接驱动硬件：Windows 走 `webauthn.dll`，其余平台要 libfido2 —— 新依赖要过 `src/VelaShell.Ssh/AGENTS.md` 3.3 的许可审查；还要有一把真钥做验证 |
 | 💡 | 🟢 P3 | **PKCS#11 与 macOS Secure Enclave 签名器** | OpenSSH `PKCS11Provider` | Windows 的 CNG 签名器已落地并接进连接配置的「系统密钥库」认证（`plan.md` §161、§259），同一个 `ISshSigner` 形状;系统密钥库的钥目前不能配证书认证(库的 `SshCertificateSigner.Create` 收任意 `ISshSigner`,技术上可行,没做)。PKCS#11 要按平台加载厂商的 `.so` / `.dll`（P/Invoke，零反射照守）；Secure Enclave 要 macOS 的 Security 框架。都要真硬件验证 |
-| 💡 | 🟢 P3 | **主密码第三步:Windows Hello / Touch ID 解锁** | 1Password / Bitwarden | 维护者 2026-10-31 定留到第三步(设计稿 §9-5)。可选主密码已做(`plan.md` §309):多一份由平台生物识别 / TPM 保护的包裹,与恢复码同一形状(每个位置多一条记录),解锁框里多一个按钮;见 velashell-docs [`系统密钥链与sudo凭据填充可行性调研.md`](https://github.com/VelaShellLabs/velashell-docs/blob/main/zh/host/系统密钥链与sudo凭据填充可行性调研.md) §8 第 2 条。要真机(带指纹 / 人脸的 Windows 与 Mac)验证 |
+| 🚧 | 🟢 P3 | **主密码快速解锁(Windows Hello / Touch ID):真机验证与 macOS 签名** | 1Password / Bitwarden | 代码已做(`plan.md` §373),只剩:① 在开了 Windows Hello(人脸 / 指纹 / PIN)的真机上走一遍开启、解锁、取消、重置 PIN 后失效、关闭,再在没有 TPM 的机器(或不带 vTPM 的虚拟机)上确认设置页如实报原因、不给开;② macOS 的 Touch ID 要求数据保护钥匙串,而它要求应用带钥匙串访问组授权 —— `release.yml` 现在是 ad-hoc 签名(`codesign --sign -`),设置页会如实报「用不了」。要先有 Developer ID 签名与 entitlements,再在带 Touch ID 的 Mac 上验证(`kSecUseOperationPrompt` 已弃用但仍生效,验证时顺带确认);③ 维护者定:要不要把 `kSecUseOperationPrompt` 换成带 `localizedReason` 的 `LAContext` |
 | ⏳ | 🟢 P3 | **gssapi-with-mic（Kerberos）认证** | OpenSSH / PuTTY / SecureCRT | SSH 库还没实现（`plan.md` §113 评估）。协议面不大：RFC 4462 §3 的几种报文（60 / 61 / 63 / 64 / 65 / 66），MIC 覆盖 `session_id` 与认证请求头。GSS-API 本身走 BCL 的 `NegotiateAuthentication`（Windows 上是 SSPI，Linux / macOS 上是系统 GSSAPI 库），动手前先确认：①选 Kerberos 包时产出的是不是裸 krb5 机制令牌（不是 SPNEGO 包装），`host@主机名` 在两个平台上怎么写；②有没有可用的 MIC 接口；③凭据委派能否经 `TokenImpersonationLevel.Delegation` 拿到。**卡点在验证**：要 KDC + 配了 keytab 的 sshd + 拿得到票据的客户端，建议用 Docker 起 MIT krb5 KDC + sshd，Windows 域环境另找一台。`gssapi-keyex` 不在范围内 |
 
 ### F. 性能与稳定
@@ -274,7 +275,7 @@
 | **Mosh** | 远程通道抽象建立在 SSH 流式通道之上（`ISshClientWrapper` / `IShellStreamWrapper`）。Mosh 是独立的 UDP + SSP 协议栈，.NET 无可用实现，接入等于并行维护第二套传输与终端预测引擎。弱网由自动重连 + keepalive 缓解 |
 | **捆绑第三方 X 服务端** | X11 转发已落地（`plan.md` §92），标题栏 X Server 按钮默认启动内置的 `VelaShell.XServer`（纯托管、随程序分发、各平台可用，`plan.md` §101、§105），「零安装」已经做到；Windows 上仍可改成拉起用户装好的 VcXsrv。**不做**的是把第三方 X 服务端的二进制打进安装包：安装包与维护面整个变一个量级，与「解压即跑」冲突。重度远程图形需求交给 RDP / VNC 插件 |
 | **SSH 的 CBC 加密模式（`aes*-cbc`）** | 维护者决策（2026-10-06，`ssh_plan.md` Q2）：不实现，「允许老算法」里也不加。CBC 配 Encrypt-and-MAC 有长度预言 / 明文恢复攻击（Albrecht–Paterson–Watson 2009），要做得严谨，长度与 MAC 出错的路径得做到不可区分 —— 那是一条要单独评审、又几乎没人用的错误路径；OpenSSH 6.7（2014）起默认就不开 CBC。代价是只剩 CBC 的老设备（老交换机、嵌入式）连不上：经能谈 CTR / GCM 的跳板去连，或者升级设备固件（`plan.md` §162） |
-| **SSH 裸 `zlib` 压缩** | 只保留 `zlib@openssh.com`（认证后才压缩）。裸 `zlib` 让口令与签名也进压缩流，未认证的连接方能做 CRIME 类旁路（`plan.md` §107） |
+| **SSH 裸 `zlib` 压缩** | 终端默认关闭压缩。按连接开启时使用认证后生效的 `zlib@openssh.com`，客户端只做 Huffman 编码。下行压缩须由管理员确认服务端采用等效保护。 |
 | **键盘复制模式（vi-like）** | 产品决策（2026-09-09）：没见过这种用法，代价却不小 —— 要新起一个**模式态**穿过 `TerminalKeyRouter` 与抢在它前面的 `TerminalTabView.OnPreviewKeyDown` 两层输入路径；进模式必须关 IME、`Ctrl+C` 的三重身份要重定义、还要模式指示器。而主场景已被吃掉：选整条命令输出走 OSC 133 命令块，找文本走 `Ctrl+F`，抢鼠标的程序里走 `Shift+拖拽`。（当初另一条理由「与不做自定义键位冲突，Dvorak / Colemak 上 `hjkl` 的位置是错的」已随 `plan.md` §155 失效；上面几条仍成立） |
 | **SFTP 面板内拖拽移动文件** | 维护者决策（#474 回复）：**做过，因为太容易误触发而关掉了** —— 一次不经意的拖动就把文件挪走，用户事后不知道东西去了哪。现有 `DragDrop` 只认本地路径落入与跨面板传输，`DragEffects` 只给 `Copy`。再提之前先想清楚怎么防误触发 |
 | **连字（Ligatures）** | 自绘渲染器按**单元格**排版，无法跨字符连字。这是自绘换来渲染控制权的固有代价 |
@@ -290,6 +291,8 @@
 
 ---
 
+| **主密码与 TPM / Secure Enclave 绑定(防离线穷举)** | 维护者 2026-12-02 定「没必要的不强上」后评估:把主密码派生混进只有本机 TPM 算得出的值,收益是拷走数据目录的人没法离线猜主密码。但 Windows 上包裹本来就在 DPAPI 里(绑本机本账户),macOS / Linux 的条目在系统密钥链里,离线攻击本就要先拿下这一层;代价却是清 TPM、换主板、升级固件(PCR 变化)就让主密码那一条失效,只剩恢复码(恢复码因此不能再允许跳过),TPM 防暴力锁定也会锁住用户本人,三个平台做法各不相同,Linux 还要引入新依赖。收益与代价不成比例,不做;主密码的离线强度仍靠口令本身与 Argon2id 参数(`plan.md` §309) |
+| **Touch ID 快速解锁改用 Secure Enclave 密钥包裹** | 同一轮评估(`plan.md` §373):带 Touch ID 的 Mac 都有 Secure Enclave,数据保护钥匙串条目本就由 Secure Enclave 保管的类密钥加密、离线读不出,生物识别访问控制也在 Secure Enclave 里判定;改成 Secure Enclave P-256 私钥 + ECIES 包裹,验证通过后明文同样交回进程,只在「绕过钥匙串访问控制」这种已越过系统边界的情形有差别。多一套密钥生命周期,换不来实际保护 |
 ## 🔧 维护约定
 
 1. **一件事只出现在一个文件里。** 做完了就从这里删掉、去 `plan.md` 补一节；`plan.md` 里不留 TODO。

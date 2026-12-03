@@ -18,39 +18,13 @@
        标题栏 28px、行内图标按钮、底部操作条。非模态:要一边看着它一边在主窗口里排分屏。 -->
   <Window.Styles>
     <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-    </Style>
-    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.action">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="7,0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-    </Style>
-    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
     <Style Selector="TextBlock.summary">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    </Style>
-    <Style Selector="TextBlock.name">
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
   </Window.Styles>
@@ -89,29 +63,29 @@
           <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
             <!-- 导出 / 导入:JSON 文件,只有配置 Id 与打开方式,不含机密(LayoutTemplateFile)。 -->
             <StackPanel Orientation="Horizontal" Spacing="4">
-              <Button Classes="action" Click="OnExportClick"
+              <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" Click="OnExportClick"
                       AutomationProperties.Name="{loc:Localize LayoutTemplate_Export}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-down}"
-                                 Foreground="{DynamicResource VelaTextTertiary}" />
+                                 Foreground="{Binding $parent[Button].Foreground}" />
                   <TextBlock Text="{loc:Localize LayoutTemplate_Export}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button Classes="action" Click="OnImportClick"
+              <Button Theme="{StaticResource VelaOutlineCompactButtonTheme}" Click="OnImportClick"
                       AutomationProperties.Name="{loc:Localize LayoutTemplate_Import}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.file-up}"
-                                 Foreground="{DynamicResource VelaTextTertiary}" />
+                                 Foreground="{Binding $parent[Button].Foreground}" />
                   <TextBlock Text="{loc:Localize LayoutTemplate_Import}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </StackPanel>
-            <Button Grid.Column="1" Classes="action"
+            <Button Grid.Column="1" Theme="{StaticResource VelaAccentPillCompactButtonTheme}"
                     Click="OnSaveClick"
                     AutomationProperties.Name="{loc:Localize LayoutTemplate_SaveCurrent}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.save}"
-                               Foreground="{DynamicResource VelaAccent}" />
+                               Foreground="{Binding $parent[Button].Foreground}" />
                 <TextBlock Text="{loc:Localize LayoutTemplate_SaveCurrent}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>

@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Docking;
 using VelaShell.Docking.Model;
@@ -56,6 +57,8 @@ public sealed record LayoutOpenResult(int Opened, IReadOnlyList<LayoutMissingDoc
 /// </remarks>
 public sealed class LayoutTemplateLauncher
 {
+    private static readonly ILogger Log = AppLog.For("LayoutTemplates");
+
     /// <summary>同时在握手的最多几条,与 <c>MainWindowViewModel.OpenManyConcurrency</c> 一致。</summary>
     public const int Concurrency = 6;
 
@@ -146,7 +149,8 @@ public sealed class LayoutTemplateLauncher
         switch (document.Kind)
         {
             case LayoutDocumentKind.LocalShell:
-                return document.ShellId is { Length: > 0 } shellId && _opener.FindLocalShell(shellId) is { } shell
+                return document.ShellId is { Length: > 0 } shellId
+                       && (document.Elevated ? _opener.FindElevatedLocalShell(shellId) : _opener.FindLocalShell(shellId)) is { } shell
                            ? (new(LayoutDocumentKind.LocalShell, Shell: shell), default)
                            : (null, LayoutMissingReason.ShellUnavailable);
             case LayoutDocumentKind.Terminal or LayoutDocumentKind.Files or LayoutDocumentKind.Workspace:
@@ -186,7 +190,7 @@ public sealed class LayoutTemplateLauncher
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Trace.WriteLine($"[LayoutTemplates] 读取配置 {profileId} 失败:{ex.Message}");
+            Log.LogWarning("读取配置 {ProfileId} 失败:{Error}", profileId, ex.Message);
             profile = null;
         }
         profiles[profileId] = profile;
@@ -207,7 +211,7 @@ public sealed class LayoutTemplateLauncher
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // 连接失败已在各自的标签页里提示;这里只保证一个标签的失败不掀掉其余。
-            Trace.WriteLine($"[LayoutTemplates] 打开 {slot.Request.Kind} 失败:{ex.Message}");
+            Log.LogWarning("打开 {Kind} 失败:{Error}", slot.Request.Kind, ex.Message);
         }
         finally
         {

@@ -126,24 +126,22 @@
                                TextTrimming="CharacterEllipsis" />
                     <!-- 继续:找回(或重新打开)这条连接,剩下的接着传;半截文件从断点接着传。
                          正在连、或配置已删除时不显示(而不是灰掉):第二行的状态已经说明了为什么。 -->
-                    <Button Grid.Column="1" Background="Transparent" Padding="4,0" Margin="0,0,4,0" Cursor="Hand"
+                    <Button Grid.Column="1" Theme="{StaticResource VelaAccentPillCompactButtonTheme}" Margin="0,0,4,0"
                             IsVisible="{Binding CanResume}"
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).ResumePausedBatchCommand}"
                             CommandParameter="{Binding BatchId}"
                             ToolTip.Tip="{loc:Localize Transfer_ResumeTip}">
                       <TextBlock Text="{loc:Localize Transfer_Resume}"
-                                 Foreground="{DynamicResource VelaAccent}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
                                  FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium" />
                     </Button>
                     <!-- 放弃:剩下的不再传。已传完的不受影响,半截文件按「清理半截文件」的设置处理过,这里不动它们。 -->
-                    <Button Grid.Column="2" Background="Transparent" Padding="4,0" Cursor="Hand"
+                    <Button Grid.Column="2" Theme="{StaticResource VelaOutlineCompactButtonTheme}"
                             IsVisible="{Binding !IsResuming}"
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).DiscardPausedBatchCommand}"
                             CommandParameter="{Binding BatchId}"
                             ToolTip.Tip="{loc:Localize Transfer_DiscardTip}">
                       <TextBlock Text="{loc:Localize Transfer_Discard}"
-                                 Foreground="{DynamicResource VelaTextTertiary}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
                                  FontSize="{DynamicResource VelaFontSize10}" />
                     </Button>
@@ -189,13 +187,12 @@
                                FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" />
                     <!-- 失败且原会话仍在时可重试:重新探测续传起点后单文件重跑(断点续传收尾)。 -->
-                    <Button Grid.Column="1" Background="Transparent" Padding="4,0" Margin="0,0,6,0" Cursor="Hand"
+                    <Button Grid.Column="1" Theme="{StaticResource VelaAccentPillCompactButtonTheme}" Margin="0,0,6,0"
                             IsVisible="{Binding CanRetry}"
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).RetryTransferCommand}"
                             CommandParameter="{Binding Id}"
                             ToolTip.Tip="{loc:Localize Transfer_Retry}">
                       <TextBlock Text="{loc:Localize Transfer_Retry}"
-                                 Foreground="{DynamicResource VelaAccent}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
                                  FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium" />
                     </Button>

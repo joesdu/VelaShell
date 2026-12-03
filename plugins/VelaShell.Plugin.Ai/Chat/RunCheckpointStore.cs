@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using VelaShell.Plugin.Ai.Agent;
+using VelaShell.Plugin.Ai.Core.Runtime;
 
 namespace VelaShell.Plugin.Ai.Chat;
 
@@ -21,6 +23,19 @@ public sealed record RunCheckpointCall(string Id, string Name, string Arguments)
 /// <summary>一次工具结果(已截断)。</summary>
 public sealed record RunCheckpointResult(string Id, string Text);
 
+/// <summary>检查点中保存的脱敏运行事件，供恢复诊断与未来独立宿主读取。</summary>
+public sealed record RunCheckpointEvent(
+    long Sequence,
+    DateTimeOffset Timestamp,
+    string Kind,
+    int BatchStep,
+    string? CallId = null,
+    string? ToolName = null,
+    string? Outcome = null,
+    int? DurationMilliseconds = null,
+    string? Summary = null,
+    string RunId = "");
+
 /// <summary>
 /// 一轮 Agent 运行的检查点:任务、已完成的步骤与后台通知、运行内进度摘要。
 /// 程序退出、崩溃、被停下或出错时留在磁盘上,下次打开这段对话时可以从这里接着跑。
@@ -34,6 +49,8 @@ public sealed record RunCheckpointResult(string Id, string Text);
 /// <param name="Steps">已完成的步骤。</param>
 /// <param name="ProgressSummary">运行内压缩写下的进度摘要(没压过为空)。</param>
 /// <param name="ModelLabel">跑这一轮的模型,只用于显示。</param>
+/// <param name="Events">脱敏运行事件，供恢复诊断和宿主观测。</param>
+/// <param name="Orchestration">写入时的计划、当前步骤和验证状态；旧检查点可以没有此字段。</param>
 public sealed record RunCheckpoint(
     string ConversationId,
     string RunId,
@@ -43,7 +60,9 @@ public sealed record RunCheckpoint(
     string Status,
     IReadOnlyList<RunCheckpointMessage> Steps,
     string ProgressSummary = "",
-    string ModelLabel = "")
+    string ModelLabel = "",
+    IReadOnlyList<RunCheckpointEvent>? Events = null,
+    AgentOrchestrationState? Orchestration = null)
 {
     /// <summary>已经跑过的工具调用次数。</summary>
     public int ToolCalls => Steps.Sum(s => s.Calls?.Count ?? 0);
@@ -62,7 +81,7 @@ public sealed record RunCheckpoint(
 /// 副作用未知的操作绝不自动重跑(与 <see cref="AgentExecution" /> 的既有规矩一致)。
 /// </para>
 /// </remarks>
-public sealed class RunCheckpointStore(string dataDirectory)
+public sealed partial class RunCheckpointStore(string dataDirectory)
 {
     /// <summary>单份工具结果写入检查点的上限(字符)。</summary>
     internal const int MaxResultChars = 6 * 1024;
@@ -220,6 +239,15 @@ public sealed class RunCheckpointStore(string dataDirectory)
         return result.Count <= MaxMessages ? result : result[^MaxMessages..];
     }
 
+    /// <summary>把运行事件转换为检查点格式；事件本身不含提示词、参数或工具输出。</summary>
+    internal static IReadOnlyList<RunCheckpointEvent> CaptureEvents(IEnumerable<AgentRunEvent> events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        return [.. events.Select(item => new RunCheckpointEvent(item.Sequence, item.Timestamp,
+            item.Kind.ToString(), item.BatchStep, item.CallId, item.ToolName, item.Outcome,
+            item.DurationMilliseconds, item.Summary, item.RunId))];
+    }
+
     /// <summary>
     /// 恢复用的上下文:最近 <see cref="ResumeVerbatimMessages" /> 条原样放回(调用与结果成对;
     /// 没有结果的调用补「结果未知」),更早的步骤返回成一份调用清单,交给续跑提示词。
@@ -292,9 +320,8 @@ public sealed class RunCheckpointStore(string dataDirectory)
         return (messages, earlier.ToString());
     }
 
-    private static readonly System.Text.RegularExpressions.Regex JobPattern = new(
-        "\"taskId\"\\s*:\\s*\"(?<id>[^\"]+)\"[^{}]*?\"state\"\\s*:\\s*\"(?<state>\\w+)\"",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    [GeneratedRegex("\"taskId\"\\s*:\\s*\"(?<id>[^\"]+)\"[^{}]*?\"state\"\\s*:\\s*\"(?<state>\\w+)\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex JobPattern { get; }
 
     /// <summary>
     /// 中断时可能还在远端跑、或结果没落定的后台命令:<c>run_command</c> / <c>run_on_sessions</c> 回过「运行中」,
@@ -322,7 +349,7 @@ public sealed class RunCheckpointStore(string dataDirectory)
             // 工具结果:起命令时的回执登记 taskId;查询 / 等待的回执更新状态
             foreach (RunCheckpointResult result in step.Results ?? [])
             {
-                foreach (System.Text.RegularExpressions.Match match in JobPattern.Matches(result.Text))
+                foreach (Match match in JobPattern.Matches(result.Text))
                 {
                     string id = match.Groups["id"].Value, state = match.Groups["state"].Value;
                     if (jobs.TryGetValue(id, out (string Session, string Command, string State) known)) jobs[id] = known with { State = state };

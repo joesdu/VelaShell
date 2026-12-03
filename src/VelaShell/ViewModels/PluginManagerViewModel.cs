@@ -1,8 +1,9 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
@@ -125,11 +126,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public bool HasTerminalGrant
     {
         get;
-        internal set
-        {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(HasMoreActions));
-        }
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
     } = hasTerminalGrant;
 
     /// <summary>撤销敏感能力授权按钮文案。</summary>
@@ -137,7 +134,7 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public string RevokeText => Strings.Get("PluginManager_RevokePermission");
 
     /// <summary>
-    /// 「已授予敏感权限」标签。撤销入口收进了「更多」菜单,授权这件事本身却不能跟着藏起来 ——
+    /// 「已授予敏感权限」标签。
     /// 用户扫一眼列表就该知道哪个插件此刻拿着终端 / 上传这类能力。
     /// </summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
@@ -146,13 +143,6 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     /// <summary>「已授予敏感权限」标签的悬停说明(去哪里撤销)。</summary>
     [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
     public string GrantBadgeTip => Strings.Get("PluginManager_GrantBadgeTip");
-
-    /// <summary>「更多」菜单按钮的悬停说明与无障碍名。</summary>
-    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
-    public string MoreActionsText => Strings.Get("PluginManager_MoreActions");
-
-    /// <summary>「更多」菜单里是否有东西(没有就不摆那个按钮)。</summary>
-    public bool HasMoreActions => CanViewLog || HasTerminalGrant || CanToggleNotifications || CanUninstall;
 
     /// <summary>
     /// 是否可"重新加载"。只对开发期挂载的插件出现:它的意义是"我刚重编了,跑新代码",
@@ -273,6 +263,8 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
 /// </summary>
 public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("PluginManager");
+
     private readonly PluginManager _manager;
     private readonly PluginPermissionGate? _gate;
     private readonly IPluginMarketClient? _market;
@@ -292,7 +284,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// <summary>插件行集合(按 <see cref="FilterText" /> 过滤后的;UI 线程更新)。</summary>
     public ObservableCollection<PluginRowViewModel> Plugins { get; } = [];
 
-    /// <summary>全部插件行(未过滤),按显示名排好序。</summary>
+    /// <summary>筛选前的插件列表:内置在前,只有用户安装的插件按显示名排序。</summary>
     private List<PluginRowViewModel> _allRows = [];
 
     /// <summary>列表过滤词:按显示名、id、作者做不区分大小写的包含匹配。</summary>
@@ -432,7 +424,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     }
 
     private void UpdateHasStatus() =>
-        HasStatus = Notice is not null || IsPackageBusy || !string.IsNullOrEmpty(Store.OperationNotice);
+        HasStatus = Notice is not null || IsPackageBusy || Store.IsDownloading || !string.IsNullOrEmpty(Store.OperationNotice);
 
     /// <summary>是否无插件(空态)。</summary>
     public bool IsEmpty
@@ -458,7 +450,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         Store = new(manager, market);
         Store.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PluginMarketViewModel.OperationNotice)) UpdateHasStatus();
+            if (e.PropertyName is nameof(PluginMarketViewModel.OperationNotice) or nameof(PluginMarketViewModel.IsDownloading)) UpdateHasStatus();
         };
         _onChanged = () => Dispatcher.UIThread.Post(() => _ = ReloadAsync());
         // 等待调试器的隔离插件:把 pid 摆到管理页上。它同时进日志、落 pid 文件,
@@ -595,8 +587,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             _latest = await _market.GetLatestAsync(ids).ConfigureAwait(false);
             await ReloadAsync().ConfigureAwait(false);
             int outdated = _manager.Plugins.Count(p =>
-                ResolveUpdate(p, _manager.IsUninstallable(p.Id)).State
-                    is PluginUpdateState.Available or PluginUpdateState.BlockedByHost);
+                ResolveUpdate(p, _manager.IsUninstallable(p.Id)) is Available or BlockedByHost);
             SetNotice(outdated == 0
                 ? Strings.Get("PluginManager_NoUpdates")
                 : Strings.Format("PluginManager_UpdatesFound", outdated));
@@ -615,29 +606,12 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// </remarks>
     /// <param name="row">要更新的那一行。</param>
     /// <param name="cancellationToken">取消下载并清理本次临时包。</param>
-    public async Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
+    public Task<string?> DownloadUpdateAsync(PluginRowViewModel row, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (_market is null || row.AvailableVersion is not { Length: > 0 } version)
-        {
-            return null;
-        }
-        string? destination = null;
-        SetNotice(Strings.Format("PluginManager_Updating", row.DisplayName));
-        try
-        {
-            destination = PluginPackageDownloads.CreatePath(
-                new Infrastructure.Persistence.VelaShellStoragePaths().PluginUpdateDirectory);
-            await _market.DownloadAsync(row.Id, version, destination, cancellationToken: cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return destination;
-        }
-        catch (Exception ex)
-        {
-            if (destination is not null) PluginPackageDownloads.Discard(destination);
-            SetNotice(Strings.Format("PluginManager_UpdateFailed", ex.Message), error: true);
-            return null;
-        }
+        return row.AvailableVersion is { Length: > 0 } version
+            ? Store.DownloadAsync(new() { Id = row.Id, Version = version }, row.DisplayName, cancellationToken)
+            : Task.FromResult<string?>(null);
     }
 
     /// <summary>删掉 <see cref="DownloadUpdateAsync" /> 下的那个包(装上了、没装、用户取消都删);删不掉只记一行。</summary>
@@ -689,11 +663,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            string id = await _manager
-                              .InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
-                                  expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version,
-                                  beforeReplace: beforeReplace)
-                              .ConfigureAwait(false);
+            if (expectedPackage is not null) Store.SetInstallingNotice(true);
+            string id = await _manager.InstallFromVpxAsync(vpxPath, allowUntrustedPackage, allowPublisherChange,
+                expectedPluginId: expectedPackage?.Id, expectedVersion: expectedPackage?.Version, beforeReplace: beforeReplace);
             SetNotice(Strings.Format("PluginManager_Installed", id));
             return true;
         }
@@ -705,6 +677,10 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         {
             SetNotice(Strings.Format("PluginManager_InstallFailed", ex.Message), error: true);
             return false;
+        }
+        finally
+        {
+            if (expectedPackage is not null) Store.SetInstallingNotice(false);
         }
     }
 
@@ -724,7 +700,13 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             bool grant = _gate is not null && await _gate.HasGrantAsync(descriptor.Id).ConfigureAwait(false);
             bool uninstallable = _manager.IsUninstallable(descriptor.Id);
             string? pinned = await _manager.GetPinnedPublisherFingerprintAsync(descriptor.Id).ConfigureAwait(false);
-            (PluginUpdateState state, string? available, string? blocker) = ResolveUpdate(descriptor, uninstallable);
+            (PluginUpdateState state, string? available, string? blocker) = ResolveUpdate(descriptor, uninstallable) switch
+            {
+                Unknown or null => (PluginUpdateState.Unknown, null, null),
+                UpToDate => (PluginUpdateState.UpToDate, null, null),
+                Available update => (PluginUpdateState.Available, update.Version, null),
+                BlockedByHost update => (PluginUpdateState.BlockedByHost, update.Version, update.Reason)
+            };
             bool muted = _notifications is not null && await _notifications.IsMutedAsync(descriptor.Id).ConfigureAwait(false);
             rows.Add(new(descriptor, grant)
             {
@@ -745,8 +727,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         void Apply()
         {
             if (_disposed) return;
-            Store.RefreshInstalledState();
-            _allRows = [.. rows.OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
+            Store.OnPluginsChanged();
+            _allRows = [.. rows.OrderBy(r => r.CanUninstall ? 2 : r.IsDevelopment ? 1 : 0)
+                .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
             IsEmpty = _allRows.Count == 0;
             int updates = _allRows.Count(p => p.CanUpdate);
             HasUpdates = updates > 0;
@@ -787,6 +770,12 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             || row.AuthorText.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
     }
 
+    internal readonly union UpdateResolution(Unknown, UpToDate, Available, BlockedByHost);
+    internal readonly record struct Unknown;
+    internal readonly record struct UpToDate;
+    internal readonly record struct Available(string Version);
+    internal readonly record struct BlockedByHost(string Version, string Reason);
+
     /// <summary>把「商店上那一版」与「本地这一版」对起来:该不该升、升不升得上去。</summary>
     /// <remarks>
     /// 「哪个更新」按 <see cref="SemanticVersion.CompareTo" /> 的完整优先级比(与应用自更新、CLI、商店同一份),**不是**
@@ -795,7 +784,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// </remarks>
     /// <param name="descriptor">本地插件。</param>
     /// <param name="uninstallable">是不是用户自己装的(只有这种才谈得上更新)。</param>
-    private (PluginUpdateState State, string? Available, string? Blocker) ResolveUpdate(
+    private UpdateResolution ResolveUpdate(
         PluginDescriptor descriptor, bool uninstallable)
     {
         if (!uninstallable
@@ -803,20 +792,20 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             || !_latest.TryGetValue(descriptor.Id, out PluginMarketVersion? latest))
         {
             // 应用自带、开发期挂载、商店上查不到的,都没有"更新"这个动作。
-            return (PluginUpdateState.Unknown, null, null);
+            return new Unknown();
         }
-        if (CompareForUpdate(latest.Version, manifest.Version) is { } settled)
+        switch (CompareForUpdate(latest.Version, manifest.Version))
         {
-            if (settled == PluginUpdateState.Unknown)
-            {
-                Trace.WriteLine($"[PluginManager] Cannot compare versions of {descriptor.Id}: local '{manifest.Version}', store '{latest.Version}'.");
-            }
-            return (settled, null, null);
+            case PluginUpdateState.Unknown:
+                Log.LogWarning("Cannot compare versions of {Id}: local '{Version}', store '{Version2}'.", descriptor.Id, manifest.Version, latest.Version);
+                return new Unknown();
+            case PluginUpdateState.UpToDate:
+                return new UpToDate();
         }
         string? blocker = _manager.DescribeUpdateBlocker(latest.ApiLevel, latest.MinHostVersion, latest.MinSdkVersion);
         return blocker is null
-            ? (PluginUpdateState.Available, latest.Version, null)
-            : (PluginUpdateState.BlockedByHost, latest.Version, blocker);
+            ? new Available(latest.Version)
+            : new BlockedByHost(latest.Version, blocker);
     }
 
     /// <summary>

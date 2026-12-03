@@ -1,8 +1,8 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NSubstitute;
@@ -36,8 +36,8 @@ public sealed class UploadMappingEditorTests
         using var editor = new UploadMappingEditor(service, Guid.Empty);
         await editor.InitializeAsync("/app", tree.Root);
         Assert.IsTrue(editor.CanSave);
-        Assert.AreSequenceEqual(new[] { "child" }, editor.Remote.Entries.Select(item => item.Name).ToArray());
-        Assert.AreSequenceEqual(new[] { "child" }, editor.Local.Entries.Select(item => item.Name).ToArray());
+        Assert.AreSequenceEqual(["child"], [.. editor.Remote.Entries.Select(item => item.Name)]);
+        Assert.AreSequenceEqual(["child"], [.. editor.Local.Entries.Select(item => item.Name)]);
         editor.Remote.SelectedItem = editor.Remote.Entries.Single();
         editor.Local.SelectedItem = editor.Local.Entries.Single();
         UploadMappingBinding binding = (await editor.ValidateAsync())!;
@@ -113,14 +113,14 @@ public sealed class UploadMappingEditorTests
             await editor.InitializeAsync("/app", tree.Root);
             Pump(dialog);
             Assert.IsTrue(dialog.SaveButton.IsEnabled);
-            Assert.IsTrue(dialog.Classes.Any(value => value.StartsWith("chrome-", StringComparison.Ordinal)));
+            Assert.Contains(value => value.StartsWith("chrome-", StringComparison.Ordinal), dialog.Classes);
             if (Environment.GetEnvironmentVariable("VELASHELL_VISUAL_QA_DIR") is { Length: > 0 } directory)
             {
                 Directory.CreateDirectory(directory);
-                using var frame = dialog.CaptureRenderedFrame();
+                using WriteableBitmap? frame = dialog.CaptureRenderedFrame();
                 Assert.IsNotNull(frame);
-                using var output = File.Create(Path.Combine(directory, "upload-mapping-binding.png"));
-                frame.Save(output, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                using FileStream output = File.Create(Path.Combine(directory, "upload-mapping-binding.png"));
+                frame.Save(output, PngBitmapEncoderOptions.Default);
             }
             // 真实按钮事件经过 ValidateAsync,而不是直接调用视图模型来关闭。
             dialog.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -293,8 +293,14 @@ public sealed class UploadMappingEditorTests
     }
     private static RemoteFileInfo Entry(string name, string path, bool directory) => new()
     {
-        Name = name, FullPath = path, IsDirectory = directory, Size = 0,
-        Permissions = "", Owner = "", Group = "", LastModified = DateTime.UtcNow,
+        Name = name,
+        FullPath = path,
+        IsDirectory = directory,
+        Size = 0,
+        Permissions = "",
+        Owner = "",
+        Group = "",
+        LastModified = DateTime.UtcNow,
     };
     private static void Pump(Window window) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
     private sealed class Tree : IDisposable

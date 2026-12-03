@@ -156,6 +156,44 @@ public sealed class ContextBreakdownTests
         => new(streaming, contextTokens, window, "", contextTokens, 0, 0, contextTokens, 0, 0, 0, 0, 0, null, 0, false, b);
 
     [TestMethod]
+    public void CacheDiagnostic_ReportsFirstToolThenSystemWithoutLoggingInputs()
+    {
+        var diagnostics = new ContextCacheDiagnostics();
+        List<ChatMessage> messages = [new(ChatRole.System, "private-host.example"), new(ChatRole.User, "password=secret")];
+        var options = new ChatOptions { Tools = [Tool("private_tool", "secret-A"), Tool("other", "secret-B")] };
+        string Observe() => diagnostics.Observe(messages, options, 0, 0);
+
+        Assert.Contains("request=1 firstChange=baseline", Observe());
+        messages.Add(new(ChatRole.User, [new DataContent(new byte[1024], "image/png")]));
+        options.Tools[0] = Tool("private_tool", "secret-A"); // Recreated, not changed.
+        Assert.Contains("request=2 firstChange=unknown", Observe());
+        messages[0] = new(ChatRole.System, "private-host.changed");
+        options.Tools[1] = Tool("other", "secret-C"); // Same estimated size; tools take precedence.
+        Assert.MatchesRegex(@"\AAI cache diagnostic: stream=\d+ request=3 firstChange=tools\[1\] contextReset=none-observed tools=2 messages=3\z", Observe());
+        options.Tools[1] = AIFunctionFactory.Create((int n) => n, "other", "secret-C");
+        Assert.Contains("firstChange=tools[1]", Observe(), "Parameter schema changed without changing the description");
+        options.Instructions = "private instructions";
+        Assert.Contains("firstChange=system", Observe());
+        messages[0] = new(ChatRole.System, "private-host.example");
+        Assert.Contains("firstChange=system", Observe());
+        options.Tools = [options.Tools[1], options.Tools[0]];
+        Assert.Contains("firstChange=tools[0]", Observe());
+    }
+
+    [TestMethod]
+    public void CacheDiagnostic_ResetRequiresABoundaryChangeNotJustFewerMessages()
+    {
+        var diagnostics = new ContextCacheDiagnostics();
+        List<ChatMessage> messages = [new(ChatRole.User, "old"), new(ChatRole.User, "new")];
+        diagnostics.Observe(messages, null, 0, 0);
+        messages.RemoveAt(0);
+        Assert.Contains("firstChange=unknown contextReset=none-observed", diagnostics.Observe(messages, null, 0, 0));
+        Assert.Contains("contextReset=summary-boundary", diagnostics.Observe(messages, null, 2, 0));
+        Assert.Contains("contextReset=trim-boundary", diagnostics.Observe(messages, null, 2, 3));
+        Assert.Contains("contextReset=none-observed", diagnostics.Observe(messages, null, 2, 3));
+    }
+
+    [TestMethod]
     public void TriggerTokens_MatchesShouldCompact()
     {
         Assert.AreEqual(138_000, ContextCompactor.TriggerTokens(200_000, 16_000));

@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- F5 时插件管理器用宿主的 InformationalVersion 核对 minHostVersion。 -->
+    <Version Condition="'$(Configuration)' == 'Debug' and '$(Version)' == '0.0.1-dev'">999999999.999.999-dev</Version>
     <!-- Win32 版本资源:AssemblyTitle → FileDescription(任务管理器、文件属性与安全软件
          弹窗里显示的那一行,此前是裸的程序集名 "VelaShell"),Description → Comments。
          刻意用英文并与 build/msix/AppxManifest.template.xml 的 Description 逐字一致:
@@ -172,6 +175,7 @@
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Condition="'$(Configuration)' != 'Release'" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="ReactiveUI.Avalonia" />
+    <PackageReference Include="ReactiveUI.Binding.Avalonia" />
   </ItemGroup>
 
   <!-- 见 VelaShell.Terminal.csproj 同处注释:签名构建(Release)省略友元声明,非签名构建保留。 -->
@@ -209,6 +213,10 @@
     <ProjectReference Include="..\VelaShell.Infrastructure\VelaShell.Infrastructure.csproj" />
     <!-- 隔离插件的宿主进程:随应用分发(exe/deps/runtimeconfig 一并进输出目录)。 -->
     <ProjectReference Include="..\VelaShell.PluginHost\VelaShell.PluginHost.csproj" />
+    <!-- 以管理员身份运行的本地终端的宿主(#854,UAC 拉起,见 Infrastructure/Pty/ElevatedShellStream):
+         只有 Windows 用得上,Linux / macOS 的发行包里不放它。不带 RID 的构建(本机 F5、CI 的单测)照常带上 ——
+         它的代码处处有平台守卫,在别的系统上编得过、只是用不到。 -->
+    <ProjectReference Include="..\VelaShell.ElevatedPty\VelaShell.ElevatedPty.csproj" Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))" />
     <!-- 仓库内插件(plugins/,当前只有 AI):只建立构建顺序,不引用程序集 —— 保证 F5 时
          插件(含 plugin.json)总是重新构建并镜像进本项目输出的 plugins/ 目录。改了 manifest
          或插件代码不再需要手动先构建插件项目(踩过:输出里留着旧 isolated 清单,Tab 模式"失灵")。
@@ -394,24 +402,6 @@
       <_VelaAppPublishAssetDropped Include="@(_VelaAppPublishAssetBefore)" Exclude="@(_ResolvedCopyLocalPublishAssets)" />
     </ItemGroup>
     <Error Condition="'@(_VelaAppPublishAssetDropped)' != ''" Text="发布产物缺少应用自身的依赖(被发布期文件名冲突消重删掉了):@(_VelaAppPublishAssetDropped->'%(Filename)%(Extension)', ', ')。多半是又有 target 在 ComputeResolvedFilesToPublishList **之前**往 ResolvedFileToPublish 里登记了同名文件(见 AddVelaPluginsToPublish 的注释,#181)。" />
-  </Target>
-
-  <!--
-    插件声明「由宿主提供」的包(VelaHostSharedPackage,见 plugins/Directory.Build.targets)不随插件分发,
-    运行时用的是宿主根目录那份。这里把「宿主发行包里真有这个包、而且版本一字不差」从约定变成硬约束:
-    哪天宿主升级了 LiveMarkdown.Avalonia 把 Markdig 带到新版本、插件这边没跟,或者宿主不再间接引它,
-    构建全绿、包也照出,插件却在用户机器上 MissingMethodException / FileNotFoundException。
-  -->
-  <Target Name="VerifyVelaHostSharedPackages" AfterTargets="AddVelaPluginsToPublish">
-    <MSBuild Projects="@(_VelaLocalPluginProject)" Targets="GetVelaHostSharedPackages" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot;PublishDir">
-      <Output TaskParameter="TargetOutputs" ItemName="_VelaHostSharedPackageRequest" />
-    </MSBuild>
-    <ItemGroup>
-      <_VelaHostPackageKey Include="@(RuntimeCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)');@(NativeCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)')" />
-      <_VelaHostSharedPackageKey Include="@(_VelaHostSharedPackageRequest->'%(Identity)/%(Version)')" />
-      <_VelaHostSharedPackageMissing Include="@(_VelaHostSharedPackageKey)" Exclude="@(_VelaHostPackageKey)" />
-    </ItemGroup>
-    <Error Condition="'@(_VelaHostSharedPackageMissing)' != ''" Text="插件声明由宿主提供的包在宿主发行包里不存在或版本不一致:@(_VelaHostSharedPackageMissing->'%(VelaPluginId) 要 %(Identity)', ', ')。把插件 csproj 里 VelaHostSharedPackage 的版本改成宿主实际带的版本(看 VelaShell.deps.json),或者把这一条改回普通 PackageReference 让插件自带。" />
   </Target>
 
   <!--

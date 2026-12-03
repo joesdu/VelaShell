@@ -720,7 +720,7 @@ public sealed partial class RemoteTransferTests
                 await WaitIdle(api);
             }
             Assert.HasCount(3, temporaries);
-            foreach ((string temporary, string directory) in temporaries.Zip(new[] { "/data/sub/", "/data/sub/", "/" }))
+            foreach ((string temporary, string directory) in temporaries.Zip(["/data/sub/", "/data/sub/", "/"]))
             {
                 Assert.StartsWith(directory + ".vela-up-", temporary);
                 string name = temporary[directory.Length..];
@@ -1068,7 +1068,7 @@ public sealed partial class RemoteTransferTests
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 TaskCompletionSource<PluginPermissionDecision>? decision;
                 while (!decisions.TryDequeue(out decision)) await Task.Delay(1, timeout.Token);
-                Task approve = Task.Run(() => decision!.TrySetResult(PluginPermissionDecision.AllowOnce));
+                Task approve = Task.Run(() => decision.TrySetResult(PluginPermissionDecision.AllowOnce));
                 Task<RemoteTransferSnapshot> cancel = Task.Run(() => raced.CancelTransferAsync(start.TransferId, start.Generation));
                 await Task.WhenAll(approve, cancel);
                 RemoteTransferSnapshot done = await Terminal(raced, start.TransferId);
@@ -1202,7 +1202,7 @@ public sealed partial class RemoteTransferTests
                 ? await api.StartDownloadAsync(session, "/source", Path.Combine(directory, "target"), new() { OperationId = "spelling" })
                 : await api.StartUploadAsync(session, file, "/target", new() { OperationId = "spelling" });
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session)!);
+            _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session));
             RemoteTransferSnapshot done = await Terminal(api, start.TransferId);
             Assert.AreEqual(RemoteTransferState.Failed, done.State, done.ErrorMessage);
             Assert.AreEqual("session-disconnected", done.ErrorCode);
@@ -1277,7 +1277,7 @@ public sealed partial class RemoteTransferTests
                 // 服务端原话不可信:里面的终端转义序列不能原样到达插件与模型。
                 return Task.FromException(new VelaSftpPermissionDeniedException("Permission denied: quota-7f3a \u001b]52;c;cGF5bG9hZA==\u0007"));
             });
-        using var trace = new TraceCapture();
+        using var trace = new LogCapture();
         using var api = new RemoteFsCapability(_sftp, _connections, pluginId: "test.transfer", uploadPermissions: AllowUploads());
         try
         {
@@ -1316,7 +1316,7 @@ public sealed partial class RemoteTransferTests
                 throw new IOException("write failed: quota-7f3a \u001b]52;c;cGF5bG9hZA==\u0007\n" + forged + (char)0x2028 + forged + "\r\n" + new string('x', 64 * 1024),
                     new VelaSftpPermissionDeniedException("Permission denied"));
             });
-        using var trace = new TraceCapture();
+        using var trace = new LogCapture();
         using var api = new RemoteFsCapability(_sftp, _connections, pluginId: "test.transfer", uploadPermissions: AllowUploads());
         try
         {
@@ -1494,14 +1494,15 @@ public sealed partial class RemoteTransferTests
         _sftp.UploadStreamAsync(_session, Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<DateTime?>(),
             Arg.Any<IProgress<TransferProgress>>(), 0, Arg.Any<uint?>(), Arg.Any<CancellationToken>()).Returns(call => StopCooperatively(started, call.ArgAt<CancellationToken>(8)));
         using var lifetime = new CancellationTokenSource();
-        using var api = new RemoteFsCapability(_sftp, _connections, lifetime.Token, "test.transfer", AllowUploads());
+        using var api = new RemoteFsCapability(_sftp, _connections, lifetime: lifetime.Token,
+            pluginId: "test.transfer", uploadPermissions: AllowUploads());
         try
         {
             // 设了死线:断线、停用都会取消同一个停止令牌,不能因此被推断成「到期」。
             RemoteTransferSnapshot start = await api.StartUploadAsync(_session.ToString(), file, "/target",
                 new() { OperationId = trigger, Timeout = TimeSpan.FromMinutes(10) });
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            if (trigger == "disconnect") _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session)!);
+            if (trigger == "disconnect") _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session));
             else if (trigger == "dispose") api.Dispose();
             else lifetime.Cancel();
             await WaitIdle(api);
@@ -1539,7 +1540,7 @@ public sealed partial class RemoteTransferTests
         {
             RemoteTransferSnapshot start = await api.StartUploadAsync(_session.ToString(), file, "/target", new() { OperationId = "disconnect-commit" });
             await committing.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session)!);
+            _connections.SessionDisconnected += Raise.Event<Action<SshSession>>(_connections.GetSession(_session));
             RemoteTransferSnapshot done = await Terminal(api, start.TransferId);
             Assert.AreEqual(RemoteTransferState.Unknown, done.State, done.ErrorMessage);
             Assert.AreEqual("commit-unknown", done.ErrorCode);
@@ -1738,7 +1739,7 @@ public sealed partial class RemoteTransferTests
             Assert.IsTrue(done.RemoteStopConfirmed);
             Assert.IsTrue(done.DestinationCommitConfirmedAbsent);
             await WaitIdle(api);
-            if (download) Assert.AreSequenceEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(directory), "下载的临时文件随停写确认清掉");
+            if (download) Assert.AreSequenceEqual([], Directory.GetFileSystemEntries(directory), "下载的临时文件随停写确认清掉");
             else await _sftp.Received(1).DeleteAsync(_session, temporary!, Arg.Any<IProgress<SftpDeleteProgress>>(), Arg.Any<CancellationToken>());
         }
         finally { api.Dispose(); await WaitIdle(api); File.Delete(file); Directory.Delete(directory, true); }
@@ -1869,7 +1870,11 @@ public sealed partial class RemoteTransferTests
         _sftp.UploadStreamAsync(_session, Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<DateTime?>(),
             Arg.Any<IProgress<TransferProgress>>(), 0, Arg.Any<uint?>(), Arg.Any<CancellationToken>()).Returns(async _ => { started.TrySetResult(); await release.Task; });
         using var lifetime = new CancellationTokenSource();
-        using var api = new RemoteFsCapability(_sftp, _connections, lifetime.Token, "test.transfer", AllowUploads()) { StopGracePeriod = UncooperativeGrace };
+        using var api = new RemoteFsCapability(_sftp, _connections, lifetime: lifetime.Token,
+            pluginId: "test.transfer", uploadPermissions: AllowUploads())
+        {
+            StopGracePeriod = UncooperativeGrace
+        };
         try
         {
             RemoteTransferSnapshot start = await api.StartUploadAsync(_session.ToString(), file, "/target", new() { OperationId = "shutdown" });
@@ -2118,7 +2123,7 @@ public sealed partial class RemoteTransferTests
             Assert.IsTrue(done.DestinationCommitConfirmedAbsent);
             Assert.AreEqual("download-failed", done.ErrorCode);
             await WaitIdle(api);
-            Assert.AreSequenceEqual(new byte[] { 9 }, await File.ReadAllBytesAsync(path));
+            Assert.AreSequenceEqual("\t"u8.ToArray(), await File.ReadAllBytesAsync(path));
             Assert.HasCount(1, Directory.GetFiles(directory));
         }
         finally { await WaitIdle(api); Directory.Delete(directory, true); }
@@ -2547,20 +2552,6 @@ public sealed partial class RemoteTransferTests
         private static partial sbyte RtlSetProcessPlaceholderCompatibilityMode(sbyte mode);
     }
 
-    /// <summary>收集宿主写进 <see cref="Trace" /> 的日志;本程序集不并行跑测试,全局监听器不会串到别的用例。</summary>
-    private sealed class TraceCapture : TraceListener
-    {
-        private readonly StringBuilder _text = new();
-        public TraceCapture() => Trace.Listeners.Add(this);
-        public string Text { get { lock (_text) return _text.ToString(); } }
-        public override void Write(string? message) { lock (_text) _text.Append(message); }
-        public override void WriteLine(string? message) { lock (_text) _text.AppendLine(message); }
-        protected override void Dispose(bool disposing)
-        {
-            Trace.Listeners.Remove(this);
-            base.Dispose(disposing);
-        }
-    }
     private static async Task<RemoteTransferSnapshot> Terminal(RemoteFsCapability api, string id)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

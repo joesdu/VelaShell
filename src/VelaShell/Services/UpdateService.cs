@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk.Versioning;
 using VelaShell.Services.Update;
 
@@ -18,11 +20,13 @@ namespace VelaShell.Services;
 /// </summary>
 public class UpdateService : IUpdateService
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly IUpdateSource _source;
     private readonly Func<Task<string>> _channelProvider;
     private readonly UpdateApplier _applier;
     private readonly Action _shutdownForRestart;
-    private readonly object _stateLock = new();
+    private readonly Lock _stateLock = new();
     private UpdateManifest? _manifest;
     private UpdateAsset? _asset;
     private UpdateManifest? _readyUpdate;
@@ -147,7 +151,7 @@ public class UpdateService : IUpdateService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] Update check failed: {ex.Message}");
+            Log.LogWarning("Update check failed: {Error}", ex.Message);
             return false;
         }
     }
@@ -203,7 +207,7 @@ public class UpdateService : IUpdateService
             throw new InvalidOperationException(
                 "No update has been selected for download. Call CheckForUpdateAsync first.");
         }
-        return DownloadUpdateCoreAsync(manifest, asset, progress, cancellationToken, requireSelfUpdate: false);
+        return DownloadUpdateCoreAsync(manifest, asset, progress, requireSelfUpdate: false, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -214,15 +218,15 @@ public class UpdateService : IUpdateService
     {
         ArgumentNullException.ThrowIfNull(manifest);
         UpdateAsset asset = ValidateExplicitManifest(manifest);
-        return DownloadUpdateCoreAsync(manifest, asset, progress, cancellationToken, requireSelfUpdate: true);
+        return DownloadUpdateCoreAsync(manifest, asset, progress, requireSelfUpdate: true, cancellationToken);
     }
 
     private async Task DownloadUpdateCoreAsync(
         UpdateManifest manifest,
         UpdateAsset asset,
         IProgress<UpdateDownloadProgress>? progress,
-        CancellationToken cancellationToken,
-        bool requireSelfUpdate)
+        bool requireSelfUpdate,
+        CancellationToken cancellationToken)
     {
         if (IsStoreManaged || (requireSelfUpdate && !CanSelfUpdate))
         {
@@ -367,8 +371,7 @@ public class UpdateService : IUpdateService
                         $"Update download made no progress for {DownloadStallTimeout.TotalSeconds:0}s "
                         + $"even after {MaxStallReconnects} reconnects.", ex);
                 }
-                Trace.WriteLine(
-                    $"[VelaShell] Update download stalled, reconnecting ({reconnects + 1}/{MaxStallReconnects}): {ex.Message}");
+                Log.LogWarning("Update download stalled, reconnecting ({Value}/{MaxStallReconnects}): {Error}", reconnects + 1, MaxStallReconnects, ex.Message);
             }
         }
     }
@@ -516,7 +519,7 @@ public class UpdateService : IUpdateService
                 File.SetUnixFileMode(exePath, File.GetUnixFileMode(exePath)
                     | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
-            Process.Start(new ProcessStartInfo(exePath)
+            Process.StartAndForget(new ProcessStartInfo(exePath)
             {
                 WorkingDirectory = _applier.ApplicationDirectory,
                 UseShellExecute = false,

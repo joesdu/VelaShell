@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
 
 namespace VelaShell.Infrastructure.Persistence;
@@ -76,7 +76,8 @@ internal sealed partial class MasterKeyVault
 
             (string Display, byte[] Entropy)? recovery = withRecoveryCode ? RecoveryCode.Generate() : null;
             var header = MasterPasswordHeader.CreateNew(
-                withRecoveryCode ? RandomNumberGenerator.GetBytes(MasterPasswordHeader.SaltSize) : null, MasterPasswordHeaderState.Enabling);
+                withRecoveryCode ? RandomNumberGenerator.GetBytes(MasterPasswordHeader.SaltSize) : null, MasterPasswordHeaderState.Enabling,
+                _kdfCost);
             if (!_resolver.TryWriteHeader(header))
             {
                 return new(MasterPasswordChangeStatus.StorageFailed, Detail: _resolver.HeaderFilePath);
@@ -116,7 +117,10 @@ internal sealed partial class MasterKeyVault
                     _failures = 0;
                     _notBefore = default;
                 }
-                Trace.WriteLine($"[Secrets] Master password enabled: wrapped {written.Count} key slot(s){(recovery is null ? "" : " with a recovery code")}");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Master password enabled: wrapped {WrittenCount} key slot(s){Value}", written.Count, (recovery is null ? "" : " with a recovery code"));
+                }
                 return new(MasterPasswordChangeStatus.Done, recovery?.Display);
             }
             finally
@@ -149,7 +153,7 @@ internal sealed partial class MasterKeyVault
         if (stuck.Count == 0)
         {
             _resolver.TryDeleteHeader();
-            Trace.WriteLine($"[Secrets] Enabling the master password failed at {failedAt}; rolled back");
+            Log.LogWarning("Enabling the master password failed at {FailedAt}; rolled back", failedAt);
             return new(MasterPasswordChangeStatus.StorageFailed, Detail: failedAt.ToString());
         }
         // 有位置写不回明文:它只能靠刚输入的主密码解开,头(「开启中」)必须留着。按开着处理,下次解锁时把明文那几个也包上。
@@ -164,7 +168,7 @@ internal sealed partial class MasterKeyVault
             };
             _status = WithMasterPassword(_status, enabled: true, MasterPasswordProblem.None);
         }
-        Trace.WriteLine($"[Secrets] Enabling the master password failed at {failedAt} and {stuck.Count} slot(s) could not be rolled back; it stays on");
+        Log.LogWarning("Enabling the master password failed at {FailedAt} and {StuckCount} slot(s) could not be rolled back; it stays on", failedAt, stuck.Count);
         return new(MasterPasswordChangeStatus.StorageFailedPartially, Detail: string.Join(", ", stuck.Select(static s => s.Plan.Slot)));
     }
 
@@ -223,7 +227,10 @@ internal sealed partial class MasterKeyVault
                 _notBefore = default;
                 _unlockedWithRecoveryCode = false;
             }
-            Trace.WriteLine($"[Secrets] Master password disabled: {written.Count} key slot(s) back to the step-one form");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Master password disabled: {WrittenCount} key slot(s) back to the step-one form", written.Count);
+            }
             return new(MasterPasswordChangeStatus.Done);
         }
     }
@@ -258,7 +265,10 @@ internal sealed partial class MasterKeyVault
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, nextUtf8, plans, supersededHeaderKept: null);
             if (result.Status == MasterPasswordChangeStatus.Done)
             {
-                Trace.WriteLine($"[Secrets] Master password changed ({plans.Count} key slot(s))");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Master password changed ({PlansCount} key slot(s))", plans.Count);
+                }
             }
             return result;
         }
@@ -325,13 +335,242 @@ internal sealed partial class MasterKeyVault
                 {
                     _unlockedWithRecoveryCode = false;
                 }
-                Trace.WriteLine($"[Secrets] A new master password was set after unlocking with the recovery code ({plans.Count} key slot(s))");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("A new master password was set after unlocking with the recovery code ({PlansCount} key slot(s))", plans.Count);
+                }
             }
             foreach (byte[] dek in ringById.Values)
             {
                 CryptographicOperations.ZeroMemory(dek);
             }
             return result;
+        }
+    }
+
+    /// <summary>
+    /// 开启快速解锁(已开着时换一份新的登记):核对当前主密码 → 在系统里登记一份保管随机 32 字节的密钥并取回核对 →
+    /// ①每个位置加上快速解锁那一条 ②原子换头(带上登记)③删掉编号对不上新头的旧记录。
+    /// </summary>
+    /// <remarks>
+    /// 与修改主密码同一套「加新、换头、删旧」:断在①之后头没变,新记录是残留(下次用主密码解锁时清掉);断在②之后快速解锁已经可用。
+    /// ①② 失败都写回原样的字节、删掉刚登记的系统密钥。主密码那一条、恢复码那一条从头到尾不动。
+    /// 核对主密码而不只看「此刻解着」:多开一条进门的路,应当由知道主密码的人来开。
+    /// </remarks>
+    /// <param name="passwordUtf8">当前主密码(调用方负责清零)。</param>
+    /// <param name="platform">这台设备的快速解锁实现。</param>
+    /// <param name="ownerWindow">系统验证框的父窗口句柄;没有时为 0。</param>
+    /// <param name="prompt">验证框上的说明。</param>
+    public MasterPasswordChangeResult EnableQuickUnlock(byte[] passwordUtf8, IQuickUnlockPlatform platform, nint ownerWindow, string prompt)
+    {
+        ArgumentNullException.ThrowIfNull(passwordUtf8);
+        ArgumentNullException.ThrowIfNull(platform);
+        lock (_operationGate)
+        {
+            if (PrecheckChange() is { } early)
+            {
+                return early;
+            }
+            QuickUnlockAvailability availability = platform.CheckAvailability();
+            if (!availability.IsAvailable)
+            {
+                return new(MasterPasswordChangeStatus.QuickUnlockUnavailable, Detail: availability.Reason);
+            }
+            MasterPasswordHeader header = _sealed!.Header!;
+            byte[] kek = MasterPasswordKdf.DerivePasswordKey(passwordUtf8, header);
+            byte[] secret = RandomNumberGenerator.GetBytes(MasterKeyResolver.KeySize);
+            byte[]? quickKey = null;
+            try
+            {
+                if (CollectWithPassword(kek, header, out List<SlotPlan> plans) is { } failure)
+                {
+                    return failure;
+                }
+                string credentialId = QuickUnlockHeader.NewCredentialId();
+                if (EnrollAndVerify(platform, credentialId, secret, ownerWindow, prompt, out byte[] blob) is { } refused)
+                {
+                    return refused;
+                }
+                QuickUnlockHeader quick = new(platform.Kind, RandomNumberGenerator.GetBytes(MasterPasswordHeader.SaltSize), credentialId, blob);
+                MasterPasswordHeader next = header.WithQuickUnlock(quick);
+                quickKey = MasterPasswordKdf.DeriveQuickUnlockKey(secret, quick.Salt);
+
+                // ① 加上快速解锁那一条。先去掉编号对不上当前头的残留(上一次修改 / 开启中断留下的),免得挤到八条的上限;
+                //    明文存着的那把(主密码开着时少见)顺手补上主密码那一条,否则包起来之后主密码反而解不开它。
+                List<(SlotPlan Plan, MasterKeyEnvelope Envelope)> step1 = [];
+                foreach (SlotPlan plan in plans)
+                {
+                    List<WrapRecord> records = plan.Envelope is { } envelope
+                        ? [.. envelope.Records.Where(r => IsCurrent(r, header))]
+                        : [MasterKeyEnvelope.Wrap(WrapKind.Password, header.PasswordWrapId, kek, plan.Dek)];
+                    records.Add(MasterKeyEnvelope.Wrap(WrapKind.QuickUnlock, quick.WrapId, quickKey, plan.Dek));
+                    MasterKeyEnvelope withQuick = new(records);
+                    if (!_resolver.TryWriteSlot(plan.Slot, withQuick.ToBytes()))
+                    {
+                        RestoreOriginals(step1.Select(static s => s.Plan));
+                        platform.Remove(credentialId);
+                        return new(MasterPasswordChangeStatus.StorageFailed, Detail: plan.Slot.ToString());
+                    }
+                    step1.Add((plan, withQuick));
+                }
+                // ② 换头:这一刻起快速解锁生效。
+                if (!_resolver.TryWriteHeader(next))
+                {
+                    RestoreOriginals(step1.Select(static s => s.Plan));
+                    platform.Remove(credentialId);
+                    return new(MasterPasswordChangeStatus.StorageFailed, Detail: _resolver.HeaderFilePath);
+                }
+                // ③ 换下来的旧登记那一条(重新开启时):删掉;删不掉也不要紧,下次用主密码解锁时清。
+                List<WrappedKey> final = [];
+                foreach ((SlotPlan plan, MasterKeyEnvelope envelope) in step1)
+                {
+                    MasterKeyEnvelope cleaned = new([.. envelope.Records.Where(r => IsCurrent(r, next))]);
+                    byte[] bytes = cleaned.ToBytes();
+                    final.Add(cleaned.Records.Count == envelope.Records.Count || !_resolver.TryWriteSlot(plan.Slot, bytes)
+                        ? new(plan.Slot, envelope, envelope.ToBytes())
+                        : new(plan.Slot, cleaned, bytes));
+                }
+                if (header.QuickUnlock is { } previous && previous.CredentialId != credentialId
+                    && previous.Kind == platform.Kind && !platform.Remove(previous.CredentialId))
+                {
+                    Log.LogWarning("Could not remove the previous quick unlock key from the system");
+                }
+                lock (_keysGate)
+                {
+                    ReplaceRing(plans.Select(static p => p.Dek));
+                    _sealed = new() { Header = next, Wrapped = final, Plain = [] };
+                    _failures = 0;
+                    _notBefore = default;
+                }
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Quick unlock ({Kind}) enabled for {SlotCount} key slot(s)", platform.Kind, final.Count);
+                }
+                return new(MasterPasswordChangeStatus.Done, Detail: platform.Kind.ToString());
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(kek);
+                CryptographicOperations.ZeroMemory(secret);
+                if (quickKey is not null)
+                {
+                    CryptographicOperations.ZeroMemory(quickKey);
+                }
+            }
+        }
+    }
+
+    /// <summary>在系统里登记,再取回逐字节核对(与写存储的「写新、读回核对」同一个规矩);任何一步不成都删掉登记、交回原因。</summary>
+    private static MasterPasswordChangeResult? EnrollAndVerify(IQuickUnlockPlatform platform, string credentialId, byte[] secret,
+        nint ownerWindow, string prompt, out byte[] blob)
+    {
+        blob = [];
+        QuickUnlockSecretResult enrolled = platform.Enroll(credentialId, secret, ownerWindow, prompt);
+        if (enrolled.Status != QuickUnlockSecretStatus.Ok)
+        {
+            platform.Remove(credentialId);
+            return Refused(enrolled);
+        }
+        QuickUnlockSecretResult check = platform.Retrieve(credentialId, enrolled.Value!, ownerWindow, prompt);
+        bool same = check.Status == QuickUnlockSecretStatus.Ok && CryptographicOperations.FixedTimeEquals(check.Value!, secret);
+        if (check.Value is { } readBack)
+        {
+            CryptographicOperations.ZeroMemory(readBack);
+        }
+        if (!same)
+        {
+            platform.Remove(credentialId);
+            return check.Status == QuickUnlockSecretStatus.Ok
+                ? new(MasterPasswordChangeStatus.QuickUnlockUnavailable, Detail: "the system returned different bytes")
+                : Refused(check);
+        }
+        blob = enrolled.Value!;
+        return null;
+
+        static MasterPasswordChangeResult Refused(QuickUnlockSecretResult result)
+        {
+            if (result.Status != QuickUnlockSecretStatus.Canceled)
+            {
+                Log.LogWarning("Could not set up quick unlock: {Error}", result.Error);
+            }
+            return result.Status == QuickUnlockSecretStatus.Canceled
+                ? new(MasterPasswordChangeStatus.Canceled)
+                : new(MasterPasswordChangeStatus.QuickUnlockUnavailable, Detail: result.Error);
+        }
+    }
+
+    /// <summary>
+    /// 关闭快速解锁:先换一份不带登记的头(这一刻起快速解锁那一条成了残留、再也用不上),再尽力去掉每个位置上的那一条、删掉系统里的密钥。
+    /// </summary>
+    /// <remarks>
+    /// 只减少进门的路,所以不要求主密码,锁着时也能做:去掉一条记录只是改写包裹的字节,不需要解开任何东西。
+    /// 去不掉的那几条留到下次用主密码解锁时清。
+    /// </remarks>
+    /// <param name="platform">这台设备的快速解锁实现;null(这个平台没有)时只改包裹与头。</param>
+    /// <returns>做完了,或者本来就没开(都是 <see cref="MasterPasswordChangeStatus.Done" />)。</returns>
+    public MasterPasswordChangeResult DisableQuickUnlock(IQuickUnlockPlatform? platform)
+    {
+        lock (_operationGate)
+        {
+            MasterPasswordHeader header;
+            lock (_keysGate)
+            {
+                if (!_status.MasterPasswordEnabled)
+                {
+                    return new(MasterPasswordChangeStatus.NotEnabled);
+                }
+                if (_sealed?.Header is not { QuickUnlock: { } } current)
+                {
+                    return new(MasterPasswordChangeStatus.Done);
+                }
+                header = current;
+            }
+            QuickUnlockHeader quick = header.QuickUnlock!;
+            MasterPasswordHeader next = header.WithQuickUnlock(null);
+            if (!_resolver.TryWriteHeader(next))
+            {
+                return new(MasterPasswordChangeStatus.StorageFailed, Detail: _resolver.HeaderFilePath);
+            }
+            // 现读每个位置,去掉快速解锁那一条;这次问不到的位置(密钥链用不了)原样留着,内存里的那份也不动。
+            Dictionary<KeySlot, WrappedKey> rewritten = [];
+            foreach (StoredKeySlot slot in _resolver.ScanSlots(out _))
+            {
+                if (!MasterKeyEnvelope.TryParse(slot.Value, out MasterKeyEnvelope? envelope))
+                {
+                    continue;
+                }
+                WrapRecord[] kept = [.. envelope!.Records.Where(static r => r.Kind != WrapKind.QuickUnlock)];
+                if (kept.Length == envelope.Records.Count || kept.Length == 0)
+                {
+                    continue;
+                }
+                MasterKeyEnvelope stripped = new(kept);
+                byte[] bytes = stripped.ToBytes();
+                if (_resolver.TryWriteSlot(slot.Slot, bytes))
+                {
+                    rewritten[slot.Slot] = new(slot.Slot, stripped, bytes);
+                }
+            }
+            if (platform is not null && platform.Kind == quick.Kind && !platform.Remove(quick.CredentialId))
+            {
+                Log.LogWarning("Could not remove the quick unlock key from the system; it no longer opens anything");
+            }
+            lock (_keysGate)
+            {
+                SealedKeys? before = _sealed;
+                _sealed = new()
+                {
+                    Header = next,
+                    Problem = before?.Problem ?? MasterPasswordProblem.None,
+                    Wrapped = [.. (before?.Wrapped ?? []).Select(w => rewritten.GetValueOrDefault(w.Slot) ?? w)],
+                    Plain = before?.Plain ?? []
+                };
+            }
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Quick unlock ({Kind}) disabled", quick.Kind);
+            }
+            return new(MasterPasswordChangeStatus.Done);
         }
     }
 
@@ -349,7 +588,7 @@ internal sealed partial class MasterKeyVault
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine($"[Secrets] Could not set the forgotten master password aside: {ex.Message}");
+                Log.LogWarning("Could not set the forgotten master password aside: {Error}", ex.Message);
                 return new(MasterPasswordChangeStatus.StorageFailed, Detail: ex.Message);
             }
             MasterKeyResolution resolution = _resolver.Resolve();
@@ -365,7 +604,10 @@ internal sealed partial class MasterKeyVault
                 _openedSlotIds.Clear();
             }
             string detail = string.Join(", ", kept.Select(Path.GetFileName));
-            Trace.WriteLine($"[Secrets] Forgot the master password: kept {detail}; started a new local encryption key");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Forgot the master password: kept {Detail}; started a new local encryption key", detail);
+            }
             return resolution.Ring is null
                 ? new(MasterPasswordChangeStatus.StorageFailed, Detail: detail)
                 : new(MasterPasswordChangeStatus.Done, Detail: detail);
@@ -457,11 +699,13 @@ internal sealed partial class MasterKeyVault
     private MasterPasswordChangeResult RewrapUnderNewHeader(MasterPasswordHeader current, byte[] nextUtf8, List<SlotPlan> plans,
         string? supersededHeaderKept)
     {
-        var next = MasterPasswordHeader.CreateNew(current.RecoverySalt, MasterPasswordHeaderState.Active);
+        // 恢复码的盐与快速解锁的登记都沿用:那两条与主密码无关,修改主密码之后照样有效。
+        MasterPasswordHeader next = MasterPasswordHeader.CreateNew(current.RecoverySalt, MasterPasswordHeaderState.Active, _kdfCost)
+            .WithQuickUnlock(current.QuickUnlock);
         byte[] kek = MasterPasswordKdf.DerivePasswordKey(nextUtf8, next);
         try
         {
-            // ① 加上新的一条(旧的那条、恢复码那条都留着)。
+            // ① 加上新的一条(旧的那条、恢复码那条、快速解锁那条都留着)。
             List<(SlotPlan Plan, MasterKeyEnvelope Envelope)> step1 = [];
             foreach (SlotPlan plan in plans)
             {
@@ -515,7 +759,7 @@ internal sealed partial class MasterKeyVault
             if (!_resolver.TryWriteSlot(plan.Slot, plan.Original))
             {
                 // 写不回去也不丢:那个位置多了一条新记录,旧的那条还在,旧主密码照样解得开。
-                Trace.WriteLine($"[Secrets] {plan.Slot} keeps an extra record after a failed change; the current master password still opens it");
+                Log.LogWarning("{Slot} keeps an extra record after a failed change; the current master password still opens it", plan.Slot);
             }
         }
     }
@@ -531,7 +775,7 @@ internal sealed partial class MasterKeyVault
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Trace.WriteLine($"[Secrets] Could not keep the superseded master password header: {ex.Message}");
+            Log.LogWarning("Could not keep the superseded master password header: {Error}", ex.Message);
             return null;
         }
     }
@@ -541,14 +785,18 @@ internal sealed partial class MasterKeyVault
     /// </summary>
     private void TryRehash(byte[] passwordUtf8, MasterPasswordHeader header, byte[] kek)
     {
-        if (header.UsesCurrentParameters || header.State != MasterPasswordHeaderState.Active)
+        // 与本 vault 新头用的参数比(生产即出厂参数):测试用便宜参数开出来的头不该在每次解锁后被 rehash 成 64 MiB
+        if (header.UsesParameters(_kdfCost) || header.State != MasterPasswordHeaderState.Active)
         {
             return;
         }
         if (CollectWithPassword(kek, header, out List<SlotPlan> plans) is null)
         {
             MasterPasswordChangeResult result = RewrapUnderNewHeader(header, passwordUtf8, plans, supersededHeaderKept: null);
-            Trace.WriteLine($"[Secrets] Re-wrapped the local encryption keys with the current key-derivation parameters: {result.Status}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("Re-wrapped the local encryption keys with the current key-derivation parameters: {Status}", result.Status);
+            }
         }
     }
 

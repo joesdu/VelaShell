@@ -31,8 +31,10 @@
     <File Path="src/Directory.Build.props" />
     <File Path="src/Directory.Build.targets" />
 	<File Path="src/Directory.Packages.props" />
+    <Project Path="src/VelaShell.AgentCore/VelaShell.AgentCore.csproj" />
     <Project Path="src/VelaShell.Controls/VelaShell.Controls.csproj" />
     <Project Path="src/VelaShell.Core/VelaShell.Core.csproj" />
+    <Project Path="src/VelaShell.ElevatedPty/VelaShell.ElevatedPty.csproj" />
     <Project Path="src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj" />
     <Project Path="src/VelaShell.PluginHost/VelaShell.PluginHost.csproj" />
     <Project Path="src/VelaShell.Presentation/VelaShell.Presentation.csproj" />

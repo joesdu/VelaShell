@@ -225,11 +225,13 @@ internal static class ThemeTokenApplier
             ["VelaAccentPalette6"] = error,
             ["VelaAccentPalette7"] = Blend(info, accent, 0.5),
 
-            // ——— 同步输入通道徽章(A/B/C/D 四个广播组) ———
+            // ——— 同步输入通道徽章(A–F 六个广播组) ———
             ["VelaSyncChannelA"] = magenta,
             ["VelaSyncChannelB"] = info,
             ["VelaSyncChannelC"] = warning,
             ["VelaSyncChannelD"] = success,
+            ["VelaSyncChannelE"] = accent,
+            ["VelaSyncChannelF"] = error,
 
             // ——— 遮罩 ———
             // 两档:轻(点空白处即关的浮层)与重(模态抽屉/对话框)。
@@ -289,6 +291,34 @@ internal static class ThemeTokenApplier
             ["VelaShellRedDim"] = WithAlpha(error, dim),
             ["VelaShellMagentaDim"] = WithAlpha(magenta, dim),
             ["VelaShellSubtleDim"] = WithAlpha(textTertiary, subtleDim),
+
+            // ——— AI 团队成员身份色(头像、拓扑节点、时间轴条) ———
+            // 前五个是主题的种子色,顺序与改版前一致(老团队的成员颜色不变);其余由相邻色相两两混出,
+            // 十二名成员以内不撞色。不用 warning 单独占一格:亮色主题里它和 yellow 是同一个值。
+            ["VelaTeamColor0"] = info,
+            ["VelaTeamColor1"] = accent,
+            ["VelaTeamColor2"] = magenta,
+            ["VelaTeamColor3"] = yellow,
+            ["VelaTeamColor4"] = success,
+            ["VelaTeamColor5"] = Blend(warning, error, 0.5),
+            ["VelaTeamColor6"] = Blend(info, success, 0.5),
+            ["VelaTeamColor7"] = Blend(magenta, accent, 0.5),
+            ["VelaTeamColor8"] = Blend(success, yellow, 0.5),
+            ["VelaTeamColor9"] = Blend(info, accent, 0.5),
+            ["VelaTeamColor10"] = Blend(error, magenta, 0.5),
+            ["VelaTeamColor11"] = Blend(info, magenta, 0.5),
+            ["VelaTeamColor0Dim"] = WithAlpha(info, dim),
+            ["VelaTeamColor1Dim"] = WithAlpha(accent, dim),
+            ["VelaTeamColor2Dim"] = WithAlpha(magenta, dim),
+            ["VelaTeamColor3Dim"] = WithAlpha(yellow, dim),
+            ["VelaTeamColor4Dim"] = WithAlpha(success, dim),
+            ["VelaTeamColor5Dim"] = WithAlpha(Blend(warning, error, 0.5), dim),
+            ["VelaTeamColor6Dim"] = WithAlpha(Blend(info, success, 0.5), dim),
+            ["VelaTeamColor7Dim"] = WithAlpha(Blend(magenta, accent, 0.5), dim),
+            ["VelaTeamColor8Dim"] = WithAlpha(Blend(success, yellow, 0.5), dim),
+            ["VelaTeamColor9Dim"] = WithAlpha(Blend(info, accent, 0.5), dim),
+            ["VelaTeamColor10Dim"] = WithAlpha(Blend(error, magenta, 0.5), dim),
+            ["VelaTeamColor11Dim"] = WithAlpha(Blend(info, magenta, 0.5), dim),
             // 图表刻度文字的底片:曲线面积铺满时,直接写字会糊进填充里。
             ["VelaChartLabelBg"] = WithAlpha(bgTerminal, dark ? (byte)0xC0 : (byte)0xD0),
 
@@ -302,14 +332,7 @@ internal static class ThemeTokenApplier
             ["VelaHeat5"] = WithAlpha(error, dark ? (byte)0x66 : (byte)0x55),
 
             // ——— 滚动条(ScrollBarThemes.axaml 的控件模板按这几个键取色) ———
-            // 滑道是**唯一**带主题色的一支:它是正文底上凹下去的一道槽,必须跟着底色走。
-            // 原先它在 axaml 里按明暗写死两个值(Dracula 的 #232532 / Alucard 的 #EDE7D0),
-            // 于是 Tokyo Night、Nord、Sakura… 的滚动条槽都顶着别人的颜色。
-            // 取法:正文底压暗一档(暗色 15%、亮色 7%)。
-            // 不从窗口铬色/描边色去推 —— 那两支与正文底的关系逐主题不同,Gruvbox 的
-            // 铬色掺描边正好等于它自己的正文底 #282828,槽就此消失。压暗才是与底色**恒定**
-            // 的关系,十二套主题一视同仁。亮色那一档更浅是照 Windows 的比例(#FFFFFF → #F0F0F0)。
-            ["VelaScrollBarTrackFill"] = Blend(bgTerminal, Colors.Black, dark ? 0.85 : 0.93),
+            ["VelaScrollBarTrackFill"] = Parse("#00000000"),
             // 滑块与箭头**故意**不跟主题:它们是 Windows 滚动条那套中性灰(逐像素量的,
             // 见 ScrollBarThemes.axaml 的文件头)。滚动条是覆盖在内容之上的系统级构件,
             // 染上主题色反而会跟正文抢注意力 —— 这里只按明暗分两套。

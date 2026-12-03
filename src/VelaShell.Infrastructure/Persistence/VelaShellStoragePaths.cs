@@ -24,6 +24,14 @@ public sealed class VelaShellStoragePaths
     public VelaShellStoragePaths(string? rootDirectory = null)
     {
         string root = ResolveRoot(rootDirectory ?? RootDirectoryOverride);
+        if (rootDirectory is null && string.IsNullOrWhiteSpace(RootDirectoryOverride))
+        {
+            string? portableRoot = TryResolvePortableRoot();
+            if (portableRoot is not null)
+            {
+                root = portableRoot;
+            }
+        }
         RootDirectory = root;
         HostRegistryFile = Path.Combine(root, PluginSdk.Hosting.HostRegistry.FileName);
         DevPluginListFile = Path.Combine(root, "plugins.dev.txt");
@@ -152,6 +160,26 @@ public sealed class VelaShellStoragePaths
     /// 解析不出来时退回默认根 —— 一个写坏的 <c>--data-root</c> 该表现为"参数没生效",
     /// 而不是让应用起不来。
     /// </summary>
+    internal static string? ResolvePortableRoot(string? executablePath)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return null;
+        }
+        try
+        {
+            string executableDirectory = Path.GetDirectoryName(Path.GetFullPath(executablePath)) ?? string.Empty;
+            string marker = Path.Combine(executableDirectory, "data", ".portable");
+            return File.Exists(marker) ? Path.GetFullPath(Path.Combine(executableDirectory, "data")) : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryResolvePortableRoot() => ResolvePortableRoot(Environment.ProcessPath);
+
     private static string ResolveRoot(string? candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate))

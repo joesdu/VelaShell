@@ -254,11 +254,12 @@ One token, `VelaShadowWindow`, carries every float and self-drawn window card �
 language must not vary between overlays. It is two layers: a near one that firms up the edge and
 a far one that spreads.
 
-On Windows every window uses the shared template in `Themes/WindowChrome.axaml`. Its
-`WindowShadow` underlay draws the token outside the clipped content card; never put the
-shadow on a `ClipToBounds="True"` content border. The main window uses the same underlay
-and a clipped inner frame. Maximized and full-screen windows hide the underlay and remove
-the main window's inset. macOS keeps native shadows and Wayland uses its decorations layer.
+On Windows dialogs and tool windows use the shared template in `Themes/WindowChrome.axaml`.
+Its `WindowShadow` underlay draws the token outside the clipped content card; never put the
+shadow on a `ClipToBounds="True"` content border. Maximized and full-screen windows hide the
+underlay. The main window (`window-main`) keeps the framework template: opaque, DWM-rounded,
+no shadow and no transparent inset, so saved sizes, snap layouts and edge resizing behave like a
+native window. macOS keeps native shadows and Wayland uses its decorations layer.
 
 | Theme | Token value |
 |---|---|
@@ -290,13 +291,31 @@ Upload button was an accent pill).
 
 | Role | Theme | Appearance |
 |---|---|---|
-| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, `CornerRadius:3`, no border until focused |
-| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaBorderPrimary`, `VelaTextSecondary` foreground, `CornerRadius:3`, `Height:28`, `Padding:[14,0]` |
-| Destructive action | `VelaOutlineButtonTheme` + `VelaError` foreground/border | Never a solid red fill |
+| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, a persistent 1px `VelaAccent` outline, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaTextTertiary` outline (2px for keyboard focus, as on primary actions), `VelaTextSecondary` foreground, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Destructive action | `VelaDangerButtonTheme` | `VelaOutlineButtonTheme` with `VelaError` foreground/border (kept on hover/press/focus). Never a solid red fill |
+
+Sizes are part of the theme too — views do not set `Height`, `Padding` or `FontSize` on these buttons:
+
+| Size | Themes | Geometry |
+|---|---|---|
+| Default — dialog footers, form actions | `VelaAccentPillButtonTheme` / `VelaOutlineButtonTheme` / `VelaDangerButtonTheme` | `Height:28`, `Padding:[10,0]`, `FontSize:11` Medium |
+| Compact — toolbars, list rows | `VelaAccentPillCompactButtonTheme` / `VelaOutlineCompactButtonTheme` / `VelaDangerCompactButtonTheme` | `Height:24`, `Padding:[6,0]` |
+| Field — next to a 32px input (Browse, New, Unlock) | `VelaOutlineFieldButtonTheme` | `Height:32` |
+
+Dialogs and settings pages may use the global classes `dlg-primary` / `dlg-outline` / `dlg-danger`
+instead (`Themes/ButtonStyles.axaml`); do not redeclare them in a view.
+
+Style classes shared by several windows — caption buttons, form `field-label` / `field-hint` /
+`field-error`, `seg-tab`, status dots and `st-*` texts, toolbar and icon buttons, file-pane crumbs /
+column headers / rows, the connecting card — live in `Themes/CommonStyles.axaml`. Use the class;
+don't copy the style into a view. If a view needs a different look, give it a different class name
+rather than redefining the shared one locally (the global setters would still leak in).
 
 Rules:
 
-- **Primary is a translucent pill, not a solid fill.** `VelaAccentDim` is semi-transparent so it
+- Use these rounded-rectangle buttons for text actions, including icon-and-label buttons. Icon-only controls, tabs, list rows and inline links keep their own interaction styles.
+- **Primary is a translucent tint, not a solid fill.** `VelaAccentDim` is semi-transparent so it
   blends with a user background image; a solid `VelaAccent` block reads as too loud and sits on
   the image like a sticker.
 - **Both fills are transparent-friendly.** A row must not mix one button that blends into the
@@ -306,8 +325,7 @@ Rules:
   which does not inherit text foreground.
 - **Same action, same icon.** If an action has an icon anywhere (e.g. `Icon.upload` on the file
   browser toolbar), the dialog that performs the same action carries that icon too.
-- **Buttons in one action row share a height.** Set it on the primary; the outline theme already
-  defaults to 28.
+- **Buttons in one action row share a height.** Pick the same size variant for every button in the row.
 - Toolbar icon buttons are a separate role — see `.toolbar-btn` below — and may override
   `Height`/`Padding` to fit a 24px toolbar.
 - Title bar icon buttons are a third role: `VelaTitleActionButtonTheme` (24×22, `CornerRadius:3`,
@@ -323,6 +341,11 @@ Guarded by `DialogButtonStyleTests`.
 - Custom Avalonia control rendering Lucide path data
 - Properties: `Data="{StaticResource Icon.xxx}"`, `Width`, `Height`, `Foreground`
 - Icon geometries defined in `Icons.axaml` as `StreamGeometry` with key pattern `Icon.<name>`
+- `Glyph=` draws a multi-color logo instead (`pc:ColorGlyph`: filled layers, each with its own brand color, plus the
+  source viewBox; non-square boxes are fitted by the long side and centered). The tab icon logos live in
+  `Themes/TabLogoIcons.axaml` as `Icon.logo-<name>`. A layer without a color takes `Foreground`: that is how the
+  black parts of a source SVG stay visible on dark themes. Brand colors are literals there on purpose (the logo *is* the
+  brand, like the About page gradient); they never appear in views.
 
 #### ColorPickerField (`ctl:ColorPickerField`, `src/VelaShell/Controls`)
 - **Every place a user picks a color uses it** — Settings → Appearance (accent, terminal foreground / background /
@@ -347,10 +370,14 @@ Guarded by `DialogButtonStyleTests`.
   (`DefaultIconKey`) and `EmptyText` ("Follow protocol"), both in `VelaTextMuted`.
 - Flyout (bare content on the global `FlyoutPresenter` chrome, 224 wide): a wrap of 28px cells (`CornerRadius:4`,
   1px `VelaBorderPrimary`, 15px stroked icon in `VelaTextSecondary`; hover `VelaBgHover` + `VelaTextPrimary`; the current
-  one outlined in `VelaTextPrimary` 2px with its icon in `VelaAccent`; `:focus-visible` `VelaAccent` 2px) → a
+  one outlined in `VelaTextPrimary` 2px with its icon in `VelaAccent`; `:focus-visible` `VelaAccent` 2px) →
+  a 1px `VelaBorderPrimary` divider → a second wrap of the same cells holding the multi-color logos (operating systems,
+  databases, clouds), drawn in their own colors → a
   full-width `VelaOutlineButtonTheme` "Follow protocol" button, disabled while nothing is picked.
 - A click writes back and closes the flyout. The list is `SessionTabIcons` in Core (ids are lucide names, every one must
-  exist in `Icons.axaml`); each cell's tooltip and automation name is the icon's localized name.
+  exist in `Icons.axaml`; logos are `logo-<name>` with `IsLogo`, every one must exist in `TabLogoIcons.axaml`); each
+  cell's tooltip and automation name is the icon's localized name (brand names keep their official spelling per language: untranslated, except Alibaba Cloud /
+  Tencent Cloud, which are 阿里云 / 腾讯云 in Chinese).
 
 #### Type tile (`TypeTileTheme` in `ConnectionProfileView.axaml`)
 - The connection dialog's "choose a type" step: when one plugin tab carries several connection types (database:
@@ -525,8 +552,7 @@ Windows Explorer semantics, both orientations, application-wide (ScrollViewer, l
 
 - Lane: 16px, always reserved (`VelaScrollBarSize`) — expanding never shifts layout
 - Idle: 2px thumb hugging the outer edge (`CornerRadius:1`), no track, no arrows — Fluent's resting look, kept as-is
-- Expanded (pointer over the bar, or `AllowAutoHide=false`): `VelaScrollBarTrackFill` lane fades in, chevron buttons fade in at both ends, thumb becomes a 6px **centered** pill (`CornerRadius:3`) — *not* Fluent's full-width block
-- Colors are sampled pixel-for-pixel from a Windows 11 dark scrollbar, not invented: the lane is **one or two steps darker** than the surface it covers (reference: content `#191919`, lane `#171717`), never a lighter band; thumb and arrows are neutral grey `#959595`. Hence `VelaScrollBarTrackFill` = `#232532` dark / `#EDE7D0` light
+- Expanded (pointer over the bar, or `AllowAutoHide=false`): chevron buttons fade in at both ends and the thumb becomes a centered 6px pill (`CornerRadius:3`). The lane stays transparent in every theme, including while dragging.
 - Thumb fill: `VelaScrollBarThumbFill` → `…PointerOver` → `…Pressed`; arrows `VelaScrollBarArrowFill` with `…ButtonBackgroundPointerOver/Pressed` behind them
 - Chevrons use this file's own `VelaScrollBarArrow{Up,Down,Left,Right}` geometries (8×6.4 units, ~1.4px stroke at the 7px render size). Fluent's chevron paths are hairlines drawn for large sizes and turn into a grey smudge below ~12px
 - Transition: 0.1s on thumb padding/corner radius and on track/arrow opacity. Thickness is real layout (padding), never `RenderTransform` scaling — scaling would squash the round cap into an ellipse

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Ssh;
@@ -15,6 +15,8 @@ public class SshConnectionService(
     Func<ConnectionInfo, ISshClientWrapper> clientFactory,
     ILogger<SshConnectionService>? logger = null) : ISshConnectionService
 {
+    private static readonly ILogger Log = AppLog.For("SshConnectionService");
+
     private readonly Func<ConnectionInfo, ISshClientWrapper> _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
     private readonly ConcurrentDictionary<Guid, ISshClientWrapper> _clients = new();
     private readonly List<SshSession> _sessions = [];
@@ -104,7 +106,7 @@ public class SshConnectionService(
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[SshConnectionService] 会话 {sessionId} 释放时报错(忽略):{ex.Message}");
+                Log.LogWarning("会话 {SessionId} 释放时报错(忽略):{Error}", sessionId, ex.Message);
             }
         }
         session.Status = SessionStatus.Disconnected;
@@ -128,7 +130,7 @@ public class SshConnectionService(
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[SshConnectionService] 释放 SSH 客户端时报错(忽略):{ex.Message}");
+            Log.LogWarning("释放 SSH 客户端时报错(忽略):{Error}", ex.Message);
         }
     }
 

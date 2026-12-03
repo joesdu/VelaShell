@@ -138,7 +138,7 @@ public sealed class AdaptiveWindowTests
         SshWindowPolicy policy,
         int payloadSize,
         SshConnectionLimits? limits = null,
-        TimeSpan consumePause = default,
+        bool keepReaderBacklogged = false,
         LinkCharacteristics? dataLink = null)
     {
         byte[] payload = new byte[payloadSize];
@@ -167,7 +167,10 @@ public sealed class AdaptiveWindowTests
 
         while (true)
         {
-            ReadResult read = await reader.ReadAsync(harness.Token);
+            // 慢读场景每次消费后至少留一个未读字节，直到最后一块；不靠计时器碰运气。
+            ReadResult read = keepReaderBacklogged
+                ? await reader.ReadAtLeastAsync((int)Math.Min(ConsumeChunk + 1, payloadSize - total), harness.Token)
+                : await reader.ReadAsync(harness.Token);
             ReadOnlySequence<byte> buffer = read.Buffer;
 
             if (buffer.IsEmpty && read.IsCompleted)
@@ -195,11 +198,6 @@ public sealed class AdaptiveWindowTests
             if (total >= payloadSize)
             {
                 break;
-            }
-
-            if (consumePause > TimeSpan.Zero)
-            {
-                await Task.Delay(consumePause, harness.Token);
             }
         }
 
@@ -433,14 +431,11 @@ public sealed class AdaptiveWindowTests
         const int window = SshWindowPolicy.AbsoluteMinimumBytes;   // 32 KiB
         const int payload = window * 8;
 
-        // 读的一方要**明显**比链路慢：每 8 KiB 停 20 ms，读空一个窗口要 ~80 ms。
-        // 曾经只停 5 ms（~20 ms 读空一窗）—— 满跑时机器一忙，发送方被调度得比这还慢，
-        // 读的一方真的读空了、真的在等数据，那一刻窗口确实是瓶颈，扩窗是对的；用例的前提被负载打破，偶发失败。
         Measurement m = await MeasureAsync(
             link,
             SshWindowPolicy.Adaptive(minimumBytes: window, maximumBytes: window * 16),
             payload,
-            consumePause: TimeSpan.FromMilliseconds(20));
+            keepReaderBacklogged: true);
 
         Assert.AreEqual(payload, m.Bytes, "数据要一字节不差地收完");
         Assert.AreEqual(window, m.FinalWindow, "读的一方跟不上时，窗口不该往上翻");

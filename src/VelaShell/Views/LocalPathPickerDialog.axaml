@@ -174,12 +174,6 @@
   </Window.Resources>
 
   <Window.Styles>
-    <Style Selector="Border.file-row:pointerover">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Border.file-row.parent">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="0" />
@@ -207,35 +201,6 @@
     </Style>
     <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
-    </Style>
-    <Style Selector="Button.crumb">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="2,1" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <!-- 路径里的下划线是路径的一部分,不是访问键:默认 Button 模板的 ContentPresenter 开着
-         RecognizesAccessKey,/app_old 会被渲染成 /appold
-         (下划线吃掉、后一个字母加下划线)。面包屑不是菜单,不需要助记符。 -->
-    <Style Selector="Button.crumb /template/ ContentPresenter">
-      <Setter Property="RecognizesAccessKey" Value="False" />
-    </Style>
-    <Style Selector="Button.crumb:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-    <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
     </Style>
   </Window.Styles>
 
@@ -304,7 +269,7 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button Theme="{DynamicResource VelaOutlineButtonTheme}"
                     Click="OnCancelClick" Content="{loc:Localize Cancel}" />
-            <Button Name="ConfirmButton" Height="28" Padding="14,0"
+            <Button Name="ConfirmButton"
                     Theme="{DynamicResource VelaAccentPillButtonTheme}"
                     Click="OnConfirmClick" IsDefault="True">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -377,8 +342,8 @@
         <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
           <views:LocalPathBar x:Name="PathBar" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <Button Name="ChooseDirectoryButton" Theme="{DynamicResource VelaOutlineButtonTheme}"
-                    Height="24" Padding="8,0" Click="OnChooseDirectoryClick"
+            <Button Name="ChooseDirectoryButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                    Click="OnChooseDirectoryClick"
                     Content="{loc:Localize Sftp_UploadChooseDirectory}" />
             <Button Classes="toolbar-btn" Width="24" Height="24" Padding="0"
                     Command="{Binding RefreshCommand}"

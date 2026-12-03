@@ -15,7 +15,7 @@
 // 选项:
 //   --headless            不开 Avalonia 宿主:换成一个每 16.7 毫秒按损伤取一次像素的模拟宿主(只量服务端 + 传输 + 客户端)
 //   --ssh                 经 SSH X11 转发(VelaShell.Ssh + 连接器,与宿主同一条路):自己起一个 sshd 容器,客户端在里面跑
-//   --compress            SSH 开 zlib@openssh.com 压缩
+//   --compress            旧参数。本基准测试连接固定使用 none
 //   --netem "<参数>"       sshd 容器的网卡上加 tc netem(比如 "delay 10ms"),模拟链路往返
 //   --seconds N           帧率类场景每个跑多久(默认 10)
 //   --samples N           延迟类场景注入多少次(默认 200)
@@ -65,7 +65,6 @@ using VelaShell.Services.XServer;
 using VelaShell.Views.XServer;
 using VelaShell.Ssh.Auth;
 using VelaShell.Ssh.Channels;
-using VelaShell.Ssh.Crypto;
 using VelaShell.Ssh.Forwarding;
 using VelaShell.Ssh.HostKeys;
 using VelaShell.Ssh.Session;
@@ -179,7 +178,6 @@ sealed class PerfOptions
 {
     public bool Headless { get; set; }
     public bool Ssh { get; set; }
-    public bool Compress { get; set; }
     public string? Netem { get; set; }
     public int Seconds { get; set; } = 10;
     public int Samples { get; set; } = 200;
@@ -202,7 +200,7 @@ sealed class PerfOptions
             {
                 case "--headless": o.Headless = true; break;
                 case "--ssh": o.Ssh = true; break;
-                case "--compress": o.Compress = true; break;
+                case "--compress": Console.Error.WriteLine("--compress 已忽略。本基准测试连接使用 none。"); break;
                 case "--netem": o.Netem = args[++i]; break;
                 case "--seconds": o.Seconds = int.Parse(args[++i]); break;
                 case "--samples": o.Samples = int.Parse(args[++i]); break;
@@ -886,10 +884,29 @@ sealed class DockerLauncher : IClientLauncher
     {
         public async ValueTask DisposeAsync()
         {
-            using Process kill = Process.Start(new ProcessStartInfo("docker", ["rm", "-f", name]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
-            await kill.WaitForExitAsync();
-            await process.WaitForExitAsync();
-            process.Dispose();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                var status = await Process.RunAsync("docker", ["rm", "-f", name], silent: true, cancellationToken: timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                if (status.ExitCode != 0 && !process.HasExited)
+                {
+                    throw new InvalidOperationException($"docker rm -f {name} failed (exit {status.ExitCode}).");
+                }
+                // WaitForExitAsync also waits for the two event readers to reach EOF.
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            finally
+            {
+                using (process)
+                {
+                    if (!process.HasExited)
+                    {
+                        try { process.Kill(entireProcessTree: true); }
+                        catch (InvalidOperationException) when (process.HasExited) { }
+                    }
+                }
+            }
         }
     }
 }
@@ -927,7 +944,6 @@ sealed class SshLauncher : IClientLauncher
         {
             Credentials = [new PasswordCredential("testpass")],
             HostKeyPolicy = new DangerousAcceptAnyHostKeyPolicy(),
-            Algorithms = options.Compress ? SshAlgorithmSet.Default.WithCompression() : SshAlgorithmSet.Default,
         };
         SshConnection? connection = null;
         for (int attempt = 0; connection is null; attempt++)
@@ -944,11 +960,27 @@ sealed class SshLauncher : IClientLauncher
         return new SshLauncher(container, connection, server, options);
     }
 
+    private static async Task<string> ReadErrorTailAsync(StreamReader reader)
+    {
+        const int limit = 4096;
+        var tail = new StringBuilder(limit);
+        char[] buffer = new char[1024];
+        int count;
+        while ((count = await reader.ReadAsync(buffer.AsMemory())) > 0)
+        {
+            tail.Remove(0, Math.Max(0, tail.Length + count - limit));
+            tail.Append(buffer, 0, count);
+        }
+        return tail.ToString();
+    }
+
     private static async Task DockerAsync(params string[] args)
     {
         using Process p = Process.Start(new ProcessStartInfo("docker", args) { RedirectStandardOutput = true, RedirectStandardError = true })!;
-        string err = await p.StandardError.ReadToEndAsync();
-        await p.WaitForExitAsync();
+        Task discard = p.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        Task<string> error = ReadErrorTailAsync(p.StandardError);
+        await Task.WhenAll(discard, error, p.WaitForExitAsync());
+        string err = await error;
         if (p.ExitCode != 0)
         {
             throw new InvalidOperationException($"docker {string.Join(' ', args)}: {err.Trim()}");
@@ -980,7 +1012,7 @@ sealed class SshLauncher : IClientLauncher
     {
         try
         {
-            await _server.ServeAuthenticatedAsync(stream, "perf@sshd");
+            await _server.ServeAuthenticatedAsync(stream, "perf@sshd", XClientTrust.Trusted, _connection);
         }
         catch (Exception ex) when (ex is ObjectDisposedException or IOException or OperationCanceledException)
         {

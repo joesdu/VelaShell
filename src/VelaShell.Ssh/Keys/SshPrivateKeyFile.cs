@@ -28,6 +28,9 @@ public static class SshPrivateKeyFile
 {
     private const string OpenSshMagic = "openssh-key-v1\0";
 
+    /// <summary>可导入密钥文件的最大字节数。</summary>
+    public const int MaxFileBytes = BoundedFileReader.MaxBytes;
+
     /// <summary>KDF 轮数的上限。</summary>
     /// <remarks>
     /// <para>
@@ -67,6 +70,10 @@ public static class SshPrivateKeyFile
     {
         ArgumentNullException.ThrowIfNull(pem);
 
+        if (pem.Length > BoundedFileReader.MaxBytes)
+        {
+            return SshPrivateKeyFormat.Unknown;
+        }
         if (PuttyPrivateKeyFile.IsPuttyKey(pem))
         {
             return SshPrivateKeyFormat.Putty;
@@ -187,6 +194,7 @@ public static class SshPrivateKeyFile
 
         // 私钥区：校验字 ×2 ‖ 钥 ‖ 注释 ‖ 填充。
         ArrayBufferWriter<byte> section = new(16 * 1024);   // 一次给够（16384 位 RSA 的私钥区也只有七八 KiB）：扩容会把明文留在旧缓冲里
+        ArrayBufferWriter<byte> container = new();
         byte[]? plain = null;
         byte[]? material = null;
         try
@@ -229,7 +237,6 @@ public static class SshPrivateKeyFile
             }
 
             // 容器：魔数 ‖ cipher ‖ kdf ‖ kdfoptions ‖ 钥数 1 ‖ 公钥 ‖ 私钥区。
-            ArrayBufferWriter<byte> container = new();
             SshDataWriter writer = new(container);
             writer.WriteRaw(Encoding.ASCII.GetBytes(OpenSshMagic));
             writer.WriteUtf8String(encrypt ? WriteCipher : "none");
@@ -251,6 +258,7 @@ public static class SshPrivateKeyFile
         }
         finally
         {
+            container.Clear();
             section.Clear();   // ArrayBufferWriter.Clear 把写过的部分清零
             if (plain is not null)
             {
@@ -308,7 +316,11 @@ public static class SshPrivateKeyFile
         string pem;
         try
         {
-            pem = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            pem = await ReadKeyTextAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw OversizedKey(path, ex);
         }
         catch (IOException ex)
         {
@@ -331,6 +343,23 @@ public static class SshPrivateKeyFile
         return Parse(pem, passphrase.Span, path, cancellationToken);
     }
 
+    /// <summary>读取至多 1 MiB 的密钥文本，默认使用 UTF-8，并识别 BOM。</summary>
+    /// <exception cref="InvalidDataException">文件超过大小限制。</exception>
+    public static ValueTask<string> ReadKeyTextAsync(string path, CancellationToken cancellationToken = default) =>
+        BoundedFileReader.ReadAsync(path, static (bytes, length) =>
+        {
+            using MemoryStream input = new(bytes, 0, length, writable: false);
+            using StreamReader reader = new(input);
+            return reader.ReadToEnd();
+        }, cancellationToken);
+
+    private static SshPrivateKeyException OversizedKey(string? origin, Exception? cause = null) =>
+        new(SshFailureReason.KeyFormatInvalid, $"私钥超过 1 MiB 的大小限制（{origin}）。", cause)
+        {
+            Origin = origin,
+            ProblemKind = SshKeyProblemKind.Malformed,
+        };
+
     /// <summary>从一段 PEM 文本解出私钥。</summary>
     /// <param name="pem">PEM 文本。</param>
     /// <param name="passphrase">口令；不需要就给 <see langword="null"/>。</param>
@@ -351,6 +380,10 @@ public static class SshPrivateKeyFile
         ArgumentNullException.ThrowIfNull(pem);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (pem.Length > BoundedFileReader.MaxBytes)
+        {
+            throw OversizedKey(origin);
+        }
         SshPrivateKeyFormat format = DetectFormat(pem);
         string where = origin is null ? "" : $"（{origin}）";
 
@@ -416,7 +449,14 @@ public static class SshPrivateKeyFile
         InMemorySshSigner signer;
         if (cipherName == "none" && kdfName == "none")
         {
-            signer = ParseOpenSshPrivateSection(privateSection, encrypted: false, where);
+            try
+            {
+                signer = ParseOpenSshPrivateSection(privateSection, encrypted: false, where);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(privateSection);
+            }
         }
         else
         {
@@ -456,6 +496,18 @@ public static class SshPrivateKeyFile
     {
         byte[] blob = DecodePemBody(pem, "OPENSSH PRIVATE KEY", where);
 
+        try
+        {
+            return ReadOpenSshContainer(blob, where);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(blob);
+        }
+    }
+
+    private static OpenSshContainer ReadOpenSshContainer(byte[] blob, string where)
+    {
         byte[] magic = Encoding.ASCII.GetBytes(OpenSshMagic);
         if (blob.Length < magic.Length || !blob.AsSpan(0, magic.Length).SequenceEqual(magic))
         {
@@ -671,6 +723,7 @@ public static class SshPrivateKeyFile
 
         return keyType switch
         {
+            SshAlgorithmNames.MlDsa44Ed25519 or SshAlgorithmNames.MlDsa44Ed25519Cert => ReadComposite(ref reader, keyType, where),
             SshAlgorithmNames.SshEd25519 => ReadEd25519(ref reader, where),
             SshAlgorithmNames.SshRsa => ReadRsa(ref reader, where),
             SshAlgorithmNames.EcdsaSha2Nistp256 or SshAlgorithmNames.EcdsaSha2Nistp384
@@ -681,6 +734,34 @@ public static class SshPrivateKeyFile
                 AlgorithmName = keyType,
             },
         };
+    }
+
+    // draft-ietf-sshm-composite-sigs-01 §§4.1.4, 5.2 and OpenSSH PROTOCOL.key.
+    private static InMemorySshSigner ReadComposite(scoped ref SshDataReader reader, string keyType, string where)
+    {
+        bool certified = keyType == SshAlgorithmNames.MlDsa44Ed25519Cert;
+        byte[] publicField = reader.ReadStringAsArray(certified ? 64 * 1024 : Crypto.CompositeEd25519Key.PublicSize);
+        SshPublicKey? certificate = certified ? SshPublicKey.Decode(publicField) : null;
+        ReadOnlySpan<byte> seeds = reader.ReadString(Crypto.CompositeEd25519Key.SeedSize).FirstSpan;
+        _ = reader.ReadString(BoundedFileReader.MaxBytes); // comment
+        for (int pad = 1; !reader.IsEmpty; pad++)
+        {
+            if (pad > 16 || reader.ReadByte() != pad)
+            {
+                throw new SshWireFormatException("Invalid composite private key padding.");
+            }
+        }
+        var signer = InMemorySshSigner.FromCompositeSeeds(seeds, certificate);
+        if (!certified && (publicField.Length != Crypto.CompositeEd25519Key.PublicSize ||
+            !signer.PublicKey.Blob.Span[^Crypto.CompositeEd25519Key.PublicSize..].SequenceEqual(publicField)))
+        {
+            signer.Dispose();
+            throw new SshPrivateKeyException(SshFailureReason.KeyFormatInvalid, $"复合私钥与公钥不匹配{where}。")
+            {
+                ProblemKind = SshKeyProblemKind.Malformed,
+            };
+        }
+        return signer;
     }
 
     private static InMemorySshSigner ReadEd25519(scoped ref SshDataReader reader, string where)
@@ -774,7 +855,7 @@ public static class SshPrivateKeyFile
 
             var rsa = RSA.Create();
             rsa.ImportParameters(parameters);
-            return InMemorySshSigner.FromRsa(rsa);
+            return InMemorySshSigner.FromSoftwareKey(rsa);
         }
         catch (CryptographicException ex)
         {
@@ -848,7 +929,7 @@ public static class SshPrivateKeyFile
 
             var ecdsa = ECDsa.Create();
             ecdsa.ImportParameters(parameters);
-            return InMemorySshSigner.FromEcdsa(ecdsa);
+            return InMemorySshSigner.FromSoftwareKey(ecdsa);
         }
         catch (CryptographicException ex)
         {
@@ -1095,7 +1176,7 @@ public static class SshPrivateKeyFile
                 {
                     var rsa = RSA.Create();
                     rsa.ImportPkcs8PrivateKey(der, out _);
-                    return InMemorySshSigner.FromRsa(rsa);
+                    return InMemorySshSigner.FromSoftwareKey(rsa);
                 }
 
             case ecPublicKey:
@@ -1112,7 +1193,7 @@ public static class SshPrivateKeyFile
                     }
                     var ecdsa = ECDsa.Create();
                     ecdsa.ImportPkcs8PrivateKey(der, out _);
-                    return InMemorySshSigner.FromEcdsa(ecdsa);
+                    return InMemorySshSigner.FromSoftwareKey(ecdsa);
                 }
 
             case ed25519:
@@ -1271,7 +1352,7 @@ public static class SshPrivateKeyFile
         {
             rsa.ImportFromPem(pem);
         }
-        return InMemorySshSigner.FromRsa(rsa);
+        return InMemorySshSigner.FromSoftwareKey(rsa);
     }
 
     private static InMemorySshSigner LoadEcdsaFromPem(string pem, ReadOnlySpan<char> passphrase, bool encrypted)
@@ -1299,7 +1380,7 @@ public static class SshPrivateKeyFile
                 AlgorithmName = name,
             };
         }
-        return InMemorySshSigner.FromEcdsa(ecdsa);
+        return InMemorySshSigner.FromSoftwareKey(ecdsa);
     }
 
     // ------------------------------------------------------------ 工具

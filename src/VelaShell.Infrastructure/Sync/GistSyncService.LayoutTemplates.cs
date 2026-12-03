@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sync;
@@ -30,9 +30,14 @@ public sealed partial class GistSyncService
     private static readonly string[] SyncFileNames = [GistFileName, LayoutTemplatesFileName];
 
     /// <summary>云端那份布局模板读出来的样子。</summary>
-    /// <param name="State">模板与墓碑;云端没有(或文件坏了、按没有处理)时为 null。</param>
-    /// <param name="SkipNote">这一次跳过模板同步的原因(附在同步结果后面);能读时为 null。</param>
-    internal readonly record struct RemoteLayoutTemplates(LayoutTemplateSyncState? State, string? SkipNote);
+    /// <remarks>可读时是模板状态,需要跳过时是原因文字,没有可用文件时是 <see cref="MissingRemoteLayoutTemplates" />。</remarks>
+    internal readonly union RemoteLayoutTemplates(LayoutTemplateSyncState, string, MissingRemoteLayoutTemplates);
+
+    /// <summary>云端没有布局模板文件,或文件坏了并按没有处理。</summary>
+    internal readonly record struct MissingRemoteLayoutTemplates;
+
+    /// <summary>成功合并的结果或跳过这次合并的原因。</summary>
+    internal readonly union LayoutMergeOutcome(LayoutTemplateMergeResult, string);
 
     /// <summary>这台设备同不同步布局模板。</summary>
     private bool LayoutTemplatesInScope(SyncSettings config) => layoutTemplates is not null && config.SyncLayoutTemplates;
@@ -61,22 +66,14 @@ public sealed partial class GistSyncService
     /// </summary>
     private async Task<Dictionary<string, string>> BuildUploadFilesAsync(
         SyncSettings config,
-        string token,
         string content,
+        string? remote,
         CancellationToken cancellationToken)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [GistFileName] = content };
         if (!LayoutTemplatesInScope(config))
         {
             return files;
-        }
-        string? remote = null;
-        if (!string.IsNullOrEmpty(config.GistId))
-        {
-            // 推送前现读一次云端那份:别的设备刚存的模板要先合进来,不然这次推送就把它盖掉了。
-            (remote, _) = await GistApiClient
-                .GetFileAsync(token, config.GistId, LayoutTemplatesFileName, cancellationToken)
-                .ConfigureAwait(false);
         }
         if (await BuildLayoutTemplatesUploadAsync(config, remote, cancellationToken).ConfigureAwait(false) is { } layouts)
         {
@@ -102,14 +99,17 @@ public sealed partial class GistSyncService
         {
             return null;
         }
-        (LayoutTemplateMergeResult? merge, string? note) = await MergeRemoteLayoutTemplatesAsync(config, remoteContent, cancellationToken)
+        LayoutMergeOutcome outcome = await MergeRemoteLayoutTemplatesAsync(config, remoteContent, cancellationToken)
             .ConfigureAwait(false);
-        if (note is not null)
+        if (outcome is string note)
         {
             // 推送这条路上没有结果消息可附,原因只记日志;拉取与核对那条路会把它报给用户。
-            Trace.WriteLine($"[Sync] 布局模板这次没有推送:{note}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("布局模板这次没有推送:{Note}", note);
+            }
         }
-        return merge is { RemoteChanged: true } ? BuildLayoutTemplatesContent(config, merge.Merged) : null;
+        return outcome is LayoutTemplateMergeResult { RemoteChanged: true } merge ? BuildLayoutTemplatesContent(config, merge.Merged) : null;
     }
 
     /// <summary>
@@ -129,13 +129,13 @@ public sealed partial class GistSyncService
         {
             return result;
         }
-        (LayoutTemplateMergeResult? merge, string? note) = await MergeRemoteLayoutTemplatesAsync(config, remoteContent, cancellationToken)
+        LayoutMergeOutcome outcome = await MergeRemoteLayoutTemplatesAsync(config, remoteContent, cancellationToken)
             .ConfigureAwait(false);
-        if (note is not null)
+        if (outcome is string note)
         {
             return result with { Message = result.Message + note };
         }
-        if (merge is not { RemoteChanged: true } || !allowUpload)
+        if (outcome is not LayoutTemplateMergeResult { RemoteChanged: true } || !allowUpload)
         {
             return result;
         }
@@ -154,26 +154,27 @@ public sealed partial class GistSyncService
     /// <param name="remoteContent">云端那份文件的内容;null = 还没有。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>合并结果与跳过的原因。</returns>
-    internal async Task<(LayoutTemplateMergeResult? Merge, string? Note)> MergeRemoteLayoutTemplatesAsync(
+    internal async Task<LayoutMergeOutcome> MergeRemoteLayoutTemplatesAsync(
         SyncSettings config,
         string? remoteContent,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         RemoteLayoutTemplates remote = ReadLayoutTemplatesFile(config, remoteContent);
-        if (remote.SkipNote is { } skip)
-        {
-            return (null, skip);
-        }
         try
         {
-            return (await layoutTemplates!.MergeAsync(remote.State).ConfigureAwait(false), null);
+            return remote switch
+            {
+                LayoutTemplateSyncState state => await layoutTemplates!.MergeAsync(state).ConfigureAwait(false),
+                MissingRemoteLayoutTemplates => await layoutTemplates!.MergeAsync(null).ConfigureAwait(false),
+                string skip => skip,
+            };
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             // 本机库读写失败只跳过模板这一份:设置与连接已经同步了,不该因为它整次报失败。
-            Trace.WriteLine($"[Sync] 合并布局模板失败:{ex.Message}");
-            return (null, Strings.Format("SyncSvc_LayoutsFailed", ex.Message));
+            Log.LogWarning("合并布局模板失败:{Error}", ex.Message);
+            return Strings.Format("SyncSvc_LayoutsFailed", ex.Message);
         }
     }
 
@@ -188,10 +189,14 @@ public sealed partial class GistSyncService
             return null;
         }
         RemoteLayoutTemplates revision = ReadLayoutTemplatesFile(config, revisionContent);
-        if (revision.SkipNote is not null || revision.State is not { } state)
+        if (revision is string note)
+        {
+            return note;
+        }
+        if (revision is not LayoutTemplateSyncState state)
         {
             // 那个版本里没有模板文件(功能上线之前的版本)就什么都不动。
-            return revision.SkipNote;
+            return null;
         }
         try
         {
@@ -200,7 +205,7 @@ public sealed partial class GistSyncService
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            Trace.WriteLine($"[Sync] 恢复布局模板失败:{ex.Message}");
+            Log.LogWarning("恢复布局模板失败:{Error}", ex.Message);
             return Strings.Format("SyncSvc_LayoutsFailed", ex.Message);
         }
     }
@@ -241,7 +246,7 @@ public sealed partial class GistSyncService
     {
         if (string.IsNullOrWhiteSpace(content))
         {
-            return new(null, null);
+            return new MissingRemoteLayoutTemplates();
         }
         try
         {
@@ -249,12 +254,12 @@ public sealed partial class GistSyncService
             if (envelope is null
                 || !string.Equals(envelope.Format, LayoutTemplatesSyncEnvelope.FormatId, StringComparison.OrdinalIgnoreCase))
             {
-                Trace.WriteLine("[Sync] 云端的布局模板文件格式不对,按没有处理。");
-                return new(null, null);
+                Log.LogInformation("云端的布局模板文件格式不对,按没有处理。");
+                return new MissingRemoteLayoutTemplates();
             }
             if (envelope.SchemaVersion > LayoutTemplatesSyncEnvelope.CurrentSchemaVersion)
             {
-                return new(null, Strings.Get("SyncSvc_LayoutsNewer"));
+                return Strings.Get("SyncSvc_LayoutsNewer");
             }
             LayoutTemplatesSyncData? data = envelope.Data;
             if (envelope.Encrypted)
@@ -262,21 +267,21 @@ public sealed partial class GistSyncService
                 string? passphrase = Passphrase(config);
                 if (string.IsNullOrEmpty(passphrase))
                 {
-                    return new(null, Strings.Get("SyncSvc_LayoutsLocked"));
+                    return Strings.Get("SyncSvc_LayoutsLocked");
                 }
                 data = JsonSerializer.Deserialize<LayoutTemplatesSyncData>(
                     SyncCrypto.Decrypt(envelope.CipherText ?? string.Empty, passphrase), JsonOptions);
             }
-            return new(new LayoutTemplateSyncState(data?.Templates ?? [], data?.Tombstones ?? []), null);
+            return new LayoutTemplateSyncState(data?.Templates ?? [], data?.Tombstones ?? []);
         }
         catch (CryptographicException)
         {
-            return new(null, Strings.Get("SyncSvc_LayoutsLocked"));
+            return Strings.Get("SyncSvc_LayoutsLocked");
         }
         catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or NotSupportedException)
         {
-            Trace.WriteLine($"[Sync] 云端的布局模板文件读不出来,按没有处理:{ex.Message}");
-            return new(null, null);
+            Log.LogWarning("云端的布局模板文件读不出来,按没有处理:{Error}", ex.Message);
+            return new MissingRemoteLayoutTemplates();
         }
     }
 }

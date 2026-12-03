@@ -52,6 +52,8 @@ internal sealed class PluginContext : IPluginContext, IDisposable
         (Events as IDisposable)?.Dispose();
         (Theme as IDisposable)?.Dispose();
         (Ui as IDisposable)?.Dispose();
+        // 终端能力握着插件登记的命令块动作(回调指向插件代码):不撤,侧栏菜单里留着一项点了没人接的,ALC 也回收不掉。
+        (Terminal as IDisposable)?.Dispose();
         // 协议/工作台注册要在这里撤:它们握着插件实现的引用,不撤 ALC 就回收不掉,
         // 而且用户还会在连接页看到一个再也连不上的页签。
         (Protocols as IDisposable)?.Dispose();

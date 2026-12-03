@@ -8,7 +8,7 @@
     <ProjectReference Include="..\VelaShell.Core\VelaShell.Core.csproj" />
     <!--
       VelaShell.Ssh 是宿主的 SSH 库(替换了 Tmds.Ssh)。它原本在独立仓库
-      VelaShellLabs/velashell-ssh,2026-09-23 并入本仓库 src/VelaShell.Ssh,不再单独发 NuGet ——
+      VelaShell/velashell-ssh,2026-09-23 并入本仓库 src/VelaShell.Ssh,不再单独发 NuGet ——
       它只有宿主一个使用者,为它维护一条发版流水线得不偿失;同仓以后改库、改宿主一个 PR 就够。
       作为本仓工程它随 Release 一起强名签名,不存在引未签名程序集的 CS8002 问题。
     -->
@@ -23,6 +23,9 @@
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="MaxMind.Db" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="SonnetDB.Core" />
     <!-- 可选主密码的 Argon2id(MasterPasswordKdf)。与 VelaShell.Ssh 同一个包、同一个版本(见 Directory.Packages.props 的登记)。 -->
     <PackageReference Include="BouncyCastle.Cryptography" />

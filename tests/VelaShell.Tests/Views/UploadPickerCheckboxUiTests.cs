@@ -8,10 +8,10 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NSubstitute;
-using VelaShell.Core.Models;
-using VelaShell.Core.Sftp;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
+using VelaShell.Core.Sftp;
 using VelaShell.Localization;
 using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
@@ -47,7 +47,7 @@ public sealed class UploadPickerCheckboxUiTests
 
         Click(dialog, dialog.SelectAllCheck);
         Assert.IsTrue(dialog.SelectAllCheck.IsChecked, "部分勾选时点击应全选。");
-        Assert.AreEqual(browser.Entries.Count - 1, dialog.Picker.CheckedEntries.Count);
+        Assert.HasCount(browser.Entries.Count - 1, dialog.Picker.CheckedEntries);
         Assert.IsNull(dialog.FileList.ContainerFromIndex(browser.Entries.Count - 1), "末行不在视口,全选仍需包含它。");
         dialog.View = LocalPickerView.Icons;
         Pump(dialog);
@@ -72,12 +72,12 @@ public sealed class UploadPickerCheckboxUiTests
         dialog.PickDirectory = () => Task.FromResult<string?>(null);
         Click(dialog, dialog.ChooseDirectoryButton);
         Assert.AreEqual(root, browser.CurrentPath);
-        Assert.AreEqual(count, dialog.Picker.CheckedEntries.Count);
+        Assert.HasCount(count, dialog.Picker.CheckedEntries);
 
         dialog.PickDirectory = () => Task.FromResult<string?>(root);
         Click(dialog, dialog.ChooseDirectoryButton);
         await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
-        Assert.AreEqual(count, dialog.Picker.CheckedEntries.Count);
+        Assert.HasCount(count, dialog.Picker.CheckedEntries);
         dialog.PickDirectory = () => Task.FromResult<string?>(Path.Combine(root, "sub"));
         Click(dialog, dialog.ChooseDirectoryButton);
         await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
@@ -92,7 +92,7 @@ public sealed class UploadPickerCheckboxUiTests
         LocalFileEntry file = browser.Entries.First(entry => !entry.IsDirectory);
         bool closed = false;
         dialog.Closed += (_, _) => closed = true;
-        var row = (Control)dialog.FileList.ContainerFromItem(file)!;
+        Control row = dialog.FileList.ContainerFromItem(file)!;
         Point at = row.TranslatePoint(new(100, row.Bounds.Height / 2), dialog)!.Value;
         ClickAt(dialog, at);
         ClickAt(dialog, at);
@@ -146,8 +146,8 @@ public sealed class UploadPickerCheckboxUiTests
             Click(dialog, mapping);
             await WaitForAsync(dialog, () => dialog.Picker.IsRestoring);
             Assert.AreEqual(local, browser.CurrentPath);
-            Assert.AreSequenceEqual([file], dialog.Picker.CheckedEntries.Select(entry => entry.FullPath).ToArray());
-            StringAssert.Contains(dialog.UploadTargetText.Text!, "/web");
+            Assert.AreSequenceEqual([file], [.. dialog.Picker.CheckedEntries.Select(entry => entry.FullPath)]);
+            Assert.Contains("/web", dialog.UploadTargetText.Text!);
             await dialog.Picker.FlushAsync();
             Assert.AreEqual("/web", dialog.Picker.Mappings[0].RemotePath);
             dialog.View = LocalPickerView.Icons;
@@ -257,9 +257,18 @@ public sealed class UploadPickerCheckboxUiTests
             dialog.MappingContextMenu!.Close();
             await dialog.Picker.FlushAsync();
             Pump(dialog);
-            Assert.IsFalse(dialog.ConfirmButton.IsEnabled);
-            Assert.IsFalse(dialog.Picker.HasActiveMapping);
+            Assert.IsFalse(dialog.ConfirmButton.IsEnabled, "删除后勾选清空,没选东西时不给按。");
+            Assert.IsNull(dialog.Picker.ActiveMappingId);
             Assert.AreEqual(Path.Combine(root, "sub"), browser.CurrentPath);
+            File.WriteAllText(Path.Combine(root, "sub", "x.txt"), "x");
+            await browser.RefreshAsync();
+            await dialog.Picker.FlushAsync();
+            Pump(dialog);
+            Assert.IsTrue(dialog.SelectAllCheck.IsEnabled, "删除当前映射后仍可勾选上传。");
+            dialog.Picker.SetAll(true);
+            Pump(dialog);
+            Assert.IsTrue(dialog.ConfirmButton.IsEnabled);
+            Assert.Contains("/web", dialog.UploadTargetText.Text);
         }
         finally
         {
@@ -276,11 +285,15 @@ public sealed class UploadPickerCheckboxUiTests
     public Task OpeningScrollsToRestoredMapping_WithoutReorderingOrLaterScrollJumps(int selectedIndex) => RunAsync(async (_, _, root) =>
     {
         var store = new UploadPickerStateStore(new UploadMemoryStore());
-        var context = new UploadPickerContext(Guid.NewGuid(), "/record-00", "server");
+        // 最近上传只在入口远端目录的绑定之间恢复,所以 20 条都挂在同一远端目录下、各自绑定不同的本地目录。
+        var context = new UploadPickerContext(Guid.NewGuid(), "/record", "server");
         var ids = new List<Guid>();
         for (int i = 0; i < 20; i++)
         {
-            ids.Add((await store.AddMappingAsync(context with { RemotePath = $"/record-{i:00}" }, root)).Id);
+            string local = Path.Combine(root, $"m-{i:00}");
+            Directory.CreateDirectory(local);
+            File.WriteAllText(Path.Combine(local, "f.txt"), "x");
+            ids.Add((await store.AddMappingAsync(context, local)).Id);
         }
         await store.MarkUploadedAsync(context.ProfileId!.Value, ids[selectedIndex]);
         using LocalFilePaneViewModel browser = UnwatchedLocalFileSystem.NewPane();
@@ -299,7 +312,7 @@ public sealed class UploadPickerCheckboxUiTests
                 y + container.Bounds.Height, "恢复项的底边应在视口内。");
             Assert.IsGreaterThan(dialog.MappingScroll.Viewport.Height, dialog.MappingScroll.Extent.Height);
             if (selectedIndex == 0) { Assert.AreEqual(0d, dialog.MappingScroll.Offset.Y, 1d); }
-            Assert.AreSequenceEqual(ids.ToArray(), dialog.Picker.Mappings.Select(row => row.Mapping.Id).ToArray());
+            Assert.AreSequenceEqual([.. ids], [.. dialog.Picker.Mappings.Select(row => row.Mapping.Id)]);
             dialog.MappingScroll.Offset = new(0, selectedIndex > 0 ? 0
                 : dialog.MappingScroll.Extent.Height - dialog.MappingScroll.Viewport.Height);
             Pump(dialog);
@@ -351,7 +364,7 @@ public sealed class UploadPickerCheckboxUiTests
         await store.AddMappingAsync(context, root, [Path.Combine(root, "file-000.txt")]);
         await store.AddMappingAsync(context with { RemotePath = "/web" }, local, [file]);
         ISftpService service = Substitute.For<ISftpService>();
-        Guid session = Guid.NewGuid();
+        var session = Guid.NewGuid();
         service.ListDirectoryAsync(session, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call =>
             Task.FromResult(new List<RemoteFileInfo> { new()
             {
@@ -381,7 +394,7 @@ public sealed class UploadPickerCheckboxUiTests
             Assert.AreEqual(local, browser.CurrentPath);
             Assert.AreSame(web, dialog.MappingList.GetVisualDescendants().OfType<Button>()
                 .Single(button => button.DataContext is UploadMappingItem { RemotePath: "/web" }));
-            Assert.AreSequenceEqual(new[] { "/app", "/web" }, dialog.Picker.Mappings.Select(row => row.RemotePath).ToArray());
+            Assert.AreSequenceEqual(["/app", "/web"], [.. dialog.Picker.Mappings.Select(row => row.RemotePath)]);
             Click(dialog, web);
             await WaitForAsync(dialog, () => dialog.Picker.IsRestoring);
             await service.Received(2).ListDirectoryAsync(session, "/web", Arg.Any<CancellationToken>());
@@ -395,7 +408,7 @@ public sealed class UploadPickerCheckboxUiTests
             Assert.AreEqual("/web", remote.CurrentPath);
             Assert.AreEqual(local, browser.CurrentPath);
             Assert.AreEqual("/web", dialog.Picker.TargetRemotePath);
-            Assert.AreSequenceEqual([file], dialog.Picker.CheckedEntries.Select(entry => entry.FullPath).ToArray());
+            Assert.AreSequenceEqual([file], [.. dialog.Picker.CheckedEntries.Select(entry => entry.FullPath)]);
             Assert.IsTrue(dialog.Picker.Mappings[1].IsCurrent);
             Assert.IsTrue(dialog.PickerErrorBanner.IsVisible);
 
@@ -493,8 +506,8 @@ public sealed class UploadPickerCheckboxUiTests
             Pump(dialog);
             Assert.AreEqual("/new", dialog.Picker.TargetRemotePath);
             Assert.AreEqual(root, browser.CurrentPath);
-            Assert.AreSequenceEqual([checkedFile], dialog.Picker.CheckedEntries.Select(entry => entry.FullPath).ToArray());
-            Assert.AreSequenceEqual(new[] { "/app", "/slow", "/new" }, dialog.Picker.Mappings.Select(row => row.RemotePath).ToArray());
+            Assert.AreSequenceEqual([checkedFile], [.. dialog.Picker.CheckedEntries.Select(entry => entry.FullPath)]);
+            Assert.AreSequenceEqual(["/app", "/slow", "/new"], [.. dialog.Picker.Mappings.Select(row => row.RemotePath)]);
             Assert.IsTrue(dialog.Picker.Mappings[2].IsCurrent);
         }
         finally

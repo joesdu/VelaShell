@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:VelaShell.Docking.Controls"
              xmlns:docking="using:VelaShell.Docking"
-             xmlns:conv="using:VelaShell.Converters"
              xmlns:pc="using:VelaShell.Controls.Controls"
              xmlns:loc="using:VelaShell.Localization"
              x:Class="VelaShell.Docking.Controls.ConnectingDockTabItem"
@@ -10,14 +9,6 @@
              FontSize="{DynamicResource VelaFontSize11}"
              VerticalAlignment="Stretch">
   <UserControl.Styles>
-    <!-- 状态圆点:与终端 / SFTP / 工作台标签同一套写法(样式类 + 动态资源,
-         切主题后重算)。占位标签只会是 connecting(黄)或 Error(默认那档的红)。 -->
-    <Style Selector="Ellipse.dot">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusDisconnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connecting">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnecting}" />
-    </Style>
     <Style Selector="local|ConnectingDockTabItem">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />

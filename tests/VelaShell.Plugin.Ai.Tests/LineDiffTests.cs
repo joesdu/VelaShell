@@ -45,7 +45,7 @@ public sealed partial class LineDiffTests
     [TestMethod]
     public void SplitLines_NormalizesLineEndings_AndDropsTrailingNewline()
     {
-        CollectionAssert.AreEqual(new[] { "a", "b", "", "c" }, LineDiff.SplitLines("a\r\nb\r\n\r\nc\r\n"));
+        Assert.AreSequenceEqual(["a", "b", "", "c"], LineDiff.SplitLines("a\r\nb\r\n\r\nc\r\n"));
         Assert.IsEmpty(LineDiff.SplitLines(null));
         Assert.IsEmpty(LineDiff.SplitLines(""));
         Assert.IsFalse(LineDiff.Compute("x\r\ny\r\n", "x\ny\n").HasChanges, "只换了换行符不算改动");
@@ -91,8 +91,8 @@ public sealed partial class LineDiffTests
         Assert.AreEqual(5, result.Added + result.Removed);
         string[] rebuiltNew = [.. result.Lines.Where(l => l.Kind != DiffLineKind.Removed).Select(l => l.Text)];
         string[] rebuiltOld = [.. result.Lines.Where(l => l.Kind != DiffLineKind.Added).Select(l => l.Text)];
-        CollectionAssert.AreEqual(LineDiff.SplitLines("C\nB\nA\nB\nA\nC"), rebuiltNew);
-        CollectionAssert.AreEqual(LineDiff.SplitLines("A\nB\nC\nA\nB\nB\nA"), rebuiltOld);
+        Assert.AreSequenceEqual(LineDiff.SplitLines("C\nB\nA\nB\nA\nC"), rebuiltNew);
+        Assert.AreSequenceEqual(LineDiff.SplitLines("A\nB\nC\nA\nB\nB\nA"), rebuiltOld);
     }
 
     [TestMethod]
@@ -106,7 +106,49 @@ public sealed partial class LineDiffTests
         Assert.AreEqual(12, collapsed[1].OldNumber, "改动前留 3 行");
         Assert.AreEqual(DiffLineKind.Gap, collapsed[^1].Kind);
         Assert.AreEqual(12, collapsed[^1].HiddenCount);
-        Assert.AreEqual(1 + 3 + 2 + 3 + 1, collapsed.Count);
+        Assert.HasCount(1 + 3 + 2 + 3 + 1, collapsed);
+    }
+
+    [TestMethod]
+    public void IgnoringEdgeWhitespacePreservesContentAndInternalSpaces()
+    {
+        const string before = "remove\n  keep\t\na b", after = "insert\n\tkeep \nab";
+        Assert.AreEqual("---+++", Kinds(LineDiff.Compute(before, after)));
+        LineDiffResult filtered = LineDiff.Compute(before, after, ignoreWhitespace: true);
+        Assert.AreEqual("-+ -+", Kinds(filtered));
+        Assert.AreEqual("\tkeep ", filtered.Lines[2].Text);
+    }
+
+    [TestMethod]
+    public void ChangedSpansPairLinesWithinEachHunkAndKeepEmojiWhole()
+    {
+        LineDiffResult diff = LineDiff.Compute("x=😀;\nkeep\nport=8\nend", "x=😁;\nnew\nkeep\nport=80\nend");
+        (Dictionary<int, DiffTextSpan>? removed, Dictionary<int, DiffTextSpan>? added) = diff.ChangedSpans();
+        Assert.AreEqual(new DiffTextSpan(2, 2), removed[1]);
+        Assert.AreEqual(new DiffTextSpan(2, 2), added[1]);
+        Assert.IsFalse(added.ContainsKey(2));
+        Assert.IsFalse(removed.ContainsKey(3));
+        Assert.AreEqual(new DiffTextSpan(6, 1), added[4]);
+    }
+
+    [TestMethod]
+    public void SideBySidePairsRemovedWithAddedAndPadsTheShorterSide()
+    {
+        // 2 删 1 加:同一行并排,左侧多出的一行对右侧占位;纯新增那处左侧全是占位
+        LineDiffResult diff = LineDiff.Compute("keep\nold1\nold2\nend", "keep\nnew1\nend\nadd");
+        IReadOnlyList<SideBySideRow> rows = diff.SideBySide();
+        Assert.HasCount(5, rows);
+        Assert.AreSame(rows[0].Old, rows[0].New);
+        Assert.IsFalse(rows[0].IsChange);
+        Assert.AreEqual("old1", rows[1].Old!.Text);
+        Assert.AreEqual("new1", rows[1].New!.Text);
+        Assert.AreEqual("old2", rows[2].Old!.Text);
+        Assert.IsNull(rows[2].New);
+        Assert.IsTrue(rows[2].IsChange);
+        Assert.AreEqual("end", rows[3].Old!.Text);
+        Assert.IsNull(rows[4].Old);
+        Assert.AreEqual("add", rows[4].New!.Text);
+        Assert.IsTrue(rows[4].IsChange);
     }
 
     [TestMethod]
@@ -198,8 +240,7 @@ public sealed partial class LineDiffTests
         Assert.IsTrue(ToolDiff.SamePath(@"src\app.cs", "src/app.cs"));
         Assert.IsTrue(ToolDiff.SamePath(@"C:\work\proj\src\app.cs", "src/app.cs"));
         Assert.IsFalse(ToolDiff.SamePath("src/app.cs", "src/other.cs"));
-        CollectionAssert.AreEqual(new[] { "a/b", "c/d" },
-            ToolDiff.PathsOf("""{"path":"a/b","newPath":"c/d","content":"x"}""").ToArray());
+        Assert.AreSequenceEqual(["a/b", "c/d"], [.. ToolDiff.PathsOf("""{"path":"a/b","newPath":"c/d","content":"x"}""")]);
     }
 
     // ---------- ChangedFileList ----------

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Protocols;
 using VelaShell.Core.Resources;
@@ -30,6 +31,8 @@ namespace VelaShell.Infrastructure.Plugins.Protocols;
 public sealed class PluginProtocolFileService(PluginProtocolRegistry registry)
     : ISftpService, IPluginProtocolSessionService, IPluginConnectionSource
 {
+    private static readonly ILogger Log = AppLog.For("PluginProtocols");
+
     /// <inheritdoc />
     public event Action? SurfacesChanged;
 
@@ -162,7 +165,7 @@ public sealed class PluginProtocolFileService(PluginProtocolRegistry registry)
         catch (Exception ex)
         {
             // 关闭路径不该再抛:会话已经从表里摘掉,收不干净由插件自负。
-            Trace.WriteLine($"[PluginProtocols] Disconnect of '{session.Descriptor.Id}' threw: {ex.Message}");
+            Log.LogWarning("Disconnect of '{Id}' threw: {Error}", session.Descriptor.Id, ex.Message);
         }
         RaiseSessionState(sessionId, PluginProtocolSessionState.Closed);
     }
@@ -494,7 +497,7 @@ public sealed class PluginProtocolFileService(PluginProtocolRegistry registry)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginProtocols] Session state handler threw: {ex.Message}");
+            Log.LogWarning("Session state handler threw: {Error}", ex.Message);
         }
         // 三条关闭路径(主动关、插件上报断开、协议被注销)都先摘表再走到这里报 Closed。
         if (state == PluginProtocolSessionState.Closed)
@@ -511,7 +514,7 @@ public sealed class PluginProtocolFileService(PluginProtocolRegistry registry)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginProtocols] Surface change handler threw: {ex.Message}");
+            Log.LogWarning("Surface change handler threw: {Error}", ex.Message);
         }
     }
 

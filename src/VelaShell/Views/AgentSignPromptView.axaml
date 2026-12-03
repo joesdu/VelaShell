@@ -159,7 +159,6 @@
                   Command="{Binding AllowForSessionCommand}" />
           <Button x:Name="AllowOnceButton"
                   Theme="{DynamicResource VelaAccentPillButtonTheme}"
-                  Height="28"
                   Content="{loc:Localize AgentSign_AllowOnce}"
                   Command="{Binding AllowOnceCommand}" />
         </StackPanel>

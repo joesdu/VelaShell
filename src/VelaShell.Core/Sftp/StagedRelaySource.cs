@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 
@@ -185,6 +187,8 @@ public sealed class StagedRelaySource : IAsyncDisposable
     // a destination reference retained by the source service.
     private sealed class CacheStream(Stream storage, long expectedLength, string path) : Stream
     {
+        private static readonly ILogger Log = AppLog.For("VelaShell");
+
         private bool _ready;
         private bool _released;
         private long _written;
@@ -291,7 +295,7 @@ public sealed class StagedRelaySource : IAsyncDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // Never replace a source/target failure (including cancellation) in a finally.
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Relay cache cleanup failed: {ex.GetType().Name}");
+                Log.LogWarning("Relay cache cleanup failed: {Name}", ex.GetType().Name);
             }
         }
     }

@@ -19,18 +19,6 @@
        这不是样式问题,是"没注册模板"的默认行为。 -->
 
   <UserControl.Styles>
-    <!-- 状态圆点:默认断开(红),connected 绿 / connecting 黄。走样式类 + 动态资源
-         而不是"转换器直接返回画刷" —— 后者切主题后不重算,圆点会停在旧主题的颜色上。
-         与 SessionTreeView.axaml 的状态点同一套写法。 -->
-    <Style Selector="Ellipse.dot">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusDisconnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connected">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connecting">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnecting}" />
-    </Style>
     <Style Selector="local|WorkspaceDockTabItem">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
@@ -107,6 +95,7 @@
                        DataContext="{Binding TabIcon}"
                        x:DataType="services:TabIcon"
                        Data="{Binding Geometry}"
+                       Glyph="{Binding Glyph}"
                        ViewBoxSize="{Binding ViewBoxSize}"
                        Fill="{Binding Fill}"
                        IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"

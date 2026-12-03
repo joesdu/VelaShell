@@ -12,6 +12,7 @@ namespace VelaShell.Services;
 public sealed class TrayIconService(Application app) : IDisposable
 {
     private TrayIcon? _trayIcon;
+    private bool _hiddenNotificationShown;
 
     /// <summary>托盘图标当前是否已挂载。</summary>
     public bool IsActive => _trayIcon is not null;
@@ -68,6 +69,35 @@ public sealed class TrayIconService(Application app) : IDisposable
 
     /// <summary>换语言后重建托盘菜单(「显示主窗口」「退出」是建菜单时取好的)。</summary>
     public void RefreshLocalizedText() => _trayIcon?.Menu = BuildMenu();
+
+    /// <summary>
+    /// 首次隐藏到托盘时短暂更新提示,让用户知道窗口仍在运行。
+    /// Avalonia 12 的 <see cref="TrayIcon" /> 没有气泡通知 API,因此使用其跨平台工具提示作为安全降级。
+    /// </summary>
+    public void NotifyHidden()
+    {
+        if (_trayIcon is null || _hiddenNotificationShown)
+        {
+            return;
+        }
+        _hiddenNotificationShown = true;
+        TrayIcon icon = _trayIcon;
+        string original = icon.ToolTipText ?? "VelaShell";
+        icon.ToolTipText = Strings.Get("Tray_HiddenToTray");
+        _ = RestoreTooltipAsync(icon, original);
+    }
+
+    private static async Task RestoreTooltipAsync(TrayIcon icon, string original)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        try
+        {
+            icon.ToolTipText = original;
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
 
     private NativeMenu BuildMenu()
     {

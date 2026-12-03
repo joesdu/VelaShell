@@ -96,6 +96,8 @@ public static partial class SshConfigFile
             Protocol.SshAlgorithmNames.EcdsaSha2Nistp521,
             Protocol.SshAlgorithmNames.RsaSha512,
             Protocol.SshAlgorithmNames.RsaSha256,
+            Protocol.SshAlgorithmNames.MlDsa44Ed25519,
+            Protocol.SshAlgorithmNames.MlDsa44Ed25519Cert,
         ];
     }
 
@@ -147,14 +149,10 @@ public static partial class SshConfigFile
                 .. CallerCredentialsFor(settings, isTarget),
             ],
             HostKeyPolicy = MapHostKeyPolicy(config, user, settings),
+            BatchMode = config.BatchMode,
         };
 
         options = ApplyAlgorithmLists(options, config, host);
-
-        if (config.Compression)
-        {
-            options = options with { Algorithms = options.Algorithms.WithCompression() };
-        }
 
         if (config.ServerAliveInterval > 0)
         {
@@ -481,7 +479,13 @@ public static partial class SshConfigFile
             {
                 try
                 {
-                    signer = await TryLoadKeyAsync(path, settings, cancellationToken).ConfigureAwait(false);
+                    signer = await TryLoadKeyAsync(path, settings, config.BatchMode, cancellationToken).ConfigureAwait(false);
+                }
+                catch (SshPrivateKeyException ex) when (config.BatchMode && ex.NeedsPassphrase)
+                {
+                    // 这一跳不能问，不是钥坏了：后面的交互式跳板仍可以解开它。
+                    settings.IdentityFileSkipped?.Invoke(path, ex);
+                    continue;
                 }
                 catch (Exception ex) when (ex is SshPrivateKeyException or IOException or UnauthorizedAccessException)
                 {
@@ -567,13 +571,13 @@ public static partial class SshConfigFile
     }
 
     private static async ValueTask<ISshSigner?> TryLoadKeyAsync(
-        string path, SshConfigConnectOptions settings, CancellationToken cancellationToken)
+        string path, SshConfigConnectOptions settings, bool batchMode, CancellationToken cancellationToken)
     {
         try
         {
             return await SshPrivateKeyFile.LoadAsync(path, passphrase: null, cancellationToken).ConfigureAwait(false);
         }
-        catch (SshPrivateKeyException first) when (first.NeedsPassphrase)
+        catch (SshPrivateKeyException first) when (first.NeedsPassphrase && !batchMode)
         {
             if (settings.PassphraseProvider is null)
             {

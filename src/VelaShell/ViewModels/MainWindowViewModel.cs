@@ -6,6 +6,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using Avalonia;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
@@ -16,6 +17,7 @@ using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Notifications;
@@ -55,6 +57,14 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITerminalResolver
 {
+    private static readonly ILogger ConnectLog = AppLog.For("Connect");
+    private static readonly ILogger LocalShellLog = AppLog.For("LocalShell");
+    private static readonly ILogger ReconnectLog = AppLog.For("Reconnect");
+    private static readonly ILogger SecretsLog = AppLog.For("Secrets");
+    private static readonly ILogger SyncLog = AppLog.For("Sync");
+    private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
+    private static readonly ILogger WorkspaceLog = AppLog.For("Workspace");
+
     /// <summary>RIS(ESC c)完全重置序列:重开会话前清掉旧进程的残留缓冲。</summary>
     private static readonly byte[] RisResetSequence = [0x1B, (byte)'c']; // ESC c
 
@@ -154,6 +164,14 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
     /// <summary>全局命令历史(命令补全数据源;终端标签提交命令后写入)。</summary>
     public CommandHistoryService CommandHistory { get; }
+
+    /// <summary>
+    /// 结构化的全局命令历史(主机、目录、退出码、耗时;命令历史窗口的数据源)。只存本机,不进云同步。
+    /// </summary>
+    public GlobalCommandHistoryService GlobalCommandHistory { get; }
+
+    /// <summary>请求打开命令历史窗口(命令面板 / 全局快捷键)。视图层订阅并负责弹出。</summary>
+    public event Action? CommandHistoryRequested;
 
     /// <summary>补全建议提供器(历史 ∪ 快捷命令),注入到每个终端标签。</summary>
     private readonly CommandSuggestionProvider _suggestionProvider;
@@ -260,9 +278,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         BackgroundUpdateDownload? backgroundUpdateDownload = null,
         IMasterKeyStatusSource? masterKeyStatus = null,
         LayoutTemplateStore? layoutTemplateStore = null,
-        IMasterPasswordGate? masterPassword = null
+        IMasterPasswordGate? masterPassword = null,
+        Services.Plugins.CommandBlockActionRegistry? commandBlockActions = null
     )
     {
+        // 插件登记的命令块动作(侧栏右键);无 UI 单测传 null 时自己建一个空的,菜单与没装插件时一样。
+        CommandBlockActions = commandBlockActions ?? new Services.Plugins.CommandBlockActionRegistry();
         _credentialResolver = credentialResolver;
         // 可选主密码:连接的构建点之前过闸口、解锁 / 锁定时重读会话树、锁着时挂起的自动重连解锁后重试(MasterPassword 分部)。
         MasterPassword = masterPassword;
@@ -289,6 +310,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // 命令补全(plan.md #16):全局命令历史 + 建议提供器(历史 ∪ 快捷命令),
         // 逐标签在 CreateConnectingTab 注入。
         CommandHistory = new(appDataStore);
+        GlobalCommandHistory = new(appDataStore);
         _suggestionProvider = new(CommandHistory, quickCommandRepository);
         _connectionWorkflowService = connectionWorkflowService;
         _sshConnectionService = sshConnectionService;
@@ -393,7 +415,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                     profile => OpenPluginDocumentForProfileAsync(profile),
                     profile => OpenWorkspaceDocumentForProfileAsync(profile),
                     (left, right) => OpenDualSftpDocumentAsync(left, right),
-                    OpenLocalTerminalAsync)),
+                    // 管理员终端还原成「需要管理员授权」,不在启动时替用户弹 UAC(#854);普通 shell 不受影响。
+                    shell => OpenLocalTerminalAsync(shell, workingDirectory: null, deferElevation: true)),
+                shellId => ElevatedLocalShells.FirstOrDefault(shell => shell.Id == shellId)),
             document => LayoutDocumentDescriber.Describe(
                 document,
                 profile => _protocolRegistry?.KindOf(profile.PluginProtocolId) == PluginConnectionKind.Workspace),
@@ -454,7 +478,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             .SwitchMap(tab =>
                 tab is null
                     ? Signal.Emit(RxVoid.Default)
-                    : tab.WhenAnyValue(t => t.ConnectionStatus, t => t.Latency)
+                    : tab.WhenAnyValue(t => t.ConnectionStatus, t => t.Latency, t => t.PacketLossPercent)
                         .Select(_ => RxVoid.Default)
             )
             .Subscribe(_ => UpdateStatusBarForActiveTab());
@@ -551,8 +575,21 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         OpenTraceRouteCommand = ReactiveCommand.Create(OpenTraceRoute, canToggleFileBrowser);
         CloseActiveTabCommand = ReactiveCommand.Create(CloseActiveTab);
         RegisterCommands();
-        RunCommand = ReactiveCommand.Create<string>(id => Commands.Execute(id));
-        ShortcutCommand = ReactiveCommand.Create<string>(id => ExecuteShortcut(id));
+        // 锁屏期间(主密码锁着)一律不执行:菜单、命令面板、快捷键都被锁屏挡着,这里再兜一层底。
+        RunCommand = ReactiveCommand.Create<string>(id =>
+        {
+            if (!IsLockScreenVisible)
+            {
+                Commands.Execute(id);
+            }
+        });
+        ShortcutCommand = ReactiveCommand.Create<string>(id =>
+        {
+            if (!IsLockScreenVisible)
+            {
+                ExecuteShortcut(id);
+            }
+        });
         localization?.LanguageChanged += _ => RefreshLocalizedText();
     }
 
@@ -798,10 +835,18 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>
     /// 插件终端能力经此按会话 id 解析到仿真器与人类可读标签(<see cref="Services.Plugins.ITerminalResolver" />)。
     /// </summary>
+    /// <remarks>
+    /// 管理员身份的本地终端解析不到(#854):插件与 AI 助手的终端读写都走这一个口子,
+    /// 而往管理员 shell 里写字等于替插件提了权 —— 哪怕有授权弹窗,也不该让一次「允许」变成管理员权限。
+    /// </remarks>
     (ITerminalEmulator Emulator, string Label)? Services.Plugins.ITerminalResolver.Resolve(Guid sessionId)
     {
         foreach (TerminalTabViewModel tab in TerminalTabs)
         {
+            if (tab.IsElevatedLocalShell)
+            {
+                continue;
+            }
             if (tab.SessionId == sessionId)
             {
                 string label = tab.Profile is { } p
@@ -1121,6 +1166,16 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 Icon: "Icon.folder"
             )
         );
+        // 全局命令历史(Atuin 风格):跨会话搜索跑过的命令,看退出码与耗时。
+        Commands.Register(
+            new(
+                "tools.history",
+                Strings.Get("Cmd_CommandHistory"),
+                Strings.Get("CmdCat_Tools"),
+                () => CommandHistoryRequested?.Invoke(),
+                Icon: "Icon.history"
+            )
+        );
         Commands.Register(
             new(
                 "tools.processes",
@@ -1432,8 +1487,21 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 Icon: "Icon.layout-template"
             )
         );
-        // 本地终端(§12 P1-1):按本机安装情况动态注册 PowerShell/CMD/WSL/Git Bash 入口。
-        foreach (LocalShellInfo shell in LocalShellCatalog.DetectShells())
+        // 本地终端(§12 P1-1):按本机安装情况动态注册默认入口及 PowerShell/CMD/WSL/Git Bash 入口。
+        IReadOnlyList<LocalShellInfo> localShells = LocalShells;
+        if (localShells.Count > 0)
+        {
+            Commands.Register(
+                new(
+                    "local.default",
+                    Strings.Get("Cmd_OpenDefaultLocalTerminal"),
+                    Strings.Get("CmdCat_Session"),
+                    () => _ = OpenDefaultLocalTerminalAsync(),
+                    Icon: "Icon.terminal"
+                )
+            );
+        }
+        foreach (LocalShellInfo shell in localShells)
         {
             LocalShellInfo captured = shell;
             Commands.Register(
@@ -1446,13 +1514,152 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 )
             );
         }
+        SyncElevatedShellCommands();
+    }
+
+    /// <summary>
+    /// 命令面板里「以管理员身份打开」的几条(#854):随设置开关注册 / 撤销(换语言时随 <see cref="RegisterCommands" /> 一起重注册)。
+    /// </summary>
+    private void SyncElevatedShellCommands()
+    {
+        foreach (LocalShellInfo shell in ElevatedLocalShells)
+        {
+            string id = $"local.{shell.Id}.admin";
+            if (!ShowElevatedLocalShells)
+            {
+                Commands.Unregister(id);
+                continue;
+            }
+            LocalShellInfo captured = shell;
+            Commands.Register(
+                new(
+                    id,
+                    Strings.Format("Cmd_OpenLocalTerminal", captured.Name),
+                    Strings.Get("CmdCat_Session"),
+                    () => _ = OpenLocalTerminalAsync(captured),
+                    Icon: "Icon.shield"
+                )
+            );
+        }
+    }
+
+    /// <summary>
+    /// 本机探测到的本地 shell(第一次用到时探测一次,只查文件是否存在;非 Windows 为空)。
+    /// 命令面板、标签栏「▾」菜单、空工作区按钮与本地文件栏右键共用这一份。
+    /// </summary>
+    public IReadOnlyList<LocalShellInfo> LocalShells => field ??= LocalShellCatalog.DetectShells();
+
+    /// <summary>
+    /// 菜单里的本地 shell(标签栏「▾」、本地文件栏右键共用一份);默认 shell 的「默认」标记随设置更新。
+    /// </summary>
+    public IReadOnlyList<LocalShellMenuItem> LocalShellMenuItems => field ??= [.. LocalShells.Select(s => new LocalShellMenuItem(s))];
+
+    /// <summary>
+    /// 本地 shell 的管理员版本(#854,第一次用到时算一次):策略禁用、VelaShell 本身已是管理员、提权宿主缺失、
+    /// 或者 shell 不在只有管理员写得了的位置时,对应的项不出现(见 <see cref="LocalShellCatalog.ElevatedVariants" />)。
+    /// 它不受设置开关影响 —— 关掉开关只是不在菜单里列,布局里记着的管理员标签照样能还原。
+    /// </summary>
+    public IReadOnlyList<LocalShellInfo> ElevatedLocalShells => field ??=
+        LocalShells.Count > 0 && ElevatedShellSupport.GetAvailability() == ElevatedShellAvailability.Available
+            ? LocalShellCatalog.ElevatedVariants(LocalShells)
+            : [];
+
+    /// <summary>菜单里的管理员版本(「▾」菜单与本地文件栏右键共用一份)。</summary>
+    public IReadOnlyList<LocalShellMenuItem> ElevatedLocalShellMenuItems => field ??= [.. ElevatedLocalShells.Select(s => new LocalShellMenuItem(s))];
+
+    /// <summary>设置里开着「提供以管理员身份运行的入口」,且本机确实有管理员版本可开。</summary>
+    public bool ShowElevatedLocalShells
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>此刻该列进菜单的管理员版本:开关关着时为空。</summary>
+    public IReadOnlyList<LocalShellMenuItem> VisibleElevatedLocalShellMenuItems =>
+        ShowElevatedLocalShells ? ElevatedLocalShellMenuItems : [];
+
+    /// <summary>空工作区的快捷入口(方案 B),交给停靠层的 <c>EmptyWorkspaceContent</c> 显示。</summary>
+    public EmptyWorkspaceViewModel EmptyWorkspace => field ??= new(
+        LocalShells,
+        () => _ = OpenNewConnectionAsync(),
+        shell => _ = OpenLocalTerminalAsync(shell));
+
+    /// <summary>
+    /// 标签栏「+」的提示:「+」改成直接开默认本地终端时写明开哪一个;null = 停靠层默认的「新建标签页」。
+    /// </summary>
+    public string? NewTabToolTip
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>按设置解析默认本地 shell;本机没有本地 shell 时为 null。</summary>
+    public async Task<LocalShellInfo?> ResolveDefaultLocalShellAsync()
+    {
+        if (LocalShells.Count == 0)
+        {
+            return null;
+        }
+        AppSettings settings = _settingsService is not null
+            ? await _settingsService.GetSnapshotAsync()
+            : new();
+        return LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId);
+    }
+
+    /// <summary>按设置里的首选本地 shell 打开一个本地终端标签。</summary>
+    public async Task OpenDefaultLocalTerminalAsync(string? workingDirectory = null)
+    {
+        if (await ResolveDefaultLocalShellAsync().ConfigureAwait(true) is { } shell)
+        {
+            await OpenLocalTerminalAsync(shell, workingDirectory).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// 标签栏「▾」菜单里选了一个本地 shell:新标签精确落进按下「▾」的那一格(与「+」同一张落点票据)。
+    /// </summary>
+    /// <param name="pane">按下「▾」的那一格。</param>
+    /// <param name="shell">要打开的 shell。</param>
+    public async Task OpenLocalTerminalInPaneAsync(DockGroup pane, LocalShellInfo shell)
+    {
+        ArgumentNullException.ThrowIfNull(pane);
+        ArgumentNullException.ThrowIfNull(shell);
+        if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
+        {
+            Layout.ActivateDocument(active);
+        }
+        using IDisposable target = Layout.TargetNewDocumentsAt(pane);
+        await OpenLocalTerminalAsync(shell).ConfigureAwait(true);
+    }
+
+    /// <summary>「▾」菜单里新建连接那一项:与「+」默认动作同一条流程,标签落进那一格。</summary>
+    /// <param name="pane">按下「▾」的那一格。</param>
+    public async Task OpenNewConnectionInPaneAsync(DockGroup pane)
+    {
+        ArgumentNullException.ThrowIfNull(pane);
+        if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
+        {
+            Layout.ActivateDocument(active);
+        }
+        using IDisposable target = Layout.TargetNewDocumentsAt(pane);
+        await OpenNewConnectionAsync().ConfigureAwait(true);
     }
 
     /// <summary>
     /// 打开一个本地终端标签:走与 SSH 相同的 桥 → VT 引擎 → 自绘控件 管线,
     /// 传输层换成 ConPTY(输出恒为 UTF-8,不套用设置里的远端编码)。
     /// </summary>
-    public async Task OpenLocalTerminalAsync(LocalShellInfo shell)
+    public Task OpenLocalTerminalAsync(LocalShellInfo shell) =>
+        OpenLocalTerminalAsync(shell, workingDirectory: null);
+
+    /// <summary>打开一个本地终端标签,可指定显式起始目录覆盖全局默认目录。</summary>
+    /// <param name="shell">要打开的 shell。</param>
+    /// <param name="workingDirectory">显式起始目录;null = 按设置。</param>
+    /// <param name="deferElevation">
+    /// 管理员版本先不提权(#854):标签停在「需要管理员授权」,等用户按 Enter / 点「重新连接」才弹 UAC。
+    /// 布局还原用它 —— 启动时一口气弹几个 UAC 是在替用户做决定。普通 shell 忽略这个参数。
+    /// </param>
+    public async Task OpenLocalTerminalAsync(LocalShellInfo shell, string? workingDirectory, bool deferElevation = false)
     {
         AppSettings settings = _settingsService is not null
             ? await _settingsService.GetSnapshotAsync()
@@ -1468,18 +1675,22 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             TerminalTypeName = TerminalType.XtermColor256.ToTermName(),
             EncodingName = "UTF-8",
             LocalShell = shell,
+            LocalShellWorkingDirectoryOverride = workingDirectory,
         };
         terminalTab.ReconnectRequested += (_, _) => _ = ReconnectTabAsync(terminalTab);
         terminalTab.Disconnected += (_, _) => OnTabDisconnected(terminalTab);
         // shell 退出(exit)后覆盖层上的“关闭标签”按钮靠这条订阅生效;缺了它本地终端
         // 标签退出后点关闭没有任何反应。
         terminalTab.CloseRequested += (_, _) => CloseTerminalTab(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
+        TrackCommandRuns(terminalTab);
         if (terminalEmulator is VelaTerminalControl bellSource)
         {
             bellSource.BellRang += () =>
@@ -1498,6 +1709,11 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // ActiveDocumentChanged 派生 —— 不必也不该在这里再手工设一遍。
         Layout.AddDocument(document);
         UpdateStatusBarForActiveTab();
+        if (shell.Elevated && deferElevation)
+        {
+            terminalTab.MarkElevationPending();
+            return;
+        }
         try
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -1505,9 +1721,16 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 await AttachLocalShellAsync(terminalTab, shell, settings).ConfigureAwait(true);
             }
         }
+        catch (ElevationCanceledException)
+        {
+            // UAC 上点了「否」:不是错误,标签收走,轻提示一句为什么什么都没发生。
+            await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
+            Toasts.Info(Strings.Format("Msg_ElevatedShellCanceled", shell.Name));
+        }
         catch (Exception ex)
         {
             await RemoveTerminalTabAsync(terminalTab, document).ConfigureAwait(true);
+            LocalShellLog.LogWarning("start failed ({ErrorType})", ex.GetType().Name);
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellStartFailed",
                 shell.Name,
@@ -1531,8 +1754,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             }
             LastConnectionError = null;
         }
+        catch (ElevationCanceledException)
+        {
+            // 管理员终端重开时 UAC 被拒:标签留着,回到「需要管理员授权」,想好了再按 Enter。
+            tab.MarkElevationPending();
+            Toasts.Info(Strings.Format("Msg_ElevatedShellCanceled", shell.Name));
+        }
         catch (Exception ex)
         {
+            LocalShellLog.LogWarning("reopen failed ({ErrorType})", ex.GetType().Name);
             tab.MarkDisconnected();
             LastConnectionError = Strings.Format(
                 "Msg_LocalShellReopenFailed",
@@ -1553,12 +1783,43 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         AppSettings settings
     )
     {
-        var stream = ConPtyShellStream.Start(
-            shell.CommandLine,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            tab.TerminalEmulator.Columns,
-            tab.TerminalEmulator.Rows
+        LocalShellLaunchPlan plan = LocalShellCatalog.BuildLaunchPlan(
+            shell,
+            settings.TerminalBehavior,
+            tab.LocalShellWorkingDirectoryOverride
         );
+        if (plan.MissingConfiguredDirectory is { } missingDir)
+        {
+            Toasts.Warning(Strings.Format("Msg_LocalShellMissingDirFallback", missingDir));
+        }
+        IShellStreamWrapper stream;
+        if (shell.Elevated)
+        {
+            // 管理员终端(#854):弹 UAC、拉起提权宿主、握手。这一段可能要等用户好一会儿(覆盖层写着「等待管理员授权」),
+            // 期间用户可能已经把标签关了 —— 回来时标签不在了,就把刚连上的管理员 shell 立刻收掉,不留一个没人看的。
+            ElevatedShellStream elevated = await ElevatedShellStream.StartAsync(
+                shell.Id,
+                plan.WorkingDirectory,
+                tab.TerminalEmulator.Columns,
+                tab.TerminalEmulator.Rows
+            ).ConfigureAwait(true);
+            if (!TerminalTabs.Contains(tab))
+            {
+                await elevated.DisposeAsync().ConfigureAwait(true);
+                return;
+            }
+            stream = elevated;
+        }
+        else
+        {
+            stream = ConPtyShellStream.Start(
+                plan.CommandLine,
+                plan.WorkingDirectory,
+                tab.TerminalEmulator.Columns,
+                tab.TerminalEmulator.Rows,
+                plan.EnvironmentOverrides
+            );
+        }
         await tab.AttachTransportAsync(stream).ConfigureAwait(true);
         tab.Start();
         tab.ConnectionStatus = SessionStatus.Connected;
@@ -2187,7 +2448,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Secrets] Master key notice could not be published: {ex.Message}");
+            SecretsLog.LogWarning("Master key notice could not be published: {Error}", ex.Message);
         }
     }
 
@@ -2375,7 +2636,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </summary>
     public async Task InitializeAsync()
     {
+        await RefreshSessionTreeAsync();
         await CommandHistory.LoadAsync();
+        await GlobalCommandHistory.LoadAsync();
         if (_quickCommands is not null)
         {
             await _quickCommands.LoadAsync();
@@ -2392,7 +2655,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             _startupStatePrepared = false;
         }
         await Sidebar.RecentConnections.RefreshAsync();
-        await RefreshSessionTreeAsync();
         await LayoutTemplates.LoadAsync();
         RevealActiveSessionInSidebar();
         // 隧道的启停状态不落盘:重启后一律是已停止,只有勾了「程序启动时自动建立」的在这里替用户建好。
@@ -2429,6 +2691,17 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             _quickCommandRunner is not null && settings.Appearance.ShowQuickCommandsPanel;
         Layout.MultiRowTabs = settings.Appearance.MultiRowTabs;
         ApplyTabBarPosition(settings.Appearance);
+        EmptyWorkspace.ApplyDefaultShell(settings.TerminalBehavior.DefaultLocalShellId);
+        LocalShellInfo? defaultShell = LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId);
+        foreach (LocalShellMenuItem item in LocalShellMenuItems)
+        {
+            item.IsDefault = ReferenceEquals(item.Shell, defaultShell);
+        }
+        ShowElevatedLocalShells = settings.TerminalBehavior.ShowElevatedLocalShells && ElevatedLocalShells.Count > 0;
+        SyncElevatedShellCommands();
+        NewTabToolTip = settings.TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell && defaultShell is not null
+            ? Strings.Format("Dock_NewTabLocalShell", defaultShell.Name)
+            : null;
     }
 
     /// <summary>
@@ -2454,7 +2727,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     public void OpenNewTabInPane(DockGroup pane) => _ = OpenNewTabInPaneAsync(pane);
 
     /// <summary>
-    /// 「+」的整条流程:那一格先成为活动窗格,再走与 <c>Ctrl+T</c> 同一个新建连接对话框;
+    /// 「+」的整条流程:那一格先成为活动窗格,再走与 <c>Ctrl+T</c> 同一个新建连接对话框
+    /// (设置 → 终端 → 本地终端把「+」改成 <see cref="TabPlusActions.LocalShell" /> 且本机有本地 shell 时,改为直接开默认本地终端);
     /// 连出来的标签<b>精确落进按下的那一格</b>,哪怕布局里另有空窗格(维护者 2026-10-25 定:按下的那格优先于空窗格)。
     /// </summary>
     /// <remarks>
@@ -2469,6 +2743,18 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         if (pane.ActiveDocument is { } active && !ReferenceEquals(Layout.ActiveDocument, active))
         {
             Layout.ActivateDocument(active);
+        }
+        if (LocalShells.Count > 0)
+        {
+            AppSettings settings = _settingsService is not null
+                ? await _settingsService.GetSnapshotAsync().ConfigureAwait(true)
+                : new();
+            if (settings.TerminalBehavior.TabPlusAction == TabPlusActions.LocalShell
+                && LocalShellCatalog.ResolveDefaultShell(LocalShells, settings.TerminalBehavior.DefaultLocalShellId) is { } shell)
+            {
+                await OpenLocalTerminalInPaneAsync(pane, shell).ConfigureAwait(true);
+                return;
+            }
         }
         using IDisposable target = Layout.TargetNewDocumentsAt(pane);
         await OpenNewConnectionAsync().ConfigureAwait(true);
@@ -2907,13 +3193,18 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             try
             {
                 await tree.LoadCommand.Execute().FirstAsync();
+                _paletteGroupNames = tree.GroupNodes.Where(g => g.Id != Guid.Empty).ToDictionary(g => g.Id, g => g.Name);
+                _paletteProfiles = [.. tree.LoadedSessions.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
             }
             catch
             {
                 // 树加载失败不影响其余启动流程。
             }
         }
-        await RefreshPaletteSessionsAsync();
+        else
+        {
+            await RefreshPaletteSessionsAsync();
+        }
         RevealActiveSessionInSidebar();
     }
 
@@ -2966,7 +3257,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Sync] Notice could not be published: {ex.Message}");
+            SyncLog.LogWarning("Notice could not be published: {Error}", ex.Message);
         }
     }
 
@@ -3154,6 +3445,38 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     }
 
     /// <summary>
+    /// 把一个终端标签接进全局命令历史:提交的行先记下,OSC 133 的 C / D 到了再补退出码与耗时(见 <see cref="CommandRunTracker" />)。
+    /// 订阅都挂在标签自己的事件上,随标签一起回收。
+    /// </summary>
+    internal void TrackCommandRuns(TerminalTabViewModel tab)
+    {
+        var tracker = new CommandRunTracker(GlobalCommandHistory, () => CommandOriginOf(tab));
+        tab.CommandLineSubmitted += command => tracker.OnSubmitted(command, DateTimeOffset.UtcNow);
+        tab.ShellCommandStarted += tracker.OnStarted;
+        tab.ShellCommandFinished += tracker.OnFinished;
+    }
+
+    /// <summary>
+    /// 一个标签在命令历史里记成什么来源:远程会话是 <c>用户@主机</c>(没填用户名时只写主机),本地终端是 shell 名。
+    /// 命令历史只存本机,所以这里如实写主机,不像状态栏那样只露显示名。
+    /// </summary>
+    internal static CommandOrigin CommandOriginOf(TerminalTabViewModel tab)
+    {
+        string host = tab.Profile is { } profile
+            ? string.IsNullOrWhiteSpace(profile.Username) ? profile.Host : $"{profile.Username}@{profile.Host}"
+            : tab.LocalShell is { Name: { Length: > 0 } shellName }
+                ? shellName
+                : tab.Title;
+        return new(host, tab.LocalShell is null ? tab.Profile?.Id : null, tab.TerminalWorkingDirectory);
+    }
+
+    /// <summary>命令历史窗口的「当前会话」:当前活动终端标签的来源;没有活动终端时为 null。</summary>
+    internal CommandOrigin? ActiveCommandOrigin => ActiveTerminalTab is { } tab ? CommandOriginOf(tab) : null;
+
+    /// <summary>把一条历史命令写进当前终端的命令行,不回车;没有可写的终端时返回 false。</summary>
+    internal bool InsertIntoActiveTerminal(string command) => ActiveTerminalTab?.TrySendCommandText(command) == true;
+
+    /// <summary>
     /// 立即创建一个“连接中”的终端标签并加入标签栏/停靠区(#17:慢连接不再像卡死,
     /// 用户立刻拿到可见、可关闭的标签)。握手由 <see cref="RunHandshakeAsync" /> 完成。
     /// 认证重试会复用同一标签,不重复建标签。
@@ -3200,12 +3523,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         terminalTab.ConnectionInfoRequested += (_, _) => OpenConnectionInfo(terminalTab);
         // 失败覆盖层上的「放开这几个算法并重连」。
         terminalTab.AllowAlgorithmsRequested += (_, _) => _ = AllowAlgorithmsAndReconnectAsync(terminalTab);
+        // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
+        WireCommandBlockActions(terminalTab);
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
+        TrackCommandRuns(terminalTab);
 
         // 树上的状态圆点与「活跃/连接中/离线」标签不在这里订阅:一条配置可能同时开着
         // 多个标签,得取合并结果而不是某一个标签的状态。订阅随标签进出标签栏在
@@ -3590,10 +3916,16 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 cancellationToken: reconnectToken
             );
 
-            // 在新会话输出到达前做一次完全复位(RIS),使新的标语不至于附加在旧缓冲内容之后。
-            tab.TerminalEmulator.Feed("\ec"u8.ToArray());
+            bool hadSession = tab.SessionId != Guid.Empty;
             tab.SessionId = session.SessionId;
             await tab.AttachTransportAsync(shellStream).ConfigureAwait(true);
+            if (hadSession)
+            {
+                string? separator = settings.General.PreserveOutputOnSshReconnect
+                    ? Strings.Format("Msg_SshReconnectBoundary", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                    : null;
+                tab.TerminalEmulator.BeginNewSession(separator);
+            }
             tab.Start();
             tab.ConnectionStatus = SessionStatus.Connected;
             await FeedJumpChainNoticeAsync(tab, tab.Profile);
@@ -3827,7 +4159,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </remarks>
     private void ReportCaptureStopped(string titleKey, string bodyKey, string sessionTitle, string reason)
     {
-        System.Diagnostics.Trace.WriteLine($"[VelaShell] {titleKey}: {sessionTitle}: {reason}");
+        if (VelaShellLog.IsEnabled(LogLevel.Information))
+        {
+            VelaShellLog.LogInformation("{TitleKey}: {SessionTitle}: {Reason}", titleKey, sessionTitle, reason);
+        }
         if (_notificationCenter is not { } center)
         {
             return;
@@ -4615,7 +4950,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 同一台机器因此可能开着两个标签,但只有这一批新开的在频道里,命令不会打两遍。
     /// </para>
     /// <para>
-    /// <b>频道挑第一个空着的</b>(A → D,没有任何标签在里面,也没被另一批正在开的预订);四个都在用就一个都不开,
+    /// <b>频道挑第一个空着的</b>(A → F,没有任何标签在里面,也没被另一批正在开的预订);六个都在用就一个都不开,
     /// 浮层说明原因 —— 混进一个已有成员的频道,这批命令就会打到不相干的机器上。
     /// 每个标签连完(连上或失败)就入频道:失败的那个之后重连上来,照样收得到;握手期间敲的字它收不到
     /// (频道只往连着的标签转发),所以全部连完时报一句「几个进了频道、几个没连上」。
@@ -4623,7 +4958,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </para>
     /// </remarks>
     /// <param name="profiles">要打开的连接(按树上的顺序)。</param>
-    /// <returns>挑中的频道;没开(没有终端类连接、四个频道都在用)时为 null。</returns>
+    /// <returns>挑中的频道;没开(没有终端类连接、六个频道都在用)时为 null。</returns>
     public async Task<SyncInputChannel?> OpenProfilesInSyncChannelAsync(IReadOnlyList<SessionProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(profiles);
@@ -4696,7 +5031,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>正被「打开并同步输入」预订着的频道(那一批还在开,频道里暂时一个标签都没有)。</summary>
     private readonly HashSet<SyncInputChannel> _reservedSyncChannels = [];
 
-    /// <summary>第一个空着的同步输入频道(A → D):没有任何标签在里面,也没被正在开的另一批预订;都在用时为 null。</summary>
+    /// <summary>第一个空着的同步输入频道(A → F):没有任何标签在里面,也没被正在开的另一批预订;都在用时为 null。</summary>
     private SyncInputChannel? FreeSyncChannel()
     {
         var used = TerminalTabs.Select(static tab => tab.SyncChannel).OfType<SyncInputChannel>().ToHashSet();
@@ -4731,7 +5066,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     // 插件激活失败:这条开不出终端,跳过;真去连它时那边会如实报错。
-                    System.Diagnostics.Trace.WriteLine($"[VelaShell] Resolve {profile.PluginProtocolId} failed: {ex.Message}");
+                    VelaShellLog.LogWarning("Resolve {PluginProtocolId} failed: {Error}", profile.PluginProtocolId, ex.Message);
                     return false;
                 }
             default:
@@ -4761,7 +5096,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                     catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
                         // 连接失败已在标签页内以覆盖层提示(设计 yxjmg);这里只保证一条的失败不掀掉其余。
-                        System.Diagnostics.Trace.WriteLine($"[VelaShell] Open {profile.Name} failed: {ex.Message}");
+                        VelaShellLog.LogWarning("Open {Name} failed: {Error}", profile.Name, ex.Message);
                     }
                     finally
                     {
@@ -5212,6 +5547,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             document.Title = tabTitle;
         }
         ui.HandOver(document);
+        ShowFileSessionNotice(connection);
         // 与 FTP 同理:连接续体可能落在后台线程上,树节点是绑定属性,必须回主线程再改。
         TrackDocumentSession(connection.SessionId, connection.Profile.Id, SessionStatus.Connected);
         return document;
@@ -5243,6 +5579,55 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <see cref="Message" /> 非 null 时原样作为失败文案(用户自己拒绝了证书,原因他清楚,不再套话)。
     /// </summary>
     private readonly record struct DocumentConnectFailure(SessionProfile Profile, Exception? Error, string? Message = null);
+
+    // 只在独占 SSH 连接的文件标签成功接手之后取走提示;侧栏与命令探针不能抢在 shell 前面取。
+    private void ShowFileSessionNotice(DocumentSessionConnection connection)
+    {
+        if (connection.Session is not { } session ||
+            _sshConnectionService?.GetClient(session.SessionId)?.TakeServerNotices() is not { Count: > 0 } notices)
+        {
+            return;
+        }
+
+        string preview = FileNoticePreview(string.Join('\n', notices.Select(n => n.Text)), session.ConnectionInfo, 256);
+        if (preview.Length == 0)
+        {
+            return;
+        }
+        string source = FileNoticePreview(ProfileDisplayName(connection.Profile), session.ConnectionInfo, 64);
+        string message = $"{source}\n{Strings.Format("SshErr_TailscaleServerMessage", preview)}";
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Toasts.Info(message);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => Toasts.Info(message));
+        }
+    }
+
+    // 与终端不同,这是应用的全局浮层:不转述链接,凭据形状按宿主的输出遮盖规则处理。
+    private static string FileNoticePreview(string text, ConnectionInfo connection, int maxLength)
+    {
+        text = TailscaleSshCheckUri.RemoveLinks(text);
+        using MemoryStream masked = new();
+        var masker = new SessionOutputMasker(bytes => masked.Write(bytes));
+        masker.Write(Encoding.UTF8.GetBytes(text));
+        masker.Flush();
+        string preview = Encoding.UTF8.GetString(masked.ToArray());
+        for (ConnectionInfo? hop = connection; hop is not null; hop = hop.JumpHost)
+        {
+            foreach (string? secret in new[] { hop.Password, hop.PrivateKeyPassphrase })
+            {
+                if (!string.IsNullOrEmpty(secret))
+                {
+                    preview = preview.Replace(secret, "***", StringComparison.Ordinal);
+                }
+            }
+        }
+        preview = preview.ReplaceLineEndings(" ").Trim();
+        return preview.Length <= maxLength ? preview : string.Concat(preview.AsSpan(0, maxLength - 1), "…");
+    }
 
     /// <summary>把一次没连上的结局落到界面上:取消 → 撤占位;失败 → 浮层 + 失败卡片。</summary>
     private void FinishFailedDocumentConnect(DocumentConnectUi ui, DocumentConnectFailure failure)
@@ -5651,6 +6036,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             WireOpenTerminalHere(dualViewModel.RightFiles, () => dualViewModel.RightProfile);
             var document = new DualSftpDocument(dualViewModel);
             ui.HandOver(document);
+            foreach (DocumentSessionConnection connection in connections)
+            {
+                ShowFileSessionNotice(connection);
+            }
             // 树上两条配置各自点亮(登记用原始配置的 Id,理由见 TrackDocumentSession)。
             TrackDocumentSession(connections[0].SessionId, left.Id, SessionStatus.Connected);
             TrackDocumentSession(connections[1].SessionId, right.Id, SessionStatus.Connected);
@@ -6543,7 +6932,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[Workspace] Removing tunnel {tunnelId} failed: {ex.Message}");
+            WorkspaceLog.LogWarning("Removing tunnel {TunnelId} failed: {Error}", tunnelId, ex.Message);
         }
     }
 
@@ -6656,7 +7045,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             catch (Exception ex)
             {
                 // 说不出原因就按「解不开」说,不影响这次的结论。
-                System.Diagnostics.Trace.WriteLine($"[Secrets] Master key status unavailable for a plugin connection: {ex.Message}");
+                SecretsLog.LogWarning("Master key status unavailable for a plugin connection: {Error}", ex.Message);
             }
         }
         // 主密码锁着:说的是「锁着」,不是「密钥不在」。
@@ -6783,7 +7172,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Connect] Saving the trusted certificate for {profileId} failed: {ex.Message}");
+            ConnectLog.LogWarning("Saving the trusted certificate for {ProfileId} failed: {Error}", profileId, ex.Message);
         }
     }
 
@@ -6811,7 +7200,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Connect] Saving the login prompt result for {prompted.Id} failed: {ex.Message}");
+            ConnectLog.LogWarning("Saving the login prompt result for {Id} failed: {Error}", prompted.Id, ex.Message);
         }
     }
 
@@ -6865,7 +7254,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
-            System.Diagnostics.Trace.WriteLine($"[Reconnect] Reading profile {copy.Id} failed, reconnecting with the tab's copy: {ex.Message}");
+            ReconnectLog.LogWarning("Reading profile {Id} failed, reconnecting with the tab's copy: {Error}", copy.Id, ex.Message);
             return copy;
         }
         if (stored is null)
@@ -7363,6 +7752,25 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             pane.ShowHiddenFilesToggled = PersistShowHiddenFiles;
             pane.ColumnVisibilityToggled = PersistColumnVisibility;
         }
+        if (content is SftpDocumentViewModel { LocalFiles: { } local })
+        {
+            WireOpenLocalTerminalHere(local);
+        }
+    }
+
+    /// <summary>
+    /// 给双栏文件标签的本地栏挂上右键「在此处打开本地终端」(方案 D):与远端栏的「在此处打开终端」对称,
+    /// 起始目录是右键点中的文件夹或当前浏览的目录,压过设置里的默认启动目录。本机没有本地 shell 时不挂。
+    /// </summary>
+    internal void WireOpenLocalTerminalHere(LocalFilePaneViewModel pane)
+    {
+        if (LocalShells.Count == 0)
+        {
+            return;
+        }
+        // 管理员版本(#854)接在普通 shell 后面,名字自带「(管理员)」后缀;设置里关了就不列。
+        pane.LocalShellMenuItems = [.. LocalShellMenuItems, .. VisibleElevatedLocalShellMenuItems];
+        pane.OpenLocalTerminalAt = (shell, directory) => OpenLocalTerminalAsync(shell, directory);
     }
 
     /// <summary>
@@ -7506,6 +7914,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             StatusBar.StatusText = Strings.Ready;
             StatusBar.ConnectionInfo = string.Empty;
             StatusBar.Latency = string.Empty;
+            StatusBar.PacketLoss = string.Empty;
             StatusBar.WindowSize = string.Empty;
             return;
         }
@@ -7517,7 +7926,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         StatusBar.Encoding = tab.EncodingName;
         StatusBar.WindowSize = $"{tab.TerminalEmulator.Columns}×{tab.TerminalEmulator.Rows}";
         // 设计 gzmsb sbLatency 的写法是 "Latency: 12ms"(前缀由视图 StringFormat 提供)。
-        StatusBar.Latency = tab.Latency is { } latency
+        StatusBar.PacketLoss = connected && tab.PacketLossPercent is { } loss ? $"{loss:0.#}%" : string.Empty;
+        StatusBar.Latency = connected && tab.Latency is { } latency
             ? $"{(int)latency.TotalMilliseconds}ms"
             : string.Empty;
     }
@@ -7800,7 +8210,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         catch (Exception ex)
         {
             // 收尾不该挡住拆通道;草稿保不保由各会话自己的 Dispose 决定,这里只留痕。
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] Remote edit scope close failed: {ex.Message}");
+            VelaShellLog.LogWarning("Remote edit scope close failed: {Error}", ex.Message);
         }
         try
         {
@@ -7808,7 +8218,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"[VelaShell] SFTP close failed: {ex.Message}");
+            VelaShellLog.LogWarning("SFTP close failed: {Error}", ex.Message);
         }
     }
 }

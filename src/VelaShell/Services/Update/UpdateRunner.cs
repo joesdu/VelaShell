@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services.Update;
 
@@ -22,6 +24,8 @@ namespace VelaShell.Services.Update;
 /// </summary>
 internal static class UpdateRunner
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>触发外置换版模式的命令行开关。</summary>
     internal const string ApplyUpdateSwitch = "--apply-update";
 
@@ -54,7 +58,7 @@ internal static class UpdateRunner
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] External updater crashed: {ex}");
+            Log.LogError(ex, "External updater crashed");
         }
         return true;
     }
@@ -63,7 +67,7 @@ internal static class UpdateRunner
     {
         if (ValueOf(args, TargetSwitch) is not { } target || !Directory.Exists(target))
         {
-            Trace.WriteLine("[VelaShell] External updater: missing or invalid --target, nothing to do.");
+            Log.LogWarning("External updater: missing or invalid --target, nothing to do.");
             return;
         }
         UpdateApplier applier = new(target);
@@ -74,7 +78,7 @@ internal static class UpdateRunner
         {
             // 主进程没退(用户取消了关闭、或卡在关闭流程里)。什么都别动:应用目录还是完整的,
             // 那个进程仍以旧版本正常运行,解包内容留待它下次启动时清理。
-            Trace.WriteLine($"[VelaShell] External updater: process {pid} still alive after timeout, aborting swap.");
+            Log.LogWarning("External updater: process {Pid} still alive after timeout, aborting swap.", pid);
             return;
         }
         // Windows 上进程退出与映像句柄释放之间有窗口期(杀软扫描尤其明显),等它真正可写再动手。
@@ -88,7 +92,7 @@ internal static class UpdateRunner
         catch (Exception ex)
         {
             // SwapFromPayload 内部已回滚到旧版本,这里只把原因留给应用去提示用户。
-            Trace.WriteLine($"[VelaShell] External updater: swap failed: {ex}");
+            Log.LogWarning(ex, "External updater: swap failed");
             applier.WriteLastError(ex.Message);
         }
         Relaunch(launcher);
@@ -115,7 +119,7 @@ internal static class UpdateRunner
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] External updater: cannot wait on process {pid}: {ex.Message}");
+            Log.LogWarning("External updater: cannot wait on process {Pid}: {Error}", pid, ex.Message);
             return true; // 拿不到句柄就别卡着,后面的可写探测会兜住。
         }
     }
@@ -143,7 +147,7 @@ internal static class UpdateRunner
             {
                 if (DateTime.UtcNow >= deadline)
                 {
-                    Trace.WriteLine($"[VelaShell] External updater: {path} still locked after timeout, proceeding anyway.");
+                    Log.LogWarning("External updater: {Path} still locked after timeout, proceeding anyway.", path);
                     return;
                 }
                 Thread.Sleep(delayMs);
@@ -161,7 +165,7 @@ internal static class UpdateRunner
     {
         if (string.IsNullOrEmpty(launcher) || !File.Exists(launcher))
         {
-            Trace.WriteLine("[VelaShell] External updater: launcher missing, cannot relaunch.");
+            Log.LogWarning("External updater: launcher missing, cannot relaunch.");
             return;
         }
         try
@@ -172,7 +176,7 @@ internal static class UpdateRunner
                 File.SetUnixFileMode(launcher, File.GetUnixFileMode(launcher)
                     | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
-            Process.Start(new ProcessStartInfo(launcher)
+            Process.StartAndForget(new ProcessStartInfo(launcher)
             {
                 WorkingDirectory = Path.GetDirectoryName(launcher),
                 UseShellExecute = false,
@@ -181,7 +185,7 @@ internal static class UpdateRunner
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[VelaShell] External updater: relaunch failed: {ex}");
+            Log.LogWarning(ex, "External updater: relaunch failed");
         }
     }
 }

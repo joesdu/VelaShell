@@ -35,7 +35,7 @@ public static class SecureStringConvert
     /// 把 SecureString 编成 UTF-8 字节(主密码交给派生用),不经托管字符串:非托管缓冲按 UTF-16 读出、逐字编码,随即清零。
     /// 调用方拥有返回的数组,用完清零(主密码服务会替它清)。null 为空数组。
     /// </summary>
-    public static unsafe byte[] ToUtf8(SecureString? secure)
+    public static byte[] ToUtf8(SecureString? secure)
     {
         if (secure is null || secure.Length == 0)
         {

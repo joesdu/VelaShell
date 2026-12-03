@@ -13,7 +13,7 @@
     </StackPanel>
 
     <!-- 工具栏 -->
-    <Grid ColumnDefinitions="200,*,Auto,8,Auto,8,Auto">
+    <Grid ColumnDefinitions="200,*,Auto,8,Auto">
       <TextBox Grid.Column="0" Text="{Binding SshKeys.SearchQuery}" PlaceholderText="{loc:Localize SetKeys_SearchPlaceholder}" />
       <!-- 生成算法。**这串条目的顺序必须与 SshKeyManagerViewModel.AlgorithmChoices 一一对应** ——
            那边才是唯一事实来源,这里只按同样顺序摆文案、用 SelectedIndex 对齐。错位的后果是
@@ -30,9 +30,13 @@
         <ComboBoxItem Content="{loc:Localize SetKeys_AlgoEcdsa521}" />
         <ComboBoxItem Content="{loc:Localize SetKeys_AlgoRsa4096}" />
       </ComboBox>
-      <Button Grid.Column="4" Classes="dlg-outline" Content="{loc:Localize SetKeys_Import}" Click="ImportKey_Click" />
-      <Button Grid.Column="6" Classes="dlg-primary" Content="{loc:Localize SetKeys_Generate}"
-              Command="{Binding SshKeys.GenerateCommand}" />
+      <UniformGrid Grid.Column="4" Rows="1">
+        <Button Classes="dlg-outline" Margin="0,0,4,0" HorizontalAlignment="Stretch"
+                Content="{loc:Localize SetKeys_Import}" Click="ImportKey_Click" />
+        <Button Classes="dlg-primary" Margin="4,0,0,0" HorizontalAlignment="Stretch"
+                Content="{loc:Localize SetKeys_GenerateShort}" ToolTip.Tip="{loc:Localize SetKeys_Generate}"
+                Command="{Binding SshKeys.GenerateCommand}" />
+      </UniformGrid>
     </Grid>
 
     <!-- 密钥表格 -->

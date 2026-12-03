@@ -134,6 +134,9 @@ internal sealed class SshKeyExchangeRunner
     /// </remarks>
     public TimeSpan HostKeyDecisionTimeout { get; init; } = Timeout.InfiniteTimeSpan;
 
+    /// <summary>〔spec/09 BatchMode〕首次主机验证只调用策略的无人值守入口；重协商仍钉住首次密钥。</summary>
+    internal bool BatchMode { get; init; }
+
     /// <summary>建连的计时器；裁决期间停表（见 <see cref="SshConnectDeadline"/>）。</summary>
     internal SshConnectDeadline? ConnectDeadline { get; init; }
 
@@ -245,6 +248,18 @@ internal sealed class SshKeyExchangeRunner
         if (!isInitial)
         {
             negotiated = negotiated with { StrictKeyExchange = InitialStrictKeyExchange };
+        }
+
+        // 兼容旧服务端时只接受双向 AES-GCM，其 nonce 独立于 SSH 报文序号。
+        if (!negotiated.StrictKeyExchange &&
+            (negotiated.EncryptionClientToServer is not (SshAlgorithmNames.Aes128Gcm or SshAlgorithmNames.Aes256Gcm) ||
+             negotiated.EncryptionServerToClient is not (SshAlgorithmNames.Aes128Gcm or SshAlgorithmNames.Aes256Gcm)))
+        {
+            throw new SshConnectException(SshFailureReason.NegotiationFailed, SshPhase.KeyExchange,
+                "未协商严格密钥交换。请升级 SSH 服务端或在两个方向都使用 AES-GCM。")
+            {
+                FailureKind = SshConnectFailureKind.StrictKexRequired,
+            };
         }
 
         // 规则 (a)「密钥交换期间出现 IGNORE / DEBUG / UNIMPLEMENTED 即断开」只管首次交换；
@@ -451,7 +466,7 @@ internal sealed class SshKeyExchangeRunner
         // 直接拿算法名比对 blob 里的类型串会失败（RFC 8332 的那处不对称）。
         // 证书与否也要一致：SupportsSignatureAlgorithm 比的是去掉证书后缀之后的名字，
         // 不另外查的话，谈成证书算法却出示一把普通钥（或反过来）也能过（velashell-docs/zh/ssh/spec/03 §5.5）。
-        bool certificateNegotiated = negotiatedAlgorithm.EndsWith(SshAlgorithmNames.CertificateSuffix, StringComparison.Ordinal);
+        bool certificateNegotiated = SshPublicKey.IsCertificateAlgorithm(negotiatedAlgorithm);
         if (!hostKey.SupportsSignatureAlgorithm(negotiatedAlgorithm) || hostKey.IsCertificate != certificateNegotiated)
         {
             throw new SshConnectException(
@@ -534,7 +549,9 @@ internal sealed class SshKeyExchangeRunner
             {
                 // 〔velashell-docs/zh/ssh/spec/08 §2.1〕策略是调用方的代码：它自己抛的异常原样交还，不归成「对端断开」。
                 verdict = await SshCallbackFaultException.InvokeAsync(
-                    () => _hostKeyPolicy.EvaluateAsync(context, decisionCts.Token)).ConfigureAwait(false);
+                    () => BatchMode
+                        ? _hostKeyPolicy.EvaluateNonInteractiveAsync(context, decisionCts.Token)
+                        : _hostKeyPolicy.EvaluateAsync(context, decisionCts.Token)).ConfigureAwait(false);
             }
             catch (OperationCanceledException ex) when (!outer.IsCancellationRequested)
             {

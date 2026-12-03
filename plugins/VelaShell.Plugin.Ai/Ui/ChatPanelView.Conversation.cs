@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Microsoft.Extensions.AI;
 using VelaShell.Plugin.Ai.Chat;
+using VelaShell.Plugin.Ai.Chat.Runtime;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
@@ -13,7 +14,7 @@ public partial class ChatPanelView
     /// <remarks>
     /// <para>
     /// 按会话各持一份 —— 键是顶栏下拉选中的那台机器的会话 id,<c>""</c> 是"不绑机器"的通用对话。
-    /// 切下拉即把 <see cref="_active" /> 换成对应的这一份、并把它的 <see cref="Messages" />
+    /// 切下拉即把 <see cref="ActiveConversation" /> 换成对应的这一份、并把它的 <see cref="Messages" />
     /// 挂进 <c>ChatScroll</c>:切换是<b>换引用</b>,不是重建,所以即时、也不串台。
     /// </para>
     /// <para>
@@ -56,6 +57,7 @@ public partial class ChatPanelView
 
         /// <summary>最近一次真实请求的上下文拆分(系统提示词 / 工具定义 / 摘要 / 消息);还没发过为 null。</summary>
         public ContextBreakdown? Breakdown;
+        public ContextCacheDiagnostics CacheDiagnostics = new();
 
         // ---------- 在途一轮 ----------
         public CancellationTokenSource? Cts;
@@ -89,7 +91,13 @@ public partial class ChatPanelView
         /// <summary>顶栏状态行的当前内容 —— 后台轮次写这里,切回本对话时照原样贴回共享的状态行。</summary>
         public string Status = "";
 
+        /// <summary>最近一轮 Agent 的脱敏运行指标,用于切换会话后恢复运行卡片。</summary>
+        public AgentRunTelemetry? RuntimeTelemetry;
+
         // ---------- 本段对话里 Agent 改过的文件(输入框上方那条,只在内存里)----------
         public ChangedFileList ChangedFiles { get; } = new();
+
+        // ---------- 「你应该知道」(输入框上方那条,主模型经 note_for_user 写入;载入会话时从工具调用重建)----------
+        public ConversationNotes Notes { get; } = new();
     }
 }

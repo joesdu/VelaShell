@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
@@ -80,6 +82,12 @@ public sealed class RemoteEditRequest
 
     /// <summary>连接配置;不知道时为 null。写进状态标记:崩溃或回传失败留下草稿时,消息中心的「重新上传」按它找连接。</summary>
     public Guid? ProfileId { get; init; }
+
+    /// <summary>
+    /// 保存之后攒多久再回传。生产恒为 <see cref="RemoteEditSession.DefaultDebounceWindow" />(600 ms);
+    /// 测试经 init 缩短,不必为每次上传真等满防抖。
+    /// </summary>
+    internal TimeSpan DebounceWindow { get; init; } = RemoteEditSession.DefaultDebounceWindow;
 }
 
 /// <summary>
@@ -108,6 +116,8 @@ public sealed class RemoteEditRequest
 /// </remarks>
 public static class RemoteEditSessionManager
 {
+    private static readonly ILogger Log = AppLog.For("RemoteEdit");
+
     private static readonly List<RemoteEditSession> Sessions = [];
 
     private static readonly Lock Gate = new();
@@ -146,7 +156,10 @@ public static class RemoteEditSessionManager
         RemoteEditSession? existing = FindByTarget(request.SessionId, request.RemotePath);
         if (existing is not null)
         {
-            RemoteEditLog.Write("open", $"reuse {request.RemotePath} -> {existing.LocalPath}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] reuse {RemotePath} -> {LocalPath}", request.RemotePath, existing.LocalPath);
+            }
             await existing.RefreshFromRemoteAsync(cancellationToken);
             await existing.LaunchAsync();
             return existing;
@@ -186,8 +199,10 @@ public static class RemoteEditSessionManager
         {
             Sessions.Add(session);
         }
-        RemoteEditLog.Write("open",
-                            $"new {request.RemotePath} -> {localPath} (openWith={request.OpenWith}, autoUpload={request.AutoUpload})");
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[open] new {RemotePath} -> {LocalPath} (openWith={OpenWith}, autoUpload={AutoUpload})", request.RemotePath, localPath, request.OpenWith, request.AutoUpload);
+        }
         // 记下远端此刻的样子(长度与修改时间):崩溃之后从消息中心重传草稿时,拿它看远端在这之后有没有被别人改过。
         await session.CaptureRemoteBaselineAsync();
         await session.LaunchAsync();
@@ -217,7 +232,10 @@ public static class RemoteEditSessionManager
         {
             return;
         }
-        RemoteEditLog.Write("close", $"scope {sessionId:N}: {owned.Length} session(s)");
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[close] scope {SessionId:N}: {OwnedLength} session(s)", sessionId, owned.Length);
+        }
         foreach (RemoteEditSession session in owned)
         {
             await session.ShutdownAsync(RemoteEditSession.ShutdownUploadTimeout).ConfigureAwait(false);
@@ -387,6 +405,8 @@ public static class RemoteEditSessionManager
 /// </summary>
 public sealed class RemoteEditSession : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("RemoteEdit");
+
     /// <summary>
     /// 收尾时最多再等这么久让末次保存落到远端。
     /// </summary>
@@ -401,26 +421,29 @@ public sealed class RemoteEditSession : IDisposable
     /// </remarks>
     internal static readonly TimeSpan ShutdownUploadTimeout = TimeSpan.FromMinutes(2);
 
-    /// <summary>编辑器保存往往触发多个事件(写入 + 改名 + 属性),攒这么久再传一次。</summary>
-    private static readonly TimeSpan DebounceWindow = TimeSpan.FromMilliseconds(600);
+    /// <summary>编辑器保存往往触发多个事件(写入 + 改名 + 属性),攒这么久再传一次(生产值;见 <see cref="RemoteEditRequest.DebounceWindow" />)。</summary>
+    internal static readonly TimeSpan DefaultDebounceWindow = TimeSpan.FromMilliseconds(600);
+
+    private readonly union LifecycleState(ActiveLifecycle, ClosingLifecycle, DisposedLifecycle);
+
+    private readonly record struct ActiveLifecycle(RemoteEditState State);
+
+    private readonly record struct ClosingLifecycle(RemoteEditState State, bool ShutdownTimedOut);
+
+    private readonly record struct DisposedLifecycle(RemoteEditState State, bool ShutdownTimedOut);
 
     private readonly Action<string>? _onError;
     private readonly RemoteEditRequest _request;
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
     private readonly FileSystemWatcher _watcher;
+    private readonly Lock _lifecycleGate = new();
+    private LifecycleState _lifecycle = new ActiveLifecycle(RemoteEditState.Watching);
     private Timer? _debounce;
-    private bool _disposed;
     private IDisposable? _directoryLease;
-    private bool _shutdownTimedOut;
-
-    /// <summary>已进入收尾:不再接受新的文件变化(但正在跑的收尾还要把最后一次改动传完)。</summary>
-    private bool _closing;
 
     /// <summary>有一次改动还没落到远端(防抖还没到点,或者刚攒下)。0/1,用 Interlocked 读写。</summary>
     private int _pendingSave;
 
-    /// <summary>最近一次上传是否失败(失败就保留本地副本,不删临时目录)。</summary>
-    private bool _lastUploadFailed;
     private int _uploadCount;
 
     /// <summary>状态标记的写入闸:watcher 线程(变脏)与上传线程(变干净)都会写。</summary>
@@ -462,7 +485,7 @@ public sealed class RemoteEditSession : IDisposable
         _watcher.Changed += (_, e) => OnFileEvent("changed", e.Name);
         _watcher.Created += (_, e) => OnFileEvent("created", e.Name);
         _watcher.Renamed += (_, e) => OnFileEvent("renamed", e.Name);
-        _watcher.Error += (_, e) => RemoteEditLog.Write("watch", $"error {RemotePath}: {e.GetException().Message}");
+        _watcher.Error += (_, e) => Log.LogWarning("[watch] error {RemotePath}: {Message}", RemotePath, e.GetException().Message);
 
         // 「编辑后自动上传」关掉 = <b>根本不监视</b>,而不是"攒着等人来点一下"。
         // 界面上没有任何手动上传的入口(那一组已经整块撤掉了),攒下来的改动就没人兑现得了;
@@ -471,7 +494,10 @@ public sealed class RemoteEditSession : IDisposable
         _watcher.EnableRaisingEvents = request.AutoUpload;
         if (!request.AutoUpload)
         {
-            RemoteEditLog.Write("open", $"auto-upload off; watching nothing for {RemotePath}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] auto-upload off; watching nothing for {RemotePath}", RemotePath);
+            }
         }
     }
 
@@ -494,7 +520,103 @@ public sealed class RemoteEditSession : IDisposable
     public bool HasPendingChange => Volatile.Read(ref _pendingSave) == 1;
 
     /// <summary>此刻的处境(回归用例与诊断日志读它)。</summary>
-    public RemoteEditState State { get; private set; } = RemoteEditState.Watching;
+    public RemoteEditState State
+    {
+        get
+        {
+            lock (_lifecycleGate)
+            {
+                return _lifecycle switch
+                {
+                    ActiveLifecycle active => active.State,
+                    ClosingLifecycle closing => closing.State,
+                    DisposedLifecycle disposed => disposed.State,
+                    _ => throw new InvalidOperationException("Unknown remote edit lifecycle state."),
+                };
+            }
+        }
+    }
+
+    private bool IsDisposed
+    {
+        get
+        {
+            lock (_lifecycleGate)
+            {
+                return _lifecycle is DisposedLifecycle;
+            }
+        }
+    }
+
+    private bool IsClosing
+    {
+        get
+        {
+            lock (_lifecycleGate)
+            {
+                return _lifecycle is ClosingLifecycle or DisposedLifecycle;
+            }
+        }
+    }
+
+    private bool IsShutdownTimedOut
+    {
+        get
+        {
+            lock (_lifecycleGate)
+            {
+                return _lifecycle switch
+                {
+                    ClosingLifecycle closing => closing.ShutdownTimedOut,
+                    DisposedLifecycle disposed => disposed.ShutdownTimedOut,
+                    _ => false,
+                };
+            }
+        }
+    }
+
+    private bool IsUploadFailed => State == RemoteEditState.Failed;
+
+    private void BeginShutdown()
+    {
+        lock (_lifecycleGate)
+        {
+            _lifecycle = _lifecycle switch
+            {
+                ActiveLifecycle active => new ClosingLifecycle(active.State, ShutdownTimedOut: false),
+                ClosingLifecycle or DisposedLifecycle => _lifecycle,
+                _ => throw new InvalidOperationException("Unknown remote edit lifecycle state."),
+            };
+        }
+    }
+
+    private void MarkShutdownTimedOut()
+    {
+        lock (_lifecycleGate)
+        {
+            _lifecycle = _lifecycle switch
+            {
+                ClosingLifecycle closing => new ClosingLifecycle(closing.State, ShutdownTimedOut: true),
+                DisposedLifecycle disposed => new DisposedLifecycle(disposed.State, ShutdownTimedOut: true),
+                ActiveLifecycle active => new ActiveLifecycle(active.State),
+                _ => throw new InvalidOperationException("Unknown remote edit lifecycle state."),
+            };
+        }
+    }
+
+    private void SetState(RemoteEditState state)
+    {
+        lock (_lifecycleGate)
+        {
+            _lifecycle = _lifecycle switch
+            {
+                ActiveLifecycle => new ActiveLifecycle(state),
+                ClosingLifecycle closing => new ClosingLifecycle(state, closing.ShutdownTimedOut),
+                DisposedLifecycle disposed => new DisposedLifecycle(state, disposed.ShutdownTimedOut),
+                _ => throw new InvalidOperationException("Unknown remote edit lifecycle state."),
+            };
+        }
+    }
 
     /// <summary>拆除会话。上传没能落地时<b>保留</b>本地副本,不删临时目录。</summary>
     public void Dispose()
@@ -509,7 +631,10 @@ public sealed class RemoteEditSession : IDisposable
             {
                 return;
             }
-            RemoteEditLog.Write("close", $"done {RemotePath} (uploads={_uploadCount})");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[close] done {RemotePath} (uploads={UploadCount})", RemotePath, _uploadCount);
+            }
             RemoteEditSessionManager.TryDeleteDirectory(Path.GetDirectoryName(LocalPath)!, _directoryLease);
         }
         finally
@@ -545,7 +670,7 @@ public sealed class RemoteEditSession : IDisposable
         {
             if (!KeepDraft(notify))
             {
-                RemoteEditLog.Write("close", $"connection lost, copy kept {RemotePath} -> {LocalPath} (uploads={_uploadCount})");
+                Log.LogWarning("[close] connection lost, copy kept {RemotePath} -> {LocalPath} (uploads={UploadCount})", RemotePath, LocalPath, _uploadCount);
                 notify(Strings.Format("Svc_RemoteEditEndedByDisconnect", FileName, LocalPath));
             }
         }
@@ -571,12 +696,19 @@ public sealed class RemoteEditSession : IDisposable
     /// <summary>停掉监视与防抖;已经拆过时返回 false。</summary>
     private bool StopWatching()
     {
-        if (_disposed)
+        lock (_lifecycleGate)
         {
-            return false;
+            if (_lifecycle is DisposedLifecycle)
+            {
+                return false;
+            }
+            _lifecycle = _lifecycle switch
+            {
+                ActiveLifecycle active => new DisposedLifecycle(active.State, ShutdownTimedOut: false),
+                ClosingLifecycle closing => new DisposedLifecycle(closing.State, closing.ShutdownTimedOut),
+                _ => throw new InvalidOperationException("Unknown remote edit lifecycle state."),
+            };
         }
-        _disposed = true;
-        _closing = true;
         _watcher.EnableRaisingEvents = false;
         Interlocked.Exchange(ref _debounce, null)?.Dispose();
         _watcher.Dispose();
@@ -586,7 +718,7 @@ public sealed class RemoteEditSession : IDisposable
     /// <summary>有改动没落到远端时保留副本、标成草稿并说一声;返回是否保留了。</summary>
     private bool KeepDraft(Action<string>? notify)
     {
-        if (!_shutdownTimedOut && _uploadGate.CurrentCount != 0 && !_lastUploadFailed
+        if (!IsShutdownTimedOut && _uploadGate.CurrentCount != 0 && !IsUploadFailed
             && Volatile.Read(ref _pendingSave) == 0 && MatchesClean(Snapshot()))
         {
             return false;
@@ -594,7 +726,10 @@ public sealed class RemoteEditSession : IDisposable
         // 远端没拿到这份内容 —— 本地副本是它唯一的存身之处,删了就真没了。
         // 标记照实写成「有未传改动」:下次启动在消息中心列出来,永不按时间删(见 RemoteEditDrafts)。
         MarkDirty();
-        RemoteEditLog.Write("close", $"draft kept {RemotePath} -> {LocalPath}");
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[close] draft kept {RemotePath} -> {LocalPath}", RemotePath, LocalPath);
+        }
         notify?.Invoke(Strings.Format("Svc_RemoteEditDraftKept", FileName, LocalPath));
         return true;
     }
@@ -606,7 +741,7 @@ public sealed class RemoteEditSession : IDisposable
     /// <returns>全部内容都已落到远端时为 <see langword="true" />。</returns>
     public async Task<bool> ShutdownAsync(TimeSpan timeout)
     {
-        _closing = true;
+        BeginShutdown();
         _watcher.EnableRaisingEvents = false;
         // 防抖还没到点的那一次不能就这么丢掉 —— 那正是"改完立刻关编辑器"的常见情形。
         // 计时器停掉,但 _pendingSave 保持置位,下面的 UploadAsync 会把它兑现。
@@ -618,11 +753,11 @@ public sealed class RemoteEditSession : IDisposable
         }
         catch (TimeoutException)
         {
-            _shutdownTimedOut = true;
+            MarkShutdownTimedOut();
             MarkDirty();
             return false;
         }
-        return !_lastUploadFailed && Volatile.Read(ref _pendingSave) == 0;
+        return !IsUploadFailed && Volatile.Read(ref _pendingSave) == 0;
     }
 
     /// <summary>
@@ -637,13 +772,16 @@ public sealed class RemoteEditSession : IDisposable
     /// <param name="cancellationToken">取消下载。</param>
     public async Task RefreshFromRemoteAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed || _closing)
+        if (IsDisposed || IsClosing)
         {
             return;
         }
-        if (HasPendingChange || _lastUploadFailed || _uploadGate.CurrentCount == 0 || !MatchesClean(Snapshot()))
+        if (HasPendingChange || IsUploadFailed || _uploadGate.CurrentCount == 0 || !MatchesClean(Snapshot()))
         {
-            RemoteEditLog.Write("open", $"skip refresh (pending changes) {RemotePath}");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[open] skip refresh (pending changes) {RemotePath}", RemotePath);
+            }
             _onError?.Invoke(Strings.Format("Svc_RemoteEditReusedDraft", FileName, LocalPath));
             return;
         }
@@ -664,7 +802,7 @@ public sealed class RemoteEditSession : IDisposable
         }
         catch (Exception ex)
         {
-            RemoteEditLog.Write("open", $"refresh failed {RemotePath}: {ex.Message}");
+            Log.LogWarning("[open] refresh failed {RemotePath}: {Error}", RemotePath, ex.Message);
             _onError?.Invoke(ex.Message);
         }
         finally
@@ -713,11 +851,19 @@ public sealed class RemoteEditSession : IDisposable
         ProcessStartInfo startInfo = BuildEditorStartInfo(editorCommand.Trim().Trim('"'), LocalPath);
         try
         {
-            Process.Start(startInfo)?.Dispose();
+            if (startInfo.UseShellExecute)
+            {
+                // Windows App Paths 需要 ShellExecute，可能复用已有进程。
+                Process.Start(startInfo)?.Dispose();
+            }
+            else
+            {
+                Process.StartAndForget(startInfo);
+            }
         }
         catch (Exception ex)
         {
-            RemoteEditLog.Write("open", $"launch failed {editorCommand}: {ex.Message}");
+            Log.LogWarning("[open] launch failed {EditorCommand}: {Error}", editorCommand, ex.Message);
             _onError?.Invoke(ex.Message);
         }
     }
@@ -755,13 +901,16 @@ public sealed class RemoteEditSession : IDisposable
 
     private void OnFileEvent(string kind, string? name)
     {
-        RemoteEditLog.Write("watch", $"{kind} {name} ({RemotePath})");
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("[watch] {Kind} {Name} ({RemotePath})", kind, name, RemotePath);
+        }
         ScheduleUpload();
     }
 
     private void ScheduleUpload()
     {
-        if (_disposed || _closing)
+        if (IsDisposed || IsClosing)
         {
             return;
         }
@@ -770,7 +919,10 @@ public sealed class RemoteEditSession : IDisposable
         // 留成「草稿」,有写权限的则可能盖掉别人这几百毫秒里对远端的改动(复查 build-ci-tests F2)。已经有一次改动在排队时不看,照常排。
         if (Volatile.Read(ref _pendingSave) == 0 && MatchesClean(Snapshot()))
         {
-            RemoteEditLog.Write("watch", $"unchanged since last clean, ignored ({RemotePath})");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("[watch] unchanged since last clean, ignored ({RemotePath})", RemotePath);
+            }
             return;
         }
         // 先记账再排防抖:计时器可能被收尾拆掉,而"有一次改动还没传"这件事必须留下来,
@@ -780,7 +932,7 @@ public sealed class RemoteEditSession : IDisposable
         Interlocked.Exchange(ref _debounce, null)?.Dispose();
         // ReSharper disable once RedundantAssignment
         // ReSharper disable once AllUnderscoreLocalParameterName
-        _debounce = new(_ => _ = UploadAsync(), null, DebounceWindow, Timeout.InfiniteTimeSpan);
+        _debounce = new(_ => _ = UploadAsync(), null, _request.DebounceWindow, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
@@ -789,22 +941,22 @@ public sealed class RemoteEditSession : IDisposable
     /// </summary>
     private async Task UploadAsync()
     {
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
         await _uploadGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            while (!_disposed && Interlocked.Exchange(ref _pendingSave, 0) == 1)
+            while (!IsDisposed && Interlocked.Exchange(ref _pendingSave, 0) == 1)
             {
                 if (!File.Exists(LocalPath))
                 {
                     // 文件没了(编辑器改名保存后又删了?)—— 没有可传的东西。
-                    RemoteEditLog.Write("upload", $"skip, local copy missing {LocalPath}");
+                    Log.LogWarning("[upload] skip, local copy missing {LocalPath}", LocalPath);
                     return;
                 }
-                State = RemoteEditState.Uploading;
+                SetState(RemoteEditState.Uploading);
                 try
                 {
                     // 编辑器保存后可能短暂持锁:先等到文件可读再上传,保证传输浮窗里只出现一行。
@@ -816,13 +968,15 @@ public sealed class RemoteEditSession : IDisposable
                     {
                         // 排队的那几个事件过后,副本又是与远端一致的那一份了(改名挪开再挪回来、保存后又原样还原):不传。
                         // 远端本来就是这份内容,之前那次失败(如果有)也就没什么要补的了。
-                        _lastUploadFailed = false;
-                        State = RemoteEditState.Watching;
+                        SetState(RemoteEditState.Watching);
                         if (Volatile.Read(ref _pendingSave) == 0)
                         {
                             MarkClean(uploaded);
                         }
-                        RemoteEditLog.Write("upload", $"skip, unchanged since last clean {RemotePath}");
+                        if (Log.IsEnabled(LogLevel.Information))
+                        {
+                            Log.LogInformation("[upload] skip, unchanged since last clean {RemotePath}", RemotePath);
+                        }
                         continue;
                     }
                     if (_request.UploadAsync is not null)
@@ -833,11 +987,10 @@ public sealed class RemoteEditSession : IDisposable
                     {
                         await _request.SftpService.UploadFileAsync(SessionId, LocalPath, RemotePath).ConfigureAwait(false);
                     }
-                    _lastUploadFailed = false;
                     _uploadCount++;
                     // 远端现在就是这一份:记下它的长度与修改时间,之后的标记(干净或又变脏)都带着
                     await CaptureRemoteBaselineAsync().ConfigureAwait(false);
-                    State = RemoteEditState.Watching;
+                    SetState(RemoteEditState.Watching);
                     if (Volatile.Read(ref _pendingSave) == 0)
                     {
                         MarkClean(uploaded);
@@ -848,15 +1001,17 @@ public sealed class RemoteEditSession : IDisposable
                         // 下一轮副本若还是它,就不必再传。
                         RememberClean(uploaded);
                     }
-                    RemoteEditLog.Write("upload", $"ok #{_uploadCount} {RemotePath}");
+                    if (Log.IsEnabled(LogLevel.Information))
+                    {
+                        Log.LogInformation("[upload] ok #{UploadCount} {RemotePath}", _uploadCount, RemotePath);
+                    }
                 }
                 catch (Exception ex)
                 {
                     // 失败要留痕:本地副本是这份改动唯一的存身之处,Dispose 据此决定不删目录。
-                    _lastUploadFailed = true;
-                    State = RemoteEditState.Failed;
+                    SetState(RemoteEditState.Failed);
                     Interlocked.Exchange(ref _pendingSave, 1);
-                    RemoteEditLog.Write("upload", $"failed {RemotePath}: {ex.Message}");
+                    Log.LogWarning("[upload] failed {RemotePath}: {Error}", RemotePath, ex.Message);
                     _onError?.Invoke(Strings.Format("Svc_RemoteUpdateFailed", FileName, ex.Message));
                     return;
                 }
@@ -878,7 +1033,7 @@ public sealed class RemoteEditSession : IDisposable
     /// <summary>标记:本地副本(就是 <paramref name="copy" /> 这一份)与远端一致。</summary>
     private void MarkClean(FileInfo copy)
     {
-        if (_disposed || _shutdownTimedOut)
+        if (IsDisposed || IsShutdownTimedOut)
         {
             MarkDirty();
             return;
@@ -945,7 +1100,7 @@ public sealed class RemoteEditSession : IDisposable
     {
         lock (_markerGate)
         {
-            if (state == RemoteEditDrafts.Clean && (_disposed || _shutdownTimedOut))
+            if (state == RemoteEditDrafts.Clean && (IsDisposed || IsShutdownTimedOut))
             {
                 state = RemoteEditDrafts.Dirty;
                 length = 0;
@@ -984,7 +1139,7 @@ public sealed class RemoteEditSession : IDisposable
         }
         catch (Exception ex)
         {
-            RemoteEditLog.Write("baseline", $"stat failed {RemotePath}: {ex.Message}");
+            Log.LogWarning("[baseline] stat failed {RemotePath}: {Error}", RemotePath, ex.Message);
         }
         lock (_markerGate)
         {

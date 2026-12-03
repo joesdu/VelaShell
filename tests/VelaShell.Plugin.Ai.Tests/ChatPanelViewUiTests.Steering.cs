@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
-using VelaShell.Plugin.Ai.Auth;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
@@ -157,9 +156,12 @@ public sealed partial class ChatPanelViewUiTests
         });
     }
 
-    /// <summary>点一枚排队芯片就是撤回:这一轮答完也不该再把它发出去。</summary>
+    /// <summary>
+    /// 点一枚排队芯片就是撤回到输入框继续编辑:内容回到输入框而不是消失,
+    /// 这一轮答完也不该再把它自动发出去。
+    /// </summary>
     [TestMethod]
-    public void ClickingAQueuedChip_TakesTheMessageBack()
+    public void ClickingAQueuedChip_MovesTheMessageBackToTheInputBox()
     {
         OnUi(async () =>
         {
@@ -189,12 +191,15 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
 
                 Assert.IsFalse(queued.IsVisible, "撤回之后这一行就该收掉");
+                Assert.AreEqual("说错了,撤回", input.Text, "撤回的内容回到输入框,而不是直接消失");
+                Assert.AreEqual(input.Document.TextLength, input.CaretOffset, "光标停在末尾,接着就能改");
                 // 撤回完成,这才让这一轮答完 —— 队里已经没人,不该再发第二次
                 stub.Release();
                 Assert.IsTrue(await WaitForAsync(() => !Find<Viewbox>(panel, "StopIcon").IsVisible, maxRounds: 200),
                     "这一轮该正常答完");
                 await PumpAsync(20);
                 Assert.HasCount(1, stub.Requests, "撤回了就不该再发出去");
+                Assert.AreEqual("说错了,撤回", input.Text, "答完之后草稿仍留在输入框里,由用户决定改不改、发不发");
             }
             finally
             {
@@ -215,25 +220,12 @@ public sealed partial class ChatPanelViewUiTests
             await using var first = new SseStub(failover ? whitespace : SlowReply,
                 holdFirstStream: true, firstStreamContent: " \t\n ");
             await using var backup = new SseStub(SlowReply, firstStreamContent: "OK");
-            using var refresh = new HeldCredentialRefresh();
-            using var http = new HttpClient(refresh);
-            using var context = new TestPluginContext();
             AiProvider original = StubProvider("original", first.BaseUrl, "m");
-            original.Auth = AuthMethod.Subscription;
-            original.OAuth = new OAuthConfig
-            {
-                Credential = OAuthCredential.AccessToken,
-                TokenUrl = "https://auth.example/token",
-                ClientId = "test"
-            };
             AiProvider next = StubProvider("backup", backup.BaseUrl, "m");
-            var store = new AiSettingsStore(context) { TokenClient = new OAuthClient(http) };
-            await store.SaveTokensAsync(original.Id, new OAuthTokens
-            {
-                AccessToken = "expired",
-                RefreshToken = "refresh",
-                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1)
-            });
+            using var backing = new TestPluginContext();
+            var keyRead = new SettingsViewUiTests.DelayedSecrets(backing.Secrets, "apikey:" + original.Id);
+            using var context = new TestPluginContext { Secrets = keyRead };
+            var store = new AiSettingsStore(context);
             await store.SaveAsync(new AiSettings
             {
                 Providers = failover ? [original, next] : [original],
@@ -248,12 +240,12 @@ public sealed partial class ChatPanelViewUiTests
             {
                 await PumpAsync();
                 panel.SendExternal("FIRST_PROMPT");
-                await refresh.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                await keyRead.Started.WaitAsync(TimeSpan.FromSeconds(15));
                 TextEditor input = Find<TextEditor>(panel, "InputBox");
                 input.Text = "STEERING_MARKER";
                 PressEnter(input);
                 Assert.IsTrue(await WaitForAsync(() => Find<WrapPanel>(panel, "QueuedBar").IsVisible));
-                refresh.Release();
+                keyRead.Release();
                 await first.RequestBodyAsync.WaitAsync(TimeSpan.FromSeconds(15));
                 StackPanel messages = Find<StackPanel>(panel, "MessagesPanel");
                 List<Border> Cards() => [.. messages.GetVisualDescendants().OfType<Border>()
@@ -281,7 +273,7 @@ public sealed partial class ChatPanelViewUiTests
                     Assert.IsEmpty(backup.Requests);
                 }
             }
-            finally { refresh.Release(); first.Release(); panel.Detach(); window.Close(); }
+            finally { keyRead.Release(); first.Release(); panel.Detach(); window.Close(); }
         });
     }
 }

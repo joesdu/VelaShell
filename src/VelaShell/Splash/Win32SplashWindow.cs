@@ -1,8 +1,9 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
+using VelaShell.Core.Logging;
 using static VelaShell.Splash.SplashNative;
 
 namespace VelaShell.Splash;
@@ -28,6 +29,8 @@ namespace VelaShell.Splash;
 /// </remarks>
 internal sealed unsafe class Win32SplashWindow : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("Splash");
+
     private const string ClassName = "VelaShell.Splash";
     private const nuint TimerId = 1;
 
@@ -181,10 +184,11 @@ internal sealed unsafe class Win32SplashWindow : IDisposable
         {
             _ = DestroyWindow(_hwnd);
         }
-        // 一行自诊断:画面开了多久、画了多少帧、每帧多贵。启动慢的报告里有它,就能看出画面本身拖没拖后腿。
-        Trace.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"[Splash] style={_renderer.Style} scale={_scale:0.##} open={Stopwatch.GetElapsedTime(_shownAt).TotalMilliseconds:0} ms "
-            + $"frames={_frameCount} render avg={(_frameCount == 0 ? 0 : _renderMsTotal / _frameCount):0.0} ms max={_renderMsMax:0.0} ms"));
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            // 一行自诊断:画面开了多久、画了多少帧、每帧多贵。启动慢的报告里有它,就能看出画面本身拖没拖后腿。
+            Log.LogInformation("style={Style} scale={Scale:0.##} open={TotalMilliseconds:0} ms frames={FrameCount} render avg={Value:0.0} ms max={RenderMsMax:0.0} ms", _renderer.Style, _scale, Stopwatch.GetElapsedTime(_shownAt).TotalMilliseconds, _frameCount, (_frameCount == 0 ? 0 : _renderMsTotal / _frameCount), _renderMsMax);
+        }
         _surface.Dispose();
         SelectObject(_memoryDc, _previousBitmap);
         _ = DeleteObject(_dib);
@@ -293,7 +297,7 @@ internal sealed unsafe class Win32SplashWindow : IDisposable
         {
             // 异常绝不能穿过非托管边界(那会直接终止进程):记一笔、收掉画面。
             // 画不出来的画面留着只会每 15 ms 再失败一次,而启动本身不受它影响。
-            Trace.WriteLine($"[Splash] Window procedure failed, closing the splash screen: {ex}");
+            Log.LogWarning(ex, "Window procedure failed, closing the splash screen");
             _ = DestroyWindow(hwnd);
             return 0;
         }

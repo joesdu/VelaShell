@@ -18,6 +18,14 @@ public class VelaShellStartupArgumentsTests
         Assert.IsEmpty(args.DebugPluginIds);
         Assert.IsNull(args.DataRoot);
         Assert.IsFalse(args.DevWatch);
+        Assert.IsFalse(args.NewWindow);
+    }
+
+    [TestMethod]
+    public void Parse_NewWindow_SupportsFlagAndEqualsForms()
+    {
+        Assert.IsTrue(VelaShellStartupArguments.Parse(["--newwin"]).NewWindow);
+        Assert.IsTrue(VelaShellStartupArguments.Parse(["--newwin=true"]).NewWindow);
     }
 
     [TestMethod]

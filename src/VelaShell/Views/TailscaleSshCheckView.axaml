@@ -62,16 +62,16 @@
         <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="OpenBrowserButton" Content="{loc:Localize Ssh_TailscaleCheckOpenBrowser}"
                   AutomationProperties.Name="{loc:Localize Ssh_TailscaleCheckOpenBrowser}"
-                  Command="{Binding OpenBrowserCommand}" Height="28" Margin="0,0,8,4"
-                  Theme="{StaticResource VelaAccentPillButtonTheme}" />
+                  Command="{Binding OpenBrowserCommand}" Margin="0,0,8,4"
+                  Theme="{StaticResource VelaAccentPillButtonTheme}"/>
           <Button x:Name="CopyLinkButton" Content="{loc:Localize Ssh_TailscaleCheckCopyLink}"
                   AutomationProperties.Name="{loc:Localize Ssh_TailscaleCheckCopyLink}"
                   Command="{Binding CopyLinkCommand}" Margin="0,0,8,4"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" />
+                  Theme="{StaticResource VelaOutlineButtonTheme}"/>
           <Button x:Name="CancelButton" Content="{loc:Localize Cancel}"
                   AutomationProperties.Name="{loc:Localize Cancel}" Click="Cancel_Click" Margin="0,0,0,4"
                   IsEnabled="{Binding !IsCompleted}"
-                  Theme="{StaticResource VelaOutlineButtonTheme}" />
+                  Theme="{StaticResource VelaOutlineButtonTheme}"/>
         </WrapPanel>
       </StackPanel>
     </StackPanel>

@@ -43,7 +43,7 @@ public sealed class MasterPasswordFormatTests
 
     private MasterKeyResolver Resolver(IMasterKeyStore? store) => new(_keyFile, store);
 
-    private AesSecretProtector Protector(IMasterKeyStore? store, TimeProvider? time = null) => new(Resolver(store), time);
+    private AesSecretProtector Protector(IMasterKeyStore? store, TimeProvider? time = null) => new(Resolver(store), time, TestCost);
 
     // ———— 格式 ————
 
@@ -62,6 +62,9 @@ public sealed class MasterPasswordFormatTests
         Assert.AreSequenceEqual(header.RecoverySalt!, read.RecoverySalt!);
         Assert.AreEqual(MasterPasswordHeaderState.Enabling, read.State);
         Assert.IsTrue(read.UsesCurrentParameters);
+        // 生产只经 Argon2Cost.Production 出新头(测试另给便宜参数走的是 internal 构造);出厂值在这里钉住
+        Assert.AreEqual(new Argon2Cost(64 * 1024, 3, 1), Argon2Cost.Production);
+        Assert.IsFalse(read.UsesParameters(TestCost));
         string text = header.Serialize();
         Assert.IsNull(MasterPasswordHeader.Parse(text.Replace("m=65536", "m=999999999", StringComparison.Ordinal)), "参数被改大到能拖死解锁的程度:当成读不出来");
         Assert.IsNull(MasterPasswordHeader.Parse(text.Replace("kdf=argon2id", "kdf=pbkdf2", StringComparison.Ordinal)));
@@ -88,7 +91,7 @@ public sealed class MasterPasswordFormatTests
         Assert.IsFalse(MasterKeyEnvelope.TryUnwrap(parsed.Records[0], wrongKek, out _), "主密码不对:GCM 标签对不上,不另存校验值");
         WrapRecord asRecovery = parsed.Records[0] with { Kind = WrapKind.Recovery };
         Assert.IsFalse(MasterKeyEnvelope.TryUnwrap(asRecovery, kek, out _), "记录挪不到别的种类下去用(附加认证数据带着种类)");
-        Assert.IsFalse(MasterKeyEnvelope.TryParse(bytes[..^1], out _), "长度不对");
+        Assert.IsFalse(MasterKeyEnvelope.TryParse(bytes.AsSpan(..^1), out _), "长度不对");
         Assert.IsFalse(MasterKeyEnvelope.TryParse(dek, out _), "32 字节的明文密钥不是包裹");
         Assert.AreNotEqual(MasterKeyResolver.KeyIdOf(dek), Convert.ToHexStringLower(bytes.AsSpan(0, 16)));
     }
@@ -105,11 +108,44 @@ public sealed class MasterPasswordFormatTests
         string sloppy = " " + display.ToLowerInvariant().Replace("-", " ", StringComparison.Ordinal).Replace('1', 'l').Replace('0', 'o') + " ";
         Assert.IsTrue(RecoveryCode.TryParse(sloppy, out byte[] again), "不分大小写,空格当分隔,l / o 当 1 / 0");
         Assert.AreSequenceEqual(entropy, again);
-        char[] typo = display.ToCharArray();
-        typo[0] = typo[0] == 'A' ? 'B' : 'A';
-        Assert.IsFalse(RecoveryCode.TryParse(new string(typo), out _), "抄错一位:校验不通过");
         Assert.IsFalse(RecoveryCode.TryParse(display[..^1], out _), "少一位");
         Assert.IsFalse(RecoveryCode.TryParse("", out _));
+    }
+
+    /// <summary>
+    /// 抄错一位多半会被校验拦下 —— 但只是「多半」:校验只有 1 字节(SHA-256 的首字节),
+    /// 随便改一个字符约有 1/256 的机会恰好仍然对得上。以前这里拿<b>随机</b>生成的码改第一个字符、断言一定失败,
+    /// 于是每 256 次就会随机红一次(2026-11-19 CI 的 ubuntu 作业就撞上了)。
+    /// 现在用固定的熵,把每个位置换成字母表里每个别的字符逐一试一遍,断言绝大多数被拦下(理论上约 0.4% 漏过,门槛给 2%),
+    /// 再点名一处确定会被拦的。结果每次都一样,不再随机。
+    /// </summary>
+    [TestMethod]
+    public void RecoveryCode_ChecksumCatchesAlmostEverySingleCharacterTypo()
+    {
+        const string alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        byte[] entropy = [.. Enumerable.Range(1, RecoveryCode.EntropySize).Select(static i => (byte)(i * 37))];
+        string code = RecoveryCode.Format(entropy);
+        Assert.IsTrue(RecoveryCode.TryParse(code, out _));
+
+        int tried = 0, accepted = 0;
+        for (int i = 0; i < code.Length; i++)
+        {
+            if (code[i] == '-') continue;
+            foreach (char c in alphabet)
+            {
+                if (c == code[i]) continue;
+                char[] typo = code.ToCharArray();
+                typo[i] = c;
+                tried++;
+                if (RecoveryCode.TryParse(new string(typo), out _)) accepted++;
+            }
+        }
+        Assert.IsGreaterThan(800, tried, "28 个位置 × 31 种换法");
+        Assert.IsLessThan(tried * 2 / 100, accepted, $"抄错一位绝大多数要被拦下(这次 {accepted}/{tried} 漏过)");
+
+        char[] first = code.ToCharArray();
+        first[0] = first[0] == 'A' ? 'B' : 'A';
+        Assert.IsFalse(RecoveryCode.TryParse(new string(first), out _), "固定的这份码里,把第一个字符抄错会被拦下");
     }
 
     // ———— 锁着时 ————
@@ -157,18 +193,28 @@ public sealed class MasterPasswordFormatTests
     }
 
     [TestMethod]
-    public void HeaderMissing_WithWrappedKeys_StaysLocked_AndKeepsEverything()
+    [DataRow(null, MasterPasswordProblem.HeaderMissing)]
+    [DataRow("invalid header", MasterPasswordProblem.HeaderUnreadable)]
+    public void DamagedOrMissingHeader_WithWrappedKeys_StaysLocked_AndKeepsEverything(string? contents, MasterPasswordProblem expectedProblem)
     {
         var store = new MemoryKeychain();
         _ = Protector(store).Protect("hunter2");
         WrapEverything(Resolver(store), Password, withRecovery: false);
         var before = store.Entries.ToDictionary(static e => e.Key, static e => e.Value.ToArray());
-        File.Delete(HeaderFile);
+        if (contents is null)
+        {
+            File.Delete(HeaderFile);
+        }
+        else
+        {
+            File.WriteAllText(HeaderFile, contents);
+        }
 
         AesSecretProtector protector = Protector(store);
 
         Assert.IsTrue(protector.IsLocked);
-        Assert.AreEqual(MasterPasswordProblem.HeaderMissing, protector.GetKeyStatus().MasterPasswordProblem);
+        Assert.AreEqual(expectedProblem, protector.GetKeyStatus().MasterPasswordProblem);
+        Assert.AreEqual(contents, File.Exists(HeaderFile) ? File.ReadAllText(HeaderFile) : null);
         Assert.AreEqual(MasterPasswordUnlockStatus.NothingToUnlock, protector.Vault.Unlock(Utf8(Password)).Status);
         Assert.ThrowsExactly<SecretsLockedException>(() => protector.Protect("x"));
         Assert.HasCount(before.Count, store.Entries);
@@ -218,7 +264,7 @@ public sealed class MasterPasswordFormatTests
             clock.Advance(wrong.RetryAfter);
         }
 
-        Assert.AreSequenceEqual(new double[] { 1, 2, 4, 8, 16, 30, 30 }, [.. waits]);
+        Assert.AreSequenceEqual([1, 2, 4, 8, 16, 30, 30], [.. waits]);
         Assert.AreEqual(MasterPasswordUnlockStatus.Unlocked, protector.Vault.Unlock(Utf8(Password)).Status, "不锁死:等过之后输对照常解开");
         Assert.AreEqual("hunter2", protector.Unprotect(cipher));
         Assert.AreEqual(TimeSpan.Zero, protector.Vault.RetryAfter, "解开之后计数清零");

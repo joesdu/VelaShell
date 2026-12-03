@@ -708,7 +708,13 @@ public sealed class TerminalEmulator : IVtActions
                     _promptRow = row;
                     HasPromptMarks = true;
                     // 新提示符 = 上一条命令无论如何都结束了(有的集成不发 D,或 D 丢在了半路)。
+                    // 那一条也得对外报一声「结束了」,只是不知道退出码 —— 不然命令历史里它一直悬着。
+                    bool unfinished = IsCommandRunning;
                     IsCommandRunning = false;
+                    if (unfinished)
+                    {
+                        CommandFinished?.Invoke(null);
+                    }
                     break;
                 }
             case 'B':
@@ -721,16 +727,21 @@ public sealed class TerminalEmulator : IVtActions
                     row.InputEnd = CursorColumnForMark();
                     HasPromptMarks = true;
                     IsCommandRunning = true;
+                    CommandStarted?.Invoke();
                     break;
                 }
             case 'D':
-                if (_promptRow is { } prompt)
                 {
-                    prompt.ExitCode = ParseExitCode(p);
-                    _promptRow = null;
+                    int? exitCode = ParseExitCode(p);
+                    if (_promptRow is { } prompt)
+                    {
+                        prompt.ExitCode = exitCode;
+                        _promptRow = null;
+                    }
+                    IsCommandRunning = false;
+                    CommandFinished?.Invoke(exitCode);
+                    break;
                 }
-                IsCommandRunning = false;
-                break;
         }
     }
 
@@ -944,6 +955,22 @@ public sealed class TerminalEmulator : IVtActions
     /// <summary>OSC 7 当前工作目录变更(绝对路径)。事件来自 feed 线程,消费者需自行编组到 UI 线程。</summary>
     public event Action<string>? WorkingDirectoryChanged;
 
+    /// <summary>
+    /// 对端 shell 报「命令开始执行」(<c>OSC 133 ; C</c>,633 同义)。事件来自 feed 线程,消费者需自行编组到 UI 线程。
+    /// </summary>
+    public event Action? CommandStarted;
+
+    /// <summary>
+    /// 一条命令结束:收到 <c>OSC 133 ; D[;退出码]</c>(没报或报的不是数字时参数为 null),
+    /// 或者 <c>A</c>(新提示符)到来时上一条仍标着在跑 —— 那种集成不发 <c>D</c>,以 null 补发一次。
+    /// 事件来自 feed 线程,消费者需自行编组到 UI 线程。
+    /// </summary>
+    /// <remarks>
+    /// <c>D</c> 不论之前有没有 <c>C</c> 都报:bash 的集成每画一次提示符都发 <c>D;$?</c>,空回车也发,
+    /// 这种没有 <c>C</c> 在前的 <c>D</c> 该不该算数由消费者判断。
+    /// </remarks>
+    public event Action<int?>? CommandFinished;
+
     /// <summary>收到 BEL(0x07)。</summary>
     public event Action? Bell;
 
@@ -978,9 +1005,17 @@ public sealed class TerminalEmulator : IVtActions
         _feedTimestamp = DateTime.Now;
         // DecodeSpan 复用 sink 的内部缓冲,parser 只读遍历不留引用——全程零 string 物化。
         ReadOnlySpan<char> decoded = _utf8.DecodeSpan(bytes);
-        if (decoded.Length > 0)
+        try
         {
-            _parser.Parse(decoded);
+            if (decoded.Length > 0)
+            {
+                _parser.Parse(decoded);
+            }
+        }
+        finally
+        {
+            // 大输出的临时解码数组只需活到这次同步解析结束,避免把峰值变成常驻容量。
+            _utf8.ReleaseBuffer();
         }
         Updated?.Invoke();
     }
@@ -1610,7 +1645,21 @@ public sealed class TerminalEmulator : IVtActions
         _pendingWrap = false;
     }
 
-    private void FullReset()
+    /// <summary>旧 SSH 流可能停在半个字符或控制序列中，直接复位解析器，不向旧流追加转义序列。</summary>
+    public void BeginNewSession(string? separator)
+    {
+        FullReset(preserveHistory: separator is not null);
+        if (separator is not null)
+        {
+            _feedTimestamp = DateTime.Now;
+            _parser.Parse(separator);
+            _parser.Parse("\r\n");
+            _lastGraphic = -1; // 本地分隔线不是远端可用 REP 重复的字符。
+        }
+        Updated?.Invoke();
+    }
+
+    private void FullReset(bool preserveHistory = false)
     {
         SoftReset();
         _tabStops = BuildDefaultTabs(Screen.Columns);
@@ -1618,13 +1667,23 @@ public sealed class TerminalEmulator : IVtActions
         {
             SwitchAlternate(false);
         }
+        if (preserveHistory)
+        {
+            Screen.ArchiveVisibleRows();
+            ScreenGeneration++;
+        }
+        else
+        {
+            Screen.ClearScrollback();
+        }
         Screen.ResetToBlank(Blank());
-        Screen.ClearScrollback();
-        // RIS 之后整个缓冲区(含回滚)已被清空,没有任何格还引用旧句柄 ——
-        // 这是唯一能安全整表回收 OSC 8 链接的时机。
+        if (Screen.ScrollbackCount == 0)
+        {
+            Hyperlinks.Clear(); // 回滚行上的 OSC 8 句柄仍需按原表解析。
+        }
         _link = 0;
+        _singleShift = -1;
         _lastGraphic = -1;
-        Hyperlinks.Clear();
         _promptRow = null;
         HasPromptMarks = false;
         IsCommandRunning = false;

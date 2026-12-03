@@ -39,6 +39,10 @@ internal sealed class HostKeyAliasPolicy(IHostKeyPolicy inner, string alias)
         inner.EvaluateAsync(Aliased(context), cancellationToken);
 
     /// <inheritdoc />
+    public ValueTask<SshHostKeyVerdict> EvaluateNonInteractiveAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
+        inner.EvaluateNonInteractiveAsync(Aliased(context), cancellationToken);
+
+    /// <inheritdoc />
     public ValueTask PersistAsync(SshHostKeyContext context, CancellationToken cancellationToken = default) =>
         inner.PersistAsync(Aliased(context), cancellationToken);
 

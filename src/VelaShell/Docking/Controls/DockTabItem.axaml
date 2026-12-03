@@ -17,18 +17,6 @@
        3×12 + JB Mono 11 标题 + 11px 关闭钮,元素间距 8。激活 = tab-active 底 +
        2px accent 顶线;悬停 = bg-hover。视觉与原 Dock 重皮肤逐像素一致。 -->
   <UserControl.Styles>
-    <!-- 状态圆点:默认断开(红),connected 绿 / connecting 黄。走样式类 + 动态资源
-         而不是"转换器直接返回画刷" —— 后者切主题后不重算,圆点会停在旧主题的颜色上。
-         与 SessionTreeView.axaml 的状态点同一套写法。 -->
-    <Style Selector="Ellipse.dot">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusDisconnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connected">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnected}" />
-    </Style>
-    <Style Selector="Ellipse.dot.connecting">
-      <Setter Property="Fill" Value="{DynamicResource VelaStatusConnecting}" />
-    </Style>
     <Style Selector="local|DockTabItem">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
@@ -79,9 +67,10 @@
         </MenuItem.Icon>
       </MenuItem>
       <Separator IsVisible="{Binding Terminal.IsSshTerminal}" />
-      <!-- 同步输入频道:四个固定频道以颜色区分,加入后本标签的用户输入与频道内
+      <!-- 同步输入频道:六个固定频道以颜色区分,加入后本标签的用户输入与频道内
            其他标签实时互通(对等转发见 SyncInputCoordinator)。 -->
-      <MenuItem Header="{loc:Localize SyncInput_Menu}">
+      <!-- 管理员身份的本地终端不进频道(#854,闸门在 TerminalTabViewModel.SyncChannel),菜单也不给它看。 -->
+      <MenuItem Header="{loc:Localize SyncInput_Menu}" IsVisible="{Binding Terminal.CanJoinSyncChannel}">
         <MenuItem.Icon>
           <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.link-2}"
                          Foreground="{DynamicResource VelaTextTertiary}" />
@@ -89,31 +78,49 @@
         <MenuItem Header="{loc:Localize SyncInput_JoinChannelA}" Click="JoinChannelA_Click">
           <MenuItem.Icon>
             <Border Width="10" Height="10" CornerRadius="2"
-                    Background="{x:Static services:SyncInputChannels.BrushA}" />
+                    Background="{DynamicResource VelaSyncChannelA}" />
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Localize SyncInput_JoinChannelB}" Click="JoinChannelB_Click">
           <MenuItem.Icon>
             <Border Width="10" Height="10" CornerRadius="2"
-                    Background="{x:Static services:SyncInputChannels.BrushB}" />
+                    Background="{DynamicResource VelaSyncChannelB}" />
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Localize SyncInput_JoinChannelC}" Click="JoinChannelC_Click">
           <MenuItem.Icon>
             <Border Width="10" Height="10" CornerRadius="2"
-                    Background="{x:Static services:SyncInputChannels.BrushC}" />
+                    Background="{DynamicResource VelaSyncChannelC}" />
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Localize SyncInput_JoinChannelD}" Click="JoinChannelD_Click">
           <MenuItem.Icon>
             <Border Width="10" Height="10" CornerRadius="2"
-                    Background="{x:Static services:SyncInputChannels.BrushD}" />
+                    Background="{DynamicResource VelaSyncChannelD}" />
+          </MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="{loc:Localize SyncInput_JoinChannelE}" Click="JoinChannelE_Click">
+          <MenuItem.Icon>
+            <Border Width="10" Height="10" CornerRadius="2"
+                    Background="{DynamicResource VelaSyncChannelE}" />
+          </MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="{loc:Localize SyncInput_JoinChannelF}" Click="JoinChannelF_Click">
+          <MenuItem.Icon>
+            <Border Width="10" Height="10" CornerRadius="2"
+                    Background="{DynamicResource VelaSyncChannelF}" />
           </MenuItem.Icon>
         </MenuItem>
         <Separator />
+        <MenuItem Header="{loc:Localize ChannelManager_Title}" Click="OpenChannelManager_Click">
+          <MenuItem.Icon>
+            <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.link-2}"
+                           Foreground="{DynamicResource VelaTextTertiary}" />
+          </MenuItem.Icon>
+        </MenuItem>
         <MenuItem Header="{loc:Localize SyncInput_LeaveAll}" Click="LeaveSyncChannel_Click" />
       </MenuItem>
-      <Separator />
+      <Separator IsVisible="{Binding Terminal.CanJoinSyncChannel}" />
       <MenuItem Header="{loc:Localize Dock_Close}" Click="CloseTab_Click">
         <MenuItem.Icon>
           <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.x}"
@@ -224,10 +231,22 @@
                          DataContext="{Binding Terminal.TabIcon}"
                          x:DataType="services:TabIcon"
                          Data="{Binding Geometry}"
+                         Glyph="{Binding Glyph}"
                          ViewBoxSize="{Binding ViewBoxSize}"
                          Fill="{Binding Fill}"
                          IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                          Foreground="{Binding $parent[local:DockTabItem].((docking:TerminalDocument)DataContext).Terminal.ConnectionAccentBrush}">
+            <pc:LucideIcon.RenderTransform>
+              <TranslateTransform Y="-1" />
+            </pc:LucideIcon.RenderTransform>
+          </pc:LucideIcon>
+          <!-- 以管理员身份运行的本地终端(#854):警示色盾牌,一眼分得出哪个标签里敲的命令带着管理员权限。
+               本地终端没有协议图标,盾牌正好落在那个位置上。 -->
+          <pc:LucideIcon Width="12" Height="12" VerticalAlignment="Center"
+                         Data="{DynamicResource Icon.shield}"
+                         Foreground="{DynamicResource VelaWarning}"
+                         IsVisible="{Binding Terminal.IsElevatedLocalShell}"
+                         ToolTip.Tip="{loc:Localize Terminal_ElevatedTip}">
             <pc:LucideIcon.RenderTransform>
               <TranslateTransform Y="-1" />
             </pc:LucideIcon.RenderTransform>

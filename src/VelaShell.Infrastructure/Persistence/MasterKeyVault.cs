@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -30,10 +31,15 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </remarks>
 internal sealed partial class MasterKeyVault
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     private const int MaxBackoffSeconds = 30;
 
     private readonly MasterKeyResolver _resolver;
     private readonly TimeProvider _time;
+
+    /// <summary>开启、修改与 rehash 时新头用的 Argon2id 参数;生产恒为 <see cref="Argon2Cost.Production" />。解锁按头里记着的参数派生,不看它。</summary>
+    private readonly Argon2Cost _kdfCost;
 
     /// <summary>加解密与换密钥串、换状态时持有(都很快)。</summary>
     private readonly Lock _keysGate = new();
@@ -53,9 +59,14 @@ internal sealed partial class MasterKeyVault
 
     /// <summary>解析一次本机加密密钥并构造(可能阻塞:密钥链解锁要等用户)。</summary>
     public MasterKeyVault(MasterKeyResolver resolver, TimeProvider? time = null)
+        : this(resolver, time, Argon2Cost.Production) { }
+
+    /// <summary>同上,另给新头的 Argon2id 参数(测试用,见 <see cref="Argon2Cost" />)。</summary>
+    internal MasterKeyVault(MasterKeyResolver resolver, TimeProvider? time, Argon2Cost kdfCost)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _time = time ?? TimeProvider.System;
+        _kdfCost = kdfCost;
         MasterKeyResolution resolution = resolver.Resolve();
         _ring = resolution.Ring;
         _sealed = resolution.Sealed;
@@ -118,6 +129,18 @@ internal sealed partial class MasterKeyVault
             lock (_keysGate)
             {
                 return _sealed?.Header?.RecoverySalt is not null;
+            }
+        }
+    }
+
+    /// <summary>主密码开着且开了快速解锁时,头里的那份登记;否则为 null。</summary>
+    public QuickUnlockHeader? QuickUnlock
+    {
+        get
+        {
+            lock (_keysGate)
+            {
+                return _status.MasterPasswordEnabled ? _sealed?.Header?.QuickUnlock : null;
             }
         }
     }
@@ -223,8 +246,63 @@ internal sealed partial class MasterKeyVault
         }
     }
 
+    /// <summary>
+    /// 用 Windows Hello / Touch ID 解锁:由平台验证用户、交回那 32 字节,派生出解快速解锁那一条的密钥。
+    /// 系统验证框弹着的这段时间一直阻塞:只在后台线程上调。
+    /// </summary>
+    /// <remarks>
+    /// 取消、平台那一份失效、解不开都不计输错,也不受输错主密码之后的退避限制 —— 那是挡「坐在电脑前一个个试口令」的,
+    /// 平台自己有验证次数的限制。与恢复码一样不做解锁后的收尾(明文存着的密钥要有主密码那一份 KEK 才包得上)。
+    /// </remarks>
+    /// <param name="platform">这台设备的快速解锁实现。</param>
+    /// <param name="ownerWindow">系统验证框的父窗口句柄;没有时为 0。</param>
+    /// <param name="prompt">验证框上的说明。</param>
+    public MasterPasswordUnlockResult UnlockWithQuickUnlock(IQuickUnlockPlatform platform, nint ownerWindow, string prompt)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        lock (_operationGate)
+        {
+            if (Precheck(honorBackoff: false) is { } early)
+            {
+                return early;
+            }
+            SealedKeys sealedKeys = _sealed!;
+            if (sealedKeys.Header!.QuickUnlock is not { } quick || quick.Kind != platform.Kind)
+            {
+                // 没开,或者数据目录是从另一个平台拷来的(Touch ID 的登记到了 Windows 上)。
+                return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
+            QuickUnlockSecretResult retrieved = platform.Retrieve(quick.CredentialId, quick.Blob, ownerWindow, prompt);
+            switch (retrieved.Status)
+            {
+                case QuickUnlockSecretStatus.Ok:
+                    break;
+                case QuickUnlockSecretStatus.Canceled:
+                    return new(MasterPasswordUnlockStatus.Canceled);
+                default:
+                    if (Log.IsEnabled(LogLevel.Information))
+                    {
+                        Log.LogInformation("Quick unlock ({Kind}) is unavailable: {Error}", quick.Kind, retrieved.Error);
+                    }
+                    return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
+            byte[] secret = retrieved.Value!;
+            byte[] key = MasterPasswordKdf.DeriveQuickUnlockKey(secret, quick.Salt);
+            CryptographicOperations.ZeroMemory(secret);
+            try
+            {
+                return Open(sealedKeys, WrapKind.QuickUnlock, quick.WrapId, key, passwordKek: null);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+        }
+    }
+
     /// <summary>解锁前的几种早退:没开、已解、要等、没东西可解。</summary>
-    private MasterPasswordUnlockResult? Precheck()
+    /// <param name="honorBackoff">输错主密码之后的退避也算(快速解锁不受它限制)。</param>
+    private MasterPasswordUnlockResult? Precheck(bool honorBackoff = true)
     {
         lock (_keysGate)
         {
@@ -237,7 +315,7 @@ internal sealed partial class MasterKeyVault
                 return new(MasterPasswordUnlockStatus.AlreadyUnlocked);
             }
             TimeSpan left = _notBefore - _time.GetUtcNow();
-            if (left > TimeSpan.Zero)
+            if (honorBackoff && left > TimeSpan.Zero)
             {
                 return new(MasterPasswordUnlockStatus.Throttled, left);
             }
@@ -289,7 +367,10 @@ internal sealed partial class MasterKeyVault
             if (wrapped.Slot.KeychainId is { } entryId && entryId != id)
             {
                 // 解得开,却不是这个条目名下的那把(条目被人换过):不用它,也不动它。
-                Trace.WriteLine($"[Secrets] Keychain entry {entryId} unwraps to a different key; ignoring it");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Keychain entry {EntryId} unwraps to a different key; ignoring it", entryId);
+                }
                 CryptographicOperations.ZeroMemory(dek);
                 continue;
             }
@@ -301,12 +382,17 @@ internal sealed partial class MasterKeyVault
     /// <summary>解开的一个位置。</summary>
     private sealed record OpenedKey(WrappedKey Wrapped, string Id, byte[] Key);
 
-    /// <summary>逐个解包;解开至少一把就算解锁成功,接着做收尾。</summary>
+    /// <summary>逐个解包;解开至少一把就算解锁成功,接着做收尾(只在用主密码解开时)。</summary>
     private MasterPasswordUnlockResult Open(SealedKeys sealedKeys, WrapKind kind, byte[]? wrapId, byte[] key, byte[]? passwordKek)
     {
         List<OpenedKey> opened = UnwrapAll(sealedKeys, kind, wrapId, key, out bool anyCandidate);
         if (opened.Count == 0)
         {
+            if (kind == WrapKind.QuickUnlock)
+            {
+                // 平台交回的那 32 字节解不开(条目被换过、登记与包裹对不上):不是有人在猜,不计输错。
+                return new(MasterPasswordUnlockStatus.QuickUnlockUnavailable);
+            }
             return anyCandidate ? RecordFailure() : new(MasterPasswordUnlockStatus.NothingToUnlock);
         }
         // 密钥串:解开的(第一把用来加密)+ 明文存着的那几把;同一把只留一份。
@@ -331,17 +417,25 @@ internal sealed partial class MasterKeyVault
             _failures = 0;
             _notBefore = default;
             _ring = new(keys, _status);
-            _unlockedWithRecoveryCode = passwordKek is null;
+            _unlockedWithRecoveryCode = kind == WrapKind.Recovery;
             _openedSlotIds.Clear();
             foreach (OpenedKey o in opened)
             {
                 _openedSlotIds[o.Wrapped.Slot] = o.Id;
             }
         }
-        Trace.WriteLine($"[Secrets] Unlocked {ids.Count} key(s) with the {(passwordKek is null ? "recovery code" : "master password")}");
+        if (Log.IsEnabled(LogLevel.Information))
+        {
+            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, kind switch
+            {
+                WrapKind.Recovery => "recovery code",
+                WrapKind.QuickUnlock => "quick unlock",
+                _ => "master password"
+            });
+        }
         if (passwordKek is not null)
         {
-            // 用恢复码解开的不收尾:明文存着的那几把留到设了新主密码时再包(这会儿没有主密码那一份 KEK)。
+            // 用恢复码 / 快速解锁解开的不收尾:明文存着的那几把留到下次用主密码解锁时再包(这会儿没有主密码那一份 KEK)。
             AfterPasswordUnlock(sealedKeys, opened, passwordKek);
         }
         foreach (OpenedKey o in opened)
@@ -373,12 +467,18 @@ internal sealed partial class MasterKeyVault
             if (_resolver.TryWriteSlot(plain.Slot, bytes))
             {
                 wrapped.Add(new(plain.Slot, envelope, bytes));
-                Trace.WriteLine($"[Secrets] Wrapped the unprotected key in {plain.Slot} with the master password");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("Wrapped the unprotected key in {Slot} with the master password", plain.Slot);
+                }
             }
             else
             {
                 plainLeft.Add(plain);
-                Trace.WriteLine($"[Secrets] {plain.Slot} still holds an unwrapped key; will retry at the next unlock");
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("{Slot} still holds an unwrapped key; will retry at the next unlock", plain.Slot);
+                }
             }
         }
         // 修改主密码中途留下的、编号对不上当前头的旧记录:清掉。
@@ -417,6 +517,7 @@ internal sealed partial class MasterKeyVault
     {
         WrapKind.Password => record.WrapId.AsSpan().SequenceEqual(header.PasswordWrapId),
         WrapKind.Recovery => header.RecoveryWrapId is { } id && record.WrapId.AsSpan().SequenceEqual(id),
+        WrapKind.QuickUnlock => header.QuickUnlock is { } quick && record.WrapId.AsSpan().SequenceEqual(quick.WrapId),
         _ => false
     };
 
@@ -430,7 +531,7 @@ internal sealed partial class MasterKeyVault
         }
         if (!allPlain || !_resolver.TryDeleteHeader())
         {
-            Trace.WriteLine("[Secrets] Could not finish turning the master password off; will retry at the next unlock");
+            Log.LogWarning("Could not finish turning the master password off; will retry at the next unlock");
             return;
         }
         lock (_keysGate)
@@ -438,7 +539,7 @@ internal sealed partial class MasterKeyVault
             _sealed = null;
             _status = WithMasterPassword(_status, enabled: false, MasterPasswordProblem.None);
         }
-        Trace.WriteLine("[Secrets] Finished turning the master password off");
+        Log.LogInformation("Finished turning the master password off");
     }
 
     /// <summary>状态的一份拷贝,换掉主密码那两项。</summary>

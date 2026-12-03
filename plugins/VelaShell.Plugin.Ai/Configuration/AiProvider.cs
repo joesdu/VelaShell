@@ -138,14 +138,26 @@ public sealed class AiProvider
     /// </summary>
     public string? CatalogId { get; set; }
 
-    /// <summary>
-    /// 订阅登录的参数;<see cref="Auth" /> 不是 <see cref="AuthMethod.Subscription" /> 时为 null。
-    /// 令牌本身不在这儿 —— 那是机密,单独存(键 <c>oauth:&lt;Id&gt;</c>)。
-    /// </summary>
+    /// <summary>仅保留旧接口；配置中的 OAuth 参数可能含客户端机密，不再读写。</summary>
+    [JsonIgnore]
     public OAuthConfig? OAuth { get; set; }
 
     /// <summary>该供应商下的模型。</summary>
     public List<AiModelConfig> Models { get; set; } = [];
+
+    /// <summary>Presentation order only. Models retains its configuration order for default selection and failover.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? InventoryModelOrder { get; set; }
+
+    internal IEnumerable<AiModelConfig> InventoryModels()
+    {
+        if (InventoryModelOrder is not { Count: > 0 }) return Models;
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string id in InventoryModelOrder)
+            if (!string.IsNullOrEmpty(id)) ranks.TryAdd(id, ranks.Count);
+        // Stable sort appends newly added models in their original order; deleted IDs simply have no row.
+        return Models.OrderBy(m => ranks.GetValueOrDefault(m.Id, int.MaxValue));
+    }
 
     /// <summary>
     /// 这一家的可用模型 id(见 <see cref="ModelsDevCatalog" />);空 = 还没拉过或那边没收录。
@@ -217,35 +229,9 @@ public sealed class AiProvider
     /// </remarks>
     public string UnsupportedParameters { get; set; } = "";
 
-    /// <summary>订阅登录且参数齐全(能真的发起一次登录)。</summary>
-    /// <remarks>
-    /// 目录里带占位端点、等着用户填客户端 id 的那几条(Azure / 自定义)在这里必须判 false ——
-    /// 不然点「登录」会发出一个 <c>client_id=</c> 空着的请求,换回来一句服务端的天书,
-    /// 而用户真正该看到的是"先把客户端 id 填上"。
-    /// </remarks>
+    /// <summary>不再提供帐户登录。</summary>
     [JsonIgnore]
-    public bool CanSignIn => Auth == AuthMethod.Subscription && OAuth is { } oauth && Ready(oauth);
-
-    /// <summary>这一套 OAuth 参数够不够发起一次登录。每种流程要的东西不一样,分开判。</summary>
-    private static bool Ready(OAuthConfig oauth)
-    {
-        // OpenRouter 那一路本来就没有 client_id,别把它一起卡掉
-        if (oauth.Flow != OAuthFlow.OpenRouterPkce && string.IsNullOrWhiteSpace(oauth.ClientId))
-        {
-            return false;
-        }
-        return oauth.Flow switch
-        {
-            // 设备码类要的是设备码地址,用不到授权页(别只判 DeviceCode 一个值 ——
-            // 两段式的 Copilot 也是设备码起手,漏了它就永远"登不了")
-            OAuthFlow.DeviceCode or OAuthFlow.GitHubCopilotDevice =>
-                !string.IsNullOrWhiteSpace(oauth.DeviceCodeUrl) && !string.IsNullOrWhiteSpace(oauth.TokenUrl),
-            // 隐式流<b>没有 token 端点</b> —— 令牌直接从授权页的 #fragment 回来。
-            // 拿 TokenUrl 一刀切会把这一路整条判死,而界面上只会显示"登不了",查不出为什么
-            OAuthFlow.ImplicitFragment => !string.IsNullOrWhiteSpace(oauth.AuthorizationUrl),
-            _ => !string.IsNullOrWhiteSpace(oauth.AuthorizationUrl) && !string.IsNullOrWhiteSpace(oauth.TokenUrl)
-        };
-    }
+    public bool CanSignIn { get; } = false;
 }
 
 /// <summary>
@@ -453,6 +439,22 @@ public sealed class ResolvedModel
         => level is null ? this : new ResolvedModel(Provider, Config) { ReasoningOverride = level };
 }
 
+/// <summary>一个已安装扩展包的状态(见 ai-plan §12.4)。</summary>
+public sealed class ExtensionPackState
+{
+    /// <summary>扩展包 id(安装目录名)。</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>是否启用:停用时它的技能、命令与 MCP 服务器全部撤下。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// 用户确认过的 MCP 启动信息指纹;与清单当前的指纹不一致(升级或文件被改)时,这个扩展包的 MCP 服务器不启动,直到重新确认。
+    /// 不带 MCP 的扩展包为 null。
+    /// </summary>
+    public string? ApprovedMcpFingerprint { get; set; }
+}
+
 /// <summary>插件持久化设置(经 Storage 存 JSON)。</summary>
 public sealed class AiSettings
 {
@@ -478,6 +480,18 @@ public sealed class AiSettings
 
     /// <summary>不想暴露给模型的内置工具名,每行一条(见"配置工具"窗口)。</summary>
     public string DisabledBuiltinTools { get; set; } = "";
+
+    /// <summary>停用的技能名,每行一条(见"配置工具"窗口的技能组);停用的技能不进技能目录,也不能被调用。</summary>
+    public string DisabledSkills { get; set; } = "";
+
+    /// <summary>
+    /// 记忆总开关(默认开):关掉时不往系统提示词里放记忆清单,也不给保存 / 修改 / 删除记忆的工具;已存的记忆原样保留。
+    /// 只影响桌面面板(IM 与对外 MCP 本来就不用记忆)。
+    /// </summary>
+    public bool MemoryEnabled { get; set; } = true;
+
+    /// <summary>已安装扩展包的状态(启用与否、用户确认过的 MCP 指纹);文件本身在插件数据目录的 <c>extensions/</c> 下。</summary>
+    public List<ExtensionPackState> ExtensionPacks { get; set; } = [];
 
     /// <summary>旧版的 Agent 开关。仅用于迁移 —— 读到 true 就折算成 <see cref="ChatMode.Agent" />。</summary>
     /// <remarks>不要在新代码里用它;<see cref="Migrate" /> 跑完之后它就没有意义了。</remarks>

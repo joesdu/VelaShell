@@ -1,7 +1,9 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
+using VelaShell.Core.Resources;
 
 namespace VelaShell.Infrastructure.Persistence;
 
@@ -17,26 +19,38 @@ namespace VelaShell.Infrastructure.Persistence;
 /// 解锁框只有一个:<see cref="EnsureUnlockedAsync" /> 的并发交互式请求共用同一个框的结果;用户取消后排着的请求一起拿到 false,
 /// 不再逐个弹。界面层注册 <see cref="IMasterPasswordPrompt" />(容器里取不到时 —— headless、测试 —— 交互式请求也只能是 false)。
 /// </para>
+/// <para>
+/// 快速解锁(Windows Hello / Touch ID)由 <see cref="IQuickUnlockPlatform" /> 提供(<see cref="QuickUnlockPlatforms.ForCurrentPlatform" />),
+/// 这里只负责把它交给 vault、在线程池上跑、记审计。
+/// </para>
 /// </remarks>
 public sealed partial class MasterPasswordService : IMasterPasswordService
 {
+    private static readonly ILogger Log = AppLog.For("Secrets");
+
     private readonly AesSecretProtector _protector;
     private readonly Func<IMasterPasswordPrompt?> _prompt;
     private readonly Lock _promptGate = new();
     private Task<bool>? _pendingPrompt;
+    private readonly IAuditLogService? _audit;
+    private readonly IQuickUnlockPlatform? _quickUnlock;
 
-    /// <summary>构造。</summary>
+    /// <summary>构造(快速解锁按当前平台挑)。</summary>
     /// <param name="protector">应用的机密保护器(密钥与主密码那一层在它里面)。</param>
     /// <param name="prompt">取界面层的解锁框;null 或取不到时交互式请求一律为 false。</param>
     /// <param name="audit">审计日志(开启 / 关闭 / 修改 / 忘记各记一条,只记动作);没有时不记。</param>
     public MasterPasswordService(AesSecretProtector protector, Func<IMasterPasswordPrompt?>? prompt = null, IAuditLogService? audit = null)
+        : this(protector, prompt, audit, QuickUnlockPlatforms.ForCurrentPlatform()) { }
+
+    /// <summary>同上,另给快速解锁的实现(测试用假平台;null = 这个平台没有)。</summary>
+    internal MasterPasswordService(AesSecretProtector protector, Func<IMasterPasswordPrompt?>? prompt, IAuditLogService? audit,
+        IQuickUnlockPlatform? quickUnlock)
     {
         _protector = protector ?? throw new ArgumentNullException(nameof(protector));
         _prompt = prompt ?? (static () => null);
         _audit = audit;
+        _quickUnlock = quickUnlock;
     }
-
-    private readonly IAuditLogService? _audit;
 
     private MasterKeyVault Vault => _protector.Vault;
 
@@ -109,7 +123,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] The unlock prompt failed: {ex.Message}");
+            Log.LogWarning("The unlock prompt failed: {Error}", ex.Message);
             return false;
         }
     }
@@ -139,6 +153,66 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         return Task.Run(() => Finish(Vault.UnlockWithRecoveryCode(recoveryCode)), CancellationToken.None).WaitAsync(cancellationToken);
     }
 
+    /// <inheritdoc />
+    public QuickUnlockKind QuickUnlockKind => _quickUnlock?.Kind ?? QuickUnlockKind.None;
+
+    /// <inheritdoc />
+    public bool HasQuickUnlock => Vault.QuickUnlock is not null;
+
+    /// <inheritdoc />
+    public Task<QuickUnlockAvailability> GetQuickUnlockAvailabilityAsync(CancellationToken cancellationToken = default) =>
+        _quickUnlock is not { } platform
+            ? Task.FromResult(new QuickUnlockAvailability(QuickUnlockKind.None, false))
+            : Task.Run(platform.CheckAvailability, CancellationToken.None).WaitAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task<MasterPasswordUnlockResult> UnlockWithQuickUnlockAsync(nint ownerWindow, CancellationToken cancellationToken = default)
+    {
+        if (_quickUnlock is not { } platform)
+        {
+            return Task.FromResult(new MasterPasswordUnlockResult(MasterPasswordUnlockStatus.QuickUnlockUnavailable));
+        }
+        return Task.Run(() => Finish(Vault.UnlockWithQuickUnlock(platform, ownerWindow, PromptText(platform.Kind))), CancellationToken.None)
+            .WaitAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MasterPasswordChangeResult> EnableQuickUnlockAsync(byte[] passwordUtf8, nint ownerWindow, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(passwordUtf8);
+        if (_quickUnlock is not { } platform)
+        {
+            CryptographicOperations.ZeroMemory(passwordUtf8);
+            return Task.FromResult(new MasterPasswordChangeResult(MasterPasswordChangeStatus.QuickUnlockUnavailable));
+        }
+        return RunChange(() => Vault.EnableQuickUnlock(passwordUtf8, platform, ownerWindow, PromptText(platform.Kind)),
+            AuditActions.MasterPasswordQuickUnlockEnabled, static r => r.Detail ?? string.Empty, passwordUtf8).WaitAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MasterPasswordChangeResult> DisableQuickUnlockAsync(CancellationToken cancellationToken = default)
+    {
+        if (!HasQuickUnlock)
+        {
+            return Task.FromResult(new MasterPasswordChangeResult(MasterPasswordChangeStatus.Done));
+        }
+        return RunChange(() => Vault.DisableQuickUnlock(_quickUnlock), AuditActions.MasterPasswordQuickUnlockDisabled, static _ => string.Empty)
+            .WaitAsync(cancellationToken);
+    }
+
+    /// <summary>系统验证框上的说明(Touch ID 的接在「VelaShell 正尝试……」后面,所以是半句话)。</summary>
+    private static string PromptText(QuickUnlockKind kind) =>
+        Strings.Get(kind == QuickUnlockKind.TouchId ? "MasterPassword_QuickUnlockPromptMac" : "MasterPassword_QuickUnlockPromptWindows");
+
+    /// <summary>关闭主密码之后,系统里登记的快速解锁密钥已经没有任何东西可开:顺手删掉(尽力而为)。</summary>
+    private void RemoveQuickUnlockKey(QuickUnlockHeader quick)
+    {
+        if (_quickUnlock is { } platform && platform.Kind == quick.Kind && !platform.Remove(quick.CredentialId))
+        {
+            Log.LogWarning("Could not remove the quick unlock key from the system after turning the master password off");
+        }
+    }
+
     /// <summary>解开了就广播(在线程池上;调用方取消了等待也照样广播 —— 解锁已经生效)。</summary>
     private MasterPasswordUnlockResult Finish(MasterPasswordUnlockResult result)
     {
@@ -157,7 +231,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] An unlock listener failed: {ex.Message}");
+            Log.LogWarning("An unlock listener failed: {Error}", ex.Message);
         }
     }
 
@@ -168,14 +242,14 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         {
             return false;
         }
-        Trace.WriteLine("[Secrets] Locked: the local encryption keys were cleared from memory");
+        Log.LogInformation("Locked: the local encryption keys were cleared from memory");
         try
         {
             Locked?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[Secrets] A lock listener failed: {ex.Message}");
+            Log.LogWarning("A lock listener failed: {Error}", ex.Message);
         }
         return true;
     }
@@ -186,9 +260,19 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
             _ => createRecoveryCode ? "with recovery code" : "without recovery code", passwordUtf8).WaitAsync(cancellationToken);
 
     /// <inheritdoc />
-    public Task<MasterPasswordChangeResult> DisableAsync(byte[] passwordUtf8, CancellationToken cancellationToken = default) =>
-        RunChange(() => Vault.Disable(passwordUtf8), AuditActions.MasterPasswordDisabled, static _ => string.Empty, passwordUtf8)
-            .WaitAsync(cancellationToken);
+    public Task<MasterPasswordChangeResult> DisableAsync(byte[] passwordUtf8, CancellationToken cancellationToken = default)
+    {
+        QuickUnlockHeader? quick = Vault.QuickUnlock;
+        return RunChange(() =>
+        {
+            MasterPasswordChangeResult result = Vault.Disable(passwordUtf8);
+            if (result.Status == MasterPasswordChangeStatus.Done && quick is not null)
+            {
+                RemoveQuickUnlockKey(quick);
+            }
+            return result;
+        }, AuditActions.MasterPasswordDisabled, static _ => string.Empty, passwordUtf8).WaitAsync(cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<MasterPasswordChangeResult> ChangeAsync(byte[] currentUtf8, byte[] nextUtf8, CancellationToken cancellationToken = default) =>
@@ -235,7 +319,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine($"[Secrets] A master password state listener failed: {ex.Message}");
+                    Log.LogWarning("A master password state listener failed: {Error}", ex.Message);
                 }
                 if (result.Status == MasterPasswordChangeStatus.Done && !Vault.IsLocked)
                 {
@@ -264,7 +348,7 @@ public sealed partial class MasterPasswordService : IMasterPasswordService
         catch (Exception ex)
         {
             // 审计写不进去不影响主密码本身(那已经落盘了)。
-            Trace.WriteLine($"[Secrets] Could not write the master password audit entry: {ex.Message}");
+            Log.LogWarning("Could not write the master password audit entry: {Error}", ex.Message);
         }
     }
 }

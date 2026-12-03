@@ -143,6 +143,16 @@ public partial class GeneralSettingsPage : UserControl
 
     private void MasterPasswordDisable_Click(object? sender, RoutedEventArgs e) => OpenMasterPasswordDialog(MasterPasswordDialogMode.Disable);
 
+    private void QuickUnlockEnable_Click(object? sender, RoutedEventArgs e) => OpenMasterPasswordDialog(MasterPasswordDialogMode.EnableQuickUnlock);
+
+    private void QuickUnlockDisable_Click(object? sender, RoutedEventArgs e) => FireAndForget.Run(async () =>
+    {
+        if (DataContext is SettingsViewModel viewModel)
+        {
+            await viewModel.MasterPasswordSettings.DisableQuickUnlockAsync();
+        }
+    });
+
     private void MasterPasswordUnlock_Click(object? sender, RoutedEventArgs e) => FireAndForget.Run(async () =>
     {
         if (DataContext is SettingsViewModel viewModel)

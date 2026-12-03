@@ -1,0 +1,60 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- In light palettes the surface and the canvas can coincide; use the sidebar tint for the cards. -->
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <ControlTheme x:Key="ModelWorkspaceCardSurface" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource VelaBgSurface}" />
+          </ControlTheme>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <ControlTheme x:Key="ModelWorkspaceCardSurface" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource VelaBgSidebar}" />
+          </ControlTheme>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+  <Style Selector="Border.editorCard">
+    <Setter Property="Theme" Value="{DynamicResource ModelWorkspaceCardSurface}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="14" />
+  </Style>
+  <Style Selector="TextBlock.sectionLabel">
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize13}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.hint, TextBlock.dim">
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+  </Style>
+  <Style Selector="Border.editorTag">
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Border.editorTag > TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
+  </Style>
+  <Style Selector="TextBox, ComboBox">
+    <Setter Property="Background" Value="{DynamicResource VelaBgTerminal}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="{DynamicResource VelaFontSize12}" />
+    <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+    <Setter Property="MinHeight" Value="31" />
+    <Setter Property="Padding" Value="8,5" />
+  </Style>
+</Styles>

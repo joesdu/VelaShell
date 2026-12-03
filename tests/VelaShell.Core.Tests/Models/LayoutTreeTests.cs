@@ -10,6 +10,8 @@ namespace VelaShell.Core.Tests.Models;
 [TestClass]
 public sealed class LayoutTreeTests
 {
+    private static readonly JsonSerializerOptions TemplateOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
+
     private static LayoutDocument Doc(string title, bool pinned = false) =>
         new() { Kind = LayoutDocumentKind.Terminal, ProfileId = Guid.NewGuid(), Title = title, IsPinned = pinned };
 
@@ -146,9 +148,8 @@ public sealed class LayoutTreeTests
               }
             }
             """;
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
-        LayoutTemplate template = JsonSerializer.Deserialize<LayoutTemplate>(json, options)!;
+        LayoutTemplate template = JsonSerializer.Deserialize<LayoutTemplate>(json, TemplateOptions)!;
         LayoutNode pruned = LayoutTree.Prune(template.Root, _ => true)!;
 
         Assert.AreEqual("prod", template.Name);

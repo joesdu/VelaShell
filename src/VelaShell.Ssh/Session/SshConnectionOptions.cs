@@ -59,6 +59,9 @@ public sealed record SshConnectionOptions
     /// </remarks>
     public IReadOnlyList<SshCredential> Credentials { get; init; } = [];
 
+    /// <summary>不询问用户：仍验证主机密钥，只尝试不需要交互的凭据。默认关闭，与控制台无关。</summary>
+    public bool BatchMode { get; init; }
+
     /// <summary>主机密钥策略。</summary>
     /// <remarks>
     /// 默认是<b>按 <c>known_hosts</c> 且没见过就拒绝</b> ——

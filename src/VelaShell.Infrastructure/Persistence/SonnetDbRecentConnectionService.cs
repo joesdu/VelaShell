@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using SonnetDB.Model;
 using SonnetDB.Sql.Execution;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Infrastructure.Persistence;
@@ -12,6 +14,8 @@ namespace VelaShell.Infrastructure.Persistence;
 /// </summary>
 public sealed class SonnetDbRecentConnectionService(SonnetDbEngine engine) : IRecentConnectionService
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     private readonly SonnetDbEngine _engine = engine ?? throw new ArgumentNullException(nameof(engine));
 
     /// <summary>
@@ -99,8 +103,10 @@ public sealed class SonnetDbRecentConnectionService(SonnetDbEngine engine) : IRe
             .ConfigureAwait(false);
         if (affected < 0)
         {
-            System.Diagnostics.Trace.WriteLine(
-                $"[VelaShell] conn_history retention: DELETE by time is not supported, nothing was pruned (cutoff {cutoff:O}).");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("conn_history retention: DELETE by time is not supported, nothing was pruned (cutoff {Cutoff:O}).", cutoff);
+            }
         }
     }
 

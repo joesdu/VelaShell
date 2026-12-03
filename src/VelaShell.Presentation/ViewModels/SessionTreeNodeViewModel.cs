@@ -31,6 +31,12 @@ public sealed class SessionTreeNodeViewModel(
     public bool CanOpenSftp => IsSshProfile || IsSftpProfile;
 
     /// <summary>
+    /// 连接是否填了主机地址(IP 或域名):决定右键菜单「复制 IP/域名」显不显示。
+    /// 有的插件协议(S3 之类)不用主机字段,那时这一项没有可复制的内容。
+    /// </summary>
+    public bool HasHost { get; init; }
+
+    /// <summary>
     /// 从连接类型看,能否作为「在双栏 SFTP 中打开」的一栏:SSH / SFTP / FTP / 插件协议。
     /// </summary>
     /// <remarks>
@@ -237,7 +243,7 @@ public sealed class SessionTreeNodeViewModel(
     } = SessionStatus.Disconnected;
 
     /// <summary>
-    /// 同步输入频道字母(A/B/C/D),显示在状态圆点之前并以频道色着色(颜色由视图层
+    /// 同步输入频道字母(A/B/C/D/E/F),显示在状态圆点之前并以频道色着色(颜色由视图层
     /// 按字母解析);空串 = 该配置没有任何标签在频道中。由宿主随标签的频道变化上报。
     /// </summary>
     public string SyncChannelLetter
@@ -313,6 +319,28 @@ public sealed class SessionTreeNodeViewModel(
         set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
-    /// <summary>该分组节点下的子节点集合(会话或子分组)。</summary>
+    /// <summary>该分组节点下的子节点集合(子分组或直属会话)。</summary>
     public ObservableCollection<SessionTreeNodeViewModel> Children { get; } = [];
+
+    /// <summary>包含后代分组在内的连接数，与整组打开和删除的范围一致。</summary>
+    public int SessionCount => IsGroup ? Children.Sum(child => child.SessionCount) : 1;
+
+    internal void RefreshSessionCount() => this.RaisePropertyChanged(nameof(SessionCount));
+
+    /// <summary>该节点所属的父分组。根级分组与未分组会话为 null。</summary>
+    public SessionTreeNodeViewModel? ParentGroup { get; internal set; }
+
+    /// <summary>该节点在分组树中的深度,根分组为 0。</summary>
+    public int Depth
+    {
+        get;
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>分组的完整显示路径,会话节点使用其所属分组路径。</summary>
+    public string GroupPath
+    {
+        get;
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
+    } = isGroup ? name : string.Empty;
 }

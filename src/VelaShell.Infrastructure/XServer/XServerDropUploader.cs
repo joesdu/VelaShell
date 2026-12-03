@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Sftp;
@@ -57,6 +58,8 @@ public interface IXServerDropUploader
 /// </remarks>
 public sealed class SftpXServerDropUploader : IXServerDropUploader
 {
+    private static readonly ILogger Log = AppLog.For("XServer");
+
     /// <summary>远端临时目录的前缀;后面是 32 位小写十六进制(<see cref="Guid.ToString(string)" /> 的 <c>N</c>)。</summary>
     internal const string DirectoryPrefix = "/tmp/velashell-drop-";
 
@@ -269,7 +272,7 @@ public sealed class SftpXServerDropUploader : IXServerDropUploader
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] cleaning up dropped files on {label} failed (ignored): {ex.Message}");
+            Log.LogWarning("cleaning up dropped files on {Label} failed (ignored): {Error}", label, ex.Message);
         }
         finally
         {
@@ -328,7 +331,7 @@ public sealed class SftpXServerDropUploader : IXServerDropUploader
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[XServer] could not remove {directory} (ignored): {ex.Message}");
+            Log.LogWarning("could not remove {Directory} (ignored): {Error}", directory, ex.Message);
             return false;
         }
     }

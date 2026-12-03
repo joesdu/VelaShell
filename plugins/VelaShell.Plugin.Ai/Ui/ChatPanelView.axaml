@@ -152,6 +152,14 @@
       <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
+    <Style Selector="Border.runtimeCard">
+      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Margin" Value="2,6,2,0" />
+    </Style>
     <Style Selector="Border.toolCard">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
@@ -332,6 +340,26 @@
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- 「你应该知道」条目:与已修改文件行同一套留白;正文可换行,说明用次要色 -->
+    <Style Selector="Border.noteRow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="16,3,0,3" />
+    </Style>
+    <Style Selector="Border.noteRow:pointerover">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+    </Style>
+    <Style Selector="TextBlock.noteTitle">
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.noteDetail">
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
     <Style Selector="Border.changedFileRow">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="CornerRadius" Value="3" />
@@ -389,6 +417,9 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Height" Value="22" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button#SendButton:not(:focus)">
+      <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Grid#InputToolbar ComboBox">
       <Setter Property="Padding" Value="8,0,0,0" />
@@ -698,7 +729,7 @@
   </UserControl.Styles>
 
   <DockPanel Margin="10">
-    <!-- 顶栏:会话(SSH)| 历史 / 新会话 / 设置。
+    <!-- 顶栏:会话(SSH)| 历史 / 新会话 / 协作接入 / 设置。
          模型选择与 Agent 开关不在这里 —— 它们跟着输入框走(见下方 InputToolbar),
          与 GitHub Copilot 一致:决定"这条消息怎么发"的东西,应当挨着输入框。 -->
     <Grid x:Name="TopBar" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -723,18 +754,25 @@
         </ToggleButton>
         <!-- 三枚动作统一 26×30 图标钮:原来「新会话」带文字,面板一窄就把会话名挤没了;
              文案走 ToolTip(见 ApplyLoc)。 -->
-        <Button x:Name="NewChatButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
+        <Button x:Name="NewChatButton" Theme="{StaticResource AiChipButtonTheme}" Width="30" Padding="0">
           <Viewbox Width="13" Height="13">
             <Path Width="24" Height="24" Data="{DynamicResource Icon.plus}"
-                  Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
+                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2"
+                  StrokeLineCap="Round" StrokeJoin="Round" />
+          </Viewbox>
+        </Button>
+        <Button x:Name="CollaborationButton" Theme="{StaticResource AiChipButtonTheme}" Width="30" Padding="0">
+          <Viewbox Width="13" Height="13">
+            <Path Width="24" Height="24" Data="{StaticResource AiIcon.cable}"
+                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2"
                   StrokeLineCap="Round" StrokeJoin="Round" />
           </Viewbox>
         </Button>
         <!-- 设置:独立窗口(以前是挤在面板中间和聊天流三选一) -->
-        <Button x:Name="SettingsButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Height="26" Width="30" Padding="0">
+        <Button x:Name="SettingsButton" Theme="{StaticResource AiChipButtonTheme}" Width="30" Padding="0">
           <Viewbox Width="13" Height="13">
             <Path Width="24" Height="24" Data="{StaticResource AiIcon.brain}"
-                  Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
+                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2"
                   StrokeLineCap="Round" StrokeJoin="Round" />
           </Viewbox>
         </Button>
@@ -770,14 +808,30 @@
                 HorizontalAlignment="Left" HorizontalContentAlignment="Stretch">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="ui:WorkspaceNavItem">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
-              <Viewbox Width="11" Height="11" VerticalAlignment="Center">
+            <!-- 间距用 Margin 而不是 ColumnSpacing:移除钮在收起的芯片里是隐藏的,
+                 ColumnSpacing 会照样给那一空列留 5px,芯片右侧就多出一截。 -->
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+              <Viewbox Width="11" Height="11" Margin="0,0,5,0" VerticalAlignment="Center">
                 <Path Width="24" Height="24" Data="{StaticResource AiIcon.box}"
                       Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
                       StrokeLineCap="Round" StrokeJoin="Round" />
               </Viewbox>
               <TextBlock Grid.Column="1" Text="{Binding Text}" Foreground="{DynamicResource VelaTextSecondary}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <!-- 把这个工作区从清单里拿掉(不动磁盘上的目录)。只在展开的下拉行里可见,
+                   显隐与提示文案由 SyncWorkspaceRemove 写。 -->
+              <Button x:Name="WorkspaceRemoveButton" Grid.Column="2"
+                      Theme="{StaticResource AiGhostIconButtonTheme}"
+                      Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="False"
+                      Click="OnWorkspaceRemoveClick"
+                      AttachedToVisualTree="OnWorkspaceRemoveAttached"
+                      DataContextChanged="OnWorkspaceRemoveDataContextChanged">
+                <Viewbox Width="10" Height="10">
+                  <Path Width="24" Height="24" Data="{StaticResource AiIcon.x}"
+                        Stroke="{DynamicResource VelaTextSecondary}" StrokeThickness="2"
+                        StrokeLineCap="Round" StrokeJoin="Round" />
+                </Viewbox>
+              </Button>
             </Grid>
           </DataTemplate>
         </ComboBox.ItemTemplate>
@@ -969,10 +1023,16 @@
     <!-- 本段对话里 Agent 改过的文件(仿 VS Code Copilot):标题「N 个文件已更改 +X −Y」,点开列出各文件,
          点文件在主窗口标签区打开差异文档。内容在代码里建(见 ChatPanelView.ChangedFiles.cs)。 -->
     <Border x:Name="ChangedFilesBar" Classes="changedFiles" DockPanel.Dock="Bottom" IsVisible="False" Margin="2,6,2,0" />
+    <!-- 「你应该知道」:主模型经 note_for_user 标出的风险 / 待办 / 要紧发现,回复滚走了也还在这里。
+         可折叠、可逐条关掉;内容在代码里建(见 ChatPanelView.Notes.cs)。 -->
+    <Border x:Name="NotesBar" Classes="changedFiles" DockPanel.Dock="Bottom" IsVisible="False" Margin="2,6,2,0" />
     <!-- 排队中的插话:上一轮还没答完时补发的消息,点一枚芯片可撤回(见 ChatPanelView.Steering.cs)。
          摆在附件行之上 —— 附件属于"正在写的这一条",排队属于"已经发出去的那些"。 -->
     <WrapPanel x:Name="QueuedBar" DockPanel.Dock="Bottom" IsVisible="False" Margin="2,6,2,0" />
     <WrapPanel x:Name="SuggestionBar" DockPanel.Dock="Bottom" IsVisible="False" Margin="2,6,2,0" />
+    <Border x:Name="RuntimeBar" Classes="runtimeCard" DockPanel.Dock="Bottom" IsVisible="False">
+      <TextBlock x:Name="RuntimeText" Classes="dim" TextWrapping="Wrap" />
+    </Border>
     <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Classes="dim" Margin="2,6,2,0" TextWrapping="Wrap" />
 
     <!-- 中部:消息流 / 设置页(二选一显示)。
@@ -986,8 +1046,7 @@
       <DockPanel x:Name="HistoryHost" IsVisible="False" Margin="5,4,19,4">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
           <TextBlock x:Name="HistoryHeader" Classes="dim" VerticalAlignment="Center" />
-          <Button x:Name="ClearHistoryButton" Grid.Column="1" Theme="{DynamicResource VelaOutlineButtonTheme}"
-                  Height="22" Padding="8,0">
+          <Button x:Name="ClearHistoryButton" Grid.Column="1" Theme="{DynamicResource VelaOutlineCompactButtonTheme}">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <Viewbox Width="10" Height="10" VerticalAlignment="Center">
                 <Path Width="24" Height="24" Data="{DynamicResource Icon.trash-2}"

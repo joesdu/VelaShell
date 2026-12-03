@@ -112,7 +112,7 @@ public sealed class AiAssistantRegionUiTests
                 new() { Title = "a.cs (changes)", Placement = PanelPlacement.Tabs }, () => diff);
 
             Assert.AreSame(chat, vm.AiAssistant.Content, "the chat panel keeps the AI region");
-            Assert.AreEqual(2, vm.Layout.AllDocuments().Count());
+            Assert.HasCount(2, vm.Layout.AllDocuments());
             Assert.AreSame(vm.Layout.FindGroup(terminal), vm.Layout.FindGroup(vm.Layout.ActiveDocument!),
                 "the diff lands in the main tab group, next to the terminal");
             Assert.AreSame(diff, ((VelaShell.Docking.PluginDocument)vm.Layout.ActiveDocument!).CreateView());
@@ -226,6 +226,38 @@ public sealed class AiAssistantRegionUiTests
             Assert.IsFalse(nextVm.AiAssistant.IsPinned);
             Assert.IsFalse(nextVm.AiAssistant.IsVisible, "恢复偏好不能自动启动 AI 助手");
             return Task.CompletedTask;
+        });
+
+    [TestMethod]
+    public Task RegionPointer_WithRegionFocusStaysExpandedUntilFocusLeaves() =>
+        _session.RunOnUiAsync(async () =>
+        {
+            var state = new AiAssistantRegionViewModel();
+            var input = new TextBox { Text = "unfinished question" };
+            var view = new AiAssistantRegionView { DataContext = state, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+            var outside = new Button { Width = 200, Height = 600, Content = "outside" };
+            var host = new Grid();
+            host.Children.Add(outside);
+            host.Children.Add(view);
+            var window = new Window { Width = 1000, Height = 600, Content = host };
+            var panel = new PluginPanel("velashell.ai", new NullLog(), new() { Title = "AI" }, input, state);
+            window.Show();
+            try
+            {
+                Layout(window);
+                Click(view, "PinButton");
+                Layout(window);
+                Assert.IsTrue(state.IsExpanded);
+                Assert.IsTrue(input.Focus());
+                window.MouseMove(new Point(10, 300));
+                await Task.Delay(400);
+                Assert.IsTrue(state.IsExpanded, "输入框仍有键盘焦点时,移出整个 AI 区域也不得收起");
+
+                Assert.IsTrue(outside.Focus());
+                await Task.Delay(400);
+                Assert.IsFalse(state.IsExpanded, "焦点离开整个 AI 区域后,移出区域应恢复自动收起");
+            }
+            finally { await panel.CloseAsync(); window.Close(); }
         });
 
     [TestMethod]

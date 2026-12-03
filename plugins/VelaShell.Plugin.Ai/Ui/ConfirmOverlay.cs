@@ -123,7 +123,12 @@ public sealed class ConfirmOverlay : Panel
             CornerRadius = new CornerRadius(8),
             Child = new StackPanel
             {
-                Children = { headerBar, new Border { Padding = new Thickness(20, 16), Child = _message }, buttonBar }
+                Children = { headerBar, new Border
+                    {
+                        Padding = new Thickness(20, 16),
+                        // 说明可能很长(扩展包要列出每台 MCP 服务器的完整启动命令):超出就在框内滚动,按钮栏始终看得见
+                        Child = new ScrollViewer { MaxHeight = 360, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _message }
+                    }, buttonBar }
             }
         };
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("VelaBgSurface");
@@ -170,6 +175,19 @@ public sealed class ConfirmOverlay : Panel
             if (ReferenceEquals(_pending, pending)) _cancel.Focus();
         });
         return pending.Task;
+    }
+
+    /// <summary>
+    /// 连续显示两个独立确认框。第二个确认框只有在第一个确认后才会打开,任何一步取消都返回 false。
+    /// </summary>
+    public async Task<bool> AskTwiceAsync(string firstTitle, string firstMessage, string firstConfirmText,
+        string secondTitle, string secondMessage, string secondConfirmText, string cancelText)
+    {
+        if (!await AskAsync(firstTitle, firstMessage, firstConfirmText, cancelText))
+        {
+            return false;
+        }
+        return await AskAsync(secondTitle, secondMessage, secondConfirmText, cancelText);
     }
 
     /// <summary>按取消收起(换了选择、重载了页面时由视图调用);没开着就什么都不做。</summary>

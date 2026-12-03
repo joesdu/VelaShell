@@ -10,6 +10,10 @@
         <StyleInclude Source="avares://VelaShell/Themes/DockStyles.axaml" />
         <!-- antd 风格的前缀/后缀输入框容器(Border.input-affix),供各视图复用 -->
         <StyleInclude Source="avares://VelaShell/Themes/InputStyles.axaml" />
+        <!-- 对话框动作按钮的全局类名(dlg-primary / dlg-outline / dlg-danger) -->
+        <StyleInclude Source="avares://VelaShell/Themes/ButtonStyles.axaml" />
+        <!-- 多个窗口共用的样式类(标题栏按钮、表单字段、文件窗格、状态文字…) -->
+        <StyleInclude Source="avares://VelaShell/Themes/CommonStyles.axaml" />
         <!-- 自绘窗体的外框按平台切换(Views/WindowChrome.cs 挂样式类),含 Wayland 的装饰主题 -->
         <StyleInclude Source="avares://VelaShell/Themes/WindowChrome.axaml" />
         <!-- 设置 → 外观 → 界面字体/字号:所有窗口(含设置窗口/各弹窗)统一继承;
@@ -27,6 +31,8 @@
                 <ResourceInclude Source="avares://VelaShell.Controls/Themes/VelaTokens.axaml" />
                 <ResourceInclude Source="avares://VelaShell.Controls/Themes/VelaShellTokens.axaml" />
                 <ResourceInclude Source="avares://VelaShell.Controls/Themes/Icons.axaml" />
+                <!-- 标签页图标里的多色 logo(SessionTabIcons 中 IsLogo 的那些),由 LucideIcon.Glyph 绘制。 -->
+                <ResourceInclude Source="avares://VelaShell.Controls/Themes/TabLogoIcons.axaml" />
                 <ResourceInclude Source="avares://VelaShell/Themes/ButtonThemes.axaml" />
                 <!-- 滚动条控件主题:覆盖 Fluent 的 {x:Type ScrollBar}(资源查找先于
                      Application.Styles,故必须放在这里而不是 Styles 里)。 -->

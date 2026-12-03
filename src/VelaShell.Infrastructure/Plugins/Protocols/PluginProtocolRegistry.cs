@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.PluginSdk.Protocols;
 using VelaShell.PluginSdk.Workspaces;
 
@@ -71,6 +72,8 @@ public sealed record PluginWorkspaceRegistration(string PluginId, WorkspaceDescr
 /// </summary>
 public sealed class PluginProtocolRegistry
 {
+    private static readonly ILogger Log = AppLog.For("PluginProtocols");
+
     /// <summary>一条注册及其事件订阅句柄(拆订阅要拿原委托,不能靠 sender 反查)。</summary>
     private sealed record Entry(PluginProtocolRegistration Registration, EventHandler<ProtocolSessionStateChange> Handler);
 
@@ -109,7 +112,7 @@ public sealed class PluginProtocolRegistry
         catch (Exception ex)
         {
             // 读设置失败不该把一次传输也带崩:退化成不限速。
-            Trace.WriteLine($"[PluginProtocols] Reading transfer options failed: {ex.Message}");
+            Log.LogWarning("Reading transfer options failed: {Error}", ex.Message);
             return new(0, 0, PreserveTimestamps: true);
         }
     }
@@ -152,7 +155,7 @@ public sealed class PluginProtocolRegistry
         catch (Exception ex)
         {
             // 对话框自爆不该把插件的探测流程也带崩:如实返回"没保存"。
-            Trace.WriteLine($"[PluginProtocols] Connection proposal for '{proposal.WorkspaceId}' failed: {ex.Message}");
+            Log.LogWarning("Connection proposal for '{WorkspaceId}' failed: {Error}", proposal.WorkspaceId, ex.Message);
             return false;
         }
     }
@@ -505,7 +508,7 @@ public sealed class PluginProtocolRegistry
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginProtocols] Activation for connection type '{id}' failed: {ex.Message}");
+            Log.LogWarning("Activation for connection type '{Id}' failed: {Error}", id, ex.Message);
             return false;
         }
     }
@@ -534,7 +537,7 @@ public sealed class PluginProtocolRegistry
         catch (Exception ex)
         {
             // 插件的事件访问器自爆不该拖垮停用流程。
-            Trace.WriteLine($"[PluginProtocols] Detaching '{entry.Registration.Descriptor.Id}' threw: {ex.Message}");
+            Log.LogWarning("Detaching '{Id}' threw: {Error}", entry.Registration.Descriptor.Id, ex.Message);
         }
     }
 
@@ -546,7 +549,7 @@ public sealed class PluginProtocolRegistry
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginProtocols] Unregister handler for '{protocolId}' threw: {ex.Message}");
+            Log.LogWarning("Unregister handler for '{ProtocolId}' threw: {Error}", protocolId, ex.Message);
         }
     }
 

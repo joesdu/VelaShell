@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Credentials;
 using VelaShell.Core.Data;
 using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Import;
 using VelaShell.Core.Layouts;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Notifications;
@@ -52,6 +54,9 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddVelaShellInfrastructure(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // 统一日志:经 DI 构造的服务直接要 ILogger<T>,落点与静态的 AppLog.For(...) 是同一套(诊断日志、外部编辑日志 …)。
+        services.AddSingleton(AppLog.Factory);
+        services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         // 后台活动账本(状态栏右下角的圆环)。注册在最前面:插件运行时等生产者都要它,
         // 而它自己不依赖任何东西。
         services.AddSingleton<IBackgroundActivityService, BackgroundActivityService>();
@@ -186,7 +191,8 @@ public static class InfrastructureServiceCollectionExtensions
             IProxyResolver proxyResolver = sp.GetRequiredService<IProxyResolver>();
             ILocalXServer? xServer = sp.GetService<ILocalXServer>();
             return new SshConnectionService(ci =>
-                CreateSshClientWrapper(ci, hostKey, settings, prompt, alerts, proxyResolver, xServer, agentPrompt, keyboardPrompt, tailscaleCheckPrompt));
+                CreateSshClientWrapper(ci, hostKey, settings, prompt, alerts, proxyResolver, xServer, agentPrompt, keyboardPrompt, tailscaleCheckPrompt),
+                sp.GetService<ILogger<SshConnectionService>>());
         });
 
         // SFTP service
@@ -298,7 +304,8 @@ public static class InfrastructureServiceCollectionExtensions
         {
             ISshConnectionService connSvc = sp.GetRequiredService<ISshConnectionService>();
             return new TunnelService(connSvc, sid =>
-                connSvc.GetClient(sid) ?? throw new InvalidOperationException($"No SSH client for session {sid}."));
+                connSvc.GetClient(sid) ?? throw new InvalidOperationException($"No SSH client for session {sid}."),
+                sp.GetService<ILogger<TunnelService>>());
         });
         return services;
     }
@@ -315,7 +322,7 @@ public static class InfrastructureServiceCollectionExtensions
     /// 那本来就是同一件事的几个部分，而放在这里让人要在两百行里跳着找。
     /// </remarks>
     private static VelaSshClientWrapper CreateSshClientWrapper(
-        VelaConnectionInfo ci, IHostKeyService? hostKey, ISettingsService? settings,
+        VelaConnectionInfo ci, IHostKeyService hostKey, ISettingsService? settings,
         IHostKeyPrompt? prompt, ISecurityAlertService? alerts, IProxyResolver? proxyResolver = null,
         ILocalXServer? xServer = null, IAgentSignPrompt? agentPrompt = null,
         IKeyboardInteractivePrompt? keyboardPrompt = null,

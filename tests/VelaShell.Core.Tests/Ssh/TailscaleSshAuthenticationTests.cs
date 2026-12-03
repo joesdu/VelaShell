@@ -722,8 +722,8 @@ public sealed class TailscaleSshAuthenticationTests
     {
         string uri = VerificationUri();
         TaskCompletionSource<bool> approve = NewSignal<bool>();
-        const string Denial = "tailnet policy does not permit you to SSH as user \"root\"";
-        string banner = $"{Denial}\nsee https://evil.example/{Guid.NewGuid():N} \u001b[31mnow\u001b[0m";
+        const string denial = "tailnet policy does not permit you to SSH as user \"root\"";
+        string banner = $"{denial}\nsee https://evil.example/{Guid.NewGuid():N} \u001b[31mnow\u001b[0m";
         await using Harness harness = new();
         TestAuthPolicy policy = afterCheck
             ? Check($"{LegalNotice}\n{uri}", approve) with { RejectWithBannerAndDisconnect = banner }
@@ -747,7 +747,7 @@ public sealed class TailscaleSshAuthenticationTests
             async () => await connecting.WaitAsync(Deadline));
         Assert.Contains(Strings.Get("SshErr_TailscaleRejected"), failure.Message, "真实的拒绝是横幅 + DISCONNECT,不能报成笼统的验证失败。");
         Assert.Contains(Strings.Format("SshErr_TailscaleServerMessage", "").TrimEnd(), failure.Message);
-        Assert.Contains(Denial, failure.Message);
+        Assert.Contains(denial, failure.Message);
         Assert.DoesNotContain("https://", failure.Message, "服务端说明里的链接不能借应用的失败提示出现。");
         Assert.DoesNotContain("\u001b", failure.Message);
         Assert.DoesNotContain(LegalNotice, failure.Message, "验证链接之前的横幅不是拒绝的理由。");
@@ -907,7 +907,7 @@ public sealed class TailscaleSshAuthenticationTests
             Service = new SshConnectionService(info =>
             {
                 SshConnectionAssembler.Assembled assembled = SshConnectionAssembler.Create(
-                    info, hostKey: null, settings: null, prompt: null, alerts: null, proxyResolver: null,
+                    info, hostKey: FixtureHostKeys.Create(), settings: null, prompt: null, alerts: null, proxyResolver: null,
                     tailscaleCheckPrompt: hasUi ? NotifyAsync : null, authenticationTimeout: authenticationTimeout,
                     tailscaleCheckTimeout: checkTimeout ?? authenticationTimeout);
                 _banners.Enqueue(assembled.Banners);
@@ -927,7 +927,7 @@ public sealed class TailscaleSshAuthenticationTests
             return round;
         }
         public Task<SshSession> ConnectAsync(CancellationToken cancellationToken = default) =>
-            Service.ConnectAsync(Profile, cancellationToken).WaitAsync(Deadline);
+            Service.ConnectAsync(Profile, cancellationToken).WaitAsync(Deadline, CancellationToken.None);
         public async Task DisconnectAsync(SshSession session)
         {
             await Service.DisconnectAsync(session.SessionId);

@@ -16,7 +16,7 @@ A terminal as your sail, riding the signal winds to remote hosts.
 
 [简体中文](README.md) · **English**
 
-**[Download VelaShell](https://github.com/joesdu/VelaShell/releases)** · **[User manual](manual.en.md)** · **[Plugin marketplace](https://market.easilynet.top)** · **[Developer docs](https://github.com/VelaShellLabs/velashell-docs)**
+**[Download VelaShell](https://github.com/joesdu/VelaShell/releases)** · **[User manual](manual.en.md)** · **[Plugin marketplace](https://market.easilynet.top)** · **[Developer docs](https://github.com/VelaShell/velashell-docs)**
 
 <img src="mascot/chibi.png" alt="VelaShell mascot trio: holding a cat, using a laptop and waving" width="640">
 
@@ -70,11 +70,11 @@ See [installation and first connection](manual.en.md#start) for the full walkthr
 | Area | What you can do |
 | --- | --- |
 | **Terminal** | VT engine, true colour and CJK double-width text; linear, block and disjoint selections; hyperlinks, command blocks, output folding and session recording |
-| **Connections & auth** | SSH, SFTP, FTP / FTPS; passwords, private keys, SSH certificates, agents and two-step verification; shared credentials, jump hosts, proxies and automatic reconnection |
+| **Connections & auth** | SSH, SFTP, FTP / FTPS; passwords, private keys, SSH certificates, agents, two-step verification and ML-DSA composite keys; shared credentials, jump hosts, proxies, `BatchMode` and automatic reconnection |
 | **Files** | Dual-pane browsing, drag-and-drop, resumable transfers and queues; directory comparison and sync; built-in editing or upload-on-save from an external editor |
 | **Tunnels** | Local `-L`, remote `-R` and dynamic SOCKS5 `-D`; traffic and connection counters, port-conflict checks and recovery after disconnects |
 | **Remote graphical apps** | X11 forwarding and a built-in X server; separate native windows for X top-level windows, with two-way clipboard, multiple monitors and DPI support |
-| **Operations** | CPU, memory, disk and network monitoring; process management, traceroute with geolocation, connection diagnostics and recording playback |
+| **Operations** | CPU, memory, disk and network monitoring; process management, traceroute globe, status-bar latency and packet loss, connection diagnostics and recording playback |
 | **Multi-session workspace** | VelaDock drag-to-split layout, groups and pinning, bulk management, synchronised input, command snippets, completion and customisable shortcuts |
 | **Appearance & languages** | 12 UI themes, 16 terminal palettes and bundled Cascadia Mono; 简体中文, English, 繁體中文, 日本語 and 한국어 |
 | **Desktop integration** | System tray, launch at login, single instance, URL protocols and Xshell-compatible launch; Windows local terminals through ConPTY |
@@ -92,13 +92,15 @@ See [installation and first connection](manual.en.md#start) for the full walkthr
 ### Connections and authentication
 
 - **Complex networks**: ProxyJump with up to 5 hops and cycle detection; HTTP / SOCKS5 / system proxies; keepalive, anti-idle and automatic reconnection after sleep or network recovery.
-- **Authentication choices**: passwords, private keys, SSH certificates, SSH agents and keyboard-interactive two-step verification, including private key + one-time code.
-- **Key management**: generate Ed25519 / ECDSA / RSA 4096 keys; optionally add them to the agent after login; restrict forwarded keys and request confirmation before signing.
-- **Connection settings**: shared credentials, post-login commands, SSH compression and OpenSSH-style algorithm configuration; trust-on-first-use (TOFU) host fingerprints and change confirmation.
+- **Authentication choices**: passwords, private keys, SSH certificates, SSH agents and keyboard-interactive two-step verification, including private key + one-time code. `BatchMode` tries only credentials that need no prompt, for unattended connections; host key verification still applies.
+- **Key management**: generate Ed25519 / ECDSA / RSA 4096 keys; optionally add them to the agent after login; restrict forwarded keys and request confirmation before signing. ML-DSA-44 / Ed25519 composite host keys, user keys and certificates are supported; both signature components must verify.
+- **Connection settings**: shared credentials, post-login commands and OpenSSH-style algorithm configuration; trust-on-first-use (TOFU) host fingerprints and change confirmation. Terminal compression is off by default and can be set per connection to input-only or both directions; keep it off when tunnels or SOCKS carry traffic you don't control (see [Security and compression](manual.en.md#security)).
+- **Network status**: the status bar shows packet loss over the last 20 probes next to latency; traceroute plots located hops on a draggable dotted globe, drawing the route as samples arrive.
 
 ### Files and workspace
 
-- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation.
+- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation; SFTP tabs show the server's login banner.
+- **Remote editing**: the built-in editor highlights the current line, shows line and column in the status bar, and has a word-wrap toggle in the title bar.
 - **Bulk management**: JSON connection import / export with optional encrypted passwords, CSV editing, and imports from WinSCP / Xshell / OpenSSH configuration.
 - **Personalisation**: linked UI and terminal palettes, with 7 dark and 5 light UI themes; the interface follows the system language and falls back to English.
 
@@ -112,27 +114,30 @@ See the [user manual](manual.en.md) for instructions and requirements.
 Its rootless mode maps remote X top-level windows to native desktop windows, with two-way clipboard, system keyboard layouts and GLX 1.4.
 SSH X11 channels connect to the server in-process. On Windows, you can also select an installed VcXsrv.
 
-[Use X11 forwarding](manual.en.md#x11) · [X Server troubleshooting](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/xserver/troubleshooting.md)
+[Use X11 forwarding](manual.en.md#x11) · [X Server troubleshooting](https://github.com/VelaShell/velashell-docs/blob/main/en/xserver/troubleshooting.md)
 
 <a id="ai"></a>
 
 ## 🤖 AI assistant
 
-The first-party **AI assistant plugin ships with the app**, bringing streaming chat and Agent mode into your workspace.
+The first-party AI assistant, **VelaShell Copilot, ships with the app**. It opens on the right of the main window with streaming chat in Chat, Plan and Agent modes.
 
 - **Multiple providers**: OpenAI Responses, Chat Completions-compatible APIs and Anthropic Messages, covering services such as OpenAI, Anthropic, Grok, Gemini, DeepSeek, Kimi and GLM.
-- **Flexible setup**: use an API key from the provider catalogue; selected providers support browser sign-in or device-code authorisation. Model lists come from the endpoint, with context limits and pricing supplemented by models.dev.
-- **Work with your sessions**: the agent can use session, terminal, remote-command and file tools, plus custom MCP servers, web search and fetching. Dangerous operations require individual approval.
+- **Model configuration**: in **AI chat → Model settings**, manage each provider's endpoint, API key and model list; add models by hand or fetch them from the endpoint, with context limits and pricing supplemented by models.dev. Request prefixes stay stable so OpenAI and Anthropic prompt caching can hit.
+- **Work with your sessions**: the agent can use session, terminal, remote-command and file tools. While bound to an SSH session it can also run approved local commands in a selected writable local workspace. External MCP servers (Streamable HTTP / stdio), web search and fetching are supported. Dangerous operations require individual approval.
+- **Review remote edits**: when the AI changes a remote file, side-by-side and inline diffs mark character-level changes, with expandable context and an option to ignore leading and trailing whitespace.
+- **Skills, memory and extension packs**: skills in the Agent Skills format live in `~/.velashell/skills` or the workspace, load on demand and can be invoked with `/skill-name`; the AI can remember preferences and environment facts across conversations; extension packs bundle skills, slash commands and MCP servers for one-step install.
 - **Continuous collaboration**: interject during a run, reference remote files from the selected session with `@`, and browse, resume or manage past conversations.
-- **Team chat**: connect Feishu, DingTalk, Telegram or WeCom, with pairing codes to authorise chats and connectivity checks.
+- **Team chat**: connect Feishu, DingTalk, Telegram or WeCom, with pairing codes to authorise chats and connectivity checks; configure them from the top-right of the chat panel.
 
 <details>
-<summary><b>Subscription sign-in and the MCP server</b></summary>
+<summary><b>Why API keys only? What if my provider requires sign-in?</b></summary>
 
-Subscription access through ChatGPT Plus / Claude Pro / GitHub Copilot is marked **experimental** in the UI. Availability depends on the provider and the current integration.
+VelaShell no longer handles provider accounts or subscription credentials. This reduces account-security and suspension risks and keeps setup and maintenance simpler. If you need sign-in, use [Magpie](https://usemagpie.ai) or [Astra](https://astra-gate.si) and configure its compatible endpoint as a custom provider. Alternatively, sign in with an official agent tool and connect it to VelaShell over MCP.
 
-The plugin also offers a **Streamable HTTP MCP server** so external agents can use VelaShell's session capabilities.
-It binds only to `127.0.0.1` and requires a token on every request. This path has no approval UI, so “ask” mode refuses write operations.
+The plugin also offers a **Streamable HTTP MCP server** so external agents can use VelaShell's session capabilities. You can copy ready-made configuration for each client; it negotiates protocol `2025-11-25` and stays compatible with `2025-06-18`.
+It binds only to `127.0.0.1`, requires a token on every request and checks for a loopback Host / Origin. This path has no approval UI, so “ask” mode refuses write operations.
+External MCP servers no longer connect over the legacy HTTP+SSE transport; use Streamable HTTP or stdio.
 
 See the [AI manual](manual.en.md#ai) and [privacy notice](PRIVACY.md) for setup, data boundaries and permissions.
 
@@ -144,7 +149,7 @@ See the [AI manual](manual.en.md#ai) and [privacy notice](PRIVACY.md) for setup,
 
 Install `.vpx` packages from the **[plugin marketplace](https://market.easilynet.top)** to add connection types and workbenches.
 Apart from the AI assistant, the first-party plugins below are **not preinstalled**. Install them in one click from **Plugin manager → Plugin store**,
-or download signed `.vpx` packages from [velashell-plugins Releases](https://github.com/VelaShellLabs/velashell-plugins/releases) and install them manually.
+or download signed `.vpx` packages from [velashell-plugins Releases](https://github.com/VelaShell/velashell-plugins/releases) and install them manually.
 First-party plugins are released together under one version number and use the same SDK and permission model as third-party plugins.
 
 | Plugin | Entry point | What you can do |
@@ -172,12 +177,12 @@ RDP, Redis, S3, Telnet and serial plug in as connection types and join groups, t
 - **Telnet** is plaintext, with no host fingerprint verification or transport encryption. Do not use it on untrusted networks.
 
 See the [user manual](manual.en.md#plugins) for detailed usage, and the design notes for
-[RDP](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/rdp-plugin-design-and-use.md) ·
-[MongoDB](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/mongodb-workbench-plugin-design.md) ·
-[Redis](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/redis-client-plugin-research-and-design.md) ·
-[S3](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/s3-protocol-plugin-design.md) ·
-[Telnet and serial](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/telnet-and-serial-feasibility-research.md).
-Plugin sources are in [velashell-plugins](https://github.com/VelaShellLabs/velashell-plugins).
+[RDP](https://github.com/VelaShell/velashell-docs/blob/main/en/host/rdp-plugin-design-and-use.md) ·
+[MongoDB](https://github.com/VelaShell/velashell-docs/blob/main/en/host/mongodb-workbench-plugin-design.md) ·
+[Redis](https://github.com/VelaShell/velashell-docs/blob/main/en/host/redis-client-plugin-research-and-design.md) ·
+[S3](https://github.com/VelaShell/velashell-docs/blob/main/en/host/s3-protocol-plugin-design.md) ·
+[Telnet and serial](https://github.com/VelaShell/velashell-docs/blob/main/en/host/telnet-and-serial-feasibility-research.md).
+Plugin sources are in [velashell-plugins](https://github.com/VelaShell/velashell-plugins).
 
 </details>
 
@@ -187,7 +192,7 @@ Plugins can load **in-process** or run in a **separate process**, sharing one SD
 In-process plugins can embed their UI in the workspace; isolated plugins communicate over named-pipe RPC with heartbeats, restarts and idle recycling.
 Dangerous capabilities require individual consent, and publisher signing keys are pinned at installation. The plugin manager handles installation, enable / disable, removal and update checks.
 
-[Development guide](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/templates/dev-guide.md) · [SDK reference](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/sdk/sdk-reference.md) · [CLI manual](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/cli/cli.md) · [Packaging & publishing](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/templates/publishing.md)
+[Development guide](https://github.com/VelaShell/velashell-docs/blob/main/en/templates/dev-guide.md) · [SDK reference](https://github.com/VelaShell/velashell-docs/blob/main/en/sdk/sdk-reference.md) · [CLI manual](https://github.com/VelaShell/velashell-docs/blob/main/en/cli/cli.md) · [Packaging & publishing](https://github.com/VelaShell/velashell-docs/blob/main/en/templates/publishing.md)
 
 <details>
 <summary><b>Host capabilities and related repositories</b></summary>
@@ -206,11 +211,11 @@ Plugins access the host through `IPluginContext`:
 | Repository | Responsibility |
 | --- | --- |
 | **[VelaShell](https://github.com/joesdu/VelaShell)** | Desktop app, plugin runtime, SSH library, X server and AI plugin |
-| [velashell-plugin-sdk](https://github.com/VelaShellLabs/velashell-plugin-sdk) | SDK contracts, test doubles and build tooling |
-| [velashell-plugin-cli](https://github.com/VelaShellLabs/velashell-plugin-cli) | The `vela-plugin` command-line tool |
-| [velashell-plugin-templates](https://github.com/VelaShellLabs/velashell-plugin-templates) | `dotnet new velaplugin` templates |
-| [velashell-plugins](https://github.com/VelaShellLabs/velashell-plugins) | First-party plugins installed on demand |
-| [velashell-docs](https://github.com/VelaShellLabs/velashell-docs) | Ecosystem design and developer documentation, mirrored in Chinese and English |
+| [velashell-plugin-sdk](https://github.com/VelaShell/velashell-plugin-sdk) | SDK contracts, test doubles and build tooling |
+| [velashell-plugin-cli](https://github.com/VelaShell/velashell-plugin-cli) | The `vela-plugin` command-line tool |
+| [velashell-plugin-templates](https://github.com/VelaShell/velashell-plugin-templates) | `dotnet new velaplugin` templates |
+| [velashell-plugins](https://github.com/VelaShell/velashell-plugins) | First-party plugins installed on demand |
+| [velashell-docs](https://github.com/VelaShell/velashell-docs) | Ecosystem design and developer documentation, mirrored in Chinese and English |
 
 The SDK comes from NuGet, with versions centralised in `src/Directory.Packages.props` and `tests/Directory.Packages.props`.
 Configure debugging with `vela-plugin dev init`, then press F5. Test doubles are provided by `VelaShell.PluginSdk.Testing`.
@@ -229,13 +234,14 @@ See **[PRIVACY.md](PRIVACY.md)** for outbound requests, AI data flows and third-
 <details>
 <summary><b>Data locations, keys and migration</b></summary>
 
-Standard distributions default to `~/.velashell`. During development, use `--data-root <directory>` to select a separate data root.
+Standard distributions default to `~/.velashell`. Portable mode is enabled only when `data\.portable` exists beside the executable, and then uses that adjacent `data\` directory; an unrelated `data\` directory alone does not switch profiles. During development, use `--data-root <directory>` to select a separate data root. To request a second window, combine `--newwin` with an unused separate `--data-root`; the same root remains single-writer because of the SonnetDB WAL and launch pipe.
 
 | Content | Default location |
 | --- | --- |
 | SonnetDB data: connections, groups, settings, host fingerprints, history, audit, recordings and plugin data | `~/.velashell/sonnetdb` |
-| Session and diagnostic logs | `~/.velashell/logs` |
+| Session logs, diagnostic logs and the `startup.log` startup-failure record | `~/.velashell/logs` |
 | User-installed plugins | `~/.velashell/plugins` |
+| AI skills (kept when the plugin is uninstalled) | `~/.velashell/skills` |
 | Bundled plugins | `plugins/` in the application directory |
 | Host registration / development mounts / shadow copies | `~/.velashell/host.json` · `plugins.dev.txt` · `dev-shadow/` |
 | SSH key pairs created by key management | `~/.ssh` |
@@ -284,7 +290,8 @@ VelaShell/
 │   ├── VelaShell.Infrastructure/  # Connections, persistence, encryption, sync and plugins
 │   ├── VelaShell.Ssh/             # SSH / SFTP / forwarding library, MIT
 │   ├── VelaShell.XServer/         # X11 server library, MIT
-│   └── VelaShell.PluginHost/      # Isolated plugin host process
+│   ├── VelaShell.PluginHost/      # Isolated plugin host process
+│   └── VelaShell.ElevatedPty/     # Administrator terminal host (Windows only)
 ├── plugins/VelaShell.Plugin.Ai/   # Bundled AI assistant
 ├── tests/                         # Unit, UI, interop tests and benchmarks
 ├── build/                         # Platform packaging scripts
@@ -302,7 +309,7 @@ Each project's `README.md` describes its responsibilities and dependencies. Core
 | AI plugin | Microsoft.Extensions.AI · ModelContextProtocol · LiveMarkdown.Avalonia |
 | Engineering | MSTest · BenchmarkDotNet · Central package management · SourceLink |
 
-See the [host architecture](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/architecture.md)
+See the [host architecture](https://github.com/VelaShell/velashell-docs/blob/main/en/host/architecture.md)
 and [`DESIGN.md`](DESIGN.md) for architectural and UI conventions.
 
 </details>
@@ -359,15 +366,15 @@ Shortcut documentation checks need `velashell-docs` checked out alongside this r
 | I want to… | Start here |
 | --- | --- |
 | Install, connect, transfer files, configure AI or troubleshoot | [English user manual](manual.en.md) · [中文手册](manual.md) |
-| Look up shortcuts and interaction design | [Keyboard shortcuts](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/host/keyboard-shortcuts.md) · [Host documentation](https://github.com/VelaShellLabs/velashell-docs/tree/main/en/host) |
-| Learn how first-party plugins work | [Plugin manual](manual.en.md#plugins) · [First-party plugins repository](https://github.com/VelaShellLabs/velashell-plugins) · [Plugin design docs](https://github.com/VelaShellLabs/velashell-docs/tree/main/en/host) |
-| Build a plugin or understand permissions | [Plugin development guide](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/templates/dev-guide.md) · [Plugin design](https://github.com/VelaShellLabs/velashell-docs/tree/main/en/plugins) |
-| Understand the SSH / X11 implementation | [SSH docs](https://github.com/VelaShellLabs/velashell-docs/tree/main/en/ssh) · [X Server docs](https://github.com/VelaShellLabs/velashell-docs/tree/main/en/xserver) |
-| See completed work and future plans | [Progress log](plan.md) · [Roadmap](feature-plan.md) · [Plugin status](https://github.com/VelaShellLabs/velashell-docs/blob/main/en/plugins/STATUS.md) |
+| Look up shortcuts and interaction design | [Keyboard shortcuts](https://github.com/VelaShell/velashell-docs/blob/main/en/host/keyboard-shortcuts.md) · [Host documentation](https://github.com/VelaShell/velashell-docs/tree/main/en/host) |
+| Learn how first-party plugins work | [Plugin manual](manual.en.md#plugins) · [First-party plugins repository](https://github.com/VelaShell/velashell-plugins) · [Plugin design docs](https://github.com/VelaShell/velashell-docs/tree/main/en/host) |
+| Build a plugin or understand permissions | [Plugin development guide](https://github.com/VelaShell/velashell-docs/blob/main/en/templates/dev-guide.md) · [Plugin design](https://github.com/VelaShell/velashell-docs/tree/main/en/plugins) |
+| Understand the SSH / X11 implementation | [SSH docs](https://github.com/VelaShell/velashell-docs/tree/main/en/ssh) · [X Server docs](https://github.com/VelaShell/velashell-docs/tree/main/en/xserver) |
+| See completed work and future plans | [Progress log](plan.md) · [Roadmap](feature-plan.md) · [Plugin status](https://github.com/VelaShell/velashell-docs/blob/main/en/plugins/STATUS.md) |
 | Read release changes | [Releases](https://github.com/joesdu/VelaShell/releases) · [Changelog archive](changelogs/) |
 
 VelaShell is under **active development**. Refer to the user manual and the relevant release notes for current behaviour and limitations.
-Design and developer documentation lives in [velashell-docs](https://github.com/VelaShellLabs/velashell-docs), with mirrored `zh/` and `en/` trees.
+Design and developer documentation lives in [velashell-docs](https://github.com/VelaShell/velashell-docs), with mirrored `zh/` and `en/` trees.
 User manuals, contribution guidelines and project-level references stay with the code in this repository.
 
 `plan.md`, `feature-plan.md` and `AGENTS.md` are written in Chinese.

@@ -35,13 +35,40 @@ public sealed class SessionArchiveServiceTests : IDisposable
     {
         string directory = Path.Combine(_root, name);
         Directory.CreateDirectory(directory);
-        var engine = new SonnetDbEngine(Path.Combine(directory, "sonnetdb"));
+        SonnetDbEngine engine = SonnetDbTestTemplate.Open(Path.Combine(directory, "sonnetdb"));
         _engines.Add(engine);
         var protector = new AesSecretProtector(Path.Combine(directory, "secret.key"));
         var sessions = new SonnetDbSessionRepository(engine, protector);
         var credentials = new SonnetDbSharedCredentialRepository(engine, protector);
         var store = new SonnetDbAppDataStore(engine);
         return (new SessionArchiveService(sessions, credentials, store), sessions, credentials, store);
+    }
+
+    [TestMethod]
+    public async Task GroupOnlyExport_PreviewAndArchiveContainTheSameSubtree_AndRestoreItOnce()
+    {
+        (SessionArchiveService? source, SonnetDbSessionRepository? repo, SonnetDbSharedCredentialRepository _, SonnetDbAppDataStore _) = Machine("source");
+        var root = new ServerGroup { Name = "Root" };
+        var child = new ServerGroup { Name = "Child", ParentGroupId = root.Id };
+        var empty = new ServerGroup { Name = "Empty", ParentGroupId = child.Id };
+        var other = new ServerGroup { Name = "Other" };
+        foreach (ServerGroup group in new[] { root, child, empty, other })
+        {
+            await repo.SaveGroupAsync(group);
+        }
+        var scope = new SessionExportScope([], child.Id);
+        SessionExportPreview preview = await source.PreviewExportAsync(scope);
+        SessionExportFile file = await source.ExportAsync(scope, SessionFileFormat.Json, null);
+        (SessionArchiveService? target, SonnetDbSessionRepository? targetRepo, SonnetDbSharedCredentialRepository _, SonnetDbAppDataStore _) = Machine("target");
+        SessionImportDocument doc = target.Parse("empty.json", file.Content);
+        Assert.AreEqual(0, preview.SessionCount);
+        Assert.AreEqual(3, preview.GroupCount);
+        Assert.HasCount(preview.GroupCount, doc.Groups);
+        Assert.AreSequenceEqual([root.Id, child.Id, empty.Id], [.. doc.Groups.Select(g => g.Id)]);
+        var options = new SessionImportOptions();
+        Assert.AreEqual(3, (await target.ImportAsync(await target.PlanAsync(doc), options)).GroupsCreated);
+        Assert.AreEqual(0, (await target.ImportAsync(await target.PlanAsync(doc), options)).GroupsCreated);
+        Assert.AreEqual("Root > Child > Empty", new ServerGroupTree(await targetRepo.GetAllGroupsAsync()).PathOf(empty.Id));
     }
 
     [TestMethod]

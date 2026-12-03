@@ -3,10 +3,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Bridge;
 using VelaShell.Plugin.Ai.Configuration;
@@ -69,6 +72,46 @@ public sealed class CollaborationViewUiTests
     }
 
     /// <summary>
+    /// 「协作接入」窗口按 Esc 关闭,与 AI 的其余二级窗口一致。
+    /// </summary>
+    /// <remarks>
+    /// 这扇窗由插件入口直接开,不经聊天面板那个顺手挂 Esc 的工厂,曾经是唯一按 Esc 关不掉的一扇。
+    /// 走真实路径测:宿主<b>当场</b>调内容工厂,那一刻面板句柄还没回到插件手上。
+    /// </remarks>
+    [TestMethod]
+    public void Window_ClosesOnEscape()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            context.FakeUi.CreateContentEagerly = true;
+            var plugin = new AiPlugin();
+            await plugin.ActivateAsync(context, CancellationToken.None);
+            Window? host = null;
+            try
+            {
+                await context.RecordingCommands.RunAsync($"{context.PluginId}.collaboration");
+                FakePanel panel = context.FakeUi.LastPanel;
+                var view = (CollaborationView)panel.CreateContent();
+                host = new Window { Width = 860, Height = 780, Content = view };
+                host.Show();
+                await PumpAsync();
+                Assert.IsTrue(panel.IsOpen);
+
+                // 焦点在窗体自己身上时按键不经过内容那条链路,所以事件从窗口发
+                host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = host });
+                await PumpAsync(5);
+                Assert.IsFalse(panel.IsOpen, "Esc 应关闭协作接入窗口");
+            }
+            finally
+            {
+                host?.Close();
+                await plugin.DeactivateAsync(CancellationToken.None);
+            }
+        });
+    }
+
+    /// <summary>
     /// 两条服务的<b>开箱默认值</b>:IM 桥接默认关,对外 MCP 服务端默认开。
     /// </summary>
     /// <remarks>
@@ -99,6 +142,29 @@ public sealed class CollaborationViewUiTests
             });
         });
     }
+
+    [TestMethod]
+    public void McpFormatTabs_OnlyUnderlineTheDisplayedFormat() => OnUi(async () =>
+    {
+        using var context = new TestPluginContext();
+        await WithViewAsync(context, async view =>
+        {
+            TabControl tabs = view.FindControl<TabControl>("McpFormatTabs")!;
+            tabs.Resources["VelaAccent"] = Brushes.Magenta;
+            TabItem[] formats = [.. tabs.Items.Cast<TabItem>()];
+            foreach (TabItem format in formats)
+            {
+                tabs.SelectedItem = format;
+                await PumpAsync();
+                foreach (TabItem item in formats)
+                {
+                    Border line = item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "TabIndicator");
+                    Assert.AreEqual(item == format, line.Background == Brushes.Magenta);
+                }
+                Assert.Contains((Control)format.Content!, tabs.GetVisualDescendants());
+            }
+        });
+    });
 
     /// <summary>默认开着,但默认只给只读工具 —— "开箱可用"不等于"开箱可写"。</summary>
     [TestMethod]
@@ -196,6 +262,20 @@ public sealed class CollaborationViewUiTests
                 Assert.Contains("http://127.0.0.1:9123/mcp", sample);
                 Assert.Contains(token, sample);
                 Assert.Contains("claude mcp add --transport http", sample);
+
+                string codex = view.FindControl<TextBox>("McpCodexBox")!.Text ?? "";
+                Assert.Contains("[mcp_servers.velashell]", codex);
+                Assert.Contains("http_headers", codex);
+                Assert.Contains(token, codex);
+
+                string copilot = view.FindControl<TextBox>("McpCopilotBox")!.Text ?? "";
+                Assert.Contains("\"servers\"", copilot);
+                Assert.Contains("\"type\": \"http\"", copilot);
+                Assert.Contains(token, copilot);
+
+                string generic = view.FindControl<TextBox>("McpJsonBox")!.Text ?? "";
+                Assert.Contains("\"mcpServers\"", generic);
+                Assert.Contains(token, generic);
                 return Task.CompletedTask;
             });
         });

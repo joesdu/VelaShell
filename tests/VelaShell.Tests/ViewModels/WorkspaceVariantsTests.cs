@@ -67,12 +67,12 @@ public sealed class WorkspaceVariantsTests
     public void EffectiveFeatures_UsesTheFieldDefault_WhenTheProfileLacksTheKey()
     {
         WorkspaceDescriptor descriptor = Descriptor();
-        const WorkspaceFeatures Sqlite = WorkspaceFeatures.NoCredentials | WorkspaceFeatures.NoEndpoint;
+        const WorkspaceFeatures sqlite = WorkspaceFeatures.NoCredentials | WorkspaceFeatures.NoEndpoint;
 
-        Assert.AreEqual(Sqlite, WorkspaceVariants.EffectiveFeatures(
+        Assert.AreEqual(sqlite, WorkspaceVariants.EffectiveFeatures(
             descriptor, new Dictionary<string, string>(StringComparer.Ordinal) { ["other"] = "x" }),
             "配置里没有这个键,应当按字段默认值(sqlite)解析。");
-        Assert.AreEqual(Sqlite, WorkspaceVariants.EffectiveFeatures(descriptor, null),
+        Assert.AreEqual(sqlite, WorkspaceVariants.EffectiveFeatures(descriptor, null),
             "配置一个设置都没存,同样按字段默认值解析。");
 
         // 反面:存了就以存的为准,默认值不能盖过它。

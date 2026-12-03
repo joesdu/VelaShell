@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
@@ -24,6 +25,8 @@ namespace VelaShell.Docking;
 /// </summary>
 public sealed class PluginWorkspaceDocument : DockDocument, IDockViewProvider
 {
+    private static readonly ILogger Log = AppLog.For("PluginWorkspace");
+
     private int _closed;
 
     /// <summary>从插件交出的文档初始化停靠标签页。</summary>
@@ -126,11 +129,14 @@ public sealed class PluginWorkspaceDocument : DockDocument, IDockViewProvider
             {
                 return control;
             }
-            Trace.WriteLine($"[PluginWorkspace] '{TypeName}' returned {view?.GetType().FullName ?? "null"}, which is not an Avalonia Control.");
+            if (Log.IsEnabled(LogLevel.Information))
+            {
+                Log.LogInformation("'{TypeName}' returned {FullName}, which is not an Avalonia Control.", TypeName, view?.GetType().FullName ?? "null");
+            }
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PluginWorkspace] '{TypeName}' threw while creating its view: {ex}");
+            Log.LogWarning(ex, "'{TypeName}' threw while creating its view", TypeName);
         }
         return BrokenView();
     }
@@ -154,7 +160,7 @@ public sealed class PluginWorkspaceDocument : DockDocument, IDockViewProvider
         {
             // 关闭路径不许抛:标签页已经从界面上消失了,再冒一个异常出去只会变成
             // 一次没人处理的 UnobservedTaskException。
-            Trace.WriteLine($"[PluginWorkspace] Disposing '{TypeName}' session failed: {ex.Message}");
+            Log.LogWarning("Disposing '{TypeName}' session failed: {Error}", TypeName, ex.Message);
         }
     }
 

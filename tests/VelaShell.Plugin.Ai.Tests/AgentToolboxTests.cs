@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
@@ -36,6 +37,189 @@ public sealed partial class AgentToolboxTests
     }
 
     [TestMethod]
+    public async Task LocalCommand_IsDesktopOnlyAndHonorsBypassApprovalMode()
+    {
+        using var context = new TestPluginContext();
+        ApprovalRequest? seen = null;
+        await using var toolbox = new AgentToolbox(context)
+        {
+            LocalWorkspaces = [new LocalWorkspace { Id = "work", RootPath = Environment.CurrentDirectory }],
+            LocalDefaultWorkspaceId = "work",
+            Approval = ApprovalMode.Bypass,
+            ApprovalHandler = request => { seen = request; return Task.FromResult(false); }
+        };
+        await using CommandJobRunScope run = toolbox.BeginRun("desktop", "turn");
+        const string name = "run_local_command";
+        Assert.DoesNotContain(t => t.Name == name, toolbox.CreateTools(ChatMode.Agent));
+        Assert.DoesNotContain(t => t.Name == name, toolbox.CreateTools(ChatMode.Plan, interactiveLocal: true));
+        Assert.DoesNotContain(t => t.Name == name, toolbox.CreateSubagentTools(true, run, allowCommands: true));
+        Assert.DoesNotContain(t => t.Name == name, toolbox.CreateTools(ChatMode.Agent, runScope: run, interactiveLocal: true));
+        AIFunction cli = toolbox.CreateTools(ChatMode.Agent, runScope: run, interactiveLocal: true,
+                workspaceGate: action => Task.FromResult(action(toolbox.LocalWorkspaces)))
+            .OfType<AIFunction>().Single(t => t.Name == name);
+        const string command = "exit 7";
+        var args = new Dictionary<string, object?> { ["command"] = command };
+        for (int i = 0; i < 2; i++)
+        {
+            string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
+            Assert.Contains("\"exitCode\":7", result);
+            Assert.IsNull(seen);
+        }
+        toolbox.Approval = ApprovalMode.Ask;
+        await cli.InvokeAsync([with(args)], CancellationToken.None);
+        Assert.IsNotNull(seen);
+        Assert.Contains(command, seen.GetValueOrDefault().Summary);
+        Assert.Contains(Environment.CurrentDirectory, seen.GetValueOrDefault().Summary);
+        Assert.AreEqual(name, seen?.Kind);
+        Assert.IsNull(seen?.RepeatKey);
+        Assert.IsTrue(run.HasDeniedExecution);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task LocalCommand_ApprovalUsesLiveSelectionBeforeStarting(bool revoke)
+    {
+        using var context = new TestPluginContext();
+        var workspace = new LocalWorkspace { Id = "work", RootPath = Environment.CurrentDirectory };
+        IReadOnlyList<LocalWorkspace> configured = [workspace];
+        string? selected = workspace.Id;
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ApprovalRequest? seenApproval = null;
+        int starts = 0;
+        await using var toolbox = new AgentToolbox(context)
+        {
+            LocalWorkspaces = configured,
+            LocalDefaultWorkspaceId = selected,
+            ApprovalHandler = request => { seenApproval = request; pending.TrySetResult(true); return decision.Task; },
+            StartLocalProcess = process =>
+            {
+                starts++;
+                ProcessStartInfo start = process.StartInfo;
+                Assert.IsFalse(start.UseShellExecute);
+                Assert.AreEqual(OperatingSystem.IsWindows() ? "-NoLogo" : "-c", start.ArgumentList[0]);
+                if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+                {
+                    Assert.IsTrue(start.KillOnParentExit, "VelaShell 崩溃时命令随之结束(macOS 不支持)");
+                }
+                Assert.AreEqual(Environment.CurrentDirectory, start.WorkingDirectory);
+                if (!OperatingSystem.IsMacOS())
+                {
+                    // macOS 上换成登录 shell 解析出的 PATH(从访达启动时桌面进程的 PATH 不全)
+                    Assert.AreEqual(Environment.GetEnvironmentVariable("PATH"), start.Environment["PATH"]);
+                }
+                Assert.IsNotNull(seenApproval);
+                Assert.IsTrue(Path.IsPathFullyQualified(start.FileName));
+                Assert.Contains(start.FileName, seenApproval.GetValueOrDefault().Summary);
+                Assert.Contains(start.ArgumentList[^1], seenApproval.GetValueOrDefault().Summary);
+                return process.Start();
+            }
+        };
+        await using CommandJobRunScope run = toolbox.BeginRun("desktop", "turn");
+        AIFunction cli = toolbox.CreateTools(ChatMode.Agent, runScope: run, interactiveLocal: true,
+            workspaceGate: action => Task.FromResult(action(LocalPathScope.ActiveWorkspaces(configured, selected))))
+            .OfType<AIFunction>().Single(t => t.Name == "run_local_command");
+        string command = OperatingSystem.IsWindows()
+            ? "Write-Output \"local-test 测试\"; [Console]::Error.WriteLine('test-error'); cmd.exe /d /c exit 7"
+            : "printf 'local-test 测试'; printf test-error >&2; exit 7";
+        var args = new Dictionary<string, object?> { ["command"] = command };
+        ValueTask<object?> call = cli.InvokeAsync([with(args)], CancellationToken.None);
+        await pending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (revoke) selected = null; // Toolbox still has the old turn snapshot.
+        decision.SetResult(true);
+        string result = (await call)?.ToString() ?? "";
+        Assert.AreEqual(revoke ? 0 : 1, starts);
+        Assert.Contains(revoke ? "no longer authorized" : "\"exitCode\":7", result);
+        if (!revoke)
+        {
+            using var json = JsonDocument.Parse(result);
+            JsonElement[] output = [.. json.RootElement.GetProperty("output").EnumerateArray()];
+            Assert.Contains("local-test 测试", string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stdout")
+                .Select(o => o.GetProperty("Text").GetString())));
+            Assert.Contains("test-error", string.Concat(output.Where(o => o.GetProperty("Stream").GetString() == "stderr")
+                .Select(o => o.GetProperty("Text").GetString())));
+        }
+    }
+
+    [TestMethod]
+    public void LocalCommand_InterpreterDiscoveryHonorsPlatformOrderAndExecutableFiles()
+    {
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                string modern = Path.Combine(root.FullName, "pwsh.exe");
+                File.WriteAllText(modern, "not an executable"); // Discovery must never run a probe.
+                string[] candidates = AgentToolbox.FindLocalInterpreters($".;\"{root.FullName}\";{root.FullName}", null);
+                Assert.AreEqual(modern, candidates[0]);
+                Assert.ContainsSingle(p => p == modern, candidates);
+                Assert.IsTrue(candidates.All(Path.IsPathFullyQualified));
+                if (candidates.Any(p => Path.GetFileName(p) == "powershell.exe"))
+                    Assert.AreEqual("powershell.exe", Path.GetFileName(candidates[^1]));
+                return;
+            }
+            string bash = Path.Combine(root.FullName, "bash");
+            string zsh = Path.Combine(root.CreateSubdirectory("other").FullName, "zsh");
+            string fish = Path.Combine(root.FullName, "fish");
+            foreach (string file in new[] { bash, zsh, fish })
+            {
+                File.WriteAllText(file, "not an executable");
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+            string path = $".:{root.FullName}:{Path.GetDirectoryName(zsh)}";
+            Assert.AreEqual(bash, AgentToolbox.FindLocalInterpreters(path, bash)[0]);
+            string[] fallback = AgentToolbox.FindLocalInterpreters(path, fish);
+            Assert.AreEqual(zsh, fallback[0]);
+            Assert.IsTrue(fallback.All(p => Path.IsPathFullyQualified(p) && Path.GetFileName(p) is "bash" or "zsh"));
+            File.SetUnixFileMode(zsh, UnixFileMode.UserRead);
+            Assert.DoesNotContain(zsh, AgentToolbox.FindLocalInterpreters(path, zsh));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task LocalCommand_OnlyRetriesCreationFailureWithFreshApproval(bool approveFallback)
+    {
+        using var context = new TestPluginContext();
+        string missing = Path.Combine(Environment.CurrentDirectory, "missing-shell");
+        string working = AgentToolbox.FindLocalInterpreters(Environment.GetEnvironmentVariable("PATH"), null).First();
+        var approvals = new List<string>();
+        var starts = new List<string>();
+        await using var toolbox = new AgentToolbox(context)
+        {
+            LocalWorkspaces = [new LocalWorkspace { Id = "work", RootPath = Environment.CurrentDirectory }],
+            LocalDefaultWorkspaceId = "work",
+            LocalInterpreters = () => [missing, working, missing],
+            ApprovalHandler = request =>
+            {
+                approvals.Add(request.Summary);
+                return Task.FromResult(approvals.Count == 1 || approveFallback);
+            },
+            StartLocalProcess = process =>
+            {
+                starts.Add(process.StartInfo.FileName);
+                Assert.HasCount(starts.Count, approvals);
+                Assert.Contains(process.StartInfo.FileName, approvals[^1]);
+                if (starts.Count == 1) throw new System.ComponentModel.Win32Exception(2);
+                return process.Start();
+            }
+        };
+        await using CommandJobRunScope run = toolbox.BeginRun("desktop", "fallback");
+        AIFunction cli = toolbox.CreateTools(ChatMode.Agent, runScope: run, interactiveLocal: true,
+                workspaceGate: action => Task.FromResult(action(toolbox.LocalWorkspaces)))
+            .OfType<AIFunction>().Single(t => t.Name == "run_local_command");
+        var args = new Dictionary<string, object?> { ["command"] = "exit 7" };
+        string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
+        Assert.HasCount(2, approvals);
+        Assert.HasCount(approveFallback ? 2 : 1, starts);
+        Assert.Contains(approveFallback ? "\"exitCode\":7" : "DENIED", result);
+    }
+
+    [TestMethod]
     public void CreateTools_ExposesExpectedToolSet()
     {
         using var context = new TestPluginContext();
@@ -62,6 +246,8 @@ public sealed partial class AgentToolboxTests
             AgentToolbox.Catalog.Where(t => t.ReadOnly && !t.Name.Contains("_local_", StringComparison.Ordinal))
                 // 这几个只在有编排器的 Agent 轮才有(团队看板同理)
                 .Where(t => t.Name is not ("subagent_status" or "subagent_wait" or "team_status"))
+                // 「你应该知道」与技能工具由各自的来源另加,不在工具箱里
+                .Where(t => t.Name is not ("note_for_user" or "load_skill" or "read_skill_file"))
                 .Select(t => t.Name),
             names,
             SequenceOrder.InAnyOrder);
@@ -1172,6 +1358,19 @@ public sealed partial class AgentToolboxTests
         string tail = await InvokeAsync(toolbox, "read_terminal");
 
         Assert.Contains("92%", tail);
+    }
+
+    [TestMethod]
+    public async Task LocalDesktop_OpenSession_RequiresExplicitRemoteTarget()
+    {
+        using var context = new TestPluginContext();
+        SavedSessionInfo saved = context.FakeSessions.AddSaved();
+        var toolbox = new AgentToolbox(context) { UseOpenedSessionAsDefault = false, Approval = ApprovalMode.Bypass };
+        await InvokeAsync(toolbox, "open_session", new() { ["savedSessionId"] = saved.SavedSessionId, ["reason"] = "check" });
+        string id = context.FakeSessions.Sessions[0].SessionId;
+        context.FakeTerminal.Output[id] = ["remote-only-marker"];
+        Assert.DoesNotContain("remote-only-marker", await InvokeAsync(toolbox, "read_terminal"));
+        Assert.Contains("remote-only-marker", await InvokeAsync(toolbox, "read_terminal", new() { ["sessionId"] = id }));
     }
 
     /// <summary>

@@ -89,7 +89,7 @@ public static class ModelPull
         if (apiKeyOverride is null)
             await store.ValidateProviderCredentialScopeAsync(provider, cancellationToken).ConfigureAwait(false);
 
-        using var http = new HttpClient { Timeout = Timeout };
+        using HttpClient http = AiHttp.CreateClient(Timeout);
         // 规格库与上游清单并行:models.dev 只负责补窗口与单价,它连不上(超时、没网、被墙)
         // 绝不能挡住上游清单 —— 以前两步串行,models.dev 一超时整次拉取就失败了。
         // 规格缓存:没点拉取时只在过期了才重下(见 ModelsDevCatalog.CacheLifetime)——
@@ -196,10 +196,8 @@ public static class ModelPull
             ProviderCredential credential = apiKeyOverride is null
                 ? await store.ResolveProviderCredentialAsync(provider, cancellationToken).ConfigureAwait(false)
                 : ProviderCredential.Key(apiKeyOverride);
-            // 订阅登录换回来的令牌可能自带地址(见 OAuthTokens.BaseUrl),那时以它为准
-            string baseUrl = string.IsNullOrWhiteSpace(credential.BaseUrl) ? provider.BaseUrl : credential.BaseUrl;
             return await EndpointModelCatalog
-                         .FetchAsync(http, baseUrl, provider.DefaultProtocol, credential, cancellationToken)
+                         .FetchAsync(http, provider.BaseUrl, provider.DefaultProtocol, credential, cancellationToken)
                          .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not AiSettingsStore.ApiKeySlotChangedException)

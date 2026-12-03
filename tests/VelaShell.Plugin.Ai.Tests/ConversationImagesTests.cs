@@ -27,6 +27,11 @@ public sealed class ConversationImagesTests
         Assert.IsNull(turn.ResolveResult("[]"));
         Assert.IsNull(turn.ResolveResult("{\"type\":7}"));
         Assert.IsNull(turn.ResolveResult("{\"type\":\"image_generation_result\",\"imageId\":42}"));
+        static AIFunction ListReferences(ImageToolTurn t) => t.CreateTools(new AiSettings(), "provider").OfType<AIFunction>()
+            .Single(f => f.Name == "list_image_references");
+        ImageToolTurn ownerTurn = first.BeginTurn(new AiSettingsStore(context), null, (_, _) => Task.FromResult(false), CancellationToken.None);
+        Assert.Contains(reference.FileName, (await ListReferences(ownerTurn).InvokeAsync())!.ToString()!);
+        Assert.DoesNotContain(reference.FileName, (await ListReferences(turn).InvokeAsync())!.ToString()!);
         AIFunction edit = turn.CreateTools(new AiSettings(), "provider").OfType<AIFunction>().Single(t => t.Name == "edit_image");
         await Assert.ThrowsAsync<ArgumentException>(async () => await edit.InvokeAsync(new AIFunctionArguments
         { ["prompt"] = "edit", ["imageIds"] = new[] { reference.FileName } }));
@@ -188,7 +193,7 @@ public sealed class ConversationImagesTests
         {
             if (disable) settings.ImageGenerationEnabled = false;
             else image.Model = "gpt-image-changed";
-            await store.SaveAsync(settings);
+            await store.SaveAsync(settings, CancellationToken.None);
             return true;
         }, CancellationToken.None);
         AIFunction tool = turn.CreateTools(settings, provider.Id).OfType<AIFunction>().First();

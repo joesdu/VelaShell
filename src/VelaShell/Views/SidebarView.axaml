@@ -38,8 +38,9 @@
             <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.plus}"
                            Foreground="{DynamicResource VelaTextTertiary}" />
           </Button>
-          <!-- 「更多」(#571):导入 / 导出连接文件、CSV 模板、从其他工具迁移,以及整棵树的排序与折叠。
-               菜单项直接绑会话树的命令(`SessionTree.` 前缀)。会话树由宿主在窗口打开前建好;万一还没建好,
+          <!-- 「更多」(#571):新建分组、导入 / 导出连接文件、CSV 模板、从其他工具迁移,
+               以及整棵树的排序与折叠。菜单项直接绑会话树的命令(`SessionTree.` 前缀),
+               新建分组由侧栏视图处理弹窗。会话树由宿主在窗口打开前建好;万一还没建好,
                这些项的 Command 是 null,看上去可点、点了不起作用,而不是变灰。 -->
           <Button x:Name="ExplorerMoreButton"
                   Background="Transparent" Padding="0" Width="24" Height="24"
@@ -50,6 +51,14 @@
                            Foreground="{DynamicResource VelaTextTertiary}" />
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="{loc:Localize Tree_NewRootGroup}"
+                          Click="NewRootGroup_Click">
+                  <MenuItem.Icon>
+                    <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.folder-plus}"
+                                   Foreground="{DynamicResource VelaAccent}" />
+                  </MenuItem.Icon>
+                </MenuItem>
+                <Separator />
                 <MenuItem Header="{loc:Localize Tree_ImportFile}"
                           Command="{Binding SessionTree.ImportFileCommand}">
                   <MenuItem.Icon>
@@ -100,6 +109,14 @@
                                    Foreground="{DynamicResource VelaTextTertiary}" />
                   </MenuItem.Icon>
                 </MenuItem>
+                <Separator />
+                <MenuItem Header="{loc:Localize ChannelManager_Title}"
+                          Click="OpenChannelManager_Click">
+                  <MenuItem.Icon>
+                    <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.link-2}"
+                                   Foreground="{DynamicResource VelaTextTertiary}" />
+                  </MenuItem.Icon>
+                </MenuItem>
               </MenuFlyout>
             </Button.Flyout>
           </Button>
@@ -136,10 +153,30 @@
         <Grid Grid.Row="0" RowDefinitions="Auto,*">
           <views:SessionTreeFilterBox Grid.Row="0" Margin="8,8,8,0"
                                       DataContext="{Binding SessionTree}" />
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                        HorizontalScrollBarVisibility="Disabled">
-            <views:SessionTreeView DataContext="{Binding SessionTree}" Padding="0,6,0,8" />
-          </ScrollViewer>
+          <Panel Grid.Row="1">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          IsEnabled="{Binding !SessionTree.IsLoading}">
+              <views:SessionTreeView DataContext="{Binding SessionTree}" Padding="0,6,0,8" />
+            </ScrollViewer>
+            <Panel x:Name="SessionLoadingOverlay" IsVisible="{Binding SessionTree.IsLoading, FallbackValue=False}">
+              <Border Background="{DynamicResource VelaBgSurface}" Opacity="0.9" />
+              <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,12"
+                      Background="{DynamicResource VelaBgSurface}" CornerRadius="6"
+                      BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <pc:CircularProgressRing Width="18" Height="18" StrokeThickness="2"
+                                             IsIndeterminate="{Binding SessionTree.IsLoading}"
+                                             TrackBrush="{DynamicResource VelaBorderSecondary}" ArcBrush="{DynamicResource VelaAccent}" />
+                    <TextBlock Text="{loc:Localize Tree_LoadingSessions}" VerticalAlignment="Center"
+                               FontSize="{DynamicResource VelaFontSize12}" Foreground="{DynamicResource VelaTextSecondary}" />
+                  </StackPanel>
+                  <ProgressBar Height="3" IsIndeterminate="{Binding SessionTree.IsLoading}" CornerRadius="2"
+                               Foreground="{DynamicResource VelaAccent}" Background="{DynamicResource VelaBorderPrimary}" />
+                </StackPanel>
+              </Border>
+            </Panel>
+          </Panel>
         </Grid>
 
         <Border x:Name="QuickCommandsDivider" Grid.Row="1" Height="1"

@@ -45,11 +45,11 @@ public sealed partial class ChatPanelViewUiTests
                 Press(cards[0].GetVisualDescendants().OfType<Grid>().First());
                 await PumpAsync(5);
                 DiffView diff = cards[0].GetVisualDescendants().OfType<DiffView>().Single();
-                Assert.AreEqual(1, diff.Rows.Children.Count(r => r.Classes.Contains("diffRemoved")));
+                Assert.ContainsSingle(r => r.Classes.Contains("diffRemoved"), diff.Rows.Children);
                 Assert.AreEqual(2, diff.Rows.Children.Count(r => r.Classes.Contains("diffAdded")));
                 string details = string.Join("\n", cards[0].GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
                 Assert.DoesNotContain("oldText", details, "差异已经画出来了,原始的 oldText / newText 不再整段列出");
-                StringAssert.Contains(details, "Patched src/app.cs.");
+                Assert.Contains("Patched src/app.cs.", details);
             }
             finally { panel.Detach(); window.Close(); }
         });
@@ -85,14 +85,13 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.AreEqual("−3", TextOf(bar, "ChangedFilesRemoved"));
                 Press(bar.GetVisualDescendants().OfType<Grid>().First(g => g.Name == "ChangedFilesHeader"));
                 await PumpAsync(3);
-                CollectionAssert.AreEqual(new[] { "M", "D" },
-                    bar.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Name == "ChangedFileBadge").Select(t => t.Text).ToArray());
+                Assert.AreSequenceEqual(["M", "D"], bar.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Name == "ChangedFileBadge").Select(t => t.Text).ToArray());
 
                 ChatPanelView.ToolCard card = bubble.ToolCardsForTest().Single();
                 Assert.IsNotNull(card.FileChange, "改动挂到发起它的那张卡上");
                 Assert.IsTrue(card.Diff!.HasLineNumbers, "换成整份前后文的真实差异");
 
-                RaiseClick(bar.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ChangedFilesClear"));
+                RaiseClick(bar.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ChangedFilesKeepAll"));
                 await PumpAsync(3);
                 Assert.IsFalse(bar.IsVisible);
                 Assert.IsEmpty(panel.ActiveChangedFiles.Entries);
@@ -161,7 +160,7 @@ public sealed partial class ChatPanelViewUiTests
                 RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
                 Assert.IsFalse(view.IsSideBySide);
                 Assert.IsNotNull(view.InlineView);
-                Assert.AreEqual(1, view.InlineView.Rows.Children.Count(r => r.Classes.Contains("diffRemoved")));
+                Assert.ContainsSingle(r => r.Classes.Contains("diffRemoved"), view.InlineView.Rows.Children);
 
                 // 标签关了:再点就重开一个
                 await tab.CloseAsync();

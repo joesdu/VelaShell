@@ -1,61 +1,263 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
+using VelaShell.Core.Logging;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace VelaShell.Infrastructure.Diagnostics;
 
 /// <summary>
-/// 应用级诊断日志:把 <c>Trace</c> 落盘到 <c>~/.velashell/logs</c>,并单独记录未处理异常。
+/// 应用级诊断日志:用 Serilog 把统一日志(<see cref="AppLog" />)按类别落进 <c>~/.velashell/logs</c>,并单独记录未处理异常。
 /// </summary>
 /// <remarks>
-/// 之前 Release 构建下没有任何 <c>Trace</c> 监听器,用户反馈"闪退"时一点可取证的东西都没有。
-/// 这里挂一个按天滚动的文件监听器,再把未处理异常单独写成 <c>crash-*.txt</c>,
-/// 下次启动由消息中心提示(不弹窗 —— 启动弹窗很烦)。
+/// <para>
+/// 调用点一律只认 <see cref="ILogger" />(经 <see cref="AppLog" /> 或 DI 注入的 <c>ILogger&lt;T&gt;</c>);
+/// Serilog 只在本类里装配落盘管道 —— 保留结构化消息模板、命名属性与作用域,同时不让第三方日志类型散进业务代码。
+/// </para>
+/// <para>
+/// 同一个目录里按类别(<c>SourceContext</c>)分三份子管道,均开 <c>shared: true</c>(第二个进程在单实例互斥锁前写启动失败或转发结果时不会撞文件锁,
+/// 导出诊断包共享读也畅通无阻):
+/// <list type="bullet">
+/// <item><description>诊断日志 <c>velashell-yyyyMMdd.log</c>:除 <see cref="RemoteEditCategory" /> 以外的全部类别,每天上限 64 MB,诊断包默认收它。</description></item>
+/// <item><description>外部编辑日志 <c>remote-edit-yyyyMMdd.log</c>:只收 <see cref="RemoteEditCategory" />,每天上限 1 MB;里面满是本机与远端文件路径,只在导出框里勾上了才进诊断包。</description></item>
+/// <item><description>启动失败记录 <c>startup.log</c>:只收 <see cref="StartupFailureCategory" />(同时也会进诊断日志)。</description></item>
+/// </list>
+/// 仍走 <see cref="Trace" /> 的第三方库输出经 <see cref="TraceToLogListener" /> 转进类别 <c>Trace</c>。未处理异常另写一份 <c>crash-*.txt</c>,下次启动由消息中心提示。
+/// </para>
+/// <para>
+/// 默认只落 Information 及以上。环境变量 <c>VELASHELL_LOG_LEVEL</c>(<c>Debug</c> / <c>Trace</c> / <c>Verbose</c> / <c>Warning</c> …)改诊断日志门槛;
+/// <c>VELASHELL_SUGGEST_DIAG=1</c> 用 Serilog 的 <c>MinimumLevel.Override</c> 只给命令补全(类别 <see cref="SuggestCategory" />)放开 Debug。
+/// </para>
 /// <para>全部方法都不抛异常:诊断设施自己把应用带崩是最糟糕的结局。</para>
 /// </remarks>
 public static class DiagnosticLog
 {
+    /// <summary>外部编辑会话的类别;单独落 <c>remote-edit-yyyyMMdd.log</c>,不进诊断日志。</summary>
+    public const string RemoteEditCategory = "RemoteEdit";
+
+    /// <summary>启动 / 单实例转发失败的类别;另落一份 <c>startup.log</c>。</summary>
+    public const string StartupFailureCategory = "StartupFailure";
+
+    /// <summary>命令补全链路的诊断类别(Debug 级,<c>VELASHELL_SUGGEST_DIAG=1</c> 时落盘)。</summary>
+    public const string SuggestCategory = "Suggest";
+
+    /// <summary>改诊断日志门槛的环境变量。</summary>
+    public const string LevelEnvironmentVariable = "VELASHELL_LOG_LEVEL";
+
+    /// <summary>诊断日志一天的体积上限(64 MB)。</summary>
+    public const long DefaultMainMaxBytesPerDay = 64L * 1024 * 1024;
+
+    /// <summary>外部编辑日志一天的体积上限(1 MB)。</summary>
+    public const long DefaultRemoteEditMaxBytesPerDay = 1024 * 1024;
+
+    /// <summary>
+    /// 落盘行模板:<c>2026-12-01 10:00:00.123 [07] WRN [SSH] 正文</c>,有异常时全文接在下一行。
+    /// <c>{Message:lj}</c> 的 <c>l</c> 去掉字符串参数两侧的引号 —— 否则 <c>[SSH] root@db1:22 closed</c> 会变成带引号的字面量,破坏诊断包的脱敏匹配。
+    /// </summary>
+    internal const string OutputTemplate =
+        "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{ThreadId}] {Level:u3} [{SourceContext}] {Message:lj}{NewLine}{Exception}";
+
     private const string LogPrefix = "velashell-";
     private const string CrashPrefix = "crash-";
     private const string SeenMarkerName = "crash.seen";
+    private const string StartupLogName = "startup.log";
+    private const long StartupMaxBytes = 4L * 1024 * 1024;
 
-    private static RollingFileTraceListener? _listener;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly ILogger StartupLog = AppLog.For("Startup");
+    private static readonly ILogger StartupFailureLog = AppLog.For(StartupFailureCategory);
+    private static readonly ILogger SelfLog = AppLog.For("DiagnosticLog");
+    private static readonly ILogger CrashLog = AppLog.For("Crash");
+    private static readonly Lock Gate = new();
+
+    private static IDisposable? _registration;
+    private static TraceToLogListener? _traceListener;
 
     /// <summary>日志目录;尚未初始化时为 null。</summary>
     public static string? Directory { get; private set; }
 
     /// <summary>
-    /// 初始化诊断日志:建目录、挂 <c>Trace</c> 监听器、写一行启动横幅,并在后台清理过期日志。
+    /// 初始化诊断日志:建目录、装配 Serilog 管道挂进 <see cref="AppLog" />、挂 <c>Trace</c> 兜底、写一行启动横幅,并在后台清理过期文件。
     /// 重复调用只有第一次生效。
     /// </summary>
     /// <param name="logsDirectory">日志目录(<c>VelaShellStoragePaths.LogsDirectory</c>)。</param>
     /// <param name="retainDays">日志保留天数,超过即删。</param>
     public static void Initialize(string logsDirectory, int retainDays = 7)
     {
-        if (_listener is not null || string.IsNullOrWhiteSpace(logsDirectory))
+        if (string.IsNullOrWhiteSpace(logsDirectory))
         {
             return;
         }
+        lock (Gate)
+        {
+            if (_registration is not null)
+            {
+                return;
+            }
+            try
+            {
+                System.IO.Directory.CreateDirectory(logsDirectory);
+                bool suggestDebug = Environment.GetEnvironmentVariable("VELASHELL_SUGGEST_DIAG") == "1";
+                SerilogPipeline pipeline = CreatePipeline(logsDirectory, ResolveLevel(), suggestDebug, retainDays);
+                Log.Logger = pipeline.Logger;
+                _registration = AppLog.AddProvider(pipeline.Provider, disposeOnRemove: true);
+                _traceListener = new TraceToLogListener();
+                Trace.Listeners.Add(_traceListener);
+                Directory = logsDirectory;
+            }
+            catch
+            {
+                // 目录建不出来(只读介质 / 受限环境)就当没有日志,绝不能挡住启动。
+                Directory = null;
+                _registration = null;
+                _traceListener = null;
+                return;
+            }
+        }
+        if (StartupLog.IsEnabled(LogLevel.Information))
+        {
+            StartupLog.LogInformation("VelaShell {Version} pid={ProcessId} os={Os} arch={Arch}",
+                Version(), Environment.ProcessId, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture);
+        }
+
+        // 清理是目录枚举 + 删除(含崩溃记录与旧文件),属于 IO:放后台,不占启动路径。
+        _ = Task.Run(() => Prune(logsDirectory, retainDays));
+    }
+
+    /// <summary>进程退出时刷盘并释放 Serilog 文件句柄(幂等)。</summary>
+    public static void CloseAndFlush()
+    {
+        IDisposable? registration;
+        TraceToLogListener? listener;
+        lock (Gate)
+        {
+            registration = _registration;
+            _registration = null;
+            listener = _traceListener;
+            _traceListener = null;
+        }
         try
         {
-            System.IO.Directory.CreateDirectory(logsDirectory);
-            Directory = logsDirectory;
-            _listener = new(logsDirectory, LogPrefix);
-            Trace.Listeners.Add(_listener);
-            Trace.AutoFlush = true;
-            Trace.WriteLine(string.Create(
-                CultureInfo.InvariantCulture,
-                $"[Startup] VelaShell {Version()} pid={Environment.ProcessId} os={RuntimeInformation.OSDescription} arch={RuntimeInformation.ProcessArchitecture}"));
-
-            // 清理是目录枚举 + 删除,属于 IO:放后台,不占启动路径。
-            _ = Task.Run(() => Prune(logsDirectory, retainDays));
+            if (listener is not null)
+            {
+                Trace.Listeners.Remove(listener);
+            }
+            registration?.Dispose();
+            Log.CloseAndFlush();
         }
         catch
         {
-            // 目录建不出来(只读介质 / 受限环境)就当没有日志,绝不能挡住启动。
-            Directory = null;
-            _listener = null;
+            // 退出路径绝不因日志收尾抛异常。
         }
+    }
+
+    /// <summary>记录启动或单实例转发失败(诊断日志与 <c>startup.log</c> 各一份);失败时静默,不影响启动。</summary>
+    public static void WriteStartupFailure(string message, Exception? exception = null) =>
+        StartupFailureLog.LogError(exception, "{Message}", message);
+
+    /// <summary>
+    /// 装配一套指向 <paramref name="logsDirectory" /> 的 Serilog 管道(供 <see cref="Initialize" /> 与单元测试共用)。
+    /// 释放返回的 <see cref="SerilogPipeline" /> 即刷盘并关闭三个文件子管道。
+    /// </summary>
+    internal static SerilogPipeline CreatePipeline(
+        string logsDirectory,
+        LogEventLevel minimumLevel = LogEventLevel.Information,
+        bool suggestDebug = false,
+        int retainDays = 7,
+        long mainMaxBytes = DefaultMainMaxBytesPerDay,
+        long remoteEditMaxBytes = DefaultRemoteEditMaxBytesPerDay)
+    {
+        int retainedFiles = Math.Max(1, retainDays);
+        LoggerConfiguration config = new LoggerConfiguration()
+            .MinimumLevel.Is(minimumLevel)
+            .Enrich.With<ContextEnricher>();
+
+        if (suggestDebug && minimumLevel > LogEventLevel.Debug)
+        {
+            config.MinimumLevel.Override(SuggestCategory, LogEventLevel.Debug);
+        }
+        if (minimumLevel > LogEventLevel.Information)
+        {
+            // 外部编辑日志常开,不受主日志门槛收紧的影响;主日志子管道自己排除了 RemoteEdit。
+            config.MinimumLevel.Override(RemoteEditCategory, LogEventLevel.Information);
+        }
+        if (minimumLevel > LogEventLevel.Error)
+        {
+            config.MinimumLevel.Override(StartupFailureCategory, LogEventLevel.Error);
+        }
+
+        // 三个子管道均开 shared: true —— 第二个进程在单实例互斥锁之前写启动失败/转发结果时不会撞文件锁,导出诊断包也能并行共享读。
+        config
+            .WriteTo.Logger(sub => sub
+                .Filter.ByExcluding(static e => IsCategory(e, RemoteEditCategory))
+                .WriteTo.File(
+                    Path.Combine(logsDirectory, "velashell-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: mainMaxBytes,
+                    rollOnFileSizeLimit: false,
+                    retainedFileCountLimit: retainedFiles,
+                    shared: true,
+                    encoding: Utf8NoBom,
+                    outputTemplate: OutputTemplate))
+            .WriteTo.Logger(sub => sub
+                .Filter.ByIncludingOnly(static e => IsCategory(e, RemoteEditCategory))
+                .WriteTo.File(
+                    Path.Combine(logsDirectory, "remote-edit-.log"),
+                    restrictedToMinimumLevel: LogEventLevel.Information,
+                    rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: remoteEditMaxBytes,
+                    rollOnFileSizeLimit: false,
+                    retainedFileCountLimit: retainedFiles,
+                    shared: true,
+                    encoding: Utf8NoBom,
+                    outputTemplate: OutputTemplate))
+            .WriteTo.Logger(sub => sub
+                .Filter.ByIncludingOnly(static e => IsCategory(e, StartupFailureCategory))
+                .WriteTo.File(
+                    Path.Combine(logsDirectory, StartupLogName),
+                    restrictedToMinimumLevel: LogEventLevel.Information,
+                    fileSizeLimitBytes: StartupMaxBytes,
+                    rollOnFileSizeLimit: false,
+                    shared: true,
+                    encoding: Utf8NoBom,
+                    outputTemplate: OutputTemplate));
+
+        Logger logger = config.CreateLogger();
+        return new SerilogPipeline(logger, new SerilogLoggerProvider(logger, dispose: true));
+    }
+
+    /// <summary>诊断日志的门槛:默认 Information,<c>VELASHELL_LOG_LEVEL</c> 既认 .NET 的 <see cref="LogLevel" /> 名也认 Serilog 的 <see cref="LogEventLevel" /> 名。</summary>
+    internal static LogEventLevel ResolveLevel(string? value = null)
+    {
+        string? raw = (value ?? Environment.GetEnvironmentVariable(LevelEnvironmentVariable))?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            return LogEventLevel.Information;
+        }
+        if (Enum.TryParse(raw, ignoreCase: true, out LogEventLevel serilogLevel))
+        {
+            return serilogLevel;
+        }
+        if (Enum.TryParse(raw, ignoreCase: true, out LogLevel melLevel) && melLevel != LogLevel.None)
+        {
+            return melLevel switch
+            {
+                LogLevel.Trace => LogEventLevel.Verbose,
+                LogLevel.Debug => LogEventLevel.Debug,
+                LogLevel.Information => LogEventLevel.Information,
+                LogLevel.Warning => LogEventLevel.Warning,
+                LogLevel.Error => LogEventLevel.Error,
+                LogLevel.Critical => LogEventLevel.Fatal,
+                _ => LogEventLevel.Information,
+            };
+        }
+        return LogEventLevel.Information;
     }
 
     /// <summary>
@@ -80,7 +282,7 @@ public static class DiagnosticLog
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{kind}{Environment.NewLine}{DateTime.Now:O}{Environment.NewLine}VelaShell {Version()}{Environment.NewLine}{Environment.NewLine}{detail}{Environment.NewLine}"));
-            Trace.WriteLine($"[Crash] {kind}: written to {path}");
+            CrashLog.LogError("{Kind}: written to {Path}", kind, path);
             return path;
         }
         catch
@@ -145,7 +347,7 @@ public static class DiagnosticLog
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[DiagnosticLog] 打开日志目录失败:{ex.Message}");
+            SelfLog.LogWarning("打开日志目录失败:{Error}", ex.Message);
             return false;
         }
     }
@@ -164,7 +366,8 @@ public static class DiagnosticLog
                             || name.StartsWith("remote-edit-", StringComparison.Ordinal)
                             || name.Equals("remote-edit.log", StringComparison.Ordinal)
                             || name.StartsWith("vcxsrv-", StringComparison.Ordinal)
-                            || name.Equals("vcxsrv.log", StringComparison.Ordinal);
+                            || name.Equals("vcxsrv.log", StringComparison.Ordinal)
+                            || name.Equals(StartupLogName, StringComparison.Ordinal);
                 if (ours && File.GetLastWriteTimeUtc(file) < cutoff)
                 {
                     File.Delete(file);
@@ -177,6 +380,34 @@ public static class DiagnosticLog
         }
     }
 
+    private static bool IsCategory(LogEvent logEvent, string expected) =>
+        logEvent.Properties.TryGetValue(Constants.SourceContextPropertyName, out LogEventPropertyValue? value)
+        && value is ScalarValue { Value: string s }
+        && string.Equals(s, expected, StringComparison.Ordinal);
+
     private static string Version() =>
         typeof(DiagnosticLog).Assembly.GetName().Version?.ToString() ?? "unknown";
+
+    internal sealed record SerilogPipeline(Logger Logger, SerilogLoggerProvider Provider) : IDisposable
+    {
+        public void Dispose() => Provider.Dispose();
+    }
+
+    /// <summary>补齐托管线程号(两位数字)与缺省类别,免得为这十行代码再引一个 Enricher 包。</summary>
+    private sealed class ContextEnricher : ILogEventEnricher
+    {
+        private static readonly LogEventProperty DefaultContext = new(Constants.SourceContextPropertyName, new ScalarValue("VelaShell"));
+        private static readonly LogEventProperty[] CachedThreads =
+            [.. Enumerable.Range(0, 64).Select(id => new LogEventProperty("ThreadId", new ScalarValue(id.ToString("D2", CultureInfo.InvariantCulture))))];
+
+        public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
+        {
+            int id = Environment.CurrentManagedThreadId;
+            LogEventProperty thread = (uint)id < (uint)CachedThreads.Length
+                ? CachedThreads[id]
+                : new LogEventProperty("ThreadId", new ScalarValue(id.ToString("D2", CultureInfo.InvariantCulture)));
+            logEvent.AddPropertyIfAbsent(thread);
+            logEvent.AddPropertyIfAbsent(DefaultContext);
+        }
+    }
 }

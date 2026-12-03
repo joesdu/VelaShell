@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Ssh;
 
 namespace VelaShell.Services;
@@ -60,8 +62,20 @@ internal interface INestedShellSession
 /// 资源监视本就每秒一次 exec,这点量不算什么。
 /// </para>
 /// </remarks>
-internal sealed class NestedShellFollower : IDisposable
+/// <param name="session">要照看的终端会话。</param>
+/// <param name="probe">探针(走本连接的 exec 通道,见 <see cref="ForegroundShellProbe.DetectAsync" />)。</param>
+/// <param name="enabled">「上报终端工作目录」此刻是否开着 —— 设置里关掉之后不再补注。</param>
+/// <param name="idleWindow">测试用;默认 <see cref="DefaultIdleWindow" />。</param>
+/// <param name="maxWait">测试用;默认 <see cref="DefaultMaxWait" />。</param>
+internal sealed class NestedShellFollower(
+    INestedShellSession session,
+    Func<CancellationToken, Task<ForegroundShell?>> probe,
+    Func<bool> enabled,
+    TimeSpan? idleWindow = null,
+    TimeSpan? maxWait = null) : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>回车之后输出静默多久,才认为前台停在了提示符前。</summary>
     internal static readonly TimeSpan DefaultIdleWindow = TimeSpan.FromMilliseconds(400);
 
@@ -69,12 +83,8 @@ internal sealed class NestedShellFollower : IDisposable
     internal static readonly TimeSpan DefaultMaxWait = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(50);
-
-    private readonly INestedShellSession _session;
-    private readonly Func<CancellationToken, Task<ForegroundShell?>> _probe;
-    private readonly Func<bool> _enabled;
-    private readonly TimeSpan _idleWindow;
-    private readonly TimeSpan _maxWait;
+    private readonly TimeSpan _idleWindow = idleWindow ?? DefaultIdleWindow;
+    private readonly TimeSpan _maxWait = maxWait ?? DefaultMaxWait;
     private readonly CancellationTokenSource _cts = new();
     private readonly Lock _gate = new();
 
@@ -90,25 +100,6 @@ internal sealed class NestedShellFollower : IDisposable
     private bool _running;
 
     private bool _disposed;
-
-    /// <param name="session">要照看的终端会话。</param>
-    /// <param name="probe">探针(走本连接的 exec 通道,见 <see cref="ForegroundShellProbe.DetectAsync" />)。</param>
-    /// <param name="enabled">「上报终端工作目录」此刻是否开着 —— 设置里关掉之后不再补注。</param>
-    /// <param name="idleWindow">测试用;默认 <see cref="DefaultIdleWindow" />。</param>
-    /// <param name="maxWait">测试用;默认 <see cref="DefaultMaxWait" />。</param>
-    public NestedShellFollower(
-        INestedShellSession session,
-        Func<CancellationToken, Task<ForegroundShell?>> probe,
-        Func<bool> enabled,
-        TimeSpan? idleWindow = null,
-        TimeSpan? maxWait = null)
-    {
-        _session = session;
-        _probe = probe;
-        _enabled = enabled;
-        _idleWindow = idleWindow ?? DefaultIdleWindow;
-        _maxWait = maxWait ?? DefaultMaxWait;
-    }
 
     /// <summary>当前这一轮检查(测试据此等它跑完)。</summary>
     internal Task Completion
@@ -143,8 +134,8 @@ internal sealed class NestedShellFollower : IDisposable
             }
             _pending = new(
                 DateTime.UtcNow,
-                _session.WorkingDirectoryReports,
-                _session.UserInputs,
+                session.WorkingDirectoryReports,
+                session.UserInputs,
                 force || _pending?.Force == true);
             if (!_running)
             {
@@ -203,7 +194,7 @@ internal sealed class NestedShellFollower : IDisposable
             catch (Exception ex)
             {
                 // 即发即弃的循环:不接住就是一个无人观察的异常,下一次回车也不会再有人来看。
-                System.Diagnostics.Trace.WriteLine($"[VelaShell] Nested shell follow failed: {ex.Message}");
+                Log.LogWarning("Nested shell follow failed: {Error}", ex.Message);
             }
             lock (_gate)
             {
@@ -223,14 +214,14 @@ internal sealed class NestedShellFollower : IDisposable
         {
             return;
         }
-        if ((!trigger.Force && _session.WorkingDirectoryReports != trigger.Reports)
-            || _session.IsAlternateScreen
-            || !_enabled())
+        if ((!trigger.Force && session.WorkingDirectoryReports != trigger.Reports)
+            || session.IsAlternateScreen
+            || !enabled())
         {
             return;
         }
-        long generation = _session.InputGeneration;
-        ForegroundShell? found = await _probe(token).ConfigureAwait(false);
+        long generation = session.InputGeneration;
+        ForegroundShell? found = await probe(token).ConfigureAwait(false);
         if (found is not { IsLoginShell: false } shell || _injected.Contains(shell.Pid))
         {
             return;
@@ -238,12 +229,12 @@ internal sealed class NestedShellFollower : IDisposable
 
         // 问的这一个往返里屏幕又动了、或者又来了一行:结论可能已经过时(TMOUT 把嵌套 shell 踢回了登录 shell……)。
         if (!IsCurrent(trigger)
-            || _session.UserInputs != trigger.UserInputs
-            || _session.LastOutputUtc != quietSince.Value)
+            || session.UserInputs != trigger.UserInputs
+            || session.LastOutputUtc != quietSince.Value)
         {
             return;
         }
-        if (_session.TryInjectShellIntegration(shell.Kind, generation))
+        if (session.TryInjectShellIntegration(shell.Kind, generation))
         {
             _injected.Add(shell.Pid);
         }
@@ -257,12 +248,12 @@ internal sealed class NestedShellFollower : IDisposable
         DateTime deadline = trigger.At + _maxWait;
         while (true)
         {
-            if (!IsCurrent(trigger) || _session.UserInputs != trigger.UserInputs)
+            if (!IsCurrent(trigger) || session.UserInputs != trigger.UserInputs)
             {
                 return null;
             }
             DateTime now = DateTime.UtcNow;
-            DateTime lastOutput = _session.LastOutputUtc;
+            DateTime lastOutput = session.LastOutputUtc;
             if (now - trigger.At >= _idleWindow && now - lastOutput >= _idleWindow)
             {
                 return lastOutput;

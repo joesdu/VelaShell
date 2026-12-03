@@ -45,7 +45,8 @@ public sealed partial class ChatPanelViewUiTests
     /// <summary>把面板挂进一个窗口(控件要拿到 TopLevel 才算真正装载),并等初始化跑完。</summary>
     private static async Task<(Window Window, ChatPanelView Panel)> ShowAsync(TestPluginContext context)
     {
-        var panel = new ChatPanelView(context, new AiSettingsStore(context));
+        // 补试退避按 1/20 等(400 / 800 ms → 20 / 40 ms):先后次序不变,每条走补试 / 故障转移的用例省一两秒
+        var panel = new ChatPanelView(context, new AiSettingsStore(context)) { RetryDelayOverride = (wait, token) => Task.Delay(wait / 20, token) };
         var window = new Window { Width = 800, Height = 600, Content = panel };
         window.Show();
         await PumpAsync();
@@ -54,7 +55,8 @@ public sealed partial class ChatPanelViewUiTests
 
     /// <summary>
     /// 面板的初始化是 fire-and-forget 的异步链,跑几拍调度器让它落定。
-    /// 默认拍数要盖过 <c>@</c> 补全的防抖(180ms),否则弹层还没来得及开就断言了。
+    /// 默认拍数<b>不保证</b>盖过 <c>@</c> 补全的防抖(180ms,见 <see cref="HeadlessPump" />):
+    /// 要断言弹层弹出,用 <see cref="WaitForAsync" /> 等它真弹出来。
     /// </summary>
     private static Task PumpAsync(int rounds = 60) => HeadlessPump.RunAsync(rounds);
 
@@ -94,7 +96,15 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 // 顶栏三件套 + 输入区 + 新增的历史区都应在可视树里
-                Assert.IsNotNull(Find<ToggleButton>(panel, "HistoryToggle"));
+                ToggleButton history = Find<ToggleButton>(panel, "HistoryToggle");
+                foreach (string name in new[] { "NewChatButton", "CollaborationButton", "SettingsButton" })
+                {
+                    Button action = Find<Button>(panel, name);
+                    Assert.AreEqual(history.Bounds.Size, action.Bounds.Size, name);
+                    Assert.AreEqual(history.BorderBrush, action.BorderBrush, name);
+                    Assert.AreEqual(history.BorderThickness, action.BorderThickness, name);
+                    Assert.AreEqual(history.CornerRadius, action.CornerRadius, name);
+                }
                 // 设置与"配置工具"按钮分别位于顶栏和模型入口右侧,均打开独立窗口
                 Assert.IsNotNull(Find<Button>(panel, "SettingsButton"));
                 Assert.IsNotNull(Find<Button>(panel, "ToolsButton"));
@@ -259,10 +269,11 @@ public sealed partial class ChatPanelViewUiTests
                 input.TextArea.Focus();
                 input.Text = "看看 #/etc/host";
                 input.CaretOffset = input.Text.Length;
-                await PumpAsync();
 
+                // 弹层要等过 180 ms 的防抖与一次远端列目录:等它真弹出来,不靠拍数凑时间
                 Popup popup = Find<Popup>(panel, "FilePopup");
-                Assert.IsTrue(popup.IsOpen, "@ 后应弹出远端文件选择器");
+                Assert.IsTrue(await WaitForAsync(() => popup.IsOpen && Find<StackPanel>(panel, "FileList").Children.Count > 0),
+                    "@ 后应弹出远端文件选择器");
                 StackPanel list = Find<StackPanel>(panel, "FileList");
                 Assert.HasCount(2, list.Children, "只应列出匹配 host 前缀的两个文件(nginx 目录被过滤掉)");
 
@@ -349,13 +360,13 @@ public sealed partial class ChatPanelViewUiTests
                 input.Text = longText;
                 input.CaretOffset = longText.Length;
                 await PumpAsync(3);
-                Assert.IsTrue(input.TextArea.TextView.GetOrConstructVisualLine(input.Document.GetLineByNumber(1)).TextLines.Count > 1,
+                Assert.IsGreaterThan(1, input.TextArea.TextView.GetOrConstructVisualLine(input.Document.GetLineByNumber(1)).TextLines.Count,
                     "前提:内容要真的折成了多行");
 
                 window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
                 await PumpAsync(3);
                 Assert.AreEqual(longText, input.Text, "光标不在显示首行时 ↑ 只移动光标,不该换成历史消息");
-                Assert.IsTrue(input.CaretOffset < longText.Length, "↑ 应把光标上移一行");
+                Assert.IsLessThan(longText.Length, input.CaretOffset, "↑ 应把光标上移一行");
 
                 window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
                 await PumpAsync(3);
@@ -1481,11 +1492,14 @@ public sealed partial class ChatPanelViewUiTests
                     "服务器表单不该挤在勾选列表上面");
                 Assert.IsEmpty(tools.Options.TitleActions,
                     "入口从标题栏 ⚙ 挪到左栏了,标题栏不该再挂动作");
-                List<Border> groups = ToolGroups(picker);
-                Assert.IsNotEmpty(groups, "至少有内置工具那一组");
+                Assert.AreEqual(ToolPickerView.Page.Tools, picker.CurrentPage, "默认打开「工具」页");
+                Assert.IsNotEmpty(Sources(picker), "至少有内置工具的几类");
 
-                // 左栏底部的「新增服务器」—— 现在的入口
-                picker.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "McpRailAddButton")
+                // 「MCP 服务器」页页头的「新增服务器」—— 现在的入口
+                picker.ShowPage(ToolPickerView.Page.McpServers);
+                await PumpAsync(2);
+                Assert.AreEqual("0", NavCount(picker, ToolPickerView.Page.McpServers));
+                picker.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "McpAddButton")
                       .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await PumpAsync(5);
 
@@ -1496,8 +1510,9 @@ public sealed partial class ChatPanelViewUiTests
                 mcpHost = Host(servers);
                 await PumpAsync(5);
 
-                Assert.HasCount(groups.Count + 1, ToolGroups(picker),
-                    "新服务器要当场在右栏出现一块自己的分组");
+                Assert.AreEqual("1", NavCount(picker, ToolPickerView.Page.McpServers), "左栏计数当场跟着变");
+                Assert.HasCount(1, Sources(picker).Where(s => ((string?)s.Tag)?.StartsWith("srv:", StringComparison.Ordinal) == true),
+                    "新服务器要当场在这一页出现一行,不用关掉重开");
 
                 // 勾选列表都没了,单剩一个服务器配置窗口飘着没有意义
                 await tools.CloseAsync();
@@ -1513,10 +1528,55 @@ public sealed partial class ChatPanelViewUiTests
             }
         });
     }
+
+    [TestMethod]
+    public void McpServerDelete_RequiresSecondClickOnSameSelection()
+    {
+        OnUi(async () =>
+        {
+            using var context = new TestPluginContext();
+            var first = new McpServerConfig { Name = "tickets" };
+            var second = new McpServerConfig { Name = "logs" };
+            var settings = new AiSettings { McpServers = [first, second] };
+            var loc = new Loc("en");
+            int saves = 0, notifications = 0;
+            var view = new McpServersView(context, settings, loc, () => { saves++; return Task.CompletedTask; });
+            view.ServersChanged += () => notifications++;
+            Window host = Host(view);
+            try
+            {
+                await PumpAsync(2);
+                var delete = view.FindControl<Button>("McpDeleteButton")!;
+                var label = view.FindControl<TextBlock>("McpDeleteText")!;
+                void PressDelete() => delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+                PressDelete();
+                Assert.AreEqual(loc["ConfirmClear"], label.Text);
+                view.Select(second.Id);
+                Assert.AreEqual(loc["Delete"], label.Text);
+                view.Select(first.Id);
+                PressDelete();
+                Assert.HasCount(2, settings.McpServers);
+                Assert.AreEqual(0, saves);
+                Assert.AreEqual(0, notifications);
+
+                PressDelete();
+                Assert.AreSame(second, settings.McpServers.Single());
+                Assert.AreEqual(loc["Delete"], label.Text);
+                Assert.AreEqual(1, saves);
+                Assert.AreEqual(1, notifications);
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+    }
+
     /// <summary>
-    /// 设置窗口的 保存/测试/删除 落在表单<b>最末、靠右</b>,跟着内容滚(不是钉死的常驻横栏 ——
-    /// 那会一直占着高度,而这页大多数时候在读、在填)。全局设置(系统提示词/压缩/后续提问)
-    /// 不在这页:它从窗口标题栏、最小化键左侧的 ⚙(<c>PanelOptions.TitleActions</c>)进另一个窗口。
+    /// 设置窗口的 保存/测试/删除 固定在编辑区底部的操作栏内、靠右,不会随表单滚动。
+    /// 全局设置(系统提示词/压缩/后续提问)不在这页:它从窗口标题栏、最小化键左侧的 ⚙
+    /// (<c>PanelOptions.TitleActions</c>)进另一个窗口。
     /// </summary>
     [TestMethod]
     public void SettingsDialog_PutsTheActionRow_AtTheEndOfTheFormAndOnTheRight()
@@ -1537,15 +1597,10 @@ public sealed partial class ChatPanelViewUiTests
                 host = Host(settings);
 
                 Button save = settings.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SaveButton");
-                TextBox lastField = settings.GetVisualDescendants().OfType<TextBox>()
-                    .Single(t => t.Name == "ProviderPromptBox");
-                ScrollViewer form = settings.GetVisualDescendants().OfType<ScrollViewer>()
-                    .First(s => s.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "SaveButton"));
+                ScrollViewer form = settings.GetControl<ScrollViewer>("EditorScroller");
 
-                Assert.Contains(save, form.GetVisualDescendants().OfType<Button>(),
-                    "操作行跟着表单滚,所以它在滚动区里");
-                Assert.IsGreaterThan(CentreY(lastField, settings), CentreY(save, settings),
-                    "操作行排在最后一个配置项之后");
+                Assert.DoesNotContain(save, form.GetVisualDescendants().OfType<Button>(),
+                    "操作行固定在编辑区底部,不应随表单滚动");
                 Assert.IsGreaterThan(settings.Bounds.Width / 2, CentreX(save, settings), "靠右");
 
                 // 侧栏宽度不该出现在设置页的任何地方:它由用户拖分割条决定,拖完自动记住
@@ -1580,28 +1635,24 @@ public sealed partial class ChatPanelViewUiTests
     /// 分组标题行的折叠箭头得真的<b>画出图标</b>来:几何与描边都要用 <c>DynamicResource</c> 绑。
     /// <c>FindResource</c> 取一次是不行的 —— Vela* 颜色令牌住在 ThemeDictionaries 里,
     /// 一次性取值经常拿到 null,结果就是"框在、图标不见了"。
-    /// 同时钉住折叠行为:内置组默认展开、MCP 组默认折起(一台服务器动辄几十个工具),点标题行切换,
-    /// 重建后状态保持。MCP 服务器配置的 ⚙ 已挪到窗口标题栏(见 McpServers_LiveInTheirOwnWindow…)。
+    /// 同时钉住新版式(仿 VS Code Copilot 的配置界面):左栏四节带计数,默认「工具」页;
+    /// 来源行默认折起、点标题行折 / 展、重建后保持;类别开关一次启停整类、部分启用显示中间态;
+    /// MCP 行尾开关是服务器本身的启停;搜索只留匹配的项并自动展开。
     /// </summary>
     [TestMethod]
-    public void ToolsWindow_GroupsCollapse_AndChevronResolvesItsIcon()
+    public void ToolsWindow_NavSourcesSwitchesAndSearch()
     {
         OnUi(async () =>
         {
             Avalonia.Media.Geometry geometry = Avalonia.Media.StreamGeometry.Parse("M0,0 L10,10");
             Application.Current!.Resources["Icon.chevron-down"] = geometry;
             using var context = new TestPluginContext();
-            await new AiSettingsStore(context).SaveAsync(new AiSettings
+            var server = new McpServerConfig
             {
-                McpServers =
-                [
-                    new McpServerConfig
-                    {
-                        Name = "srv",
-                        KnownTools = [new McpToolInfo { Name = "a", ReadOnly = true }, new McpToolInfo { Name = "b" }]
-                    }
-                ]
-            });
+                Name = "srv",
+                KnownTools = [new McpToolInfo { Name = "alpha_tool", ReadOnly = true }, new McpToolInfo { Name = "beta_tool" }]
+            };
+            await new AiSettingsStore(context).SaveAsync(new AiSettings { McpServers = [server] });
             (Window window, ChatPanelView panel) = await ShowAsync(context);
             Window? host = null;
             try
@@ -1610,32 +1661,71 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(5);
                 var picker = (ToolPickerView)context.FakeUi.LastPanel.CreateContent();
                 host = Host(picker);
+                string mcpKey = "mcp:" + server.Id;
+                string readKey = "builtin:" + ToolKind.Read;
 
-                List<Border> groups = ToolGroups(picker);
-                Assert.HasCount(2, groups, "内置 + 一台 MCP");
-                Border builtin = groups[0], mcp = groups[1];
-                Assert.AreSame(geometry,
-                    Toggle(builtin).GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single().Data,
+                Assert.AreSequenceEqual(["NavExtensions", "NavMcpServers", "NavSkills", "NavMemory", "NavTools"], picker.GetVisualDescendants().OfType<ListBoxItem>().Select(i => i.Name).ToArray(), "左栏五节");
+                Assert.AreEqual("1", NavCount(picker, ToolPickerView.Page.McpServers));
+                Assert.AreEqual((Agent.AgentToolbox.Catalog.Count + 2).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    NavCount(picker, ToolPickerView.Page.Tools), "工具计数 = 内置 + 启用中服务器的工具");
+
+                Assert.AreSame(geometry, Source(picker, mcpKey).GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First().Data,
                     "箭头几何要真的解析出来,不能是空的");
+                Assert.IsFalse(Rows(Source(picker, mcpKey)).IsVisible, "来源行默认折起");
+                Assert.IsFalse(Rows(Source(picker, readKey)).IsVisible);
+                Assert.AreEqual("2/2", Count(Source(picker, mcpKey)), "折起时也带着计数");
 
-                Assert.IsTrue(Rows(builtin).IsVisible, "内置组默认展开");
-                Assert.IsFalse(Rows(mcp).IsVisible, "MCP 组默认折起");
-                Assert.Contains(t => t.Text == "2/2 checked", mcp.GetVisualDescendants().OfType<TextBlock>(),
-                    "折起时标题行要带着勾选计数");
-
-                // 点 MCP 组标题行 → 展开;点内置组 → 折起
-                Press(Toggle(mcp));
-                Press(Toggle(builtin));
+                // 点标题行展开;重建(改服务器 / 刷新工具库后都会)不丢折 / 展的样子
+                Press(Header(Source(picker, mcpKey)));
                 await PumpAsync(2);
-                Assert.IsTrue(Rows(mcp).IsVisible);
-                Assert.IsFalse(Rows(builtin).IsVisible);
-
-                // 重建(改服务器 / 刷新工具库后都会)不丢用户折/展的样子
+                Assert.IsTrue(Rows(Source(picker, mcpKey)).IsVisible);
                 picker.Rebuild();
                 await PumpAsync(2);
-                groups = ToolGroups(picker);
-                Assert.IsFalse(Rows(groups[0]).IsVisible);
-                Assert.IsTrue(Rows(groups[1]).IsVisible);
+                Assert.IsTrue(Rows(Source(picker, mcpKey)).IsVisible);
+
+                // 分区标题:点「内置」把所有内置类别一起收起(MCP 区不受影响),再点展开回来
+                Border BuiltinSection() => picker.GetVisualDescendants().OfType<Border>()
+                    .Single(b => b.Classes.Contains("sectionHeader") && (string?)b.Tag == $"section:{ToolPickerView.Page.Tools}:Built-in");
+                Press(BuiltinSection());
+                await PumpAsync(2);
+                Assert.DoesNotContain(s => ((string?)s.Tag)!.StartsWith("builtin:", StringComparison.Ordinal), Sources(picker), "折起内置区");
+                Assert.IsNotNull(Source(picker, mcpKey), "MCP 区仍在");
+                Press(BuiltinSection());
+                await PumpAsync(2);
+                Assert.IsNotNull(Source(picker, readKey), "再点展开");
+
+                // 类别开关:一次停掉整类;再开回其中一个 → 部分启用(中间态)
+                int readTools = Agent.AgentToolbox.Catalog.Count(t => ToolIcons.KindOf(t.Name) == ToolKind.Read);
+                SwitchOf(Source(picker, readKey)).IsChecked = false;
+                await PumpAsync(2);
+                Assert.AreEqual($"0/{readTools}", Count(Source(picker, readKey)));
+                Assert.IsFalse(SwitchOf(Source(picker, readKey)).IsChecked);
+                Press(Header(Source(picker, readKey)));
+                await PumpAsync(2);
+                Rows(Source(picker, readKey)).GetVisualDescendants().OfType<CheckBox>().First(c => c.Name == "Switch").IsChecked = true;
+                await PumpAsync(2);
+                if (readTools > 1) Assert.IsNull(SwitchOf(Source(picker, readKey)).IsChecked, "有开有关显示中间态");
+                Assert.HasCount(readTools - 1, PanelSettings(panel).DisabledBuiltinTools.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+
+                // MCP 行尾开关 = 服务器本身的启停
+                SwitchOf(Source(picker, mcpKey)).IsChecked = false;
+                await PumpAsync(2);
+                Assert.IsFalse(PanelSettings(panel).McpServers.Single().Enabled);
+                Assert.Contains(t => (t.Text ?? "").Contains("disabled", StringComparison.Ordinal),
+                    Source(picker, mcpKey).GetVisualDescendants().OfType<TextBlock>(), "副标题标出已停用");
+
+                // 搜索:只留匹配的工具,含匹配的来源自动展开;什么都没匹配时给一句话
+                TextBox search = picker.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ToolsSearch");
+                search.Text = "beta_tool";
+                await PumpAsync(2);
+                Border filtered = Sources(picker).Single();
+                Assert.AreEqual(mcpKey, filtered.Tag);
+                Assert.IsTrue(Rows(filtered).IsVisible, "搜索时自动展开");
+                Assert.AreSequenceEqual(["beta_tool"], filtered.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("itemRow")).Select(b => (string?)b.Tag).ToArray());
+                search.Text = "no-such-tool-anywhere";
+                await PumpAsync(2);
+                Assert.IsEmpty(Sources(picker));
+                Assert.Contains(t => t.Name == "ToolsNoMatch", picker.GetVisualDescendants().OfType<TextBlock>());
             }
             finally
             {
@@ -1646,12 +1736,15 @@ public sealed partial class ChatPanelViewUiTests
             }
         });
 
-        static Border Toggle(Border group)
-            => group.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("toolGroupToggle"));
+        static Border Header(Border source)
+            => source.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("sourceRow"));
 
-        // 勾选行容器(视图给它挂了 toolRows 语义标记)
-        static StackPanel Rows(Border group)
-            => group.GetVisualDescendants().OfType<StackPanel>().First(s => s.Classes.Contains("toolRows"));
+        // 展开后的子项容器(视图给它挂了 toolRows 语义标记)
+        static StackPanel Rows(Border source)
+            => source.GetVisualDescendants().OfType<StackPanel>().First(s => s.Classes.Contains("toolRows"));
+
+        static string Count(Border source)
+            => source.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "SourceCount").Text!;
 
         static void Press(Border toggle)
             => toggle.RaiseEvent(new PointerPressedEventArgs(toggle, new Pointer(0, PointerType.Mouse, true),
@@ -1671,9 +1764,22 @@ public sealed partial class ChatPanelViewUiTests
         return window;
     }
 
-    /// <summary>「配置工具」里每个来源一块(内置 + 每台 MCP 服务器)。</summary>
-    private static List<Border> ToolGroups(ToolPickerView picker)
-        => [.. picker.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("toolGroup"))];
+    /// <summary>「配置工具」当前这一页上的来源行(一类内置工具 / 一台 MCP 服务器 / 一个技能 / 一个扩展包)。</summary>
+    private static List<Border> Sources(ToolPickerView picker)
+        => [.. picker.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("toolSource"))];
+
+    /// <summary>按键找来源行(<c>builtin:类别</c> / <c>mcp:服务器id</c> / <c>srv:服务器id</c> / <c>skill:名字</c> / <c>pack:id</c>)。</summary>
+    private static Border Source(ToolPickerView picker, string key)
+        => Sources(picker).Single(b => (string?)b.Tag == key);
+
+    /// <summary>来源行行尾的那枚开关(标题行里的第一个)。</summary>
+    private static CheckBox SwitchOf(Border source)
+        => source.GetVisualDescendants().OfType<CheckBox>().First(c => c.Name == "Switch");
+
+    /// <summary>左栏某一节的计数。</summary>
+    private static string NavCount(ToolPickerView picker, ToolPickerView.Page page)
+        => picker.GetVisualDescendants().OfType<ListBoxItem>().Single(i => i.Name == "Nav" + page)
+            .GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("count")).Text!;
 
     private static void Click(ChatPanelView panel, string name)
         => Find<Button>(panel, name).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

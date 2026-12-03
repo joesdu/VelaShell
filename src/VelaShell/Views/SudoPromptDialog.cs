@@ -35,7 +35,7 @@ public static class SudoPromptDialog
             }
             else
             {
-                shown.Append(rune.ToString());
+                shown.Append(rune);
             }
         }
         return shown.ToString();

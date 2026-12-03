@@ -17,6 +17,7 @@ using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 using VelaShell.Docking;
 using VelaShell.Docking.Controls;
+using VelaShell.Infrastructure.Ssh;
 using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Terminal;
@@ -147,6 +148,58 @@ public sealed class StandaloneSftpDocumentBehaviorTests
 
     [TestMethod]
     [TestCategory("Sftp")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ConnectedFileTab_ShowsOneSafeInformationalPreviewPerSshConnection(bool dual)
+    {
+        await _session.RunOnUiAsync(async () =>
+        {
+            IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
+            ISshConnectionService ssh = Substitute.For<ISshConnectionService>();
+            ISftpService sftp = Substitute.For<ISftpService>();
+            var vm = new MainWindowViewModel(workflow, ssh, sftpService: sftp);
+            SessionProfile[] profiles = dual ? [CreateSftpProfile(), CreateSshProfile()] : [CreateSftpProfile()];
+            foreach (SessionProfile profile in profiles)
+            {
+                SshSession session = CreateSession();
+                ConfigureInitialLoad(sftp, session.SessionId);
+                workflow.ConnectProfileAsync(profile, Arg.Any<CancellationToken>()).Returns(session);
+                var banners = new SshServerBanners();
+                await banners.OnBannerAsync("Authorized use only.\n\u001b[2J\u202e Maintenance. password=test-value\n"
+                    + "Verify https://login.tailscale.com/a/test-check?state=test-query or https://example.com/test-link\n"
+                    + session.ConnectionInfo.Password + " " + new string('x', 800), CancellationToken.None);
+                ssh.GetClient(session.SessionId).Returns(new VelaSshClientWrapper(_ => throw new AssertFailedException(),
+                    TimeSpan.Zero, banners: banners));
+            }
+
+            if (dual)
+            {
+                Assert.IsNotNull(await vm.OpenDualSftpDocumentAsync(profiles[0], profiles[1]));
+            }
+            else
+            {
+                Assert.IsNotNull(await vm.OpenSftpDocumentForProfileAsync(profiles[0]));
+            }
+            Assert.IsEmpty(vm.TerminalTabs);
+            Assert.HasCount(profiles.Length, vm.Toasts.Toasts);
+            foreach (SessionProfile profile in profiles)
+            {
+                ToastViewModel toast = vm.Toasts.Toasts.Single(t => t.Message.StartsWith(profile.Name + "\n", StringComparison.Ordinal));
+                Assert.IsTrue(toast.IsInfo);
+                Assert.IsFalse(toast.HasAction);
+                Assert.Contains("Authorized use only.", toast.Message);
+                Assert.Contains("Maintenance. password=***", toast.Message);
+                Assert.EndsWith("…", toast.Message);
+                foreach (string forbidden in new[] { "\u001b", "\u202e", "test-check", "test-query", "test-link", "test-value", profile.Password! })
+                {
+                    Assert.DoesNotContain(forbidden, toast.Message);
+                }
+            }
+        });
+    }
+
+    [TestMethod]
+    [TestCategory("Sftp")]
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]
@@ -197,6 +250,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                 Assert.IsNull(await vm.OpenSftpDocumentForProfileAsync(tail));
             }
 
+            client.DidNotReceive().TakeServerNotices();
             Assert.AreEqual(0, prompts);
             Assert.AreEqual(0, terminalCreations);
             Assert.IsEmpty(vm.TerminalTabs);
@@ -708,7 +762,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
         ITerminalEmulator terminal = FakeTerminal.Emulator();
         shellStream.CanRead.Returns(true);
         shellStream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(new TaskCompletionSource<int>().Task);
+            .Returns(FakeShellReads.UntilCancelled);
         var profile = new SessionProfile
         {
             Name = "Files",

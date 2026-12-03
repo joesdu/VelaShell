@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -17,6 +18,8 @@ namespace VelaShell.Services;
 /// </summary>
 internal static partial class AppPackaging
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
+
     /// <summary>缓冲区不足 —— 说明确实取到了包全名(本进程有包身份)。</summary>
     private const uint ErrorInsufficientBuffer = 122;
 
@@ -45,13 +48,13 @@ internal static partial class AppPackaging
             {
                 return result == ErrorInsufficientBuffer;
             }
-            Trace.WriteLine($"[VelaShell] Unexpected GetCurrentPackageFullName result {result}; assuming unpackaged.");
+            Log.LogWarning("Unexpected GetCurrentPackageFullName result {Result}; assuming unpackaged.", result);
             return false;
         }
         catch (Exception ex)
         {
             // Windows 8 以前没有这个导出;取不到就按便携版处理,自更新自会因目录不可写而止步。
-            Trace.WriteLine($"[VelaShell] Package identity probe failed, assuming unpackaged: {ex.Message}");
+            Log.LogWarning("Package identity probe failed, assuming unpackaged: {Error}", ex.Message);
             return false;
         }
     }
@@ -66,9 +69,9 @@ internal static partial class AppPackaging
     /// Linux 上这份程序是怎么装的:决定「检查更新」给哪一个安装包的下载链接(§172 原先只打开整页发布列表)。
     /// 进程内不会变化,只在 Linux 上探测一次;其它平台恒为 <see cref="LinuxInstallKind.Unknown" />。
     /// </summary>
-    public static LinuxInstallKind LinuxInstall => _linuxInstall.Value;
+    public static LinuxInstallKind LinuxInstall => GetLinuxInstall.Value;
 
-    private static readonly Lazy<LinuxInstallKind> _linuxInstall = new(() => OperatingSystem.IsLinux()
+    private static readonly Lazy<LinuxInstallKind> GetLinuxInstall = new(() => OperatingSystem.IsLinux()
         ? DetectLinuxInstall(
             Environment.GetEnvironmentVariable("APPIMAGE"),
             Environment.GetEnvironmentVariable("APPDIR"),

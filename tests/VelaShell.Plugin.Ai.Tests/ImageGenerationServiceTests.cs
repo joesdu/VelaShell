@@ -98,7 +98,10 @@ public sealed class ImageGenerationServiceTests
             request.Response.Close();
             await Assert.ThrowsAsync<Exception>(async () => await task.WaitAsync(TimeSpan.FromSeconds(10)));
             Task<HttpListenerContext> second = listener.GetContextAsync();
-            Assert.AreNotSame(second, await Task.WhenAny(second, Task.Delay(1200)));
+            using var retryTimer = new CancellationTokenSource();
+            Task finished = await Task.WhenAny(second, Task.Delay(1200, retryTimer.Token));
+            retryTimer.Cancel();
+            Assert.AreNotSame(second, finished);
             using var cts = new CancellationTokenSource();
             Task<DataContent> cancelled = store.GenerateImageAsync(model, "edit", inputs, cts.Token);
             request = await second.WaitAsync(TimeSpan.FromSeconds(10));

@@ -10,24 +10,9 @@
              x:Class="VelaShell.Views.FileBrowserView"
              x:DataType="vm:FileBrowserViewModel">
 
-
   <UserControl.Styles>
     <Style Selector="Button.toolbar-btn">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Padding" Value="6" />
-      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <!-- 后退 / 前进没有历史可走时淡下去(与标签条翻页钮同为 0.35)。命令执行中同样是禁用的,
-         Fluent 给禁用按钮铺的灰底会让它一按就闪一下灰,改成透明。 -->
-    <Style Selector="Button.history-btn.unavailable">
-      <Setter Property="Opacity" Value="0.35" />
-    </Style>
-    <Style Selector="Button.history-btn:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
     </Style>
     <!-- 「跟随终端目录」开关钮:安静图标钮,开启(checked)时图标染强调色;中和 Fluent ToggleButton
          默认选中背景,使外观与其它工具栏图标钮一致(仅颜色区分开/关)。 -->
@@ -52,65 +37,6 @@
     </Style>
     <Style Selector="ToggleButton.follow-terminal:checked:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <!-- 过滤框开关:与「跟随终端目录」同一种安静的图标开关,展开时图标染强调色。 -->
-    <Style Selector="ToggleButton.pane-toggle">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked">
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="ToggleButton.pane-toggle:checked:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <Style Selector="Button.col-header">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
-    </Style>
-    <Style Selector="Button.col-header:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-    </Style>
-    <!-- 面包屑分段:安静的内联按钮,悬停时高亮成链接(§6 表头)。 -->
-    <Style Selector="Button.crumb">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="2,1" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
-      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <!-- 路径里的下划线是路径的一部分,不是访问键:默认 Button 模板的 ContentPresenter 开着
-         RecognizesAccessKey,/app_old 会被渲染成 /appold
-         (下划线吃掉、后一个字母加下划线)。面包屑不是菜单,不需要助记符。 -->
-    <Style Selector="Button.crumb /template/ ContentPresenter">
-      <Setter Property="RecognizesAccessKey" Value="False" />
-    </Style>
-    <Style Selector="Button.crumb:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
     </Style>
   </UserControl.Styles>
 
@@ -239,9 +165,9 @@
                        FontSize="{DynamicResource VelaFontSize10}"
                        VerticalAlignment="Center"
                        Margin="0,0,8,0" />
-            <Button Classes="upload-pill" Height="24" Cursor="Hand"
+            <Button Classes="upload-pill"
                     FocusAdorner="{x:Null}"
-                    Theme="{DynamicResource VelaAccentPillButtonTheme}"
+                    Theme="{DynamicResource VelaAccentPillCompactButtonTheme}"
                     Command="{Binding UploadCommand}"
                     ToolTip.Tip="{loc:Localize Upload}">
               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -699,18 +625,6 @@
                         ContextRequested="FileRow_ContextRequested"
                         Classes="file-row"
                         Classes.parent="{Binding IsParentEntry}">
-                  <Border.Styles>
-                    <!-- 必须用 file-row 类限定:ContextMenu 弹层是本 Border 的逻辑子级,
-                         无限定的 Border:pointerover 会把菜单模板的根 Border/PART_LayoutRoot
-                         一并刷成 bg-hover(亮色主题下整张菜单悬停变灰)。 -->
-                    <Style Selector="Border.file-row:pointerover">
-                      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-                    </Style>
-                    <Style Selector="Border.file-row.parent">
-                      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
-                      <Setter Property="BorderThickness" Value="0" />
-                    </Style>
-                  </Border.Styles>
                   <Border.ContextMenu>
                     <!-- 结构参考 WinSCP:刷新 | 下载/上传 | 重命名/移动 |
                          复制名称/路径 | 新建 | 删除 | 属性。下载与删除均作用于多选集合
@@ -1086,12 +1000,10 @@
                  Background="{DynamicResource VelaBorderPrimary}"
                  Foreground="{DynamicResource VelaAccent}" />
           <!-- 取消进行中的删除;已移除的条目保持移除状态。 -->
-          <Button IsVisible="{Binding IsDeleteProgressVisible}"
+          <Button Theme="{StaticResource VelaOutlineButtonTheme}" IsVisible="{Binding IsDeleteProgressVisible}"
                   Content="{loc:Localize Cancel}"
                   Command="{Binding CancelDeleteCommand}"
-                  HorizontalAlignment="Center"
-                  Padding="16,4"
-                  Cursor="Hand" />
+                  HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
     </Panel>

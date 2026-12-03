@@ -259,7 +259,7 @@ public sealed class SubagentOrchestrator(
     internal bool IsModelUnavailable(string? modelId) => modelId is not null && _unavailableModels.ContainsKey(modelId);
 
     /// <summary>
-    /// 当前子任务从 <paramref name="from" /> 换到了 <paramref name="to" />(父模型或同供应商的其它聊天模型):卡片改显示实际用的模型,
+    /// 当前子任务从 <paramref name="from" /> 换到了 <paramref name="to" />(父模型或候选里的其它聊天模型):卡片改显示实际用的模型,
     /// 并在错误栏留一句说明(主控读结果时也看得到,不会以为任务是用它选的那个模型做的)。
     /// </summary>
     internal void ReportModelFallback(string from, string to, string reason)
@@ -268,7 +268,7 @@ public sealed class SubagentOrchestrator(
         entry.ModelId = to;
         lock (entry.LiveTools)
         {
-            entry.LiveErrors.Add($"Model {from} is not available for this account ({ClipError(reason)}); switched to model {to}.");
+            entry.LiveErrors.Add($"Model {from} could not be used ({ClipError(reason)}); switched to model {to}.");
         }
         NotifyChanged();
     }
@@ -386,7 +386,7 @@ public sealed class SubagentOrchestrator(
         if (Volatile.Read(ref _disposed) != 0) return (null, "Subagent service is shutting down.");
         string? selectedModelId = string.IsNullOrWhiteSpace(request.ModelId) ? DefaultModelId : request.ModelId.Trim();
         if (ModelChoices.Count > 0 && (selectedModelId is null || !ModelChoices.ContainsKey(selectedModelId)))
-            return (null, "Select a subagent model ID from the current provider's allowed list.");
+            return (null, "Select a subagent model ID from the allowed models list.");
         int sequence = Interlocked.Increment(ref _started);
         if (sequence > MaxTotal)
         {
@@ -454,39 +454,39 @@ public sealed class SubagentOrchestrator(
     /// <param name="cancellationToken">父轮的取消令牌；取消只结束等待，不取消子任务。</param>
     public async Task<IReadOnlyList<SubagentSnapshot>> WaitForCompletionAsync(CancellationToken cancellationToken)
     {
+        await WaitForResultsAvailableAsync(cancellationToken).ConfigureAwait(false);
+        return TakeCompletedResults();
+    }
+
+    internal async Task WaitForResultsAvailableAsync(CancellationToken cancellationToken)
+    {
         while (true)
         {
             Task signal;
             lock (_completionGate)
             {
-                List<SubagentSnapshot> finished = [];
-                bool active = false;
-                foreach (Entry entry in _entries.Values.OrderBy(e => e.Sequence))
-                {
-                    if (entry.FinishedAt is null)
-                    {
-                        active = true;
-                    }
-                    else if (!entry.Reported)
-                    {
-                        entry.Reported = true;
-                        finished.Add(Snapshot(entry));
-                    }
-                }
-                // 团队:任务都落定后汇成一份报告送回去;还有任务在等依赖 / 等返工时也算在途
-                if (Team is { } team)
-                {
-                    if (team.TakeReport() is { } report) finished.Add(report);
-                    else if (team.IsActive) active = true;
-                }
-                if (finished.Count > 0 || !active)
-                {
-                    return finished;
-                }
                 signal = _completionSignal.Task;
+                if (_entries.Values.Any(e => !e.Reported && e.FinishedAt is not null)) return;
             }
+            // 先捕获信号再查团队状态。团队落定时会持团队锁发信号，不能反向嵌套这两把锁。
+            if (Team is { HasPendingReport: true, IsActive: false } || !HasPendingResults) return;
             await signal.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    internal IReadOnlyList<SubagentSnapshot> TakeCompletedResults()
+    {
+        List<SubagentSnapshot> finished = [];
+        lock (_completionGate)
+        {
+            foreach (Entry entry in _entries.Values.Where(e => !e.Reported && e.FinishedAt is not null).OrderBy(e => e.Sequence))
+            {
+                entry.Reported = true;
+                finished.Add(Snapshot(entry));
+            }
+        }
+        if (Team?.TakeReport() is { } report) finished.Add(report);
+        return finished;
     }
 
     /// <summary>返回给运行状态 UI 的结构化快照，按创建顺序排列。</summary>

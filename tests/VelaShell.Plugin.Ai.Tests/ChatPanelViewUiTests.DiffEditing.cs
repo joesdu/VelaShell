@@ -1,7 +1,9 @@
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
@@ -35,6 +37,8 @@ public sealed partial class ChatPanelViewUiTests
             return Task.FromResult<string?>(null);
         }
 
+        public Task<string?> ReviewAsync(ChangedFileEntry entry, int revision, bool keep) => throw new NotSupportedException();
+
         void IFileDiffHost.Saved(FileDiffDocument document, string text) => Saved.Add(text);
     }
 
@@ -67,7 +71,7 @@ public sealed partial class ChatPanelViewUiTests
         await PumpAsync(3);
         ChangedFileEntry entry = panel.ActiveChangedFiles.Find(change.Location, change.Path)!;
         await panel.OpenDiffDocumentAsync(ChangedFileList.KeyOf(change.Location, change.Path),
-            panel.DocumentOf(entry.Location, entry.Path, entry.OldPath, entry.Kind, entry.Before, entry.After, entry.Diff));
+            panel.DocumentOf(entry));
         return (FileDiffDocumentView)context.FakeUi.LastPanel.CreateContent();
     }
 
@@ -104,12 +108,158 @@ public sealed partial class ChatPanelViewUiTests
 
                 // 内联模式只读,右侧的修改带过去、切回来还在
                 view.RightEditor.Text = "a\nX\n";
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
                 Assert.IsNotNull(view.InlineView);
-                StringAssert.Contains(view.StatusText, "read-only");
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
+                Assert.Contains("read-only", view.StatusText);
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
                 Assert.AreEqual("a\nX\n", view.RightEditor!.Text);
                 Assert.IsTrue(view.IsDirty);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_SideBySideAlignsMissingRows_AndKeepsPlaceholdersReadOnly()
+    {
+        OnUi(() =>
+        {
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "before\nafter\n", "before\ninserted\nafter\n"),
+                new Loc("en"));
+            Assert.AreEqual("before\nafter\n", view.LeftEditor!.Text);
+            Assert.AreEqual("before\ninserted\nafter\n", view.RightEditor!.Text);
+            Assert.Contains(2, view.LeftEditor.PlaceholderRows);
+            Assert.IsFalse(view.RightEditor.PlaceholderRows.Contains(2));
+            Assert.AreEqual("", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
+            Assert.IsFalse(view.LeftEditor.TextArea.ReadOnlySectionProvider.CanInsert(
+                view.LeftEditor.Document.GetLineByNumber(2).Offset));
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_SideBySideAlignsRemovedRowsOnRight()
+    {
+        OnUi(() =>
+        {
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "before\nremoved\nafter\n", "before\nafter\n"),
+                new Loc("en"));
+            Assert.AreEqual("before\nremoved\nafter\n", view.LeftEditor!.Text);
+            Assert.AreEqual("before\nafter\n", view.RightEditor!.Text);
+            Assert.Contains(2, view.RightEditor.PlaceholderRows);
+            Assert.AreEqual("", view.RightEditor.Document.GetText(view.RightEditor.Document.GetLineByNumber(2)));
+            Assert.IsFalse(view.RightEditor.TextArea.ReadOnlySectionProvider.CanInsert(
+                view.RightEditor.Document.GetLineByNumber(2).Offset));
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_SideBySidePairsReplacedRowsLikeVisualStudio()
+    {
+        OnUi(() =>
+        {
+            // 1 删 3 加:删除行与第一条新增行同一行,左侧只在块尾补两行占位,右侧不补
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "a\nold\nz\n", "a\nn1\nn2\nn3\nz\n"),
+                new Loc("en"));
+            Assert.AreEqual(5, view.LeftEditor!.Document.LineCount - 1);
+            Assert.AreEqual("old", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
+            Assert.AreEqual("n1", view.RightEditor!.Document.GetText(view.RightEditor.Document.GetLineByNumber(2)));
+            Assert.AreSequenceEqual([3, 4], view.LeftEditor.PlaceholderRows.Order().ToArray());
+            Assert.IsEmpty(view.RightEditor.PlaceholderRows);
+            Assert.AreEqual("z", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(5)));
+            Assert.AreSequenceEqual([2], view.ChangeStarts.ToArray());
+            Assert.AreEqual("a\nold\nz\n", view.LeftEditor.Text, "占位行不进入真实文本");
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_OpensScrolledToTheFirstChange()
+    {
+        OnUi(async () =>
+        {
+            string before = string.Join('\n', Enumerable.Range(1, 60).Select(i => $"line {i}")) + "\n";
+            string after = before.Replace("line 40\n", "line forty\n", StringComparison.Ordinal);
+            var view = new FileDiffDocumentView(FullDocument("local:w", "a.txt", before, after), new Loc("en"));
+            var window = new Window { Width = 1000, Height = 400, Content = view };
+            window.Show();
+            try
+            {
+                await PumpAsync(10);
+                Assert.AreSequenceEqual([40], view.ChangeStarts.ToArray());
+                Assert.IsGreaterThan(0d, view.RightEditor!.VerticalOffset, "打开后不停在文件开头");
+                Assert.AreEqual(40, view.RightEditor.TextArea.Caret.Line);
+                Assert.AreEqual(view.RightEditor.VerticalOffset, view.LeftEditor!.VerticalOffset, 1, "左侧跟着同步");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_GutterShowsOnlyRealLineNumbersOnEachSide()
+    {
+        var context = new DiffLine(DiffLineKind.Context, 5, 7, "same");
+        var removed = new DiffLine(DiffLineKind.Removed, 6, 0, "old");
+        var added = new DiffLine(DiffLineKind.Added, 0, 8, "new");
+        var gap = new DiffLine(DiffLineKind.Gap, 0, 0, "", 10);
+
+        Assert.AreEqual(5, DiffLineNumberMargin.NumberFor(context, oldSide: true));
+        Assert.AreEqual(7, DiffLineNumberMargin.NumberFor(context, oldSide: false), "右侧上下文行显示新行号,不是旧行号");
+        Assert.AreEqual(6, DiffLineNumberMargin.NumberFor(removed, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(removed, oldSide: false), "右侧占位行不画号码");
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(added, oldSide: true), "左侧占位行不画号码");
+        Assert.AreEqual(8, DiffLineNumberMargin.NumberFor(added, oldSide: false));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: false));
+    }
+
+    [TestMethod]
+    public void DiffDocument_CSharpIndentationFollowsBlockDepth()
+    {
+        OnUi(() =>
+        {
+            const string code = "class Example\n{\nint value;\n}";
+            var view = new FileDiffDocumentView(FullDocument("local:w", "sample.CS", code, code), new Loc("en"), new MemoryDiffHost());
+            TextEditor editor = view.RightEditor!;
+            editor.TextArea.IndentationStrategy.IndentLine(editor.Document, editor.Document.GetLineByNumber(3));
+            Assert.AreEqual("class Example\n{\n" + editor.Options.IndentationString + "int value;\n}", editor.Text);
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_WhitespaceFilterPreservesEditsWhenSwitchingModesAndSaving()
+    {
+        OnUi(async () =>
+        {
+            var host = new MemoryDiffHost();
+            host.Files["a.txt"] = "x\n";
+            var view = new FileDiffDocumentView(FullDocument("local:w", "a.txt", "x\n", "x\n"), new Loc("en"), host);
+            var window = new Window { Width = 1000, Height = 700, Content = view };
+            window.Show();
+            try
+            {
+                await PumpAsync(3);
+                view.RightEditor!.Text = "  x \n";
+                ToggleButton toggle = view.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "DiffIgnoreWhitespace");
+                toggle.IsChecked = true;
+                RaiseClick(toggle);
+                Assert.IsFalse(view.CurrentDiff!.HasChanges);
+                Assert.IsTrue(view.IsDirty);
+                RaiseClick(view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DiffInlineToggle"));
+                Assert.IsFalse(view.CurrentDiff.HasChanges);
+                Assert.IsTrue(view.IsDirty);
+                view.Update(FullDocument("local:w", "a.txt", "x\n", "agent\n"));
+                toggle.IsChecked = false;
+                RaiseClick(toggle);
+                Assert.IsTrue(view.CurrentDiff.HasChanges);
+                RaiseClick(view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DiffSideBySideToggle"));
+                await view.SaveAsync();
+                Assert.AreEqual("  x \n", host.Files["a.txt"]);
             }
             finally { window.Close(); }
         });
@@ -133,17 +283,17 @@ public sealed partial class ChatPanelViewUiTests
 
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragStartedEvent,
+                    RoutedEvent = Thumb.DragStartedEvent,
                     Vector = default
                 });
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragDeltaEvent,
+                    RoutedEvent = Thumb.DragDeltaEvent,
                     Vector = new Avalonia.Vector(200, 0)
                 });
                 splitter.RaiseEvent(new Avalonia.Input.VectorEventArgs
                 {
-                    RoutedEvent = Avalonia.Controls.Primitives.Thumb.DragCompletedEvent,
+                    RoutedEvent = Thumb.DragCompletedEvent,
                     Vector = new Avalonia.Vector(200, 0)
                 });
                 await PumpAsync(5);
@@ -151,8 +301,8 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsGreaterThan(0.6, view.LeftShare);
                 double share = view.LeftShare;
 
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
-                RaiseClick(view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffInlineToggle"));
+                RaiseClick(view.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "DiffSideBySideToggle"));
                 await PumpAsync(5);
                 Assert.AreEqual(share, view.LeftShare, 0.001);
                 Assert.IsGreaterThan(view.RightEditor!.Bounds.Width + 100, view.LeftEditor!.Bounds.Width, "切内联再切回来宽度不丢");
@@ -162,10 +312,10 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     /// <summary>像用户拖滚动条 / 滚轮那样设编辑器的滚动位置(TextEditor.ScrollToVerticalOffset 在 AvaloniaEdit 12.0.0 里是空方法)。</summary>
-    private static void ScrollEditor(AvaloniaEdit.TextEditor editor, double x, double y)
+    private static void ScrollEditor(TextEditor editor, double x, double y)
         => editor.GetVisualDescendants().OfType<ScrollViewer>().First().Offset = new Avalonia.Vector(x, y);
 
-    private static double LineTop(AvaloniaEdit.TextEditor editor, int line)
+    private static double LineTop(TextEditor editor, int line)
         => editor.TextArea.TextView.GetVisualTopByDocumentLine(line);
 
     [TestMethod]
@@ -185,27 +335,26 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 await PumpAsync(5);
-                AvaloniaEdit.TextEditor left = view.LeftEditor!, right = view.RightEditor!;
+                TextEditor left = view.LeftEditor!, right = view.RightEditor!;
 
                 ScrollEditor(right, 0, LineTop(right, 57));
                 await PumpAsync(3);
                 Assert.AreEqual(LineTop(left, 57), left.VerticalOffset, 1.0, "滚右侧,左侧跟到同一行");
 
-                // 右侧滚进插入的那 6 行中间:左侧停在第 150 行附近慢慢走,不跳到后面
+                // 右侧滚进插入的那 6 行中间:左侧对应位置是物理占位行,两侧仍按同一行号对齐
                 ScrollEditor(right, 0, LineTop(right, 153));
                 await PumpAsync(3);
-                Assert.IsGreaterThan(LineTop(left, 150) - 1, left.VerticalOffset);
-                Assert.IsLessThan(LineTop(left, 151), left.VerticalOffset, "插入块里左侧不跳");
+                Assert.AreEqual(LineTop(left, 153), left.VerticalOffset, 1.0, "插入块里左侧跟到对应占位行");
                 Assert.AreEqual(LineTop(right, 153), right.VerticalOffset, 1.0, "右侧没被反向同步拉回去");
 
                 ScrollEditor(right, 0, LineTop(right, 180));
                 await PumpAsync(3);
-                Assert.AreEqual(LineTop(left, 174), left.VerticalOffset, 1.0, "过了插入块,两侧按行映射对齐");
+                Assert.AreEqual(LineTop(left, 180), left.VerticalOffset, 1.0, "过了插入块,两侧按物理行对齐");
 
-                // 反过来滚左侧:第 200 行删了,左 250 对右 255
+                // 反过来滚左侧:第 200 行删了,占位行仍保持两侧同一行号
                 ScrollEditor(left, 0, LineTop(left, 250));
                 await PumpAsync(3);
-                Assert.AreEqual(LineTop(right, 255), right.VerticalOffset, 1.0, "滚左侧,右侧跟到对应的行");
+                Assert.AreEqual(LineTop(right, 250), right.VerticalOffset, 1.0, "滚左侧,右侧跟到对应的行");
                 Assert.AreEqual(LineTop(left, 250), left.VerticalOffset, 1.0);
 
                 // 横向照搬
@@ -257,7 +406,7 @@ public sealed partial class ChatPanelViewUiTests
                 await view.SaveAsync();
 
                 byte[] bytes = await File.ReadAllBytesAsync(file);
-                CollectionAssert.AreEqual(Bom, bytes[..3], "原文件带 BOM,保存后照样带");
+                Assert.AreSequenceEqual(Bom, bytes[..3], "原文件带 BOM,保存后照样带");
                 Assert.AreEqual("int a = 2;\n", Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
                 Assert.IsFalse(view.IsDirty);
                 Assert.AreEqual("Saved.", view.StatusText);
@@ -273,7 +422,7 @@ public sealed partial class ChatPanelViewUiTests
                     new FileChange("write_local_file", "local:w", "plain.txt", FileChangeKind.Modified, "", "x\n"));
                 plainView.RightEditor!.Text = "y\n";
                 await plainView.SaveAsync();
-                CollectionAssert.AreEqual(Encoding.UTF8.GetBytes("y\n"), await File.ReadAllBytesAsync(plain));
+                Assert.AreSequenceEqual(Encoding.UTF8.GetBytes("y\n"), await File.ReadAllBytesAsync(plain));
             }
             finally { panel.Detach(); window.Close(); Directory.Delete(root, recursive: true); }
         });
@@ -339,7 +488,7 @@ public sealed partial class ChatPanelViewUiTests
                     new FileChange("patch_remote_file", "remote:closed-session", "/etc/x.conf", FileChangeKind.Modified, "a\n", "b\n"));
                 gone.RightEditor!.Text = "c\n";
                 await gone.SaveAsync();
-                StringAssert.Contains(gone.StatusText, "disconnected", "会话断开时给出明确提示");
+                Assert.Contains("disconnected", gone.StatusText, "会话断开时给出明确提示");
                 Assert.IsTrue(gone.IsDirty);
             }
             finally { panel.Detach(); window.Close(); }
@@ -421,12 +570,14 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.IsTrue(diff.IsHighlighted);
                 TextBlock removed = diff.Rows.Children.First(r => r.Classes.Contains("diffRemoved"))
                     .GetVisualDescendants().OfType<TextBlock>().Last();
-                Assert.IsTrue(removed.Inlines!.OfType<Run>().Any(r => r.Foreground is not null), "int 关键字着色");
+                Assert.Contains(r => r.Foreground is not null, removed.Inlines!.OfType<Run>(), "int 关键字着色");
 
                 FileDiffDocumentView view = await OpenChangedAsync(context, panel,
                     new FileChange("patch_local_file", "local:w", "src/x.cs", FileChangeKind.Modified, "int a;\n", "int b;\n"));
                 Assert.IsNotNull(view.RightColorizer, "并排编辑器挂上了 TextMate 着色器");
-                Assert.IsNotEmpty(view.RightColorizer.SpansOf(1));
+                var document = view.RightEditor!.Document;
+                var codeLine = document.Lines.Single(line => document.GetText(line) == "int b;");
+                Assert.IsNotEmpty(view.RightColorizer.SpansOf(codeLine.LineNumber));
             }
             finally { panel.Detach(); window.Close(); }
         });

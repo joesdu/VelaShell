@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 
 namespace VelaShell.Services;
 
@@ -32,6 +33,8 @@ public sealed class PaletteUsage
 /// </remarks>
 public sealed class PaletteRecency(IAppDataStore? store)
 {
+    private static readonly ILogger Log = AppLog.For("PaletteRecency");
+
     private const string Collection = "palette_recency";
 
     private readonly Dictionary<string, PaletteUsage> _usage = [with(StringComparer.Ordinal)];
@@ -55,7 +58,7 @@ public sealed class PaletteRecency(IAppDataStore? store)
         }
         catch (Exception ex)
         {
-            Trace.WriteLine($"[PaletteRecency] 载入使用痕迹失败,本次不做最近使用加权:{ex.Message}");
+            Log.LogWarning("载入使用痕迹失败,本次不做最近使用加权:{Error}", ex.Message);
         }
     }
 
@@ -96,7 +99,7 @@ public sealed class PaletteRecency(IAppDataStore? store)
             }
             catch (Exception ex)
             {
-                Trace.WriteLine($"[PaletteRecency] 写入使用痕迹失败:{ex.Message}");
+                Log.LogWarning("写入使用痕迹失败:{Error}", ex.Message);
             }
         });
     }

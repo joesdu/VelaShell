@@ -35,7 +35,7 @@ public sealed class MasterPasswordLockedStateTests : IDisposable
         _root = Path.Combine(Path.GetTempPath(), "velashell-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
         _keyFile = Path.Combine(_root, "secret.key");
-        _engine = new(Path.Combine(_root, "sonnetdb"));
+        _engine = SonnetDbTestTemplate.Open(Path.Combine(_root, "sonnetdb"));
     }
 
     public void Dispose()
@@ -51,13 +51,13 @@ public sealed class MasterPasswordLockedStateTests : IDisposable
         }
     }
 
-    private AesSecretProtector Unprotected() => new(new MasterKeyResolver(_keyFile, null));
+    private AesSecretProtector Unprotected() => new(new MasterKeyResolver(_keyFile, null), time: null, TestCost);
 
     /// <summary>把数据目录照开启后的样子包起来,交回一个新启动(锁着)的保护器。</summary>
     private AesSecretProtector LockedAfterWrapping()
     {
         WrapEverything(new MasterKeyResolver(_keyFile, null), Password, withRecovery: false);
-        AesSecretProtector locked = new(new MasterKeyResolver(_keyFile, null));
+        AesSecretProtector locked = new(new MasterKeyResolver(_keyFile, null), time: null, TestCost);
         Assert.IsTrue(locked.IsLocked);
         return locked;
     }

@@ -289,7 +289,7 @@ public class SftpUploadProgressIntegrationTests
             Assert.Inconclusive("[SKIP] Set VELA_ACK_TEST_USER/PASSWORD for an isolated OpenSSH target; no default credentials are used.");
         }
         int port = int.TryParse(Environment.GetEnvironmentVariable("VELA_ACK_TEST_PORT"), out int configured) ? configured : 2233;
-        return new(user!, password!, port);
+        return new(user, password, port);
     }
 
     private static string NewPath() => $"/tmp/vela-ack-{Guid.NewGuid():N}.bin";

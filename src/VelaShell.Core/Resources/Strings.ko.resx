@@ -281,7 +281,7 @@
 반복해서 발생하면 다른 VelaShell 창을 닫고 다시 시도하세요.</value>
   </data>
   <data name="BrowseKeyFile" xml:space="preserve">
-    <value>찾아보기…</value>
+    <value>찾아보기</value>
   </data>
   <data name="Cancel" xml:space="preserve">
     <value>취소</value>
@@ -342,6 +342,9 @@
   </data>
   <data name="Cmd_OpenLocalTerminal" xml:space="preserve">
     <value>로컬 터미널 열기: {0}</value>
+  </data>
+  <data name="Cmd_OpenDefaultLocalTerminal" xml:space="preserve">
+    <value>기본 로컬 터미널 열기</value>
   </data>
   <data name="Cmd_OpenSettings" xml:space="preserve">
     <value>설정 열기</value>
@@ -830,10 +833,10 @@
     <value>레이아웃 템플릿</value>
   </data>
   <data name="LayoutTemplate_SaveCurrent" xml:space="preserve">
-    <value>현재 레이아웃을 템플릿으로 저장…</value>
+    <value>현재 레이아웃을 템플릿으로 저장</value>
   </data>
   <data name="LayoutTemplate_Manage" xml:space="preserve">
-    <value>레이아웃 템플릿 관리…</value>
+    <value>레이아웃 템플릿 관리</value>
   </data>
   <data name="LayoutTemplate_None" xml:space="preserve">
     <value>아직 레이아웃 템플릿이 없습니다</value>
@@ -926,10 +929,10 @@
     <value>제목 없는 탭</value>
   </data>
   <data name="LayoutTemplate_Export" xml:space="preserve">
-    <value>내보내기…</value>
+    <value>내보내기</value>
   </data>
   <data name="LayoutTemplate_Import" xml:space="preserve">
-    <value>가져오기…</value>
+    <value>가져오기</value>
   </data>
   <data name="LayoutTemplate_ExportDialogTitle" xml:space="preserve">
     <value>레이아웃 템플릿 내보내기</value>
@@ -984,6 +987,30 @@
   </data>
   <data name="Dock_NewTab" xml:space="preserve">
     <value>새 탭</value>
+  </data>
+  <data name="Dock_NewTabMenu" xml:space="preserve">
+    <value>로컬 터미널 또는 새 연결 열기</value>
+  </data>
+  <data name="Dock_NewTabLocalShell" xml:space="preserve">
+    <value>기본 로컬 터미널 열기 ({0})</value>
+  </data>
+  <data name="Dock_NewRemoteConnection" xml:space="preserve">
+    <value>새 원격 연결…</value>
+  </data>
+  <data name="Dock_LocalTerminalSection" xml:space="preserve">
+    <value>로컬 터미널 열기</value>
+  </data>
+  <data name="Dock_NoSessionOpenHintLocal" xml:space="preserve">
+    <value>탐색기에서 머신을 고르거나, 원격 연결을 새로 만들거나, 이 PC의 터미널을 여세요</value>
+  </data>
+  <data name="Empty_OpenLocalTerminal" xml:space="preserve">
+    <value>로컬 터미널 열기 ({0})</value>
+  </data>
+  <data name="LocalShell_DefaultTag" xml:space="preserve">
+    <value>기본</value>
+  </data>
+  <data name="Local_OpenTerminalHere" xml:space="preserve">
+    <value>여기서 로컬 터미널 열기</value>
   </data>
   <data name="Dock_Close" xml:space="preserve">
     <value>닫기</value>
@@ -1055,7 +1082,7 @@
     <value>다운로드</value>
   </data>
   <data name="DownloadAs" xml:space="preserve">
-    <value>다른 이름으로 다운로드…</value>
+    <value>다른 이름으로 다운로드</value>
   </data>
   <data name="DualSftp_CannotReceive" xml:space="preserve">
     <value>{0}은(는) 다른 서버에서 스트리밍으로 보내는 파일을 받을 수 없습니다(플러그인이 스트림 업로드를 지원하지 않음).</value>
@@ -1083,6 +1110,12 @@
   </data>
   <data name="Editor_DiscardAndClose" xml:space="preserve">
     <value>버리고 닫기</value>
+  </data>
+  <data name="Editor_CaretStatus" xml:space="preserve">
+    <value>행 {0}, 열 {1}</value>
+  </data>
+  <data name="Editor_WordWrap" xml:space="preserve">
+    <value>자동 줄바꿈</value>
   </data>
   <data name="Editor_LoadedStatusFallback" xml:space="preserve">
     <value>{0} 바이트를 불러왔습니다 —— 올바른 UTF-8 이 아니라 {1} 로 해석했습니다</value>
@@ -1657,6 +1690,9 @@
   <data name="Language" xml:space="preserve">
     <value>언어</value>
   </data>
+  <data name="PacketLoss" xml:space="preserve">
+    <value>패킷 손실률</value>
+  </data>
   <data name="Latency" xml:space="preserve">
     <value>지연 시간</value>
   </data>
@@ -1701,7 +1737,7 @@
     <value>터미널 출력을 내보냈습니다: {0}</value>
   </data>
   <data name="Menu_AiAssistantTip" xml:space="preserve">
-    <value>AI 도우미</value>
+    <value>VelaShell Copilot</value>
   </data>
   <data name="Menu_CommandPaletteTip" xml:space="preserve">
     <value>명령 팔레트 (Ctrl+P)</value>
@@ -1725,7 +1761,7 @@
     <value>데이터를 사용할 수 없음</value>
   </data>
   <data name="MoveTo" xml:space="preserve">
-    <value>이동…</value>
+    <value>이동</value>
   </data>
   <data name="MoveToGroup" xml:space="preserve">
     <value>그룹으로 이동</value>
@@ -1743,7 +1779,7 @@
     <value>{0}개 실패. 첫 번째 오류: {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
-    <value>복사 대상…</value>
+    <value>복사 대상</value>
   </data>
   <data name="SftpCopyToPrompt" xml:space="preserve">
     <value>복사 대상 경로 입력</value>
@@ -2051,6 +2087,9 @@
   <data name="Msg_LocalShellStartFailed" xml:space="preserve">
     <value>{0} 시작 실패: {1}</value>
   </data>
+  <data name="Msg_LocalShellMissingDirFallback" xml:space="preserve">
+    <value>시작 디렉터리 {0}이(가) 없어 홈 디렉터리에서 열었습니다</value>
+  </data>
   <data name="Msg_MemTooltip" xml:space="preserve">
     <value>메모리: {0} / {1} GB ({2:F1}%)</value>
   </data>
@@ -2355,7 +2394,7 @@
     <value>파일</value>
   </data>
   <data name="Profile_MoreProtocols" xml:space="preserve">
-    <value>프로토콜 더 보기…</value>
+    <value>프로토콜 더 보기</value>
   </data>
   <data name="Profile_PickTypeHeading" xml:space="preserve">
     <value>연결 유형 선택</value>
@@ -2489,6 +2528,111 @@
   <data name="TabIcon_User" xml:space="preserve">
     <value>사람</value>
   </data>
+  <data name="TabIcon_Logo_Linux" xml:space="preserve">
+    <value>Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Ubuntu" xml:space="preserve">
+    <value>Ubuntu</value>
+  </data>
+  <data name="TabIcon_Logo_Debian" xml:space="preserve">
+    <value>Debian</value>
+  </data>
+  <data name="TabIcon_Logo_Centos" xml:space="preserve">
+    <value>CentOS</value>
+  </data>
+  <data name="TabIcon_Logo_Rhel" xml:space="preserve">
+    <value>Red Hat Enterprise Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Rocky" xml:space="preserve">
+    <value>Rocky Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Almalinux" xml:space="preserve">
+    <value>AlmaLinux</value>
+  </data>
+  <data name="TabIcon_Logo_Fedora" xml:space="preserve">
+    <value>Fedora</value>
+  </data>
+  <data name="TabIcon_Logo_Opensuse" xml:space="preserve">
+    <value>openSUSE</value>
+  </data>
+  <data name="TabIcon_Logo_Archlinux" xml:space="preserve">
+    <value>Arch Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Manjaro" xml:space="preserve">
+    <value>Manjaro</value>
+  </data>
+  <data name="TabIcon_Logo_Linuxmint" xml:space="preserve">
+    <value>Linux Mint</value>
+  </data>
+  <data name="TabIcon_Logo_Gentoo" xml:space="preserve">
+    <value>Gentoo</value>
+  </data>
+  <data name="TabIcon_Logo_Alpine" xml:space="preserve">
+    <value>Alpine Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Kali" xml:space="preserve">
+    <value>Kali Linux</value>
+  </data>
+  <data name="TabIcon_Logo_Windows" xml:space="preserve">
+    <value>Windows</value>
+  </data>
+  <data name="TabIcon_Logo_Apple" xml:space="preserve">
+    <value>Apple</value>
+  </data>
+  <data name="TabIcon_Logo_Mysql" xml:space="preserve">
+    <value>MySQL</value>
+  </data>
+  <data name="TabIcon_Logo_Mariadb" xml:space="preserve">
+    <value>MariaDB</value>
+  </data>
+  <data name="TabIcon_Logo_Postgresql" xml:space="preserve">
+    <value>PostgreSQL</value>
+  </data>
+  <data name="TabIcon_Logo_Oracle" xml:space="preserve">
+    <value>Oracle</value>
+  </data>
+  <data name="TabIcon_Logo_Sqlserver" xml:space="preserve">
+    <value>SQL Server</value>
+  </data>
+  <data name="TabIcon_Logo_Db2" xml:space="preserve">
+    <value>Db2</value>
+  </data>
+  <data name="TabIcon_Logo_Sqlite" xml:space="preserve">
+    <value>SQLite</value>
+  </data>
+  <data name="TabIcon_Logo_Mongodb" xml:space="preserve">
+    <value>MongoDB</value>
+  </data>
+  <data name="TabIcon_Logo_Redis" xml:space="preserve">
+    <value>Redis</value>
+  </data>
+  <data name="TabIcon_Logo_Memcached" xml:space="preserve">
+    <value>Memcached</value>
+  </data>
+  <data name="TabIcon_Logo_Cassandra" xml:space="preserve">
+    <value>Cassandra</value>
+  </data>
+  <data name="TabIcon_Logo_Hbase" xml:space="preserve">
+    <value>HBase</value>
+  </data>
+  <data name="TabIcon_Logo_Neo4j" xml:space="preserve">
+    <value>Neo4j</value>
+  </data>
+  <data name="TabIcon_Logo_Aws" xml:space="preserve">
+    <value>AWS</value>
+  </data>
+  <data name="TabIcon_Logo_Azure" xml:space="preserve">
+    <value>Azure</value>
+  </data>
+  <data name="TabIcon_Logo_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
+  <data name="TabIcon_Logo_Aliyun" xml:space="preserve">
+    <value>Alibaba Cloud</value>
+  </data>
+  <data name="TabIcon_Logo_Tencentcloud" xml:space="preserve">
+    <value>Tencent Cloud</value>
+  </data>
   <data name="Profile_AesNote" xml:space="preserve">
     <value>(AES-256으로 암호화되어 저장됩니다)</value>
   </data>
@@ -2496,7 +2640,7 @@
     <value>표시 이름</value>
   </data>
   <data name="Profile_GroupPlaceholder" xml:space="preserve">
-    <value>그룹 선택 또는 새 그룹 이름 입력</value>
+    <value>그룹 경로 선택 또는 입력 (A &gt; B)</value>
   </data>
   <data name="Profile_ErrHostRequired" xml:space="preserve">
     <value>호스트를 입력하세요</value>
@@ -3208,7 +3352,7 @@
     <value>“{0}”에는 아래 분류가 들어 있습니다. 선택한 분류만 덮어쓰고 나머지 설정은 그대로 둡니다. 확인한 뒤 저장하세요.</value>
   </data>
   <data name="SetTransfer_ExportButton" xml:space="preserve">
-    <value>내보내기…</value>
+    <value>내보내기</value>
   </data>
   <data name="SetTransfer_ImportButton" xml:space="preserve">
     <value>가져오기</value>
@@ -3361,10 +3505,10 @@
     <value>키 내보내기</value>
   </data>
   <data name="SetKeys_ExportPublicKey" xml:space="preserve">
-    <value>공개 키 내보내기…</value>
+    <value>공개 키 내보내기</value>
   </data>
   <data name="SetKeys_ExportPrivateKey" xml:space="preserve">
-    <value>개인 키 내보내기…</value>
+    <value>개인 키 내보내기</value>
   </data>
   <data name="SetKeys_ExportPrivateKeyTitle" xml:space="preserve">
     <value>개인 키 내보내기</value>
@@ -3376,6 +3520,9 @@
   </data>
   <data name="SetKeys_ExportPrivateKeyConfirmButton" xml:space="preserve">
     <value>그래도 내보내기</value>
+  </data>
+  <data name="SetKeys_GenerateShort" xml:space="preserve">
+    <value>생성</value>
   </data>
   <data name="SetKeys_Generate" xml:space="preserve">
     <value>키 생성</value>
@@ -3456,10 +3603,10 @@
     <value>// known_hosts를 가져와 명령줄 ssh와 신뢰 기준을 공유합니다(@cert-authority와 @revoked 줄은 아래 신뢰된 호스트 CA로). 신뢰된 호스트를 OpenSSH 형식으로 내보낼 수도 있습니다</value>
   </data>
   <data name="KnownHosts_Import" xml:space="preserve">
-    <value>가져오기…</value>
+    <value>가져오기</value>
   </data>
   <data name="KnownHosts_Export" xml:space="preserve">
-    <value>내보내기…</value>
+    <value>내보내기</value>
   </data>
   <data name="KnownHosts_HashOnExport" xml:space="preserve">
     <value>내보낼 때 호스트 이름 해시</value>
@@ -4002,6 +4149,45 @@
   <data name="SetTerm_ReportWorkingDirectoryDesc" xml:space="preserve">
     <value>연결 후(그리고 su / sudo로 새 셸에 들어갈 때) 디렉터리 보고 훅을 조용히 설치하여 파일 브라우저의 「터미널 디렉터리 따라가기」에 사용합니다. 끄면 아무 명령도 주입하지 않습니다</value>
   </data>
+  <data name="SetTerm_LocalShellSection" xml:space="preserve">
+    <value>로컬 터미널</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShell" xml:space="preserve">
+    <value>기본 로컬 셸</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellDesc" xml:space="preserve">
+    <value>「기본 로컬 터미널 열기」에 사용할 셸. 선택한 셸이 이 PC에 없으면 처음 감지된 셸을 사용합니다</value>
+  </data>
+  <data name="SetTerm_DefaultLocalShellAuto" xml:space="preserve">
+    <value>자동 (처음 감지된 셸)</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDir" xml:space="preserve">
+    <value>시작 디렉터리</value>
+  </data>
+  <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
+    <value>PowerShell / CMD / Git Bash의 시작 위치. 절대 경로, ~, %환경 변수%를 지원합니다. 비워 두면 홈 폴더이며, 폴더가 없을 때도 홈으로 돌아갑니다</value>
+  </data>
+  <data name="SetTerm_WslStartupDir" xml:space="preserve">
+    <value>WSL 시작 디렉터리</value>
+  </data>
+  <data name="SetTerm_WslStartupDirDesc" xml:space="preserve">
+    <value>Linux 경로(~/src, /home/...) 또는 Windows 폴더. 비워 두면 배포판 홈(~)이며 /mnt/c보다 훨씬 빠릅니다</value>
+  </data>
+  <data name="SetTerm_SelectStartupFolder" xml:space="preserve">
+    <value>시작 폴더 선택</value>
+  </data>
+  <data name="SetTerm_TabPlusAction" xml:space="preserve">
+    <value>탭 표시줄 + 버튼</value>
+  </data>
+  <data name="SetTerm_TabPlusActionDesc" xml:space="preserve">
+    <value>탭 표시줄 끝 + 버튼의 동작. 옆의 ▾에는 항상 모든 로컬 셸이 표시됩니다</value>
+  </data>
+  <data name="SetTerm_TabPlusConnection" xml:space="preserve">
+    <value>새 연결</value>
+  </data>
+  <data name="SetTerm_TabPlusLocalShell" xml:space="preserve">
+    <value>기본 로컬 터미널 열기</value>
+  </data>
   <data name="SetTerm_ShellIntegration" xml:space="preserve">
     <value>셸 통합(명령 블록)</value>
   </data>
@@ -4084,7 +4270,7 @@
     <value>// 파일 전송의 최대 대역폭 제한</value>
   </data>
   <data name="SetTransfer_Browse" xml:space="preserve">
-    <value>찾아보기…</value>
+    <value>찾아보기</value>
   </data>
   <data name="SetTransfer_ConflictAsk" xml:space="preserve">
     <value>묻기</value>
@@ -4839,11 +5025,17 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Tree_DuplicateConnection" xml:space="preserve">
     <value>연결 복제</value>
   </data>
+  <data name="Tree_CopyHost" xml:space="preserve">
+    <value>IP/도메인 복사</value>
+  </data>
   <data name="Tree_DeleteGroup" xml:space="preserve">
     <value>그룹 삭제</value>
   </data>
   <data name="Tree_DeleteGroupConfirm" xml:space="preserve">
     <value>"{0}" 그룹을 삭제하시겠습니까? 그룹 안의 연결 {1}개도 함께 삭제되며 이 작업은 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="Tree_DeleteGroupConfirmSubtree" xml:space="preserve">
+    <value>“{0}” 및 하위 그룹 {1}개와 연결 {2}개를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</value>
   </data>
   <data name="Tree_DeleteGroupConfirmEmpty" xml:space="preserve">
     <value>비어 있는 "{0}" 그룹을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</value>
@@ -5093,6 +5285,8 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="SyncInput_JoinChannelB" xml:space="preserve"><value>채널 B 참여</value></data>
   <data name="SyncInput_JoinChannelC" xml:space="preserve"><value>채널 C 참여</value></data>
   <data name="SyncInput_JoinChannelD" xml:space="preserve"><value>채널 D 참여</value></data>
+  <data name="SyncInput_JoinChannelE" xml:space="preserve"><value>채널 E 참여</value></data>
+  <data name="SyncInput_JoinChannelF" xml:space="preserve"><value>채널 F 참여</value></data>
   <data name="SyncInput_LeaveAll" xml:space="preserve"><value>모든 채널에서 나가기</value></data>
   <data name="SyncInput_BannerPrefix" xml:space="preserve"><value>채널</value></data>
   <data name="SyncInput_BannerSuffix" xml:space="preserve"><value>입력 동기화 중</value></data>
@@ -5360,7 +5554,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>로그 폴더 열기</value>
   </data>
   <data name="SetAbout_ExportDiagnostics" xml:space="preserve">
-    <value>진단 패키지 내보내기…</value>
+    <value>진단 패키지 내보내기</value>
   </data>
   <data name="SetAbout_ExportDiagnosticsTip" xml:space="preserve">
     <value>진단 로그, 충돌 기록, 버전과 플러그인 목록을 모아(전송 기록, 플러그인 로그 등은 추가로 선택 가능) 호스트 이름·사용자 이름·IP 등을 규칙에 따라 가린 뒤 zip으로 이 컴퓨터에 저장합니다. 업로드하지 않습니다. 모두 가려지지 않을 수 있으니 보내기 전에 열어서 확인하세요.</value>
@@ -5396,7 +5590,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>더 포함할 로그가 없습니다.</value>
   </data>
   <data name="DiagBundle_PickConfirm" xml:space="preserve">
-    <value>내보내기…</value>
+    <value>내보내기</value>
   </data>
   <data name="DiagBundle_OptionTransfer" xml:space="preserve">
     <value>전송 기록</value>
@@ -5750,7 +5944,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>배경 이미지</value>
   </data>
   <data name="SetAppear_BackgroundImageBrowse" xml:space="preserve">
-    <value>찾아보기…</value>
+    <value>찾아보기</value>
   </data>
   <data name="SetAppear_BackgroundImageClear" xml:space="preserve">
     <value>지우기</value>
@@ -5780,7 +5974,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>경로 편집 (Ctrl+L)</value>
   </data>
   <data name="Sftp_SearchOpen" xml:space="preserve">
-    <value>원격 파일 검색…</value>
+    <value>원격 파일 검색</value>
   </data>
   <data name="Sftp_FilterToggle" xml:space="preserve">
     <value>현재 폴더 필터</value>
@@ -5789,7 +5983,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>이름으로 필터</value>
   </data>
   <data name="Sftp_SearchHere" xml:space="preserve">
-    <value>이 폴더에서 검색…</value>
+    <value>이 폴더에서 검색</value>
   </data>
   <data name="Sftp_OpenTerminalHere" xml:space="preserve">
     <value>여기서 터미널 열기</value>
@@ -6076,6 +6270,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Trace_Failed" xml:space="preserve">
     <value>추적 실패: {0}</value>
   </data>
+  <data name="Trace_AutoRotate" xml:space="preserve">
+    <value>자동 회전</value>
+  </data>
   <data name="Trace_Continuous" xml:space="preserve">
     <value>계속 추적</value>
   </data>
@@ -6101,7 +6298,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>데이터베이스 다운로드</value>
   </data>
   <data name="Trace_GeoPick" xml:space="preserve">
-    <value>로컬 파일 선택…</value>
+    <value>로컬 파일 선택</value>
   </data>
   <data name="Trace_GeoFileType" xml:space="preserve">
     <value>IP 위치 데이터베이스 (*.mmdb, *.gz)</value>
@@ -6116,7 +6313,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>IP 위치 데이터 제공: DB-IP.com (CC BY 4.0)</value>
   </data>
   <data name="XImport_Browse" xml:space="preserve">
-    <value>찾아보기…</value>
+    <value>찾아보기</value>
   </data>
   <data name="XImport_Rescan" xml:space="preserve">
     <value>다시 검색</value>
@@ -6162,6 +6359,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="XImport_Duplicate" xml:space="preserve">
     <value>이미 있음</value>
+  </data>
+  <data name="SshCfgImport_NoteCompressionDisabled" xml:space="preserve">
+    <value>OpenSSH의 Compression yes를 무시했습니다. 터미널 압축을 사용하려면 SSH 옵션에서 모드를 직접 선택하세요.</value>
   </data>
   <data name="SshCfgImport_NoteForwardsImported" xml:space="preserve">
     <value>포트 포워딩 {0}개를 이 연결의 터널로 가져옵니다(중지 상태, 터널 패널에서 시작하세요).</value>
@@ -6260,7 +6460,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="PluginPermDownload_Preview"><value>원격 원본: {0}&#10;크기: {3}&#10;로컬 대상: {1}&#10;대상 정책: {2}</value></data>
   <data name="PluginPermSession_Title"><value>연결 요청</value></data>
   <data name="PluginPermSession_Message"><value>플러그인 "{0}"이(가) {1}에 연결하려고 합니다. 플러그인이 밝힌 이유:</value></data>
-  <data name="PluginManager_Install"><value>.vpx 설치…</value></data>
+  <data name="PluginManager_Install"><value>.vpx 설치</value></data>
   <data name="PluginManager_Uninstall"><value>제거</value></data>
   <data name="PluginManager_Reload"><value>다시 로드</value></data>
   <data name="PluginManager_ViewLog" xml:space="preserve">
@@ -6297,8 +6497,6 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="PluginManager_CheckingUpdates"><value>플러그인 업데이트를 확인하는 중…</value></data>
   <data name="PluginManager_NoUpdates"><value>모든 플러그인이 최신입니다.</value></data>
   <data name="PluginManager_UpdatesFound"><value>플러그인 {0}개에 새 버전이 있습니다.</value></data>
-  <data name="PluginManager_Updating"><value>“{0}” 업데이트 중…</value></data>
-  <data name="PluginManager_UpdateFailed"><value>업데이트 실패: {0}</value></data>
   <data name="PluginManager_ActiveConnectionsTitle"><value>플러그인 활성 연결</value></data>
   <data name="PluginManager_ActiveConnectionsWarning"><value>"{0}"에 활성 연결이 {1}개 있습니다. 업데이트하면 연결이 끊어집니다. 계속하시겠습니까?</value></data>
   <data name="PluginManager_DisconnectAndUpdate"><value>연결 끊고 업데이트</value></data>
@@ -6377,7 +6575,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>신뢰하고 연결</value>
   </data>
   <data name="XImport_MenuItemAll" xml:space="preserve">
-    <value>다른 도구에서 세션 가져오기…</value>
+    <value>다른 도구에서 세션 가져오기</value>
   </data>
   <data name="XImport_TitleAll" xml:space="preserve">
     <value>세션 가져오기</value>
@@ -6508,6 +6706,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Msg_ProxyHttpSshPortHint" xml:space="preserve">
     <value>프록시가 22번 포트로의 CONNECT를 거부하면 프록시 유형을 SOCKS5(예: 127.0.0.1:10808)로, TUN 모드를 쓰고 있다면 &apos;프록시 없음&apos;으로 바꾸세요.</value>
   </data>
+  <data name="Msg_ProxyHttpsFtpUnsupported" xml:space="preserve">
+    <value>FTP 및 FTPS는 HTTPS 프록시를 통해 연결할 수 없습니다. 이 연결에는 지원되는 프록시를 선택하세요.</value>
+  </data>
   <data name="Msg_ProxyHttpFtpHint" xml:space="preserve">
     <value>프록시가 CONNECT를 거부하면 프록시 유형을 SOCKS5로, TUN 모드를 쓰고 있다면 &apos;프록시 없음&apos;으로 바꾸세요.</value>
   </data>
@@ -6623,7 +6824,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>연결 설정 {0}을(를) 찾을 수 없습니다(방금 삭제되었을 수 있습니다). 아무것도 변경하지 않았습니다.</value>
   </data>
   <data name="SshInfo_Menu" xml:space="preserve">
-    <value>연결 정보…</value>
+    <value>연결 정보</value>
   </data>
   <data name="SshInfo_Title" xml:space="preserve">
     <value>연결 정보</value>
@@ -6885,7 +7086,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_GroupCompletion" xml:space="preserve"><value>명령 자동 완성</value></data>
   <data name="Sc_GroupMouse" xml:space="preserve"><value>터미널 마우스 제스처</value></data>
   <data name="Sc_GroupDialogs" xml:space="preserve"><value>대화 상자 및 창</value></data>
-  <data name="Sc_GroupAi" xml:space="preserve"><value>AI 어시스턴트 플러그인</value></data>
+  <data name="Sc_GroupAi" xml:space="preserve"><value>VelaShell Copilot 플러그인</value></data>
   <data name="Sc_KeyLeftClick" xml:space="preserve"><value>왼쪽 클릭</value></data>
   <data name="Sc_KeyRightClick" xml:space="preserve"><value>오른쪽 클릭</value></data>
   <data name="Sc_KeyDoubleClick" xml:space="preserve"><value>더블 클릭</value></data>
@@ -6998,7 +7199,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_AiRefDelete" xml:space="preserve"><value>파일 참조를 통째로 삭제</value></data>
   <data name="Sc_AiRenameCommit" xml:space="preserve"><value>세션 이름 변경 확정</value></data>
   <data name="Sc_AiRenameCancel" xml:space="preserve"><value>세션 이름 변경 취소</value></data>
-  <data name="Sc_AiClosePanel" xml:space="preserve"><value>AI 보조 창 닫기</value></data>
+  <data name="Sc_AiClosePanel" xml:space="preserve"><value>VelaShell Copilot 창 닫기</value></data>
   <data name="Sc_NoteDisconnected" xml:space="preserve"><value>세션이 끊긴 동안에만</value></data>
   <data name="Sc_NoteDisconnectedOverlay" xml:space="preserve"><value>연결 끊김 오버레이가 표시된 동안에만</value></data>
   <data name="Sc_NoteMainScreen" xml:space="preserve"><value>메인 화면이고 스크롤백이 있을 때만</value></data>
@@ -7212,7 +7413,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>두 창의 현재 폴더에서 서로 다른 항목을 선택합니다(현재 수준만)</value>
   </data>
   <data name="Sync_SynchronizeEllipsis" xml:space="preserve">
-    <value>동기화…</value>
+    <value>동기화</value>
   </data>
   <data name="Sync_SynchronizeTip" xml:space="preserve">
     <value>두 디렉터리 트리를 비교해 동기화하거나 원격 디렉터리를 최신으로 유지합니다</value>
@@ -7230,7 +7431,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>원격 디렉터리</value>
   </data>
   <data name="Sync_Browse" xml:space="preserve">
-    <value>찾아보기…</value>
+    <value>찾아보기</value>
   </data>
   <data name="Sync_Direction" xml:space="preserve">
     <value>방향</value>
@@ -7591,6 +7792,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="SshErr_HostKeyAlgorithmMismatch" xml:space="preserve">
     <value>서버가 제시한 {0} 키가 협상된 호스트 키 알고리즘 {1}과(와) 일치하지 않습니다.</value>
+  </data>
+  <data name="SshErr_StrictKexRequired" xml:space="preserve">
+    <value>엄격한 키 교환이 협상되지 않았습니다. SSH 서버를 업그레이드하거나 양방향에 AES-GCM을 사용하세요.</value>
   </data>
   <data name="SshErr_HostKeyTooShort" xml:space="preserve">
     <value>서버의 RSA 호스트 키가 {0}비트뿐입니다(최소 {1}비트 필요).</value>
@@ -7970,11 +8174,26 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Profile_SshLegacyAlgorithmsHint" xml:space="preserve">
     <value>기본 목록 뒤에 diffie-hellman-group14-sha1, ssh-rsa(SHA-1), hmac-sha1을 추가합니다. 서버가 최신 알고리즘을 하나도 지원하지 않을 때만 사용됩니다. 더 이상 안전하지 않으므로 달리 접속할 수 없는 오래된 스위치나 시스템에만 켜세요.</value>
   </data>
-  <data name="Profile_SshCompression" xml:space="preserve">
-    <value>압축 사용(지연이 크거나 대역폭이 낮은 회선용)</value>
+  <data name="Profile_TerminalCompression" xml:space="preserve">
+    <value>터미널 압축</value>
   </data>
-  <data name="Profile_SshCompressionHint" xml:space="preserve">
-    <value>지연이 크거나(국경·대륙 간 회선, 왕복 100 ms 이상) 대역폭이 부족할 때 켜는 것을 권장합니다. 터미널 출력과 텍스트 파일의 전송량이 크게 줄어듭니다. LAN이거나 이미지·압축 파일처럼 이미 압축된 데이터를 주로 전송할 때는 CPU만 소모하므로 권장하지 않습니다. 서버가 지원하지 않으면 자동으로 압축 없이 연결합니다.</value>
+  <data name="Profile_TerminalCompressionOff" xml:space="preserve">
+    <value>끄기</value>
+  </data>
+  <data name="Profile_TerminalCompressionInput" xml:space="preserve">
+    <value>입력만 (클라이언트에서 서버로)</value>
+  </data>
+  <data name="Profile_TerminalCompressionBoth" xml:space="preserve">
+    <value>입력과 출력 (양방향)</value>
+  </data>
+  <data name="Profile_TerminalCompressionHint" xml:space="preserve">
+    <value>서버에서 지원하면 로그인 후 압축을 시작합니다. 입력만 압축해도 긴 텍스트를 붙여넣을 때 전송량을 줄일 수 있습니다. 이 연결의 터널, SOCKS, X11, SFTP는 같은 압축 스트림을 공유합니다. 직접 관리하지 않는 트래픽을 전달하면서 이 연결에서 비밀번호를 입력한다면 압축을 끄세요.</value>
+  </data>
+  <data name="Profile_TerminalCompressionConfirm" xml:space="preserve">
+    <value>본인은 이 서버의 관리자이며, 서버의 SSH 인코더가 허프만 부호화만 사용하는 DEFLATE 또는 사전 일치를 방지하는 동등한 보호 조치를 사용함을 확인했습니다.</value>
+  </data>
+  <data name="Profile_TerminalCompressionRisk" xml:space="preserve">
+    <value>확인란을 선택하면 서버가 LZ77을 사용해도 VelaShell은 압축된 출력을 수신합니다. 사전 일치로 인해 패킷 길이를 통해 기밀이 드러날 수 있습니다. 서버에 OpenSSH 10.6의 수정 사항이나 동등한 보호 조치가 적용되었는지 확인하세요. 확인할 수 없으면 입력만 압축하세요.</value>
   </data>
   <data name="Profile_SshObscureKeystrokeTiming" xml:space="preserve">
     <value>키 입력 타이밍 숨기기</value>
@@ -8382,7 +8601,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>스크린샷 복사</value>
   </data>
   <data name="XServer_SaveScreenshot" xml:space="preserve">
-    <value>스크린샷 저장…</value>
+    <value>스크린샷 저장</value>
   </data>
   <data name="XServer_SaveScreenshotTitle" xml:space="preserve">
     <value>스크린샷 저장</value>
@@ -9058,7 +9277,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>(참조한 공유 자격 증명이 없음)</value>
   </data>
   <data name="Profile_CredNew" xml:space="preserve">
-    <value>새로 만들기…</value>
+    <value>새로 만들기</value>
   </data>
   <data name="Profile_CredNewTip" xml:space="preserve">
     <value>이 양식의 사용자 이름과 비밀번호 / 키로 공유 자격 증명을 만들고 이 연결에서 사용합니다</value>
@@ -9215,13 +9434,13 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>더 보기</value>
   </data>
   <data name="Tree_ImportFile" xml:space="preserve">
-    <value>파일에서 연결 가져오기…</value>
+    <value>파일에서 연결 가져오기</value>
   </data>
   <data name="Tree_ExportAll" xml:space="preserve">
-    <value>모든 연결 내보내기…</value>
+    <value>모든 연결 내보내기</value>
   </data>
   <data name="Tree_SaveCsvTemplate" xml:space="preserve">
-    <value>CSV 가져오기 템플릿 저장…</value>
+    <value>CSV 가져오기 템플릿 저장</value>
   </data>
   <data name="Tree_SortGroupsByName" xml:space="preserve">
     <value>그룹을 이름순으로 정렬</value>
@@ -9231,6 +9450,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="Tree_ExpandAll" xml:space="preserve">
     <value>모두 펼치기</value>
+  </data>
+  <data name="Tree_LoadingSessions" xml:space="preserve">
+    <value>세션을 불러오는 중…</value>
   </data>
   <data name="Tree_FilterPlaceholder" xml:space="preserve">
     <value>이름, 호스트, 태그, 메모로 필터</value>
@@ -9251,10 +9473,10 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>아래로 이동</value>
   </data>
   <data name="Tree_ExportGroup" xml:space="preserve">
-    <value>이 그룹 내보내기…</value>
+    <value>이 그룹 내보내기</value>
   </data>
   <data name="Tree_ImportIntoGroup" xml:space="preserve">
-    <value>이 그룹으로 가져오기…</value>
+    <value>이 그룹으로 가져오기</value>
   </data>
   <data name="Tree_OpenSelected" xml:space="preserve">
     <value>연결 {0}개 열기</value>
@@ -9269,10 +9491,10 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>선택한 연결 {0}개를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</value>
   </data>
   <data name="Tree_BatchEdit" xml:space="preserve">
-    <value>일괄 편집…</value>
+    <value>일괄 편집</value>
   </data>
   <data name="Tree_ExportSelected" xml:space="preserve">
-    <value>선택한 연결 내보내기…</value>
+    <value>선택한 연결 내보내기</value>
   </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>연결 열기</value>
@@ -9299,7 +9521,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>이 연결들은 모두 터미널이 아니어서 입력을 동기화할 대상이 없습니다(SFTP, FTP, 워크스페이스는 터미널이 아닙니다).</value>
   </data>
   <data name="Tree_SyncedNoFreeChannel" xml:space="preserve">
-    <value>입력 동기화 채널 4개(A–D)가 모두 사용 중입니다. 하나를 닫은 뒤 다시 시도하세요.</value>
+    <value>입력 동기화 채널 6개(A–F)가 모두 사용 중입니다. 하나를 닫은 뒤 다시 시도하세요.</value>
   </data>
   <data name="Tree_SyncedDone" xml:space="preserve">
     <value>터미널 {0}개가 입력 동기화 채널 {1}에 참가했습니다</value>
@@ -9336,6 +9558,15 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="SessFile_NotVelaShell" xml:space="preserve">
     <value>VelaShell 연결 파일이 아닙니다.</value>
+  </data>
+  <data name="SessFile_InvalidGroupTree" xml:space="preserve">
+    <value>파일에 중복된 그룹 ID 또는 잘못된 상위 그룹 관계가 있습니다.</value>
+  </data>
+  <data name="SessFile_GroupPathTooDeep" xml:space="preserve">
+    <value>그룹 경로는 최대 {0}단계까지 허용됩니다.</value>
+  </data>
+  <data name="SessImport_GroupCountFmt" xml:space="preserve">
+    <value>그룹 수: {0}</value>
   </data>
   <data name="SessFile_SectionInvalid" xml:space="preserve">
     <value>파일의 "{0}" 부분 형식이 올바르지 않습니다: {1}</value>
@@ -9539,7 +9770,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>Excel에서 편집한 뒤 다시 가져올 수 있는 표입니다. 자주 쓰는 항목(이름, 호스트, 포트, 사용자 이름, 그룹, 인증, 점프 호스트 등)만 담고 비밀번호는 포함하지 않습니다.</value>
   </data>
   <data name="SessExport_SshConfigHint" xml:space="preserve">
-    <value>~/.ssh/config의 Host 블록으로 씁니다: SSH / SFTP 연결의 호스트, 사용자, 개인 키와 인증서, 점프 호스트, 압축, 에이전트 포워딩, 알고리즘, 포트 포워딩. 비밀번호는 포함하지 않으며 다른 프로토콜은 건너뜁니다.</value>
+    <value>~/.ssh/config의 Host 블록으로 씁니다: SSH / SFTP 연결의 호스트, 사용자, 개인 키와 인증서, 점프 호스트, 에이전트 포워딩, 알고리즘, 포트 포워딩. 비밀번호는 포함하지 않으며 다른 프로토콜은 건너뜁니다.</value>
   </data>
   <data name="SessExport_IncludeSecrets" xml:space="preserve">
     <value>비밀번호 등 민감한 정보 포함</value>
@@ -9566,7 +9797,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>두 암호가 일치하지 않습니다.</value>
   </data>
   <data name="SessExport_ExportButton" xml:space="preserve">
-    <value>내보내기…</value>
+    <value>내보내기</value>
   </data>
   <data name="SessExport_Failed" xml:space="preserve">
     <value>내보내지 못했습니다: {0}</value>
@@ -9639,6 +9870,21 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="Tree_DragGroupBefore" xml:space="preserve">
     <value>"{0}" 앞으로 이동</value>
+  </data>
+  <data name="Tree_DragGroupInside" xml:space="preserve">
+    <value>"{0}" 안으로 이동</value>
+  </data>
+  <data name="Tree_NewRootGroup" xml:space="preserve">
+    <value>새 그룹</value>
+  </data>
+  <data name="Tree_NewChildGroup" xml:space="preserve">
+    <value>하위 그룹 만들기</value>
+  </data>
+  <data name="Tree_RenameGroupFailed" xml:space="preserve">
+    <value>그룹 이름을 바꿀 수 없습니다. 같은 단계에서 중복되지 않는 이름을 입력하세요. 공백만 있거나 &gt;가 포함된 이름은 사용할 수 없습니다.</value>
+  </data>
+  <data name="Tree_GroupNamePrompt" xml:space="preserve">
+    <value>그룹 이름 입력</value>
   </data>
   <data name="Tree_DragGroupToEnd" xml:space="preserve">
     <value>맨 끝으로 이동</value>
@@ -9866,9 +10112,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Relay_CacheFailed" xml:space="preserve">
     <value>로컬 전송 캐시에 접근할 수 없습니다. 디스크 여유 공간과 임시 디렉터리 권한을 확인한 후 다시 시도하세요.</value>
   </data>
-  <data name="AiRegion_Pin" xml:space="preserve"><value>AI 도우미 고정 / 자동 숨기기</value></data>
-  <data name="AiRegion_Collapse" xml:space="preserve"><value>AI 도우미 접기 (대화 유지)</value></data>
-  <data name="AiRegion_Hide" xml:space="preserve"><value>AI 도우미 숨기기</value></data>
+  <data name="AiRegion_Pin" xml:space="preserve"><value>VelaShell Copilot 고정 / 자동 숨기기</value></data>
+  <data name="AiRegion_Collapse" xml:space="preserve"><value>VelaShell Copilot 접기 (대화 유지)</value></data>
+  <data name="AiRegion_Hide" xml:space="preserve"><value>VelaShell Copilot 숨기기</value></data>
   <data name="MasterPassword_ConnectWhileLocked" xml:space="preserve"><value>저장된 비밀번호가 마스터 비밀번호로 잠겨 있고 이번에는 잠금을 해제하지 않았습니다. 로그인 창에서 직접 입력하세요. 이번에 입력한 비밀번호는 저장되지 않습니다.</value></data>
   <data name="MasterPassword_ReconnectLocked" xml:space="preserve"><value>저장된 비밀번호가 마스터 비밀번호로 잠겨 있어 다시 연결하지 않았습니다. 잠금을 해제(상태 표시줄의 자물쇠 아이콘)한 뒤 다시 연결하세요.</value></data>
   <data name="MasterPassword_AutoReconnectLocked" xml:space="preserve"><value>잠김: 자동 재연결은 잠금 해제 창을 띄우지 않습니다. 잠금을 해제(상태 표시줄의 자물쇠 아이콘)하면 한 번 다시 시도하며, Enter 또는 Ctrl+R로 직접 다시 연결할 수도 있습니다.</value></data>
@@ -9939,11 +10185,11 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="SetGeneral_MasterPasswordStatusLocked" xml:space="preserve"><value>켜짐 · 잠김</value></data>
   <data name="SetGeneral_MasterPasswordRecovery" xml:space="preserve"><value>복구 코드 있음</value></data>
   <data name="SetGeneral_MasterPasswordNoRecovery" xml:space="preserve"><value>복구 코드 없음</value></data>
-  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>켜기…</value></data>
-  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>잠금 해제…</value></data>
+  <data name="SetGeneral_MasterPasswordEnable" xml:space="preserve"><value>켜기</value></data>
+  <data name="SetGeneral_MasterPasswordUnlock" xml:space="preserve"><value>잠금 해제</value></data>
   <data name="SetGeneral_MasterPasswordLockNow" xml:space="preserve"><value>지금 잠그기</value></data>
-  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>변경…</value></data>
-  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>끄기…</value></data>
+  <data name="SetGeneral_MasterPasswordChange" xml:space="preserve"><value>변경</value></data>
+  <data name="SetGeneral_MasterPasswordDisable" xml:space="preserve"><value>끄기</value></data>
   <data name="SetGeneral_AutoLock" xml:space="preserve"><value>유휴 시 자동 잠금(분)</value></data>
   <data name="SetGeneral_AutoLockDesc" xml:space="preserve"><value>// VelaShell 창에서 이 시간(분) 동안 키보드·마우스 조작이 없으면 잠급니다. 0 = 자동으로 잠그지 않음. 마스터 비밀번호가 켜져 있을 때만 동작합니다</value></data>
   <data name="SetGeneral_LockOnSystemLock" xml:space="preserve"><value>시스템 잠금 시 잠그기</value></data>
@@ -9984,9 +10230,15 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="PluginMarket_NoStableRelease" xml:space="preserve"><value>설치 가능한 안정 버전이 없습니다.</value></data>
   <data name="PluginMarket_InstalledVersion" xml:space="preserve"><value>설치된 버전: {0}</value></data>
   <data name="PluginMarket_Ready" xml:space="preserve"><value>현재 VelaShell 버전과 호환됩니다.</value></data>
-  <data name="PluginMarket_Downloading" xml:space="preserve"><value>플러그인 패키지 다운로드 중…</value></data>
   <data name="PluginMarket_Cancelled" xml:space="preserve"><value>다운로드가 취소되었습니다.</value></data>
   <data name="PluginMarket_CancelDownload" xml:space="preserve"><value>다운로드 취소</value></data>
+  <data name="PluginTransfer_UpdateTitle" xml:space="preserve"><value>업데이트 다운로드 중 · {0}</value></data>
+  <data name="PluginTransfer_InstallTitle" xml:space="preserve"><value>플러그인 다운로드 중 · {0}</value></data>
+  <data name="PluginTransfer_SizeKnown" xml:space="preserve"><value>다운로드한 용량: {0} / {1}</value></data>
+  <data name="PluginTransfer_SizeUnknown" xml:space="preserve"><value>다운로드한 용량: {0}</value></data>
+  <data name="PluginTransfer_Speed" xml:space="preserve"><value>다운로드 속도: {0}/초</value></data>
+  <data name="PluginTransfer_Eta" xml:space="preserve"><value>예상 남은 시간: {0}</value></data>
+  <data name="PluginTransfer_Installing" xml:space="preserve"><value>설치 중 · {0}</value></data>
   <data name="PluginMarket_OpenWeb" xml:space="preserve"><value>웹사이트에서 보기</value></data>
   <data name="PluginMarket_PackageMismatch" xml:space="preserve"><value>다운로드한 패키지가 선택한 플러그인 또는 버전과 일치하지 않아 설치를 중지했습니다.</value></data>
   <data name="PluginMarket_IncompatiblePackage" xml:space="preserve"><value>이 패키지에는 {0}이(가) 필요합니다. VelaShell을 먼저 업데이트하세요.</value></data>
@@ -9996,8 +10248,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="PluginManager_HostModeInProcessTip" xml:space="preserve"><value>VelaShell 프로세스 안에서 실행됩니다. 가장 빠르게 시작되지만 플러그인의 충돌이나 누수가 VelaShell 자체에 영향을 줍니다.</value></data>
   <data name="PluginManager_HostModeIsolatedTip" xml:space="preserve"><value>별도 프로세스에서 실행됩니다. 플러그인이 충돌해도 VelaShell은 멈추지 않으며 자동으로 다시 시작됩니다.</value></data>
   <data name="PluginManager_GrantBadge" xml:space="preserve"><value>민감한 권한</value></data>
-  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>이 플러그인은 현재 민감한 권한(터미널 입력 또는 업로드)을 가지고 있습니다. &quot;…&quot; 메뉴에서 취소할 수 있습니다.</value></data>
-  <data name="PluginManager_MoreActions" xml:space="preserve"><value>추가 작업</value></data>
+  <data name="PluginManager_GrantBadgeTip" xml:space="preserve"><value>이 플러그인은 현재 민감한 권한(터미널 입력 또는 업로드)을 가지고 있습니다. 이 플러그인 행에서 권한을 취소할 수 있습니다.</value></data>
   <data name="PluginManager_FilterHint" xml:space="preserve"><value>이름, ID 또는 작성자로 필터</value></data>
   <data name="PluginManager_NoMatches" xml:space="preserve"><value>&quot;{0}&quot;과(와) 일치하는 플러그인이 없습니다.</value></data>
   <data name="PluginManager_Summary" xml:space="preserve"><value>플러그인 {0}개 · 실행 중 {1}개</value></data>
@@ -10013,7 +10264,6 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sftp_UploadMappingUnavailable" xml:space="preserve"><value>매핑된 폴더를 사용할 수 없습니다: {0}.</value></data>
   <data name="Sftp_UploadMemorySaveFailed" xml:space="preserve"><value>업로드 선택을 저장하지 못했습니다. 현재 실행 중에는 유지됩니다.</value></data>
   <data name="Sftp_UploadDirectoryPickerFailed" xml:space="preserve"><value>폴더를 선택할 수 없습니다: {0}</value></data>
-  <data name="Sftp_UploadMappingSelectRequired" xml:space="preserve"><value>업로드를 계속하려면 매핑을 선택하거나 추가하세요.</value></data>
   <data name="Sftp_UploadMappingAdd" xml:space="preserve"><value>매핑 추가</value></data>
   <data name="Sftp_UploadMappingDelete" xml:space="preserve"><value>매핑 삭제</value></data>
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>업로드 폴더 매핑 연결</value></data>
@@ -10034,4 +10284,236 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sftp_DragSourceChanged" xml:space="preserve"><value>준비 후 원격 파일이 변경되었습니다: {0}</value></data>
   <data name="Sftp_DragFailed" xml:space="preserve"><value>드래그 다운로드 실패: {0}</value></data>
   <data name="Sftp_DragAwaitingDelivery" xml:space="preserve"><value>다운로드 완료, 시스템 전달 대기 중</value></data>
+  <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>선택 항목 일시 중지</value></data>
+  <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>참여하지 않음</value></data>
+  <data name="ChannelManager_All" xml:space="preserve"><value>모든 터미널</value></data>
+  <data name="ChannelManager_ColumnStatus" xml:space="preserve"><value>상태</value></data>
+  <data name="ChannelManager_Selected" xml:space="preserve"><value>{0}개 선택됨</value></data>
+  <data name="ChannelManager_Paused" xml:space="preserve"><value>일시 중지됨</value></data>
+  <data name="ChannelManager_Title" xml:space="preserve"><value>채널 관리</value></data>
+  <data name="ChannelManager_Empty" xml:space="preserve"><value>일치하는 열린 터미널이 없습니다.</value></data>
+  <data name="ChannelManager_Syncing" xml:space="preserve"><value>동기화 중</value></data>
+  <data name="ChannelManager_NotJoined" xml:space="preserve"><value>참여하지 않음</value></data>
+  <data name="ChannelManager_ColumnTerminal" xml:space="preserve"><value>터미널</value></data>
+  <data name="ChannelManager_ResumeSelected" xml:space="preserve"><value>선택 항목 재개</value></data>
+  <data name="ChannelManager_LeaveSelected" xml:space="preserve"><value>선택 항목 채널 나가기</value></data>
+  <data name="ChannelManager_Search" xml:space="preserve"><value>터미널 검색</value></data>
+  <data name="ChannelManager_MoveTo" xml:space="preserve"><value>참여 / 이동</value></data>
+  <data name="ChannelManager_MatrixHint" xml:space="preserve"><value>각 터미널은 하나의 채널에 참여</value></data>
+  <data name="ChannelManager_ColumnSelection" xml:space="preserve"><value>선택</value></data>
+  <data name="ChannelManager_ChannelA" xml:space="preserve"><value>채널 A</value></data>
+  <data name="ChannelManager_ChannelB" xml:space="preserve"><value>채널 B</value></data>
+  <data name="ChannelManager_ChannelC" xml:space="preserve"><value>채널 C</value></data>
+  <data name="ChannelManager_ChannelD" xml:space="preserve"><value>채널 D</value></data>
+  <data name="ChannelManager_ChannelE" xml:space="preserve"><value>채널 E</value></data>
+  <data name="ChannelManager_ChannelF" xml:space="preserve"><value>채널 F</value></data>
+  <data name="ChannelManager_Heading" xml:space="preserve"><value>터미널 및 채널</value></data>
+  <data name="Msg_SshReconnectBoundary" xml:space="preserve"><value>----- {0} 다시 연결됨 · 새 SSH 세션 -----</value></data>
+  <data name="SetGeneral_PreserveOutputOnSshReconnect" xml:space="preserve"><value>SSH 재연결 시 터미널 출력 유지</value></data>
+  <data name="SetGeneral_PreserveOutputOnSshReconnectDesc" xml:space="preserve"><value>수동 또는 자동으로 재연결하면 날짜와 시간이 표시된 구분선을 추가합니다. 끄면 재연결 시 탭의 화면과 스크롤 기록을 지웁니다.</value></data>
+  <data name="PluginUpgrade_Title" xml:space="preserve"><value>플러그인 업데이트 필요</value></data>
+  <data name="PluginUpgrade_Message" xml:space="preserve"><value>다음 플러그인은 현재 VelaShell 기능으로 실행할 수 없습니다. 현재 버전: {0}
+
+{1}
+
+정보를 열고 업데이트를 확인하시겠습니까?</value></data>
+  <data name="PluginUpgrade_Requirement" xml:space="preserve"><value>• {0}에는 {1}이(가) 필요합니다</value></data>
+  <data name="PluginUpgrade_CheckUpdates" xml:space="preserve"><value>업데이트 확인</value></data>
+
+  <data name="Tray_HiddenToTray" xml:space="preserve">
+    <value>VelaShell이 시스템 트레이에서 계속 실행 중입니다. 트레이 아이콘을 클릭하여 창을 표시하세요.</value>
+  </data>
+
+  <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
+    <value>이 데이터 디렉터리는 이미 사용 중입니다. 별도 창을 열려면 다른 --data-root를 지정하세요.</value>
+  </data>
+  <data name="LocalShell_ElevatedName" xml:space="preserve">
+    <value>{0} (관리자)</value>
+  </data>
+  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
+    <value>관리자 권한으로 열기</value>
+  </data>
+  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
+    <value>관리자 승인을 받지 못해 {0}을(를) 시작하지 않았습니다</value>
+  </data>
+  <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
+    <value>관리자 승인 대기 중: {0}</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingTitle" xml:space="preserve">
+    <value>관리자 승인 필요</value>
+  </data>
+  <data name="Msg_ElevatedShellPendingDetail" xml:space="preserve">
+    <value>{0}은(는) 관리자 권한으로 실행되므로 자동으로 시작되지 않습니다. Enter 키를 누르거나 [다시 연결]을 클릭한 뒤 UAC 확인에서 승인하면 시작됩니다.</value>
+  </data>
+  <data name="Terminal_ElevatedTip" xml:space="preserve">
+    <value>관리자 권한으로 실행 중입니다. 이 탭은 동기화 입력에 참여하지 않으며 플러그인과 AI 도우미도 읽거나 쓸 수 없습니다.</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
+    <value>관리자 권한으로 실행 항목 표시</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
+    <value>▾ 메뉴와 명령 팔레트에 PowerShell / CMD의 관리자 버전을 표시합니다. 탭을 열 때마다 UAC 확인이 필요합니다</value>
+  </data>
+  <data name="Cmd_CommandHistory" xml:space="preserve">
+    <value>명령 기록</value>
+  </data>
+  <data name="CommandHistory_SearchPlaceholder" xml:space="preserve">
+    <value>명령, 호스트, 디렉터리 검색 — 공백으로 구분한 단어가 모두 일치해야 합니다</value>
+  </data>
+  <data name="CommandHistory_ScopeLabel" xml:space="preserve">
+    <value>호스트 범위</value>
+  </data>
+  <data name="CommandHistory_ScopeAll" xml:space="preserve">
+    <value>모든 호스트</value>
+  </data>
+  <data name="CommandHistory_ScopeCurrent" xml:space="preserve">
+    <value>현재 세션의 호스트</value>
+  </data>
+  <data name="CommandHistory_OnlyFailed" xml:space="preserve">
+    <value>실패만</value>
+  </data>
+  <data name="CommandHistory_ColumnTime" xml:space="preserve">
+    <value>시간</value>
+  </data>
+  <data name="CommandHistory_ColumnHost" xml:space="preserve">
+    <value>호스트</value>
+  </data>
+  <data name="CommandHistory_ColumnDirectory" xml:space="preserve">
+    <value>디렉터리</value>
+  </data>
+  <data name="CommandHistory_ColumnCommand" xml:space="preserve">
+    <value>명령</value>
+  </data>
+  <data name="CommandHistory_ColumnExit" xml:space="preserve">
+    <value>종료 코드</value>
+  </data>
+  <data name="CommandHistory_ColumnDuration" xml:space="preserve">
+    <value>소요 시간</value>
+  </data>
+  <data name="CommandHistory_Copy" xml:space="preserve">
+    <value>명령 복사</value>
+  </data>
+  <data name="CommandHistory_Insert" xml:space="preserve">
+    <value>터미널에 삽입</value>
+  </data>
+  <data name="CommandHistory_ClearAll" xml:space="preserve">
+    <value>모두 지우기</value>
+  </data>
+  <data name="CommandHistory_ClearTitle" xml:space="preserve">
+    <value>명령 기록 지우기</value>
+  </data>
+  <data name="CommandHistory_ClearMessage" xml:space="preserve">
+    <value>이 컴퓨터에 저장된 명령 기록을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="CommandHistory_Empty" xml:space="preserve">
+    <value>아직 명령이 없습니다. 터미널에서 실행한 명령이 여기에 표시됩니다.</value>
+  </data>
+  <data name="CommandHistory_NoMatch" xml:space="preserve">
+    <value>현재 검색 및 필터와 일치하는 명령이 없습니다.</value>
+  </data>
+  <data name="CommandHistory_Count" xml:space="preserve">
+    <value>{1}개 중 {0}개 표시</value>
+  </data>
+  <data name="CommandHistory_NoCurrentSession" xml:space="preserve">
+    <value>활성 터미널이 없습니다 — 터미널 탭으로 전환하면 해당 호스트로 필터링할 수 있습니다.</value>
+  </data>
+  <data name="CommandHistory_Inserted" xml:space="preserve">
+    <value>현재 터미널에 삽입했습니다(실행하지 않음).</value>
+  </data>
+  <data name="CommandHistory_NoTerminal" xml:space="preserve">
+    <value>삽입할 연결된 터미널이 없습니다.</value>
+  </data>
+  <data name="CommandHistory_Copied" xml:space="preserve">
+    <value>명령을 복사했습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameWindowsHello" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNameTouchId" xml:space="preserve">
+    <value>Touch ID</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockButton" xml:space="preserve">
+    <value>{0}(으)로 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptWindows" xml:space="preserve">
+    <value>VelaShell에 저장된 비밀번호 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockPromptMac" xml:space="preserve">
+    <value>저장된 비밀번호 잠금 해제</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableTitle" xml:space="preserve">
+    <value>{0} 잠금 해제 켜기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableDesc" xml:space="preserve">
+    <value>현재 마스터 비밀번호를 입력하세요. 이후에는 마스터 비밀번호를 입력하는 대신 {0}(으)로 VelaShell 잠금을 해제할 수 있습니다. 마스터 비밀번호와 복구 코드는 계속 사용할 수 있으며, {0}을(를) 쓸 수 없게 되면(재설정, 지문 변경, 데이터 폴더를 다른 컴퓨터로 옮김 등) 마스터 비밀번호를 사용하세요. 설정하는 동안 한두 번 확인을 요청받습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnableButton" xml:space="preserve">
+    <value>켜기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockEnabled" xml:space="preserve">
+    <value>{0} 잠금 해제를 켰습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockDisabled" xml:space="preserve">
+    <value>{0} 잠금 해제를 껐습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockCanceled" xml:space="preserve">
+    <value>확인이 취소되었습니다. 대신 마스터 비밀번호를 입력할 수 있습니다.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnavailable" xml:space="preserve">
+    <value>지금은 {0}(으)로 잠금을 해제할 수 없습니다. 마스터 비밀번호를 입력하세요.</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockSetupFailed" xml:space="preserve">
+    <value>{0}을(를) 설정하지 못했습니다: {1}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlock" xml:space="preserve">
+    <value>빠른 잠금 해제</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDesc" xml:space="preserve">
+    <value>마스터 비밀번호를 입력하는 대신 {0}(으)로 잠금을 해제합니다. 또 하나의 열쇠이며 두 번째 인증 요소가 아닙니다.</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOn" xml:space="preserve">
+    <value>켜짐</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusOff" xml:space="preserve">
+    <value>꺼짐</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockStatusUnavailable" xml:space="preserve">
+    <value>이 컴퓨터에서는 사용할 수 없음: {0}</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockEnable" xml:space="preserve">
+    <value>켜기</value>
+  </data>
+  <data name="SetGeneral_QuickUnlockDisable" xml:space="preserve">
+    <value>끄기</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoTpm" xml:space="preserve">
+    <value>이 컴퓨터에는 사용할 수 있는 TPM 2.0이 없습니다. TPM이 없으면 Windows Hello가 키를 소프트웨어로만 보관해 PIN을 오프라인으로 추측당할 수 있으므로, 빠른 잠금 해제가 마스터 비밀번호보다 약해집니다</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockNoBiometrics" xml:space="preserve">
+    <value>Touch ID를 사용할 수 없거나 등록된 지문이 없습니다</value>
+  </data>
+  <data name="MasterPassword_QuickUnlockUnsignedBuild" xml:space="preserve">
+    <value>이 빌드에는 Touch ID에 필요한 키체인 권한 서명이 없습니다(Developer ID로 서명된 빌드가 필요합니다)</value>
+  </data>
+  <data name="LockScreen_Title" xml:space="preserve">
+    <value>VelaShell이 잠겨 있습니다</value>
+  </data>
+  <data name="LockScreen_Description" xml:space="preserve">
+    <value>마스터 비밀번호 보호가 켜져 있습니다. 잠금을 해제해야 세션, 파일, 설정을 보고 사용할 수 있습니다.</value>
+  </data>
+  <data name="LockScreen_Checking" xml:space="preserve">
+    <value>마스터 비밀번호를 확인하는 중…</value>
+  </data>
+  <data name="LockScreen_OrUsePassword" xml:space="preserve">
+    <value>또는 마스터 비밀번호 입력</value>
+  </data>
+  <data name="LockScreen_QuickUnlockHint" xml:space="preserve">
+    <value>잠금 해제 후 설정 → 일반 → 개인 정보 및 보안에서 {0}을(를) 켜면 다음부터 바로 잠금을 해제할 수 있습니다.</value>
+  </data>
+  <data name="LockScreen_ContinueLocked" xml:space="preserve">
+    <value>잠금 해제하지 않고 계속</value>
+  </data>
+  <data name="LockScreen_Back" xml:space="preserve">
+    <value>뒤로</value>
+  </data>
 </root>

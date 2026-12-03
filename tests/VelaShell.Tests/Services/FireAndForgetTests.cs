@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using VelaShell.Services;
 
@@ -16,36 +15,16 @@ namespace VelaShell.Tests.Services;
 [TestCategory("Design")]
 public sealed partial class FireAndForgetTests
 {
-    /// <summary>把一段 <c>Trace</c> 输出收集起来。</summary>
-    private sealed class TraceCapture : TraceListener
-    {
-        private readonly System.Text.StringBuilder _text = new();
-
-        public string Text => _text.ToString();
-
-        public override void Write(string? message) => _text.Append(message);
-
-        public override void WriteLine(string? message) => _text.AppendLine(message);
-    }
-
     private static async Task<string> RunAndCapture(Func<Task> action)
     {
-        var capture = new TraceCapture();
-        Trace.Listeners.Add(capture);
-        try
+        using var capture = new LogCapture("FireAndForget");
+        FireAndForget.Run(action, "TestSite");
+        // async void 的续体在同步上下文上跑;给它几拍把 catch 走完。
+        for (int i = 0; i < 50 && capture.Text.Length == 0; i++)
         {
-            FireAndForget.Run(action, "TestSite");
-            // async void 的续体在同步上下文上跑;给它几拍把 catch 走完。
-            for (int i = 0; i < 50 && capture.Text.Length == 0; i++)
-            {
-                await Task.Delay(10);
-            }
-            return capture.Text;
+            await Task.Delay(10);
         }
-        finally
-        {
-            Trace.Listeners.Remove(capture);
-        }
+        return capture.Text;
     }
 
     [TestMethod]
@@ -74,18 +53,10 @@ public sealed partial class FireAndForgetTests
     public async Task CancellationIsNotLogged()
     {
         // 用户取消是正常事件;记它只会把日志淹掉。
-        var capture = new TraceCapture();
-        Trace.Listeners.Add(capture);
-        try
-        {
-            FireAndForget.Run(() => throw new OperationCanceledException(), "TestSite");
-            await Task.Delay(80);
-            Assert.DoesNotContain("TestSite", capture.Text, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Trace.Listeners.Remove(capture);
-        }
+        using var capture = new LogCapture("FireAndForget");
+        FireAndForget.Run(() => throw new OperationCanceledException(), "TestSite");
+        await Task.Delay(80);
+        Assert.DoesNotContain("TestSite", capture.Text, StringComparison.Ordinal);
     }
 
     [TestMethod]

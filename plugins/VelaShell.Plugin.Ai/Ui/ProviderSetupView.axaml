@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="VelaShell.Plugin.Ai.Ui.ProviderSetupView">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://VelaShell.Plugin.Ai/Ui/DialogStyles.axaml" />
+    <Style Selector="Border.setup-tag">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="Border.endpoint">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Border.endpoint:pointerover"><Setter Property="Background" Value="{DynamicResource VelaBgHover}" /></Style>
+    <Style Selector="Border.endpoint.active, Border.endpoint:focus-within">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+    </Style>
+    <Style Selector="Border.endpoint.active TextBlock.endpoint-name"><Setter Property="Foreground" Value="{DynamicResource VelaAccent}" /></Style>
+  </UserControl.Styles>
+  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+    <ResourceInclude Source="avares://VelaShell.Plugin.Ai/Ui/AiTheme.axaml" />
+  </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
+  <Panel x:Name="SetupLayers">
+    <Grid x:Name="SetupLayout" ColumnDefinitions="218,*" RowDefinitions="*,Auto" Background="{DynamicResource VelaBgTerminal}">
+      <Border x:Name="EndpointSidebar" Background="{DynamicResource VelaBgSidebar}" BorderBrush="{DynamicResource VelaBorderPrimary}"
+              BorderThickness="0,0,1,0" Padding="12,16">
+        <DockPanel>
+          <Grid x:Name="PresetHeader" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,0,6,10">
+            <TextBlock x:Name="EndpointsTitle" Classes="sectionLabel" />
+            <Border Grid.Column="1" Classes="countBadge"><TextBlock x:Name="EndpointCount" /></Border>
+          </Grid>
+          <UniformGrid x:Name="EndpointRows" Columns="1" VerticalAlignment="Top" />
+        </DockPanel>
+      </Border>
+      <Grid x:Name="EditorPane" Grid.Column="1" RowDefinitions="*,Auto">
+        <ScrollViewer x:Name="EditorScroll" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="24,18,24,20" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+              <TextBlock x:Name="SetupBreadcrumb" Classes="dim" VerticalAlignment="Center" />
+              <Button x:Name="SetupBack" Theme="{DynamicResource VelaOutlineButtonTheme}" Padding="3,0"
+                      BorderThickness="0" MinHeight="22" />
+              <TextBlock x:Name="SetupBreadcrumbLeaf" Classes="dim" VerticalAlignment="Center" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock x:Name="EditorTitle" Classes="pageTitle" FontSize="{DynamicResource VelaFontSize20}" TextWrapping="Wrap" />
+                <TextBlock x:Name="EditorIntro" Classes="pageDesc" />
+              </StackPanel>
+              <Border Grid.Column="1" Classes="setup-tag" VerticalAlignment="Top">
+                <TextBlock x:Name="SetupType" Classes="dim" />
+              </Border>
+            </Grid>
+            <ContentControl x:Name="WorkspacePresets" IsVisible="False" HorizontalContentAlignment="Stretch" />
+            <Border BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="0,0,0,1" Margin="0,4,0,8">
+              <Border BorderBrush="{DynamicResource VelaAccent}" BorderThickness="0,0,0,2" Padding="2,6" HorizontalAlignment="Left">
+                <TextBlock x:Name="SetupSection" Classes="sectionLabel" Foreground="{DynamicResource VelaAccentText}" />
+              </Border>
+            </Border>
+            <ContentControl x:Name="EditorBody" HorizontalContentAlignment="Stretch" />
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="1" Background="{DynamicResource VelaBgSidebar}" BorderBrush="{DynamicResource VelaBorderPrimary}"
+                BorderThickness="0,1,0,0" MinHeight="49" Padding="20,10">
+          <ContentControl x:Name="EditorActions" HorizontalContentAlignment="Stretch" />
+        </Border>
+      </Grid>
+    </Grid>
+  </Panel>
+</UserControl>

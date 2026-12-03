@@ -114,7 +114,8 @@ public sealed class SshConfigInteropTests
             """);
 
         ImportedSession a = await ScanOneAsync(config, "a");
-        Assert.IsTrue(a.Ssh?.Compression);
+        Assert.AreEqual(SshTerminalCompressionMode.Off, a.Ssh?.TerminalCompression);
+        Assert.Contains(n => n.Contains("Compression yes"), a.Notes);
         Assert.IsTrue(a.Ssh?.AgentForwarding);
         Assert.IsNull(a.Ssh?.AgentEndpoint, "ForwardAgent yes 且没写 IdentityAgent:转发系统默认的 agent");
 
@@ -588,7 +589,7 @@ public sealed class SshConfigInteropTests
         Assert.AreEqual(AuthMethod.Certificate, profile.AuthMethod);
         Assert.AreEqual(Path.GetFullPath("/keys/deploy-cert.pub"), profile.CertificatePath);
         Assert.AreEqual(Path.GetFullPath("/keys/deploy"), profile.PrivateKeyPath);
-        Assert.IsTrue(profile.Ssh?.Compression);
+        Assert.IsFalse(profile.Ssh?.Compression);
         Assert.AreEqual("aes256-gcm@openssh.com", profile.Ssh?.Ciphers);
         await store.Received(1).UpsertAsync("tunnels", profile.Id.ToString("D"),
             Arg.Is<List<TunnelConfig>>(list => list.Count == 1 && list[0].RemoteHost == "db" && list[0].RemotePort == 5432),
@@ -622,7 +623,7 @@ public sealed class SshConfigInteropTests
             PrivateKeyPath = Path.Combine(home, ".ssh", "id_ed25519"),
             CertificatePath = Path.Combine(home, ".ssh", "id_ed25519-cert.pub"),
             JumpHostProfileId = bastion.Id,
-            Ssh = new SshSessionOptions { Compression = true, AgentForwarding = true, Ciphers = "aes256-gcm@openssh.com" },
+            Ssh = new SshSessionOptions { TerminalCompression = SshTerminalCompressionMode.Bidirectional, AgentForwarding = true, Ciphers = "aes256-gcm@openssh.com" },
         };
         SessionProfile ftp = new() { Name = "files", Host = "ftp.example", ConnectionType = ConnectionType.FTP, Port = 21 };
         SessionArchive archive = Archive(bastion, web, ftp);
@@ -652,7 +653,7 @@ public sealed class SshConfigInteropTests
         Assert.AreEqual("bastion", host.ProxyJump);
         Assert.AreSequenceEqual(["~/.ssh/id_ed25519"], [.. host.IdentityFiles], "主目录下的路径写成 ~/…,换台机器也找得到");
         Assert.AreEqual("~/.ssh/id_ed25519-cert.pub", host.First("CertificateFile"));
-        Assert.IsTrue(host.Compression);
+        Assert.IsFalse(host.Compression);
         Assert.IsTrue(host.ForwardAgent);
         Assert.AreEqual("aes256-gcm@openssh.com", host.Ciphers);
         List<SshConfigForward> forwards = [.. host.GetForwards()];
@@ -668,7 +669,7 @@ public sealed class SshConfigInteropTests
     /// 主目录下的套接字写成 <c>~/…</c>;端点用不上(私钥认证、不转发)的不写。导出再导入,端点与转发回到原样。
     /// </summary>
     [TestMethod]
-    public async Task agent端点导出后读得回来()
+    public async Task Agent端点导出后读得回来()
     {
         string home = Path.GetTempPath().TrimEnd('/', '\\');
         string socket = Path.Combine(home, "agents", "deploy.sock");
@@ -1049,26 +1050,26 @@ public sealed class SshConfigInteropTests
     [TestMethod]
     public async Task 管道与UNC路径的反斜杠照ssh_config的转义写_读回来是原值()
     {
-        const string Pipe = @"\\.\pipe\vela-pinned-agent";
-        const string Unc = @"\\fileserver\keys\id_ed25519";
-        const string Windows = @"C:\Keys\id_ed25519";
-        const string Spaced = @"C:\Program Files\Keys\my id";
+        const string pipePath = @"\\.\pipe\vela-pinned-agent";
+        const string uncKeyPath = @"\\fileserver\keys\id_ed25519";
+        const string windowsKeyPath = @"C:\Keys\id_ed25519";
+        const string spacedKeyPath = @"C:\Program Files\Keys\my id";
         SessionProfile pipe = new()
         {
             Name = "pipe",
             Host = "10.0.0.51",
             AuthMethod = AuthMethod.Agent,
-            Ssh = new SshSessionOptions { AgentEndpoint = Pipe, AgentForwarding = true },
+            Ssh = new SshSessionOptions { AgentEndpoint = pipePath, AgentForwarding = true },
         };
-        SessionProfile unc = new() { Name = "unc", Host = "10.0.0.52", AuthMethod = AuthMethod.PrivateKey, PrivateKeyPath = Unc };
-        SessionProfile windows = new() { Name = "windows", Host = "10.0.0.53", AuthMethod = AuthMethod.PrivateKey, PrivateKeyPath = Windows };
+        SessionProfile unc = new() { Name = "unc", Host = "10.0.0.52", AuthMethod = AuthMethod.PrivateKey, PrivateKeyPath = uncKeyPath };
+        SessionProfile windows = new() { Name = "windows", Host = "10.0.0.53", AuthMethod = AuthMethod.PrivateKey, PrivateKeyPath = windowsKeyPath };
         SessionProfile spaced = new()
         {
             Name = "spaced",
             Host = "10.0.0.54",
             Username = "o'brien",
             AuthMethod = AuthMethod.PrivateKey,
-            PrivateKeyPath = Spaced,
+            PrivateKeyPath = spacedKeyPath,
         };
 
         SshConfigExport export = SshConfigExporter.Write(Archive(pipe, unc, windows, spaced), NewDirectory());
@@ -1080,11 +1081,11 @@ public sealed class SshConfigInteropTests
         Assert.Contains(@"    IdentityFile ""C:\Program Files\Keys\my id""" + "\n", export.Content);
         Assert.Contains(@"    User o\'brien" + "\n", export.Content, "单引号要转义,否则 ssh 报引号没配对、整份配置不读");
 
-        Assert.AreEqual(Pipe, ReadBack(export, "pipe").First("IdentityAgent"));
-        Assert.AreEqual(Pipe, ReadBack(export, "pipe").First("ForwardAgent"));
-        Assert.AreSequenceEqual([Unc], [.. ReadBack(export, "unc").IdentityFiles]);
-        Assert.AreSequenceEqual([Windows], [.. ReadBack(export, "windows").IdentityFiles]);
-        Assert.AreSequenceEqual([Spaced], [.. ReadBack(export, "spaced").IdentityFiles]);
+        Assert.AreEqual(pipePath, ReadBack(export, "pipe").First("IdentityAgent"));
+        Assert.AreEqual(pipePath, ReadBack(export, "pipe").First("ForwardAgent"));
+        Assert.AreSequenceEqual([uncKeyPath], [.. ReadBack(export, "unc").IdentityFiles]);
+        Assert.AreSequenceEqual([windowsKeyPath], [.. ReadBack(export, "windows").IdentityFiles]);
+        Assert.AreSequenceEqual([spacedKeyPath], [.. ReadBack(export, "spaced").IdentityFiles]);
         Assert.AreEqual("o'brien", ReadBack(export, "spaced").User);
 
         if (OperatingSystem.IsWindows())
@@ -1093,13 +1094,13 @@ public sealed class SshConfigInteropTests
             string path = WriteConfig(export.Content);
             ImportedSession readPipe = await ScanOneAsync(path, "pipe");
             Assert.AreEqual(AuthMethod.Agent, readPipe.AuthMethod);
-            Assert.AreEqual(Pipe, readPipe.Ssh?.AgentEndpoint);
+            Assert.AreEqual(pipePath, readPipe.Ssh?.AgentEndpoint);
             Assert.IsTrue(readPipe.Ssh!.AgentForwarding);
             Assert.IsEmpty(readPipe.Notes);
             ImportedSession readUnc = await ScanOneAsync(path, "unc");
-            Assert.AreEqual(Unc, readUnc.PrivateKeyPath);
+            Assert.AreEqual(uncKeyPath, readUnc.PrivateKeyPath);
             Assert.IsEmpty(readUnc.Notes);
-            Assert.AreEqual(Spaced, (await ScanOneAsync(path, "spaced")).PrivateKeyPath);
+            Assert.AreEqual(spacedKeyPath, (await ScanOneAsync(path, "spaced")).PrivateKeyPath);
         }
     }
 

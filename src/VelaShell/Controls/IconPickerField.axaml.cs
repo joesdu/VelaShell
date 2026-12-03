@@ -70,7 +70,10 @@ public partial class IconPickerField : UserControl
     public void Open() => Picker.ShowAt(FieldButton);
 
     /// <summary>浮层里的图标格(测试用)。</summary>
-    internal IReadOnlyList<Button> CellsForTest => [.. IconPanel.Children.OfType<Button>()];
+    internal IReadOnlyList<Button> CellsForTest => [.. Cells];
+
+    /// <summary>两块面板(单色字形、多色 logo)里的全部图标格,按清单顺序。</summary>
+    private IEnumerable<Button> Cells => IconPanel.Children.Concat(LogoPanel.Children).OfType<Button>();
 
     /// <summary>浮层底部「跟协议」那一键(测试用)。</summary>
     internal Button DefaultButtonForTest => DefaultButton;
@@ -90,12 +93,16 @@ public partial class IconPickerField : UserControl
         }
     }
 
-    /// <summary>每个可挑的图标一格:悬停提示与无障碍名称是图标的名字(五语)。</summary>
+    /// <summary>
+    /// 每个可挑的图标一格:悬停提示与无障碍名称是图标的名字(五语)。单色字形一块,多色 logo 另一块。
+    /// </summary>
     private void BuildCells()
     {
         IconPanel.Children.Clear();
+        LogoPanel.Children.Clear();
         foreach (SessionTabIconChoice choice in SessionTabIcons.All)
         {
+            string? key = SessionTabIcons.ResourceKey(choice.Id);
             var cell = new Button
             {
                 Theme = this.FindResource("IconCellTheme") as ControlTheme,
@@ -105,14 +112,15 @@ public partial class IconPickerField : UserControl
                 {
                     Width = 15,
                     Height = 15,
-                    Data = ConnectionIcon.GeometryFor(SessionTabIcons.ResourceKey(choice.Id))
+                    Data = ConnectionIcon.GeometryFor(key),
+                    Glyph = ConnectionIcon.GlyphFor(key)
                 }
             };
             string name = Strings.Get(choice.NameKey);
             ToolTip.SetTip(cell, name);
             Avalonia.Automation.AutomationProperties.SetName(cell, name);
             cell.Click += OnCellClick;
-            IconPanel.Children.Add(cell);
+            (choice.IsLogo ? LogoPanel : IconPanel).Children.Add(cell);
         }
     }
 
@@ -120,15 +128,15 @@ public partial class IconPickerField : UserControl
     private void Refresh()
     {
         SessionTabIconChoice? chosen = SessionTabIcons.Find(Value);
-        ValueIcon.Data = chosen is not null
-            ? ConnectionIcon.GeometryFor(SessionTabIcons.ResourceKey(chosen.Id))
-            : ConnectionIcon.GeometryFor(DefaultIconKey);
+        string? key = chosen is not null ? SessionTabIcons.ResourceKey(chosen.Id) : DefaultIconKey;
+        ValueIcon.Data = ConnectionIcon.GeometryFor(key);
+        ValueIcon.Glyph = ConnectionIcon.GlyphFor(key);
         ValueIcon.Classes.Set("empty", chosen is null);
         ValueText.Text = chosen is not null ? Strings.Get(chosen.NameKey) : EmptyText;
         ValueText.Classes.Set("empty", chosen is null);
         DefaultButton.Content = EmptyText;
         DefaultButton.IsEnabled = chosen is not null;
-        foreach (Button cell in IconPanel.Children.OfType<Button>())
+        foreach (Button cell in Cells)
         {
             cell.Classes.Set("current", chosen is not null && Equals(cell.Tag, chosen.Id));
         }

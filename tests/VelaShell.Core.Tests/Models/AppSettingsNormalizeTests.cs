@@ -1,3 +1,4 @@
+using System.Text.Json;
 using VelaShell.Core.Models;
 
 namespace VelaShell.Core.Tests.Models;
@@ -9,6 +10,8 @@ namespace VelaShell.Core.Tests.Models;
 [TestCategory("DataStore")]
 public class AppSettingsNormalizeTests
 {
+    private static readonly JsonSerializerOptions LegacySettingsOptions = new() { PropertyNameCaseInsensitive = true };
+
     [TestMethod]
     public void VisualBell_IsMigratedToBellMode()
     {
@@ -175,9 +178,8 @@ public class AppSettingsNormalizeTests
     [TestMethod]
     public void LegacyFirstFingerprintDefault_IsTurnedOnOnce()
     {
-        AppSettings settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
-            """{"security":{"confirmFirstFingerprint":false}}""",
-            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        AppSettings settings = JsonSerializer.Deserialize<AppSettings>(
+            """{"security":{"confirmFirstFingerprint":false}}""", LegacySettingsOptions)!;
         Assert.IsFalse(settings.Security.ConfirmFirstFingerprint, "前提:旧配置里落盘的是 false");
 
         settings.Normalize();
