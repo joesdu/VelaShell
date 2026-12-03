@@ -209,15 +209,12 @@ public sealed class GhostCompletionCandidatesUiTests
     });
 
     [TestMethod]
-    public Task RemoteDirectorySource_UsesItsSessionAndReportedCwd_ExcludesFiles() => Session.RunOnUiAsync(async () =>
+    public Task RemoteDirectorySource_UsesItsSessionAndReportedCwd_ListsNamesOnly() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness(directories: false);
         ISftpService files = Substitute.For<ISftpService>();
-        files.ListDirectoryAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new List<RemoteFileInfo>
-            {
-                Entry("aaa", true), Entry("a.txt", false)
-            }));
+        files.ListSubdirectoryNamesAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["aaa"]));
         var main = new MainWindowViewModel(sftpService: files);
         h.Tab.SessionId = Guid.NewGuid();
         h.Tab.Profile = new SessionProfile { Name = "remote", ConnectionType = ConnectionType.SSH };
@@ -225,16 +222,79 @@ public sealed class GhostCompletionCandidatesUiTests
         h.Control.Feed("\x1b]7;file://remote/work\a"u8.ToArray());
         h.Type("cd a");
         await WaitAsync(() => h.Control.CurrentGhostRemainder() == "aa");
-        await files.Received(1).ListDirectoryAsync(h.Tab.SessionId, "/work/", Arg.Any<CancellationToken>());
+        await files.Received(1).ListSubdirectoryNamesAsync(h.Tab.SessionId, "/work/", Arg.Any<CancellationToken>());
         h.Control.Feed("\x1b]7;file://remote/next\a"u8.ToArray());
         await WaitAsync(() => h.Control.CurrentGhostRemainder() == "aa");
-        await files.Received(1).ListDirectoryAsync(h.Tab.SessionId, "/next/", Arg.Any<CancellationToken>());
+        await files.Received(1).ListSubdirectoryNamesAsync(h.Tab.SessionId, "/next/", Arg.Any<CancellationToken>());
+        await files.DidNotReceive().ListDirectoryAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    });
 
-        static RemoteFileInfo Entry(string name, bool directory) => new()
+    /// <summary>
+    /// 只有目录候选自动弹列表。多条历史命中照旧只给行内幽灵、不弹列表,↑ 仍交给 shell 调历史;
+    /// 开着 Tab 优先时按 Tab 才打开列表。
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task MultipleHistoryMatches_StayInline_AndUpStillReachesTheShell(bool tabPriority) => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness(directories: false);
+        h.Control.TabPrioritizesGhostCompletion = tabPriority;
+        h.History.Record("git status");
+        h.History.Record("git stash list");
+        h.Type("git st");
+        await WaitAsync(() => h.Control.HasGhost);
+        await Task.Delay(150);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest, "历史候选不自动弹列表。");
+        if (tabPriority)
         {
-            Name = name, FullPath = "/work/" + name, IsDirectory = directory, Size = 0,
-            Permissions = "", Owner = "", Group = "", LastModified = DateTime.UtcNow
-        };
+            h.Key(Key.Tab);
+            Assert.IsTrue(h.View.SuggestPopupOpenForTest, "Tab 优先时 Tab 打开列表。");
+            // 除两条历史外还有内置的常用子命令(git status -s 之类),不按条数断言。
+            CollectionAssert.IsSubsetOf(new[] { "git status", "git stash list" }, h.Items.Select(item => item.Text).ToArray());
+            h.Key(Key.Escape);
+        }
+        h.Key(Key.Up);
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "↑ 应发往 shell(调历史),而不是被列表拦下。");
+    });
+
+    /// <summary>
+    /// 本地终端的目录上报来自终端输出,任何打印出来的内容都能伪造:主机不是本机(嵌套 ssh 的对端在报)或是网络路径时,
+    /// 不枚举本机目录。同一个本机目录以本机身份上报时照常补全,作为对照。
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    public Task LocalTerminal_EnumeratesOnlyDirectoriesReportedByThisMachine(bool localHost, bool expectSuggestion) => Session.RunOnUiAsync(async () =>
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vela-cdlocal-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "alpha"));
+        try
+        {
+            await using var h = new Harness(directories: false);
+            h.Tab.LocalShell = new LocalShellInfo("bash", "Bash", "bash");
+            h.Tab.DirectorySuggestions = new MainWindowViewModel().CreateDirectorySuggestions(h.Tab);
+            string path = root.Replace('\\', '/');
+            string uriPath = path.StartsWith('/') ? path : "/" + path;
+            string host = localHost ? "" : "other-host.invalid";
+            h.Control.Feed(Encoding.UTF8.GetBytes(((char)0x1b) + "]7;file://" + host + uriPath + ((char)0x07)));
+            h.Type("cd al");
+            if (expectSuggestion)
+            {
+                await WaitAsync(() => h.Control.CurrentGhostRemainder() == "pha");
+            }
+            else
+            {
+                await Task.Delay(400);
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsNull(h.Control.CurrentGhostRemainder(), "别的主机报来的路径不在本机,不能拿它枚举本机目录。");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     });
 
     private static async Task WaitAsync(Func<bool> ready)

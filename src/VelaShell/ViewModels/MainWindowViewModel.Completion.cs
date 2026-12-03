@@ -16,14 +16,15 @@ public partial class MainWindowViewModel
                     {
                         throw new NotSupportedException("The WSL filesystem is not the host filesystem.");
                     }
-                    string path = directory.StartsWith("~/", StringComparison.Ordinal)
-                        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), directory[2..])
-                        : directory;
-                    // Git Bash 的 OSC 路径使用 /c/...;系统枚举仍使用 C:/...。
-                    if (OperatingSystem.IsWindows() && path.Length >= 3
-                        && path[0] == '/' && char.IsLetter(path[1]) && path[2] == '/')
+                    // 目录是终端里打印出来的:主机不是本机说明是嵌套的远端 shell 在报(那个路径不在本机),
+                    // 网络 / 设备路径更不能碰(UNC 会让系统拿当前账户去那台主机认证)。
+                    if (!DirectoryCompletionPaths.IsLocalHost(tab.TerminalWorkingDirectoryHost)
+                        || DirectoryCompletionPaths.ToLocalPath(
+                            directory,
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                            OperatingSystem.IsWindows()) is not { } path)
                     {
-                        path = path[1] + ":" + path[2..];
+                        throw new NotSupportedException("The reported directory is not a local path.");
                     }
                     var names = new List<string>();
                     foreach (string entry in Directory.EnumerateDirectories(path))
@@ -43,8 +44,14 @@ public partial class MainWindowViewModel
                     string home = await files.GetWorkingDirectoryAsync(sessionId, token).ConfigureAwait(false);
                     directory = home.TrimEnd('/') + "/" + directory[2..];
                 }
-                var entries = await files.ListDirectoryAsync(sessionId, directory, token).ConfigureAwait(false);
-                return entries.Where(entry => entry.IsDirectory).Select(entry => entry.Name).ToArray();
+                if (tab.RemoteShellKind == RemoteShellKind.NonPosix)
+                {
+                    // Windows OpenSSH 的 SFTP 路径是 /C:/x;shell 报来的是 C:\x。
+                    directory = DirectoryCompletionPaths.ToWindowsSftpPath(directory)
+                        ?? throw new NotSupportedException("The reported directory is not a drive path.");
+                }
+                // 只取子目录名:不查属主 / 属组,不为补全在对端执行命令。
+                return await files.ListSubdirectoryNamesAsync(sessionId, directory, token).ConfigureAwait(false);
             },
             () => tab.LocalShell?.Id switch
             {

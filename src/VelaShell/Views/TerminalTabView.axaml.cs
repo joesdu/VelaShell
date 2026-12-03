@@ -813,6 +813,8 @@ public partial class TerminalTabView : UserControl
             IReadOnlyList<CommandSuggestion>? items = null;
             if (!historyOnly && owner?.DirectorySuggestions is { } directories)
                 items = await directories.GetSuggestionsAsync(prefix, max, token);
+            // 只有目录候选会自动弹出列表(列表开着时 ↑↓ 归它);历史与其他建议照旧只给行内幽灵,↑ 仍是 shell 的历史。
+            bool autoList = items is not null;
             items ??= historyOnly
                 ? await provider.GetHistorySuggestionsAsync(prefix, max)
                 : await provider.GetSuggestionsAsync(prefix, max);
@@ -822,10 +824,10 @@ public partial class TerminalTabView : UserControl
             // 线程亲和性异常会被静默吞掉,表现为"弹层时灵时不灵")。
             if (!Dispatcher.UIThread.CheckAccess())
             {
-                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly));
+                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList));
                 return;
             }
-            ApplySuggestions(seq, prefix, items, openPanel, historyOnly);
+            ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList);
         }
         catch
         {
@@ -846,7 +848,7 @@ public partial class TerminalTabView : UserControl
         }
     }
 
-    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly)
+    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly, bool autoList = false)
     {
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
         if (seq != _suggestSeq || prefix != EffectiveInput())
@@ -887,7 +889,7 @@ public partial class TerminalTabView : UserControl
             ClearGhost();
             return;
         }
-        bool showPanel = openPanel || (items.Count > 1 && input != _acceptedCompletionInput);
+        bool showPanel = openPanel || (autoList && items.Count > 1 && input != _acceptedCompletionInput);
         if (!showPanel)
         {
             CloseSuggestPopup(suppress: false);

@@ -611,6 +611,11 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>该终端 shell 当前工作目录(经 OSC 7 / 633 / 1337 / 9;9 上报);未知/未上报时为 null。</summary>
     public string? TerminalWorkingDirectory { get; private set; }
 
+    /// <summary>
+    /// 最近一次目录上报带的主机(见 <see cref="ITerminalEmulator.WorkingDirectoryHost" />):OSC 7 的主机段,不带主机的上报方式为 null。
+    /// </summary>
+    public string? TerminalWorkingDirectoryHost { get; private set; }
+
     /// <summary>终端 shell 工作目录【变化】时触发(去重:同值不重复触发)。参数为绝对路径。</summary>
     public event Action<string>? WorkingDirectoryChanged;
 
@@ -619,6 +624,14 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // 去重之前先记一笔:嵌套 shell 的补注(NestedShellFollower)要知道的是"回车之后有没有上报",
         // 而不是"目录变没变" —— 装了钩子的 shell 在原地回车也会报。
         Interlocked.Increment(ref _workingDirectoryReports);
+
+        // 上报的主机先记下(目录补全据此判断路径在不在本机);同一路径换了主机(嵌套 ssh 进另一台的同名目录)也要作废目录快照。
+        string? host = TerminalEmulator.WorkingDirectoryHost;
+        if (!string.Equals(host, TerminalWorkingDirectoryHost, StringComparison.Ordinal))
+        {
+            TerminalWorkingDirectoryHost = host;
+            DirectorySuggestions?.Reset();
+        }
 
         // bash/zsh/sh 那几段钩子挂在提示符上,每次回车都会发一遍(即使 cwd 没变;只有 fish 那段
         // 是挂在 PWD 变量上、真变了才响)。这里只在真正变化时对外播报,避免把用户在文件浏览器里
