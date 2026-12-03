@@ -4979,7 +4979,7 @@
     <value>複製目前工作階段</value>
   </data>
   <data name="Sc_CompletionPopup" xml:space="preserve">
-    <value>顯示命令補全</value>
+    <value>開啟命令歷史</value>
   </data>
   <data name="Sc_DeleteWord" xml:space="preserve">
     <value>刪除前一個單字</value>
@@ -11001,4 +11001,12 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="LockScreen_Back" xml:space="preserve">
     <value>返回</value>
   </data>
+  <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab 優先幽靈補全</value></data>
+  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>有候選時，Tab / Shift+Tab 循環選擇，Enter 填入；沒有候選時使用 shell 原生補全。</value></data>
+  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>循環選擇幽靈補全候選</value></data>
+  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>開啟 Tab 優先且有可用候選</value></data>
+  <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 優先關閉或無候選</value></data>
+  <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目錄</value></data>
+  <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建議清單或行內幽靈可見時</value></data>
+  <data name="Svc_CommandHistory" xml:space="preserve"><value>命令歷史</value></data>
 </root>

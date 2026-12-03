@@ -605,6 +605,12 @@ public partial class TerminalTabView : UserControl
     private IReadOnlyList<CommandSuggestion> _suggestions = [];
     private string? _suppressedInput;
     private int _suggestSeq;
+    private CancellationTokenSource? _suggestCancellation;
+    private bool _historySuggestions;
+    private bool _suggestNavigated;
+    private bool _closingSuggestPopup;
+    private string? _suggestionInput;
+    private string? _acceptedCompletionInput;
 
     // 建议查询防抖:每个可打印字节都触发 InputChanged,连打时不该每键都对
     // 500 条历史全量过滤 + 排序 + 分配一轮(幽灵文本的本地即时消耗不受影响,手感不变)。
@@ -621,14 +627,18 @@ public partial class TerminalTabView : UserControl
     {
         _suggestVm?.InputTracker.InputChanged -= OnTrackedInputChanged;
         _suggestVm?.Disconnected -= OnSuggestVmDisconnected;
+        if (_suggestVm is { } previous) previous.WorkingDirectoryChanged -= OnSuggestionDirectoryChanged;
         _suggestVm = DataContext as TerminalTabViewModel;
         _suggestVm?.InputTracker.InputChanged += OnTrackedInputChanged;
         _suggestVm?.Disconnected += OnSuggestVmDisconnected;
+        if (_suggestVm is { } current) current.WorkingDirectoryChanged += OnSuggestionDirectoryChanged;
         if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
             SuggestLog.LogDebug("[hook] view={HashCode:X} vm={HashCode2:X} provider={Value}", GetHashCode(), _suggestVm?.GetHashCode(), (_suggestVm?.SuggestionProvider is null ? "null" : "ok"));
         }
         DismissSuggestions(suppress: false);
+        _suppressedInput = null;
+        _acceptedCompletionInput = null;
     }
 
     /// <summary>断连横幅会移动光标,残留的幽灵会被画到新光标处——断连即收口。</summary>
@@ -641,8 +651,11 @@ public partial class TerminalTabView : UserControl
     /// <summary>统一收起智能提示:弹层与幽灵文本同生共灭,防止各清一半的残留。</summary>
     private void DismissSuggestions(bool suppress)
     {
+        InvalidateSuggestionQuery();
         CloseSuggestPopup(suppress);
         ClearGhost();
+        _historySuggestions = false;
+        _suggestNavigated = false;
     }
 
     private void ClearGhost()
@@ -652,8 +665,33 @@ public partial class TerminalTabView : UserControl
         _termControl?.ClearGhostSuggestion();
     }
 
+    private void InvalidateSuggestionQuery()
+    {
+        ++_suggestSeq;
+        _suggestDebounce?.Dispose();
+        _suggestDebounce = null;
+        _suggestCancellation?.Cancel();
+        _suggestCancellation?.Dispose();
+        _suggestCancellation = null;
+    }
+
+    private void OnSuggestionDirectoryChanged(string _)
+    {
+        DismissSuggestions(suppress: false);
+        _suppressedInput = null;
+        _acceptedCompletionInput = null;
+        OnTrackedInputChanged();
+    }
+
+    private static CommandSuggestion[] FilterSuggestions(
+        string input, IReadOnlyList<CommandSuggestion> items, bool historyOnly) =>
+        items.Where(item => historyOnly
+            ? item.Text.Contains(input, StringComparison.OrdinalIgnoreCase)
+            : item.Text.Length > input.Length && item.Text.StartsWith(input, StringComparison.Ordinal)).ToArray();
+
     private void OnTrackedInputChanged()
     {
+        InvalidateSuggestionQuery();
         ClosePasswordPopup(suppress: true);
         string input = EffectiveInput();
         // 每键路径:先查门槛再拼实参 —— 日志的实参照样急切求值,补全诊断默认关着,不设防的话每键白白分配几个字符串。
@@ -664,85 +702,56 @@ public partial class TerminalTabView : UserControl
         }
         // 程序注入(快捷命令下发)不是用户键入:收起并记为已抑制,待用户继续
         // 编辑(输入内容变化)后再恢复正常补全。
+        if (input != _suppressedInput) _suppressedInput = null;
+        if (input != _acceptedCompletionInput) _acceptedCompletionInput = null;
+        _suggestNavigated = false;
         if (_suggestVm?.IsProgrammaticInput == true)
         {
-            CloseSuggestPopup(suppress: true);
-            ClearGhost();
+            DismissSuggestions(suppress: true);
             return;
         }
-        // 备用屏(vim/htop 等全屏程序)内不做命令补全。
-        if (_termControl?.IsAlternateScreenActive == true)
+        if (_termControl?.IsAlternateScreenActive == true || string.IsNullOrEmpty(input)
+            || input == _suppressedInput || IsInteractivePromptLine())
         {
-            CloseSuggestPopup(suppress: false);
-            ClearGhost();
+            DismissSuggestions(suppress: false);
             return;
-        }
-        if (string.IsNullOrEmpty(input) || input == _suppressedInput || IsInteractivePromptLine())
-        {
-            CloseSuggestPopup(suppress: false);
-            ClearGhost();
-            return;
-        }
-        _suppressedInput = null;
-
-        // 键入/退格仍与当前候选同前缀时,保持候选不动:控件在每帧按真实光标列自行切出
-        // 剩余部分(见 CurrentGhostRemainder),内容与位置同源于回显后的光标,恒不失步——
-        // 故这里不再逐键推送剩余文本(那会让缩短/增长的幽灵在回显前画到旧光标处而抖动/卡顿)。
-        // InputChanged 在"发往 PTY"时同步触发、早于回显,因此一旦键入偏离候选(下面 else),
-        // 会在该帧回显重绘之前就清除,不会闪出错位的幽灵。未知态(按过方向键)下 EffectiveInput
-        // 降级为试探段,同样按"紧贴光标之前"安全地追加式提示。
-        if (
-            _ghostFull is { } full
-            && full.Length > input.Length
-            && full.StartsWith(input, StringComparison.Ordinal)
-            && !HasTextRightOfCursor()
-        )
-        {
-            // 保持:控件持有完整候选与锚列,重绘即现切,无需在此推送或重绘。
-        }
-        else
-        {
-            ClearGhost();
         }
 
-        // 面板未开时结果落到幽灵文本;面板已开(Alt+Enter 召出)则持续跟随键入刷新列表。
-        // 查询防抖:停键 90ms 后才真正打提供者;输入与面板状态在触发时重新取,
-        // 避免用调度时刻的陈旧快照查询。
-        _suggestDebounce?.Dispose();
+        // 候选按逻辑输入立即收窄,不等网络查询或防抖。绘制层在每帧按真实回显判断
+        // 是否有空间显示,不能因为退格回显尚未擦掉旧字符就永久丢掉候选。
+        if (_suggestions.Count > 0)
+        {
+            var filtered = FilterSuggestions(input, _suggestions, _historySuggestions);
+            if (filtered.Length == 0)
+            {
+                CloseSuggestPopup(suppress: false);
+                ClearGhost();
+            }
+            else
+            {
+                _suggestions = filtered;
+                _suggestionInput = input;
+                if (SuggestPopup.IsOpen)
+                {
+                    SuggestList.ItemsSource = filtered;
+                    SuggestList.SelectedIndex = 0;
+                }
+                ApplyGhost(input, filtered);
+            }
+        }
+        else if (_ghostFull is not { } full || full.Length <= input.Length
+            || !full.StartsWith(input, StringComparison.Ordinal))
+        {
+            ClearGhost();
+        }
         _suggestDebounce = DispatcherTimer.RunOnce(() =>
         {
             _suggestDebounce = null;
             string current = EffectiveInput();
-            if (string.IsNullOrEmpty(current) || current == _suppressedInput)
-            {
-                return;
-            }
-            bool panelOpen = SuggestPopup.IsOpen;
-            _ = UpdateSuggestionsAsync(current, panelOpen ? 20 : 8, openPanel: panelOpen);
+            if (string.IsNullOrEmpty(current) || current == _suppressedInput) return;
+            _ = UpdateSuggestionsAsync(current, _historySuggestions ? 500 : 20,
+                SuggestPopup.IsOpen || _historySuggestions, _historySuggestions);
         }, TimeSpan.FromMilliseconds(SuggestDebounceMs));
-    }
-
-    /// <summary>
-    /// 光标右侧同一行是否还有非空白内容(行中编辑、zsh 右提示符等):有则不显示
-    /// 幽灵文本——叠画会盖住既有内容,且此时"补全在行尾"的语义不成立。
-    /// 宽字符行的列→索引映射有偏差,保守放行(测不准时宁可显示)。
-    /// </summary>
-    private bool HasTextRightOfCursor()
-    {
-        if (_termControl is null)
-        {
-            return false;
-        }
-        try
-        {
-            string line = _termControl.GetBufferLine(_termControl.CursorRow);
-            int col = _termControl.CursorCol;
-            return line.Length > col && !string.IsNullOrWhiteSpace(line[col..]);
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     /// <summary>
@@ -787,41 +796,62 @@ public partial class TerminalTabView : UserControl
 
     private bool IsAttachedToVisualTree() => VisualRoot is not null;
 
-    private async Task UpdateSuggestionsAsync(string prefix, int max, bool openPanel)
+    private async Task UpdateSuggestionsAsync(string prefix, int max, bool openPanel, bool historyOnly = false)
     {
         if (_suggestVm?.SuggestionProvider is not { } provider)
         {
             return;
         }
-        int seq = ++_suggestSeq;
+        InvalidateSuggestionQuery();
+        int seq = _suggestSeq;
+        var queryCancellation = new CancellationTokenSource();
+        _suggestCancellation = queryCancellation;
+        CancellationToken token = queryCancellation.Token;
+        TerminalTabViewModel? owner = _suggestVm;
         try
         {
-            IReadOnlyList<CommandSuggestion> items = await provider.GetSuggestionsAsync(
-                prefix,
-                max
-            );
+            IReadOnlyList<CommandSuggestion>? items = null;
+            if (!historyOnly && owner?.DirectorySuggestions is { } directories)
+                items = await directories.GetSuggestionsAsync(prefix, max, token);
+            // 只有目录候选会自动弹出列表(列表开着时 ↑↓ 归它);历史与其他建议照旧只给行内幽灵,↑ 仍是 shell 的历史。
+            bool autoList = items is not null;
+            items ??= historyOnly
+                ? await provider.GetHistorySuggestionsAsync(prefix, max)
+                : await provider.GetSuggestionsAsync(prefix, max);
+            if (!ReferenceEquals(owner, _suggestVm) || token.IsCancellationRequested) return;
 
             // 建议查询可能异步恢复;UI 变更强制回到 UI 线程(fire-and-forget 场景下
             // 线程亲和性异常会被静默吞掉,表现为"弹层时灵时不灵")。
             if (!Dispatcher.UIThread.CheckAccess())
             {
-                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, items, openPanel));
+                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList));
                 return;
             }
-            ApplySuggestions(seq, items, openPanel);
+            ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList);
         }
         catch
         {
             // 建议是锦上添花,任何失败都只安静收起,不得污染后续键入的状态。
-            CloseSuggestPopup(suppress: false);
-            ClearGhost();
+            if (seq == _suggestSeq)
+            {
+                CloseSuggestPopup(suppress: false);
+                ClearGhost();
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_suggestCancellation, queryCancellation))
+            {
+                _suggestCancellation = null;
+                queryCancellation.Dispose();
+            }
         }
     }
 
-    private void ApplySuggestions(int seq, IReadOnlyList<CommandSuggestion> items, bool openPanel)
+    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly, bool autoList = false)
     {
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
-        if (seq != _suggestSeq)
+        if (seq != _suggestSeq || prefix != EffectiveInput())
         {
             if (SuggestLog.IsEnabled(LogLevel.Debug))
             {
@@ -829,6 +859,13 @@ public partial class TerminalTabView : UserControl
             }
             return;
         }
+        if (_termControl?.IsAlternateScreenActive == true || IsInteractivePromptLine())
+        {
+            CloseSuggestPopup(suppress: false);
+            ClearGhost();
+            return;
+        }
+        items = FilterSuggestions(prefix, items, historyOnly);
         if (items.Count == 0)
         {
             SuggestLog.LogDebug("[apply] 0 items -> close");
@@ -843,24 +880,38 @@ public partial class TerminalTabView : UserControl
             SuggestLog.LogDebug("[apply] input suppressed -> drop");
             return;
         }
-        if (!openPanel)
-        {
-            ApplyGhost(input, items);
-            return;
-        }
         // 查询在途期间窗口失活(切去截图/别的应用):不得把弹层开到别的程序上面,
         // 也不得在自己被系统隐藏时开出"看不见却拦键"的僵尸弹层——直接丢弃。
-        if (_hostWindow is { IsActive: false })
+        if (_hostWindow is { IsActive: false } || !IsAttachedToVisualTree() || _termControl is { IsFocused: false })
         {
             SuggestLog.LogDebug("[apply] host window inactive -> drop, no open");
             CloseSuggestPopup(suppress: false);
             ClearGhost();
             return;
         }
-        ClearGhost();
+        bool showPanel = openPanel || (autoList && items.Count > 1 && input != _acceptedCompletionInput);
+        if (!showPanel)
+        {
+            CloseSuggestPopup(suppress: false);
+            _suggestions = items;
+            _suggestionInput = input;
+            ApplyGhost(input, items);
+            return;
+        }
         _suggestions = items;
+        _suggestionInput = input;
+        _historySuggestions = historyOnly;
+        string? selectedText = (SuggestList.SelectedItem as CommandSuggestion)?.Text;
         SuggestList.ItemsSource = items;
-        SuggestList.SelectedIndex = 0;
+        int selectedIndex = 0;
+        for (int i = 0; selectedText is not null && i < items.Count; i++)
+        {
+            if (items[i].Text != selectedText) continue;
+            selectedIndex = i;
+            break;
+        }
+        SuggestList.SelectedIndex = selectedIndex;
+        SuggestTitle.Text = historyOnly ? Strings.Get("Svc_CommandHistory") : Strings.Get("Sc_GroupCompletion");
         SuggestPopup.PlacementTarget ??= TerminalHost;
         if (_termControl is not null)
         {
@@ -869,6 +920,7 @@ public partial class TerminalTabView : UserControl
             SuggestPopup.PlacementRect = _termControl.GetCursorRect(input.Length).Inflate(new Thickness(0, CursorPopupGap));
         }
         SuggestPopup.IsOpen = true;
+        if (SuggestList.SelectedItem is CommandSuggestion selected) ApplyGhost(input, [selected]);
         if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
             SuggestLog.LogDebug("[apply] opened with {ItemsCount} items, isOpen={IsOpen}, target={Value}", items.Count, SuggestPopup.IsOpen, (SuggestPopup.PlacementTarget is null ? "null" : "ok"));
@@ -881,7 +933,7 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void ApplyGhost(string input, IReadOnlyList<CommandSuggestion> items)
     {
-        if (_termControl is null || input.Length == 0 || HasTextRightOfCursor())
+        if (_termControl is null || input.Length == 0)
         {
             ClearGhost();
             return;
@@ -914,12 +966,12 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private void OnSuggestPopupClosedByPlatform()
     {
+        if (_closingSuggestPopup) return;
         if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
             SuggestLog.LogDebug("[popup-closed] view={HashCode:X} termFocused={IsFocused} attached={IsAttachedToVisualTree}", GetHashCode(), _termControl?.IsFocused, IsAttachedToVisualTree());
         }
-        _suggestions = [];
-        ClearGhost();
+        DismissSuggestions(suppress: false);
         if (_termControl is { IsFocused: false } && IsAttachedToVisualTree())
         {
             FocusTerminal();
@@ -939,98 +991,109 @@ public partial class TerminalTabView : UserControl
             {
                 SuggestLog.LogDebug("[close] view={HashCode:X} suppress={Suppress}", GetHashCode(), suppress);
             }
-            SuggestPopup.IsOpen = false;
+            _closingSuggestPopup = true;
+            try { SuggestPopup.IsOpen = false; }
+            finally { _closingSuggestPopup = false; }
         }
         _suggestions = [];
+        _suggestionInput = null;
     }
 
     /// <summary>补全弹层键位;返回 true 表示按键已被弹层消费。</summary>
     private bool HandleSuggestionKey(KeyEventArgs e)
     {
-        // Alt+Enter:主动弹出补全面板(空输入 = 快捷命令全量 + 最近历史)。
-        // 交互提示行(密码/是否确认/编号选单)与备用屏连主动召出也不给:把整条
-        // 历史命令插进程序输入里有害无益。
         if (e is { Key: Key.Enter, KeyModifiers: Avalonia.Input.KeyModifiers.Alt })
         {
-            if (IsInteractivePromptLine() || _termControl?.IsAlternateScreenActive == true)
+            if (!IsInteractivePromptLine() && _termControl?.IsAlternateScreenActive != true)
+            {
+                DismissSuggestions(suppress: false);
+                _suppressedInput = null;
+                _acceptedCompletionInput = null;
+                _historySuggestions = true;
+                _ = UpdateSuggestionsAsync(EffectiveInput(), 500, openPanel: true, historyOnly: true);
+            }
+            e.Handled = true;
+            return true;
+        }
+        bool visible = SuggestPopup.IsOpen || ((e.Key is Key.Escape or Key.C)
+            && _termControl?.CurrentGhostRemainder() is { Length: > 0 });
+        if (visible && e is { Key: Key.Escape, KeyModifiers: Avalonia.Input.KeyModifiers.None })
+        {
+            DismissSuggestions(suppress: true);
+            e.Handled = true;
+            return true;
+        }
+        if (visible && e is { Key: Key.C, KeyModifiers: Avalonia.Input.KeyModifiers.Control })
+        {
+            DismissSuggestions(suppress: false);
+            return false;
+        }
+        if (e.KeyModifiers == Avalonia.Input.KeyModifiers.None && e.Key is Key.Right or Key.End
+            && _ghostFull is { } full && _termControl?.CurrentGhostRemainder() is { Length: > 0 } remainder)
+        {
+            CommandSuggestion? selected = _ghostSuggestion;
+            DismissSuggestions(suppress: false);
+            if (selected is { HasVariables: true } && TryAcceptWithVariables(selected))
             {
                 e.Handled = true;
                 return true;
             }
-            _suppressedInput = null;
-            _ = UpdateSuggestionsAsync(EffectiveInput(), 20, openPanel: true);
+            _acceptedCompletionInput = full;
+            _termControl.WriteInput(_termControl.SessionEncoding.GetBytes(remainder));
+            e.Handled = true;
+            return true;
+        }
+        if (e.Key == Key.Tab
+            && e.KeyModifiers is Avalonia.Input.KeyModifiers.None or Avalonia.Input.KeyModifiers.Shift
+            && _termControl?.TabPrioritizesGhostCompletion == true
+            && _suggestionInput == EffectiveInput() && _suggestions.Count > 0)
+        {
+            if (!SuggestPopup.IsOpen)
+            {
+                InvalidateSuggestionQuery();
+                ApplySuggestions(_suggestSeq, EffectiveInput(), _suggestions, openPanel: true, _historySuggestions);
+                _suggestNavigated = true;
+                if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift) MoveSuggestion(-1);
+            }
+            else
+            {
+                MoveSuggestion(e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift ? -1 : +1);
+            }
             e.Handled = true;
             return true;
         }
         if (!SuggestPopup.IsOpen)
         {
-            // → / End 接受幽灵文本(fish/zsh-autosuggestions 语义)。幽灵只在确定态
-            // 展示,此时光标必在行尾——行尾的 → 在 shell 里本就是空操作,不会误伤移动。
-            if (
-                e.KeyModifiers == Avalonia.Input.KeyModifiers.None
-                && e.Key is Key.Right or Key.End
-                && _ghostFull is not null
-                && _termControl?.CurrentGhostRemainder() is { Length: > 0 } remainder
-            )
-            {
-                // 幽灵是一条带 {{变量}} 的快捷命令:与面板里选中它同一条路,先问变量再写。
-                if (_ghostSuggestion is { HasVariables: true } ghostCommand && _ghostSuggestion.Text == _ghostFull)
-                {
-                    ClearGhost();
-                    if (TryAcceptWithVariables(ghostCommand))
-                    {
-                        e.Handled = true;
-                        return true;
-                    }
-                }
-                // 不设抑制:接受后 InputChanged 里发出的查询若命中更长的候选
-                // (如 "git checkout" → "git checkout -b"),继续以幽灵形式接力提示
-                // (fish 语义);幽灵只显示严格更长的候选,不会原样重现。
-                ClearGhost();
-                _termControl.WriteInput(_termControl.SessionEncoding.GetBytes(remainder));
-                e.Handled = true;
-                return true;
-            }
+            if (e.Key is Key.Enter or Key.Tab) DismissSuggestions(suppress: false);
             return false;
         }
         switch (e.Key)
         {
-            case Key.Down:
+            case Key.Down when e.KeyModifiers == Avalonia.Input.KeyModifiers.None:
                 MoveSuggestion(+1);
                 e.Handled = true;
                 return true;
-            case Key.Up:
+            case Key.Up when e.KeyModifiers == Avalonia.Input.KeyModifiers.None:
                 MoveSuggestion(-1);
                 e.Handled = true;
                 return true;
-            case Key.Escape:
-                CloseSuggestPopup(suppress: true);
-                e.Handled = true;
-                return true;
-            case Key.C when e.KeyModifiers == Avalonia.Input.KeyModifiers.Control:
-                // Ctrl+C = 取消当前行,面板一并收口(#315)。不置 Handled、返回 false:
-                // 按键必须照常下发(中断前台进程;开了「有选区时 Ctrl+C 复制」则是复制)。
-                // 走 InputChanged 那条路收口在这里不够 —— 复制语义下根本没有字节发往 PTY。
-                DismissSuggestions(suppress: false);
-                return false;
             case Key.Enter when e.KeyModifiers == Avalonia.Input.KeyModifiers.None:
-                // 弹层存在时 Enter 始终输入当前选中项(VS 语义,无需先按方向键;
-                // 不想要建议按 Esc 退出)。唯一例外:选中项与已输入完全相同
-                // (如手动敲完了整条命令)→ 直通 shell 执行,免去二次回车。
-                if (
-                    SuggestList.SelectedItem is CommandSuggestion selected
-                    && selected.Text != EffectiveInput()
-                )
+                // 自动弹出的候选只在用户导航后拦 Enter;忽略建议时仍执行自己键入的行。
+                // 主动打开的历史列表可直接 Enter 填入首项。填入本身不执行命令。
+                if ((_historySuggestions || _suggestNavigated)
+                    && SuggestList.SelectedItem is CommandSuggestion selected
+                    && selected.Text != EffectiveInput())
                 {
                     AcceptSuggestion();
                     e.Handled = true;
                     return true;
                 }
-                CloseSuggestPopup(suppress: false);
+                DismissSuggestions(suppress: false);
+                return false;
+            case Key.Tab:
+                DismissSuggestions(suppress: false);
                 return false;
             default:
-                // 其余按键(含 Tab)直通终端:Tab 保留给 shell 的原生补全,
-                // 行内容随之不可知,弹层会经 InputChanged 自动收起。
                 return false;
         }
     }
@@ -1046,6 +1109,8 @@ public partial class TerminalTabView : UserControl
             % _suggestions.Count;
         SuggestList.SelectedIndex = next;
         SuggestList.ScrollIntoView(next);
+        _suggestNavigated = true;
+        ApplyGhost(EffectiveInput(), [_suggestions[next]]);
     }
 
     private void AcceptSuggestion()
@@ -1054,8 +1119,7 @@ public partial class TerminalTabView : UserControl
         {
             return;
         }
-        CloseSuggestPopup(suppress: false);
-        ClearGhost();
+        DismissSuggestions(suppress: false);
         if (TryAcceptWithVariables(suggestion))
         {
             return;
@@ -1080,6 +1144,7 @@ public partial class TerminalTabView : UserControl
             return;
         }
         string current = EffectiveInput();
+        _acceptedCompletionInput = text;
         string payload = text.StartsWith(current, StringComparison.Ordinal)
             ? text[current.Length..]
             // 候选与已输入不同前缀:回删已键入的字符再写入完整候选(shell 每次 DEL 删一个字符)。
@@ -1351,6 +1416,7 @@ public partial class TerminalTabView : UserControl
         // 脱离可视树后不该再响应跟踪器(重新 attach 时 HookSuggestions 会幂等重订)。
         _suggestVm?.InputTracker.InputChanged -= OnTrackedInputChanged;
         _suggestVm?.Disconnected -= OnSuggestVmDisconnected;
+        if (_suggestVm is { } oldOwner) oldOwner.WorkingDirectoryChanged -= OnSuggestionDirectoryChanged;
         _hostWindow?.Deactivated -= OnHostWindowDeactivated;
         _hostWindow?.Activated -= OnHostWindowActivated;
         _hostWindow = null;

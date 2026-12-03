@@ -4277,3 +4277,26 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **macOS**(`MacRemoteFileDrag`):经 Objective-C 运行时注册 `NSFilePromiseProvider` 代理兼拖动来源,`writePromiseToURL:` 回调里交传输队列,完成块按结果给 nil / `NSError`。没有真机验收,由 `VELASHELL_EXPERIMENTAL_MAC_DRAG_OUT=1` 开启,默认关闭。
 - **测试**:新增 `RemoteDragOutTests`(21 项):下载核心的成功 / 部分失败语义、暂存目录生命周期与清理、URI 解析、暂存门槛;X11 属性往返(需要 `$DISPLAY`,CI 的 Linux 作业在 xvfb 下跑)与 macOS 承诺回调(只在 macOS CI 跑)在 Windows 上跳过。
 - **未验证**:真实拖到 Dolphin / Thunar / Nautilus 与 Finder 的手工验收;Wayland 原生文件管理器只有小文件回退可用。删去了 §382 排查用的临时计时探针。
+
+## 385. 终端幽灵补全：退格恢复、目录候选与命令历史 (2026-12-03)
+
+- **退格恢复**：稳定复现“回删时光标已移动、旧字符尚未擦除”使候选永久丢失；改为按逻辑输入保留候选、绘制按实际回显决定是否叠画。Esc 拒绝后继续编辑恢复，异步查询核对输入代次、前缀及活动上下文。
+- **候选与历史**：cd 按终端已上报 cwd 查询所属会话的目录，严格前缀过滤，六个示例目录随 a/aa/aaa/超长输入变为 6/5/3/0 项；每标签一份约 5 秒快照并共享在途枚举。未知 cwd、不可用来源及无宿主映射的 WSL 回退历史与原生补全。sudo 等输入历史优先；Alt+Enter 仅列提交历史，保留参数询问与不自动执行。
+- **设置与按键**：新增默认关闭的 TerminalBehavior.TabPrioritizesGhostCompletion，接入终端输入设置、持久化分类与已开终端应用。开启且有候选时 Tab/Shift+Tab 循环选择，单幽灵可打开单项列表，Enter 只填入；自动列表未导航时 Enter 仍提交用户输入。无候选或开关关闭时保留原生 Tab。
+- **文档与基线**：同步五份 resx、中英手册及 velashell-docs 中英交互规格、快捷键和设置审计；文档 6 个文件的 87 条相对链接均可达。功能提交 `71013542` 基于远端 `06476847`，沿用其版本纪律与拖出缓存修复；原工作区的编辑器自动刷新改动保留。
+- **Debug 验证**：退格分段回显用例修复前失败、修复后通过。新基线全解决方案 `vela-dotnet build VelaShell.slnx -c Debug --no-restore --nologo -warnaserror` 为 0 警告/0 错误；补全/目录/按键/设置/本地化/快捷键/Headless/日志守卫定向 128 项全部通过，无跳过。宿主全量 3728 通过、1 失败、50 跳过；终端全量 692 通过；Core 模型与资源 309 通过。定向用例包含于宿主全量，不重复累加；TRX 中通过但带 `[SKIP]` 日志的用例为 0。
+- **环境限制**：唯一失败是既有 `WindowsProbe_ReadsThisUnlockedSession`：用例假定桌面未锁屏，实际测试进程与 LogonUI(39860) 均位于会话 2，探针返回锁定；未修改用例或探针、未把失败算作通过。50 个跳过包括未启用的 Shell 拖出/跨平台发布以及缺少真实 SSH 或可用 shell 的环境用例；未进行真实终端目录补全手工验收，亦未运行整个解决方案的全部测试工程。
+- **最终 Release**：完成上述 Debug 验证后，执行 `vela-dotnet build src/VelaShell/VelaShell.csproj -c Release -r win-x64 -p:SignAssembly=false -p:NuGetAudit=false -warnaserror --nologo`，0 警告/0 错误；未用 Release 跑测试。产物位于本功能 worktree 的 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe`，开发占位产品版本 `0.0.1-dev`、程序集版本 `0.0.1.0`；本地构建不作强名称签名。`VelaShell.dll` SHA256：`2C1591BD62C355BBC077E10D7C218C62BAE375123DDEE8A21FFAF85771549BF7`。
+
+## 386. PR #869 并入 main 的整合与审查修正 (2026-12-03)
+
+- **整合**:分支基于 #868 的 `06476847`,合入 main(含 §383、§384)只在 plan.md 末尾冲突,按时间排为 §383–§385;代码与 main 无交叉文件。
+- **核实修复对象**:把本 PR 的 `BackspaceWithSplitRemoteEcho_RestoresSuggestionWithoutSubmitting` 放到未修复的 main 上跑,在「回显擦掉旧字符后候选应恢复」一步失败;本分支通过。分段退格回显让候选永久消失的问题属实。
+- **安全**:目录候选会把文件系统里的名称写进命令行,名称不受用户控制(克隆的仓库、共享主机的 /tmp)。审查确认三处可被 shell 另作解释:PowerShell 把弯引号 ‘’‚‛ “”„ 当成引号(pwsh 实测 `'a’;Write-Output X;’'` 会执行第二条命令),原转义只覆盖 ASCII 引号;Windows OpenSSH 对端(cmd 或 PowerShell 分不清)套用 cmd 规则,PowerShell 下 `;`、`$(…)` 不被转义;fish 的单引号里 `\` 仍是转义符,bash 双引号里 `!` 仍做历史展开。改为:PowerShell 下含弯引号的名称不当候选,`,`、`@` 加反引号;新增 `DirectoryCompletionStyle.WindowsRemote`,只续写字母、数字与 `-_.+~`(空格限双引号内);POSIX 单引号里含 `\`、双引号里含 `!` 的名称不当候选;另外拒绝 Unicode 格式字符与行 / 段分隔符(双向覆盖会让显示与写入不同)。`Encode` 编不了时返回 null,不再产生只有引号的空候选。cmd 的 `cd /d` 选项不再被当成路径。
+- **测试**:新增 15 个用例(`NamesTheShellWouldReinterpret_AreNotOffered`、`OrdinaryNames_AreEncodedForTheShell`),其中 12 个在修复前失败、修复后通过。顺带把 `RemoteDragOutTests` 里两处实参中的 `await` 提到局部变量(AGENTS.md 红线 5)。
+- **维护者确认后的四项调整**(都是本 PR 引入,原有代码没有):
+  - **自动列表只给目录候选**:原改动让任何来源的多个候选都自动弹列表,列表开着时 ↑↓ 被拦,非空行上 ↑ 调不出 shell 历史。现在只有 `cd ` 的目录候选自动弹列表;历史与其他建议照旧只给行内幽灵,开着 Tab 优先时按 Tab 打开列表。
+  - **补全列目录不再在对端执行命令**:`ListDirectoryAsync` 会按会话查一次属主 / 属组(经 exec 跑 getent),补全只要名称。`ISftpService` 新增 `ListSubdirectoryNamesAsync`(默认实现退回 `ListDirectoryAsync`),`SftpService` 直接读目录、不走 `RemoteIdentityResolver`,`SerializedSftpService` 与 `RoutingRemoteFileService` 透传。SFTP 通道仍按需建立(设计文档已写明)。
+  - **本地终端只枚举本机上报的本机路径**:当前目录来自终端输出(OSC 7 / 9;9 / 633 / 1337),`cat` 一个文件就能伪造。审查中另发现 `file:////attacker/share` 会被解析成 `//attacker/share`,在 Windows 上枚举它会让系统用当前账户向那台主机做 SMB 认证(NTLM 外泄)。现在终端模拟器保留 OSC 7 的主机(`ITerminalEmulator.WorkingDirectoryHost`,默认实现返回 null;9;9 / 633 / 1337 为 null),标签记为 `TerminalWorkingDirectoryHost`,同一路径换主机也作废快照;本地枚举要求主机为空、localhost 或本机名(比较首段,同时认 `Environment.MachineName` 与 `Dns.GetHostName()`),并且 Windows 上只接受盘符路径(UNC、`\\?\`、`\\.\`、`\??\` 与相对路径一律拒绝),另外认 OSC 7 在 Windows 上的 `/C:/x` 写法。
+  - **Windows 远端路径**:`RemoteShellKind.NonPosix` 时把 `C:\x`、`C:/x` 换成 SFTP 的 `/C:/x`,UNC 与无盘符路径不查询。
+  - 测试:`DirectoryCompletionPathsTests`(路径与主机规则)、`WorkingDirectoryHostTests`(终端模拟器)、`ListSubdirectoryNamesAsync_ReturnsDirectoryNamesOnly_WithoutIdentityLookup`(Core)、UI 用例 `MultipleHistoryMatches_StayInline_AndUpStillReachesTheShell` 与 `LocalTerminal_EnumeratesOnlyDirectoriesReportedByThisMachine`(含本机上报的对照);去掉第 1、3 项修复时后两组的 3 个用例失败。

@@ -1687,6 +1687,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
+        terminalTab.DirectorySuggestions = CreateDirectorySuggestions(terminalTab);
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
@@ -3528,6 +3529,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
+        terminalTab.DirectorySuggestions = CreateDirectorySuggestions(terminalTab);
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;

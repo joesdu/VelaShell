@@ -103,6 +103,12 @@ public interface ITerminalEmulator : IDisposable
     event Action<string>? WorkingDirectoryChanged;
 
     /// <summary>
+    /// 最近一次目录上报带的主机:OSC 7 的 <c>file://主机/路径</c> 里那一段(可能为空串);OSC 9;9 / 633 / 1337 不带主机,为 null。
+    /// 在触发 <see cref="WorkingDirectoryChanged" /> 之前写好,处理器里读到的就是这一次的。
+    /// </summary>
+    string? WorkingDirectoryHost => null;
+
+    /// <summary>
     /// 对端 shell 报「命令开始执行」(OSC 133 / 633 的 <c>C</c>)。来自 feed 线程。没装 shell 集成的会话不会触发。
     /// </summary>
     event Action? CommandStarted;

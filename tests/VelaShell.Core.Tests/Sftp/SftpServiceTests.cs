@@ -1278,6 +1278,30 @@ public class SftpServiceTests
             Arg.Any<IReadOnlyList<int>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// 终端 cd 补全只要子目录名:不查属主 / 属组(不往对端发 getent),文件与 . / .. 不算。
+    /// </summary>
+    [TestMethod]
+    public async Task ListSubdirectoryNamesAsync_ReturnsDirectoryNamesOnly_WithoutIdentityLookup()
+    {
+        ISshClientWrapper sshClient = GivenIdentityLookupReturns(IdentityLookupOutput);
+        _sftpClient.ListDirectoryAsync("/work", Arg.Any<CancellationToken>())
+                   .Returns(Task.FromResult<IEnumerable<SftpEntry>>(
+                   [
+                       CreateMockSftpFile(".", "/work/.", 0, true, "drwxr-xr-x"),
+                       CreateMockSftpFile("..", "/work/..", 0, true, "drwxr-xr-x"),
+                       CreateMockSftpFile("src", "/work/src", 0, true, "drwxr-xr-x"),
+                       CreateMockSftpFile("readme.md", "/work/readme.md", 12, false, "-rw-r--r--"),
+                   ]));
+
+        IReadOnlyList<string> names = await _sftpService.ListSubdirectoryNamesAsync(_sessionId, "/work");
+
+        CollectionAssert.AreEqual(new[] { "src" }, names.ToArray());
+        await sshClient.DidNotReceive().RunCommandAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _sftpClient.DidNotReceive().LookupNamesAsync(
+            Arg.Any<IReadOnlyList<int>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>整表只查一次:切目录不该每次都往返一条 getent。</summary>
     [TestMethod]
     public async Task ListDirectoryAsync_QueriesIdentityDatabaseOncePerSession()

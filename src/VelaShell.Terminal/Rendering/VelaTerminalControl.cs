@@ -572,6 +572,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// <summary>右键粘贴剪贴板(关闭 = 右键无动作)。</summary>
     public bool RightClickPaste { get; set; } = true;
 
+    /// <summary>有候选时由宿主优先使用 Tab 导航幽灵补全。</summary>
+    public bool TabPrioritizesGhostCompletion { get; set; }
+
     /// <summary>复制每行时去除行尾空白。</summary>
     public bool TrimTrailingWhitespaceOnCopy { get; set; } = true;
 
@@ -1365,6 +1368,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         add => Emulator.WorkingDirectoryChanged += value;
         remove => Emulator.WorkingDirectoryChanged -= value;
     }
+
+    /// <inheritdoc />
+    public string? WorkingDirectoryHost => Emulator.WorkingDirectoryHost;
 
     /// <inheritdoc />
     public event Action? CommandStarted

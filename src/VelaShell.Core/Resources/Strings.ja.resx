@@ -4651,7 +4651,7 @@
     <value>現在のセッションを複製</value>
   </data>
   <data name="Sc_CompletionPopup" xml:space="preserve">
-    <value>コマンド補完を表示</value>
+    <value>コマンド履歴を開く</value>
   </data>
   <data name="Sc_DeleteWord" xml:space="preserve">
     <value>前の単語を削除</value>
@@ -10516,4 +10516,12 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="LockScreen_Back" xml:space="preserve">
     <value>戻る</value>
   </data>
+  <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab でゴースト補完を優先</value></data>
+  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>候補がある場合は Tab / Shift+Tab で巡回し、Enter で入力します。候補がない場合はシェルの補完を使います。</value></data>
+  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>ゴースト補完候補を巡回</value></data>
+  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>Tab 優先が有効で候補がある場合</value></data>
+  <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 優先が無効、または候補がない場合</value></data>
+  <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>ディレクトリ</value></data>
+  <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>候補リストまたは行内ゴーストの表示中</value></data>
+  <data name="Svc_CommandHistory" xml:space="preserve"><value>コマンド履歴</value></data>
 </root>
