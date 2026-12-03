@@ -4287,3 +4287,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **Debug 验证**：退格分段回显用例修复前失败、修复后通过。新基线全解决方案 `vela-dotnet build VelaShell.slnx -c Debug --no-restore --nologo -warnaserror` 为 0 警告/0 错误；补全/目录/按键/设置/本地化/快捷键/Headless/日志守卫定向 128 项全部通过，无跳过。宿主全量 3728 通过、1 失败、50 跳过；终端全量 692 通过；Core 模型与资源 309 通过。定向用例包含于宿主全量，不重复累加；TRX 中通过但带 `[SKIP]` 日志的用例为 0。
 - **环境限制**：唯一失败是既有 `WindowsProbe_ReadsThisUnlockedSession`：用例假定桌面未锁屏，实际测试进程与 LogonUI(39860) 均位于会话 2，探针返回锁定；未修改用例或探针、未把失败算作通过。50 个跳过包括未启用的 Shell 拖出/跨平台发布以及缺少真实 SSH 或可用 shell 的环境用例；未进行真实终端目录补全手工验收，亦未运行整个解决方案的全部测试工程。
 - **最终 Release**：完成上述 Debug 验证后，执行 `vela-dotnet build src/VelaShell/VelaShell.csproj -c Release -r win-x64 -p:SignAssembly=false -p:NuGetAudit=false -warnaserror --nologo`，0 警告/0 错误；未用 Release 跑测试。产物位于本功能 worktree 的 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe`，开发占位产品版本 `0.0.1-dev`、程序集版本 `0.0.1.0`；本地构建不作强名称签名。`VelaShell.dll` SHA256：`2C1591BD62C355BBC077E10D7C218C62BAE375123DDEE8A21FFAF85771549BF7`。
+
+## 386. PR #869 并入 main 的整合与审查修正 (2026-12-03)
+
+- **整合**:分支基于 #868 的 `06476847`,合入 main(含 §383、§384)只在 plan.md 末尾冲突,按时间排为 §383–§385;代码与 main 无交叉文件。
+- **核实修复对象**:把本 PR 的 `BackspaceWithSplitRemoteEcho_RestoresSuggestionWithoutSubmitting` 放到未修复的 main 上跑,在「回显擦掉旧字符后候选应恢复」一步失败;本分支通过。分段退格回显让候选永久消失的问题属实。
+- **安全**:目录候选会把文件系统里的名称写进命令行,名称不受用户控制(克隆的仓库、共享主机的 /tmp)。审查确认三处可被 shell 另作解释:PowerShell 把弯引号 ‘’‚‛ “”„ 当成引号(pwsh 实测 `'a’;Write-Output X;’'` 会执行第二条命令),原转义只覆盖 ASCII 引号;Windows OpenSSH 对端(cmd 或 PowerShell 分不清)套用 cmd 规则,PowerShell 下 `;`、`$(…)` 不被转义;fish 的单引号里 `\` 仍是转义符,bash 双引号里 `!` 仍做历史展开。改为:PowerShell 下含弯引号的名称不当候选,`,`、`@` 加反引号;新增 `DirectoryCompletionStyle.WindowsRemote`,只续写字母、数字与 `-_.+~`(空格限双引号内);POSIX 单引号里含 `\`、双引号里含 `!` 的名称不当候选;另外拒绝 Unicode 格式字符与行 / 段分隔符(双向覆盖会让显示与写入不同)。`Encode` 编不了时返回 null,不再产生只有引号的空候选。cmd 的 `cd /d` 选项不再被当成路径。
+- **测试**:新增 15 个用例(`NamesTheShellWouldReinterpret_AreNotOffered`、`OrdinaryNames_AreEncodedForTheShell`),其中 12 个在修复前失败、修复后通过。顺带把 `RemoteDragOutTests` 里两处实参中的 `await` 提到局部变量(AGENTS.md 红线 5)。
+- **留待决定**:自动弹出的候选列表打开时拦截 ↑↓(原来 ↑ 在非空行是 shell 历史);SSH 终端键入 `cd ` 会在文件面板未打开时建立 SFTP 通道,首次列目录还会经 exec 查一次 passwd / group(已在设计文档写明为有意行为);本地终端里嵌套 ssh 时,远端经 OSC 7 上报的路径会被当成本机路径枚举;Windows 远端的 SFTP 路径形如 `/C:/x`,`cd C:\x` 形式的参数大概率取不到候选而回退历史。

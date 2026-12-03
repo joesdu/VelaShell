@@ -51,6 +51,6 @@ public partial class MainWindowViewModel
                 "pwsh" or "powershell" => DirectoryCompletionStyle.PowerShell,
                 "cmd" => DirectoryCompletionStyle.Cmd,
                 _ => tab.RemoteShellKind == RemoteShellKind.NonPosix
-                    ? DirectoryCompletionStyle.Cmd : DirectoryCompletionStyle.Posix
+                    ? DirectoryCompletionStyle.WindowsRemote : DirectoryCompletionStyle.Posix
             });
 }

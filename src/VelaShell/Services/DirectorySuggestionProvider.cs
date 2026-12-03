@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using VelaShell.Core.Resources;
 
@@ -11,7 +12,11 @@ public enum DirectoryCompletionStyle
     /// <summary>Windows PowerShell。</summary>
     PowerShell,
     /// <summary>Windows cmd.exe。</summary>
-    Cmd
+    Cmd,
+    /// <summary>
+    /// Windows OpenSSH 对端(cmd.exe 或 PowerShell,探测分不出是哪一个):路径规则同 cmd,但只续写两种 shell 都不会另作解释的名称。
+    /// </summary>
+    WindowsRemote
 }
 
 /// <summary>
@@ -24,6 +29,8 @@ public sealed class DirectorySuggestionProvider(
     Func<DirectoryCompletionStyle>? style = null) : IDisposable
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
+    private static readonly string[] PosixOptions = ["-- ", "-L ", "-P "];
+    private static readonly string[] CmdOptions = ["/d "];
     private readonly Lock _gate = new();
     private string? _cachedPath;
     private Task<IReadOnlyList<string>?>? _pending;
@@ -64,15 +71,17 @@ public sealed class DirectorySuggestionProvider(
         string source = Strings.Get("Svc_DirectorySuggestions");
         return names
             .Where(name => name is not "." and not ".."
-                && !name.Any(char.IsControl)
+                && !name.Any(IsUnsafeToDisplay)
                 && name.StartsWith(query.Name, comparison)
                 && (name.Length > query.Name.Length || query.Quote != '\0'))
             .Distinct(currentStyle == DirectoryCompletionStyle.Posix
                 ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)
             .Order(currentStyle == DirectoryCompletionStyle.Posix
                 ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)
-            .Select(name => query.Head + Encode(name, query.Quote, currentStyle)
-                + (query.Quote == '\0' ? "" : query.Quote.ToString()))
+            .Select(name => Encode(name, query.Quote, currentStyle) is { } encoded
+                ? query.Head + encoded + (query.Quote == '\0' ? "" : query.Quote.ToString())
+                : null)
+            .OfType<string>()
             .Where(text => text.Length > input.Length && text.StartsWith(input, comparison))
             // Windows 路径不区分大小写,保留用户已经键入的大小写,续写只发送剩余部分。
             .Select(text => new CommandSuggestion(input + text[input.Length..], null, source))
@@ -176,16 +185,16 @@ public sealed class DirectorySuggestionProvider(
         }
         int argumentStart = commandEnd;
         while (argumentStart < input.Length && input[argumentStart] == ' ') argumentStart++;
-        foreach (string option in new[] { "-- ", "-L ", "-P " })
+        foreach (string option in IsCmdLike(style) ? CmdOptions : PosixOptions)
         {
-            if (input.AsSpan(argumentStart).StartsWith(option, StringComparison.Ordinal))
+            if (input.AsSpan(argumentStart).StartsWith(option, IsCmdLike(style) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 argumentStart += option.Length;
                 break;
             }
         }
         string raw = input[argumentStart..];
-        char quote = raw.Length > 0 && (raw[0] == '"' || (raw[0] == '\'' && style != DirectoryCompletionStyle.Cmd))
+        char quote = raw.Length > 0 && (raw[0] == '"' || (raw[0] == '\'' && !IsCmdLike(style)))
             ? raw[0] : '\0';
         var decoded = new StringBuilder();
         bool escaped = false;
@@ -207,7 +216,7 @@ public sealed class DirectorySuggestionProvider(
             }
             if (char.IsControl(ch) || ch == quote
                 || (quote == '\0' && (char.IsWhiteSpace(ch) || "'\";$`|&<>()*?{}".Contains(ch)))
-                || (quote == '"' && style != DirectoryCompletionStyle.Cmd && ch is '$' or '`'))
+                || (quote == '"' && !IsCmdLike(style) && ch is '$' or '`'))
             {
                 return false;
             }
@@ -236,30 +245,62 @@ public sealed class DirectorySuggestionProvider(
         return true;
     }
 
-    private static string Encode(string name, char quote, DirectoryCompletionStyle style)
+    private static bool IsCmdLike(DirectoryCompletionStyle style) =>
+        style is DirectoryCompletionStyle.Cmd or DirectoryCompletionStyle.WindowsRemote;
+
+    /// <summary>
+    /// 名称里有这些字符时不当候选:控制字符(换行会直接提交命令)、格式字符(双向覆盖可让显示与实际写入的内容不同)、行 / 段分隔符。
+    /// </summary>
+    private static bool IsUnsafeToDisplay(char ch) =>
+        char.IsControl(ch)
+        || char.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    /// <summary>PowerShell 把弯引号与 ASCII 引号同等对待(‘’‚‛ 同 <c>'</c>,“”„ 同 <c>"</c>),转义规则只覆盖 ASCII 引号时会被它们提前结束字符串。</summary>
+    private static bool IsPowerShellTypographicQuote(char ch) => ch is >= '\u2018' and <= '\u201E';
+
+    /// <summary>
+    /// 把目录名编码成能接在已输入参数后面的文本;编码不了(写进去会被 shell 另作解释)时返回 null,该名称不当候选。
+    /// </summary>
+    private static string? Encode(string name, char quote, DirectoryCompletionStyle style)
     {
         var text = new StringBuilder();
         foreach (char ch in name)
         {
+            if (style == DirectoryCompletionStyle.PowerShell && IsPowerShellTypographicQuote(ch))
+            {
+                return null;
+            }
+            if (style == DirectoryCompletionStyle.WindowsRemote)
+            {
+                // 对端可能是 cmd 也可能是 PowerShell:只续写在两者里都按字面理解的字符,空格只在双引号里。
+                if (!(char.IsLetterOrDigit(ch) || "-_.+~".Contains(ch) || (ch == ' ' && quote == '"'))) return null;
+                text.Append(ch);
+                continue;
+            }
             if (quote == '\'')
             {
+                // fish 的单引号里 \ 仍是转义符(\' 不结束字符串),名称带 \ 时无法跨 shell 安全地写进单引号。
+                if (ch == '\\' && style == DirectoryCompletionStyle.Posix) return null;
                 if (ch == '\'') text.Append(style == DirectoryCompletionStyle.Posix ? "'\\''" : "''");
                 else text.Append(ch);
             }
             else if (quote == '"')
             {
+                // bash 交互模式在双引号里仍做 ! 历史展开。
+                if (ch == '!' && style == DirectoryCompletionStyle.Posix) return null;
                 if ("\\\"$`".Contains(ch) && style == DirectoryCompletionStyle.Posix) text.Append('\\');
                 if ("\"$`".Contains(ch) && style == DirectoryCompletionStyle.PowerShell) text.Append('`');
                 text.Append(ch);
             }
             else if (style == DirectoryCompletionStyle.Cmd)
             {
-                if (" %!^&|<>()".Contains(ch)) return ""; // cmd 展开不能作为目录名直接续写。
+                if (" %!^&|<>()".Contains(ch)) return null; // cmd 展开不能作为目录名直接续写。
                 text.Append(ch);
             }
             else
             {
-                if (ch == '\\' || " \"'`$;&|<>(){}[]*?!#~".Contains(ch))
+                if (ch == '\\' || " \"'`$;&|<>(){}[]*?!#~".Contains(ch)
+                    || (style == DirectoryCompletionStyle.PowerShell && ch is ',' or '@'))
                     text.Append(style == DirectoryCompletionStyle.Posix ? '\\' : '`');
                 text.Append(ch);
             }

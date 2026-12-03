@@ -72,6 +72,45 @@ public sealed class DirectorySuggestionProviderTests
         Assert.AreEqual(expected, result!.Single().Text);
     }
 
+    /// <summary>
+    /// 远端或本机目录名不受用户控制(克隆下来的仓库、共享主机的 /tmp):写进命令行之前必须编码到不会被 shell 另作解释,编不了就不当候选。
+    /// PowerShell 会把弯引号当成字符串结束符,fish 的单引号里 \ 仍是转义符,bash 的双引号里 ! 仍做历史展开。
+    /// </summary>
+    [TestMethod]
+    [DataRow(DirectoryCompletionStyle.PowerShell, "cd 'x", "x’;Write-Output PWNED;’")]
+    [DataRow(DirectoryCompletionStyle.PowerShell, "cd \"x", "x”;Write-Output PWNED;“")]
+    [DataRow(DirectoryCompletionStyle.PowerShell, "cd x", "x‘")]
+    [DataRow(DirectoryCompletionStyle.Posix, "cd 'x", "x\\';touch PWNED #")]
+    [DataRow(DirectoryCompletionStyle.Posix, "cd \"x", "x!-1")]
+    [DataRow(DirectoryCompletionStyle.WindowsRemote, "cd x", "x;calc")]
+    [DataRow(DirectoryCompletionStyle.WindowsRemote, "cd \"x", "x$(calc)")]
+    [DataRow(DirectoryCompletionStyle.WindowsRemote, "cd \"x", "x`\"")]
+    [DataRow(DirectoryCompletionStyle.Posix, "cd x", "x\u202Etxt.exe")]
+    [DataRow(DirectoryCompletionStyle.Posix, "cd x", "x\u2028y")]
+    public async Task NamesTheShellWouldReinterpret_AreNotOffered(DirectoryCompletionStyle style, string input, string name)
+    {
+        using var provider = new DirectorySuggestionProvider(() => "/work",
+            (_, _) => Task.FromResult<IReadOnlyList<string>>([name, "xsafe"]), () => style);
+        var result = await provider.GetSuggestionsAsync(input, 20);
+        Assert.IsNotNull(result);
+        Assert.ContainsSingle(result, "只剩安全的那一个。");
+        StringAssert.Contains(result.Single().Text, "xsafe");
+    }
+
+    [TestMethod]
+    [DataRow(DirectoryCompletionStyle.PowerShell, "cd x", "x,y", "cd x`,y")]
+    [DataRow(DirectoryCompletionStyle.PowerShell, "cd \"x", "x$y", "cd \"x`$y\"")]
+    [DataRow(DirectoryCompletionStyle.WindowsRemote, "cd \"x", "x y.1", "cd \"x y.1\"")]
+    [DataRow(DirectoryCompletionStyle.Cmd, "cd /d x", "xyz", "cd /d xyz")]
+    [DataRow(DirectoryCompletionStyle.Posix, "cd 'x", "x'y", "cd 'x'\\''y'")]
+    public async Task OrdinaryNames_AreEncodedForTheShell(DirectoryCompletionStyle style, string input, string name, string expected)
+    {
+        using var provider = new DirectorySuggestionProvider(() => "/work",
+            (_, _) => Task.FromResult<IReadOnlyList<string>>([name]), () => style);
+        var result = await provider.GetSuggestionsAsync(input, 20);
+        Assert.AreEqual(expected, result!.Single().Text);
+    }
+
     [TestMethod]
     public async Task IndependentWaiters_ShareOneListing_AndCancellationDoesNotPoisonIt()
     {

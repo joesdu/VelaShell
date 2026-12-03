@@ -61,7 +61,8 @@ public sealed partial class RemoteDragOutTests
         bool delivered = await _vm.DownloadEntriesAsync([(Entry("report.txt"), "report (2).txt")], _root, persist: true);
 
         Assert.IsTrue(delivered);
-        Assert.AreEqual("abc", await File.ReadAllTextAsync(Path.Combine(_root, "report (2).txt")));
+        string content = await File.ReadAllTextAsync(Path.Combine(_root, "report (2).txt"));
+        Assert.AreEqual("abc", content);
         await _sftp.Received(1).DownloadFileAsync(_session, "/srv/report.txt", Path.Combine(_root, "report (2).txt"),
             Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
@@ -241,7 +242,8 @@ public sealed partial class RemoteDragOutTests
         Assert.AreEqual("report.txt", name);
         Assert.AreEqual((nuint)1, mask, "只给复制。");
         Assert.AreEqual(0, successError, "成功时完成块收到 nil。");
-        Assert.AreEqual("abc", await File.ReadAllTextAsync(delivered));
+        string written = await File.ReadAllTextAsync(delivered);
+        Assert.AreEqual("abc", written);
 
         (_, _, nint failureError) = await RunPromiseAsync(Path.Combine(_root, "failed.txt"), succeed: false);
         Assert.AreNotEqual(0, failureError, "失败时完成块收到 NSError,Finder 据此撤掉占位文件。");
