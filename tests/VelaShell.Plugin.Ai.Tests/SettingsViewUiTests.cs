@@ -3072,6 +3072,9 @@ public sealed partial class SettingsViewUiTests
                 Click(delete);
                 await WaitForConfirmAsync(view);
                 AnswerConfirm(view, accept: true);
+                await PumpAsync(2);
+                Assert.IsTrue(ConfirmBox(view).IsOpen, "模型删除还需要第二次确认");
+                Click(ConfirmBox(view).GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
                 await WaitUntilAsync(() => notifications == 1);
                 stored = await store.LoadAsync();
                 Assert.AreEqual(sibling.Id, stored.Providers[0].Models.Single().Id);
@@ -3103,11 +3106,15 @@ public sealed partial class SettingsViewUiTests
                 Button delete = view.GetControl<Button>("DeleteButton");
 
                 delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await PumpAsync();
-                Assert.HasCount(2, settings.Providers, "第一击只是提示,不删");
-                Assert.Contains("2", view.GetControl<TextBlock>("StatusText").Text ?? "", "提示里带着将被连带删除的模型数");
-
-                delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await PumpAsync(2);
+                ConfirmOverlay confirm = view.GetControl<ConfirmOverlay>("KeyResetConfirm");
+                Assert.IsTrue(confirm.IsOpen, "删除供应商先打开第一次确认");
+                Assert.HasCount(2, settings.Providers, "第一次确认前不删除");
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen, "删除供应商还需要第二次确认");
+                Assert.HasCount(2, settings.Providers, "第二次确认前不删除");
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
                 await PumpAsync();
                 Assert.HasCount(1, settings.Providers);
                 Assert.AreEqual("Ollama", settings.Providers[0].Name);
@@ -3744,6 +3751,9 @@ public sealed partial class SettingsViewUiTests
                 Click(delete);
                 await WaitForConfirmAsync(view);
                 AnswerConfirm(view, accept: true);
+                await PumpAsync(2);
+                Assert.IsTrue(ConfirmBox(view).IsOpen, "模型删除还需要第二次确认");
+                Click(ConfirmBox(view).GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
                 await PumpAsync(40);
                 Assert.HasCount(2, settings.FailoverChain, "删模型把死条目剪掉(review⑥#9)");
                 Assert.AreEqual(gpt5Id, settings.FailoverChain[0].ModelId, "活着的条目按原序保留");
@@ -3757,9 +3767,14 @@ public sealed partial class SettingsViewUiTests
                 ForceSelect(view, settings.Providers[0].Id);
                 await PumpAsync();
                 delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await PumpAsync();
-                Assert.HasCount(2, settings.FailoverChain, "第一击只是提示,不删也不剪");
-                delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await PumpAsync(2);
+                ConfirmOverlay providerConfirm = view.GetControl<ConfirmOverlay>("KeyResetConfirm");
+                Assert.IsTrue(providerConfirm.IsOpen);
+                Click(providerConfirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
+                await PumpAsync(2);
+                Assert.IsTrue(providerConfirm.IsOpen, "供应商删除还需要第二次确认");
+                Assert.HasCount(2, settings.FailoverChain, "第二次确认前不删也不剪");
+                Click(providerConfirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
                 await PumpAsync(40);
                 Assert.HasCount(1, settings.FailoverChain,
                     "供应商连模型一起删,死条目跟着剪(review⑥#9)");
@@ -4114,27 +4129,33 @@ public sealed partial class SettingsViewUiTests
                 list.SelectedIndex = 0;
                 await PumpAsync();
                 Button delete = view.GetControl<Button>("DeleteButton");
+                ConfirmOverlay confirm = view.GetControl<ConfirmOverlay>("KeyResetConfirm");
                 delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                if (!sameSelection) view.ReloadFromCatalog(second.Id);
-                view.ReloadFromCatalog(first.Id);
-                await PumpAsync();
-                delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await PumpAsync();
-                if (sameSelection)
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen, "删除供应商先打开第一次确认");
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen, "删除供应商还需要第二次确认");
+                if (!sameSelection)
                 {
-                    Assert.HasCount(1, settings.Providers, "同选择刷新不撤销第一击确认");
-                    Assert.IsNull(await context.Secrets.GetAsync($"apikey:{first.Id}"));
-                    Assert.IsNull(await context.Secrets.GetAsync($"apikey:{modelId}"));
-                }
-                else
-                {
-                    Assert.HasCount(2, settings.Providers, "目录导航 A-B-A 后仍需重新两击确认");
+                    view.ReloadFromCatalog(second.Id);
+                    view.ReloadFromCatalog(first.Id);
+                    await PumpAsync();
+                    Assert.IsFalse(confirm.IsOpen, "切换选中项应撤销旧目标的确认");
+                    delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await PumpAsync(2);
+                    Assert.IsTrue(confirm.IsOpen, "返回旧目标后必须重新确认");
+                    Assert.HasCount(2, settings.Providers, "目录导航 A-B-A 后不能复用旧确认");
                     Assert.AreSame(first, settings.Providers[0]);
                     Assert.AreEqual("provider-secret", await context.Secrets.GetAsync($"apikey:{first.Id}"));
                     Assert.AreEqual("model-secret", await context.Secrets.GetAsync($"apikey:{modelId}"));
-                    Assert.AreEqual(new Loc("en").F("DeleteProviderConfirm", first.Models.Count),
-                        view.GetControl<TextBlock>("StatusText").Text);
+                    return;
                 }
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
+                await PumpAsync(3);
+                Assert.HasCount(1, settings.Providers, "两次确认后才删除供应商");
+                Assert.IsNull(await context.Secrets.GetAsync($"apikey:{first.Id}"));
+                Assert.IsNull(await context.Secrets.GetAsync($"apikey:{modelId}"));
             }
             finally { window.Close(); }
         });
@@ -5472,8 +5493,14 @@ public sealed partial class SettingsViewUiTests
             try
             {
                 Click(view.GetControl<Button>("DeleteButton"));
+                ConfirmOverlay confirm = view.GetControl<ConfirmOverlay>("KeyResetConfirm");
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen);
                 Assert.HasCount(2, settings.Providers);
-                Click(view.GetControl<Button>("DeleteButton")); await PumpAsync();
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton"));
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen);
+                Click(confirm.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "ConfirmAcceptButton")); await PumpAsync();
                 Assert.AreSame(other, settings.Providers.Single());
                 foreach (string id in new[] { provider.Id, extra, model.Id }) Assert.IsNull(await store.GetApiKeyAsync(id));
                 Assert.AreEqual("legacy-bytes", await context.Secrets.GetAsync("oauth:" + provider.Id));

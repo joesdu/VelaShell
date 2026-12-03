@@ -547,7 +547,11 @@ public sealed partial class ChatPanelViewUiTests
                 await OpenWorkspaceModelAsync(editor, 1);
                 await PumpAsync(5);
                 RaiseClick(FindIn<Button>(editor, "DeleteButton"));
-                Assert.IsTrue(editor.GetControl<ConfirmOverlay>("KeyResetConfirm").IsOpen);
+                ConfirmOverlay confirm = editor.GetControl<ConfirmOverlay>("KeyResetConfirm");
+                Assert.IsTrue(confirm.IsOpen);
+                RaiseClick(FindIn<Button>(editor, "ConfirmAcceptButton"));
+                await PumpAsync(2);
+                Assert.IsTrue(confirm.IsOpen, "模型删除还需要第二次确认");
                 RaiseClick(FindIn<Button>(editor, "ConfirmAcceptButton"));
                 Assert.IsTrue(await WaitForAsync(() => Find<ListBox>(panel, "ProviderList").ItemCount == 2));
                 Assert.AreEqual(b.Models[0].Id, (await store.LoadAsync()).ActiveModelId);

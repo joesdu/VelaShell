@@ -261,8 +261,6 @@ public partial class SettingsView : UserControl
     private IBrush? _modelTint;
     private IBrush? _selectedTint;
 
-    /// <summary>两击确认删供应商:记着第一击是冲着谁的,换了选择就作废。</summary>
-    private string? _pendingDeleteProviderId;
     private readonly List<ProviderKeyRowState> _keyRows = [];
     private ProviderKeyRowState? _keyDraft;
     private ProviderKeyRowState? _savingKeyRow;
@@ -640,7 +638,7 @@ public partial class SettingsView : UserControl
         }
         finally { _refreshingNav = passive; }
         if (before?.Provider != SelectedProvider) ModelSearchBox.Text = "";
-        if (before?.Provider != SelectedProvider || before?.Model != SelectedModel) _pendingDeleteProviderId = null;
+        if (before?.Provider != SelectedProvider || before?.Model != SelectedModel) KeyResetConfirm.Dismiss();
         RefreshNavVisuals();
         if (!passive) _ = LoadEditorAsync();
     }
@@ -2467,8 +2465,9 @@ public partial class SettingsView : UserControl
             {
                 if (KeyResetConfirm.IsOpen) return;
                 string name = string.IsNullOrWhiteSpace(model.DisplayName) ? _loc["Unnamed"] : model.DisplayName;
-                bool accepted = await KeyResetConfirm.AskAsync(_loc["DeleteModelTitle"], _loc.F("DeleteModelConfirm", row?.Label ?? name),
-                    _loc["Delete"], _loc["Cancel"]);
+                bool accepted = await KeyResetConfirm.AskTwiceAsync(
+                    _loc["DeleteModelTitle"], _loc.F("DeleteModelConfirm", row?.Label ?? name), _loc["Delete"],
+                    _loc["DeleteAgainTitle"], _loc.F("DeleteAgainBody", row?.Label ?? name), _loc["DeleteAgainConfirm"], _loc["Cancel"]);
                 if (!accepted || run != _editorRun || !ReferenceEquals(SelectedProvider, provider)
                     || !ReferenceEquals(SelectedModel, item.Model) || !provider.Models.Contains(model)
                     || (row is not null && (!_inventory || _providerSetup is not null))) return;
@@ -2476,14 +2475,13 @@ public partial class SettingsView : UserControl
             }
             else
             {
-                // 删供应商连带删它下面所有模型 —— 两击确认,第一击只是提示
-                if (_pendingDeleteProviderId != provider.Id)
-                {
-                    _pendingDeleteProviderId = provider.Id;
-                    StatusText.Text = _loc.F("DeleteProviderConfirm", provider.Models.Count);
-                    return;
-                }
-                _pendingDeleteProviderId = null;
+                if (KeyResetConfirm.IsOpen) return;
+                string providerName = string.IsNullOrWhiteSpace(provider.Name) ? _loc["Unnamed"] : provider.Name;
+                bool accepted = await KeyResetConfirm.AskTwiceAsync(
+                    _loc.F("DeleteProviderTitle", providerName), _loc["DeleteProviderBody"], _loc["Delete"],
+                    _loc["DeleteAgainTitle"], _loc.F("DeleteAgainBody", providerName), _loc["DeleteAgainConfirm"], _loc["Cancel"]);
+                if (!accepted || run != _editorRun || !ReferenceEquals(SelectedProvider, provider)
+                    || !ReferenceEquals(SelectedModel, item.Model) || !_settings.Providers.Contains(provider)) return;
                 await _store.DeleteProviderAsync(_settings, provider);
             }
             _onProvidersChanged();
