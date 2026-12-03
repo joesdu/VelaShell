@@ -514,7 +514,9 @@ public sealed partial class ChatPanelViewUiTests
                 FileDiffDocumentView view = await OpenChangedAsync(context, panel,
                     new FileChange("patch_local_file", "local:w", "src/x.cs", FileChangeKind.Modified, "int a;\n", "int b;\n"));
                 Assert.IsNotNull(view.RightColorizer, "并排编辑器挂上了 TextMate 着色器");
-                Assert.IsNotEmpty(view.RightColorizer.SpansOf(1));
+                var document = view.RightEditor!.Document;
+                var codeLine = document.Lines.Single(line => document.GetText(line) == "int b;");
+                Assert.IsNotEmpty(view.RightColorizer.SpansOf(codeLine.LineNumber));
             }
             finally { panel.Detach(); window.Close(); }
         });

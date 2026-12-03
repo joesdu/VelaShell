@@ -26,7 +26,8 @@ base='TestCategory!=DockerIntegration&TestCategory!=CrossPlatform&TestCategory!=
 project='VelaShell.Plugin.Ai.Tests'
 groups=(ChatPanelViewUiTests ProviderSetupViewUiTests SettingsViewUiTests)
 host='VelaShell.Tests'
-common=(-c Debug --no-build --nologo --results-directory artifacts/trx)
+# 单条用例长时间不返回就中止该 testhost,报告最后执行的用例,不生成进程转储。
+common=(-c Debug --no-build --nologo --results-directory artifacts/trx --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none)
 
 mkdir -p artifacts/logs
 rest="$base&FullyQualifiedName!~$host."
