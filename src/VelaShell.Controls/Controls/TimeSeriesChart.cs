@@ -69,6 +69,10 @@ public sealed class ChartSeries : Control
     }
 
     private readonly PenCache _pens = new();
+    private (Size Size, double Maximum, int Capacity, bool Mirrored, bool Mirror)? _geometryKey;
+    private double[] _geometryValues = [];
+    private StreamGeometry? _area;
+    private StreamGeometry? _line;
 
     /// <summary>按父图表给定的量程绘制自身曲线。</summary>
     public override void Render(DrawingContext context)
@@ -99,45 +103,70 @@ public sealed class ChartSeries : Control
         // 点数不足一屏时靠右对齐:新数据从右侧进入,与 Windows 资源管理器同向。
         double left = w - ((count - 1) * step);
 
+        // Values is updated in place. Compare the visible samples as well as the
+        // layout, and retain immutable geometries across unrelated repaint work.
+        var key = (Bounds.Size, max, capacity, mirrored, Mirror);
+        bool unchanged = _geometryKey is { } previous && previous == key && _geometryValues.Length == count;
+        for (int i = 0; unchanged && i < count; i++)
+        {
+            unchanged = _geometryValues[i].Equals(values[skip + i]);
+        }
+        if (!unchanged)
+        {
+            _geometryKey = key;
+            if (_geometryValues.Length != count) _geometryValues = new double[count];
+            for (int i = 0; i < count; i++) _geometryValues[i] = values[skip + i];
+            _area = null;
+            _line = null;
+        }
+
         if (Fill is { } fill)
         {
-            var area = new StreamGeometry();
-            using (StreamGeometryContext ctx = area.Open())
+            if (_area is null)
             {
-                ctx.BeginFigure(new(left, baseline), true);
-                for (int i = 0; i < count; i++)
+                var area = new StreamGeometry();
+                using (StreamGeometryContext ctx = area.Open())
                 {
-                    double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
-                    ctx.LineTo(new(left + (i * step), baseline + (direction * ratio * span)));
+                    ctx.BeginFigure(new(left, baseline), true);
+                    for (int i = 0; i < count; i++)
+                    {
+                        double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
+                        ctx.LineTo(new(left + (i * step), baseline + (direction * ratio * span)));
+                    }
+                    ctx.LineTo(new(left + ((count - 1) * step), baseline));
+                    ctx.EndFigure(true);
                 }
-                ctx.LineTo(new(left + ((count - 1) * step), baseline));
-                ctx.EndFigure(true);
+                _area = area;
             }
-            context.DrawGeometry(fill, null, area);
+            context.DrawGeometry(fill, null, _area);
         }
         if (Stroke is not { } stroke)
         {
             return;
         }
-        var line = new StreamGeometry();
-        using (StreamGeometryContext ctx = line.Open())
+        if (_line is null)
         {
-            for (int i = 0; i < count; i++)
+            var line = new StreamGeometry();
+            using (StreamGeometryContext ctx = line.Open())
             {
-                double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
-                var point = new Point(left + (i * step), baseline + (direction * ratio * span));
-                if (i == 0)
+                for (int i = 0; i < count; i++)
                 {
-                    ctx.BeginFigure(point, false);
+                    double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
+                    var point = new Point(left + (i * step), baseline + (direction * ratio * span));
+                    if (i == 0)
+                    {
+                        ctx.BeginFigure(point, false);
+                    }
+                    else
+                    {
+                        ctx.LineTo(point);
+                    }
                 }
-                else
-                {
-                    ctx.LineTo(point);
-                }
+                ctx.EndFigure(false);
             }
-            ctx.EndFigure(false);
+            _line = line;
         }
-        context.DrawGeometry(null, _pens.Get(stroke, StrokeThickness, PenLineCap.Round, PenLineJoin.Round), line);
+        context.DrawGeometry(null, _pens.Get(stroke, StrokeThickness, PenLineCap.Round, PenLineJoin.Round), _line);
     }
 }
 

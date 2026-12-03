@@ -132,6 +132,17 @@ public sealed class UploadPickerCheckboxUiTests
             SaveFrame(dialog, "upload-picker-list-light.png");
             Button mapping = dialog.MappingList.GetVisualDescendants().OfType<Button>()
                 .Single(button => button.DataContext is UploadMappingItem { RemotePath: "/web" });
+            ToolTip.SetShowDelay(mapping, 0);
+            dialog.MouseMove(mapping.TranslatePoint(new Point(10, mapping.Bounds.Height / 2), dialog)!.Value);
+            Pump(dialog);
+            Assert.IsTrue(ToolTip.GetIsOpen(mapping));
+            Assert.IsInstanceOfType<StackPanel>(ToolTip.GetTip(mapping));
+            var mappingTip = (StackPanel)ToolTip.GetTip(mapping)!;
+            Assert.AreSequenceEqual(
+                new[] { Strings.Get("Sftp_UploadMappingTipRemote"), "/web", Strings.Get("Sftp_UploadMappingTipLocal"), local },
+                mappingTip.Children.OfType<TextBlock>().Select(text => text.Text).ToArray(),
+                "映射悬停提示按远端标签、完整远端地址、本地标签、完整本地地址依次分行显示。");
+            ToolTip.SetIsOpen(mapping, false);
             Click(dialog, mapping);
             await WaitForAsync(dialog, () => dialog.Picker.IsRestoring);
             Assert.AreEqual(local, browser.CurrentPath);

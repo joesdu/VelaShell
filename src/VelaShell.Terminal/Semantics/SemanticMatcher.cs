@@ -88,15 +88,20 @@ public sealed partial class SemanticMatcher
         {
             return [];
         }
-        var raw = new List<SemanticSpan>();
-        Collect(raw, UrlRegex(), line, SemanticKind.Url);
-        Collect(raw, IpRegex(), line, SemanticKind.IpAddress);
-        Collect(raw, ErrorRegex(), line, SemanticKind.Error);
-        Collect(raw, WarningRegex(), line, SemanticKind.Warning);
-        Collect(raw, SuccessRegex(), line, SemanticKind.Success);
-        Collect(raw, OptionRegex(), line, SemanticKind.Option);
-        Collect(raw, NumberRegex(), line, SemanticKind.Number);
+        List<SemanticSpan>? raw = null;
+        Collect(ref raw, UrlRegex(), line, SemanticKind.Url);
+        Collect(ref raw, IpRegex(), line, SemanticKind.IpAddress);
+        Collect(ref raw, ErrorRegex(), line, SemanticKind.Error);
+        Collect(ref raw, WarningRegex(), line, SemanticKind.Warning);
+        Collect(ref raw, SuccessRegex(), line, SemanticKind.Success);
+        Collect(ref raw, OptionRegex(), line, SemanticKind.Option);
+        Collect(ref raw, NumberRegex(), line, SemanticKind.Number);
+        if (raw is null) return [];
+        return SelectNonOverlapping(raw);
+    }
 
+    private static List<SemanticSpan> SelectNonOverlapping(List<SemanticSpan> raw)
+    {
         // 优先级高者在前,其次起始更早,便于下方贪心遍历保留最佳匹配。
         raw.Sort((a, b) =>
         {
@@ -104,26 +109,23 @@ public sealed partial class SemanticMatcher
             return byKind != 0 ? byKind : a.Start.CompareTo(b.Start);
         });
         var chosen = new List<SemanticSpan>();
-        // 手写重叠检测:此方法在渲染热路径上按行调用,LINQ Any 的委托 + 枚举器分配
-        // 会随行数 × 帧率放大;span 数量很小,平方级比较本身无碍。
+        // 保留项始终按起点排序且互不重叠:二分插入点两侧就是全部可能冲突的区间,
+        // 无需为每个候选项从头扫描全部已选项,也无需在末尾再次排序。
         foreach (SemanticSpan span in raw)
         {
-            bool overlaps = false;
-            for (int i = 0; i < chosen.Count; i++)
+            int low = 0, high = chosen.Count;
+            while (low < high)
             {
-                SemanticSpan kept = chosen[i];
-                if (span.Start < kept.End && kept.Start < span.End)
-                {
-                    overlaps = true;
-                    break;
-                }
+                int middle = low + ((high - low) / 2);
+                if (chosen[middle].Start < span.Start) low = middle + 1;
+                else high = middle;
             }
-            if (!overlaps)
+            if ((low == 0 || chosen[low - 1].End <= span.Start)
+                && (low == chosen.Count || span.End <= chosen[low].Start))
             {
-                chosen.Add(span);
+                chosen.Insert(low, span);
             }
         }
-        chosen.Sort((a, b) => a.Start.CompareTo(b.Start));
         return chosen;
     }
 
@@ -151,13 +153,13 @@ public sealed partial class SemanticMatcher
     /// 到 Index/Length —— 正是 <see cref="ValueMatch" /> 结构体给的两个字段。七条正则 × 每行 ×
     /// 帧率下,这是纯白扔的对象。
     /// </remarks>
-    private static void Collect(List<SemanticSpan> into, Regex regex, ReadOnlySpan<char> line, SemanticKind kind)
+    private static void Collect(ref List<SemanticSpan>? into, Regex regex, ReadOnlySpan<char> line, SemanticKind kind)
     {
         foreach (ValueMatch m in regex.EnumerateMatches(line))
         {
             if (m.Length > 0)
             {
-                into.Add(new(m.Index, m.Length, kind));
+                (into ??= []).Add(new(m.Index, m.Length, kind));
             }
         }
     }

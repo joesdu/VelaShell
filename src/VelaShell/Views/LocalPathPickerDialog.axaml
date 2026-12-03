@@ -342,7 +342,15 @@
                   <DataTemplate x:DataType="vm:UploadMappingItem">
                     <Button Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnMappingClick"
                             Height="72" Padding="8,4" Margin="0,0,0,6" HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding LocalPath}">
+                            HorizontalContentAlignment="Stretch">
+                      <ToolTip.Tip>
+                        <StackPanel MaxWidth="600">
+                          <TextBlock Text="{loc:Localize Sftp_UploadMappingTipRemote}" />
+                          <TextBlock Text="{Binding RemotePath}" TextWrapping="Wrap" />
+                          <TextBlock Text="{loc:Localize Sftp_UploadMappingTipLocal}" />
+                          <TextBlock Text="{Binding LocalPath}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </ToolTip.Tip>
                       <StackPanel Spacing="3">
                         <TextBlock Text="{loc:Localize Sftp_UploadMappingCurrent}" IsVisible="{Binding IsCurrent}"
                                    FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" />

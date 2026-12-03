@@ -7,6 +7,41 @@ namespace VelaShell.Terminal.Tests;
 public class SemanticMatcherTests
 {
     [TestMethod]
+    public void PlainLines_DoNotAllocateMatchedSpanLists()
+    {
+        const string text = "plain terminal output without special tokens";
+        for (int i = 0; i < 1000; i++) _ = SemanticMatcher.Match(text);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int matches = 0;
+        for (int i = 0; i < 1000; i++) matches += SemanticMatcher.Match(text).Count;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.AreEqual(0, matches);
+        Assert.AreEqual(0L, allocated);
+    }
+
+    [TestMethod]
+    public void DenseLine_PreservesEveryOffsetKindAndOrdering()
+    {
+        const string unit = "error 123 warning --flag https://host/path ";
+        string line = string.Concat(Enumerable.Repeat(unit, 500));
+        IReadOnlyList<SemanticSpan> spans = SemanticMatcher.Match(line);
+        Assert.HasCount(2500, spans);
+        (string Text, SemanticKind Kind)[] expected =
+        [
+            ("error", SemanticKind.Error), ("123", SemanticKind.Number),
+            ("warning", SemanticKind.Warning), ("--flag", SemanticKind.Option), ("https://host/path", SemanticKind.Url)
+        ];
+        for (int i = 0; i < 500; i++)
+        {
+            for (int j = 0; j < expected.Length; j++)
+            {
+                (string text, SemanticKind kind) = expected[j];
+                Assert.AreEqual(new SemanticSpan(i * unit.Length + unit.IndexOf(text, StringComparison.Ordinal), text.Length, kind), spans[i * 5 + j]);
+            }
+        }
+    }
+
+    [TestMethod]
     public void Match_FindsUrl_WithCorrectOffsets()
     {
         const string line = "see https://example.com/path for details";
