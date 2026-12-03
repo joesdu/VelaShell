@@ -1,6 +1,7 @@
 # 发布流水线:发布 Release 时构建,编辑 Release 时仅同步清单中的发布日志。
 # 三平台原生 runner 构建 self-contained 产物,统一附加到该 Release:
-#   Windows x64/arm64 → zip
+#   Windows x64/arm64 → zip + exe 安装包(离线包 x64/arm64 各一 + 在线安装器;未签名;
+#                       打包脚本在 VelaShell/velashell-installer,见 build-windows 的打包一步)
 #   macOS   x64/arm64 → tar.gz + dmg(未签名/未公证;Unix 可执行位在原生 runner 上保留)
 #   Linux   x64/arm64 → tar.gz + AppImage + deb + rpm(后三者均未签名;四种格式全部在同一台
 #                       x64 runner 上交叉打包出 amd64/arm64 两份,理由见各自的打包脚本:
@@ -184,6 +185,48 @@ jobs:
             Get-ChildItem "out/$name" -Recurse -File -Filter '*.pdb' | Remove-Item -Force
             Compress-Archive -Path "out/$name/*" -DestinationPath "dist/$name.zip" -Force
           }
+      # exe 安装包:脚本住在 VelaShell/velashell-installer(Inno Setup),拿上一步的两个便携包打出
+      #   VelaShell-<版本>-win-x64-setup.exe / -win-arm64-setup.exe  离线包,内容与 zip 逐字节相同
+      #   VelaShell-<版本>-online-setup.exe                          在线安装器,x64/ARM64 通用,
+      #       运行时读**本 Release** 的 latest.json(按标签取,核对版本号与标签),下载对应架构的
+      #       这一版 zip —— 什么时候运行装的都是这一版,文件名与装上的版本一致
+      # 三个 exe 都**不进 latest.json**(release-manifest.sh 只按名字登记 zip / tar.gz),只给人下载安装;
+      # 装好之后应用目录可写,应用内更新器照常按 zip 原地换版。
+      # 默认跟 installer 仓库的 main 走;要钉住某个标签或提交,设仓库变量 VELASHELL_INSTALLER_REF。
+      - name: Checkout installer scripts
+        uses: actions/checkout@v7
+        with:
+          repository: VelaShell/velashell-installer
+          ref: ${{ vars.VELASHELL_INSTALLER_REF || 'main' }}
+          path: installer
+          persist-credentials: false
+      # 刻意 continue-on-error:安装包是附加产物,zip 才是应用内更新器的资产。打包依赖 GitHub API
+      # 与 Inno Setup 的下载,任何一环出问题都不能让这次发版连 zip 都传不上去 —— 这一步失败时
+      # Release 照常发出、只是少了三个 exe,run 的摘要里会留下黄色警告,修好后用 workflow_dispatch 补跑即可
+      # (上传是 --clobber,幂等)。三个 exe 齐了才复制进 dist,不会只挂上一半。
+      - name: Build exe installers
+        continue-on-error: true
+        shell: pwsh
+        env:
+          # 只用于查询 Inno Setup 最新版(api.github.com),避开 runner 共用 IP 的匿名额度
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG_NAME -cnotmatch $env:VERSION_TAG_PATTERN) { throw 'Release 标签不是合法版本' }
+          $version = $env:TAG_NAME -creplace '^v', ''
+          # 图标取自本仓库(-VelaShellRoot);安装包输出到 installer 的上一级 output/windows
+          # -Tag 原样传标签:在线安装器按它拼本 Release 的下载地址(标签可能带 v,版本号不带)
+          ./installer/build-velashell.ps1 -VelaShellRoot $env:GITHUB_WORKSPACE -Tag $env:TAG_NAME `
+            -FromZip "dist/VelaShell-$version-win-x64.zip", "dist/VelaShell-$version-win-arm64.zip"
+          $expected = @(
+            "VelaShell-$version-win-x64-setup.exe",
+            "VelaShell-$version-win-arm64-setup.exe",
+            "VelaShell-$version-online-setup.exe")
+          foreach ($file in $expected) {
+            if (-not (Test-Path "output/windows/$file")) { throw "安装包没有生成: $file" }
+          }
+          foreach ($file in $expected) { Copy-Item "output/windows/$file" dist/ }
+          Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v7
         with:
           name: packages-windows

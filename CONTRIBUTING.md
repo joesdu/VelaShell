@@ -110,7 +110,7 @@ fix/226-file-browser-manual-path
 
 ## Pull Request
 
-> **PR 门禁是 [`ci.yml`](.github/workflows/ci.yml)**:windows / ubuntu / macos 三平台 Debug 构建(`-warnaserror`)+ 测试,ubuntu 上另以 `runtime-async=off` 编一遍、扫 Span 跨 `await`(CS4007,见 [`AGENTS.md`](AGENTS.md))。它**不跑** `DockerIntegration` / `CrossPlatform` / `Interop` 三类(要 Docker、真 sshd 或发布环境)—— 动到这几块,合并前的正确性仍靠你本地跑过。
+> **PR 门禁是 [`ci.yml`](.github/workflows/ci.yml)**:windows / ubuntu / macos 三平台 Debug 构建(`-warnaserror`)+ 测试,ubuntu 上另以 `runtime-async=off` 编一遍、扫 Span 跨 `await`(CS4007,见 [`AGENTS.md`](AGENTS.md))。它**不跑** `DockerIntegration` / `CrossPlatform` / `Interop` 三类(要 Docker、真 sshd 或发布环境)—— 动到这几块,合并前的正确性仍靠你本地跑过。只改 Markdown 与 `changelogs/` 的 PR 不触发它(`paths-ignore`),文档与代码混在一起的 PR 照常跑全套。
 
 提 PR 前请自己确认:
 

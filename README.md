@@ -46,7 +46,7 @@ VelaShell 把 **SSH 终端、文件传输、隧道、远程图形应用与运维
 
 | 平台 | 架构 | 分发形式 |
 | --- | --- | --- |
-| **Windows 10 / 11** | x64 · arm64 | 便携 `.zip` · Microsoft Store MSIX |
+| **Windows 10 / 11** | x64 · arm64 | 便携 `.zip` · `.exe` 安装包（离线 / 在线，未签名） · Microsoft Store MSIX |
 | **Linux** | x64 · arm64 | 便携 `.tar.gz` · `.AppImage` · `.deb` · `.rpm` |
 | **macOS** | x64 · arm64 | `.tar.gz` · `.dmg`（未签名、未公证） |
 

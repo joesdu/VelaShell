@@ -46,7 +46,7 @@ Choose a package for your operating system and CPU architecture from **[GitHub R
 
 | Platform | Architecture | Packages |
 | --- | --- | --- |
-| **Windows 10 / 11** | x64 · arm64 | Portable `.zip` · Microsoft Store MSIX |
+| **Windows 10 / 11** | x64 · arm64 | Portable `.zip` · `.exe` installers (offline / online, unsigned) · Microsoft Store MSIX |
 | **Linux** | x64 · arm64 | Portable `.tar.gz` · `.AppImage` · `.deb` · `.rpm` |
 | **macOS** | x64 · arm64 | `.tar.gz` · `.dmg` (unsigned, not notarised) |
 
