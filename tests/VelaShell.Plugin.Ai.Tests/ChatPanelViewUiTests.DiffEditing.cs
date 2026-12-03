@@ -157,6 +157,49 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     [TestMethod]
+    public void DiffDocument_SideBySidePairsReplacedRowsLikeVisualStudio()
+    {
+        OnUi(() =>
+        {
+            // 1 删 3 加:删除行与第一条新增行同一行,左侧只在块尾补两行占位,右侧不补
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "a\nold\nz\n", "a\nn1\nn2\nn3\nz\n"),
+                new Loc("en"));
+            Assert.AreEqual(5, view.LeftEditor!.Document.LineCount - 1);
+            Assert.AreEqual("old", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
+            Assert.AreEqual("n1", view.RightEditor!.Document.GetText(view.RightEditor.Document.GetLineByNumber(2)));
+            Assert.AreSequenceEqual([3, 4], view.LeftEditor.PlaceholderRows.Order().ToArray());
+            Assert.IsEmpty(view.RightEditor.PlaceholderRows);
+            Assert.AreEqual("z", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(5)));
+            Assert.AreSequenceEqual([2], view.ChangeStarts.ToArray());
+            Assert.AreEqual("a\nold\nz\n", view.LeftEditor.Text, "占位行不进入真实文本");
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_OpensScrolledToTheFirstChange()
+    {
+        OnUi(async () =>
+        {
+            string before = string.Join('\n', Enumerable.Range(1, 60).Select(i => $"line {i}")) + "\n";
+            string after = before.Replace("line 40\n", "line forty\n", StringComparison.Ordinal);
+            var view = new FileDiffDocumentView(FullDocument("local:w", "a.txt", before, after), new Loc("en"));
+            var window = new Window { Width = 1000, Height = 400, Content = view };
+            window.Show();
+            try
+            {
+                await PumpAsync(10);
+                Assert.AreSequenceEqual([40], view.ChangeStarts.ToArray());
+                Assert.IsGreaterThan(0d, view.RightEditor!.VerticalOffset, "打开后不停在文件开头");
+                Assert.AreEqual(40, view.RightEditor.TextArea.Caret.Line);
+                Assert.AreEqual(view.RightEditor.VerticalOffset, view.LeftEditor!.VerticalOffset, 1, "左侧跟着同步");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
     public void DiffDocument_GutterShowsOnlyRealLineNumbersOnEachSide()
     {
         var context = new DiffLine(DiffLineKind.Context, 5, 7, "same");

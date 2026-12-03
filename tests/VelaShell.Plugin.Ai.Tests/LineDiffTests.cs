@@ -119,6 +119,26 @@ public sealed partial class LineDiffTests
     }
 
     [TestMethod]
+    public void SideBySidePairsRemovedWithAddedAndPadsTheShorterSide()
+    {
+        // 2 删 1 加:同一行并排,左侧多出的一行对右侧占位;纯新增那处左侧全是占位
+        LineDiffResult diff = LineDiff.Compute("keep\nold1\nold2\nend", "keep\nnew1\nend\nadd");
+        IReadOnlyList<SideBySideRow> rows = diff.SideBySide();
+        Assert.HasCount(5, rows);
+        Assert.AreSame(rows[0].Old, rows[0].New);
+        Assert.IsFalse(rows[0].IsChange);
+        Assert.AreEqual("old1", rows[1].Old!.Text);
+        Assert.AreEqual("new1", rows[1].New!.Text);
+        Assert.AreEqual("old2", rows[2].Old!.Text);
+        Assert.IsNull(rows[2].New);
+        Assert.IsTrue(rows[2].IsChange);
+        Assert.AreEqual("end", rows[3].Old!.Text);
+        Assert.IsNull(rows[4].Old);
+        Assert.AreEqual("add", rows[4].New!.Text);
+        Assert.IsTrue(rows[4].IsChange);
+    }
+
+    [TestMethod]
     public void ToUnified_WritesGitHunks()
     {
         string before = string.Join('\n', Enumerable.Range(1, 10).Select(i => $"l{i}"));
