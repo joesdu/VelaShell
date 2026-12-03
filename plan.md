@@ -4269,3 +4269,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **问题**(即 §382 的未解决风险):`GetData` 在 UI 线程(STA)上把 `FileContents` 流交出去。资源管理器在自己的进程里读,COM 把每次 `IStream::Read` 派回封送它的套间,也就是 UI 线程;`CachedStream.Read` 在那里等下载,大文件拖出期间界面跟着卡。
 - **修复**:`ExportFromMta` 在一条 MTA 线程上以 `MSHCTX_LOCAL` 封送流(`CoIncrementMTAUsage` 保住 MTA 和其中的存根),回到 STA 解封得到代理交给 Shell;代理再被封送时转交的是 MTA 那份引用,资源管理器的调用落在 RPC 工作线程上。另一半是 `ExportStream` 通过 `ICustomQueryInterface` 拒绝 `IMarshal` / `IAgileObject`:.NET 对象默认是敏捷的(带自由线程封送器),COM 在本进程解封时会直接还回对象本身,代理不会出现 —— 只做 MTA 封送时 STA 拿到的仍是原对象(诊断实测)。
 - **测试**:新增 `ContentsStream_HandedOutOnTheUiApartment_IsAProxyToTheMta_SoReadsNeverRunOnTheUiThread`:在 STA 上取流必须得到代理且读得出内容;只有 MTA 封送、没拒绝敏捷接口时它失败。拖出相关 18 项(含 `VELASHELL_SHELL_DRAG_TESTS=1` 的真实 Shell 用例)通过。仍未做真实远端拖到资源管理器的手工验收。
+
+## 384. 远端条目拖到系统文件管理器:Linux / macOS 改为「放下后交传输队列」 (2026-12-03)
+
+- **思路**:Linux、macOS 的目标都能告诉来源落点,不必像 Windows 那样放下后按流供数据。目标给出落点后调 `FileBrowserViewModel.DownloadEntriesAsync`(新,`DownloadRemoteEntriesAsync` 也改走它),和普通下载同一条传输队列:冲突策略、进度浮窗、限速、自动重试、续传队列照常;放下前不下载。Windows 保留虚拟文件(用户选择;Shell 扩展 / ICopyHook 需原生 DLL 注入资源管理器、MSIX 不支持,不采用)。
+- **Linux**(`LinuxRemoteFileDrag`):XdndDirectSave。拖前在来源窗口(TopLevel 的 XID)上写 `XdndDirectSave0` 属性,目标改写成 `file://` 落点并请求同名格式;Avalonia 在 UI 线程同步调用延迟取值,回调里只解析、发起下载(`FireAndForget`)并回 `S`/`F`。落点只接本机,拒绝 `.`/`..`、NUL、结尾斜杠(`XdndDirectSave.TryParseUri`,平台无关,三平台 CI 都测)。不认 XDS 的目标(GTK4 Nautilus)对 ≤64 个文件、≤64 MiB、不含目录的选择在拖动开始时就后台暂存到 `velashell-drag-stage`,取完才提供文件;暂存目录(`RemoteDragStaging`)持租约,交出去的留一天、没交出的当场删,启动时清理。
+- **macOS**(`MacRemoteFileDrag`):经 Objective-C 运行时注册 `NSFilePromiseProvider` 代理兼拖动来源,`writePromiseToURL:` 回调里交传输队列,完成块按结果给 nil / `NSError`。没有真机验收,由 `VELASHELL_EXPERIMENTAL_MAC_DRAG_OUT=1` 开启,默认关闭。
+- **测试**:新增 `RemoteDragOutTests`(21 项):下载核心的成功 / 部分失败语义、暂存目录生命周期与清理、URI 解析、暂存门槛;X11 属性往返(需要 `$DISPLAY`,CI 的 Linux 作业在 xvfb 下跑)与 macOS 承诺回调(只在 macOS CI 跑)在 Windows 上跳过。
+- **未验证**:真实拖到 Dolphin / Thunar / Nautilus 与 Finder 的手工验收;Wayland 原生文件管理器只有小文件回退可用。删去了 §382 排查用的临时计时探针。

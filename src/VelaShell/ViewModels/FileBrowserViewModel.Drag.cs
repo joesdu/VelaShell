@@ -36,6 +36,40 @@ public partial class FileBrowserViewModel
         finally { sink?.EndPreparing(); }
     }
 
+    /// <summary>
+    /// 拖到系统文件管理器、目标给出落点目录之后(X11 XdndDirectSave):把这批条目下载进去。
+    /// 与「下载到…」同一条路 —— 冲突策略、进度浮窗、限速、重试、记进续传队列,UI 线程不等任何下载。
+    /// </summary>
+    internal Task<bool> DeliverDroppedEntriesAsync(IReadOnlyList<RemoteFileInfoViewModel> entries, string directory, CancellationToken ct = default) =>
+        DownloadEntriesAsync([.. entries.Where(entry => !entry.IsParentEntry).Select(entry => (entry, entry.Name))], directory, persist: true, ct);
+
+    /// <summary>
+    /// macOS 文件承诺:Finder 给出的是带文件名的完整路径(可能为避开同名改过名),按它原样落盘。
+    /// </summary>
+    internal Task<bool> DeliverDroppedEntryAsync(RemoteFileInfoViewModel entry, string path, CancellationToken ct = default) =>
+        DownloadEntriesAsync([(entry, Path.GetFileName(path))], Path.GetDirectoryName(path)!, persist: false, ct);
+
+    /// <summary>
+    /// Linux 回退:目标不认 XdndDirectSave 时只能交本地路径,先把条目取进 <paramref name="directory" />(暂存,不记续传队列)。
+    /// </summary>
+    /// <returns>每个条目在暂存目录里的本地路径;没有全部取到时为 null。</returns>
+    internal async Task<IReadOnlyList<string>?> StageForExternalDragAsync(
+        IReadOnlyList<RemoteFileInfoViewModel> entries, string directory, CancellationToken ct = default)
+    {
+        var targets = new List<(RemoteFileInfoViewModel Entry, string LocalName)>();
+        var paths = new List<string>();
+        foreach (RemoteFileInfoViewModel entry in entries.Where(entry => !entry.IsParentEntry))
+        {
+            if (!LocalPathSafety.TryResolveDestination(directory, entry.Name, out string path))
+            {
+                return null;
+            }
+            targets.Add((entry, entry.Name));
+            paths.Add(path);
+        }
+        return await DownloadEntriesAsync(targets, directory, persist: false, ct) ? paths : null;
+    }
+
     private sealed class EmptyDragSlot : IDisposable { public void Dispose() { } }
 
     // Shell stream callbacks run on a COM consumer thread. UI updates are posted, never synchronously awaited there.
