@@ -18,6 +18,8 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
     // 而且两次采样间隔被压到几十毫秒后,CPU 细分会跳出"内核 100%"这种鬼值。
     private readonly ConcurrentDictionary<(Guid Session, MetricsScope Scope), Sample> _lastSamples = new();
     private readonly ConcurrentDictionary<Guid, SessionStaticInfo> _staticInfo = new();
+    // 网络请求在锁外等待;提交与断连清理在同一把短锁内,避免迟到响应把缓存重新写回来。
+    private readonly Lock _cacheGate = new();
 
     /// <summary>
     /// 构造并订阅断连事件,以便会话一关就把它的采样缓存丢掉。
@@ -43,11 +45,14 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
     /// <summary>丢掉一条会话的全部缓存(所有采集范围的采样 + 静态信息)。</summary>
     private void Forget(Guid sessionId)
     {
-        foreach (MetricsScope scope in Enum.GetValues<MetricsScope>())
+        lock (_cacheGate)
         {
-            _lastSamples.TryRemove((sessionId, scope), out _);
+            foreach (MetricsScope scope in Enum.GetValues<MetricsScope>())
+            {
+                _lastSamples.TryRemove((sessionId, scope), out _);
+            }
+            _staticInfo.TryRemove(sessionId, out _);
         }
-        _staticInfo.TryRemove(sessionId, out _);
     }
 
     /// <summary>当前缓存的会话数(回归用例读它:连开关 N 次后必须回到活跃规模)。</summary>
@@ -88,7 +93,14 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
             var metrics = SessionMetrics.Parse(output);
             if (metrics is not null)
             {
-                ApplyDeltas(sessionId, scope, metrics);
+                lock (_cacheGate)
+                {
+                    if (!IsCurrentClient(sessionId, client))
+                    {
+                        return null;
+                    }
+                    ApplyDeltas(sessionId, scope, metrics);
+                }
             }
             return metrics;
         }
@@ -119,7 +131,14 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
         {
             string output = await client.RunCommandAsync(SessionMetrics.StaticCommand, cancellationToken).ConfigureAwait(false);
             SessionStaticInfo info = SessionMetrics.ParseStatic(output);
-            _staticInfo[sessionId] = info;
+            lock (_cacheGate)
+            {
+                if (!IsCurrentClient(sessionId, client))
+                {
+                    return null;
+                }
+                _staticInfo[sessionId] = info;
+            }
             return info;
         }
         catch
@@ -127,6 +146,9 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
             return null;
         }
     }
+
+    private bool IsCurrentClient(Guid sessionId, ISshClientWrapper client) =>
+        ReferenceEquals(_connectionService.GetClient(sessionId), client) && client.IsConnected;
 
     /// <summary>
     /// 对端是不是 POSIX shell。<b>不是就一条命令都不发</b>:探测命令通篇是 <c>/proc</c>、
