@@ -378,6 +378,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             _editedRight = null;
             _host2.Child = BuildEditors(left, right);
             Recompute();
+            RevealFirstChangeWhenLoaded(RightEditor!);
             if (!Document.CanEdit && Document.HasFullText && Document.Kind != FileChangeKind.Deleted)
             {
                 ShowStatus(_loc["DiffNotEditable"]);
@@ -394,6 +395,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             DiffView inline = InlineView;
             ChangeStarts = FindRowStarts(inline.Rows);
             inline.RowsChanged += () => ChangeStarts = FindRowStarts(inline.Rows);
+            RevealFirstChangeWhenLoaded(inline);
             if (Document.CanEdit) ShowStatus(_loc["DiffInlineReadOnly"]);
             UpdateChrome();
         }
@@ -407,8 +409,8 @@ internal sealed class FileDiffDocumentView : DockPanel
         AlignedDiffEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
         if (IsBusy) rightEditor.IsReadOnly = true;
         leftEditor.DiffMargin!.OldSide = true;
-        _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"));
-        _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"));
+        _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"), () => Brush("VelaTextMuted"));
+        _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"), () => Brush("VelaTextMuted"));
         leftEditor.TextArea.TextView.BackgroundRenderers.Add(_leftTint);
         rightEditor.TextArea.TextView.BackgroundRenderers.Add(_rightTint);
         ApplyColorizers();
@@ -587,40 +589,59 @@ internal sealed class FileDiffDocumentView : DockPanel
     {
         if (LeftEditor is null || RightEditor is null) return;
         CurrentDiff = diff;
-        int rowCount = diff.Lines.Count;
+        // 仿 Visual Studio:同一处改动的删除行与新增行左右并排,较短一侧在块尾补占位行(画斜线阴影)
+        IReadOnlyList<SideBySideRow> rows = diff.SideBySide();
+        int rowCount = rows.Count;
+        var leftSide = new DiffLine?[rowCount];
+        var rightSide = new DiffLine?[rowCount];
         var leftPlaceholders = new HashSet<int>();
         var rightPlaceholders = new HashSet<int>();
         var leftBrushes = new Dictionary<int, IBrush?>();
         var rightBrushes = new Dictionary<int, IBrush?>();
         var starts = new List<int>();
+        IBrush? removedBrush = Brush("VelaError");
+        IBrush? addedBrush = Brush("VelaStatusConnected");
+        (Dictionary<int, DiffTextSpan>? oldSpans, Dictionary<int, DiffTextSpan>? newSpans) = diff.ChangedSpans();
+        var alignedOldSpans = new Dictionary<int, DiffTextSpan>();
+        var alignedNewSpans = new Dictionary<int, DiffTextSpan>();
         bool inChange = false;
-        for (int index = 0; index < diff.Lines.Count; index++)
+        for (int index = 0; index < rowCount; index++)
         {
-            DiffLine line = diff.Lines[index];
+            SideBySideRow pair = rows[index];
             int row = index + 1;
-            if (line.Kind == DiffLineKind.Context)
+            leftSide[index] = pair.Old;
+            rightSide[index] = pair.New;
+            if (!pair.IsChange)
             {
                 inChange = false;
                 continue;
             }
             if (!inChange) starts.Add(row);
             inChange = true;
-            if (line.Kind == DiffLineKind.Removed)
+            if (pair.Old is { } old)
             {
-                rightPlaceholders.Add(row);
-                leftBrushes[row] = Brush("VelaError");
+                leftBrushes[row] = removedBrush;
+                if (oldSpans.TryGetValue(old.OldNumber, out DiffTextSpan oldSpan)) alignedOldSpans[row] = oldSpan;
             }
             else
             {
                 leftPlaceholders.Add(row);
-                rightBrushes[row] = Brush("VelaStatusConnected");
+            }
+            if (pair.New is { } added)
+            {
+                rightBrushes[row] = addedBrush;
+                if (newSpans.TryGetValue(added.NewNumber, out DiffTextSpan newSpan)) alignedNewSpans[row] = newSpan;
+            }
+            else
+            {
+                rightPlaceholders.Add(row);
             }
         }
 
         LeftEditor.SetAlignedText(LeftEditor.Text, leftPlaceholders, rowCount);
         RightEditor.SetAlignedText(RightEditor.Text, rightPlaceholders, rowCount);
-        LeftEditor.DiffMargin?.SetLines(diff.Lines, kind => kind == DiffLineKind.Removed ? Brush("VelaError") : null);
-        RightEditor.DiffMargin?.SetLines(diff.Lines, kind => kind == DiffLineKind.Added ? Brush("VelaStatusConnected") : null);
+        LeftEditor.DiffMargin?.SetLines(leftSide, kind => kind == DiffLineKind.Removed ? Brush("VelaError") : null);
+        RightEditor.DiffMargin?.SetLines(rightSide, kind => kind == DiffLineKind.Added ? Brush("VelaStatusConnected") : null);
         _oldAnchors = [0, Math.Max(1, rowCount)];
         _newAnchors = [0, Math.Max(1, rowCount)];
         ChangeStarts = starts;
@@ -628,17 +649,8 @@ internal sealed class FileDiffDocumentView : DockPanel
         _rightTint?.Lines = rightBrushes.Keys.ToHashSet();
         _leftTint?.LineBrushes = leftBrushes;
         _rightTint?.LineBrushes = rightBrushes;
-        (Dictionary<int, DiffTextSpan>? oldSpans, Dictionary<int, DiffTextSpan>? newSpans) = diff.ChangedSpans();
-        var alignedOldSpans = new Dictionary<int, DiffTextSpan>();
-        var alignedNewSpans = new Dictionary<int, DiffTextSpan>();
-        for (int index = 0; index < diff.Lines.Count; index++)
-        {
-            DiffLine line = diff.Lines[index];
-            if (line.OldNumber > 0 && oldSpans.TryGetValue(line.OldNumber, out DiffTextSpan oldSpan))
-                alignedOldSpans[index + 1] = oldSpan;
-            if (line.NewNumber > 0 && newSpans.TryGetValue(line.NewNumber, out DiffTextSpan newSpan))
-                alignedNewSpans[index + 1] = newSpan;
-        }
+        _leftTint?.PlaceholderRows = leftPlaceholders;
+        _rightTint?.PlaceholderRows = rightPlaceholders;
         _leftTint?.ChangedSpans = alignedOldSpans;
         _rightTint?.ChangedSpans = alignedNewSpans;
         LeftEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
@@ -989,12 +1001,7 @@ internal sealed class FileDiffDocumentView : DockPanel
             int? target = direction > 0
                 ? ChangeStarts.Where(l => l > anchor).Cast<int?>().FirstOrDefault()
                 : ChangeStarts.Where(l => l < anchor).Cast<int?>().LastOrDefault();
-            if (target is { } line)
-            {
-                double y = view.GetVisualTopByDocumentLine(Math.Max(1, line - 2));
-                SetScrollOffset(right, new Vector(right.HorizontalOffset, line <= 3 ? 0 : y));
-                right.TextArea.Caret.Line = line;
-            }
+            if (target is { } line) ScrollRightTo(right, line);
             return;
         }
         if (InlineView is null) return;
@@ -1013,6 +1020,52 @@ internal sealed class FileDiffDocumentView : DockPanel
             }
         }
         if (to is { } t) scroll.Offset = new Vector(scroll.Offset.X, Math.Max(0, t));
+    }
+
+    /// <summary>把右侧编辑器滚到某一行(上面留两行上下文),光标放到那一行;两侧滚动同步把左侧带过去。</summary>
+    private static void ScrollRightTo(AlignedDiffEditor right, int line)
+    {
+        AvaloniaEdit.Rendering.TextView view = right.TextArea.TextView;
+        double y = view.GetVisualTopByDocumentLine(Math.Max(1, line - 2));
+        SetScrollOffset(right, new Vector(right.HorizontalOffset, line <= 3 ? 0 : y));
+        right.TextArea.Caret.Line = line;
+    }
+
+    /// <summary>
+    /// 打开(或重建)后定位到第一处改动,仿 Visual Studio 的对比视图。滚动要等布局完成、ScrollViewer 有了范围才生效,
+    /// 所以挂在 <paramref name="target" /> 的 Loaded 之后执行;其间内容又被重建(换了控件)就作罢。
+    /// </summary>
+    private void RevealFirstChangeWhenLoaded(Control target)
+    {
+        if (target.IsLoaded)
+        {
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Background);
+            return;
+        }
+        target.Loaded += OnLoaded;
+
+        void OnLoaded(object? sender, RoutedEventArgs e)
+        {
+            target.Loaded -= OnLoaded;
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Background);
+        }
+
+        void Reveal()
+        {
+            if (ChangeStarts.Count == 0) return;
+            int first = ChangeStarts[0];
+            try
+            {
+                if (ReferenceEquals(target, RightEditor)) ScrollRightTo(RightEditor, first);
+                else if (ReferenceEquals(target, InlineView) && first < InlineView.Rows.Children.Count)
+                    InlineView.Scroll.Offset = new Vector(InlineView.Scroll.Offset.X,
+                        Math.Max(0, InlineView.Rows.Children[Math.Max(0, first - 2)].Bounds.Y));
+            }
+            catch (Exception)
+            {
+                // 布局还没好(标签已关闭、控件被摘下)时取不到行位置:这次不定位
+            }
+        }
     }
 
     // ---------- 小部件 ----------

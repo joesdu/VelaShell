@@ -2,19 +2,24 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
 /// <summary>
-/// Monaco/Visual Studio 风格的差异 gutter。占位行只画变更标记，不伪造另一侧的行号。
+/// Visual Studio 风格的差异 gutter:行号 + 一列 <c>-</c> / <c>+</c> 标记;标记列垫与整行底色相同的色块,
+/// 和右边文本区的底色连成一条。占位行既不画号码也不画标记,不伪造另一侧的行号。
 /// </summary>
 internal sealed class DiffLineNumberMargin : LineNumberMargin
 {
-    private const double MarkerWidth = 9;
-    private IReadOnlyList<DiffLine> _lines = [];
+    /// <summary>行号右侧那一列 <c>-</c> / <c>+</c> 的宽度。</summary>
+    private const double SignWidth = 16;
+
+    /// <summary>行号左边留的空。</summary>
+    private const double LeadingPad = 6;
+
+    private IReadOnlyList<DiffLine?> _lines = [];
     private Func<DiffLineKind, IBrush?>? _markerBrush;
 
     /// <summary>true 表示这是左侧(旧文档)的 gutter,显示旧行号;false 为右侧(新文档),显示新行号。</summary>
@@ -29,7 +34,10 @@ internal sealed class DiffLineNumberMargin : LineNumberMargin
         _ => 0
     };
 
-    internal void SetLines(IReadOnlyList<DiffLine> lines, Func<DiffLineKind, IBrush?> markerBrush)
+    /// <summary>
+    /// 设置这一侧逐行(对齐后的物理行,下标 = 行号 - 1)显示的内容;null 为占位行。
+    /// </summary>
+    internal void SetLines(IReadOnlyList<DiffLine?> lines, Func<DiffLineKind, IBrush?> markerBrush)
     {
         _lines = lines;
         _markerBrush = markerBrush;
@@ -40,7 +48,7 @@ internal sealed class DiffLineNumberMargin : LineNumberMargin
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-        return new Size(size.Width + MarkerWidth, size.Height);
+        return new Size(size.Width + LeadingPad + SignWidth, size.Height);
     }
 
     public override void Render(DrawingContext drawingContext)
@@ -49,37 +57,31 @@ internal sealed class DiffLineNumberMargin : LineNumberMargin
         if (textView is not { VisualLinesValid: true }) return;
 
         IBrush foreground = GetValue(TextBlock.ForegroundProperty) ?? Brushes.Gray;
-        double markerX = 1;
+        double signX = Bounds.Width - SignWidth;
         foreach (VisualLine visualLine in textView.VisualLines)
         {
             int row = visualLine.FirstDocumentLine.LineNumber;
-            if (row < 1 || row > _lines.Count) continue;
-            DiffLine diffLine = _lines[row - 1];
-            double y = visualLine.GetTextLineVisualYPosition(visualLine.TextLines[0], VisualYPosition.TextTop)
+            if (row < 1 || row > _lines.Count || _lines[row - 1] is not { } diffLine) continue;
+            double top = visualLine.VisualTop - textView.VerticalOffset;
+            double textY = visualLine.GetTextLineVisualYPosition(visualLine.TextLines[0], VisualYPosition.TextTop)
                 - textView.VerticalOffset;
-            double height = visualLine.Height;
 
-            if (diffLine.Kind is DiffLineKind.Added or DiffLineKind.Removed)
+            if (diffLine.Kind is DiffLineKind.Added or DiffLineKind.Removed
+                && _markerBrush?.Invoke(diffLine.Kind) is { } brush)
             {
-                IBrush? brush = _markerBrush?.Invoke(diffLine.Kind);
-                if (brush is not null)
-                {
-                    drawingContext.FillRectangle(brush, new Rect(markerX, y, 3, height));
-                }
+                using (drawingContext.PushOpacity(DiffLineBackgroundRenderer.TintOpacity))
+                    drawingContext.FillRectangle(brush, new Rect(signX, top, SignWidth, visualLine.Height));
+                FormattedText sign = Format(diffLine.Kind == DiffLineKind.Added ? "+" : "-", brush);
+                drawingContext.DrawText(sign, new Point(signX + (SignWidth - sign.Width) / 2, textY));
             }
 
             int number = NumberFor(diffLine, OldSide);
             if (number <= 0) continue;
-
-            string text = number.ToString(CultureInfo.CurrentCulture);
-            FormattedText formatted = new(
-                text,
-                CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight,
-                Typeface,
-                EmSize,
-                foreground);
-            drawingContext.DrawText(formatted, new Point(Bounds.Width - formatted.Width, y));
+            FormattedText formatted = Format(number.ToString(CultureInfo.CurrentCulture), foreground);
+            drawingContext.DrawText(formatted, new Point(signX - formatted.Width - 2, textY));
         }
     }
+
+    private FormattedText Format(string text, IBrush brush)
+        => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface, EmSize, brush);
 }

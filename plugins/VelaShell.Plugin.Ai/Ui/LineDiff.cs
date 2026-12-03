@@ -33,6 +33,16 @@ public sealed record DiffLine(DiffLineKind Kind, int OldNumber, int NewNumber, s
 
 internal readonly record struct DiffTextSpan(int Start, int Length);
 
+/// <summary>
+/// 并排视图里的一行:左侧(旧)与右侧(新)各自显示哪一行;null 表示这一侧在此处是占位行。
+/// 上下文行两侧是同一个 <see cref="DiffLine" />。
+/// </summary>
+internal readonly record struct SideBySideRow(DiffLine? Old, DiffLine? New)
+{
+    /// <summary>是否属于改动块(任一侧不是上下文行)。</summary>
+    internal bool IsChange => Old is not { Kind: DiffLineKind.Context };
+}
+
 /// <summary>一次行级比对的结果:逐行对齐的全量结果,外加增删统计与「只留改动附近几行」的折叠视图。</summary>
 public sealed class LineDiffResult
 {
@@ -67,6 +77,36 @@ public sealed class LineDiffResult
             }
         }
         return (oldSpans, newSpans);
+    }
+
+    /// <summary>
+    /// 并排对齐(仿 Visual Studio):同一处改动里第 k 条删除行与第 k 条新增行占同一行,
+    /// 较短的一侧在块尾补占位行;上下文行两侧对齐。与 <see cref="ChangedSpans" /> 的配对一致。
+    /// </summary>
+    internal IReadOnlyList<SideBySideRow> SideBySide()
+    {
+        var rows = new List<SideBySideRow>(Lines.Count);
+        int i = 0;
+        while (i < Lines.Count)
+        {
+            DiffLine line = Lines[i];
+            if (line.Kind is not (DiffLineKind.Removed or DiffLineKind.Added))
+            {
+                rows.Add(new SideBySideRow(line, line));
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < Lines.Count && Lines[i].Kind == DiffLineKind.Removed) i++;
+            int middle = i;
+            while (i < Lines.Count && Lines[i].Kind == DiffLineKind.Added) i++;
+            int removed = middle - start, added = i - middle;
+            for (int k = 0; k < Math.Max(removed, added); k++)
+            {
+                rows.Add(new SideBySideRow(k < removed ? Lines[start + k] : null, k < added ? Lines[middle + k] : null));
+            }
+        }
+        return rows;
     }
 
     /// <summary>全量对齐结果(只有 Context / Added / Removed,不含折叠行)。</summary>
@@ -398,6 +438,12 @@ public static class LineDiff
         {
             oldEnd--;
             newEnd--;
+        }
+        // 两行几乎没有共同的头尾(并排时恰好排在同一行的两条不相干的行):整行都算改动,强调没有意义
+        int common = prefix + (oldText.Length - oldEnd);
+        if (common * 4 < Math.Max(oldText.Length, newText.Length))
+        {
+            return default;
         }
         if (prefix > 0 && prefix < oldText.Length && char.IsLowSurrogate(oldText[prefix])) prefix--;
         if (oldEnd < oldText.Length && char.IsLowSurrogate(oldText[oldEnd]))

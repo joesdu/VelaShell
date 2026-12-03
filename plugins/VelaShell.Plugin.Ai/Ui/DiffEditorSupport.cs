@@ -77,14 +77,26 @@ internal sealed class TextMateColorizer : DocumentColorizingTransformer
 }
 
 /// <summary>
-/// 增删行的整行底色:令牌色(<c>VelaStatusConnected</c> / <c>VelaError</c>)压低不透明度画在文字下面,与 <see cref="DiffView" /> 同一配方。
+/// 并排差异的背景(仿 Visual Studio):增删行用令牌色(<c>VelaStatusConnected</c> / <c>VelaError</c>)压低不透明度垫整行底色,
+/// 字符级改动段再叠一层;另一侧缺行处的占位行画斜线阴影,一眼看出「这边没有这几行」。
 /// </summary>
-internal sealed class DiffLineBackgroundRenderer(Func<IBrush?> brush) : IBackgroundRenderer
+internal sealed class DiffLineBackgroundRenderer(Func<IBrush?> brush, Func<IBrush?>? hatchBrush = null) : IBackgroundRenderer
 {
-    private const double TintOpacity = 0.16;
+    /// <summary>整行底色的不透明度;gutter 的 <c>-</c> / <c>+</c> 列用同一个值,两段连成一条。</summary>
+    internal const double TintOpacity = 0.24;
+
+    /// <summary>字符级改动段叠加的不透明度。</summary>
+    private const double SpanOpacity = 0.3;
+
+    /// <summary>斜线阴影的线距与不透明度。</summary>
+    private const double HatchSpacing = 7;
+    private const double HatchOpacity = 0.45;
 
     /// <summary>要垫底色的行号(从 1 起)。</summary>
     internal HashSet<int> Lines { get; set; } = [];
+
+    /// <summary>画斜线阴影的占位行(从 1 起)。</summary>
+    internal HashSet<int> PlaceholderRows { get; set; } = [];
 
     /// <summary>同一侧里不同种类的行使用的底色;键是对齐后的行号。</summary>
     internal Dictionary<int, IBrush?> LineBrushes { get; set; } = [];
@@ -96,22 +108,67 @@ internal sealed class DiffLineBackgroundRenderer(Func<IBrush?> brush) : IBackgro
 
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (Lines.Count == 0 && LineBrushes.Count == 0 || !textView.VisualLinesValid) return;
+        if (Lines.Count == 0 && LineBrushes.Count == 0 && PlaceholderRows.Count == 0 || !textView.VisualLinesValid) return;
+        DrawHatching(textView, drawingContext);
         foreach (VisualLine line in textView.VisualLines)
         {
             DocumentLine documentLine = line.FirstDocumentLine;
-            if (!LineBrushes.TryGetValue(documentLine.LineNumber, out IBrush? fill))
-                fill = Lines.Contains(documentLine.LineNumber) ? brush() : null;
+            // 差异首次计算时视图往往还没进可视树,那时解析出的令牌刷子是 null:落到绘制时再取
+            LineBrushes.TryGetValue(documentLine.LineNumber, out IBrush? fill);
+            if (fill is null && (Lines.Contains(documentLine.LineNumber) || LineBrushes.ContainsKey(documentLine.LineNumber)))
+                fill = brush();
             if (fill is null) continue;
             double top = line.VisualTop - textView.VerticalOffset;
             using (drawingContext.PushOpacity(TintOpacity))
                 drawingContext.FillRectangle(fill, new Rect(0, top, Math.Max(textView.Bounds.Width, 1), line.Height));
             if (!ChangedSpans.TryGetValue(documentLine.LineNumber, out DiffTextSpan span) || span.Start + span.Length > documentLine.Length) continue;
             var segment = new TextSegment { StartOffset = documentLine.Offset + span.Start, Length = span.Length };
-            using (drawingContext.PushOpacity(0.3))
+            using (drawingContext.PushOpacity(SpanOpacity))
             {
                 foreach (Rect rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, segment))
                     drawingContext.FillRectangle(fill, rect);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 连续的占位行合成一块,裁剪后画「/」斜线。线的位置按文档坐标对齐,滚动时阴影跟着内容走,不会抖。
+    /// </summary>
+    private void DrawHatching(TextView textView, DrawingContext drawingContext)
+    {
+        if (PlaceholderRows.Count == 0 || hatchBrush?.Invoke() is not { } hatch) return;
+        var pen = new Pen(hatch, 1);
+        double width = Math.Max(textView.Bounds.Width, 1);
+        double offset = textView.VerticalOffset;
+        double? blockTop = null;
+        double blockBottom = 0;
+        foreach (VisualLine line in textView.VisualLines)
+        {
+            double top = line.VisualTop - offset;
+            if (PlaceholderRows.Contains(line.FirstDocumentLine.LineNumber))
+            {
+                blockTop ??= top;
+                blockBottom = top + line.Height;
+                continue;
+            }
+            Flush();
+        }
+        Flush();
+
+        void Flush()
+        {
+            if (blockTop is not { } y0) return;
+            blockTop = null;
+            var rect = new Rect(0, y0, width, blockBottom - y0);
+            using (drawingContext.PushClip(rect))
+            using (drawingContext.PushOpacity(HatchOpacity))
+            {
+                // 「/」线满足 x + y = c(屏幕坐标);c + 滚动偏移取线距的整数倍,保证跨块、跨帧连续
+                double first = Math.Floor((rect.Top + offset) / HatchSpacing) * HatchSpacing - offset;
+                for (double c = first; c <= rect.Right + rect.Bottom; c += HatchSpacing)
+                {
+                    drawingContext.DrawLine(pen, new Point(c - rect.Bottom, rect.Bottom), new Point(c - rect.Top, rect.Top));
+                }
             }
         }
     }
