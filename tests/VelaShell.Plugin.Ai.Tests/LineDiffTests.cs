@@ -11,6 +11,19 @@ namespace VelaShell.Plugin.Ai.Tests;
 [TestCategory("Plugins")]
 public sealed partial class LineDiffTests
 {
+    [TestMethod]
+    public void ZeroContext_HunksKeepTheirPrecedingNumbersAcrossGaps()
+    {
+        Assert.AreEqual("@@ -1,0 +2,1 @@\n+x\n@@ -2,0 +4,1 @@\n+y\n",
+            LineDiff.Compute("a\nb", "a\nx\nb\ny").ToUnified(0));
+        Assert.AreEqual("@@ -2,1 +1,0 @@\n-x\n@@ -4,1 +2,0 @@\n-y\n",
+            LineDiff.Compute("a\nx\nb\ny", "a\nb").ToUnified(0));
+        string before = string.Join('\n', Enumerable.Range(0, 300).Select(i => $"line {i}"));
+        string after = string.Join('\n', Enumerable.Range(0, 300).Select(i => i % 5 == 0 ? $"changed {i}" : $"line {i}"));
+        LineDiffResult diff = LineDiff.Compute(before, after);
+        Assert.AreSequenceEqual(diff.Lines, diff.Collapse(300));
+    }
+
     private static string Kinds(LineDiffResult result)
         => string.Concat(result.Lines.Select(l => l.Kind switch
         {

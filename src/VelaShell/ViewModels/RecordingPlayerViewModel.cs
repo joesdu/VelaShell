@@ -292,9 +292,34 @@ public class RecordingPlayerViewModel : ReactiveObject
     /// </remarks>
     public string BuildAsciicast()
     {
-        RecordingItemViewModel? item = SelectedRecording;
         var builder = new StringBuilder();
-        builder.AppendLine(JsonSerializer.Serialize(new AsciicastHeader(
+        foreach (string line in AsciicastLines(SelectedRecording, _chunks))
+        {
+            builder.AppendLine(line);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>逐块写出 asciicast,避免在已有录制数据之外再保留整份导出文本。</summary>
+    /// <param name="destination">可写目标流;写完仍由调用方持有。</param>
+    /// <param name="cancellationToken">取消写入。</param>
+    public async Task WriteAsciicastAsync(Stream destination, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        // 切换录制会替换列表,因此在第一个 await 之前固定本次导出的来源。
+        RecordingItemViewModel? item = SelectedRecording;
+        IReadOnlyList<RecordingChunk> chunks = _chunks;
+        await using var writer = new StreamWriter(destination, new UTF8Encoding(false), 64 * 1024, leaveOpen: true);
+        foreach (string line in AsciicastLines(item, chunks))
+        {
+            await writer.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+        }
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static IEnumerable<string> AsciicastLines(RecordingItemViewModel? item, IReadOnlyList<RecordingChunk> chunks)
+    {
+        yield return JsonSerializer.Serialize(new AsciicastHeader(
             2,
             item?.Model.Columns ?? SessionRecording.DefaultColumns,
             item?.Model.Rows ?? SessionRecording.DefaultRows,
@@ -303,11 +328,11 @@ public class RecordingPlayerViewModel : ReactiveObject
             item is null
                 ? 0
                 : new DateTimeOffset(DateTime.SpecifyKind(item.Model.StartedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds(),
-            item?.Label)));
+            item?.Label));
 
         Decoder decoder = new UTF8Encoding(false).GetDecoder();
         char[] chars = [];
-        foreach (RecordingChunk chunk in _chunks)
+        foreach (RecordingChunk chunk in chunks)
         {
             int max = decoder.GetCharCount(chunk.Data, 0, chunk.Data.Length, flush: false);
             if (chars.Length < max)
@@ -317,10 +342,9 @@ public class RecordingPlayerViewModel : ReactiveObject
             int count = decoder.GetChars(chunk.Data, 0, chunk.Data.Length, chars, 0, flush: false);
             // 整行一次序列化:时间是 double、类型是 "o"、数据是字符串,三者的转义与格式
             // 全交给 JSON 写入器,不再自己拼。
-            builder.AppendLine(JsonSerializer.Serialize<object[]>(
-                [Math.Round(chunk.OffsetMs / 1000.0, 3), "o", new string(chars, 0, count)]));
+            yield return JsonSerializer.Serialize<object[]>(
+                [Math.Round(chunk.OffsetMs / 1000.0, 3), "o", new string(chars, 0, count)]);
         }
-        return builder.ToString();
     }
 
     /// <summary>asciicast v2 的头部行。字段名即格式规定的名字,不能改。</summary>

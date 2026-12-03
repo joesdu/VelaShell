@@ -68,6 +68,39 @@ public sealed class SessionMetricsCacheEvictionTests
         Assert.AreEqual(1, metrics.CachedSessionCountForTest);
     }
 
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task CompletingAnOldRequest_DoesNotRestoreDisconnectedCache(bool staticInfo, bool reconnect)
+    {
+        var connections = new FakeConnectionService();
+        using var metrics = new SessionMetricsService(connections);
+        SshSession session = NewSession($"in-flight-{staticInfo}-{reconnect}");
+        connections.Connect(session);
+        var response = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connections.GetClient(session.SessionId)!
+            .RunCommandAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(response.Task);
+
+        Task<object?> request = ReadAsync();
+        Assert.IsFalse(request.IsCompleted, "The command must still be in flight when the session closes.");
+        connections.Disconnect(session);
+        if (reconnect)
+        {
+            connections.Connect(session);
+        }
+        response.SetResult("__P__\n8\n__L__\n1 1 1\n__S__\ncpu 100 0 10 500 0 0 0 0\n");
+
+        Assert.IsNull(await request, "A response from the removed client must not become a current sample.");
+        Assert.AreEqual(0, metrics.CachedSessionCountForTest);
+
+        async Task<object?> ReadAsync() => staticInfo
+            ? await metrics.GetStaticInfoAsync(session.SessionId)
+            : await metrics.GetMetricsAsync(session.SessionId);
+    }
+
     /// <summary>释放服务要退订,免得它继续被连接服务牵着。</summary>
     [TestMethod]
     public void DisposingTheService_UnsubscribesFromTheConnectionService()

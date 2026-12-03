@@ -224,7 +224,9 @@ public partial class RecordingPlayerView : Window
         });
         if (file?.TryGetLocalPath() is { Length: > 0 } path)
         {
-            await File.WriteAllTextAsync(path, vm.BuildAsciicast());
+            await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await vm.WriteAsciicastAsync(output);
         }
     });
 }

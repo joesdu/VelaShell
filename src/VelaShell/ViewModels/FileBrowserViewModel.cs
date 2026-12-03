@@ -23,7 +23,7 @@ public sealed record BreadcrumbSegment(string Name, string Path);
 /// SFTP 文件浏览面板的视图模型:承载目录列举、导航、上传/下载、增删改与属性/权限
 /// 编辑等操作,并把传输进度反馈到右上角传输浮窗。每个已连接会话绑定一个实例。
 /// </summary>
-public class FileBrowserViewModel : ReactiveObject
+public partial class FileBrowserViewModel : ReactiveObject
 {
     private const long MaxBuiltInEditSize = 5 * 1024 * 1024;
 
@@ -2398,14 +2398,29 @@ public class FileBrowserViewModel : ReactiveObject
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentException.ThrowIfNullOrWhiteSpace(localDirectory);
-        if (entries.Count == 0)
-        {
-            return;
-        }
-        var targets = entries.Where(f => !f.IsParentEntry).ToList();
+        await DownloadEntriesAsync(
+            [.. entries.Where(f => !f.IsParentEntry).Select(f => (f, f.Name))], localDirectory, persist: true, ct);
+    }
+
+    /// <summary>
+    /// 把远端条目下载进本机目录,各自用给定的本地名字(目录递归)。「下载到…」、拖进本地栏、
+    /// 拖到系统文件管理器后目标给出落点(macOS 文件承诺、X11 XdndDirectSave)与 Linux 拖出前的暂存都走这里,
+    /// 所以冲突策略、进度浮窗、并发上限、限速、重试与续传处处一致。
+    /// </summary>
+    /// <param name="targets">要下载的条目与它在本机的名字。</param>
+    /// <param name="localDirectory">落点目录。</param>
+    /// <param name="persist">记进传输队列;暂存用的临时下载传 false(重启后没人要那份临时副本)。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>每个文件都下载完成时为 true;取消、出错(原因在 <see cref="ErrorMessage" />)、有文件失败或因冲突被跳过时为 false。</returns>
+    internal async Task<bool> DownloadEntriesAsync(
+        IReadOnlyList<(RemoteFileInfoViewModel Entry, string LocalName)> targets,
+        string localDirectory,
+        bool persist,
+        CancellationToken ct = default)
+    {
         if (targets.Count == 0)
         {
-            return;
+            return true;
         }
         string localDir = Path.GetFullPath(localDirectory);
         try
@@ -2413,26 +2428,37 @@ public class FileBrowserViewModel : ReactiveObject
             ErrorMessage = null;
             TransferSink?.BeginPreparing();
             var plan = new List<PlannedFileTransfer>();
-            foreach (RemoteFileInfoViewModel item in targets)
+            foreach ((RemoteFileInfoViewModel item, string name) in targets)
             {
                 await BuildDownloadPlanAsync(
                     item.FullPath,
-                    item.Name,
+                    name,
                     item.IsDirectory,
                     localDir,
                     plan,
                     ct
                 );
             }
-            await RunTransferBatchAsync(plan, ct);
+            int delivered = 0;
+            bool completed = await RunTransferBatchAsync(plan, ct, persist: persist, onItemSettled: (_, status) =>
+            {
+                if (status == TransferStatus.Completed)
+                {
+                    Interlocked.Increment(ref delivered);
+                }
+                return Task.CompletedTask;
+            });
+            return completed && Volatile.Read(ref delivered) == plan.Count;
         }
         catch (OperationCanceledException)
         {
             // 用户取消了批量下载;不算错误。
+            return false;
         }
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
+            return false;
         }
         finally
         {
@@ -2586,6 +2612,8 @@ public class FileBrowserViewModel : ReactiveObject
 
     /// <param name="plan">规划好的传输。</param>
     /// <param name="ct">取消令牌。</param>
+    /// <param name="persist">记进传输队列(断线、退出后可以接着传);暂存给系统拖放的临时下载不记。</param>
+    /// <param name="onItemSettled">每一项结束时的回调(含失败、取消);调用方据此判断是不是每个文件都到了。</param>
     /// <param name="resumes">
     /// 接着传的是传输队列里停下的哪一批(见 <see cref="ResumeQueuedTransfersAsync" />);新发起的为 <see cref="Guid.Empty" />。
     /// 接着传时<b>不再走同名冲突策略</b>:这些项在最初规划时已经过了那一关(覆盖、改名后的目标、或本来就不冲突),
@@ -2596,6 +2624,9 @@ public class FileBrowserViewModel : ReactiveObject
         IReadOnlyList<PlannedFileTransfer> plan,
         CancellationToken ct,
         Guid resumes = default
+,
+        bool persist = true,
+        Func<PlannedFileTransfer, TransferStatus, Task>? onItemSettled = null
     )
     {
         if (plan.Count == 0)
@@ -2649,7 +2680,7 @@ public class FileBrowserViewModel : ReactiveObject
                 resolved.Add(settled);
             }
         }
-        return await ExecuteResolvedBatchAsync(resolved, conflictDecision, settled: null, ct, persist: true, replaces: resumes);
+        return await ExecuteResolvedBatchAsync(resolved, conflictDecision, onItemSettled, ct, persist: persist, replaces: resumes);
     }
 
     /// <summary>

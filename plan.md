@@ -4215,3 +4215,65 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 文档:`DESIGN.md` §5.2 LucideIcon / IconPickerField;`manual.md` / `manual.en.md` 新建连接一节补一句。velashell-docs `host/交互与界面规格.md`(中英)§13.1 的「23 枚、存 lucide 字形名」需要跟着改。
 
 验证:`VelaShell.Tests` 构建 0 警告 0 错误;`SessionTabIcon*` / `ChannelManager*` / `SessionTree*` / `ConnectionProfile*` / 本地化 / `NoColorLiterals` 392 条过,`VelaShell.Core.Tests` 本地化 59 条过。新增 `SessionTabIconCatalogUiTests` 两条(挑了 logo 后标签、资源管理器、图标字段画的是同一枚;Windows 四层四色、Apple 各层随前景)并把逐个解析那条扩到 logo。headless 测试不真画,另用临时 Skia 程序把 33 个 logo 在深浅两套背景下按 15px / 44px 渲染成 PNG 目检:填充规则、比例、前景色都对;Kali、MySQL 海豚、Db2 / HBase 字样这类细线稿在 15px 下偏淡,是原稿如此。
+## 376. 映射绑定窗口的本地目录选择按钮 (2026-11-19)
+
+- **本地选择**:绑定窗口本地侧的「打开目录」改为「选择」,打开单选的系统目录选择器,以当前显示的本地目录为起点。成功后加载所选目录并更新路径,不采用尚未提交的路径输入或高亮项作为起点。远端侧保留「打开目录」,本地输入路径后按回车继续导航;共用目录模板、按钮主题、公开接口及存储格式保持一致。
+- **草稿与关闭**:取消选择保留原目录、输入及高亮;列举失败保留原内容并提示,选择器异常在本地侧显示原因。选择和加载期间禁用重复打开与保存,处理程序也防止绕过按钮禁用直接重入。关闭后丢弃晚到的选择结果,起始目录解析期间关闭也不再打开选择器。仅保存时返回绑定,取消或 Esc 丢弃草稿。
+- **验证**:官方 .NET 11.0.100 SDK 执行 Debug 全解决方案 `-warnaserror` 构建,0 警告 / 0 错误,输出到默认 `src/VelaShell/bin/Debug/net11.0`。上传、映射绑定、路径导航、Headless UI、本地化及设计约束定向 307 项通过,Core 本地化另 29 项通过,合计 336 项通过、0 失败、0 跳过,输出中无 [SKIP] 环境早退。新增 4 项绑定窗口用例覆盖按钮事件、起点、成功/取消/失败、异常、防重入、关闭后返回、保存/取消草稿和远端/回车导航。核对绑定窗口截图;外部中英文规格的 56 条相对链接可达。本次未运行全量测试或 Release,未人工操作原生系统目录选择器。
+- **文档与交付**:补齐五份「选择」界面资源,同步中英文手册及 velashell-docs 中英文交互规格。按用户要求只进行本地修改、测试与 Debug 构建,未提交、推送或更新 PR。
+
+## 377. Windows 远端文件整行拖出与放下后下载 (2026-11-19)
+
+- **手势与范围**:Windows 终端内嵌远端列表、独立文件标签及双远端标签均可从文件或目录整行发起复制拖出,包括名称右侧空白;只有没有条目的列表空白保留框选。保持 Ctrl/Shift 多选、普通点击、双击目录、右键和列宽调整,排除 `..` 与滚动条。拖动接线在列表隧道提前捕获候选,不依赖行选择之后仍未被处理的事件;外部拖出能力独立于 `IsDragEnabled`,不改变面板关闭入口。macOS/Linux 的原交互、本地列表和上传选择器的框选保持不变。
+- **Windows Shell 交付**:新增原生 IDataObject、文件描述符、IStream 和 IDataObjectAsyncCapability 适配,仅允许 Copy。用 LibraryImport 显式绑定真实入口,核对 Unicode、BOOL 宽度、结构体布局与 HGLOBAL/COM 所有权;CLR COM 包装要求可见的两个 ABI 接口以隐藏编辑器浏览项的 public 声明提供,未改变既有选择入口、插件 SDK、目标框架或存储格式。先异步准备目录清单,包含空目录并跳过嵌套目录链接,松手或 Esc 可取消。清单使用文件 stat 元数据,避免 LIST 与 stat 的时间/大小精度差被误判为源变化;过长相对路径报错,非法本地名称与重名安全转换。准备及悬停不下载内容,发起前复查物理鼠标主键（包含左右键互换设置）仍被按住,防止松手消息尚未分派时迟到启动;放下后按接收方请求下载到租约缓存再交给文件流,支持重复读取、Clone、Seek、CopyTo 与超过 4 GB 的尺寸字段,不在内存中缓存整文件。
+- **传输与生命周期**:固定会话及源条目快照,导航、刷新和选择变化不改批次;内部本地下载及远端中转先取原快照,不请求外部文件缓存,同栏不把自身拖出当上传。外部内容使用原目录服务、共享并发名额、限速、重试及续传设置;浮窗区分下载、等待系统接收、完成/失败/取消,最终结算包含 Shell 结果。缓存读取失败保留原始错误,不会被快速取消覆盖;只读准备即使后端忽略取消也可及时退出,内容下载则继续持有租约直至实际写入收尾,避免早删。接收方取消、来源关闭及退出停止交付;异步操作与所有流释放后清理缓存,启动时回收未占用的过期遗留。目标冲突由 Windows 处理,外部交付不记入重启续传队列,失败需重新拖动。
+- **验证**:官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误,默认输出 `src/VelaShell/bin/Debug/net11.0/VelaShell.exe`,主程序 DLL 与测试使用的副本哈希一致。拖动、缓存、COM ABI、Shell、框选、跨栏、上传映射、导航、传输浮窗、本地化及设计约束定向 448 项通过,Core 本地化另 29 项通过,合计 477 项通过、0 失败、0 显式跳过、无 [SKIP] 环境早退。设置 `VELASHELL_SHELL_DRAG_TESTS=1`,真实 Windows Shell 文件夹 IDropTarget 接收中文文件和空目录,验证精确内容、悬停零下载及异步协商后放下立即返回;远端服务使用测试替身。覆盖超过 4 GB 的描述符编码,未实际传输 4 GB 文件。实机手工从真实远端拖至桌面/资源管理器尚未验收,本次未运行全量测试、Release 或 macOS/Linux 实机验证。外部中英文规格 56 条相对链接可达。
+- **文档与交付**:补齐五份语言资源,同步 DESIGN.md、中英文使用手册及 velashell-docs 中英文交互规格,保留文档仓库原有未提交的绑定窗口说明。按用户要求仅本地修改、测试与 Debug 构建,未提交、推送或更新 PR。
+
+## 378. 右下角消息气泡背景与主题适配 (2026-12-03)
+
+- **原因与修复**:消息卡片引用了未定义的 `VelaBgElevated`,实际背景画刷为 null,底下的终端文字会与正文重叠。改用所有主题均提供的不透明 `VelaBgSurface`,描边改用浮层的 `VelaBorderSecondary`;保留主文字色、圆角、主题阴影与信息 / 警告 / 错误的左侧色条。
+- **验证**:新增 Headless UI 用例先复现默认深浅主题背景缺失,再验证修复后启动缺省、同一气泡在 12 套主题间即时切换、真实渲染像素遮住密集文字与棋盘背景,以及鼠标点击操作 / 关闭按钮。默认深浅主题截图已核对。官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误;宿主相关 UI / 主题 / 设计与本地化守卫 37 项、主题目录 10 项、编译期颜色对比度 3 项、消息行为 13 项,合计 63 项通过、0 失败 / 0 跳过、无 [SKIP] 环境早退。中英文交互规格的 56 条相对链接可达。未执行 Release、全量测试或真实桌面 / 跨平台实机验收。
+- **文档**:同步中英文用户手册「外观」与 velashell-docs 中英文交互规格,说明消息气泡使用不透明主题浮层底色、描边、阴影与分级色条;保留两个工作区原有改动。
+
+## 379. 上传目录映射悬停提示显示两侧地址 (2026-12-03)
+
+- **行为**:映射项原先仅提示本地目录,改为「远端: / 完整远端地址 / 本地: / 完整本地地址」四行结构。两侧地址独立绑定,长路径自动换行、不截断;标签通过五份 resx 本地化,随界面语言更新。
+- **验证**:扩展既有上传选择器 UI 用例,通过真实鼠标悬停打开提示并核对四行文本顺序及完整路径,随后验证映射点击仍能恢复勾选与切换目标。官方 .NET 11.0.100 SDK 的 Debug 全解决方案 `-warnaserror` 构建通过,0 警告 / 0 错误;上传选择器 / 映射 / 设计与本地化守卫 62 项、Core 本地化 29 项通过,合计 91 项通过、0 失败 / 0 跳过、无 [SKIP] 环境早退。五语新键均唯一且齐全,中英文交互规格的 56 条相对链接可达。未执行 Release、全量测试或真实桌面验收。
+- **文档**:同步中英文用户手册「管理上传映射」与 velashell-docs 中英文交互规格的目录映射条目;保留已有工作区修改。
+
+## 380. 跨模块性能优化(PR #868) (2026-12-03)
+
+- **覆盖与实现**:按资源占用、UI 绘制、计算耗时、文件读写、通讯和冗余检查宿主、Controls、Core、Infrastructure、Presentation、PluginHost、Terminal、SSH、X Server 与 AI 插件。资源悬停面板合并在途探测、缓存展示快照并定向通知;时序曲线缓存当前几何;语义匹配二分检查相邻区间并消除无命中列表分配;录制导出逐块写流;中转只链接两个独立取消令牌;AI diff 合并上下文标记范围并递增计算前置行号。
+- **保持的边界**:字形数组仍按保留模式绘制的所有权规则持有;中转仍有 4 MiB 背压;SonnetDB 共享引擎仍串行访问;SSH 密码算法、协议窗口和 X Server 请求/输出预算保持。录制播放仍加载原始数据,本次消除额外整份导出文本。新增宿主流式导出方法不涉及插件 SDK 契约。
+- **证据**:增加匹配密集行/零分配空结果、曲线缓存失效/分配、在途采样与定向通知、两个取消令牌/持续读、流式导出字节一致性及 6.25 MiB 导出分配的回归。合成测量脚本包含基线语义匹配控制实现;2 万次展示读取的分配由 10.56 MB 降为零,1000 次相同采样的全量通知由 1000 次降为零。原全量基线有一项高负载私钥用例超时,低负载重跑三组均通过;不通过放宽超时隐藏它。完整的最终构建、测试和测量结果以 scripts/perf/results-pr868.md 为准。
+- **版本与文档**:用户选择保留当前功能分支,当时在分支上把开发占位版本改为 0.0.2-dev;合并时撤回(见 §382)。同步用户手册和 velashell-docs 中英性能审查。开发验证使用 Debug,最后才构建 Release。
+
+## 381. 指标迟到响应的缓存生命周期 (2026-12-03)
+
+- **修复**:复现实时/静态指标请求在断连或替换客户端后完成时重新写入缓存的竞态。网络等待仍在锁外,提交与断连清理共用短锁,提交前核对当前客户端身份与连接状态,拒绝旧连接的结果。
+- **验证**:四个可控时序用例在修复前全部失败,修复后连同既有缓存生命周期用例共 7 项 Debug 测试通过;完整验证结果归档于 scripts/perf/results-pr868.md。中英文性能审查同步说明生命周期规则。
+
+## 382. PR #868 并入 main 的整合与审查修正 (2026-12-03)
+
+- **合并冲突**:五份 resx 保留两侧新增键(无重复键);`UploadMappingDialog.axaml` 保留本地侧「选择」按钮,按 main 的全局按钮样式去掉 `Height="28"`;中英手册以 main 的上传映射新规则(§337:映射本地目录只在添加时确定、删除当前映射后仍可上传)为准,补入本 PR 的 Windows 拖出、本地「选择」与四行悬停提示;本 PR 的进展章节续编为 §376–§381。main 把 `FileBrowserViewModel._sftpService` 改名为 `UploadDirectoryService`,拖出下载随之改用新名。
+- **版本纪律**:撤回分支上的 0.0.1-dev → 0.0.2-dev。版本由 Release 标签经 `-p:Version` 注入,`0.0.1-dev` 只是开发占位(README、问题模板均按此写);`changelogs/` 只放正式版本的 Release 正文,原 `release-notes-0.0.2-dev.md` 移到 `scripts/perf/results-pr868.md`,作为 `measure.cs` 的测量归档。
+- **拖出缓存只靠终结器释放**:Shell 释放 IStream 时只放掉 COM 包装,`ExportStream` / 缓存流在生产路径上从不 Dispose,引用计数要等 GC 终结器才归零 —— 进程退出前没跑终结器时,拖出文件的完整副本留在 `%TEMP%\velashell-remote-drag`,要等启动清理的 1 天期限。现在 `RemoteDragDownload` 记下打开的缓存流,`Complete`(`EndOperation` 或同步 `DoDragDrop` 返回、取消)时一并关闭,随即放开租约并删缓存。
+- **其余**:下载失败不再在 `Complete` 之外重复上报一次最终状态;启动清理遇到读不了的租约(`UnauthorizedAccessException`)跳过该目录,不再中断整轮清理。
+- **测试**:改写 `RepeatedReadsAndSeek_UseOneDownload_AndCompletionClosesStreamsTheShellNeverDisposes`(完成后不 Dispose 流也删缓存,其后读取抛 `ObjectDisposedException`);新增 `Cleanup_SkipsAnUnreadableLease_AndKeepsSweepingTheRest`,修复前失败、修复后通过。
+- **验证**:合并结果 Debug 全解决方案 `-warnaserror` 构建 0 警告 / 0 错误。`VelaShell.Tests` 全量 3723 通过、25 跳过、0 失败;`VelaShell.Core.Tests` 全量 1637 通过、56 跳过、0 失败;`VelaShell.Controls.Tests` 31 项通过;AI 插件 LineDiff 26 项、终端 SemanticMatcher 17 项、Infrastructure SessionMetrics 12 项定向通过。设 `VELASHELL_SHELL_DRAG_TESTS=1` 后真实 Windows Shell 文件夹接收用例通过(无 [SKIP])。其余测试工程这次没跑;未做真实远端拖到资源管理器的手工验收。
+- **未解决的风险**:`DoDragDrop` 在 UI 线程(STA)上运行,资源管理器跨进程读取 IStream 时,调用按 COM 规则回到这条线程;`CachedStream.Read` 在那里同步等待整个文件下载完成。大文件拖出期间界面可能卡住;若上传批次占满全部传输名额,还可能互相等待。仓库里的 Shell 集成用例把源放在独立的 STA 线程、且没有名额争用,覆盖不到这条路径。合并前需在真实远端上手工拖一个大文件到资源管理器核对界面响应。
+
+## 383. 拖出到资源管理器:IStream 改由 MTA 提供 (2026-12-03)
+
+- **问题**(即 §382 的未解决风险):`GetData` 在 UI 线程(STA)上把 `FileContents` 流交出去。资源管理器在自己的进程里读,COM 把每次 `IStream::Read` 派回封送它的套间,也就是 UI 线程;`CachedStream.Read` 在那里等下载,大文件拖出期间界面跟着卡。
+- **修复**:`ExportFromMta` 在一条 MTA 线程上以 `MSHCTX_LOCAL` 封送流(`CoIncrementMTAUsage` 保住 MTA 和其中的存根),回到 STA 解封得到代理交给 Shell;代理再被封送时转交的是 MTA 那份引用,资源管理器的调用落在 RPC 工作线程上。另一半是 `ExportStream` 通过 `ICustomQueryInterface` 拒绝 `IMarshal` / `IAgileObject`:.NET 对象默认是敏捷的(带自由线程封送器),COM 在本进程解封时会直接还回对象本身,代理不会出现 —— 只做 MTA 封送时 STA 拿到的仍是原对象(诊断实测)。
+- **测试**:新增 `ContentsStream_HandedOutOnTheUiApartment_IsAProxyToTheMta_SoReadsNeverRunOnTheUiThread`:在 STA 上取流必须得到代理且读得出内容;只有 MTA 封送、没拒绝敏捷接口时它失败。拖出相关 18 项(含 `VELASHELL_SHELL_DRAG_TESTS=1` 的真实 Shell 用例)通过。仍未做真实远端拖到资源管理器的手工验收。
+
+## 384. 远端条目拖到系统文件管理器:Linux / macOS 改为「放下后交传输队列」 (2026-12-03)
+
+- **思路**:Linux、macOS 的目标都能告诉来源落点,不必像 Windows 那样放下后按流供数据。目标给出落点后调 `FileBrowserViewModel.DownloadEntriesAsync`(新,`DownloadRemoteEntriesAsync` 也改走它),和普通下载同一条传输队列:冲突策略、进度浮窗、限速、自动重试、续传队列照常;放下前不下载。Windows 保留虚拟文件(用户选择;Shell 扩展 / ICopyHook 需原生 DLL 注入资源管理器、MSIX 不支持,不采用)。
+- **Linux**(`LinuxRemoteFileDrag`):XdndDirectSave。拖前在来源窗口(TopLevel 的 XID)上写 `XdndDirectSave0` 属性,目标改写成 `file://` 落点并请求同名格式;Avalonia 在 UI 线程同步调用延迟取值,回调里只解析、发起下载(`FireAndForget`)并回 `S`/`F`。落点只接本机,拒绝 `.`/`..`、NUL、结尾斜杠(`XdndDirectSave.TryParseUri`,平台无关,三平台 CI 都测)。不认 XDS 的目标(GTK4 Nautilus)对 ≤64 个文件、≤64 MiB、不含目录的选择在拖动开始时就后台暂存到 `velashell-drag-stage`,取完才提供文件;暂存目录(`RemoteDragStaging`)持租约,交出去的留一天、没交出的当场删,启动时清理。
+- **macOS**(`MacRemoteFileDrag`):经 Objective-C 运行时注册 `NSFilePromiseProvider` 代理兼拖动来源,`writePromiseToURL:` 回调里交传输队列,完成块按结果给 nil / `NSError`。没有真机验收,由 `VELASHELL_EXPERIMENTAL_MAC_DRAG_OUT=1` 开启,默认关闭。
+- **测试**:新增 `RemoteDragOutTests`(21 项):下载核心的成功 / 部分失败语义、暂存目录生命周期与清理、URI 解析、暂存门槛;X11 属性往返(需要 `$DISPLAY`,CI 的 Linux 作业在 xvfb 下跑)与 macOS 承诺回调(只在 macOS CI 跑)在 Windows 上跳过。
+- **未验证**:真实拖到 Dolphin / Thunar / Nautilus 与 Finder 的手工验收;Wayland 原生文件管理器只有小文件回退可用。删去了 §382 排查用的临时计时探针。

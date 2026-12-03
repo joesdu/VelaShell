@@ -10269,12 +10269,21 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>アップロードフォルダーの関連付け</value></data>
   <data name="Sftp_UploadMappingRemote" xml:space="preserve"><value>リモートフォルダー</value></data>
   <data name="Sftp_UploadMappingLocal" xml:space="preserve"><value>ローカルフォルダー</value></data>
+  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>リモート:</value></data>
+  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>ローカル:</value></data>
   <data name="Sftp_UploadMappingPath" xml:space="preserve"><value>フォルダーのパス</value></data>
   <data name="Sftp_UploadMappingOpen" xml:space="preserve"><value>フォルダーを開く</value></data>
+  <data name="Sftp_UploadMappingChoose" xml:space="preserve"><value>選択</value></data>
   <data name="Sftp_UploadMappingParent" xml:space="preserve"><value>親フォルダー</value></data>
   <data name="Sftp_UploadMappingInvalidRemote" xml:space="preserve"><value>リモートフォルダーを解決できません。</value></data>
   <data name="Sftp_UploadMappingInvalidLocal" xml:space="preserve"><value>ローカルフォルダーのパスを入力してください。</value></data>
   <data name="Sftp_UploadMappingRemoteUnavailable" xml:space="preserve"><value>リモートフォルダーを開けません: {0}。元のマッピングは変更されていません。</value></data>
+  <data name="Sftp_DragPathTooLong" xml:space="preserve"><value>ドラッグするパスが長すぎます: {0}</value></data>
+  <data name="Sftp_DragNotDropped" xml:space="preserve"><value>先にローカルフォルダーへドロップしてください。</value></data>
+  <data name="Sftp_DragUnsafeCache" xml:space="preserve"><value>ドラッグ用のダウンロードキャッシュを利用できません。</value></data>
+  <data name="Sftp_DragSourceChanged" xml:space="preserve"><value>準備後にリモートファイルが変更されました: {0}</value></data>
+  <data name="Sftp_DragFailed" xml:space="preserve"><value>ドラッグによるダウンロードに失敗しました: {0}</value></data>
+  <data name="Sftp_DragAwaitingDelivery" xml:space="preserve"><value>ダウンロード済み・システムへの受け渡し待ち</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>選択を一時停止</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>未参加</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>すべてのターミナル</value></data>
