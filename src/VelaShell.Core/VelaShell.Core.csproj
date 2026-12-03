@@ -18,6 +18,10 @@
          Core 只动了契约本身(释放全面异步化),没有一处实现细节泄漏进来。 -->
   </ItemGroup>
 
+  <ItemGroup Condition="'$(SignAssembly)' != 'true'">
+    <InternalsVisibleTo Include="VelaShell.Core.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Strings.cs 是手写的强类型访问层(Get/Format + 常用键属性),不用设计器生成。 -->
     <EmbeddedResource Update="Resources\Strings.zh-Hans.resx">

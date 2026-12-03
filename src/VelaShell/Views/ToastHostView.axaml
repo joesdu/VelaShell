@@ -20,8 +20,9 @@
       <Setter Property="MinWidth" Value="260" />
       <Setter Property="MaxWidth" Value="420" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Background" Value="{DynamicResource VelaBgElevated}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
+      <!-- small-flyout 的实心底与强描边:背景资源必须在所有主题中存在,否则底下的文字会透出。 -->
+      <Setter Property="Background" Value="{DynamicResource VelaBgSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
       <Setter Property="BoxShadow" Value="{DynamicResource VelaShadowWindow}" />
     </Style>
     <!-- 分级只改左侧那一道色条,不改整块底色:整块染色在深色主题下会把正文压得读不清,

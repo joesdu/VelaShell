@@ -67,13 +67,20 @@ public sealed class SourcePolledStream(string path, CancellationToken cancellati
 
     private async ValueTask<int> ReadCoreAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, cancellationToken);
-        readCancellation.Token.ThrowIfCancellationRequested();
+        // A relay normally passes its own token (or no per-read token). Link only
+        // two distinct cancellable tokens, rather than allocating for every block.
+        using CancellationTokenSource? readCancellation =
+            _cancellationToken.CanBeCanceled && cancellationToken.CanBeCanceled && _cancellationToken != cancellationToken
+                ? CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, cancellationToken)
+                : null;
+        CancellationToken readToken = readCancellation?.Token
+            ?? (_cancellationToken.CanBeCanceled ? _cancellationToken : cancellationToken);
+        readToken.ThrowIfCancellationRequested();
         if (EndOfStreamObserved) return 0;
-        ReadResult result = await _pipe.Reader.ReadAsync(readCancellation.Token).ConfigureAwait(false);
+        ReadResult result = await _pipe.Reader.ReadAsync(readToken).ConfigureAwait(false);
         try
         {
-            if (result.IsCanceled) throw new OperationCanceledException(_path, readCancellation.Token);
+            if (result.IsCanceled) throw new OperationCanceledException(_path, readToken);
             int copied = (int)Math.Min(buffer.Length, result.Buffer.Length);
             result.Buffer.Slice(0, copied).CopyTo(buffer.Span);
             Interlocked.Add(ref _delivered, copied);

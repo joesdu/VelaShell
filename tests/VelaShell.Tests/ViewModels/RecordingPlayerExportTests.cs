@@ -4,6 +4,7 @@ using System.Text.Json;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using VelaShell.Core.Recording;
+using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 
 namespace VelaShell.Tests.ViewModels;
@@ -21,6 +22,65 @@ public sealed class RecordingPlayerExportTests
     [ClassInitialize]
     public static void Init(TestContext _) =>
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(RecordingPlayerExportTests).Assembly);
+
+    [TestMethod]
+    public Task StreamedExport_MatchesTheStringFormat_AndLeavesTheDestinationOpen() => _session.RunOnUiAsync(async () =>
+    {
+        byte[] text = Encoding.UTF8.GetBytes("中\r\n\u001b[31moutput");
+        RecordingPlayerViewModel vm = Load(new StubStore(new RecordingChunk(0, text[..2]), new RecordingChunk(1234, text[2..])));
+        string expected = vm.BuildAsciicast();
+        using var output = new MemoryStream();
+        await vm.WriteAsciicastAsync(output);
+        Assert.AreEqual(expected, Encoding.UTF8.GetString(output.ToArray()));
+        Assert.IsTrue(output.CanWrite);
+        Assert.IsFalse(output.ToArray().AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+        vm.StopPlayback();
+    });
+
+    [TestMethod]
+    public Task LargeStreamedExport_AvoidsTheWholeFileStringAllocation() => _session.RunOnUiAsync(async () =>
+    {
+        byte[] payload = Encoding.UTF8.GetBytes(new string('x', 64 * 1024));
+        RecordingPlayerViewModel vm = Load(new StubStore([.. Enumerable.Range(0, 100).Select(i => new RecordingChunk(i, payload))]));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        _ = vm.BuildAsciicast();
+        long wholeFileAllocation = GC.GetAllocatedBytesForCurrentThread() - before;
+        using var output = new CountingOutput();
+        before = GC.GetAllocatedBytesForCurrentThread();
+        await vm.WriteAsciicastAsync(output);
+        long streamedAllocation = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.IsLessThan(wholeFileAllocation, streamedAllocation);
+        Assert.IsGreaterThan(100L * payload.Length, output.TotalWritten);
+        Assert.IsLessThan(512 * 1024, output.LargestWrite);
+        vm.StopPlayback();
+    });
+
+    private sealed class CountingOutput : Stream
+    {
+        public long TotalWritten { get; private set; }
+        public int LargestWrite { get; private set; }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => TotalWritten;
+        public override long Position { get => TotalWritten; set => throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            TotalWritten += count;
+            LargestWrite = Math.Max(LargestWrite, count);
+        }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TotalWritten += buffer.Length;
+            LargestWrite = Math.Max(LargestWrite, buffer.Length);
+            return ValueTask.CompletedTask;
+        }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 
     /// <summary>
     /// 以逗号作小数点的区域设置下,事件行仍须是合法的三元素 JSON 数组。

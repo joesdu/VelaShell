@@ -10275,12 +10275,21 @@ Send anyway?</value>
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>Bind upload directories</value></data>
   <data name="Sftp_UploadMappingRemote" xml:space="preserve"><value>Remote directory</value></data>
   <data name="Sftp_UploadMappingLocal" xml:space="preserve"><value>Local directory</value></data>
+  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>Remote:</value></data>
+  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>Local:</value></data>
   <data name="Sftp_UploadMappingPath" xml:space="preserve"><value>Directory path</value></data>
   <data name="Sftp_UploadMappingOpen" xml:space="preserve"><value>Open directory</value></data>
+  <data name="Sftp_UploadMappingChoose" xml:space="preserve"><value>Select</value></data>
   <data name="Sftp_UploadMappingParent" xml:space="preserve"><value>Parent directory</value></data>
   <data name="Sftp_UploadMappingInvalidRemote" xml:space="preserve"><value>The remote directory could not be resolved.</value></data>
   <data name="Sftp_UploadMappingInvalidLocal" xml:space="preserve"><value>Enter a local directory path.</value></data>
   <data name="Sftp_UploadMappingRemoteUnavailable" xml:space="preserve"><value>Cannot open the remote directory: {0}. The previous mapping is unchanged.</value></data>
+  <data name="Sftp_DragPathTooLong" xml:space="preserve"><value>The dragged path is too long: {0}</value></data>
+  <data name="Sftp_DragNotDropped" xml:space="preserve"><value>Drop the files in a local folder first.</value></data>
+  <data name="Sftp_DragUnsafeCache" xml:space="preserve"><value>The drag download cache is unavailable.</value></data>
+  <data name="Sftp_DragSourceChanged" xml:space="preserve"><value>The remote file changed after preparation: {0}</value></data>
+  <data name="Sftp_DragFailed" xml:space="preserve"><value>Drag download failed: {0}</value></data>
+  <data name="Sftp_DragAwaitingDelivery" xml:space="preserve"><value>Downloaded; waiting for the system</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>Pause selected</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>Not joined</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>All terminals</value></data>

@@ -134,11 +134,14 @@ public sealed class LineDiffResult
         }
         int count = Lines.Count;
         bool[] keep = new bool[count];
+        int markedThrough = -1;
         for (int i = 0; i < count; i++)
         {
             if (Lines[i].Kind == DiffLineKind.Context) continue;
             int from = Math.Max(0, i - context), to = Math.Min(count - 1, i + context);
-            for (int j = from; j <= to; j++) keep[j] = true;
+            from = Math.Max(from, markedThrough + 1);
+            if (from <= to) Array.Fill(keep, true, from, to - from + 1);
+            markedThrough = Math.Max(markedThrough, to);
         }
         var result = new List<DiffLine>();
         int hidden = 0;
@@ -175,10 +178,13 @@ public sealed class LineDiffResult
         IReadOnlyList<DiffLine> collapsed = Collapse(context);
         var sb = new StringBuilder();
         int index = 0;
+        int precedingOld = 0, precedingNew = 0;
         while (index < collapsed.Count)
         {
             if (collapsed[index].Kind == DiffLineKind.Gap)
             {
+                precedingOld += collapsed[index].HiddenCount;
+                precedingNew += collapsed[index].HiddenCount;
                 index++;
                 continue;
             }
@@ -200,8 +206,10 @@ public sealed class LineDiffResult
                 }
             }
             // 一侧为空时 git 写「上一行的行号,0」
-            if (oldCount == 0) oldStart = PrecedingNumber(collapsed, index, old: true);
-            if (newCount == 0) newStart = PrecedingNumber(collapsed, index, old: false);
+            if (oldCount == 0) oldStart = precedingOld;
+            if (newCount == 0) newStart = precedingNew;
+            if (oldCount > 0) precedingOld = oldStart + oldCount - 1;
+            if (newCount > 0) precedingNew = newStart + newCount - 1;
             sb.Append("@@ -").Append(oldStart).Append(',').Append(oldCount)
               .Append(" +").Append(newStart).Append(',').Append(newCount).Append(" @@\n");
             for (int i = index; i < end; i++)
@@ -219,26 +227,6 @@ public sealed class LineDiffResult
         return sb.ToString();
     }
 
-    /// <summary>某段开头之前、在这一侧最后出现的行号(找不到为 0)。</summary>
-    private int PrecedingNumber(IReadOnlyList<DiffLine> collapsed, int index, bool old)
-    {
-        DiffLine first = collapsed[index];
-        int at = -1;
-        for (int i = 0; i < Lines.Count; i++)
-        {
-            if (ReferenceEquals(Lines[i], first))
-            {
-                at = i;
-                break;
-            }
-        }
-        for (int i = at - 1; i >= 0; i--)
-        {
-            int number = old ? Lines[i].OldNumber : Lines[i].NewNumber;
-            if (number > 0) return number;
-        }
-        return 0;
-    }
 }
 
 /// <summary>
