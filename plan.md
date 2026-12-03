@@ -4263,3 +4263,9 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **测试**:改写 `RepeatedReadsAndSeek_UseOneDownload_AndCompletionClosesStreamsTheShellNeverDisposes`(完成后不 Dispose 流也删缓存,其后读取抛 `ObjectDisposedException`);新增 `Cleanup_SkipsAnUnreadableLease_AndKeepsSweepingTheRest`,修复前失败、修复后通过。
 - **验证**:合并结果 Debug 全解决方案 `-warnaserror` 构建 0 警告 / 0 错误。`VelaShell.Tests` 全量 3723 通过、25 跳过、0 失败;`VelaShell.Core.Tests` 全量 1637 通过、56 跳过、0 失败;`VelaShell.Controls.Tests` 31 项通过;AI 插件 LineDiff 26 项、终端 SemanticMatcher 17 项、Infrastructure SessionMetrics 12 项定向通过。设 `VELASHELL_SHELL_DRAG_TESTS=1` 后真实 Windows Shell 文件夹接收用例通过(无 [SKIP])。其余测试工程这次没跑;未做真实远端拖到资源管理器的手工验收。
 - **未解决的风险**:`DoDragDrop` 在 UI 线程(STA)上运行,资源管理器跨进程读取 IStream 时,调用按 COM 规则回到这条线程;`CachedStream.Read` 在那里同步等待整个文件下载完成。大文件拖出期间界面可能卡住;若上传批次占满全部传输名额,还可能互相等待。仓库里的 Shell 集成用例把源放在独立的 STA 线程、且没有名额争用,覆盖不到这条路径。合并前需在真实远端上手工拖一个大文件到资源管理器核对界面响应。
+
+## 383. 拖出到资源管理器:IStream 改由 MTA 提供 (2026-12-03)
+
+- **问题**(即 §382 的未解决风险):`GetData` 在 UI 线程(STA)上把 `FileContents` 流交出去。资源管理器在自己的进程里读,COM 把每次 `IStream::Read` 派回封送它的套间,也就是 UI 线程;`CachedStream.Read` 在那里等下载,大文件拖出期间界面跟着卡。
+- **修复**:`ExportFromMta` 在一条 MTA 线程上以 `MSHCTX_LOCAL` 封送流(`CoIncrementMTAUsage` 保住 MTA 和其中的存根),回到 STA 解封得到代理交给 Shell;代理再被封送时转交的是 MTA 那份引用,资源管理器的调用落在 RPC 工作线程上。另一半是 `ExportStream` 通过 `ICustomQueryInterface` 拒绝 `IMarshal` / `IAgileObject`:.NET 对象默认是敏捷的(带自由线程封送器),COM 在本进程解封时会直接还回对象本身,代理不会出现 —— 只做 MTA 封送时 STA 拿到的仍是原对象(诊断实测)。
+- **测试**:新增 `ContentsStream_HandedOutOnTheUiApartment_IsAProxyToTheMta_SoReadsNeverRunOnTheUiThread`:在 STA 上取流必须得到代理且读得出内容;只有 MTA 封送、没拒绝敏捷接口时它失败。拖出相关 18 项(含 `VELASHELL_SHELL_DRAG_TESTS=1` 的真实 Shell 用例)通过。仍未做真实远端拖到资源管理器的手工验收。

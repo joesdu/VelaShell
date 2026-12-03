@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
@@ -107,7 +108,8 @@ internal static partial class WindowsRemoteFileDrag
                 }
                 if (InDragLoop) { throw new COMException(null, unchecked((int)0x8000000A)); }
                 var stream = new ExportStream(download, format.lindex);
-                medium = new() { tymed = TYMED.TYMED_ISTREAM, unionmember = Marshal.GetComInterfaceForObject(stream, typeof(IStream)) };
+                try { medium = new() { tymed = TYMED.TYMED_ISTREAM, unionmember = ExportFromMta(stream) }; }
+                catch { stream.Dispose(); throw; }
                 return;
             }
             byte[] bytes = format.cfFormat == DescriptorFormat ? Descriptors(download.Entries, download.PreserveTimestamps)
@@ -177,6 +179,68 @@ internal static partial class WindowsRemoteFileDrag
         ~ExportDataObject() => download.Complete(false, new OperationCanceledException());
     }
 
+    // Explorer reads FileContents from its own process, and COM runs each incoming call in the apartment that
+    // marshaled the interface. GetData runs on the UI STA, so a stream marshaled there would run every
+    // IStream::Read (which waits for the download) on the UI thread: the window stops painting for as long as a
+    // large file takes. Marshal it from the MTA instead. The Shell's calls then land on RPC worker threads, and the
+    // STA hands back a proxy whose own marshaling forwards that MTA reference rather than adding a stub here.
+    private static readonly Lazy<nint> MtaUsage = new(static () =>
+    {
+        // Keeps the MTA, and the stubs that live in it, alive even when no other thread is in it.
+        Marshal.ThrowExceptionForHR(CoIncrementMTAUsage(out nint cookie));
+        return cookie;
+    });
+
+    internal static nint ExportFromMta(ExportStream stream)
+    {
+        _ = MtaUsage.Value;
+        nint unknown = Marshal.GetComInterfaceForObject(stream, typeof(IStream));
+        try
+        {
+            nint packet = 0;
+            Exception? failure = null;
+            var worker = new Thread(() =>
+            {
+                try { packet = MarshalForAnotherProcess(unknown); }
+                catch (Exception ex) { failure = ex; }
+            }) { IsBackground = true, Name = "Drag export marshal" };
+            worker.SetApartmentState(ApartmentState.MTA);
+            worker.Start();
+            worker.Join();
+            if (failure is not null) { ExceptionDispatchInfo.Capture(failure).Throw(); }
+            // In the MTA itself (tests, or a caller already off the UI thread) this yields the object directly.
+            Guid iid = typeof(IStream).GUID;
+            Marshal.ThrowExceptionForHR(CoGetInterfaceAndReleaseStream(packet, in iid, out nint exported));
+            return exported;
+        }
+        finally { Marshal.Release(unknown); }
+    }
+
+    private static unsafe nint MarshalForAnotherProcess(nint unknown)
+    {
+        Marshal.ThrowExceptionForHR(CoInitializeEx(0, 0)); // COINIT_MULTITHREADED
+        try
+        {
+            Marshal.ThrowExceptionForHR(CreateStreamOnHGlobal(0, true, out nint packet));
+            try
+            {
+                Guid iid = typeof(IStream).GUID;
+                // MSHCTX_LOCAL, not INPROC: a CCW is free-threaded in-process, which would only hand back the raw
+                // pointer; for another process it gets a real stub, created in this (multithreaded) apartment.
+                Marshal.ThrowExceptionForHR(CoMarshalInterface(packet, in iid, unknown, 0, 0, 0));
+                var seek = (delegate* unmanaged[Stdcall]<nint, long, uint, nint, int>)(*(*(nint**)packet + 5));
+                Marshal.ThrowExceptionForHR(seek(packet, 0, 0, 0)); // IStream::Seek back to the start
+                return packet;
+            }
+            catch
+            {
+                Marshal.Release(packet);
+                throw;
+            }
+        }
+        finally { CoUninitialize(); }
+    }
+
     internal static FORMATETC Format(short format, TYMED medium, int index = -1) =>
         new() { cfFormat = format, dwAspect = DVASPECT.DVASPECT_CONTENT, tymed = medium, lindex = index };
 
@@ -210,8 +274,10 @@ internal static partial class WindowsRemoteFileDrag
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    internal sealed class ExportStream : IStream, IDisposable
+    internal sealed class ExportStream : IStream, IDisposable, ICustomQueryInterface
     {
+        private static readonly Guid MarshalIid = new("00000003-0000-0000-C000-000000000046");
+        private static readonly Guid AgileObjectIid = new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90");
         private readonly RemoteDragDownload _download;
         private readonly int _index;
         private readonly Stream _stream;
@@ -295,6 +361,14 @@ internal static partial class WindowsRemoteFileDrag
         public void UnlockRegion(long offset, long count, int type) => throw new COMException(null, unchecked((int)0x80030001));
         public void SetSize(long size) => throw new COMException(null, unchecked((int)0x80030005));
         public void Write(byte[] bytes, int count, nint written) => throw new COMException(null, unchecked((int)0x80030005));
+        // A .NET object is agile by default (it hands out the free-threaded marshaler), and COM then short-circuits
+        // the MTA reference back to the object itself in whatever apartment unmarshals it, the UI STA included.
+        // Refusing both makes it an ordinary apartment-bound object: its stub stays where ExportFromMta created it.
+        public CustomQueryInterfaceResult GetInterface(ref Guid iid, out nint ppv)
+        {
+            ppv = 0;
+            return iid == MarshalIid || iid == AgileObjectIid ? CustomQueryInterfaceResult.Failed : CustomQueryInterfaceResult.NotHandled;
+        }
         public void Dispose() { lock (_gate) { _stream.Dispose(); } GC.SuppressFinalize(this); }
         ~ExportStream() => _stream.Dispose();
     }
@@ -305,6 +379,18 @@ internal static partial class WindowsRemoteFileDrag
     private static partial int OleInitialize(nint reserved);
     [LibraryImport("ole32.dll", EntryPoint = "OleUninitialize")]
     private static partial void OleUninitialize();
+    [LibraryImport("ole32.dll", EntryPoint = "CoIncrementMTAUsage")]
+    private static partial int CoIncrementMTAUsage(out nint cookie);
+    [LibraryImport("ole32.dll", EntryPoint = "CoInitializeEx")]
+    private static partial int CoInitializeEx(nint reserved, uint flags);
+    [LibraryImport("ole32.dll", EntryPoint = "CoUninitialize")]
+    private static partial void CoUninitialize();
+    [LibraryImport("ole32.dll", EntryPoint = "CreateStreamOnHGlobal")]
+    private static partial int CreateStreamOnHGlobal(nint global, [MarshalAs(UnmanagedType.Bool)] bool deleteOnRelease, out nint stream);
+    [LibraryImport("ole32.dll", EntryPoint = "CoMarshalInterface")]
+    private static partial int CoMarshalInterface(nint stream, in Guid iid, nint unknown, uint destinationContext, nint destination, uint flags);
+    [LibraryImport("ole32.dll", EntryPoint = "CoGetInterfaceAndReleaseStream")]
+    private static partial int CoGetInterfaceAndReleaseStream(nint stream, in Guid iid, out nint result);
     // STGMEDIUM's managed pUnkForRelease is non-blittable. Our exported media always have a null release owner.
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeMedium { internal int Type; internal nint Union; internal nint ReleaseOwner; }

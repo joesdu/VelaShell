@@ -77,6 +77,45 @@ public sealed class WindowsRemoteFileDragTests
     }
 
     [TestMethod]
+    public async Task ContentsStream_HandedOutOnTheUiApartment_IsAProxyToTheMta_SoReadsNeverRunOnTheUiThread()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Inconclusive("Windows COM apartment test."); return; }
+        using var tree = new RemoteDragDownloadTests.ExportTree();
+        using var download = tree.Download();
+        await download.PrepareAsync([tree.Add("/file")]);
+        var data = new WindowsRemoteFileDrag.ExportDataObject(download, "VFTP|/file");
+        data.StartOperation(0);
+        Exception? failure = null;
+        var ui = new Thread(() =>
+        {
+            try
+            {
+                FORMATETC contents = WindowsRemoteFileDrag.Format(WindowsRemoteFileDrag.ContentsFormat, TYMED.TYMED_ISTREAM, 0);
+                data.GetData(ref contents, out STGMEDIUM medium);
+                try
+                {
+                    // Explorer's cross-process calls run where the stream was marshaled. Our own CCW here would mean
+                    // they run on this thread; a proxy means the stub, and every blocking Read, live in the MTA.
+                    object handed = Marshal.GetObjectForIUnknown(medium.unionmember);
+                    Assert.IsTrue(Marshal.IsComObject(handed), "The UI apartment must hand out a proxy to the MTA, not its own stream.");
+                    Assert.AreEqual("abc", System.Text.Encoding.UTF8.GetString(ReadNative(medium.unionmember)));
+                    Marshal.ReleaseComObject(handed);
+                }
+                finally { WindowsRemoteFileDrag.ReleaseStgMedium(ref medium); }
+            }
+            catch (Exception ex) { failure = ex; }
+        }) { IsBackground = true };
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        Assert.IsTrue(ui.Join(TimeSpan.FromSeconds(15)), "Exporting the stream must not hang the UI apartment.");
+        if (failure is not null) { ExceptionDispatchInfo.Capture(failure).Throw(); }
+        Assert.AreEqual(1, tree.Downloads);
+        data.EndOperation(0, 0, 1);
+        Assert.IsTrue(download.IsCompleted);
+        GC.KeepAlive(data);
+    }
+
+    [TestMethod]
     public async Task Stream_CloneSeekCopyAndStatShareOneDownload_AndCancelIsNotSuccess()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Inconclusive("Windows IStream test."); return; }
