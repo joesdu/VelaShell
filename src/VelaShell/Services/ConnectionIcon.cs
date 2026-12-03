@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using VelaShell.Controls.Controls;
 using VelaShell.Core.Models;
 using VelaShell.PluginSdk;
 
@@ -11,11 +12,18 @@ namespace VelaShell.Services;
 /// <remarks>
 /// 三样必须一起走。只传几何的话,一个视框 1024 的品牌 logo 会被按 24 缩放 ——
 /// 放大四十多倍,屏幕上什么也看不见;而把实心图形拿去描边,得到的是它的轮廓线。
+/// <para>
+/// 用户挑的多色 logo 走 <see cref="Glyph" />:那是一层层各自上色的图形,一条几何装不下,
+/// 视框与颜色都在图形自己身上。两者恰有一个非空。
+/// </para>
 /// </remarks>
 public sealed class TabIcon
 {
-    /// <summary>要绘制的路径几何。</summary>
-    public required Geometry Geometry { get; init; }
+    /// <summary>要绘制的路径几何;多色 logo 时为 null(见 <see cref="Glyph" />)。</summary>
+    public Geometry? Geometry { get; init; }
+
+    /// <summary>多色 logo(<see cref="SessionTabIcons" /> 里 IsLogo 的那些);单色字形时为 null。</summary>
+    public ColorGlyph? Glyph { get; init; }
 
     /// <summary>几何的原生视框边长,默认 24(lucide)。</summary>
     public double ViewBoxSize { get; init; } = 24d;
@@ -84,7 +92,12 @@ public static class ConnectionIcon
     /// <summary>按资源键取宿主图标集里的几何(连接对话框的图标选择器、资源管理器的会话行也用它);取不到为 null。</summary>
     /// <param name="key">资源键(<c>Icon.&lt;name&gt;</c>)。</param>
     /// <returns>几何,或 null(键错了,或无头测试里没有资源字典)。</returns>
-    public static Geometry? GeometryFor(string? key) => key is null ? null : Resolve(key);
+    public static Geometry? GeometryFor(string? key) => key is null ? null : Resolve(key) as Geometry;
+
+    /// <summary>按资源键取多色 logo(<c>Icon.logo-*</c>);取不到、或那个键是单色几何时为 null。</summary>
+    /// <param name="key">资源键。</param>
+    /// <returns>多色图形,或 null。</returns>
+    public static ColorGlyph? GlyphFor(string? key) => key is null ? null : Resolve(key) as ColorGlyph;
 
     /// <summary>
     /// 插件面板标签页的图标:插件自报的优先,没有就是通用插头。
@@ -131,11 +144,18 @@ public static class ConnectionIcon
     }
 
     private static TabIcon? FromKey(string? key) =>
-        key is not null && Resolve(key) is { } geometry ? new() { Geometry = geometry } : null;
+        key is null
+            ? null
+            : Resolve(key) switch
+            {
+                Geometry geometry => new() { Geometry = geometry },
+                ColorGlyph glyph => new() { Glyph = glyph },
+                _ => null
+            };
 
-    private static Geometry? Resolve(string key) =>
+    private static object? Resolve(string key) =>
         Application.Current is { } app
         && app.Resources.TryGetResource(key, app.ActualThemeVariant, out object? value)
-            ? value as Geometry
+            ? value
             : null;
 }

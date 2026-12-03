@@ -192,7 +192,8 @@
                         </Button>
                         <pc:LucideIcon Grid.Column="0" Classes="session-icon" Width="12" Height="12" HorizontalAlignment="Center"
                                        Data="{Binding TabIconId, Converter={x:Static conv:TabIconIdToGeometryConverter.Instance}}"
-                                       IsVisible="{Binding $self.Data, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                       Glyph="{Binding TabIconId, Converter={x:Static conv:TabIconIdToGlyphConverter.Instance}}"
+                                       IsVisible="{Binding TabIconId, Converter={x:Static ObjectConverters.IsNotNull}}"
                                        Foreground="{DynamicResource VelaTextPrimary}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Classes="matrix-label" Text="{Binding Label}" ToolTip.Tip="{Binding Label}" />
                       </Grid>

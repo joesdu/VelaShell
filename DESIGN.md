@@ -341,6 +341,11 @@ Guarded by `DialogButtonStyleTests`.
 - Custom Avalonia control rendering Lucide path data
 - Properties: `Data="{StaticResource Icon.xxx}"`, `Width`, `Height`, `Foreground`
 - Icon geometries defined in `Icons.axaml` as `StreamGeometry` with key pattern `Icon.<name>`
+- `Glyph=` draws a multi-color logo instead (`pc:ColorGlyph`: filled layers, each with its own brand color, plus the
+  source viewBox; non-square boxes are fitted by the long side and centered). The tab icon logos live in
+  `Themes/TabLogoIcons.axaml` as `Icon.logo-<name>`. A layer without a color takes `Foreground`: that is how the
+  black parts of a source SVG stay visible on dark themes. Brand colors are literals there on purpose (the logo *is* the
+  brand, like the About page gradient); they never appear in views.
 
 #### ColorPickerField (`ctl:ColorPickerField`, `src/VelaShell/Controls`)
 - **Every place a user picks a color uses it** — Settings → Appearance (accent, terminal foreground / background /
@@ -365,10 +370,14 @@ Guarded by `DialogButtonStyleTests`.
   (`DefaultIconKey`) and `EmptyText` ("Follow protocol"), both in `VelaTextMuted`.
 - Flyout (bare content on the global `FlyoutPresenter` chrome, 224 wide): a wrap of 28px cells (`CornerRadius:4`,
   1px `VelaBorderPrimary`, 15px stroked icon in `VelaTextSecondary`; hover `VelaBgHover` + `VelaTextPrimary`; the current
-  one outlined in `VelaTextPrimary` 2px with its icon in `VelaAccent`; `:focus-visible` `VelaAccent` 2px) → a
+  one outlined in `VelaTextPrimary` 2px with its icon in `VelaAccent`; `:focus-visible` `VelaAccent` 2px) →
+  a 1px `VelaBorderPrimary` divider → a second wrap of the same cells holding the multi-color logos (operating systems,
+  databases, clouds), drawn in their own colors → a
   full-width `VelaOutlineButtonTheme` "Follow protocol" button, disabled while nothing is picked.
 - A click writes back and closes the flyout. The list is `SessionTabIcons` in Core (ids are lucide names, every one must
-  exist in `Icons.axaml`); each cell's tooltip and automation name is the icon's localized name.
+  exist in `Icons.axaml`; logos are `logo-<name>` with `IsLogo`, every one must exist in `TabLogoIcons.axaml`); each
+  cell's tooltip and automation name is the icon's localized name (brand names keep their official spelling per language: untranslated, except Alibaba Cloud /
+  Tencent Cloud, which are 阿里云 / 腾讯云 in Chinese).
 
 #### Type tile (`TypeTileTheme` in `ConnectionProfileView.axaml`)
 - The connection dialog's "choose a type" step: when one plugin tab carries several connection types (database:

@@ -16,6 +16,10 @@ namespace VelaShell.Controls.Controls;
 /// 那些 logo 通常是实心填充、而且视图框不是 24 —— 用描边去画一个实心 logo,得到的是它的
 /// 轮廓线,一团糊。宿主自己的图标集一律不碰这两个属性,保持 lucide 的描边语言。
 /// </para>
+/// <para>
+/// <see cref="Glyph" /> 是第三种画法:多色 logo(标签页图标里的系统 / 数据库 / 云厂商),一层层各自上色。
+/// 置了它就只画它,<see cref="Data" /> / <see cref="Fill" /> / <see cref="ViewBoxSize" /> 都不看。
+/// </para>
 /// </remarks>
 public class LucideIcon : Control
 {
@@ -35,8 +39,22 @@ public class LucideIcon : Control
     public static readonly StyledProperty<double> ViewBoxSizeProperty =
         AvaloniaProperty.Register<LucideIcon, double>(nameof(ViewBoxSize), 24d);
 
+    /// <summary>多色图形;非空时只画它(见 <see cref="ColorGlyph" />)。</summary>
+    public static readonly StyledProperty<ColorGlyph?> GlyphProperty =
+        AvaloniaProperty.Register<LucideIcon, ColorGlyph?>(nameof(Glyph));
+
     static LucideIcon() =>
-        AffectsRender<LucideIcon>(DataProperty, ForegroundProperty, FillProperty, ViewBoxSizeProperty);
+        AffectsRender<LucideIcon>(DataProperty, ForegroundProperty, FillProperty, ViewBoxSizeProperty, GlyphProperty);
+
+    /// <summary>
+    /// 多色图形(品牌 / 系统 logo)。**置了它就只画它**:各层用自己的颜色,没给颜色的层用 <see cref="Foreground" />;
+    /// 视框取图形自带的,不看 <see cref="ViewBoxSize" />。
+    /// </summary>
+    public ColorGlyph? Glyph
+    {
+        get => GetValue(GlyphProperty);
+        set => SetValue(GlyphProperty, value);
+    }
 
     /// <summary>要绘制的 lucide 路径几何(以其原生 24×24 视图框为准)。</summary>
     public Geometry? Data
@@ -87,6 +105,11 @@ public class LucideIcon : Control
     /// <summary>使用当前前景画刷绘制图标几何(置了 <see cref="Fill" /> 则改为填充)。</summary>
     public override void Render(DrawingContext context)
     {
+        if (Glyph is { } glyph)
+        {
+            RenderGlyph(context, glyph);
+            return;
+        }
         Geometry? geometry = Data;
         IBrush? fill = Fill;
         IBrush? brush = fill ?? Foreground;
@@ -118,6 +141,34 @@ public class LucideIcon : Control
             // 每个每次重绘都新建一支可变 Pen(框架还要再快照一次)纯属白扔。
             IPen pen = _pens.Get(brush, 2, PenLineCap.Round, PenLineJoin.Round);
             context.DrawGeometry(null, pen, geometry);
+        }
+    }
+
+    /// <summary>
+    /// 画多色图形:按长边等比缩进控件并居中(logo 的视框不一定是正方形,拉满会压扁),逐层填充。
+    /// </summary>
+    private void RenderGlyph(DrawingContext context, ColorGlyph glyph)
+    {
+        double w = Bounds.Width, h = Bounds.Height;
+        double boxW = glyph.ViewBoxWidth, boxH = glyph.ViewBoxHeight;
+        if (w <= 0 || h <= 0 || !(boxW > 0) || !(boxH > 0) || !double.IsFinite(boxW) || !double.IsFinite(boxH))
+        {
+            return;
+        }
+        double scale = Math.Min(w / boxW, h / boxH);
+        var offset = new Point((w - boxW * scale) / 2, (h - boxH * scale) / 2);
+        IBrush? foreground = Foreground;
+
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
+        {
+            foreach (ColorGlyphLayer layer in glyph.Layers)
+            {
+                // 只填不描:与插件的实心图标同一个道理,描边会给每个色块套一圈轮廓。
+                if (layer.Data is { } data && (layer.Fill ?? foreground) is { } brush)
+                {
+                    context.DrawGeometry(brush, null, data);
+                }
+            }
         }
     }
 }

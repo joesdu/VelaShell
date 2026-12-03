@@ -4199,3 +4199,19 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 验证:`dotnet build` 宿主与测试工程 0 警告 0 错误;新增 `MasterPasswordLockScreenTests` 8 条(锁定盖上锁屏且命令不执行、交互式请求等锁屏、恢复码解开留在锁屏设新密码、解不了锁时先不解锁、忘了主密码返回、临时盖上的在其实没锁时收起、没开主密码不盖、快速解锁按钮与设置提示)与 `LockScreenUiTests` 2 条(headless:真服务输主密码回车解锁、替身服务锁屏出现时自动发起一次 Windows Hello、取消后留在锁屏再点按钮解锁);`VelaShell.Tests` 全量 3680 过、24 跳过(既有的平台 / 环境跳过)。锁屏的几种样子用 headless Skia 画成 PNG 看过(深色、中英)。⚠️ 真窗口里没点过:Windows Hello 系统框在锁屏上弹出的前后层次、空闲锁定时窗口在后台再回到前台才发起、藏起来的非模态窗口再显示的位置。
 
 **同日补:锁定后立刻被静默解开。** 用户反馈点了锁定马上又解开、没输 PIN(这台机器的 Windows Hello 只有 PIN)。日志里每次 `Locked` 后约 0.2 秒就是 `Unlocked 1 key(s) with the quick unlock`:锁屏一出现就自动发起解密,而 Microsoft Passport 提供程序默认复用最近一次验证(开启快速解锁时输的那次 PIN),`NCryptDecrypt` 静默成功。本机探测(只设属性、不解密):旧密钥的 `PinCacheIsGestureRequired` 是 0;在已建好的密钥上设它返回成功但不持久(重新打开又是 0),finalize 之前设则持久。修复:`WindowsHelloQuickUnlock.Enroll` 在 `NCryptFinalizeKey` 之前设 `PinCacheIsGestureRequired = 1`;`Retrieve` 每次解密前在句柄上再设一次并 `PinCacheClear`(清本进程的 PIN 缓存),旧密钥记一条日志建议关掉再开快速解锁。锁屏:刚刚锁定(手动 / 空闲 / 系统锁屏,`LockScreenDefersQuickUnlock`)时不在锁屏出现的那一刻自动发起,等窗口下一次回到前台或用户点按钮;启动时照旧马上发起。新增 `LockScreenUiTests.RightAfterLocking_DoesNotPromptByItself`;`VelaShell.Tests` 全量 3681 过、24 跳过。⚠️ 旧密钥在句柄上补设能不能逼出 PIN 框要真机确认;确认不了就关掉再开快速解锁换新密钥。
+
+## 375. 标签页图标加入 35 个多色 logo:系统、数据库、云厂商(2026-12-03)
+
+§240 的按会话标签页图标只有 23 枚 lucide 单色字形,答的是「这台是干什么的」;用户要的是一眼看出「这台跑的是什么」—— Ubuntu / CentOS / Windows / MySQL / Redis / AWS。用户给了两批 iconfont 导出的 SVG(先 33 个,同日又补阿里云、腾讯云 2 个;全是 `<path d fill>`,无变换、无渐变),全部收进清单。
+
+- **类型**:logo 是好几块各自上色的实心形状,一条 `Geometry` 装不下,新增 `VelaShell.Controls.Controls.ColorGlyph`(`ViewBoxWidth` / `ViewBoxHeight` + `[Content] Layers`,每层 `ColorGlyphLayer { Data, Fill }`)。`LucideIcon` 加 `Glyph` 属性:置了就只画它,各层只填不描,按长边等比缩进控件并居中(mariadb 1607×1024、RHEL 1158×1024 这类非正方形视框不会被压扁)。
+- **资源**:`src/VelaShell.Controls/Themes/TabLogoIcons.axaml`,键 `Icon.logo-<id>`,`App.axaml` 与 `VelaHeadlessApp` 紧跟 `Icons.axaml` 合并。没塞进 `Icons.axaml`:那张是进程内插件按键名取的 lucide 字形(见其文件头)。路径与色值逐字照抄原稿,只在每条路径前加 `F1` —— SVG 默认 nonzero,Avalonia 路径默认 EvenOdd,不加的话重叠子路径会被挖空。
+- **前景色**:原稿没写颜色的两个(Apple、Linux Mint)与接近黑色的单色部分(AWS 字样 `#252F3E`、Kali `#1e010c`、RHEL `#152935`、MariaDB `#002B64`)不写 `Fill`,随控件前景色 —— 照抄的话在深色主题里看不见。Tux 的黑身子留着(有白肚皮衬)。
+- **色值字面量**:AGENTS.md 不许在 XAML / C# 写颜色字面量;这里刻意保留,理由与 AboutPage 的品牌渐变相同(品牌色就是 logo 本身,不随主题变),集中在 Themes 下这一个资源字典里,`NoColorLiteralsTests` 扫的 Views 下没有。
+- **清单**:`SessionTabIconChoice` 加 `IsLogo`;`SessionTabIcons.All` 追加 35 项(系统 17、数据库 13、云 5),id `logo-<名字>`;名字键 `TabIcon_Logo_*` 五份 resx 都加,品牌名用各语言的官方写法:大多不翻译,阿里云 / 腾讯云在简繁中文里写中文名(阿里云 / 阿里雲、腾讯云 / 騰訊雲),英日韩写 Alibaba Cloud / Tencent Cloud。`ConnectionIcon.Resolve` 改为返回 object,`FromKey` 按类型给 `TabIcon { Geometry }` 或 `TabIcon { Glyph }`(`TabIcon.Geometry` 因此可空),新增 `GlyphFor`。
+- **画的地方**:终端 / SFTP / 插件工作台三种标签模板多绑一个 `Glyph`;资源管理器的会话行与「同步输入频道」窗口的行用新转换器 `TabIconIdToGlyphConverter`(频道窗口的可见性从 `$self.Data` 非空改为 `TabIconId` 非空)。插件面板标签与选类型磁贴走 `ForPanel`,不会是 logo,没动。
+- **图标字段**:浮层里 logo 另起一块(`LogoPanel`),与上面的单色字形之间一条 1px `VelaBorderPrimary` 分隔线。
+
+文档:`DESIGN.md` §5.2 LucideIcon / IconPickerField;`manual.md` / `manual.en.md` 新建连接一节补一句。velashell-docs `host/交互与界面规格.md`(中英)§13.1 的「23 枚、存 lucide 字形名」需要跟着改。
+
+验证:`VelaShell.Tests` 构建 0 警告 0 错误;`SessionTabIcon*` / `ChannelManager*` / `SessionTree*` / `ConnectionProfile*` / 本地化 / `NoColorLiterals` 392 条过,`VelaShell.Core.Tests` 本地化 59 条过。新增 `SessionTabIconCatalogUiTests` 两条(挑了 logo 后标签、资源管理器、图标字段画的是同一枚;Windows 四层四色、Apple 各层随前景)并把逐个解析那条扩到 logo。headless 测试不真画,另用临时 Skia 程序把 33 个 logo 在深浅两套背景下按 15px / 44px 渲染成 PNG 目检:填充规则、比例、前景色都对;Kali、MySQL 海豚、Db2 / HBase 字样这类细线稿在 15px 下偏淡,是原稿如此。
