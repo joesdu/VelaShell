@@ -19,10 +19,16 @@
 #   * Linux 上多编一遍 runtime-async=off,专扫 Span / ref struct 跨 await(CS4007),理由见那一步。
 name: CI
 
+# 只改 Markdown(手册、README、AGENTS.md、plan.md …)与发版日志 changelogs/ 的推送和 PR 不跑:
+# 没有测试读这些文件,main 也没设必须通过的检查,纯文档 PR 不跑不会卡合并。
+# paths-ignore 只在「改动全部命中」时才跳过 —— 文档与代码混在一起的 PR 照常跑全套。
+# 要对纯文档改动手动跑一遍,用 workflow_dispatch。
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'changelogs/**']
   pull_request:
+    paths-ignore: ['**.md', 'changelogs/**']
   workflow_dispatch:
 
 # 同一分支上新推送会取消上一次还在跑的检查:PR 连推几次时不必把 runner 全占满。
