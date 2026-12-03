@@ -22,7 +22,7 @@ public sealed class LinuxReleaseAssetTests
     [TestMethod]
     public void AppImage_IsRecognizedFromTheRuntimeVariables() =>
         Assert.AreEqual(LinuxInstallKind.AppImage, Detect("/tmp/.mount_VelaShAbc123/usr/bin/",
-            appImage: "/home/u/Apps/VelaShell-1.7.3-linux-x64.AppImage", appDir: "/tmp/.mount_VelaShAbc123"));
+            appImage: "/home/u/Apps/VelaShell-1.7.3-x86_64.AppImage", appDir: "/tmp/.mount_VelaShAbc123"));
 
     /// <summary>从别的 AppImage 里开的终端把 APPIMAGE 带了进来,但我们并不在那个挂载点里:不算 AppImage。</summary>
     [TestMethod]
@@ -60,8 +60,8 @@ public sealed class LinuxReleaseAssetTests
     [DataRow(LinuxInstallKind.Deb, "linux-arm64", "velashell_1.7.3_arm64.deb")]
     [DataRow(LinuxInstallKind.Rpm, "linux-x64", "velashell-1.7.3-1.x86_64.rpm")]
     [DataRow(LinuxInstallKind.Rpm, "linux-arm64", "velashell-1.7.3-1.aarch64.rpm")]
-    [DataRow(LinuxInstallKind.AppImage, "linux-x64", "VelaShell-1.7.3-linux-x64.AppImage")]
-    [DataRow(LinuxInstallKind.AppImage, "linux-arm64", "VelaShell-1.7.3-linux-arm64.AppImage")]
+    [DataRow(LinuxInstallKind.AppImage, "linux-x64", "VelaShell-1.7.3-x86_64.AppImage")]
+    [DataRow(LinuxInstallKind.AppImage, "linux-arm64", "VelaShell-1.7.3-aarch64.AppImage")]
     [DataRow(LinuxInstallKind.Portable, "linux-x64", "VelaShell-1.7.3-linux-x64.tar.gz")]
     [DataRow(LinuxInstallKind.Portable, "linux-arm64", "VelaShell-1.7.3-linux-arm64.tar.gz")]
     public void KnownInstall_LinksStraightToItsPackage(LinuxInstallKind kind, string rid, string expected)
@@ -79,7 +79,7 @@ public sealed class LinuxReleaseAssetTests
     [TestMethod]
     [DataRow(LinuxInstallKind.Deb, null)]
     [DataRow(LinuxInstallKind.Rpm, null)]
-    [DataRow(LinuxInstallKind.AppImage, "VelaShell-2.0.0-preview.1-linux-x64.AppImage")]
+    [DataRow(LinuxInstallKind.AppImage, "VelaShell-2.0.0-preview.1-x86_64.AppImage")]
     [DataRow(LinuxInstallKind.Portable, "VelaShell-2.0.0-preview.1-linux-x64.tar.gz")]
     public void PreRelease_DebAndRpmFallBackToTheTagPage(LinuxInstallKind kind, string? expected)
     {

@@ -12,7 +12,7 @@ public sealed record LinuxUpdateLink(Uri Url, string? AssetName);
 /// <remarks>
 /// <para>
 /// 产物名照 <c>.github/workflows/release.yml</c> 与 <c>build/</c> 下打包脚本的命名拼:便携包直接取清单里登记的
-/// tar.gz(应用内更新器的资产,本就在 <c>latest.json</c> 里);AppImage 是 <c>VelaShell-&lt;版本&gt;-&lt;RID&gt;.AppImage</c>;
+/// tar.gz(应用内更新器的资产,本就在 <c>latest.json</c> 里);AppImage 是 <c>VelaShell-&lt;版本&gt;-&lt;架构&gt;.AppImage</c>(架构取 <c>uname -m</c> 的 x86_64 / aarch64,1.9.5 及以前是 RID);
 /// deb / rpm 跟随发行版惯例(<c>velashell_1.2.3_amd64.deb</c> / <c>velashell-1.2.3-1.x86_64.rpm</c>)。
 /// </para>
 /// <para>
@@ -46,13 +46,14 @@ public static class LinuxReleaseAsset
     /// <summary>这种安装方式对应的产物名;拼不出来(或拼出的名字不是普通文件名)时为 null。</summary>
     internal static string? NameFor(LinuxInstallKind kind, UpdateManifest manifest, string? rid)
     {
-        (string deb, string rpm)? arch = rid switch
+        // deb 用 Debian 的架构名;rpm 与 AppImage 都用 uname -m 的那一套。
+        (string deb, string machine)? arch = rid switch
         {
             "linux-x64" => ("amd64", "x86_64"),
             "linux-arm64" => ("arm64", "aarch64"),
             _ => null
         };
-        if (arch is not var (debArch, rpmArch))
+        if (arch is not var (debArch, machineArch))
         {
             return null;
         }
@@ -60,9 +61,9 @@ public static class LinuxReleaseAsset
         string? name = kind switch
         {
             LinuxInstallKind.Portable => manifest.Assets.TryGetValue(rid!, out UpdateAsset? asset) ? asset.Name : null,
-            LinuxInstallKind.AppImage => $"VelaShell-{version}-{rid}.AppImage",
+            LinuxInstallKind.AppImage => $"VelaShell-{version}-{machineArch}.AppImage",
             LinuxInstallKind.Deb => $"velashell_{PackageVersion(version)}_{debArch}.deb",
-            LinuxInstallKind.Rpm => $"velashell-{PackageVersion(version)}-1.{rpmArch}.rpm",
+            LinuxInstallKind.Rpm => $"velashell-{PackageVersion(version)}-1.{machineArch}.rpm",
             _ => null
         };
         return name is not null && IsPlainFileName(name) ? name : null;

@@ -4300,3 +4300,12 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   - **本地终端只枚举本机上报的本机路径**:当前目录来自终端输出(OSC 7 / 9;9 / 633 / 1337),`cat` 一个文件就能伪造。审查中另发现 `file:////attacker/share` 会被解析成 `//attacker/share`,在 Windows 上枚举它会让系统用当前账户向那台主机做 SMB 认证(NTLM 外泄)。现在终端模拟器保留 OSC 7 的主机(`ITerminalEmulator.WorkingDirectoryHost`,默认实现返回 null;9;9 / 633 / 1337 为 null),标签记为 `TerminalWorkingDirectoryHost`,同一路径换主机也作废快照;本地枚举要求主机为空、localhost 或本机名(比较首段,同时认 `Environment.MachineName` 与 `Dns.GetHostName()`),并且 Windows 上只接受盘符路径(UNC、`\\?\`、`\\.\`、`\??\` 与相对路径一律拒绝),另外认 OSC 7 在 Windows 上的 `/C:/x` 写法。
   - **Windows 远端路径**:`RemoteShellKind.NonPosix` 时把 `C:\x`、`C:/x` 换成 SFTP 的 `/C:/x`,UNC 与无盘符路径不查询。
   - 测试:`DirectoryCompletionPathsTests`(路径与主机规则)、`WorkingDirectoryHostTests`(终端模拟器)、`ListSubdirectoryNamesAsync_ReturnsDirectoryNamesOnly_WithoutIdentityLookup`(Core)、UI 用例 `MultipleHistoryMatches_StayInline_AndUpStillReachesTheShell` 与 `LocalTerminal_EnumeratesOnlyDirectoriesReportedByThisMachine`(含本机上报的对照);去掉第 1、3 项修复时后两组的 3 个用例失败。
+
+## 387. AppImage 改名为架构后缀,补 AppStream 元数据,.desktop 只留一个主分类 (2026-12-03)
+
+- **起因**:AppImageHub 自动发现的收录 PR(AppImage/appimage.github.io#8573)测试 1.6.2 时报了三条警告:AppImage 名字里带 `linux`、AppImage 里没有 AppStream 元数据、`.desktop` 的 `Categories=System;TerminalEmulator;Network;` 有两个主分类(应用可能在菜单里出现两次)。那次判失败的是另外两条(界面是中文、截图近乎空白),中文已在 1.6.3 改为跟随系统。
+- **命名**:`Build-AppImage.sh` 产出 `VelaShell-<版本>-<x86_64|aarch64>.AppImage`(原为 `-linux-x64` / `-linux-arm64`)。`LinuxReleaseAsset` 拼 AppImage 下载地址改用同一架构名(与 rpm 共用 uname -m 那一套),`LinuxReleaseAssetTests` 跟着改。tar.gz / deb / rpm 的名字不变。〔影响〕1.9.5 及以前的 AppImage 在「检查更新」时仍按旧名字拼新版本的直链,会落到 404;新版本起正常;维护者确认不另传旧名字的副本过渡。
+- **AppStream**:新增 `build/appimage/io.github.joesdu.VelaShell.appdata.xml`,打包时填版本与 UTC 日期,装到 `usr/share/metainfo/`。文件名必须以 `appdata.xml` 结尾(AppImageHub 的 `appdir-lint.sh` 只认这个),`project_license` 写 `AGPL-3.0-or-later`。打包脚本在装了 appstreamcli 时跑 `appstreamcli validate-tree --no-net`(与 AppImageHub 同一条命令,它在那边报错即判失败),`release.yml` 的打包工具里加装 `appstream`;appimagetool 仍带 `--no-appstream`。
+- **.desktop**:`Categories=System;TerminalEmulator;`,`Network` 去掉,另加 `Keywords=ssh;sftp;ftp;terminal;tunnel;`。deb / rpm 用的是同一份,一并生效。
+- **验证**:Ubuntu 24.04 容器(AppStream 1.0.2)里按打包脚本的布局搭 AppDir:`desktop-file-validate` 无提示;`appstreamcli validate-tree` 联网与 `--no-net` 都通过,只有一条 pedantic(id 含大写字母)。`LinuxReleaseAssetTests` 23 项通过。没有实际跑一遍 `Build-AppImage.sh` 打包(需要 Linux 与发布目录),留给下一次发版的 CI。
+- **文档**:`build/appimage/README.md` 补命名与 AppStream 两节;velashell-docs 中英文「消息中心与资讯源」里的 AppImage 文件名同步。

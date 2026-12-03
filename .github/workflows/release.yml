@@ -418,12 +418,14 @@ jobs:
       # rpm:Debian 系上装个 rpmbuild 就能产出 rpm 包,不必再养一台 rpm 发行版的 runner。
       # imagemagick:仓库只有一张 1024×1024 的源图,而 hicolor 主题不认这个尺寸,
       #             deb/rpm 里的图标必须现降采样成标准档位(见 Stage-Payload.sh)。
+      # appstream:Build-AppImage.sh 用 appstreamcli validate-tree 校验 AppImage 里的 AppStream 元数据,
+      #            与 AppImageHub 的测试同一条命令;没装它那一步会被跳过。
       # 显式装而不是赌 runner 镜像自带:两者在 ubuntu 镜像的历次改版里都进出过。
       - name: Install packaging tools
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm imagemagick
+          sudo apt-get install -y --no-install-recommends rpm imagemagick appstream
       - name: Publish & package (linux-x64 / linux-arm64 → tar.gz + AppImage + deb + rpm)
         run: |
           set -euo pipefail
