@@ -73,7 +73,7 @@ internal interface IFileDiffHost
 /// <b>并排</b>(默认):两个 AvaloniaEdit 编辑器,左旧右新,都带行号与 TextMate 语法高亮(<see cref="TextMateColorizer" />),
 /// 增删行底色由 <see cref="DiffLineBackgroundRenderer" /> 画。右侧是改动后的<b>真实全文</b>,能编辑:
 /// 停手约 300ms 重算差异,刷新底色、<c>+N −M</c> 与上一处 / 下一处;两侧滚动同步:未改动的行对齐,
-/// 改动块按两侧行数比例摊开,横向照搬(不补空行)。
+/// 缺失的一侧用不可编辑的空占位行补齐,因此改动块也按相同行号物理对齐,横向照搬。
 /// </para>
 /// <para>
 /// <b>内联</b>:只读的统一差异(<see cref="DiffView" />),反映右侧当前内容;想改就切回并排。
@@ -108,7 +108,7 @@ internal sealed class FileDiffDocumentView : DockPanel
     private readonly DispatcherTimer _recompute;
     private long _diffRevision;
     private bool _computing;
-    // 滚动同步的锚点:两侧未改动行的行顶(以行为单位、从 0 起),下标一一对应;两个锚点之间夹着的改动按比例摊开
+    // 滚动同步的锚点:两侧使用同一组对齐后的物理行号(从 0 起),缺失内容也能在占位行上同步
     private double[] _oldAnchors = [0];
     private double[] _newAnchors = [0];
     private bool _syncing;
@@ -118,10 +118,10 @@ internal sealed class FileDiffDocumentView : DockPanel
     private string? _reloadText;
 
     /// <summary>左侧(旧)编辑器;只在并排模式下有。</summary>
-    internal TextEditor? LeftEditor { get; private set; }
+    internal AlignedDiffEditor? LeftEditor { get; private set; }
 
     /// <summary>右侧(新)编辑器;只在并排模式下有。</summary>
-    internal TextEditor? RightEditor { get; private set; }
+    internal AlignedDiffEditor? RightEditor { get; private set; }
 
     /// <summary>内联模式下的统一差异控件(测试用)。</summary>
     internal DiffView? InlineView { get; private set; }
@@ -403,16 +403,17 @@ internal sealed class FileDiffDocumentView : DockPanel
 
     private Grid BuildEditors(string left, string right)
     {
-        TextEditor leftEditor = LeftEditor = Editor("DiffLeftEditor", left, readOnly: true);
-        TextEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
+        AlignedDiffEditor leftEditor = LeftEditor = Editor("DiffLeftEditor", left, readOnly: true);
+        AlignedDiffEditor rightEditor = RightEditor = Editor("DiffRightEditor", right, readOnly: !Document.CanEdit);
         if (IsBusy) rightEditor.IsReadOnly = true;
+        leftEditor.DiffMargin!.OldSide = true;
         _leftTint = new DiffLineBackgroundRenderer(() => Brush("VelaError"));
         _rightTint = new DiffLineBackgroundRenderer(() => Brush("VelaStatusConnected"));
         leftEditor.TextArea.TextView.BackgroundRenderers.Add(_leftTint);
         rightEditor.TextArea.TextView.BackgroundRenderers.Add(_rightTint);
         ApplyColorizers();
 
-        rightEditor.Document.TextChanged += (_, _) =>
+        rightEditor.ProjectedTextChanged += (_, _) =>
         {
             _diffRevision++;
             UpdateChrome();
@@ -484,14 +485,13 @@ internal sealed class FileDiffDocumentView : DockPanel
     /// <summary>测试用:当前左栏比例。</summary>
     internal double LeftShare { get; private set; } = 0.5;
 
-    private TextEditor Editor(string name, string text, bool readOnly)
+    private AlignedDiffEditor Editor(string name, string text, bool readOnly)
     {
-        var editor = new TextEditor
+        var editor = new AlignedDiffEditor(text)
         {
             Name = name,
-            Document = new TextDocument(text),
             IsReadOnly = readOnly,
-            ShowLineNumbers = true,
+            ShowLineNumbers = false,
             WordWrap = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -502,6 +502,10 @@ internal sealed class FileDiffDocumentView : DockPanel
         editor[!TemplatedControl.ForegroundProperty] = new DynamicResourceExtension("VelaTextPrimary");
         editor[!TemplatedControl.BackgroundProperty] = new DynamicResourceExtension("VelaBgInput");
         editor[!TextEditor.LineNumbersForegroundProperty] = new DynamicResourceExtension("VelaTextMuted");
+        var margin = new DiffLineNumberMargin();
+        margin[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("VelaTextMuted");
+        editor.TextArea.LeftMargins.Insert(0, margin);
+        editor.DiffMargin = margin;
         if (!readOnly)
         {
             if (Path.GetExtension(Document.Path).ToLowerInvariant() is ".cs" or ".csx")
@@ -555,14 +559,14 @@ internal sealed class FileDiffDocumentView : DockPanel
         if (_computing) return;
         _recompute.Stop();
         if (LeftEditor is null || RightEditor is null) return;
-        ITextSource before = LeftEditor.Document.CreateSnapshot();
-        ITextSource after = RightEditor.Document.CreateSnapshot();
+        string before = LeftEditor.Text;
+        string after = RightEditor.Text;
         bool ignoreWhitespace = _ignoreWhitespace.IsChecked == true;
         long revision = _diffRevision;
         _computing = true;
         try
         {
-            LineDiffResult diff = await Task.Run(() => LineDiff.Compute(before.Text, after.Text, ignoreWhitespace));
+            LineDiffResult diff = await Task.Run(() => LineDiff.Compute(before, after, ignoreWhitespace));
             if (revision == _diffRevision) ApplyDiff(diff);
         }
         finally
@@ -583,63 +587,68 @@ internal sealed class FileDiffDocumentView : DockPanel
     {
         if (LeftEditor is null || RightEditor is null) return;
         CurrentDiff = diff;
-        int oldCount = Math.Max(1, LeftEditor.Document.LineCount);
-        int newCount = Math.Max(1, RightEditor.Document.LineCount);
-        var oldAnchors = new List<double> { 0 };
-        var newAnchors = new List<double> { 0 };
-        var removed = new HashSet<int>();
-        var added = new HashSet<int>();
+        int rowCount = diff.Lines.Count;
+        var leftPlaceholders = new HashSet<int>();
+        var rightPlaceholders = new HashSet<int>();
+        var leftBrushes = new Dictionary<int, IBrush?>();
+        var rightBrushes = new Dictionary<int, IBrush?>();
         var starts = new List<int>();
-        int lastNew = 1;
-        bool inChange = false, seenContext = false;
-        foreach (DiffLine line in diff.Lines)
+        bool inChange = false;
+        for (int index = 0; index < diff.Lines.Count; index++)
         {
-            switch (line.Kind)
+            DiffLine line = diff.Lines[index];
+            int row = index + 1;
+            if (line.Kind == DiffLineKind.Context)
             {
-                case DiffLineKind.Context:
-                    lastNew = line.NewNumber;
-                    seenContext = true;
-                    AddAnchor(line.OldNumber - 1, line.NewNumber - 1);
-                    inChange = false;
-                    break;
-                case DiffLineKind.Removed:
-                    removed.Add(line.OldNumber);
-                    if (!inChange) starts.Add(Math.Min(seenContext ? lastNew + 1 : 1, newCount));
-                    inChange = true;
-                    break;
-                default:
-                    added.Add(line.NewNumber);
-                    if (!inChange) starts.Add(line.NewNumber);
-                    inChange = true;
-                    break;
+                inChange = false;
+                continue;
+            }
+            if (!inChange) starts.Add(row);
+            inChange = true;
+            if (line.Kind == DiffLineKind.Removed)
+            {
+                rightPlaceholders.Add(row);
+                leftBrushes[row] = Brush("VelaError");
+            }
+            else
+            {
+                leftPlaceholders.Add(row);
+                rightBrushes[row] = Brush("VelaStatusConnected");
             }
         }
-        AddAnchor(oldCount, newCount);
-        _oldAnchors = [.. oldAnchors];
-        _newAnchors = [.. newAnchors];
+
+        LeftEditor.SetAlignedText(LeftEditor.Text, leftPlaceholders, rowCount);
+        RightEditor.SetAlignedText(RightEditor.Text, rightPlaceholders, rowCount);
+        LeftEditor.DiffMargin?.SetLines(diff.Lines, kind => kind == DiffLineKind.Removed ? Brush("VelaError") : null);
+        RightEditor.DiffMargin?.SetLines(diff.Lines, kind => kind == DiffLineKind.Added ? Brush("VelaStatusConnected") : null);
+        _oldAnchors = [0, Math.Max(1, rowCount)];
+        _newAnchors = [0, Math.Max(1, rowCount)];
         ChangeStarts = starts;
-        _leftTint?.Lines = removed;
-        _rightTint?.Lines = added;
+        _leftTint?.Lines = leftBrushes.Keys.ToHashSet();
+        _rightTint?.Lines = rightBrushes.Keys.ToHashSet();
+        _leftTint?.LineBrushes = leftBrushes;
+        _rightTint?.LineBrushes = rightBrushes;
         (Dictionary<int, DiffTextSpan>? oldSpans, Dictionary<int, DiffTextSpan>? newSpans) = diff.ChangedSpans();
-        _leftTint?.ChangedSpans = oldSpans;
-        _rightTint?.ChangedSpans = newSpans;
+        var alignedOldSpans = new Dictionary<int, DiffTextSpan>();
+        var alignedNewSpans = new Dictionary<int, DiffTextSpan>();
+        for (int index = 0; index < diff.Lines.Count; index++)
+        {
+            DiffLine line = diff.Lines[index];
+            if (line.OldNumber > 0 && oldSpans.TryGetValue(line.OldNumber, out DiffTextSpan oldSpan))
+                alignedOldSpans[index + 1] = oldSpan;
+            if (line.NewNumber > 0 && newSpans.TryGetValue(line.NewNumber, out DiffTextSpan newSpan))
+                alignedNewSpans[index + 1] = newSpan;
+        }
+        _leftTint?.ChangedSpans = alignedOldSpans;
+        _rightTint?.ChangedSpans = alignedNewSpans;
         LeftEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         RightEditor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         UpdateChrome();
-
-        // 锚点两侧都必须严格递增:开头就是一段纯新增 / 纯删除时,第一行未改动内容的行顶在一侧还是 0,
-        // 跳过它,让那段改动和这一行一起按比例摊开,不至于一侧原地不动、另一侧一下跳过去
-        void AddAnchor(double oldTop, double newTop)
-        {
-            if (oldTop <= oldAnchors[^1] || newTop <= newAnchors[^1]) return;
-            oldAnchors.Add(oldTop);
-            newAnchors.Add(newTop);
-        }
     }
 
     /// <summary>
-    /// 一侧滚动后把另一侧带过去(仿 VS Code / Visual Studio 的对比视图):纵向按锚点映射 ——
-    /// 未改动的行两边对齐,夹在中间的改动按两侧行数比例摊开,滚过一段新增时另一侧慢慢走、不跳;横向照搬。
+    /// 一侧滚动后把另一侧带过去(仿 VS Code / Visual Studio 的对比视图):纵向按对齐后的物理行号映射;
+    /// 缺失内容对应的不可编辑占位行也会同步滚动,横向照搬。
     /// </summary>
     /// <remarks>
     /// 不用 <c>TextEditor.ScrollToVerticalOffset</c>:AvaloniaEdit 12.0.0 里它和 <c>ScrollToHorizontalOffset</c>
@@ -667,8 +676,8 @@ internal sealed class FileDiffDocumentView : DockPanel
     }
 
     /// <summary>
-    /// 按锚点把一侧的位置(以行为单位,从 0 起,可带小数)换算到另一侧:落在两个锚点之间就线性插值,
-    /// 越过最后一个锚点就一比一往后顺延。
+    /// 按锚点把一侧的位置(以行为单位,从 0 起,可带小数)换算到另一侧;
+    /// 并排编辑器当前使用相同的对齐行号,因此缺失内容也能保持物理位置一致。
     /// </summary>
     internal static double MapAcross(double position, double[] from, double[] to)
     {

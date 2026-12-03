@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Media;
+using AvaloniaEdit;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using TextMateSharp.Grammars;
 
@@ -84,17 +86,23 @@ internal sealed class DiffLineBackgroundRenderer(Func<IBrush?> brush) : IBackgro
     /// <summary>要垫底色的行号(从 1 起)。</summary>
     internal HashSet<int> Lines { get; set; } = [];
 
+    /// <summary>同一侧里不同种类的行使用的底色;键是对齐后的行号。</summary>
+    internal Dictionary<int, IBrush?> LineBrushes { get; set; } = [];
+
+    /// <summary>字符级改动段;键是对齐后的行号。</summary>
     internal Dictionary<int, DiffTextSpan> ChangedSpans { get; set; } = [];
 
     public KnownLayer Layer => KnownLayer.Background;
 
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (Lines.Count == 0 || brush() is not { } fill || !textView.VisualLinesValid) return;
+        if (Lines.Count == 0 && LineBrushes.Count == 0 || !textView.VisualLinesValid) return;
         foreach (VisualLine line in textView.VisualLines)
         {
             DocumentLine documentLine = line.FirstDocumentLine;
-            if (!Lines.Contains(documentLine.LineNumber)) continue;
+            if (!LineBrushes.TryGetValue(documentLine.LineNumber, out IBrush? fill))
+                fill = Lines.Contains(documentLine.LineNumber) ? brush() : null;
+            if (fill is null) continue;
             double top = line.VisualTop - textView.VerticalOffset;
             using (drawingContext.PushOpacity(TintOpacity))
                 drawingContext.FillRectangle(fill, new Rect(0, top, Math.Max(textView.Bounds.Width, 1), line.Height));
@@ -106,5 +114,197 @@ internal sealed class DiffLineBackgroundRenderer(Func<IBrush?> brush) : IBackgro
                     drawingContext.FillRectangle(fill, rect);
             }
         }
+    }
+}
+
+/// <summary>
+/// 差异并排视图的编辑器:文档内部按 diff 行补齐空行,但公开的 <see cref="Text" /> 仍是实际文件内容。
+/// 空占位行由只读区拦住,因此左右两侧既能逐行对齐,又不会把合成空行保存回文件。
+/// </summary>
+internal sealed class AlignedDiffEditor : TextEditor
+{
+    protected override Type StyleKeyOverride => typeof(TextEditor);
+
+    private readonly DiffReadOnlySectionProvider _readOnlySections;
+
+    internal DiffLineNumberMargin? DiffMargin { get; set; }
+    private bool _updating;
+    private int _alignedRowCount;
+    private string _realText;
+
+    internal AlignedDiffEditor(string text)
+    {
+        _realText = text;
+        Document = new TextDocument(text);
+        _readOnlySections = new DiffReadOnlySectionProvider(Document);
+        TextArea.ReadOnlySectionProvider = _readOnlySections;
+        Document.TextChanged += OnDocumentTextChanged;
+    }
+
+    /// <summary>实际文件内容;不包含并排对齐用的占位行。</summary>
+    public new string Text
+    {
+        get => _realText;
+        set => SetText(value ?? "");
+    }
+
+    /// <summary>当前文档里的占位行(从 1 起)。</summary>
+    internal IReadOnlySet<int> PlaceholderRows => _readOnlySections.Rows;
+
+    internal void SetAlignedText(string text, IReadOnlyCollection<int> placeholderRows, int alignedRowCount)
+    {
+        _realText = text;
+        _alignedRowCount = Math.Max(0, alignedRowCount);
+        string aligned = BuildAlignedText(text, placeholderRows, _alignedRowCount);
+        if (string.Equals(Document.Text, aligned, StringComparison.Ordinal)
+            && _readOnlySections.Rows.SetEquals(placeholderRows))
+        {
+            return;
+        }
+        _updating = true;
+        try
+        {
+            Document.Text = aligned;
+            _readOnlySections.SetRows(placeholderRows);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private void SetText(string text)
+    {
+        bool changed = !string.Equals(_realText, text, StringComparison.Ordinal);
+        _realText = text;
+        string[] lines = LineDiff.SplitLines(text);
+        _alignedRowCount = lines.Length;
+        _updating = true;
+        try
+        {
+            Document.Text = text;
+            _readOnlySections.SetRows([]);
+        }
+        finally
+        {
+            _updating = false;
+        }
+        if (changed) ProjectedTextChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnDocumentTextChanged(object? sender, EventArgs e)
+    {
+        if (_updating) return;
+        int rowCount = LogicalRowCount();
+        var lines = new List<string>(rowCount);
+        for (int row = 1; row <= rowCount; row++)
+        {
+            if (_readOnlySections.IsPlaceholderRow(row)) continue;
+            DocumentLine line = Document.GetLineByNumber(row);
+            lines.Add(Document.GetText(line.Offset, line.Length));
+        }
+        bool trailingNewline = rowCount > 0 && !_readOnlySections.IsPlaceholderRow(rowCount)
+            && Document.GetLineByNumber(rowCount).DelimiterLength > 0;
+        _realText = string.Join('\n', lines) + (trailingNewline ? "\n" : "");
+        _alignedRowCount = rowCount;
+        ProjectedTextChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private int LogicalRowCount()
+    {
+        int count = Document.LineCount;
+        if (count == 0) return 0;
+        DocumentLine last = Document.GetLineByNumber(count);
+        if (last.Length == 0 && last.DelimiterLength == 0 && !_readOnlySections.IsPlaceholderRow(count)) count--;
+        if (count == 1 && Document.TextLength == 0 && !_readOnlySections.IsPlaceholderRow(1)) return 0;
+        return Math.Max(0, count);
+    }
+
+    private static string BuildAlignedText(string text, IReadOnlyCollection<int> placeholderRows, int rowCount)
+    {
+        if (rowCount == 0) return "";
+        string[] lines = LineDiff.SplitLines(text);
+        var placeholders = placeholderRows as IReadOnlySet<int> ?? placeholderRows.ToHashSet();
+        var aligned = new List<string>(Math.Max(rowCount, lines.Length));
+        int source = 0;
+        for (int row = 1; row <= rowCount; row++)
+        {
+            if (placeholders.Contains(row)) aligned.Add("");
+            else aligned.Add(source < lines.Length ? lines[source++] : "");
+        }
+        while (source < lines.Length) aligned.Add(lines[source++]);
+        return string.Join('\n', aligned) + (text.EndsWith('\n') || text.EndsWith('\r') ? "\n" : "");
+    }
+
+    internal event EventHandler? ProjectedTextChanged;
+}
+
+/// <summary>跟随文档偏移移动的占位行只读区。</summary>
+internal sealed class DiffReadOnlySectionProvider : IReadOnlySectionProvider
+{
+    private readonly TextDocument _document;
+    private readonly TextSegmentCollection<TextSegment> _segments;
+
+    internal DiffReadOnlySectionProvider(TextDocument document)
+    {
+        _document = document;
+        _segments = new TextSegmentCollection<TextSegment>(document);
+    }
+
+    internal IReadOnlySet<int> Rows => _segments.Select(s => RowOf(s)).Where(row => row > 0).ToHashSet();
+
+    internal void SetRows(IEnumerable<int> rows)
+    {
+        _segments.Clear();
+        foreach (int row in rows.Distinct().Order())
+        {
+            if (row < 1 || row > _document.LineCount) continue;
+            DocumentLine line = _document.GetLineByNumber(row);
+            _segments.Add(new TextSegment { StartOffset = line.Offset, Length = line.Length + line.DelimiterLength });
+        }
+    }
+
+    internal bool IsPlaceholderRow(int row) => Rows.Contains(row);
+
+    public bool CanInsert(int offset)
+    {
+        if (offset < 0 || offset > _document.TextLength) return false;
+        DocumentLine line = _document.GetLineByOffset(offset);
+        return !IsPlaceholderRow(line.LineNumber) && !_segments.FindSegmentsContaining(offset).Any();
+    }
+
+    public IEnumerable<ISegment> GetDeletableSegments(ISegment segment)
+    {
+        if (segment is null) throw new ArgumentNullException(nameof(segment));
+        if (segment.Length == 0) return CanInsert(segment.Offset) ? [segment] : [];
+        int end = segment.EndOffset;
+        int cursor = segment.Offset;
+        var deletable = new List<ISegment>();
+        foreach (DocumentLine line in _document.Lines)
+        {
+            int lineStart = line.Offset;
+            int lineEnd = line.EndOffset + line.DelimiterLength;
+            if (lineEnd <= segment.Offset) continue;
+            if (lineStart >= end) break;
+            int overlapStart = Math.Max(cursor, lineStart);
+            int overlapEnd = Math.Min(end, lineEnd);
+            if (overlapEnd <= overlapStart) continue;
+            if (IsPlaceholderRow(line.LineNumber))
+            {
+                cursor = Math.Max(cursor, overlapEnd);
+                continue;
+            }
+            if (overlapStart > cursor) deletable.Add(new SimpleSegment(cursor, overlapStart - cursor));
+            deletable.Add(new SimpleSegment(overlapStart, overlapEnd - overlapStart));
+            cursor = overlapEnd;
+        }
+        if (cursor < end) deletable.Add(new SimpleSegment(cursor, end - cursor));
+        return deletable;
+    }
+
+    private int RowOf(TextSegment segment)
+    {
+        if (segment.StartOffset > _document.TextLength) return -1;
+        return _document.GetLineByOffset(segment.StartOffset).LineNumber;
     }
 }

@@ -120,6 +120,61 @@ public sealed partial class ChatPanelViewUiTests
     }
 
     [TestMethod]
+    public void DiffDocument_SideBySideAlignsMissingRows_AndKeepsPlaceholdersReadOnly()
+    {
+        OnUi(() =>
+        {
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "before\nafter\n", "before\ninserted\nafter\n"),
+                new Loc("en"));
+            Assert.AreEqual("before\nafter\n", view.LeftEditor!.Text);
+            Assert.AreEqual("before\ninserted\nafter\n", view.RightEditor!.Text);
+            Assert.Contains(2, view.LeftEditor.PlaceholderRows);
+            Assert.IsFalse(view.RightEditor.PlaceholderRows.Contains(2));
+            Assert.AreEqual("", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
+            Assert.IsFalse(view.LeftEditor.TextArea.ReadOnlySectionProvider.CanInsert(
+                view.LeftEditor.Document.GetLineByNumber(2).Offset));
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_SideBySideAlignsRemovedRowsOnRight()
+    {
+        OnUi(() =>
+        {
+            var view = new FileDiffDocumentView(
+                FullDocument("local:w", "a.txt", "before\nremoved\nafter\n", "before\nafter\n"),
+                new Loc("en"));
+            Assert.AreEqual("before\nremoved\nafter\n", view.LeftEditor!.Text);
+            Assert.AreEqual("before\nafter\n", view.RightEditor!.Text);
+            Assert.Contains(2, view.RightEditor.PlaceholderRows);
+            Assert.AreEqual("", view.RightEditor.Document.GetText(view.RightEditor.Document.GetLineByNumber(2)));
+            Assert.IsFalse(view.RightEditor.TextArea.ReadOnlySectionProvider.CanInsert(
+                view.RightEditor.Document.GetLineByNumber(2).Offset));
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void DiffDocument_GutterShowsOnlyRealLineNumbersOnEachSide()
+    {
+        var context = new DiffLine(DiffLineKind.Context, 5, 7, "same");
+        var removed = new DiffLine(DiffLineKind.Removed, 6, 0, "old");
+        var added = new DiffLine(DiffLineKind.Added, 0, 8, "new");
+        var gap = new DiffLine(DiffLineKind.Gap, 0, 0, "", 10);
+
+        Assert.AreEqual(5, DiffLineNumberMargin.NumberFor(context, oldSide: true));
+        Assert.AreEqual(7, DiffLineNumberMargin.NumberFor(context, oldSide: false), "右侧上下文行显示新行号,不是旧行号");
+        Assert.AreEqual(6, DiffLineNumberMargin.NumberFor(removed, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(removed, oldSide: false), "右侧占位行不画号码");
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(added, oldSide: true), "左侧占位行不画号码");
+        Assert.AreEqual(8, DiffLineNumberMargin.NumberFor(added, oldSide: false));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: true));
+        Assert.AreEqual(0, DiffLineNumberMargin.NumberFor(gap, oldSide: false));
+    }
+
+    [TestMethod]
     public void DiffDocument_CSharpIndentationFollowsBlockDepth()
     {
         OnUi(() =>
@@ -243,21 +298,20 @@ public sealed partial class ChatPanelViewUiTests
                 await PumpAsync(3);
                 Assert.AreEqual(LineTop(left, 57), left.VerticalOffset, 1.0, "滚右侧,左侧跟到同一行");
 
-                // 右侧滚进插入的那 6 行中间:左侧停在第 150 行附近慢慢走,不跳到后面
+                // 右侧滚进插入的那 6 行中间:左侧对应位置是物理占位行,两侧仍按同一行号对齐
                 ScrollEditor(right, 0, LineTop(right, 153));
                 await PumpAsync(3);
-                Assert.IsGreaterThan(LineTop(left, 150) - 1, left.VerticalOffset);
-                Assert.IsLessThan(LineTop(left, 151), left.VerticalOffset, "插入块里左侧不跳");
+                Assert.AreEqual(LineTop(left, 153), left.VerticalOffset, 1.0, "插入块里左侧跟到对应占位行");
                 Assert.AreEqual(LineTop(right, 153), right.VerticalOffset, 1.0, "右侧没被反向同步拉回去");
 
                 ScrollEditor(right, 0, LineTop(right, 180));
                 await PumpAsync(3);
-                Assert.AreEqual(LineTop(left, 174), left.VerticalOffset, 1.0, "过了插入块,两侧按行映射对齐");
+                Assert.AreEqual(LineTop(left, 180), left.VerticalOffset, 1.0, "过了插入块,两侧按物理行对齐");
 
-                // 反过来滚左侧:第 200 行删了,左 250 对右 255
+                // 反过来滚左侧:第 200 行删了,占位行仍保持两侧同一行号
                 ScrollEditor(left, 0, LineTop(left, 250));
                 await PumpAsync(3);
-                Assert.AreEqual(LineTop(right, 255), right.VerticalOffset, 1.0, "滚左侧,右侧跟到对应的行");
+                Assert.AreEqual(LineTop(right, 250), right.VerticalOffset, 1.0, "滚左侧,右侧跟到对应的行");
                 Assert.AreEqual(LineTop(left, 250), left.VerticalOffset, 1.0);
 
                 // 横向照搬
@@ -478,7 +532,9 @@ public sealed partial class ChatPanelViewUiTests
                 FileDiffDocumentView view = await OpenChangedAsync(context, panel,
                     new FileChange("patch_local_file", "local:w", "src/x.cs", FileChangeKind.Modified, "int a;\n", "int b;\n"));
                 Assert.IsNotNull(view.RightColorizer, "并排编辑器挂上了 TextMate 着色器");
-                Assert.IsNotEmpty(view.RightColorizer.SpansOf(1));
+                var document = view.RightEditor!.Document;
+                var codeLine = document.Lines.Single(line => document.GetText(line) == "int b;");
+                Assert.IsNotEmpty(view.RightColorizer.SpansOf(codeLine.LineNumber));
             }
             finally { panel.Detach(); window.Close(); }
         });

@@ -2230,7 +2230,7 @@ public sealed class ProviderSetupViewUiTests
                     item.Provider.Id == displayed.Id);
                 await PumpAsync(5);
                 Click(editor.GetControl<Button>("DeleteButton"));
-                Click(editor.GetControl<Button>("DeleteButton"));
+                await SettingsViewUiTests.AcceptDeletionAsync(editor);
                 await PumpAsync(40);
                 Assert.HasCount(hasSurvivor ? 1 : 0, settings.Providers);
 

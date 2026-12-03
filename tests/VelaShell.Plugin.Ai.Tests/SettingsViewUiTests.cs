@@ -1776,14 +1776,9 @@ public sealed partial class SettingsViewUiTests
                 async Task Delete()
                 {
                     var deletion = (Task)typeof(SettingsView).GetMethod("DeleteAsync", flags)!.Invoke(view, null)!;
-                    if (modelOnly)
-                    {
-                        await WaitForConfirmAsync(view);
-                        AnswerConfirm(view, accept: true);
-                    }
-                    await deletion;
+                    await AcceptDeletionAsync(view);
+                    await deletion.WaitAsync(TimeSpan.FromSeconds(15));
                 }
-                if (!modelOnly) await Delete();
                 if (failure == "conflict")
                 {
                     var external = new AiSettingsStore(context);
@@ -1810,7 +1805,6 @@ public sealed partial class SettingsViewUiTests
                 Assert.AreEqual(model.Id, saved.Providers.Single().Models.Single().Id);
                 if (failure != "conflict") Assert.AreEqual(0, notifications);
                 storage.Fail = false;
-                if (!modelOnly) await Delete();
                 await Delete().WaitAsync(TimeSpan.FromSeconds(15));
                 Assert.IsNull(live.ActiveModelId);
                 Assert.IsEmpty(live.FailoverChain);
@@ -2507,6 +2501,18 @@ public sealed partial class SettingsViewUiTests
     /// <summary>点确认框里的「确认」或「取消」。</summary>
     private static void AnswerConfirm(Control view, bool accept) => Click(ConfirmBox(view).GetLogicalDescendants()
         .OfType<Button>().Single(button => button.Name == (accept ? "ConfirmAcceptButton" : "ConfirmCancelButton")));
+
+    internal static async Task AcceptDeletionAsync(SettingsView view)
+    {
+        ConfirmOverlay box = view.GetControl<ConfirmOverlay>("KeyResetConfirm");
+        Button accept = box.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ConfirmAcceptButton");
+        var loc = new Loc("en");
+        foreach (string label in new[] { loc["Delete"], loc["DeleteAgainConfirm"] })
+        {
+            await WaitUntilAsync(() => box.IsOpen && Equals(accept.Content, label));
+            Click(accept);
+        }
+    }
 
     private static Border KeyRow(SettingsView view, string keyId) => view.GetLogicalDescendants()
         .OfType<Border>().Single(row => row.Name == "ProviderKeyRow" && (string?)row.Tag == keyId);
