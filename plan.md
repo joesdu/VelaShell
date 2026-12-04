@@ -4360,3 +4360,5 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 适用于本地栏、远端栏、上传选择窗口列表与图标视图。已有 Enter 单次提交、中文组合输入、快速双击、文本选择、失败后修正及异步结果代次保护继续沿用。
 - 验证：修复前新增 8 项空白点击用例均复现失败；最终 Debug 宿主测试工程 `-warnaserror` 构建 0 警告／0 错误，文件重命名 UI、名称布局与 Headless 使用约束定向 68 项通过，0 失败／0 跳过，未运行全量回归。中英用户手册、设计规范和中央交互规格已同步，中央文档两份交互规格的 64 条相对链接可达。
 - 最终 Release：定向检查之后，在源码提交 `4b4dd83f` 上完成 win-x64 Release 构建，0 警告／0 错误（`SignAssembly=false`）。原目录 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe` 为 `0.0.2-dev`；DLL SHA256：`3EFD76A5DD01C7C6EB684836226320616CD0DAAC60CB1EADF91D03F61CE8467A`。
+
+- 配套中央文档草稿 PR：[velashell-docs #296](https://github.com/VelaShell/velashell-docs/pull/296)。代码与文档均继续使用固定分支；按用户本轮不执行全量回归的要求，本次草稿 PR 的提交带 `[skip ci]`，仅报告已完成的 68 项定向检查与最终 Release 构建。
