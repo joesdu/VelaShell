@@ -1,0 +1,513 @@
+using System.Text;
+using VelaShell.Core.Ssh;
+
+namespace VelaShell.Core.Sftp;
+
+/// <summary>远端压缩包的格式(按文件名后缀认,不读文件头)。</summary>
+public enum RemoteArchiveFormat
+{
+    /// <summary><c>.zip</c>:压缩用 <c>zip</c>,解压用 <c>unzip</c>。</summary>
+    Zip,
+
+    /// <summary><c>.tar</c>:只归档、不压缩。</summary>
+    Tar,
+
+    /// <summary><c>.tar.gz</c> / <c>.tgz</c>:<c>tar -z</c>,要 <c>gzip</c>。</summary>
+    TarGz,
+
+    /// <summary><c>.tar.bz2</c> / <c>.tbz2</c> / <c>.tbz</c>:只解压,要 <c>bzip2</c>。</summary>
+    TarBz2,
+
+    /// <summary><c>.tar.xz</c> / <c>.txz</c>:只解压,要 <c>xz</c>。</summary>
+    TarXz,
+}
+
+/// <summary>在远端装软件要怎么提权(缺工具时由脚本探出来,决定安装命令的写法)。</summary>
+public enum RemoteInstallPrivilege
+{
+    /// <summary>登录的就是 root:命令不加前缀。</summary>
+    Root,
+
+    /// <summary>不是 root、有 <c>sudo</c>:每一步加 <c>sudo</c>。</summary>
+    Sudo,
+
+    /// <summary>不是 root、也没有 <c>sudo</c>(精简容器常见):整串包进 <c>su -c '…'</c>。</summary>
+    Su,
+}
+
+/// <summary>远端缺的工具,以及给出安装命令所需的环境信息。</summary>
+/// <param name="Tool">缺的工具。</param>
+/// <param name="PackageManager">远端找到的包管理器;一个都没有时为 null。</param>
+/// <param name="Privilege">装软件要怎么提权。</param>
+public sealed record RemoteToolMissing(string Tool, string? PackageManager, RemoteInstallPrivilege Privilege);
+
+/// <summary>
+/// 远端压缩 / 解压:把一次操作拼成<b>一条</b> exec 命令(<c>zip</c> / <c>unzip</c> / <c>tar</c>),认出它的「缺工具」标记。
+/// 与连接无关的纯函数,单独拎出来才测得到引号与转义;执行见 <see cref="RemoteArchiveService" />。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>不留注入口。</b>与 <see cref="RemoteSearch" /> 同一套做法:脚本本体是写死的常量,用户给的路径一个字节都不进脚本,
+/// 全部作为 <c>sh -c '脚本' 名字 参数…</c> 的位置参数传进去,脚本里只以 <c>"$1"</c> / <c>"$@"</c> 引用;
+/// 命令行上的每个参数按登录 shell 的单引号规则转义(<see cref="RemoteSearch.QuoteFor" />)。
+/// </para>
+/// <para>
+/// <b>以 <c>-</c> 开头的名字</b>前面补 <c>./</c>,不靠 <c>--</c>:Info-ZIP 的 <c>zip</c> 与 BusyBox 的 <c>tar</c> 对 <c>--</c> 的支持不一。
+/// 其余路径都是绝对路径,不会被当成选项。
+/// </para>
+/// <para>
+/// <b>先写临时文件再改名。</b>压缩写到输出目录里的 <c>.名字.vela-随机.后缀</c>,成功才 <c>mv -f</c> 成目标名:
+/// 失败或取消不会留下半截压缩包,也不会先毁掉同名的旧文件;<c>zip</c> 对已存在的压缩包是「往里追加」,直接写目标名会把旧内容混进来。
+/// 临时名保留原后缀,因为 <c>zip</c> 遇到没有后缀的名字会自己补 <c>.zip</c>。
+/// </para>
+/// <para>
+/// <b>缺工具</b>时脚本打印 <see cref="ToolMissingMarker" /> 加工具名与找到的包管理器,由 <see cref="TryParseToolMissing" /> 认出来,
+/// 界面据此给出安装命令(<see cref="InstallCommand" />)。
+/// </para>
+/// <para>
+/// <b>能停。</b>取消时 SSH 库先给远端发 <c>TERM</c>,脚本的 <c>trap</c> 删掉临时文件、再把整个进程组(<c>zip</c> / <c>tar</c> / <c>gzip</c>)收掉;
+/// 主命令放在后台再 <c>wait</c>,因为 sh 在前台命令跑完之前不执行 trap。
+/// </para>
+/// <para>
+/// <b>按会话编码。</b>与 <see cref="RemoteSearch" /> 相同:会话不是 UTF-8(或路径里带着 SFTP 记原始字节的 U+DC80–DCFF)时,
+/// 所有参数写成全八进制转义(纯 ASCII),脚本开头用 <c>printf</c> 还原成会话编码的字节,并切到 C locale。
+/// 编不进会话编码的路径整次拒绝(<see cref="BuildCompressCommand" /> 返回 null),而不是让命令去碰一个字节不同的同名文件。
+/// </para>
+/// </remarks>
+public static class RemoteArchive
+{
+    /// <summary>
+    /// 远端缺工具时脚本打印的标记;其后依次是工具名、找到的包管理器(没有为 <c>-</c>)、
+    /// 装软件要怎么提权(<c>root</c> / <c>sudo</c> / <c>su</c>,见 <see cref="RemoteInstallPrivilege" />)。
+    /// </summary>
+    public const string ToolMissingMarker = "VELA-ARCHIVE-NO-TOOL";
+
+    /// <summary>安装命令里允许出现的工具名:标记来自远端输出,不在这张表里的一律不拼命令(命令要给用户复制去跑)。</summary>
+    private static readonly HashSet<string> KnownTools = ["zip", "unzip", "tar", "gzip", "bzip2", "xz"];
+
+    /// <summary><c>sh -c</c> 的 <c>$0</c>(出现在远端的报错与进程列表里)。</summary>
+    private const string ScriptName = "vela-archive";
+
+    /// <summary>压缩时可选的格式(解压另外认得 <see cref="RemoteArchiveFormat.TarBz2" /> 与 <see cref="RemoteArchiveFormat.TarXz" />)。</summary>
+    public static IReadOnlyList<RemoteArchiveFormat> CompressFormats { get; } =
+        [RemoteArchiveFormat.Zip, RemoteArchiveFormat.Tar, RemoteArchiveFormat.TarGz];
+
+    /// <summary>按顺序探的包管理器(长后缀在前无关紧要,只取第一个有的)。</summary>
+    private const string PackageManagers = "apt-get dnf yum zypper apk pacman brew pkg opkg";
+
+    // 脚本片段里不能出现单引号(整段要被单引号包着交给 sh -c)。
+    // t = 临时文件(压缩时才有);cleanup 在取消与失败时删掉它。
+    private const string Prologue =
+        "t=; cleanup() { [ -n \"$t\" ] && rm -f \"$t\"; }; " +
+        "trap \"cleanup; trap - TERM HUP INT; kill 0\" TERM HUP INT; " +
+        "need() { command -v \"$1\" >/dev/null 2>&1 && return 0; pm=-; " +
+        "for m in " + PackageManagers + "; do if command -v $m >/dev/null 2>&1; then pm=$m; break; fi; done; " +
+        // 已是 root 不必提权;否则有 sudo 用 sudo,精简容器里常常没有 sudo,只能 su。id 读不出来按非 root 处理。
+        "if [ \"$(id -u 2>/dev/null)\" = 0 ]; then pr=root; elif command -v sudo >/dev/null 2>&1; then pr=sudo; else pr=su; fi; " +
+        "echo \"" + ToolMissingMarker + " $1 $pm $pr\"; exit 3; }; ";
+
+    /// <summary>参数是八进制转义时,逐个还原成会话编码的字节;<c>_</c> 挡住命令替换吞掉末尾的换行。</summary>
+    private const string DecodeArguments =
+        "LC_ALL=C; export LC_ALL; n=$#; while [ \"$n\" -gt 0 ]; do v=$(printf \"${1}_\"); shift; set -- \"$@\" \"${v%_}\"; n=$((n-1)); done; ";
+
+    /// <summary>
+    /// 压缩的主体:$1 = 输出目录,$2 = 临时文件,$3 = 输出文件,$4 = 基准目录,其后是相对基准目录的条目。
+    /// <c>{0}</c> 是真正干活的那条命令(写到 <c>"$t"</c>,条目是 <c>"$@"</c>)。
+    /// </summary>
+    private const string CompressBody =
+        "mkdir -p \"$1\" || exit 1; cd \"$4\" || exit 1; t=$2; o=$3; shift 4; " +
+        "{0} & wait $!; rc=$?; " +
+        "if [ \"$rc\" -eq 0 ]; then mv -f \"$t\" \"$o\" || { rc=$?; cleanup; }; else cleanup; fi; exit $rc";
+
+    /// <summary>解压的主体:$1 = 压缩包,$2 = 目标目录。<c>{0}</c> 是解压命令,<c>{1}</c> 是退出码修正(可为空)。</summary>
+    private const string ExtractBody =
+        "mkdir -p \"$2\" || exit 1; {0} & wait $!; rc=$?; {1}exit $rc";
+
+    /// <summary>
+    /// <c>-o</c> 覆盖同名文件、不逐个问 —— exec 通道没有终端,问了也没人答,只会卡住;与 <c>tar -x</c> 的默认行为一致。
+    /// </summary>
+    private const string UnzipCommand = "unzip -o -q \"$1\" -d \"$2\"";
+
+    /// <summary><c>unzip</c> 的退出码 1 是「有警告但都解出来了」(如压缩包尾部有多余字节),当成功。</summary>
+    private const string UnzipWarningIsSuccess = "[ \"$rc\" -eq 1 ] && rc=0; ";
+
+    /// <summary>按文件名后缀认格式(不分大小写);认不出为 null。</summary>
+    /// <param name="fileName">文件名或路径。</param>
+    public static RemoteArchiveFormat? DetectFormat(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return MatchSuffix(fileName, out _);
+    }
+
+    /// <summary>格式的标准后缀(压缩时给默认文件名用)。</summary>
+    /// <param name="format">格式。</param>
+    public static string Extension(RemoteArchiveFormat format) => format switch
+    {
+        RemoteArchiveFormat.Zip => ".zip",
+        RemoteArchiveFormat.Tar => ".tar",
+        RemoteArchiveFormat.TarGz => ".tar.gz",
+        RemoteArchiveFormat.TarBz2 => ".tar.bz2",
+        RemoteArchiveFormat.TarXz => ".tar.xz",
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+    };
+
+    /// <summary>
+    /// 去掉压缩包后缀后的名字(「解压到同名文件夹」用):<c>site.tar.gz</c> → <c>site</c>。
+    /// 不是压缩包、或去掉后什么都不剩(名字就叫 <c>.zip</c>)时原样返回。
+    /// </summary>
+    /// <param name="fileName">文件名(不含目录)。</param>
+    public static string StripArchiveExtension(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        if (MatchSuffix(fileName, out int suffixLength) is null)
+        {
+            return fileName;
+        }
+        string stem = fileName[..^suffixLength];
+        return stem.Length == 0 ? fileName : stem;
+    }
+
+    /// <summary>
+    /// 压缩时的默认文件名(不含目录):目录按全名、文件去掉最后一段扩展名,再接上格式后缀 —— 与资源管理器「发送到压缩文件夹」同一口径
+    /// (<c>logs</c> → <c>logs.zip</c>、<c>report.txt</c> → <c>report.zip</c>)。
+    /// </summary>
+    /// <param name="name">右键所指那一项的名字。</param>
+    /// <param name="isDirectory">它是不是目录。</param>
+    /// <param name="format">格式。</param>
+    public static string DefaultArchiveName(string name, bool isDirectory, RemoteArchiveFormat format)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        string stem = name;
+        if (!isDirectory)
+        {
+            int dot = name.LastIndexOf('.');
+            if (dot > 0)
+            {
+                stem = name[..dot];
+            }
+        }
+        return stem + Extension(format);
+    }
+
+    /// <summary>
+    /// 用户填的输出名没带可识别的压缩后缀时,补上所选格式的后缀;带了别的可识别后缀(选 ZIP 却写了 <c>.tar.gz</c>)时以用户写的为准。
+    /// </summary>
+    /// <param name="path">规整后的输出路径。</param>
+    /// <param name="chosen">菜单里选的格式。</param>
+    /// <param name="format">实际要用的格式。</param>
+    /// <returns>补好后缀的路径。</returns>
+    public static string EnsureExtension(string path, RemoteArchiveFormat chosen, out RemoteArchiveFormat format)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (DetectFormat(path) is { } typed && CompressFormats.Contains(typed))
+        {
+            format = typed;
+            return path;
+        }
+        format = chosen;
+        return path + Extension(chosen);
+    }
+
+    /// <summary>
+    /// 一组条目的基准目录与相对路径:基准目录取它们父目录的最长公共前缀(通常就是当前目录),
+    /// 压缩包里的路径从那里起算。以 <c>-</c> 开头的相对路径补 <c>./</c>。
+    /// </summary>
+    /// <param name="items">要压缩的条目的绝对路径(至少一个,不能是 <c>/</c>)。</param>
+    /// <param name="relative">相对基准目录的路径,与 <paramref name="items" /> 一一对应。</param>
+    /// <returns>基准目录。</returns>
+    public static string ResolveBase(IReadOnlyList<string> items, out IReadOnlyList<string> relative)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+        {
+            throw new ArgumentException("Nothing to compress.", nameof(items));
+        }
+        var trimmed = new List<string>(items.Count);
+        foreach (string item in items)
+        {
+            string path = item.Length > 1 ? item.TrimEnd('/') : item;
+            if (path.Length < 2 || path[0] != '/')
+            {
+                throw new ArgumentException($"Not an absolute remote path below the root: {item}", nameof(items));
+            }
+            trimmed.Add(path);
+        }
+
+        string[] common = ParentSegments(trimmed[0]);
+        int length = common.Length;
+        foreach (string path in trimmed.Skip(1))
+        {
+            string[] segments = ParentSegments(path);
+            int i = 0;
+            while (i < length && i < segments.Length && string.Equals(common[i], segments[i], StringComparison.Ordinal))
+            {
+                i++;
+            }
+            length = i;
+        }
+        string baseDir = "/" + string.Join('/', common.Take(length));
+        int prefix = baseDir == "/" ? 1 : baseDir.Length + 1;
+        relative = [.. trimmed.Select(path => path[prefix..]).Select(rel => rel.StartsWith('-') ? "./" + rel : rel)];
+        return baseDir;
+    }
+
+    /// <summary>
+    /// 拼出压缩命令。
+    /// </summary>
+    /// <param name="format">格式(只能是 <see cref="CompressFormats" /> 里的)。</param>
+    /// <param name="outputPath">压缩包的绝对路径。</param>
+    /// <param name="items">要压缩的条目的绝对路径。</param>
+    /// <param name="shell">远端登录 shell 的种类。</param>
+    /// <param name="fileNameEncoding">会话的文件名编码;null = UTF-8。</param>
+    /// <param name="tempToken">临时文件名里的随机段(测试里固定)。</param>
+    /// <returns>命令行;有路径编不进会话编码时为 null。</returns>
+    public static string? BuildCompressCommand(
+        RemoteArchiveFormat format,
+        string outputPath,
+        IReadOnlyList<string> items,
+        RemoteShellKind shell,
+        Encoding? fileNameEncoding = null,
+        string? tempToken = null)
+    {
+        EnsureShell(shell);
+        ArgumentException.ThrowIfNullOrEmpty(outputPath);
+        if (outputPath[0] != '/' || outputPath.EndsWith('/'))
+        {
+            throw new ArgumentException("The archive path must be an absolute remote file path.", nameof(outputPath));
+        }
+        // 查工具(need)必须在主命令的 & 之外:后台子 shell 里的 exit 只退子 shell,标记照打、退出码却丢了。
+        (string checks, string command) = format switch
+        {
+            // -r 递归,-q 不刷屏,-y 把符号链接存成链接(不跟进去:不会因为一个指向 / 的链接把整台机器打进包里,也与 tar 一致)。
+            RemoteArchiveFormat.Zip => ("need zip; ", "zip -r -q -y \"$t\" \"$@\""),
+            RemoteArchiveFormat.Tar => ("need tar; ", "tar -cf \"$t\" \"$@\""),
+            RemoteArchiveFormat.TarGz => ("need tar; need gzip; ", "tar -czf \"$t\" \"$@\""),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Only zip, tar and tar.gz can be created."),
+        };
+        string baseDir = ResolveBase(items, out IReadOnlyList<string> relative);
+        string outputDir = RemotePathParent(outputPath);
+        string outputName = outputPath[(outputPath.LastIndexOf('/') + 1)..];
+        string token = tempToken ?? Guid.NewGuid().ToString("N")[..12];
+        string temp = (outputDir == "/" ? "/" : outputDir + "/") + "." + StripArchiveExtension(outputName) + ".vela-" + token + Extension(format);
+        string script = Prologue + "{DECODE}" + checks + CompressBody.Replace("{0}", command, StringComparison.Ordinal);
+        List<string> args = [outputDir, temp, outputPath, baseDir, .. relative];
+        return Assemble(script, args, shell, fileNameEncoding);
+    }
+
+    /// <summary>
+    /// 拼出解压命令:把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建)。
+    /// </summary>
+    /// <param name="format">格式。</param>
+    /// <param name="archivePath">压缩包的绝对路径。</param>
+    /// <param name="destinationDirectory">目标目录的绝对路径。</param>
+    /// <param name="shell">远端登录 shell 的种类。</param>
+    /// <param name="fileNameEncoding">会话的文件名编码;null = UTF-8。</param>
+    /// <returns>命令行;有路径编不进会话编码时为 null。</returns>
+    public static string? BuildExtractCommand(
+        RemoteArchiveFormat format,
+        string archivePath,
+        string destinationDirectory,
+        RemoteShellKind shell,
+        Encoding? fileNameEncoding = null)
+    {
+        EnsureShell(shell);
+        ArgumentException.ThrowIfNullOrEmpty(archivePath);
+        ArgumentException.ThrowIfNullOrEmpty(destinationDirectory);
+        if (archivePath[0] != '/' || destinationDirectory[0] != '/')
+        {
+            throw new ArgumentException("Archive and destination must be absolute remote paths.");
+        }
+        (string checks, string command) = format switch
+        {
+            RemoteArchiveFormat.Zip => ("need unzip; ", UnzipCommand),
+            RemoteArchiveFormat.Tar => ("need tar; ", "tar -xf \"$1\" -C \"$2\""),
+            RemoteArchiveFormat.TarGz => ("need tar; need gzip; ", "tar -xzf \"$1\" -C \"$2\""),
+            RemoteArchiveFormat.TarBz2 => ("need tar; need bzip2; ", "tar -xjf \"$1\" -C \"$2\""),
+            RemoteArchiveFormat.TarXz => ("need tar; need xz; ", "tar -xJf \"$1\" -C \"$2\""),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+        };
+        string fixExit = format == RemoteArchiveFormat.Zip ? UnzipWarningIsSuccess : string.Empty;
+        string body = ExtractBody.Replace("{0}", command, StringComparison.Ordinal).Replace("{1}", fixExit, StringComparison.Ordinal);
+        string script = Prologue + "{DECODE}" + checks + body;
+        return Assemble(script, [archivePath, destinationDirectory], shell, fileNameEncoding);
+    }
+
+    /// <summary>
+    /// 这一行是不是「缺工具」的标记;是的话交出缺的工具、远端找到的包管理器与提权方式。
+    /// 缺了提权那一段(旧格式)时按 <see cref="RemoteInstallPrivilege.Sudo" />。
+    /// </summary>
+    /// <param name="line">一行标准输出。</param>
+    /// <param name="missing">认出来的内容。</param>
+    public static bool TryParseToolMissing(string line, out RemoteToolMissing missing)
+    {
+        missing = null!;
+        string[] parts = (line ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || parts[0] != ToolMissingMarker)
+        {
+            return false;
+        }
+        string? packageManager = parts.Length > 2 && parts[2] != "-" ? parts[2] : null;
+        RemoteInstallPrivilege privilege = parts.Length > 3
+            ? parts[3] switch
+            {
+                "root" => RemoteInstallPrivilege.Root,
+                "su" => RemoteInstallPrivilege.Su,
+                _ => RemoteInstallPrivilege.Sudo,
+            }
+            : RemoteInstallPrivilege.Sudo;
+        missing = new(parts[1], packageManager, privilege);
+        return true;
+    }
+
+    /// <summary>
+    /// 给出在远端装上缺的工具的命令;工具或包管理器认不得时为 null。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item>提权按 <see cref="RemoteToolMissing.Privilege" />:root 原样;sudo 给每一步加 <c>sudo</c>;
+    ///   没有 sudo 时整串包进 <c>su -c '…'</c>(问 root 口令)。Homebrew 拒绝以 root 跑,永远不提权。</item>
+    ///   <item>先刷新软件源的:<c>apt-get update</c>(新装的系统与容器里包列表是空的,直接 install 报「找不到包」)、
+    ///   <c>opkg update</c>(OpenWrt 的列表放在 /tmp,重启即无)。<c>apk</c> 用 <c>--no-cache</c>,不依赖本地索引。</item>
+    ///   <item>包名:xz 在 Debian 系是 <c>xz-utils</c>,其余工具各家都与命令同名。</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="missing">缺工具的标记内容。</param>
+    public static string? InstallCommand(RemoteToolMissing missing)
+    {
+        ArgumentNullException.ThrowIfNull(missing);
+        if (!KnownTools.Contains(missing.Tool))
+        {
+            return null;
+        }
+        string package = missing.Tool == "xz" && missing.PackageManager == "apt-get" ? "xz-utils" : missing.Tool;
+        string[]? steps = missing.PackageManager switch
+        {
+            "apt-get" => ["apt-get update", $"apt-get install -y {package}"],
+            "dnf" => [$"dnf install -y {package}"],
+            "yum" => [$"yum install -y {package}"],
+            "zypper" => [$"zypper install -y {package}"],
+            "apk" => [$"apk add --no-cache {package}"],
+            "pacman" => [$"pacman -S --needed --noconfirm {package}"],
+            "brew" => [$"brew install {package}"],
+            "pkg" => [$"pkg install -y {package}"],
+            "opkg" => ["opkg update", $"opkg install {package}"],
+            _ => null,
+        };
+        if (steps is null)
+        {
+            return null;
+        }
+        if (missing.PackageManager == "brew")
+        {
+            return string.Join(" && ", steps);
+        }
+        return missing.Privilege switch
+        {
+            RemoteInstallPrivilege.Root => string.Join(" && ", steps),
+            // 步骤里只有固定文字与白名单里的包名,没有单引号,整串可以直接包进单引号。
+            RemoteInstallPrivilege.Su => "su -c '" + string.Join(" && ", steps) + "'",
+            _ => string.Join(" && ", steps.Select(static step => "sudo " + step)),
+        };
+    }
+
+    private static void EnsureShell(RemoteShellKind shell)
+    {
+        if (shell is not (RemoteShellKind.Bash or RemoteShellKind.Zsh or RemoteShellKind.PosixSh or RemoteShellKind.Fish))
+        {
+            throw new NotSupportedException($"Remote archive commands need a POSIX shell or fish, not {shell}.");
+        }
+    }
+
+    /// <summary>拼出 <c>sh -c '脚本' vela-archive 参数…</c>;需要时把参数转成八进制、脚本前加还原那一段。</summary>
+    private static string? Assemble(string script, List<string> args, RemoteShellKind shell, Encoding? fileNameEncoding)
+    {
+        bool raw = fileNameEncoding is null && args.TrueForAll(IsWellFormed);
+        List<string> passed = args;
+        if (!raw)
+        {
+            passed = [with(args.Count)];
+            foreach (string arg in args)
+            {
+                if (RemoteFileNameEncoding.EncodeExact(arg, fileNameEncoding) is not { } bytes)
+                {
+                    return null;
+                }
+                passed.Add(Octal(bytes));
+            }
+        }
+        string body = script.Replace("{DECODE}", raw ? string.Empty : DecodeArguments, StringComparison.Ordinal);
+        var command = new StringBuilder("sh -c ");
+        command.Append(RemoteSearch.QuoteFor(shell, body)).Append(' ').Append(ScriptName);
+        foreach (string arg in passed)
+        {
+            command.Append(' ').Append(RemoteSearch.QuoteFor(shell, arg));
+        }
+        return command.ToString();
+    }
+
+    private static RemoteArchiveFormat? MatchSuffix(string name, out int suffixLength)
+    {
+        // 长后缀在前:.tar.gz 要先于 .gz 之类的判断(这里不认单独的 .gz,它不是归档)。
+        ReadOnlySpan<(string Suffix, RemoteArchiveFormat Format)> table =
+        [
+            (".tar.gz", RemoteArchiveFormat.TarGz),
+            (".tar.bz2", RemoteArchiveFormat.TarBz2),
+            (".tar.xz", RemoteArchiveFormat.TarXz),
+            (".tgz", RemoteArchiveFormat.TarGz),
+            (".tbz2", RemoteArchiveFormat.TarBz2),
+            (".tbz", RemoteArchiveFormat.TarBz2),
+            (".txz", RemoteArchiveFormat.TarXz),
+            (".tar", RemoteArchiveFormat.Tar),
+            (".zip", RemoteArchiveFormat.Zip),
+        ];
+        foreach ((string suffix, RemoteArchiveFormat format) in table)
+        {
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                suffixLength = suffix.Length;
+                return format;
+            }
+        }
+        suffixLength = 0;
+        return null;
+    }
+
+    /// <summary>路径的父目录各段(<c>/a/b/c</c> → <c>[a, b]</c>)。</summary>
+    private static string[] ParentSegments(string path) =>
+        RemotePathParent(path).Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+    private static string RemotePathParent(string path)
+    {
+        int slash = path.LastIndexOf('/');
+        return slash <= 0 ? "/" : path[..slash];
+    }
+
+    /// <summary>一串字节写成全八进制转义(纯 ASCII,拿它当 <c>printf</c> 的格式串只会还原字节)。</summary>
+    private static string Octal(byte[] bytes)
+    {
+        var builder = new StringBuilder(bytes.Length * 4);
+        foreach (byte b in bytes)
+        {
+            // 一律三位:「\0」后面紧跟数字时,短写会把下一个字节的数字并进来。
+            builder.Append('\\').Append((char)('0' + (b >> 6))).Append((char)('0' + ((b >> 3) & 7))).Append((char)('0' + (b & 7)));
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>有没有落单的代理项(编进 UTF-8 命令行会变成 <c>EF BF BD</c>)。</summary>
+    private static bool IsWellFormed(string value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}

@@ -11013,4 +11013,79 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Sc_FileRenameCommit" xml:space="preserve"><value>確認重新命名</value></data>
   <data name="Sc_FileRenameCancel" xml:space="preserve"><value>取消重新命名</value></data>
   <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>原位編輯檔案名稱時</value></data>
+
+  <data name="Sftp_CompressTo" xml:space="preserve">
+    <value>壓縮為</value>
+  </data>
+  <data name="Sftp_CompressZip" xml:space="preserve">
+    <value>ZIP 壓縮檔 (.zip)</value>
+  </data>
+  <data name="Sftp_CompressTar" xml:space="preserve">
+    <value>TAR 封存檔 (.tar)</value>
+  </data>
+  <data name="Sftp_CompressTarGz" xml:space="preserve">
+    <value>TAR.GZ 壓縮檔 (.tar.gz)</value>
+  </data>
+  <data name="Sftp_CompressPrompt" xml:space="preserve">
+    <value>壓縮為 {0}：壓縮檔名稱或路徑</value>
+  </data>
+  <data name="Sftp_Compressing" xml:space="preserve">
+    <value>正在伺服器上壓縮…</value>
+  </data>
+  <data name="Sftp_Extracting" xml:space="preserve">
+    <value>正在解壓縮 {0}…</value>
+  </data>
+  <data name="Sftp_ExtractingProgress" xml:space="preserve">
+    <value>正在解壓縮（{0}/{1}）{2}…</value>
+  </data>
+  <data name="Sftp_ExtractHere" xml:space="preserve">
+    <value>解壓縮到目前資料夾</value>
+  </data>
+  <data name="Sftp_ExtractToNamedFolder" xml:space="preserve">
+    <value>解壓縮到同名資料夾</value>
+  </data>
+  <data name="Sftp_ExtractTo" xml:space="preserve">
+    <value>解壓縮到…</value>
+  </data>
+  <data name="Sftp_ExtractToPrompt" xml:space="preserve">
+    <value>解壓縮到目錄（不存在會自動建立）</value>
+  </data>
+  <data name="Sftp_ArchiveInsideSource" xml:space="preserve">
+    <value>壓縮檔不能儲存到被壓縮的資料夾裡，也不能取代被壓縮的項目</value>
+  </data>
+  <data name="Sftp_ArchiveTargetIsFolder" xml:space="preserve">
+    <value>{0} 是一個資料夾，請換一個壓縮檔名稱</value>
+  </data>
+  <data name="Sftp_ArchiveReplaceBody" xml:space="preserve">
+    <value>「{0}」已存在，要用新的壓縮檔取代嗎？</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>伺服器上沒有安裝 {0}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBody" xml:space="preserve">
+    <value>這個操作需要伺服器上的 {0}。請在終端機裡執行下面的命令安裝後重試：
+
+{1}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>這個操作需要伺服器上的 {0}，請用系統的套件管理員安裝後重試</value>
+  </data>
+  <data name="Sftp_CopyInstallCommand" xml:space="preserve">
+    <value>複製安裝命令</value>
+  </data>
+  <data name="Sftp_ArchiveNoSession" xml:space="preserve">
+    <value>工作階段已中斷，無法壓縮或解壓縮</value>
+  </data>
+  <data name="Sftp_ArchiveNotPosix" xml:space="preserve">
+    <value>這台伺服器無法壓縮或解壓縮：它的登入 shell 不是 POSIX shell（例如 Windows 的 cmd.exe / PowerShell）。沒有送出任何命令</value>
+  </data>
+  <data name="Sftp_ArchiveShellUnknown" xml:space="preserve">
+    <value>無法確認伺服器的 shell 類型（可能禁止了執行命令，或者帳號只開放了 SFTP），沒有送出壓縮或解壓縮命令</value>
+  </data>
+  <data name="Sftp_ArchivePathNotPassable" xml:space="preserve">
+    <value>路徑裡有無法按本工作階段的檔名編碼交給伺服器命令的字元，沒有送出任何命令</value>
+  </data>
+  <data name="Sftp_ArchiveFailed" xml:space="preserve">
+    <value>壓縮/解壓縮失敗：{0}</value>
+  </data>
 </root>

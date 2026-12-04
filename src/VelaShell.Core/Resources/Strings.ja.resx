@@ -10528,4 +10528,79 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sc_FileRenameCommit" xml:space="preserve"><value>名前の変更を確定</value></data>
   <data name="Sc_FileRenameCancel" xml:space="preserve"><value>名前の変更を取り消す</value></data>
   <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>ファイル名をその場で編集中</value></data>
+
+  <data name="Sftp_CompressTo" xml:space="preserve">
+    <value>圧縮</value>
+  </data>
+  <data name="Sftp_CompressZip" xml:space="preserve">
+    <value>ZIP アーカイブ (.zip)</value>
+  </data>
+  <data name="Sftp_CompressTar" xml:space="preserve">
+    <value>TAR アーカイブ (.tar)</value>
+  </data>
+  <data name="Sftp_CompressTarGz" xml:space="preserve">
+    <value>TAR.GZ アーカイブ (.tar.gz)</value>
+  </data>
+  <data name="Sftp_CompressPrompt" xml:space="preserve">
+    <value>{0} に圧縮：アーカイブ名またはパス</value>
+  </data>
+  <data name="Sftp_Compressing" xml:space="preserve">
+    <value>サーバー上で圧縮中…</value>
+  </data>
+  <data name="Sftp_Extracting" xml:space="preserve">
+    <value>{0} を展開中…</value>
+  </data>
+  <data name="Sftp_ExtractingProgress" xml:space="preserve">
+    <value>展開中 ({0}/{1}) {2}…</value>
+  </data>
+  <data name="Sftp_ExtractHere" xml:space="preserve">
+    <value>ここに展開</value>
+  </data>
+  <data name="Sftp_ExtractToNamedFolder" xml:space="preserve">
+    <value>アーカイブ名のフォルダーに展開</value>
+  </data>
+  <data name="Sftp_ExtractTo" xml:space="preserve">
+    <value>展開先を指定…</value>
+  </data>
+  <data name="Sftp_ExtractToPrompt" xml:space="preserve">
+    <value>展開先フォルダー（存在しない場合は作成）</value>
+  </data>
+  <data name="Sftp_ArchiveInsideSource" xml:space="preserve">
+    <value>アーカイブを圧縮対象のフォルダー内に保存したり、圧縮対象の項目を置き換えたりすることはできません</value>
+  </data>
+  <data name="Sftp_ArchiveTargetIsFolder" xml:space="preserve">
+    <value>{0} はフォルダーです。別のアーカイブ名を指定してください</value>
+  </data>
+  <data name="Sftp_ArchiveReplaceBody" xml:space="preserve">
+    <value>「{0}」は既に存在します。新しいアーカイブで置き換えますか?</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>サーバーに {0} がインストールされていません</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBody" xml:space="preserve">
+    <value>この操作にはサーバー上の {0} が必要です。ターミナルで次のコマンドを実行してインストールしてから、もう一度お試しください:
+
+{1}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>この操作にはサーバー上の {0} が必要です。システムのパッケージマネージャーでインストールしてから、もう一度お試しください</value>
+  </data>
+  <data name="Sftp_CopyInstallCommand" xml:space="preserve">
+    <value>インストールコマンドをコピー</value>
+  </data>
+  <data name="Sftp_ArchiveNoSession" xml:space="preserve">
+    <value>セッションが切断されているため圧縮・展開できません</value>
+  </data>
+  <data name="Sftp_ArchiveNotPosix" xml:space="preserve">
+    <value>このサーバーでは圧縮・展開できません。ログインシェルが POSIX シェルではありません(Windows の cmd.exe / PowerShell など)。コマンドは送信していません</value>
+  </data>
+  <data name="Sftp_ArchiveShellUnknown" xml:space="preserve">
+    <value>サーバーのシェルの種類を判別できませんでした(コマンド実行が禁止されているか、SFTP 専用アカウントの可能性があります)。圧縮・展開コマンドは送信していません</value>
+  </data>
+  <data name="Sftp_ArchivePathNotPassable" xml:space="preserve">
+    <value>このセッションのファイル名エンコーディングではサーバーのコマンドに渡せない文字がパスに含まれています。コマンドは送信していません</value>
+  </data>
+  <data name="Sftp_ArchiveFailed" xml:space="preserve">
+    <value>圧縮・展開に失敗しました: {0}</value>
+  </data>
 </root>
