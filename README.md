@@ -40,6 +40,15 @@ assets/mascot/cat-emblem.svg       黑猫玩偶徽标(页脚)
 
 ## 下载区不写死链接
 
-Release 资产名带版本号(`VelaShell-1.4.2-win-x64.zip`),写死的话每发一版就断。
-站点运行时读 `api.github.com/repos/joesdu/VelaShell/releases/latest`,填版本号(顶部小标签、规格表)与各平台直链;
-接口取不到(离线、限流)就退回 `releases/latest` 页面,按钮始终可用 —— 所以发新版**不用动这个分支**。
+Release 资产名带版本号(`VelaShell-1.9.6-win-x64-setup.exe`),写死的话每发一版就断。
+「下载」分区的每个链接用 `data-asset` 记资产名的**后缀**(`-win-x64-setup.exe`、`_amd64.deb`、`-x86_64.AppImage` ……),
+站点运行时读 `api.github.com/repos/joesdu/VelaShell/releases/latest`,按后缀配上直链,并把版本号填进顶部小标签、下载区与规格表;
+接口取不到(离线、限流)就全部指向 `releases/latest` 页面,按钮始终可用 —— 所以发新版**不用动这个分支**。
+只有发行形式或资产命名规则变了(比如 1.9.6 的 AppImage 改名、新增 exe 安装包)才需要改 `data-asset`。
+
+主按钮按访客平台给:Windows 安装包、macOS dmg、Linux AppImage。macOS 的 UA 分不出 Apple Silicon 与 Intel,默认给 arm64。
+
+## 文案跟着 README 走
+
+特性、AI 助手、第一方插件与下载说明的事实来源是 main 分支的 `README.md` 与 `manual.md`。
+那边改了用户看得见的能力(新插件、新发行形式、AI 的接入方式),这里对应的卡片要跟着改,中英两份文案一起改。

@@ -6,8 +6,11 @@
   看板娘一律用 main 分支 mascot/ 的原画:白底立绘抠成透明底并加白描边(贴纸感),素材在 assets/mascot/。
   截图取自宣传片的原始录屏(实机界面),在 assets/shots/。素材怎么来的见 README.md。
 
+  分区:Hero → 特性 → AI 助手 → 截图 → 看板娘 → 插件(第一方插件 + 开发) → 下载 → 规格。
+  文案以 main 分支 README.md / manual.md 为准,那边改了这里跟着改。
+
   下载区不写死资产链接:资产名带版本号,写死每发一版就断。改为运行时读
-  api.github.com/repos/joesdu/VelaShell/releases/latest,填版本号与各平台直链;
+  api.github.com/repos/joesdu/VelaShell/releases/latest,按 data-asset 记的资产名后缀配直链;
   取不到就退回 releases/latest 页面,按钮始终可用。
 -->
 <html lang="zh-CN">
@@ -16,13 +19,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VelaShell —— 现代化跨平台 SSH / SFTP / FTP 终端客户端</title>
-<meta name="description" content="VelaShell 是一款为运维与开发者打造的现代化跨平台 SSH 终端客户端。VT 终端引擎、跳板机、端口转发隧道、内置 X 服务端、可拖拽分屏、双模插件系统与 AI 助手，支持 Windows / Linux / macOS，个人与企业永久免费。">
+<meta name="description" content="VelaShell 是一款为运维与开发者打造的现代化跨平台 SSH 终端客户端。SSH 终端、文件传输、隧道、内置 X 服务端与运维工具装进同一个工作区，再通过插件接入 AI 助手、RDP 远程桌面、Redis、MongoDB、S3 与 Docker。支持 Windows / Linux / macOS，个人与企业永久免费。">
 <meta name="theme-color" content="#060E12">
 <link rel="icon" href="assets/velashell.png">
 <link rel="canonical" href="https://joesdu.github.io/VelaShell/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="VelaShell —— 现代化跨平台 SSH / SFTP / FTP 终端客户端">
-<meta property="og:description" content="以终端为帆，驶向远方主机。.NET 11 + Avalonia，Windows / Linux / macOS，x64 & arm64，个人与企业永久免费。">
+<meta property="og:description" content="SSH 终端、文件传输、隧道与运维工具装进一个工作区，插件接入 AI、RDP、Redis、MongoDB、S3 与 Docker。Windows / Linux / macOS，个人与企业永久免费。">
 <meta property="og:image" content="https://joesdu.github.io/VelaShell/assets/social-preview.png">
 <meta property="og:url" content="https://joesdu.github.io/VelaShell/">
 <meta name="twitter:card" content="summary_large_image">
@@ -313,6 +316,56 @@
   .repo code { font-family: var(--font-mono); font-size: 13px; color: var(--brand); }
   .repo span { display: block; margin-top: 6px; font-size: 13.5px; color: var(--text-3); line-height: 1.6; }
 
+  /* ---- 排版与细节 ---------------------------------------------------- */
+  ::selection { background: rgba(47, 216, 171, .32); color: var(--text-bright); }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 6px; }
+  h2, .tagline { text-wrap: balance; }
+  .sec-head p, .card p, .lede { text-wrap: pretty; }
+  p code, li code { font-family: var(--font-mono); font-size: .88em; color: var(--brand-lite); background: rgba(47, 216, 171, .1); border: 1px solid rgba(47, 216, 171, .16); border-radius: 6px; padding: 1px 6px; }
+  /* 卡片顶边一道细高光,让一排卡片有「被光照到」的层次,而不只是描边的方块 */
+  .card::after { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(160, 245, 222, .38), transparent); opacity: .55; transition: opacity .25s; }
+  .card:hover::after { opacity: 1; }
+  .card { box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 18px 40px -28px rgba(0, 0, 0, .7); }
+  /* 分区之间一条渐隐的细线,代替纯靠留白的切分 */
+  section + section::before { content: ""; position: absolute; top: 0; left: 50%; width: min(1100px, 86vw); height: 1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, var(--line-strong), transparent); }
+
+  /* ---- AI 助手 ------------------------------------------------------- */
+  .ai-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 48px; align-items: start; }
+  .ai-grid > div:first-child { position: sticky; top: 96px; }
+  .ai-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .ai-cards .card { padding: 22px 20px; }
+  .providers { margin-top: 22px; }
+  .chat { margin-top: 26px; display: grid; gap: 10px; padding: 18px; border-radius: var(--radius); background: rgba(0, 0, 0, .38); border: 1px solid var(--line); font-size: 14px; line-height: 1.65; }
+  .msg { padding: 10px 14px; border-radius: 14px; max-width: 92%; }
+  .msg.me { justify-self: end; color: #03231B; background: linear-gradient(135deg, #3BE6BC, var(--brand-deep)); border-bottom-right-radius: 4px; font-weight: 600; }
+  .msg.ai { color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.tool { max-width: 100%; font-family: var(--font-mono); font-size: 12.5px; color: var(--text-3); border: 1px dashed var(--line-strong); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .msg.tool b { color: var(--violet); font-weight: 600; }
+  .msg.tool i { font-style: normal; margin-left: auto; color: var(--brand); font-family: var(--font-ui); font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(47, 216, 171, .4); background: rgba(47, 216, 171, .08); }
+
+  /* ---- 第一方插件 ---------------------------------------------------- */
+  .plugs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .tag { display: inline-block; margin-bottom: 14px; font-family: var(--font-mono); font-size: 12px; letter-spacing: .4px; color: var(--brand); padding: 3px 10px; border-radius: 8px; background: rgba(47, 216, 171, .1); border: 1px solid rgba(47, 216, 171, .22); }
+  .plug:nth-child(3n+2) .tag { color: var(--violet); background: rgba(140, 148, 255, .1); border-color: rgba(140, 148, 255, .26); }
+  .plug:nth-child(3n) .tag { color: var(--pink); background: rgba(255, 157, 176, .09); border-color: rgba(255, 157, 176, .26); }
+
+  /* ---- 下载 ---------------------------------------------------------- */
+  .dl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .dl { display: flex; flex-direction: column; }
+  .dl h3 { font-size: 21px; margin-bottom: 14px; display: flex; align-items: baseline; gap: 8px; }
+  .dl h3 small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .dl.mine { border-color: rgba(47, 216, 171, .5); background: linear-gradient(180deg, rgba(47, 216, 171, .09), rgba(255, 255, 255, .02)); }
+  .dl.mine h3::after { content: "✓"; margin-left: auto; font-size: 12px; color: #03231B; background: var(--brand); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; align-self: center; }
+  .dl-row { display: flex; align-items: center; gap: 8px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }
+  .dl-row > span { margin-right: auto; }
+  .dl-row code { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-3); }
+  .dl-row a { font-size: 13px; font-weight: 600; text-decoration: none; color: var(--brand); padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(47, 216, 171, .35); background: rgba(47, 216, 171, .07); white-space: nowrap; transition: background .16s, color .16s, border-color .16s; }
+  .dl-row a:hover { background: var(--brand); border-color: var(--brand); color: #03231B; }
+  .dl-note { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px !important; color: var(--muted) !important; }
+  #dl-ver a { color: var(--brand); text-decoration: none; }
+  .sponsor { margin-top: 18px; font-size: 13.5px; color: var(--text-3); }
+  .sponsor a { color: var(--brand-lite); }
+
   /* ---- 规格 ---------------------------------------------------------- */
   .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .fact { background: #08131A; padding: 22px 22px; }
@@ -366,7 +419,9 @@
     h2 { font-size: 30px; }
     section { padding: 68px 0; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 26px; }
-    .mascot-grid, .plug-grid { grid-template-columns: 1fr; }
+    .mascot-grid, .plug-grid, .ai-grid, .dl-grid { grid-template-columns: 1fr; }
+    .ai-grid > div:first-child { position: static; }
+    .plugs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kv { margin-right: 20px; }
     .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .final { grid-template-columns: 1fr; padding: 34px 26px; }
@@ -375,7 +430,7 @@
   }
   @media (max-width: 560px) {
     .wrap, .hero, .stats { padding-left: 16px; padding-right: 16px; }
-    .bento, .repos, .facts { grid-template-columns: 1fr; }
+    .bento, .repos, .facts, .plugs, .ai-cards { grid-template-columns: 1fr; }
     .card.big, .card.wide { grid-column: auto; grid-row: auto; }
     .faces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .wordmark { font-size: 46px; }
@@ -403,11 +458,12 @@
     </a>
     <nav class="nav-links">
       <a href="#features"><span data-zh>特性</span><span data-en>Features</span></a>
+      <a href="#ai">AI</a>
       <a href="#screens"><span data-zh>截图</span><span data-en>Screens</span></a>
       <a href="#mascot"><span data-zh>看板娘</span><span data-en>Mascot</span></a>
       <a href="#plugins"><span data-zh>插件</span><span data-en>Plugins</span></a>
-      <a href="#facts"><span data-zh>规格</span><span data-en>Specs</span></a>
-      <a href="https://github.com/VelaShellLabs/velashell-docs"><span data-zh>文档</span><span data-en>Docs</span></a>
+      <a href="#download"><span data-zh>下载</span><span data-en>Download</span></a>
+      <a href="https://github.com/VelaShell/velashell-docs"><span data-zh>文档</span><span data-en>Docs</span></a>
       <a class="nav-gh" href="https://github.com/joesdu/VelaShell">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.27.74-1.56-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.8 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.25 5.67.42.36.79 1.08.79 2.18v3.23c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/></svg>
         GitHub
@@ -441,8 +497,8 @@
       </p>
 
       <p class="lede">
-        <span data-zh>远程运维一天里要用到的东西，装进同一个窗口：VT 终端引擎、SSH / SFTP / FTP、跳板机与代理、端口转发、SFTP 双栏与目录同步、内置 X 服务端、资源监视，再加上双模插件系统与 AI 助手。</span>
-        <span data-en>Everything a day of remote ops needs, in one window: a VT terminal engine, SSH / SFTP / FTP, jump hosts and proxies, port forwarding, dual-pane SFTP with directory sync, a built-in X server and resource monitoring — plus a dual-mode plugin system and an AI assistant.</span>
+        <span data-zh>SSH 终端、文件传输、隧道、远程图形应用与运维工具，整合进同一个桌面工作区。从连上一台服务器，到分屏管理多台主机，再到用插件接入 AI、RDP 远程桌面、Redis、MongoDB、S3 或 Docker，都在一个窗口里完成。</span>
+        <span data-en>SSH terminals, file transfer, tunnels, remote GUI apps and ops tools in a single desktop workspace. From one server, to a split-pane fleet, to AI, RDP, Redis, MongoDB, S3 or Docker through plugins — all without leaving the window.</span>
       </p>
 
       <div class="cta">
@@ -456,8 +512,8 @@
         </a>
       </div>
       <p class="alt-dl" id="alt-dl">
-        <span data-zh>其他平台：</span><span data-en>Other platforms:</span>
-        <a href="https://github.com/joesdu/VelaShell/releases/latest"><span data-zh>全部下载</span><span data-en>All downloads</span></a>
+        <span data-zh>安装包 · 便携包 · AppImage · deb · rpm · dmg</span><span data-en>Installer · portable · AppImage · deb · rpm · dmg</span>
+        <a href="#download"><span data-zh>全部下载方式</span><span data-en>All download options</span></a>
       </p>
 
       <ul class="chips">
@@ -485,14 +541,15 @@
     <div class="ticker-track" id="ticker">
       <span>SSH</span><span>SFTP</span><span>FTP / FTPS</span><span>ProxyJump</span><span>SOCKS5</span><span>-L / -R / -D</span>
       <span>X11 · GLX 1.4</span><span>24-bit TrueColor</span><span>CJK</span><span>OSC 8</span><span>OSC 133</span><span>SSH Certificates</span>
-      <span>SSH Agent</span><span>2FA</span><span>asciicast v2</span><span>AES-256-GCM</span><span>Gist Sync</span><span>Ctrl+P</span><span>MCP</span><span>.vpx</span>
+      <span>SSH Agent</span><span>2FA</span><span>ML-DSA</span><span>ZMODEM</span><span>asciicast v2</span><span>AES-256-GCM</span><span>Gist Sync</span><span>Ctrl+P</span><span>MCP</span><span>Agent Skills</span><span>.vpx</span>
+      <span>RDP</span><span>Redis · Valkey</span><span>MongoDB</span><span>S3</span><span>Docker</span><span>Telnet</span><span>Serial</span>
     </div>
   </div>
 
   <div class="wrap stats">
     <div class="stat reveal"><b class="grad">12</b><span data-zh>套具名主题</span><span data-en>named themes</span></div>
-    <div class="stat reveal"><b class="grad">16</b><span data-zh>套终端配色</span><span data-en>terminal palettes</span></div>
     <div class="stat reveal"><b class="grad">5</b><span data-zh>种界面语言</span><span data-en>UI languages</span></div>
+    <div class="stat reveal"><b class="grad">8</b><span data-zh>个第一方插件</span><span data-en>first-party plugins</span></div>
     <div class="stat reveal"><b class="grad">3 × 2</b><span data-zh>平台 × 架构</span><span data-en>platforms × architectures</span></div>
   </div>
 
@@ -513,8 +570,8 @@
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
           <h3><span data-zh>VT 终端引擎</span><span data-en>VT terminal engine</span></h3>
           <p>
-            <span data-zh>自绘渲染的终端控件，DEC ANSI / VT / Xterm 状态机与十种终端 profile。256 色与 24 位真彩、CJK 双宽、线绘字符、鼠标协议，OSC 8 超链接与 OSC 133 命令块一个不落。</span>
-            <span data-en>A self-drawn terminal control with a DEC ANSI / VT / Xterm state machine and ten terminal profiles. 256 colours and 24-bit truecolor, CJK double width, line drawing, mouse protocols, OSC 8 hyperlinks and OSC 133 command blocks.</span>
+            <span data-zh>DEC ANSI / VT / Xterm 状态机与十种终端 profile。256 色与 24 位真彩、CJK 双宽、线绘字符、鼠标协议；OSC 8 超链接、OSC 133 命令块可按块折叠；行 / 块 / 多段选区。键入时有幽灵补全，<code>cd</code> 后直接列出目录候选。</span>
+            <span data-en>A DEC ANSI / VT / Xterm state machine with ten terminal profiles. 256 colours and 24-bit truecolor, CJK double width, line drawing and mouse protocols; OSC 8 hyperlinks and foldable OSC 133 command blocks; line, block and multi-range selection. Ghost completion as you type, and directory candidates right after <code>cd</code>.</span>
           </p>
           <div class="demo">
             <div class="vt" aria-hidden="true">
@@ -531,13 +588,13 @@
         <article class="card reveal">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg></div>
           <h3><span data-zh>SSH / SFTP / FTP 与本地终端</span><span data-en>SSH / SFTP / FTP and local shells</span></h3>
-          <p><span data-zh>与本机终端（Windows ConPTY）同屏并列；断线自动重连，睡眠唤醒与网络恢复也照顾到。</span><span data-en>Side by side with local shells (Windows ConPTY); automatic reconnect, even after sleep or a network drop.</span></p>
+          <p><span data-zh>SSH、SFTP、FTP / FTPS 与本机终端（Windows ConPTY）同屏并列；保活、防空闲，睡眠唤醒与网络恢复后自动重连。</span><span data-en>SSH, SFTP, FTP / FTPS and local shells (Windows ConPTY) side by side; keep-alive, plus automatic reconnect after sleep or a network drop.</span></p>
         </article>
 
         <article class="card reveal">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg></div>
           <h3><span data-zh>认证与密钥</span><span data-en>Auth and keys</span></h3>
-          <p><span data-zh>密码、私钥、SSH 证书与 Agent；两步验证、主机指纹 TOFU，共享凭据改一处全生效。</span><span data-en>Passwords, keys, SSH certificates and Agent; two-step auth, host-key TOFU, and shared credentials updated in one place.</span></p>
+          <p><span data-zh>密码、私钥、SSH 证书与 Agent；两步验证、主机指纹 TOFU、共享凭据，无人值守用 BatchMode。支持 ML-DSA-44 / Ed25519 复合密钥。</span><span data-en>Passwords, keys, SSH certificates and Agent; two-step auth, host-key TOFU, shared credentials and BatchMode for unattended use. ML-DSA-44 / Ed25519 composite keys supported.</span></p>
         </article>
 
         <article class="card reveal">
@@ -555,7 +612,7 @@
         <article class="card reveal">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13h6M13 11l2 2-2 2"/></svg></div>
           <h3><span data-zh>SFTP 双栏与目录同步</span><span data-en>Dual-pane SFTP and sync</span></h3>
-          <p><span data-zh>拖拽互传、断点续传与传输队列；目录比较按 SHA-256，远程文件内置编辑器改完即回传。</span><span data-en>Drag-and-drop, resumable transfers and a queue; SHA-256 directory sync; edit remote files and save straight back.</span></p>
+          <p><span data-zh>拖拽互传、断点续传与传输队列，远端文件可直接拖到系统文件管理器；目录比较按 SHA-256，内置或外部编辑器改完即回传。</span><span data-en>Drag-and-drop, resumable transfers and a queue — drag remote files straight into your file manager; SHA-256 directory sync; edit in the built-in or an external editor and save back.</span></p>
         </article>
 
         <article class="card reveal">
@@ -584,7 +641,7 @@
         <article class="card reveal">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg></div>
           <h3><span data-zh>运维工具箱</span><span data-en>Ops toolbox</span></h3>
-          <p><span data-zh>资源监视、进程管理、带地理信息的路由追踪；会话录制可导出 asciicast v2。</span><span data-en>Resource monitor, process manager, geo-aware traceroute; session recording exportable as asciicast v2.</span></p>
+          <p><span data-zh>资源监视、进程管理、画在地球仪上的路由追踪，状态栏显示延迟与丢包率；会话录制可导出 asciicast v2。</span><span data-en>Resource monitor, process manager, traceroute drawn on a globe, latency and packet loss in the status bar; session recording exportable as asciicast v2.</span></p>
         </article>
 
         <article class="card reveal">
@@ -602,8 +659,8 @@
 
         <article class="card wide reveal">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4z"/><path d="M14 4h6v6h-6z"/><path d="M4 14h6v6H4z"/><path d="M17 14v6M14 17h6"/></svg></div>
-          <h3><span data-zh>双模插件系统 + AI 助手</span><span data-en>Dual-mode plugins + AI assistant</span></h3>
-          <p><span data-zh>插件进程内或独立进程装载，危险能力逐项授权，.vpx 打包与发布者指纹钉住。第一方 AI 助手随程序发布：读懂会话上下文，Agent 模式下执行只读命令并总结，支持 MCP。</span><span data-en>Plugins load in-process or isolated, with per-capability consent, .vpx packages and pinned publisher fingerprints. The first-party AI assistant ships with the app: it reads the session context, runs read-only commands in Agent mode and supports MCP.</span></p>
+          <h3><span data-zh>双模插件系统</span><span data-en>Dual-mode plugin system</span></h3>
+          <p><span data-zh>插件进程内或独立进程装载，危险能力逐项授权，.vpx 打包、发布者签名密钥在安装时固定。AI 助手随程序发布；RDP、MongoDB、Redis、S3、Docker、Telnet 与串口从<a href="#plugins" style="color:var(--brand)">插件商店</a>按需安装。</span><span data-en>Plugins load in-process or isolated, with per-capability consent, .vpx packages and publisher keys pinned at install. The AI assistant ships with the app; RDP, MongoDB, Redis, S3, Docker, Telnet and serial install on demand from the <a href="#plugins" style="color:var(--brand)">marketplace</a>.</span></p>
         </article>
 
         <article class="card reveal">
@@ -611,6 +668,58 @@
           <h3><span data-zh>堡垒机 / SSO 拉起</span><span data-en>Launched by bastions / SSO</span></h3>
           <p><span data-zh>按 Xshell 的调用约定被外部拉起，换客户端不必改门户。</span><span data-en>Uses Xshell's calling convention — swap the client without touching the portal.</span></p>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= AI 助手 ================= -->
+  <section id="ai">
+    <div class="wrap">
+      <div class="ai-grid">
+        <div class="reveal">
+          <p class="eyebrow">VelaShell Copilot</p>
+          <h2><span data-zh>懂你会话的 <span class="grad">AI 助手</span></span><span data-en>An <span class="grad">AI assistant</span> that knows your session</span></h2>
+          <p class="lede" style="max-width:none">
+            <span data-zh>第一方 AI 助手随应用发布，停靠在主窗口右侧，流式对话，提供聊天、计划与 Agent 三种模式。只用 API Key 接入，不代管任何供应商账号。</span>
+            <span data-en>The first-party assistant ships with the app and docks on the right of the main window: streaming chat with Chat, Plan and Agent modes. It connects with API keys only and never holds a provider account for you.</span>
+          </p>
+          <ul class="chips providers">
+            <li>OpenAI</li><li>Anthropic</li><li>Gemini</li><li>Grok</li><li>DeepSeek</li><li>Kimi</li><li>GLM</li>
+            <li class="free"><span data-zh>任意兼容端点</span><span data-en>any compatible endpoint</span></li>
+          </ul>
+          <div class="chat" aria-hidden="true">
+            <div class="msg me"><span data-zh>web-01 磁盘快满了，看看是谁占的</span><span data-en>web-01 is almost out of disk — find what's eating it</span></div>
+            <div class="msg tool"><b>remote_exec</b> df -h &amp;&amp; du -xh /var --max-depth=2 | sort -h | tail <i><span data-zh>已批准</span><span data-en>approved</span></i></div>
+            <div class="msg ai"><span data-zh>/var/log/nginx 占了 38G，其中 access.log 未轮转。要我按现有 logrotate 配置补一条规则吗？改动会先给你看差异。</span><span data-en>/var/log/nginx holds 38G — access.log isn't being rotated. Want me to add a rule to the existing logrotate config? You'll see the diff first.</span></div>
+          </div>
+        </div>
+
+        <div class="ai-cards">
+          <article class="card reveal">
+            <h3><span data-zh>Agent 结合会话工作</span><span data-en>An agent that works in your session</span></h3>
+            <p><span data-zh>调用会话、终端、远端命令与文件工具，也能在选中的本地工作区执行本机命令；危险操作逐项审批。</span><span data-en>It calls session, terminal, remote-command and file tools, and can run local commands in a workspace you pick — risky actions are approved one by one.</span></p>
+          </article>
+          <article class="card reveal">
+            <h3><span data-zh>改动先过目</span><span data-en>Review before it lands</span></h3>
+            <p><span data-zh>AI 修改远端文件时给出并排与内联差异视图，标出字符级变化，可按段展开上下文。</span><span data-en>When the AI edits a remote file you get side-by-side and inline diffs with character-level highlights and expandable context.</span></p>
+          </article>
+          <article class="card reveal">
+            <h3><span data-zh>MCP，双向</span><span data-en>MCP, both ways</span></h3>
+            <p><span data-zh>连接外部 MCP 服务器（Streamable HTTP / stdio）；也自带只绑定 127.0.0.1 的 MCP 服务端，让外部 Agent 调用 VelaShell 的会话能力。</span><span data-en>Connect external MCP servers (Streamable HTTP / stdio) — or let outside agents drive VelaShell sessions through its own MCP server, bound to 127.0.0.1 only.</span></p>
+          </article>
+          <article class="card reveal">
+            <h3><span data-zh>技能、记忆与扩展包</span><span data-en>Skills, memory and extension packs</span></h3>
+            <p><span data-zh>兼容 Agent Skills 格式，按需加载或用 <code>/技能名</code> 调用；跨对话记住偏好与环境事实；扩展包一次装好技能、斜杠命令与 MCP 服务器。</span><span data-en>Agent Skills-compatible skills load on demand or via <code>/skill-name</code>; memory keeps preferences and environment facts across chats; packs bundle skills, slash commands and MCP servers.</span></p>
+          </article>
+          <article class="card reveal">
+            <h3><span data-zh>模型自己管</span><span data-en>Your models, your keys</span></h3>
+            <p><span data-zh>按供应商管理端点、API Key 与模型清单，可从端点拉取模型；models.dev 补充上下文窗口与价格，请求前缀稳定以命中提示词缓存。</span><span data-en>Manage endpoints, API keys and model lists per provider, or pull models from the endpoint; models.dev fills in context windows and pricing, and stable prefixes keep prompt caches warm.</span></p>
+          </article>
+          <article class="card reveal">
+            <h3><span data-zh>接进团队聊天</span><span data-en>Wired into team chat</span></h3>
+            <p><span data-zh>支持飞书、钉钉、Telegram 与企业微信，通过配对码授权聊天并检查连通性。</span><span data-en>Feishu, DingTalk, Telegram and WeCom are supported, authorised by pairing code with a built-in connectivity check.</span></p>
+          </article>
+        </div>
       </div>
     </div>
   </section>
@@ -711,10 +820,52 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <p class="eyebrow">Plugins</p>
+        <h2><span data-zh>不止 SSH：按需装上的工作台</span><span data-en>Beyond SSH: workbenches you add on demand</span></h2>
+        <p>
+          <span data-zh>下列第一方插件不随主程序预装，在「插件管理 → 插件商店」里一键安装；统一发版、同号更新，与第三方插件用同一套 SDK 与权限模型，口令都存在宿主的加密存储里。</span>
+          <span data-en>These first-party plugins aren't preinstalled — add them in one click from Plugin Manager → Marketplace. They release together, use the same SDK and permission model as third-party plugins, and keep their secrets in the host's encrypted store.</span>
+        </p>
+      </div>
+
+      <div class="plugs">
+        <article class="card plug reveal">
+          <span class="tag">RDP</span>
+          <h3><span data-zh>RDP 远程桌面</span><span data-en>RDP remote desktop</span></h3>
+          <p><span data-zh>纯托管 C# 协议栈，三平台同一实现。分辨率与 DPI 跟随标签页，GFX / H.264 管线，双向剪贴板、设备映射、RD Gateway 与 RemoteApp，可经 SSH 跳板连接。</span><span data-en>A fully managed C# protocol stack, the same on all three platforms. Resolution and DPI follow the tab; GFX / H.264, two-way clipboard, device redirection, RD Gateway and RemoteApp — optionally through an SSH jump host.</span></p>
+        </article>
+        <article class="card plug reveal">
+          <span class="tag">MongoDB</span>
+          <h3><span data-zh>MongoDB 工作台</span><span data-en>MongoDB workbench</span></h3>
+          <p><span data-zh>网格 / 树 / JSON 三视图，修改先进暂存区、预览后提交；可视化执行计划、聚合管道构建器、Schema 分析、索引建议与慢查询。</span><span data-en>Grid / tree / JSON views with staged edits you preview before committing; visual explain plans, an aggregation builder, schema analysis, index advice and slow queries.</span></p>
+        </article>
+        <article class="card plug reveal">
+          <span class="tag">Redis</span>
+          <h3>Redis / Valkey</h3>
+          <p><span data-zh>单机、哨兵与集群及 TLS。键空间浏览、类型化编辑、命令控制台与内存分析；写操作分「写 / 危 / 毁」三档确认，可从 SSH 会话自动探测。</span><span data-en>Standalone, Sentinel and Cluster, with TLS. Keyspace browser, typed editors, a console and memory analysis; writes are confirmed in three tiers, and instances are auto-detected from SSH sessions.</span></p>
+        </article>
+        <article class="card plug reveal">
+          <span class="tag">S3</span>
+          <h3><span data-zh>S3 对象存储</span><span data-en>S3 object storage</span></h3>
+          <p><span data-zh>Amazon S3、MinIO、Ceph RGW、阿里云 OSS、腾讯云 COS、Cloudflare R2。复用双栏浏览与传输队列，另有桶管理器与对象检视器。</span><span data-en>Amazon S3, MinIO, Ceph RGW, Alibaba OSS, Tencent COS, Cloudflare R2. Reuses the dual-pane browser and transfer queue, plus a bucket manager and object inspector.</span></p>
+        </article>
+        <article class="card plug reveal">
+          <span class="tag">Docker</span>
+          <h3><span data-zh>Docker 面板</span><span data-en>Docker panel</span></h3>
+          <p><span data-zh>容器、镜像、卷、网络、Compose 等七个页面，事件驱动实时刷新。复用已有 SSH 会话直连远端 docker.sock，不必暴露 2375 端口。</span><span data-en>Seven pages — containers, images, volumes, networks, Compose and more — refreshed by events. It reaches the remote docker.sock over your existing SSH session, so port 2375 stays closed.</span></p>
+        </article>
+        <article class="card plug reveal">
+          <span class="tag">Telnet · Serial</span>
+          <h3><span data-zh>Telnet 与串口</span><span data-en>Telnet and serial</span></h3>
+          <p><span data-zh>连交换机、路由器与开发板。打开的是普通终端标签：VT 引擎、回滚、搜索、会话日志、录制与 ZMODEM 全部可用。</span><span data-en>For switches, routers and dev boards. Sessions open as ordinary terminal tabs, so the VT engine, scrollback, search, logging, recording and ZMODEM all just work.</span></p>
+        </article>
+      </div>
+
+      <div class="sec-head reveal" style="margin-top:72px">
+        <p class="eyebrow">Build your own</p>
         <h2><span data-zh>一条命令建工程，一条命令发出去</span><span data-en>One command to scaffold, one to ship</span></h2>
         <p>
-          <span data-zh>插件工程只引用一个 NuGet 包，契约程序集、与宿主一致的 Avalonia、清单校验与打包器都随它到位。</span>
-          <span data-en>A plugin project references a single NuGet package — the contract assembly, a host-matched Avalonia, manifest validation and the packer all come with it.</span>
+          <span data-zh>插件工程只引用一个 NuGet 包，契约程序集、与宿主一致的 Avalonia、清单校验与打包器都随它到位。四个模板：基础、UI、连接类型与工作台。</span>
+          <span data-en>A plugin project references a single NuGet package — the contract assembly, a host-matched Avalonia, manifest validation and the packer all come with it. Four templates: basic, UI, protocol and workspace.</span>
         </p>
       </div>
 
@@ -734,30 +885,30 @@
         </div>
 
         <div class="repos">
-          <a class="repo reveal" href="https://github.com/VelaShellLabs/velashell-docs">
+          <a class="repo reveal" href="https://github.com/VelaShell/velashell-docs">
             <code>velashell-docs</code>
             <span data-zh>全部文档：宿主设计、插件蓝图、SDK / CLI / 模板手册</span>
             <span data-en>All docs: host design, plugin blueprint, SDK / CLI / template manuals</span>
           </a>
-          <a class="repo reveal" href="https://github.com/VelaShellLabs/velashell-plugin-sdk">
+          <a class="repo reveal" href="https://github.com/VelaShell/velashell-plugin-sdk">
             <code>velashell-plugin-sdk</code>
             <span data-zh>插件契约 SDK 与测试替身</span>
             <span data-en>The plugin contract SDK and its test doubles</span>
           </a>
-          <a class="repo reveal" href="https://github.com/VelaShellLabs/velashell-plugin-cli">
+          <a class="repo reveal" href="https://github.com/VelaShell/velashell-plugin-cli">
             <code>velashell-plugin-cli</code>
             <span data-zh>vela-plugin 命令行与构建支持包</span>
             <span data-en>The vela-plugin CLI and MSBuild support package</span>
           </a>
-          <a class="repo reveal" href="https://github.com/VelaShellLabs/velashell-plugin-templates">
+          <a class="repo reveal" href="https://github.com/VelaShell/velashell-plugin-templates">
             <code>velashell-plugin-templates</code>
             <span data-zh>dotnet new 模板与插件开发指南</span>
             <span data-en>The dotnet new templates and the plugin dev guide</span>
           </a>
-          <a class="repo reveal" href="https://github.com/VelaShellLabs/velashell-plugins">
+          <a class="repo reveal" href="https://github.com/VelaShell/velashell-plugins">
             <code>velashell-plugins</code>
-            <span data-zh>第一方插件：Redis / S3 / Telnet / 串口</span>
-            <span data-en>First-party plugins: Redis / S3 / Telnet / serial</span>
+            <span data-zh>第一方插件：RDP / MongoDB / Redis / S3 / Docker / Telnet / 串口</span>
+            <span data-en>First-party plugins: RDP / MongoDB / Redis / S3 / Docker / Telnet / serial</span>
           </a>
           <a class="repo reveal" href="https://market.easilynet.top">
             <code>market.easilynet.top</code>
@@ -766,6 +917,51 @@
           </a>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ================= 下载 ================= -->
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <p class="eyebrow">Download</p>
+        <h2><span data-zh>选一种适合你的发行形式</span><span data-en>Pick the package that suits you</span></h2>
+        <p>
+          <span data-zh>发行包自带运行时，无需安装 .NET。</span><span data-en>Every package bundles the runtime — no .NET install needed.</span>
+          <span id="dl-ver"></span>
+        </p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="card dl reveal" data-plat="win">
+          <h3>Windows <small>10 / 11</small></h3>
+          <div class="dl-row"><span><span data-zh>安装包</span><span data-en>Installer</span> <code>.exe</code></span><a data-asset="-win-x64-setup.exe">x64</a><a data-asset="-win-arm64-setup.exe">arm64</a></div>
+          <div class="dl-row"><span><span data-zh>在线安装器</span><span data-en>Online installer</span></span><a data-asset="-online-setup.exe"><span data-zh>通用</span><span data-en>universal</span></a></div>
+          <div class="dl-row"><span><span data-zh>便携版</span><span data-en>Portable</span> <code>.zip</code></span><a data-asset="-win-x64.zip">x64</a><a data-asset="-win-arm64.zip">arm64</a></div>
+          <p class="dl-note"><span data-zh>另有 Microsoft Store 同名商店版（MSIX），由商店更新，数据与便携版隔离。安装包未签名，可能出现 SmartScreen 提示。</span><span data-en>Also on the Microsoft Store (MSIX), updated by the Store with data kept separate from portable. Installers are unsigned, so SmartScreen may prompt.</span></p>
+        </article>
+
+        <article class="card dl reveal" data-plat="linux">
+          <h3>Linux</h3>
+          <div class="dl-row"><span><code>.AppImage</code></span><a data-asset="-x86_64.AppImage">x64</a><a data-asset="-aarch64.AppImage">arm64</a></div>
+          <div class="dl-row"><span><code>.deb</code></span><a data-asset="_amd64.deb">x64</a><a data-asset="_arm64.deb">arm64</a></div>
+          <div class="dl-row"><span><code>.rpm</code></span><a data-asset=".x86_64.rpm">x64</a><a data-asset=".aarch64.rpm">arm64</a></div>
+          <div class="dl-row"><span><span data-zh>便携版</span><span data-en>Portable</span> <code>.tar.gz</code></span><a data-asset="-linux-x64.tar.gz">x64</a><a data-asset="-linux-arm64.tar.gz">arm64</a></div>
+          <p class="dl-note"><span data-zh>Linux 上应用内只检查新版本，需手动下载安装。</span><span data-en>On Linux the app only checks for updates; download and install them manually.</span></p>
+        </article>
+
+        <article class="card dl reveal" data-plat="osx">
+          <h3>macOS</h3>
+          <div class="dl-row"><span><code>.dmg</code></span><a data-asset="-osx-arm64.dmg">Apple Silicon</a><a data-asset="-osx-x64.dmg">Intel</a></div>
+          <div class="dl-row"><span><code>.tar.gz</code></span><a data-asset="-osx-arm64.tar.gz">Apple Silicon</a><a data-asset="-osx-x64.tar.gz">Intel</a></div>
+          <p class="dl-note"><span data-zh>dmg 未签名、未公证，首次打开需在系统设置里放行。</span><span data-en>The dmg is unsigned and not notarised — allow it in System Settings on first launch.</span></p>
+        </article>
+      </div>
+
+      <p class="note reveal">
+        <span data-zh>官方发布渠道只有本仓库的 <a href="https://github.com/joesdu/VelaShell/releases">GitHub Releases</a> 与 Microsoft Store 同名商店版。下载后可用 <a data-asset="SHA256SUMS.txt" href="https://github.com/joesdu/VelaShell/releases/latest">SHA256SUMS.txt</a> 核对完整性；安装与首次连接见<a href="https://github.com/joesdu/VelaShell/blob/main/manual.md">用户手册</a>。</span>
+        <span data-en>The only official channels are this repository's <a href="https://github.com/joesdu/VelaShell/releases">GitHub Releases</a> and the Microsoft Store listing of the same name. Verify downloads against <a data-asset="SHA256SUMS.txt" href="https://github.com/joesdu/VelaShell/releases/latest">SHA256SUMS.txt</a>; see the <a href="https://github.com/joesdu/VelaShell/blob/main/manual.en.md">user manual</a> for install and first connection.</span>
+      </p>
     </div>
   </section>
 
@@ -822,8 +1018,13 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span data-zh>下载 VelaShell</span><span data-en>Download VelaShell</span>
           </a>
-          <a class="btn btn-ghost" href="https://github.com/VelaShellLabs/velashell-docs"><span data-zh>阅读文档</span><span data-en>Read the docs</span></a>
+          <a class="btn btn-ghost" href="https://github.com/joesdu/VelaShell/blob/main/manual.md" data-zh>用户手册</a>
+          <a class="btn btn-ghost" href="https://github.com/joesdu/VelaShell/blob/main/manual.en.md" data-en>User manual</a>
         </div>
+        <p class="sponsor">
+          <span data-zh>VelaShell 永久免费，赞助完全自愿、不解锁任何功能：</span><span data-en>VelaShell is free forever; sponsoring is voluntary and unlocks nothing:</span>
+          <a href="https://afdian.com/a/velashell"><span data-zh>爱发电</span><span data-en>Afdian</span></a> · <a href="https://wise.com/pay/me/yud162">Wise</a>
+        </p>
       </div>
       <img src="assets/mascot/chibi-hug.webp" width="520" height="612" alt="" loading="lazy">
     </div>
@@ -841,19 +1042,21 @@
         <h4 data-zh>项目</h4><h4 data-en>Project</h4>
         <a href="https://github.com/joesdu/VelaShell">VelaShell</a>
         <a href="https://github.com/joesdu/VelaShell/releases"><span data-zh>下载</span><span data-en>Releases</span></a>
+        <a href="https://github.com/joesdu/VelaShell/blob/main/manual.md" data-zh>用户手册</a>
+        <a href="https://github.com/joesdu/VelaShell/blob/main/manual.en.md" data-en>User manual</a>
         <a href="https://github.com/joesdu/VelaShell/blob/main/CONTRIBUTING.md"><span data-zh>贡献指南</span><span data-en>Contributing</span></a>
         <a href="https://github.com/joesdu/VelaShell/issues"><span data-zh>问题反馈</span><span data-en>Issues</span></a>
       </div>
       <div class="foot-col">
         <h4 data-zh>文档</h4><h4 data-en>Documentation</h4>
-        <a href="https://github.com/VelaShellLabs/velashell-docs/tree/main/zh"><span data-zh>中文文档</span><span data-en>Chinese docs</span></a>
-        <a href="https://github.com/VelaShellLabs/velashell-docs/tree/main/en">English docs</a>
-        <a href="https://github.com/VelaShellLabs/velashell-docs/blob/main/zh/templates/dev-guide.md"><span data-zh>插件开发指南</span><span data-en>Plugin dev guide</span></a>
-        <a href="https://github.com/VelaShellLabs/velashell-docs/tree/main/zh/plugins"><span data-zh>插件系统蓝图</span><span data-en>Plugin blueprint</span></a>
+        <a href="https://github.com/VelaShell/velashell-docs/tree/main/zh"><span data-zh>中文文档</span><span data-en>Chinese docs</span></a>
+        <a href="https://github.com/VelaShell/velashell-docs/tree/main/en">English docs</a>
+        <a href="https://github.com/VelaShell/velashell-docs/blob/main/zh/templates/dev-guide.md"><span data-zh>插件开发指南</span><span data-en>Plugin dev guide</span></a>
+        <a href="https://github.com/VelaShell/velashell-docs/tree/main/zh/plugins"><span data-zh>插件系统蓝图</span><span data-en>Plugin blueprint</span></a>
       </div>
       <div class="foot-col">
         <h4 data-zh>生态</h4><h4 data-en>Ecosystem</h4>
-        <a href="https://github.com/VelaShellLabs">VelaShellLabs</a>
+        <a href="https://github.com/VelaShell">VelaShell <span data-zh>组织</span><span data-en>org</span></a>
         <a href="https://market.easilynet.top"><span data-zh>插件商店</span><span data-en>Plugin marketplace</span></a>
         <a href="https://www.nuget.org/packages/VelaShell.Plugin.Cli">vela-plugin (NuGet)</a>
         <a href="https://www.nuget.org/packages/VelaShell.Plugin.Templates">Templates (NuGet)</a>
@@ -922,7 +1125,7 @@
     htop: ['htop 跑在 VT 引擎里：真彩、线绘字符与鼠标协议都按 xterm 的规矩来。', 'htop on the VT engine: truecolor, line drawing and mouse protocols, done the xterm way.'],
     sftp: ['SFTP 双栏：本地与远程互拖，传输队列与断点续传。', 'Dual-pane SFTP: drag between local and remote, with a transfer queue and resume.'],
     monitor: ['资源监视：CPU / 内存 / 磁盘 / 网络实时曲线。', 'Resource monitor: live CPU, memory, disk and network charts.'],
-    ai: ['AI 助手：读懂会话上下文，Agent 模式下执行只读命令并总结。', 'AI assistant: reads the session context and runs read-only commands in Agent mode.'],
+    ai: ['AI 助手：聊天、计划与 Agent 三种模式，结合当前会话工作，危险操作逐项审批。', 'AI assistant: Chat, Plan and Agent modes working inside your session, with per-action approval for anything risky.'],
     themes: ['12 套主题 · 16 套终端配色，实时预览（图为亮色主题 Sakura）。', '12 themes and 16 terminal palettes with live preview (shown: the light Sakura theme).']
   };
   var current = 'htop', cap = document.getElementById('stage-cap');
@@ -960,60 +1163,77 @@
   }
 
   // ---- 下载 ----------------------------------------------------------
-  // 资产名带版本号(VelaShell-1.4.2-win-x64.zip),写死每发一版就断;改为读 latest release。
-  // 取不到就保持按钮原样指向 releases/latest —— 降级而不是坏掉。
+  // 资产名带版本号(VelaShell-1.9.6-win-x64-setup.exe),写死每发一版就断;改为读 latest release。
+  // 下载区每个链接用 data-asset 记资产名的后缀,取到 release 后按后缀配直链;
+  // 取不到(离线、限流)就全部指向 releases/latest —— 降级而不是坏掉。
   (function () {
+    var LATEST = 'https://github.com/joesdu/VelaShell/releases/latest';
+    var links = document.querySelectorAll('[data-asset]');
+    links.forEach(function (a) { if (!a.getAttribute('href')) a.href = LATEST; });
+
     var ua = navigator.userAgent, plat = 'win', arch = 'x64';
     if (/Mac|Darwin/i.test(ua)) plat = 'osx';
     else if (/Linux|X11/i.test(ua) && !/Android/i.test(ua)) plat = 'linux';
-    if (/arm64|aarch64/i.test(ua) || (plat === 'osx' && navigator.maxTouchPoints > 1)) arch = 'arm64';
+    // macOS 的 UA 在 Apple Silicon 上也写 Intel,认不出来;近几年的 Mac 以 arm64 为主,默认给它,Intel 在下载区另选。
+    if (plat === 'osx' || /arm64|aarch64/i.test(ua)) arch = 'arm64';
+
+    var card = document.querySelector('.dl[data-plat="' + plat + '"]');
+    if (card) card.classList.add('mine');
 
     var names = { win: 'Windows', osx: 'macOS', linux: 'Linux' };
+    var archName = function () { return plat === 'osx' ? (arch === 'arm64' ? 'Apple Silicon' : 'Intel') : arch; };
+    // 主按钮给哪一个:Windows 安装包、macOS dmg、Linux AppImage。
+    var mainSuffix = function () {
+      if (plat === 'osx') return '-osx-' + arch + '.dmg';
+      if (plat === 'linux') return (arch === 'arm64' ? '-aarch64' : '-x86_64') + '.AppImage';
+      return '-win-' + arch + '-setup.exe';
+    };
+
+    var assets = null, tag = '';
+    var byEnd = function (suffix) {
+      return (assets || []).filter(function (x) { return x.name.slice(-suffix.length) === suffix; })[0];
+    };
+    function paintMain() {
+      if (!assets) return;
+      var mine = byEnd(mainSuffix());
+      if (!mine) return;
+      document.getElementById('dl-main').href = mine.browser_download_url;
+      document.getElementById('dl-final').href = mine.browser_download_url;
+      document.getElementById('dl-label').innerHTML =
+        '<span data-zh>下载 ' + tag + ' · ' + names[plat] + ' ' + archName() + '</span>' +
+        '<span data-en>Download ' + tag + ' · ' + names[plat] + ' ' + archName() + '</span>';
+    }
+
+    // Chromium 能给出真实架构(Windows on Arm 的 UA 里没有 arm64 字样)。
+    if (plat !== 'osx' && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(['architecture']).then(function (v) {
+        if (v.architecture === 'arm') { arch = 'arm64'; paintMain(); }
+      }).catch(function () { /* 拿不到就按 UA 的判断 */ });
+    }
 
     fetch('https://api.github.com/repos/joesdu/VelaShell/releases/latest', {
       headers: { Accept: 'application/vnd.github+json' }
     }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (rel) {
-      var tag = rel.tag_name, assets = rel.assets || [];
-      var find = function (p, a, ext) {
-        return assets.filter(function (x) {
-          return x.name.indexOf('-' + p + '-' + a + '.') > 0 && x.name.slice(-ext.length) === ext;
-        })[0];
-      };
+      tag = rel.tag_name || ''; assets = rel.assets || [];
 
-      // 版本号写进顶部小标签与规格表。
+      // 版本号写进顶部小标签、下载区与规格表。
       if (tag) {
+        var day = (rel.published_at || '').slice(0, 10);
         document.getElementById('rel-text').innerHTML =
           '<span data-zh>' + tag + ' 已发布 · 查看更新</span><span data-en>' + tag + ' is out · what\'s new</span>';
         document.getElementById('rel-pill').href = rel.html_url;
-        document.getElementById('fact-version').innerHTML = '<a href="' + rel.html_url + '">' + tag + '</a>';
+        document.getElementById('fact-version').innerHTML = '<a href="' + rel.html_url + '">' + tag + '</a>' + (day ? ' · ' + day : '');
+        document.getElementById('dl-ver').innerHTML =
+          '<span data-zh>当前版本 <a href="' + rel.html_url + '">' + tag + '</a>' + (day ? '，发布于 ' + day : '') + '。</span>' +
+          '<span data-en>Latest: <a href="' + rel.html_url + '">' + tag + '</a>' + (day ? ', released ' + day : '') + '.</span>';
       }
 
-      // 主按钮:按识别出的平台给直链。macOS 优先 .dmg,其余用压缩包。
-      var mine = plat === 'osx' ? (find('osx', arch, '.dmg') || find('osx', arch, '.tar.gz'))
-               : plat === 'linux' ? find('linux', arch, '.tar.gz')
-               : find('win', arch, '.zip');
-      if (mine) {
-        document.getElementById('dl-main').href = mine.browser_download_url;
-        document.getElementById('dl-final').href = mine.browser_download_url;
-        document.getElementById('dl-label').innerHTML =
-          '<span data-zh>下载 ' + tag + ' · ' + names[plat] + ' ' + arch + '</span>' +
-          '<span data-en>Download ' + tag + ' · ' + names[plat] + ' ' + arch + '</span>';
-      }
-
-      // 其他平台列一行直链。
-      var rows = [
-        ['win', 'x64', '.zip', 'Windows x64'], ['win', 'arm64', '.zip', 'Windows arm64'],
-        ['osx', 'arm64', '.dmg', 'macOS Apple Silicon'], ['osx', 'x64', '.dmg', 'macOS Intel'],
-        ['linux', 'x64', '.tar.gz', 'Linux x64'], ['linux', 'arm64', '.tar.gz', 'Linux arm64']
-      ].map(function (r) {
-        var a = find(r[0], r[1], r[2]);
-        return a ? '<a href="' + a.browser_download_url + '">' + r[3] + '</a>' : '';
-      }).filter(Boolean).join('');
-      if (rows) {
-        document.getElementById('alt-dl').innerHTML = '<span data-zh>其他平台：</span><span data-en>Other platforms:</span>' + rows +
-          '<a href="' + rel.html_url + '"><span data-zh>校验和与全部资产</span><span data-en>Checksums &amp; all assets</span></a>';
-      }
-    }).catch(function () { /* 离线或被限流:按钮维持指向 releases/latest */ });
+      links.forEach(function (a) {
+        var hit = byEnd(a.dataset.asset);
+        if (hit) { a.href = hit.browser_download_url; a.title = hit.name; }
+      });
+      paintMain();
+    }).catch(function () { /* 离线或被限流:链接维持指向 releases/latest */ });
   })();
 </script>
 </body>
