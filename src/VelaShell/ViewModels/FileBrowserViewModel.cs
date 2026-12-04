@@ -78,7 +78,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// </remarks>
     private CancellationTokenSource? _navigationCts;
 
-    /// <summary>取消正在进行的删除;由删除浮层的取消按钮触发。</summary>
+    /// <summary>取消正在进行的删除或远端压缩 / 解压(两者共用一层忙碌遮罩);由遮罩上的取消按钮触发。</summary>
     private CancellationTokenSource? _deleteCts;
 
     /// <summary>在飞的初始加载(合流用,见 LoadInitialAsync)。</summary>
@@ -148,6 +148,7 @@ public partial class FileBrowserViewModel : ReactiveObject
             root => CanSearchRemote && ShowRemoteSearch is { } show ? show(root) : Task.CompletedTask);
         OpenTerminalHereCommand = ReactiveCommand.CreateFromTask<string?>(
             directory => OpenTerminalAt is { } open ? open(directory ?? CurrentPath) : Task.CompletedTask);
+        InitializeArchiveCommands();
         ToggleVisibilityCommand = ReactiveCommand.Create(ToggleVisibility);
         ToggleHiddenFilesCommand = ReactiveCommand.Create(() =>
         {

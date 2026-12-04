@@ -10530,4 +10530,78 @@ Open About and check for an update?</value></data>
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>Directory</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>While the suggestion list or inline ghost text is visible</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>Command history</value></data>
+  <data name="Sftp_CompressTo" xml:space="preserve">
+    <value>Compress to</value>
+  </data>
+  <data name="Sftp_CompressZip" xml:space="preserve">
+    <value>ZIP archive (.zip)</value>
+  </data>
+  <data name="Sftp_CompressTar" xml:space="preserve">
+    <value>TAR archive (.tar)</value>
+  </data>
+  <data name="Sftp_CompressTarGz" xml:space="preserve">
+    <value>Gzipped TAR (.tar.gz)</value>
+  </data>
+  <data name="Sftp_CompressPrompt" xml:space="preserve">
+    <value>Compress to {0}: archive name or path</value>
+  </data>
+  <data name="Sftp_Compressing" xml:space="preserve">
+    <value>Compressing on the server…</value>
+  </data>
+  <data name="Sftp_Extracting" xml:space="preserve">
+    <value>Extracting {0}…</value>
+  </data>
+  <data name="Sftp_ExtractingProgress" xml:space="preserve">
+    <value>Extracting ({0}/{1}) {2}…</value>
+  </data>
+  <data name="Sftp_ExtractHere" xml:space="preserve">
+    <value>Extract here</value>
+  </data>
+  <data name="Sftp_ExtractToNamedFolder" xml:space="preserve">
+    <value>Extract to folder named after archive</value>
+  </data>
+  <data name="Sftp_ExtractTo" xml:space="preserve">
+    <value>Extract to…</value>
+  </data>
+  <data name="Sftp_ExtractToPrompt" xml:space="preserve">
+    <value>Extract to folder (created if missing)</value>
+  </data>
+  <data name="Sftp_ArchiveInsideSource" xml:space="preserve">
+    <value>The archive cannot be saved inside a folder being compressed, or replace an item being compressed</value>
+  </data>
+  <data name="Sftp_ArchiveTargetIsFolder" xml:space="preserve">
+    <value>{0} is a folder; choose another archive name</value>
+  </data>
+  <data name="Sftp_ArchiveReplaceBody" xml:space="preserve">
+    <value>&quot;{0}&quot; already exists. Replace it with the new archive?</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>{0} is not installed on the server</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBody" xml:space="preserve">
+    <value>This operation needs {0} on the server. Install it in a terminal, then try again:
+
+{1}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>This operation needs {0} on the server. Install it with the system package manager, then try again</value>
+  </data>
+  <data name="Sftp_CopyInstallCommand" xml:space="preserve">
+    <value>Copy install command</value>
+  </data>
+  <data name="Sftp_ArchiveNoSession" xml:space="preserve">
+    <value>The session is disconnected; cannot compress or extract</value>
+  </data>
+  <data name="Sftp_ArchiveNotPosix" xml:space="preserve">
+    <value>This server cannot compress or extract: its login shell is not a POSIX shell (for example cmd.exe or PowerShell on Windows). No command was sent</value>
+  </data>
+  <data name="Sftp_ArchiveShellUnknown" xml:space="preserve">
+    <value>Could not tell which shell the server runs (command execution may be disabled, or the account is SFTP-only), so no compress or extract command was sent</value>
+  </data>
+  <data name="Sftp_ArchivePathNotPassable" xml:space="preserve">
+    <value>A path contains characters that cannot be passed to a server command in this session&apos;s file name encoding. No command was sent</value>
+  </data>
+  <data name="Sftp_ArchiveFailed" xml:space="preserve">
+    <value>Compress/extract failed: {0}</value>
+  </data>
 </root>
