@@ -138,6 +138,21 @@ public sealed class BuiltInEditTempFilesTests
         Assert.StartsWith(BuiltInEditTempFiles.Root + Path.DirectorySeparatorChar, BuiltInEditTempFiles.NewDirectory());
     }
 
+    /// <summary>
+    /// 测试不许写进用户真实的 <c>%TEMP%/VelaShell</c>:宿主启动时会把那里 remote-edit 下的草稿逐份列进消息中心,
+    /// 测试故意留下的草稿就成了开发者每次启动都看到的「外部编辑的改动没传回服务器」。
+    /// </summary>
+    [TestMethod]
+    public void TestRun_DoesNotUseTheUserTempBase()
+    {
+        Assert.AreEqual(TestSupport.TestTempBase.Path, BuiltInEditTempFiles.TempBase,
+            "TempBase 不是测试运行独占的目录:ModuleInit 没能赶在第一次访问 BuiltInEditTempFiles 之前设好覆盖。");
+        Assert.IsFalse(string.Equals(
+            Path.GetFullPath(Path.Combine(Path.GetTempPath(), "VelaShell")),
+            Path.GetFullPath(BuiltInEditTempFiles.TempBase),
+            StringComparison.OrdinalIgnoreCase), "测试写进了用户真实的 %TEMP%/VelaShell。");
+    }
+
     /// <summary>建一个带文件的子目录,文件与目录的修改时间都设成 <paramref name="touchedAt" />。</summary>
     private string Copy(string tree, string name, string fileName, DateTime touchedAt)
     {

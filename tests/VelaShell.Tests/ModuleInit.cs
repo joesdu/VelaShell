@@ -16,6 +16,8 @@ internal static class ModuleInit
     [ModuleInitializer]
     internal static void Initialize()
     {
+        // 最先做:之后任何代码一碰 BuiltInEditTempFiles / RemoteEditSessionManager,临时根就定死了。
+        TestSupport.TestTempBase.Initialize();
         try
         {
             RxAppBuilder.CreateReactiveUIBuilder()

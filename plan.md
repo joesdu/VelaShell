@@ -4381,3 +4381,9 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 
 - PR #876 的 CI(5fe54228,windows-latest)挂了 `LocalCommand_IsDesktopOnlyAndHonorsBypassApprovalMode` 与 `LocalCommand_ApprovalUsesLiveSelectionBeforeStarting(False)`:工具返回时命令仍是 `Running`、`exitCode` 为 null。`run_local_command` 默认只等 10 秒(`waitSeconds = 10`),这两个用例没传,CI 机器上 PowerShell 冷启动就可能超过 10 秒。同文件 `AgentToolboxTests.LocalCommand` 里等退出码的用例都显式传了 `waitSeconds: 30`;`AgentToolboxTests` 里等 `exitCode 7` 的三处(含 `LocalCommand_OnlyRetriesCreationFailureWithFreshApproval`)改为同样传 30 秒(`ExitWaitSeconds`)。只改测试,工具默认值不变。
 - 本机验证不了:这台机器的 pwsh 是应用商店版,测试进程启动它报「拒绝访问」,本地命令的 7 个用例改前改后都是这个原因失败。
+
+## 395. 测试不再往真实的 %TEMP%/VelaShell 里留外部编辑草稿 (2026-12-04)
+
+- 现象:开发机的消息中心不断多出「外部编辑的改动没传回服务器」,都是 `/etc/app.conf`、没有服务器名,而当天根本没有外部编辑(`remote-edit-*.log` 没有当天的行)。`%TEMP%/VelaShell/remote-edit` 下每份草稿的内容都是 `my unsaved work`,创建时刻对得上每一次 `dotnet test`。
+- 根因:`RemoteEditSessionManager.TempRoot` 写死在 `%TEMP%/VelaShell/remote-edit`,走 `OpenAsync` 的测试直接写在宿主启动时扫描的真实目录里。`ReopeningWithUnuploadedChanges_KeepsTheLocalDraft` 故意让回传一直失败,`CleanupAll` 按规则把副本留成草稿(产品行为没错),下次启动就列进消息中心,跑一次测试多一条。
+- 修法:`BuiltInEditTempFiles.TempBase` 先读 `AppContext` 数据 `VelaShell.Tests.TempBase`(只认 AppContext,不认环境变量,不多出用户能碰的配置项),`TempRoot` 改为由 `TempBase` 派生。测试程序集的 `ModuleInit` 最先调用 `TestSupport/TestTempBase.Initialize`,把它指到 `%TEMP%/vela-tests-tempbase-<随机>`,`[AssemblyCleanup]` 删掉;崩溃来不及删的,超过 1 天的下次运行时清掉。那条用例另外在 `finally` 里删掉自己的子目录。新增 `BuiltInEditTempFilesTests.TestRun_DoesNotUseTheUserTempBase` 拦回归。用户可见行为不变,不涉及文档。
