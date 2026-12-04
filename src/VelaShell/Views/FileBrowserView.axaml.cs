@@ -109,6 +109,8 @@ public partial class FileBrowserView : UserControl
             vm.PromptConfigureEditor = PromptConfigureEditorAsync;
             vm.ConfirmOverwrite = ConfirmOverwriteAsync;
             vm.ConfirmRemoteOverwrite = ConfirmRemoteOverwriteAsync;
+            vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
+            vm.ShowArchiveToolMissing = ShowArchiveToolMissingAsync;
             // 列宽跨重启记忆(全局一份,见 FilePaneLayoutMemory)。
             FilePaneLayoutMemory.RestoreColumns(this, vm);
         };
@@ -523,7 +525,7 @@ public partial class FileBrowserView : UserControl
             }
         }
         return await LocalPathPickerDialog.PickAsync(owner, vm.TransferOptions,
-            new Services.UploadPickerContext(profileId, destination, vm.ServerDisplayName),
+            new UploadPickerContext(profileId, destination, vm.ServerDisplayName),
             vm.UploadDirectoryService, vm.SessionId, vm.NavigateForUploadMappingAsync);
     }
 
@@ -792,6 +794,56 @@ public partial class FileBrowserView : UserControl
         );
     }
 
+    /// <summary>压缩包已存在:问要不要替换(不是危险红键 —— 替换的是一个压缩包,且成功之前旧文件不动)。</summary>
+    private async Task<bool> ConfirmReplaceArchiveAsync(string message)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return false;
+        }
+        return await MessageDialog.ConfirmAsync(
+            owner,
+            Strings.Get("Sftp_FileExistsTitle"),
+            message,
+            Strings.Get("Sftp_ConflictOverwrite"),
+            kind: MessageDialogKind.Warning
+        );
+    }
+
+    /// <summary>
+    /// 远端缺压缩工具:说明缺什么、给出安装命令;认得包管理器时多一个「复制安装命令」,点了把命令放进剪贴板。
+    /// </summary>
+    private async Task ShowArchiveToolMissingAsync(string tool, string? installCommand)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+        string title = Strings.Format("Sftp_ArchiveToolMissingTitle", tool);
+        if (installCommand is null)
+        {
+            await MessageDialog.ShowMessageAsync(
+                owner,
+                title,
+                Strings.Format("Sftp_ArchiveToolMissingBodyGeneric", tool),
+                MessageDialogKind.Warning
+            );
+            return;
+        }
+        bool copy = await MessageDialog.ConfirmAsync(
+            owner,
+            title,
+            Strings.Format("Sftp_ArchiveToolMissingBody", tool, installCommand),
+            Strings.Get("Sftp_CopyInstallCommand"),
+            Strings.Get("Close"),
+            kind: MessageDialogKind.Warning
+        );
+        if (copy)
+        {
+            await CopyToClipboardAsync(installCommand);
+        }
+    }
+
     private async Task CopyToClipboardAsync(string text)
     {
         IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
@@ -1056,7 +1108,7 @@ public partial class FileBrowserView : UserControl
             DragSelectionResolver.SynchronizeSelection(vm.SelectedFiles, entries);
             string[] paths = [.. entries.Select(item => item.FullPath)];
             // 登记这次拖拽的来源,供双栏远程文档的另一栏认领(见 _activeRemoteDrag)。
-            var active = new PeerDrag(vm, entries.ToArray());
+            var active = new PeerDrag(vm, [.. entries]);
             _activeRemoteDrag = active;
             try
             {

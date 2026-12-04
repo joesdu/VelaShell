@@ -219,7 +219,7 @@ public sealed class RemoteSearchShellTests
         return (await stdout, process.ExitCode);
     }
 
-    private static string? FindSh()
+    internal static string? FindSh()
     {
         if (!OperatingSystem.IsWindows())
         {

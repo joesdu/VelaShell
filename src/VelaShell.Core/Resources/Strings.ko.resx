@@ -10524,4 +10524,78 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>디렉터리</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>후보 목록 또는 인라인 고스트가 표시될 때</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>명령 기록</value></data>
+  <data name="Sftp_CompressTo" xml:space="preserve">
+    <value>압축</value>
+  </data>
+  <data name="Sftp_CompressZip" xml:space="preserve">
+    <value>ZIP 압축 파일 (.zip)</value>
+  </data>
+  <data name="Sftp_CompressTar" xml:space="preserve">
+    <value>TAR 아카이브 (.tar)</value>
+  </data>
+  <data name="Sftp_CompressTarGz" xml:space="preserve">
+    <value>TAR.GZ 압축 파일 (.tar.gz)</value>
+  </data>
+  <data name="Sftp_CompressPrompt" xml:space="preserve">
+    <value>{0}(으)로 압축: 압축 파일 이름 또는 경로</value>
+  </data>
+  <data name="Sftp_Compressing" xml:space="preserve">
+    <value>서버에서 압축하는 중…</value>
+  </data>
+  <data name="Sftp_Extracting" xml:space="preserve">
+    <value>{0} 압축 해제 중…</value>
+  </data>
+  <data name="Sftp_ExtractingProgress" xml:space="preserve">
+    <value>압축 해제 중 ({0}/{1}) {2}…</value>
+  </data>
+  <data name="Sftp_ExtractHere" xml:space="preserve">
+    <value>여기에 압축 풀기</value>
+  </data>
+  <data name="Sftp_ExtractToNamedFolder" xml:space="preserve">
+    <value>압축 파일 이름의 폴더에 풀기</value>
+  </data>
+  <data name="Sftp_ExtractTo" xml:space="preserve">
+    <value>다른 위치에 풀기…</value>
+  </data>
+  <data name="Sftp_ExtractToPrompt" xml:space="preserve">
+    <value>압축을 풀 폴더(없으면 만듦)</value>
+  </data>
+  <data name="Sftp_ArchiveInsideSource" xml:space="preserve">
+    <value>압축 파일을 압축 대상 폴더 안에 저장하거나 압축 대상 항목을 대체할 수 없습니다</value>
+  </data>
+  <data name="Sftp_ArchiveTargetIsFolder" xml:space="preserve">
+    <value>{0}은(는) 폴더입니다. 다른 압축 파일 이름을 지정하세요</value>
+  </data>
+  <data name="Sftp_ArchiveReplaceBody" xml:space="preserve">
+    <value>&quot;{0}&quot;이(가) 이미 있습니다. 새 압축 파일로 바꿀까요?</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>서버에 {0}이(가) 설치되어 있지 않습니다</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBody" xml:space="preserve">
+    <value>이 작업에는 서버의 {0}이(가) 필요합니다. 터미널에서 다음 명령으로 설치한 뒤 다시 시도하세요:
+
+{1}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>이 작업에는 서버의 {0}이(가) 필요합니다. 시스템 패키지 관리자로 설치한 뒤 다시 시도하세요</value>
+  </data>
+  <data name="Sftp_CopyInstallCommand" xml:space="preserve">
+    <value>설치 명령 복사</value>
+  </data>
+  <data name="Sftp_ArchiveNoSession" xml:space="preserve">
+    <value>세션이 끊어져 압축하거나 풀 수 없습니다</value>
+  </data>
+  <data name="Sftp_ArchiveNotPosix" xml:space="preserve">
+    <value>이 서버에서는 압축하거나 풀 수 없습니다. 로그인 셸이 POSIX 셸이 아닙니다(Windows의 cmd.exe / PowerShell 등). 명령을 보내지 않았습니다</value>
+  </data>
+  <data name="Sftp_ArchiveShellUnknown" xml:space="preserve">
+    <value>서버의 셸 종류를 확인할 수 없습니다(명령 실행이 금지되었거나 SFTP 전용 계정일 수 있음). 압축/해제 명령을 보내지 않았습니다</value>
+  </data>
+  <data name="Sftp_ArchivePathNotPassable" xml:space="preserve">
+    <value>이 세션의 파일 이름 인코딩으로는 서버 명령에 전달할 수 없는 문자가 경로에 있습니다. 명령을 보내지 않았습니다</value>
+  </data>
+  <data name="Sftp_ArchiveFailed" xml:space="preserve">
+    <value>압축/해제 실패: {0}</value>
+  </data>
 </root>

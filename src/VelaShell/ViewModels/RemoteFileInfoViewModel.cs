@@ -29,6 +29,11 @@ public class RemoteFileInfoViewModel(RemoteFileInfo model)
     /// <summary>A real file row — gates the file-only context actions (打开/编辑器打开等)。</summary>
     public bool IsRegularFile => !IsDirectory && !IsParentEntry;
 
+    /// <summary>
+    /// 按后缀认得出的压缩包(zip / tar / tar.gz / tar.bz2 / tar.xz)—— 右键菜单据此显示「解压到」那几项。
+    /// </summary>
+    public bool IsArchive => IsRegularFile && VelaShell.Core.Sftp.RemoteArchive.DetectFormat(Name) is not null;
+
     /// <summary>来自远程列表的原始条目名称。</summary>
     public string Name => Model.Name;
 

@@ -84,6 +84,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>远端搜索(find / grep),挂到 SSH 会话的文件面板上;没有 SSH 连接服务(单测)时为 null,面板上就没有「搜索」。</summary>
     private readonly IRemoteSearchService? _remoteSearch;
 
+    /// <summary>远端压缩 / 解压(zip / unzip / tar),挂法同 <see cref="_remoteSearch" />;为 null 时面板右键里没有「压缩为」「解压到」。</summary>
+    private readonly IRemoteArchiveService? _remoteArchive;
+
     // ---- 会话日志(设置 → 常规 → 数据与存储) ----
 
     private readonly Dictionary<TerminalTabViewModel, SessionLogWriter> _sessionLogs = [];
@@ -315,6 +318,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         _connectionWorkflowService = connectionWorkflowService;
         _sshConnectionService = sshConnectionService;
         _remoteSearch = sshConnectionService is null ? null : new RemoteSearchService(sshConnectionService);
+        _remoteArchive = sshConnectionService is null ? null : new RemoteArchiveService(sshConnectionService);
         _themeService = themeService;
         // 切主题 → 终端画面跟着换整套配色。不能只靠控件自己听 ThemeVariant:
         // 具名主题里有多套暗色,VelaDark 换到 Tokyo Night 时变体压根没变(#主题目录)。
@@ -1922,6 +1926,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             ServerDisplayName = serverName,
             AccentBrush = tab.Profile is { } p ? ConnectionAccent.BrushForProfile(p) : null,
             RemoteSearch = _remoteSearch,
+            ArchiveService = _remoteArchive,
         };
         // 「文件浏览器跟随终端目录」(map-pin):该会话终端 shell 的 cwd(OSC 7)变化 → 面板同步(仅在开启跟随时)。
         // 先播种当前已知 cwd(供开启开关时立即同步),再订阅后续变化。二者同会话、同生共死,eviction 时解绑。
@@ -5541,6 +5546,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         WireDocumentPanesToSettings(sshViewModel);
         // 远端搜索走这条 SSH 连接的 exec 通道(FTP 与插件协议的文档没有,不挂)。
         sshViewModel.RemoteFiles.RemoteSearch = _remoteSearch;
+        sshViewModel.RemoteFiles.ArchiveService = _remoteArchive;
         SessionProfile terminalProfile = connection.Profile;
         WireOpenTerminalHere(sshViewModel.RemoteFiles, () => terminalProfile);
         var document = new SftpDocument(sshViewModel);
@@ -6034,6 +6040,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             // 两栏各自判断:是 SSH 会话的那一栏才出现「搜索」(见 FileBrowserViewModel.CanSearchRemote)。
             dualViewModel.LeftFiles.RemoteSearch = _remoteSearch;
             dualViewModel.RightFiles.RemoteSearch = _remoteSearch;
+            dualViewModel.LeftFiles.ArchiveService = _remoteArchive;
+            dualViewModel.RightFiles.ArchiveService = _remoteArchive;
             WireOpenTerminalHere(dualViewModel.LeftFiles, () => dualViewModel.LeftProfile);
             WireOpenTerminalHere(dualViewModel.RightFiles, () => dualViewModel.RightProfile);
             var document = new DualSftpDocument(dualViewModel);

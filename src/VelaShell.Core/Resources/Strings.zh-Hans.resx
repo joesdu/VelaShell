@@ -11009,4 +11009,78 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目录</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建议列表或行内幽灵可见时</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>命令历史</value></data>
+  <data name="Sftp_CompressTo" xml:space="preserve">
+    <value>压缩为</value>
+  </data>
+  <data name="Sftp_CompressZip" xml:space="preserve">
+    <value>ZIP 压缩包 (.zip)</value>
+  </data>
+  <data name="Sftp_CompressTar" xml:space="preserve">
+    <value>TAR 归档 (.tar)</value>
+  </data>
+  <data name="Sftp_CompressTarGz" xml:space="preserve">
+    <value>TAR.GZ 压缩包 (.tar.gz)</value>
+  </data>
+  <data name="Sftp_CompressPrompt" xml:space="preserve">
+    <value>压缩为 {0}：压缩文件名或路径</value>
+  </data>
+  <data name="Sftp_Compressing" xml:space="preserve">
+    <value>正在服务器上压缩…</value>
+  </data>
+  <data name="Sftp_Extracting" xml:space="preserve">
+    <value>正在解压 {0}…</value>
+  </data>
+  <data name="Sftp_ExtractingProgress" xml:space="preserve">
+    <value>正在解压（{0}/{1}）{2}…</value>
+  </data>
+  <data name="Sftp_ExtractHere" xml:space="preserve">
+    <value>解压到当前文件夹</value>
+  </data>
+  <data name="Sftp_ExtractToNamedFolder" xml:space="preserve">
+    <value>解压到同名文件夹</value>
+  </data>
+  <data name="Sftp_ExtractTo" xml:space="preserve">
+    <value>解压到…</value>
+  </data>
+  <data name="Sftp_ExtractToPrompt" xml:space="preserve">
+    <value>解压到目录（不存在会自动创建）</value>
+  </data>
+  <data name="Sftp_ArchiveInsideSource" xml:space="preserve">
+    <value>压缩文件不能保存到被压缩的文件夹里，也不能替换被压缩的条目</value>
+  </data>
+  <data name="Sftp_ArchiveTargetIsFolder" xml:space="preserve">
+    <value>{0} 是一个文件夹，请换一个压缩文件名</value>
+  </data>
+  <data name="Sftp_ArchiveReplaceBody" xml:space="preserve">
+    <value>“{0}”已存在，要用新的压缩文件替换吗？</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>服务器上没有安装 {0}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBody" xml:space="preserve">
+    <value>这个操作需要服务器上的 {0}。请在终端里执行下面的命令安装后重试：
+
+{1}</value>
+  </data>
+  <data name="Sftp_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>这个操作需要服务器上的 {0}，请用系统的包管理器安装后重试</value>
+  </data>
+  <data name="Sftp_CopyInstallCommand" xml:space="preserve">
+    <value>复制安装命令</value>
+  </data>
+  <data name="Sftp_ArchiveNoSession" xml:space="preserve">
+    <value>会话已断开，无法压缩或解压</value>
+  </data>
+  <data name="Sftp_ArchiveNotPosix" xml:space="preserve">
+    <value>这台服务器无法压缩或解压：它的登录 shell 不是 POSIX shell（例如 Windows 的 cmd.exe / PowerShell）。没有发出任何命令</value>
+  </data>
+  <data name="Sftp_ArchiveShellUnknown" xml:space="preserve">
+    <value>无法确认服务器的 shell 类型（可能禁止了执行命令，或者账号只开放了 SFTP），没有发出压缩或解压命令</value>
+  </data>
+  <data name="Sftp_ArchivePathNotPassable" xml:space="preserve">
+    <value>路径里有无法按本会话的文件名编码交给服务器命令的字符，没有发出任何命令</value>
+  </data>
+  <data name="Sftp_ArchiveFailed" xml:space="preserve">
+    <value>压缩/解压失败：{0}</value>
+  </data>
 </root>
