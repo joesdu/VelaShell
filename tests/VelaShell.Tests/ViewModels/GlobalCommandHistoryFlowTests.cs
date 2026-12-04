@@ -111,7 +111,7 @@ public sealed class GlobalCommandHistoryFlowTests
             EchoAndSubmit(control, "whoami");
             Dispatcher.UIThread.RunJobs();
 
-            Assert.AreSequenceEqual(new[] { "whoami" }, host.GlobalCommandHistory.Entries.Select(e => e.Command).ToArray());
+            Assert.AreSequenceEqual(["whoami"], [.. host.GlobalCommandHistory.Entries.Select(e => e.Command)]);
         }
         finally
         {
@@ -139,7 +139,7 @@ public sealed class GlobalCommandHistoryFlowTests
             EchoAndSubmit(control, "ls -la");
             Dispatcher.UIThread.RunJobs();
 
-            Assert.AreSequenceEqual(new[] { "ls -la" }, host.GlobalCommandHistory.Entries.Select(e => e.Command).ToArray(),
+            Assert.AreSequenceEqual(["ls -la"], [.. host.GlobalCommandHistory.Entries.Select(e => e.Command)],
                 "填了密码的那一行不进全局历史;别的命令照记");
         }
         finally

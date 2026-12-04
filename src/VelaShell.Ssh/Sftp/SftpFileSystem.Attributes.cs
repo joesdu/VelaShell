@@ -38,18 +38,26 @@ public sealed partial class SftpFileSystem
         return SftpWire.ReadAttrs(response.Payload);
     }
 
-    /// <summary>文件或目录存在吗。</summary>
+    /// <summary>文件或目录存在吗(不跟随符号链接:悬空的链接也算存在)。</summary>
+    /// <remarks>
+    /// 「不存在」是这里的正常答案,直接看应答的状态码,不经由抛出再捕获 <see cref="SftpException"/>:
+    /// 上传前查重、压缩前查目标这类调用很频繁,每次都抛一回异常既费,又在调试器里刷一条「引发的异常」。
+    /// 其余错误状态(权限、断线……)照常抛出。
+    /// </remarks>
     public async ValueTask<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await GetLinkAttributesAsync(path, cancellationToken).ConfigureAwait(false);
-            return true;
-        }
-        catch (SftpException ex) when (ex.IsNotFound)
+        ValidatePath(path);
+
+        using SftpResponse response = await _pipeline.SendAsync(
+            (output, id) => SftpWire.WritePathRequest(output, SftpMessageType.LStat, id, path, _names),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (response.TryGetStatus(out SftpStatusCode code, out _) && code is SftpStatusCode.NoSuchFile or SftpStatusCode.NoSuchPath)
         {
             return false;
         }
+        response.ThrowIfError(path, SftpOperation.GetAttributes, SftpMessageType.Attrs);
+        return true;
     }
 
     /// <summary>设属性。</summary>

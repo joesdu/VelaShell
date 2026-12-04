@@ -58,7 +58,10 @@ public sealed class CommandBlockActionRoutingTests
 
         var block = new TerminalCommandBlock("s-1", "make", "boom", 2)
         {
-            OmittedLines = 3, HadHiddenText = true, WorkingDirectory = "/srv", Host = "root@web-1"
+            OmittedLines = 3,
+            HadHiddenText = true,
+            WorkingDirectory = "/srv",
+            Host = "root@web-1"
         };
         await terminal.ClickCommandBlockActionAsync(PluginId + ".save", block);
         TerminalCommandBlock got = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));

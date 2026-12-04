@@ -139,7 +139,7 @@ public sealed class UploadPickerCheckboxUiTests
             Assert.IsInstanceOfType<StackPanel>(ToolTip.GetTip(mapping));
             var mappingTip = (StackPanel)ToolTip.GetTip(mapping)!;
             Assert.AreSequenceEqual(
-                new[] { Strings.Get("Sftp_UploadMappingTipRemote"), "/web", Strings.Get("Sftp_UploadMappingTipLocal"), local },
+                [Strings.Get("Sftp_UploadMappingTipRemote"), "/web", Strings.Get("Sftp_UploadMappingTipLocal"), local],
                 mappingTip.Children.OfType<TextBlock>().Select(text => text.Text).ToArray(),
                 "映射悬停提示按远端标签、完整远端地址、本地标签、完整本地地址依次分行显示。");
             ToolTip.SetIsOpen(mapping, false);

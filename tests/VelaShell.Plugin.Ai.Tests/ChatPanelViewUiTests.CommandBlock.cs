@@ -30,8 +30,8 @@ public sealed partial class ChatPanelViewUiTests
                 var contents = (List<AIContent>)typeof(ChatPanelView).GetMethod("BuildUserContents",
                     BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, [editor.Text])!;
                 string sent = contents.OfType<TextContent>().Single().Text;
-                StringAssert.Contains(sent, "--- 命令块 · make (2) ---");
-                StringAssert.Contains(sent, "make");
+                Assert.Contains("--- 命令块 · make (2) ---", sent);
+                Assert.Contains("make", sent);
             }
             finally { panel.Detach(); window.Close(); }
         });

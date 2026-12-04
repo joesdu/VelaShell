@@ -1,4 +1,5 @@
 using System.Text;
+using VelaShell.Core.Archives;
 using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 
@@ -23,6 +24,8 @@ public sealed class RemoteArchiveTests
     [DataRow("x.tbz", RemoteArchiveFormat.TarBz2)]
     [DataRow("x.tar.xz", RemoteArchiveFormat.TarXz)]
     [DataRow("x.txz", RemoteArchiveFormat.TarXz)]
+    [DataRow("x.tar.zst", RemoteArchiveFormat.TarZst)]
+    [DataRow("x.TZST", RemoteArchiveFormat.TarZst)]
     public void DetectFormat_RecognisesSuffixes(string name, RemoteArchiveFormat expected) =>
         Assert.AreEqual(expected, RemoteArchive.DetectFormat(name));
 
@@ -111,16 +114,26 @@ public sealed class RemoteArchiveTests
     }
 
     [TestMethod]
+    public void TarZstCompress_PipesThroughZstd()
+    {
+        string command = RemoteArchive.BuildCompressCommand(RemoteArchiveFormat.TarZst, "/srv/a.tar.zst", ["/srv/a"], RemoteShellKind.PosixSh, tempToken: "t")!;
+        Assert.Contains("need tar; need zstd;", command);
+        Assert.Contains("tar --use-compress-program=zstd -cf \"$t\" \"$@\"", command);
+        Assert.AreSequenceEqual(["'/srv'", "'/srv/.a.vela-t.tar.zst'", "'/srv/a.tar.zst'", "'/srv'", "'a'"], SplitAfterScript(command));
+    }
+
+    [TestMethod]
     public void CompressCommand_RejectsFormatsThatCanOnlyBeExtracted() =>
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
             RemoteArchive.BuildCompressCommand(RemoteArchiveFormat.TarXz, "/srv/a.tar.xz", ["/srv/a"], RemoteShellKind.Bash));
 
     [TestMethod]
-    [DataRow(RemoteArchiveFormat.Zip, "need unzip;", "unzip -o -q \"$1\" -d \"$2\"")]
+    [DataRow(RemoteArchiveFormat.Zip, "need unzip;", "unzip -o \"$1\" -d \"$2\"")]
     [DataRow(RemoteArchiveFormat.Tar, "need tar;", "tar -xf \"$1\" -C \"$2\"")]
     [DataRow(RemoteArchiveFormat.TarGz, "need gzip;", "tar -xzf \"$1\" -C \"$2\"")]
     [DataRow(RemoteArchiveFormat.TarBz2, "need bzip2;", "tar -xjf \"$1\" -C \"$2\"")]
     [DataRow(RemoteArchiveFormat.TarXz, "need xz;", "tar -xJf \"$1\" -C \"$2\"")]
+    [DataRow(RemoteArchiveFormat.TarZst, "need zstd;", "zstd -dcq -- \"$1\" | tar -xf - -C \"$2\"")]
     public void ExtractCommand_PicksTheToolForTheFormat(RemoteArchiveFormat format, string check, string work)
     {
         string command = RemoteArchive.BuildExtractCommand(format, "/srv/a", "/srv/out dir", RemoteShellKind.PosixSh)!;
@@ -181,6 +194,8 @@ public sealed class RemoteArchiveTests
     /// <summary>各家包管理器的写法:Debian 系先 update、xz 包名是 xz-utils,Alpine 不依赖本地索引,OpenWrt 先 update。</summary>
     [TestMethod]
     [DataRow("zip", "apt-get", "sudo apt-get update && sudo apt-get install -y zip")]
+    [DataRow("zstd", "apt-get", "sudo apt-get update && sudo apt-get install -y zstd")]
+    [DataRow("zstd", "brew", "brew install zstd")]
     [DataRow("xz", "apt-get", "sudo apt-get update && sudo apt-get install -y xz-utils")]
     [DataRow("xz", "dnf", "sudo dnf install -y xz")]
     [DataRow("zip", "yum", "sudo yum install -y zip")]
@@ -191,6 +206,69 @@ public sealed class RemoteArchiveTests
     [DataRow("unzip", "opkg", "sudo opkg update && sudo opkg install unzip")]
     public void InstallCommand_MatchesThePackageManager(string tool, string manager, string expected) =>
         Assert.AreEqual(expected, RemoteArchive.InstallCommand(new(tool, manager, RemoteInstallPrivilege.Sudo)));
+
+    /// <summary>7z 的包名各家不同;openSUSE 与 OpenWrt 各版本不一,不给命令。</summary>
+    [TestMethod]
+    [DataRow("apt-get", "sudo apt-get update && sudo apt-get install -y p7zip-full")]
+    [DataRow("dnf", "sudo dnf install -y p7zip p7zip-plugins")]
+    [DataRow("yum", "sudo yum install -y p7zip p7zip-plugins")]
+    [DataRow("apk", "sudo apk add --no-cache 7zip")]
+    [DataRow("pacman", "sudo pacman -S --needed --noconfirm 7zip")]
+    [DataRow("brew", "brew install sevenzip")]
+    [DataRow("pkg", "sudo pkg install -y 7-zip")]
+    [DataRow("zypper", null)]
+    [DataRow("opkg", null)]
+    public void InstallCommand_SevenZipPackageNames(string manager, string? expected) =>
+        Assert.AreEqual(expected, RemoteArchive.InstallCommand(new("7z", manager, RemoteInstallPrivilege.Sudo)));
+
+    [TestMethod]
+    public void EncryptedZipCompress_PassesThePasswordAsAnArgument_AndPicksTheTool()
+    {
+        string aes = RemoteArchive.BuildCompressCommand(
+            RemoteArchiveFormat.Zip, "/srv/a.zip", ["/srv/a"], RemoteShellKind.PosixSh, tempToken: "t",
+            encryption: new ArchiveEncryption("p'w $(x)"))!;
+        Assert.Contains("-mem=AES256", aes);
+        Assert.Contains("need 7z", aes);
+        Assert.Contains("pw=$5; shift 5;", aes);
+        Assert.DoesNotContain("p'w", aes[..aes.IndexOf("' vela-archive ", StringComparison.Ordinal)], "密码不进脚本正文,只作位置参数。");
+        Assert.AreSequenceEqual(["'/srv'", "'/srv/.a.vela-t.zip'", "'/srv/a.zip'", "'/srv'", @"'p'\''w $(x)'", "'a'"], SplitAfterScript(aes));
+
+        string legacy = RemoteArchive.BuildCompressCommand(
+            RemoteArchiveFormat.Zip, "/srv/a.zip", ["/srv/a"], RemoteShellKind.PosixSh,
+            encryption: new ArchiveEncryption("pw", ArchiveEncryptionMethod.ZipCrypto))!;
+        Assert.Contains("zip -r -q -y -P \"$pw\"", legacy);
+        Assert.DoesNotContain("7z", legacy);
+    }
+
+    [TestMethod]
+    public void EncryptedCompress_RefusesTarAndNonAsciiPasswords()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildCompressCommand(
+            RemoteArchiveFormat.Tar, "/srv/a.tar", ["/srv/a"], RemoteShellKind.PosixSh, encryption: new ArchiveEncryption("pw")));
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildCompressCommand(
+            RemoteArchiveFormat.Zip, "/srv/a.zip", ["/srv/a"], RemoteShellKind.PosixSh, encryption: new ArchiveEncryption("密码")));
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildExtractCommand(
+            RemoteArchiveFormat.Zip, "/srv/a.zip", "/srv/a", RemoteShellKind.PosixSh, password: "tab\there"));
+    }
+
+    [TestMethod]
+    public void ZipExtractWithPassword_PrefersSevenZip_AndTestsBeforeWriting()
+    {
+        string command = RemoteArchive.BuildExtractCommand(RemoteArchiveFormat.Zip, "/srv/a.zip", "/srv/out", RemoteShellKind.PosixSh, password: "pw")!;
+        Assert.IsLessThan(command.IndexOf("\" x -bd", StringComparison.Ordinal), command.IndexOf("\" t -bd", StringComparison.Ordinal), "先 7z t 核对,再 7z x。");
+        Assert.Contains("unzip -o -P \"$pw\"", command);
+        Assert.AreSequenceEqual(["'/srv/a.zip'", "'/srv/out'", "'pw'"], SplitAfterScript(command));
+    }
+
+    [TestMethod]
+    public void TryParsePassword_ReadsTheMarker()
+    {
+        Assert.IsTrue(RemoteArchive.TryParsePassword("VELA-ARCHIVE-PASSWORD required", out bool wrong));
+        Assert.IsFalse(wrong);
+        Assert.IsTrue(RemoteArchive.TryParsePassword("VELA-ARCHIVE-PASSWORD wrong\r", out wrong));
+        Assert.IsTrue(wrong);
+        Assert.IsFalse(RemoteArchive.TryParsePassword("inflating: VELA-ARCHIVE-PASSWORD", out _));
+    }
 
     /// <summary>root 不加前缀;没有 sudo 的整串包进 su -c;Homebrew 拒绝以 root 跑,永远不提权。</summary>
     [TestMethod]
@@ -251,5 +329,30 @@ public sealed class RemoteArchiveTests
         }
         parts.Add(current.ToString());
         return [.. parts];
+    }
+    [TestMethod]
+    [DataRow("VELA-ARCHIVE-CONFLICT C sub/a b.txt", true, true, "sub/a b.txt")]
+    [DataRow("VELA-ARCHIVE-CONFLICT M logs", true, false, "logs")]
+    [DataRow("VELA-ARCHIVE-CONFLICT X logs", false, false, "")]
+    [DataRow("VELA-ARCHIVE-CONFLICT C", false, false, "")]
+    [DataRow("prefix VELA-ARCHIVE-CONFLICT C a", false, false, "")]
+    public void TryParseConflict_ReadsKindAndPath(string line, bool parsed, bool isFile, string relative)
+    {
+        Assert.AreEqual(parsed, RemoteArchive.TryParseConflict(line, out bool file, out string path));
+        Assert.AreEqual((isFile, relative), (file, path));
+    }
+
+    /// <summary>合并命令:决定串只认 r / k;路径只作位置参数,不进脚本;只删临时文件夹前缀的目录。</summary>
+    [TestMethod]
+    public void MergeCommand_TakesDecisionsAsAnArgument_AndRefusesOthers()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildMergeCommand("/d/.vela-x-1", "/d", "ry", RemoteShellKind.Bash));
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildMergeCommand("d/.vela-x-1", "/d", "r", RemoteShellKind.Bash));
+
+        string command = RemoteArchive.BuildMergeCommand("/srv/it's/.vela-x-1", "/srv/it's", "rk", RemoteShellKind.Bash)!;
+        Assert.EndsWith(" 'rk'", command);
+        Assert.Contains(@"'/srv/it'\''s'", command);
+        Assert.Contains(".vela-x-?*) rm -rf", command);
+        Assert.AreEqual("/srv/x/.vela-x-ab", RemoteArchive.StagingPath("/srv/x/", "ab"));
     }
 }

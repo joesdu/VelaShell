@@ -19,12 +19,12 @@ public sealed class RemoteDragDownloadTests
         tree.Add("/dir/a?b.txt");
         tree.Add("/dir/CON");
         tree.Add("/dir/link", directory: true, link: true);
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([directory]);
-        Assert.AreSequenceEqual(new[] { "dir", "dir\\empty", "dir\\a_b.txt", "dir\\a_b (2).txt", "dir\\_CON" },
-            download.Entries.Select(entry => entry.RelativeName).ToArray());
+        Assert.AreSequenceEqual(["dir", "dir\\empty", "dir\\a_b.txt", "dir\\a_b (2).txt", "dir\\_CON"],
+            [.. download.Entries.Select(entry => entry.RelativeName)]);
         Assert.IsFalse(Directory.Exists(download.CacheDirectory));
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
         Assert.ThrowsExactly<InvalidOperationException>(() => download.OpenFile(2));
         download.PermitContents();
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => download.OpenFile(0));
@@ -35,7 +35,7 @@ public sealed class RemoteDragDownloadTests
     {
         using var tree = new ExportTree();
         RemoteFileInfo file = tree.Add("/file.txt");
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([file]);
         download.PermitContents();
         using Stream first = download.OpenFile(0);
@@ -46,7 +46,7 @@ public sealed class RemoteDragDownloadTests
         Assert.AreEqual("abc", System.Text.Encoding.UTF8.GetString(bytes));
         second.Seek(2, SeekOrigin.Begin);
         Assert.AreEqual('c', second.ReadByte());
-        Assert.AreEqual(1, tree.Downloads);
+        Assert.AreEqual(1, tree._downloads);
         first.Dispose();
         Assert.IsTrue(Directory.Exists(download.CacheDirectory));
         // Shell 释放 IStream 时只放掉 COM 包装,托管流不会被 Dispose:
@@ -98,7 +98,7 @@ public sealed class RemoteDragDownloadTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         tree.Write = async (path, _) => { entered.SetResult(); await finish.Task; await File.WriteAllTextAsync(path, "abc"); };
-        using var download = tree.Download(lifetime.Token);
+        using RemoteDragDownload download = tree.Download(lifetime: lifetime.Token);
         var updates = new ConcurrentQueue<RemoteDragUpdate>();
         download.Updated = updates.Enqueue;
         await download.PrepareAsync([file]);
@@ -114,7 +114,7 @@ public sealed class RemoteDragDownloadTests
         finally { finish.SetResult(); }
         stream.Dispose();
         for (int i = 0; i < 200 && Directory.Exists(download.CacheDirectory); i++) { await Task.Delay(10); }
-        Assert.IsFalse(updates.Any(update => update.Stage == RemoteDragStage.Completed));
+        Assert.DoesNotContain(update => update.Stage == RemoteDragStage.Completed, updates);
         Assert.IsFalse(Directory.Exists(download.CacheDirectory));
     }
 
@@ -122,15 +122,15 @@ public sealed class RemoteDragDownloadTests
     public async Task ReadyIsNotCompleted_AndShellFailureMarksThePreparedFileFailed()
     {
         using var tree = new ExportTree();
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         var updates = new ConcurrentQueue<RemoteDragUpdate>();
         download.Updated = updates.Enqueue;
         await download.PrepareAsync([tree.Add("/file")]);
         download.PermitContents();
         using Stream stream = download.OpenFile(0);
         await Task.Run(stream.ReadByte);
-        Assert.IsTrue(updates.Any(update => update.Stage == RemoteDragStage.Ready));
-        Assert.IsFalse(updates.Any(update => update.Stage == RemoteDragStage.Completed));
+        Assert.Contains(update => update.Stage == RemoteDragStage.Ready, updates);
+        Assert.DoesNotContain(update => update.Stage == RemoteDragStage.Completed, updates);
         download.Complete(false, new IOException("recipient failed"));
         Assert.AreEqual(RemoteDragStage.Failed, updates.Last().Stage);
     }
@@ -140,14 +140,14 @@ public sealed class RemoteDragDownloadTests
     {
         using var tree = new ExportTree();
         RemoteFileInfo file = tree.Add("/file");
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([file]);
         tree.Add("/file", size: 4);
         download.PermitContents();
         using Stream stream = download.OpenFile(0);
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Task.Run(() => { stream.ReadByte(); }));
-        Assert.AreEqual(0, tree.Downloads);
-        using var tooLong = tree.Download();
+        Assert.AreEqual(0, tree._downloads);
+        using RemoteDragDownload tooLong = tree.Download();
         await Assert.ThrowsExactlyAsync<PathTooLongException>(() => tooLong.PrepareAsync([tree.Add("/" + new string('x', 260))]));
     }
 
@@ -158,17 +158,17 @@ public sealed class RemoteDragDownloadTests
         long resumed = -1;
         tree.Write = async (path, offset) =>
         {
-            if (tree.Downloads == 1) { await File.WriteAllTextAsync(path, "a"); throw new IOException("temporary"); }
+            if (tree._downloads == 1) { await File.WriteAllTextAsync(path, "a"); throw new IOException("temporary"); }
             resumed = offset;
             await File.WriteAllTextAsync(path, "abc");
         };
-        using var download = tree.Download(retries: 1);
+        using RemoteDragDownload download = tree.Download(retries: 1);
         download.Delay = (_, _) => Task.CompletedTask;
         await download.PrepareAsync([tree.Add("/file")]);
         download.PermitContents();
         using Stream stream = download.OpenFile(0);
         Assert.AreEqual('a', await Task.Run(stream.ReadByte));
-        Assert.AreEqual(2, tree.Downloads);
+        Assert.AreEqual(2, tree._downloads);
         Assert.AreEqual(1L, resumed);
     }
 
@@ -176,7 +176,7 @@ public sealed class RemoteDragDownloadTests
     public async Task Cleanup_PreservesLiveLeases_AndDeletesOnlyExpiredOwnedBatches()
     {
         using var tree = new ExportTree();
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([tree.Add("/file")]);
         download.PermitContents();
         using Stream stream = download.OpenFile(0);
@@ -200,14 +200,14 @@ public sealed class RemoteDragDownloadTests
     {
         using var tree = new ExportTree();
         tree.Write = (path, _) => File.WriteAllTextAsync(path, "");
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([tree.Add("/empty", size: 0)]);
         download.PermitContents();
         using Stream stream = download.OpenFile(0);
         Assert.AreEqual(0, stream.Read([], 0, 0));
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
         Assert.AreEqual(-1, await Task.Run(stream.ReadByte));
-        Assert.AreEqual(1, tree.Downloads);
+        Assert.AreEqual(1, tree._downloads);
         download.Complete(true);
     }
 
@@ -219,13 +219,13 @@ public sealed class RemoteDragDownloadTests
         var delayed = new TaskCompletionSource<RemoteFileInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
         tree.Service.GetFileInfoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(delayed.Task);
         using var lifetime = new CancellationTokenSource();
-        using var download = tree.Download(lifetime.Token);
+        using RemoteDragDownload download = tree.Download(lifetime: lifetime.Token);
         Task preparing = download.PrepareAsync([file]);
         lifetime.Cancel();
         await Assert.ThrowsAsync<OperationCanceledException>(async () => { await preparing.WaitAsync(TimeSpan.FromSeconds(2)); });
         delayed.SetResult(file);
         Assert.IsEmpty(download.Entries);
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
     }
 
     [TestMethod]
@@ -239,31 +239,31 @@ public sealed class RemoteDragDownloadTests
             new() { Name = "file", FullPath = "/dir/file", Size = 4096, LastModified = DateTime.MinValue,
                 IsDirectory = false, Owner = "", Group = "", Permissions = "" },
         }));
-        using var download = tree.Download();
+        using RemoteDragDownload download = tree.Download();
         await download.PrepareAsync([directory]);
         Assert.AreEqual(3L, download.Entries[1].Size);
         download.PermitContents();
         using Stream stream = download.OpenFile(1);
-        Assert.AreEqual((int)'a', await Task.Run(stream.ReadByte));
+        Assert.AreEqual('a', await Task.Run(stream.ReadByte));
     }
 
     internal sealed class ExportTree : IDisposable
     {
         internal string Root { get; } = Path.Combine(Path.GetTempPath(), "vela-remote-drag-test-" + Guid.NewGuid().ToString("N"));
         internal ISftpService Service { get; } = Substitute.For<ISftpService>();
-        internal readonly Dictionary<string, RemoteFileInfo> Files = [];
-        internal int Downloads;
+        internal readonly Dictionary<string, RemoteFileInfo> _files = [];
+        internal int _downloads;
         internal Func<string, long, Task> Write { get; set; } = (path, _) => File.WriteAllTextAsync(path, "abc");
         internal ExportTree()
         {
             Service.GetFileInfoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-                .Returns(call => Task.FromResult(Files[(string)call[1]]));
+                .Returns(call => Task.FromResult(_files[(string)call[1]]));
             Service.ListDirectoryAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-                .Returns(call => Task.FromResult(Files.Values.Where(file => file.FullPath[..file.FullPath.LastIndexOf('/')] == (string)call[1]).ToList()));
+                .Returns(call => Task.FromResult(_files.Values.Where(file => file.FullPath[..file.FullPath.LastIndexOf('/')] == (string)call[1]).ToList()));
             Service.DownloadFileAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<TransferProgress>?>(),
                 Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(async call =>
                 {
-                    Interlocked.Increment(ref Downloads);
+                    Interlocked.Increment(ref _downloads);
                     await Write((string)call[2], (long)call[4]);
                 });
         }
@@ -271,13 +271,20 @@ public sealed class RemoteDragDownloadTests
         {
             var file = new RemoteFileInfo
             {
-                FullPath = path, Name = path[(path.LastIndexOf('/') + 1)..], IsDirectory = directory, IsSymbolicLink = link,
-                Size = size, LastModified = new DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc), Permissions = "", Owner = "", Group = "",
+                FullPath = path,
+                Name = path[(path.LastIndexOf('/') + 1)..],
+                IsDirectory = directory,
+                IsSymbolicLink = link,
+                Size = size,
+                LastModified = new DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc),
+                Permissions = "",
+                Owner = "",
+                Group = "",
             };
-            Files[path] = file;
+            _files[path] = file;
             return file;
         }
-        internal RemoteDragDownload Download(CancellationToken lifetime = default, int retries = 0) =>
+        internal RemoteDragDownload Download(int retries = 0, CancellationToken lifetime = default) =>
             new(Service, Guid.NewGuid(), lifetime, default, _ => Task.FromResult<IDisposable>(new Slot()), retries, Root);
         public void Dispose()
         {

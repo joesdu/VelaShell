@@ -785,6 +785,9 @@
                         <MenuItem Header="{loc:Localize Sftp_CompressTarGz}"
                                   Command="{Binding $parent[ListBox].((vm:FileBrowserViewModel)DataContext).CompressTarGzCommand}"
                                   CommandParameter="{Binding}" />
+                        <MenuItem Header="{loc:Localize Sftp_CompressTarZst}"
+                                  Command="{Binding $parent[ListBox].((vm:FileBrowserViewModel)DataContext).CompressTarZstCommand}"
+                                  CommandParameter="{Binding}" />
                       </MenuItem>
                       <MenuItem Header="{loc:Localize Sftp_ExtractHere}"
                                 Command="{Binding $parent[ListBox].((vm:FileBrowserViewModel)DataContext).ExtractHereCommand}"

@@ -42,6 +42,9 @@
     <Style Selector="ContentControl#BodyHost TextBlock.dim">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
     </Style>
+    <Style Selector="ContentControl#BodyHost TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
     <Style Selector="ContentControl#BodyHost TextBlock.mono">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
     </Style>
@@ -64,6 +67,20 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+    </Style>
+    <!-- 悬停与焦点态:Fluent 模板在这两个状态下把 PART_BorderElement 换成自己的画刷(深色主题焦点态是纯黑),
+         上面设的 Background 管不到模板里的这一层,输入框一获得焦点就变成黑块。这里把两个状态也接回令牌;
+         对内容区的输入框与单行输入 InputBox 都生效。 -->
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="TextBox:focus">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
     <!-- 可编辑下拉(属性弹窗的属主/属组):与上面的输入框同一套外观,字体继承进弹层条目。 -->
     <Style Selector="ContentControl#BodyHost ComboBox">

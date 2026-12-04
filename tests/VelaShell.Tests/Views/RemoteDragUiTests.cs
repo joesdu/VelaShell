@@ -33,7 +33,7 @@ public sealed class RemoteDragUiTests
         browser.SelectedFiles.Clear();
         stream.Position = 0;
         Assert.AreEqual((int)'a', stream.ReadByte());
-        Assert.AreEqual(1, tree.Downloads);
+        Assert.AreEqual(1, tree._downloads);
         download.Complete(true);
         Dispatcher.UIThread.RunJobs();
         Assert.AreEqual(TransferStatus.Completed, row.Status);
@@ -62,7 +62,7 @@ public sealed class RemoteDragUiTests
         browser.Detach();
 
         var closing = new FileBrowserViewModel(tree.Service, Guid.NewGuid());
-        using RemoteDragDownload other = await closing.PrepareDragDownloadAsync([new(tree.Files["/file"])], default);
+        using RemoteDragDownload other = await closing.PrepareDragDownloadAsync([new(tree._files["/file"])], default);
         closing.Detach();
         Assert.IsTrue(other.IsCompleted);
     });

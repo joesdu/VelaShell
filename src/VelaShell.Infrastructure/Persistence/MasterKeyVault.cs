@@ -340,6 +340,17 @@ internal sealed partial class MasterKeyVault
     }
 
     /// <summary>
+    /// 日志里的记录种类:固定的说明文字,不把枚举值本身写进日志 —— 成员名 <c>Password</c> 会被当成「明文记录了密码」
+    /// (CodeQL <c>cs/cleartext-storage-of-sensitive-information</c>),而日志里需要的本来也只是一个说明。
+    /// </summary>
+    private static string KindLabel(WrapKind kind) => kind switch
+    {
+        WrapKind.Recovery => "recovery code",
+        WrapKind.QuickUnlock => "quick unlock",
+        _ => "master password",
+    };
+
+    /// <summary>
     /// 用 <paramref name="key" /> 解开每一份包裹里种类与编号对得上的那条记录。解开的密钥对着条目编号自证。
     /// </summary>
     /// <param name="sealedKeys">包裹。</param>
@@ -361,6 +372,12 @@ internal sealed partial class MasterKeyVault
             anyCandidate = true;
             if (!MasterKeyEnvelope.TryUnwrap(record, key, out byte[] dek))
             {
+                // 认证标签对不上:这个位置的这条记录不是用这把解锁密钥包的(主密码输错,或者是换过之后留下的旧记录)。
+                // 写一条,好分辨解锁时那几次「认证标签不符」出自哪里。
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("The {Kind} record in {Slot} did not open; skipping it", KindLabel(kind), wrapped.Slot);
+                }
                 continue;
             }
             string id = MasterKeyResolver.KeyIdOf(dek);
@@ -426,12 +443,7 @@ internal sealed partial class MasterKeyVault
         }
         if (Log.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, kind switch
-            {
-                WrapKind.Recovery => "recovery code",
-                WrapKind.QuickUnlock => "quick unlock",
-                _ => "master password"
-            });
+            Log.LogInformation("Unlocked {IdsCount} key(s) with the {Value}", ids.Count, KindLabel(kind));
         }
         if (passwordKek is not null)
         {

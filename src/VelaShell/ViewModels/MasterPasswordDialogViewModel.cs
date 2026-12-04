@@ -183,29 +183,29 @@ public sealed class MasterPasswordDialogViewModel : ReactiveObject
     public string Title => Mode == MasterPasswordDialogMode.EnableQuickUnlock
         ? Strings.Format("MasterPassword_QuickUnlockEnableTitle", QuickUnlockName)
         : Strings.Get(Mode switch
-    {
-        MasterPasswordDialogMode.Enable => "MasterPassword_EnableTitle",
-        MasterPasswordDialogMode.Change => "MasterPassword_ChangeTitle",
-        MasterPasswordDialogMode.Disable => "MasterPassword_DisableTitle",
-        MasterPasswordDialogMode.ShowRecoveryCode => "MasterPassword_RecoveryTitle",
-        MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_AfterRecoveryTitle",
-        MasterPasswordDialogMode.Forget => "MasterPassword_ForgetTitle",
-        _ => "MasterPassword_UnlockTitle"
-    });
+        {
+            MasterPasswordDialogMode.Enable => "MasterPassword_EnableTitle",
+            MasterPasswordDialogMode.Change => "MasterPassword_ChangeTitle",
+            MasterPasswordDialogMode.Disable => "MasterPassword_DisableTitle",
+            MasterPasswordDialogMode.ShowRecoveryCode => "MasterPassword_RecoveryTitle",
+            MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_AfterRecoveryTitle",
+            MasterPasswordDialogMode.Forget => "MasterPassword_ForgetTitle",
+            _ => "MasterPassword_UnlockTitle"
+        });
 
     /// <summary>说明。</summary>
     public string Description => Mode == MasterPasswordDialogMode.EnableQuickUnlock
         ? Strings.Format("MasterPassword_QuickUnlockEnableDesc", QuickUnlockName)
         : Strings.Get(Mode switch
-    {
-        MasterPasswordDialogMode.Enable => "MasterPassword_EnableDesc",
-        MasterPasswordDialogMode.Change => "MasterPassword_ChangeDesc",
-        MasterPasswordDialogMode.Disable => "MasterPassword_DisableDesc",
-        MasterPasswordDialogMode.ShowRecoveryCode => "MasterPassword_RecoveryDesc",
-        MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_AfterRecoveryDesc",
-        MasterPasswordDialogMode.Forget => "MasterPassword_ForgetDesc",
-        _ => "MasterPassword_UnlockDesc"
-    });
+        {
+            MasterPasswordDialogMode.Enable => "MasterPassword_EnableDesc",
+            MasterPasswordDialogMode.Change => "MasterPassword_ChangeDesc",
+            MasterPasswordDialogMode.Disable => "MasterPassword_DisableDesc",
+            MasterPasswordDialogMode.ShowRecoveryCode => "MasterPassword_RecoveryDesc",
+            MasterPasswordDialogMode.SetAfterRecovery => "MasterPassword_AfterRecoveryDesc",
+            MasterPasswordDialogMode.Forget => "MasterPassword_ForgetDesc",
+            _ => "MasterPassword_UnlockDesc"
+        });
 
     /// <summary>确定按钮的字。</summary>
     public string ConfirmText => Strings.Get(Mode switch

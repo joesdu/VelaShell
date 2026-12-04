@@ -10598,4 +10598,102 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_ArchiveFailed" xml:space="preserve">
     <value>圧縮・展開に失敗しました: {0}</value>
   </data>
+  <data name="Local_CompressRar" xml:space="preserve">
+    <value>RAR アーカイブ (.rar、WinRAR)</value>
+  </data>
+  <data name="Local_Compressing" xml:space="preserve">
+    <value>圧縮中…</value>
+  </data>
+  <data name="Local_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>このコンピューターに {0} がインストールされていません</value>
+  </data>
+  <data name="Local_ArchiveToolMissingBody" xml:space="preserve">
+    <value>この操作にはこのコンピューターの {0} が必要です。ターミナルで次のコマンドを実行してインストールしてから、もう一度お試しください:
+
+{1}</value>
+  </data>
+  <data name="Local_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>この操作にはこのコンピューターの {0} が必要です。システムのパッケージマネージャーでインストールしてから、もう一度お試しください</value>
+  </data>
+  <data name="Local_ArchiveUnsupported" xml:space="preserve">
+    <value>この形式を扱えるツールがこのコンピューターにありません。Windows では RAR・7z・tar.bz2・tar.xz に WinRAR が必要です。WinRAR がない場合、システム標準の tar はシステムのコードページ外の文字を含むパスを扱えません</value>
+  </data>
+  <data name="Local_ArchivePasswordProtected" xml:space="preserve">
+    <value>「{0}」はパスワードで保護されていますが、ここにはこの種類の暗号化アーカイブを展開できるツールがありません。パスワードに対応した展開ツールで開いてください(Windows では WinRAR をインストールするとここでパスワードを入力できます)</value>
+  </data>
+  <data name="Local_ArchiveSkippedEntries" xml:space="preserve">
+    <value>{0} 個の項目を展開しませんでした(このコンピューターで使えない名前、展開先フォルダーの外へのパス、またはリンク): {1}</value>
+  </data>
+  <data name="Local_ArchiveInvalidPath" xml:space="preserve">
+    <value>無効なパス: {0}</value>
+  </data>
+  <data name="Archive_SetPassword" xml:space="preserve">
+    <value>パスワードを設定</value>
+  </data>
+  <data name="Archive_Password" xml:space="preserve">
+    <value>パスワード</value>
+  </data>
+  <data name="Archive_ConfirmPassword" xml:space="preserve">
+    <value>パスワードの確認</value>
+  </data>
+  <data name="Archive_LegacyEncryption" xml:space="preserve">
+    <value>古いツールと互換(従来の ZipCrypto、強度が低い)</value>
+  </data>
+  <data name="Archive_AesHint" xml:space="preserve">
+    <value>AES-256 で暗号化します。zip 内のファイル名は暗号化されません。7-Zip、WinRAR、Windows 11、bsdtar で開けますが、Linux 標準の unzip では開けません。</value>
+  </data>
+  <data name="Archive_LegacyHint" xml:space="preserve">
+    <value>従来の ZipCrypto はほぼどこでも開けます(エクスプローラーや unzip を含む)が、数分から数時間で解読される可能性があります。ファイル名は暗号化されません。</value>
+  </data>
+  <data name="Archive_RarHint" xml:space="preserve">
+    <value>WinRAR で AES-256 暗号化します。ファイル名も暗号化されます。</value>
+  </data>
+  <data name="Archive_RemoteProcessWarning" xml:space="preserve">
+    <value>パスワードはコマンドラインでサーバーの zip / 7z / unzip に渡されるため、実行中は同じサーバーの他のユーザーがプロセス一覧で見られます。印字可能な ASCII 文字のみ使えます。</value>
+  </data>
+  <data name="Archive_RemoteAsciiOnly" xml:space="preserve">
+    <value>サーバー上のアーカイブのパスワードには印字可能な ASCII 文字(英数字、記号、スペース)しか使えません。</value>
+  </data>
+  <data name="Archive_PasswordMismatch" xml:space="preserve">
+    <value>2 つのパスワードが一致しません。</value>
+  </data>
+  <data name="Archive_PasswordTitle" xml:space="preserve">
+    <value>パスワードの入力</value>
+  </data>
+  <data name="Archive_PasswordPrompt" xml:space="preserve">
+    <value>「{0}」はパスワードで保護されています。パスワードを入力してください:</value>
+  </data>
+  <data name="Archive_PasswordRetry" xml:space="preserve">
+    <value>パスワードが違います(アーカイブが壊れている可能性もあります)。もう一度入力してください。</value>
+  </data>
+  <data name="Archive_PasswordNotStored" xml:space="preserve">
+    <value>VelaShell はこのパスワードを保存しません。キャンセルするとこのアーカイブはスキップされます。</value>
+  </data>
+  <data name="Archive_EncryptionNeedsZip" xml:space="preserve">
+    <value>パスワードを設定できるのは zip(と RAR)だけです。tar と tar.gz には暗号化がありません。拡張子を変えるか、パスワードを外してください。</value>
+  </data>
+  <data name="Sftp_CompressTarZst" xml:space="preserve">
+    <value>TAR.ZST アーカイブ (.tar.zst)</value>
+  </data>
+  <data name="Archive_ConflictBody" xml:space="preserve">
+    <value>展開先フォルダーに同じ名前のファイルがあります。アーカイブ内のファイルで置き換えますか？</value>
+  </data>
+  <data name="Archive_ConflictExisting" xml:space="preserve">
+    <value>既存のファイル</value>
+  </data>
+  <data name="Archive_ConflictFacts" xml:space="preserve">
+    <value>{0}、更新日時 {1}</value>
+  </data>
+  <data name="Archive_ConflictIncoming" xml:space="preserve">
+    <value>アーカイブ内</value>
+  </data>
+  <data name="Archive_ConflictUnknown" xml:space="preserve">
+    <value>サイズと日時を取得できません</value>
+  </data>
+  <data name="Archive_DestinationChanged" xml:space="preserve">
+    <value>選択中に展開先フォルダーが変更されたため、何も結合していません。もう一度展開してください。</value>
+  </data>
+  <data name="Archive_MismatchedKept" xml:space="preserve">
+    <value>{0} 個の同名項目は一方がフォルダーでもう一方がフォルダーではないため、置き換えずに既存のものを残しました: {1}</value>
+  </data>
 </root>

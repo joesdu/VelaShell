@@ -338,8 +338,13 @@ internal sealed class RemoteDragDownload : IDisposable
         public override long Seek(long offset, SeekOrigin origin)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            long position = checked((origin switch { SeekOrigin.Begin => 0, SeekOrigin.Current => _position,
-                SeekOrigin.End => Length, _ => throw new ArgumentOutOfRangeException(nameof(origin)) }) + offset);
+            long position = checked((origin switch
+            {
+                SeekOrigin.Begin => 0,
+                SeekOrigin.Current => _position,
+                SeekOrigin.End => Length,
+                _ => throw new ArgumentOutOfRangeException(nameof(origin))
+            }) + offset);
             if (position < 0) { throw new IOException("Negative stream position."); }
             return _position = position;
         }

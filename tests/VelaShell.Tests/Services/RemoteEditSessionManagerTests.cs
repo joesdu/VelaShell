@@ -264,18 +264,31 @@ public sealed class RemoteEditSessionManagerTests
         };
 
         RemoteEditSession session = (await RemoteEditSessionManager.OpenAsync(Request()))!;
-        await File.WriteAllTextAsync(session.LocalPath, "my unsaved work");
-        for (int i = 0; i < 3_000 && session.State != RemoteEditState.Failed; i++)
+        try
         {
-            await Task.Delay(5);
+            await File.WriteAllTextAsync(session.LocalPath, "my unsaved work");
+            for (int i = 0; i < 3_000 && session.State != RemoteEditState.Failed; i++)
+            {
+                await Task.Delay(5);
+            }
+            Assert.AreEqual(RemoteEditState.Failed, session.State, "回传没能进入失败态,后面测的就不是那件事了。");
+
+            await RemoteEditSessionManager.OpenAsync(Request());
+
+            Assert.AreEqual("my unsaved work", await File.ReadAllTextAsync(session.LocalPath),
+                            "重新打开时用远端内容盖掉了还没上传的本地改动 —— 那份改动就此没了。");
+            Assert.IsNotEmpty(errors, "没告诉用户为什么看到的不是远端最新内容。");
         }
-        Assert.AreEqual(RemoteEditState.Failed, session.State, "回传没能进入失败态,后面测的就不是那件事了。");
-
-        await RemoteEditSessionManager.OpenAsync(Request());
-
-        Assert.AreEqual("my unsaved work", await File.ReadAllTextAsync(session.LocalPath),
-                        "重新打开时用远端内容盖掉了还没上传的本地改动 —— 那份改动就此没了。");
-        Assert.IsNotEmpty(errors, "没告诉用户为什么看到的不是远端最新内容。");
+        finally
+        {
+            // 回传一直失败,收尾会按规则把这份副本留成草稿;测完自己删掉,不留给任何一次启动扫描。
+            RemoteEditSessionManager.CleanupAll();
+            string? directory = Path.GetDirectoryName(session.LocalPath);
+            if (directory is not null && Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     // ———————————————————— 编辑器退出后的上传收尾 ————————————————————

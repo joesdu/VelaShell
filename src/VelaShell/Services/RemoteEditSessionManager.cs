@@ -122,8 +122,8 @@ public static class RemoteEditSessionManager
 
     private static readonly Lock Gate = new();
 
-    /// <summary>所有编辑副本的临时根目录:%TEMP%/VelaShell/remote-edit。</summary>
-    public static string TempRoot { get; } = Path.Combine(Path.GetTempPath(), "VelaShell", "remote-edit");
+    /// <summary>所有编辑副本的临时根目录:%TEMP%/VelaShell/remote-edit(跟着 <see cref="BuiltInEditTempFiles.TempBase" /> 走,测试里随之换掉)。</summary>
+    public static string TempRoot { get; } = Path.Combine(BuiltInEditTempFiles.TempBase, "remote-edit");
 
     /// <summary>当前存活的会话(拷贝,可安全遍历)。</summary>
     public static IReadOnlyList<RemoteEditSession> ActiveSessions

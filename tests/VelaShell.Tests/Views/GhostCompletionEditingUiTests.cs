@@ -1,4 +1,3 @@
-using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -61,8 +60,7 @@ public sealed class GhostCompletionEditingUiTests
             control.Feed("\x1b[K"u8.ToArray());
             await WaitAsync(() => control.CurrentGhostRemainder() == "aaaa");
             Assert.AreEqual("cd a", tab.InputTracker.CurrentInput);
-            CollectionAssert.AreEqual(new[] { "cd aaaaa" }, history.Entries.ToArray(),
-                "编辑未提交的行不能写入命令历史。");
+            Assert.AreSequenceEqual(["cd aaaaa"], [.. history.Entries], "编辑未提交的行不能写入命令历史。");
         }
         finally
         {

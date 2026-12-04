@@ -645,8 +645,8 @@ internal sealed class FileDiffDocumentView : DockPanel
         _oldAnchors = [0, Math.Max(1, rowCount)];
         _newAnchors = [0, Math.Max(1, rowCount)];
         ChangeStarts = starts;
-        _leftTint?.Lines = leftBrushes.Keys.ToHashSet();
-        _rightTint?.Lines = rightBrushes.Keys.ToHashSet();
+        _leftTint?.Lines = [.. leftBrushes.Keys];
+        _rightTint?.Lines = [.. rightBrushes.Keys];
         _leftTint?.LineBrushes = leftBrushes;
         _rightTint?.LineBrushes = rightBrushes;
         _leftTint?.PlaceholderRows = leftPlaceholders;

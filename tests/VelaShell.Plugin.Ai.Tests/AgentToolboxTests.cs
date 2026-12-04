@@ -27,6 +27,12 @@ public sealed partial class AgentToolboxTests
         "write_terminal"
     ];
 
+    /// <summary>
+    /// 等退出码的本机命令显式等足:工具默认只等 10 秒,CI 的 Windows 机器上 PowerShell 冷启动就可能超过,
+    /// 返回 Running 让断言失败(与 AgentToolboxTests.LocalCommand 里的 waitSeconds: 30 同一口径)。
+    /// </summary>
+    private const int ExitWaitSeconds = 30;
+
     private static async Task<string> InvokeAsync(AgentToolbox toolbox, string name, Dictionary<string, object?>? args = null)
     {
         // 每次辅助调用代表新的用户请求;同轮拒绝守卫由专门持有 scope 的测试覆盖。
@@ -58,7 +64,7 @@ public sealed partial class AgentToolboxTests
                 workspaceGate: action => Task.FromResult(action(toolbox.LocalWorkspaces)))
             .OfType<AIFunction>().Single(t => t.Name == name);
         const string command = "exit 7";
-        var args = new Dictionary<string, object?> { ["command"] = command };
+        var args = new Dictionary<string, object?> { ["command"] = command, ["waitSeconds"] = ExitWaitSeconds };
         for (int i = 0; i < 2; i++)
         {
             string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
@@ -123,7 +129,7 @@ public sealed partial class AgentToolboxTests
         string command = OperatingSystem.IsWindows()
             ? "Write-Output \"local-test 测试\"; [Console]::Error.WriteLine('test-error'); cmd.exe /d /c exit 7"
             : "printf 'local-test 测试'; printf test-error >&2; exit 7";
-        var args = new Dictionary<string, object?> { ["command"] = command };
+        var args = new Dictionary<string, object?> { ["command"] = command, ["waitSeconds"] = ExitWaitSeconds };
         ValueTask<object?> call = cli.InvokeAsync([with(args)], CancellationToken.None);
         await pending.Task.WaitAsync(TimeSpan.FromSeconds(5));
         if (revoke) selected = null; // Toolbox still has the old turn snapshot.
@@ -212,7 +218,7 @@ public sealed partial class AgentToolboxTests
         AIFunction cli = toolbox.CreateTools(ChatMode.Agent, runScope: run, interactiveLocal: true,
                 workspaceGate: action => Task.FromResult(action(toolbox.LocalWorkspaces)))
             .OfType<AIFunction>().Single(t => t.Name == "run_local_command");
-        var args = new Dictionary<string, object?> { ["command"] = "exit 7" };
+        var args = new Dictionary<string, object?> { ["command"] = "exit 7", ["waitSeconds"] = ExitWaitSeconds };
         string result = (await cli.InvokeAsync([with(args)], CancellationToken.None))?.ToString() ?? "";
         Assert.HasCount(2, approvals);
         Assert.HasCount(approveFallback ? 2 : 1, starts);

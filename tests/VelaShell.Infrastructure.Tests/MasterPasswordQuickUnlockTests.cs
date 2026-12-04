@@ -124,7 +124,7 @@ public sealed class MasterPasswordQuickUnlockTests
         Assert.AreEqual(headerBefore, File.ReadAllText(HeaderFile));
         foreach ((string id, byte[] value) in before)
         {
-            CollectionAssert.AreEqual(value, store.Entries[id]);
+            Assert.AreSequenceEqual(value, store.Entries[id]);
         }
     }
 
@@ -164,7 +164,7 @@ public sealed class MasterPasswordQuickUnlockTests
         Assert.AreEqual(headerBefore, File.ReadAllText(HeaderFile), "头没换");
         foreach ((string id, byte[] value) in before)
         {
-            CollectionAssert.AreEqual(value, store.Entries[id], "每个条目写回原样");
+            Assert.AreSequenceEqual(value, store.Entries[id], "每个条目写回原样");
         }
         AesSecretProtector next = Protector(store);
         Assert.AreEqual(MasterPasswordUnlockStatus.Unlocked, next.Vault.Unlock(Utf8(Password)).Status);
@@ -372,9 +372,9 @@ public sealed class MasterPasswordQuickUnlockTests
         Assert.IsNotNull(parsed.QuickUnlock);
         Assert.AreEqual(quick.Kind, parsed.QuickUnlock!.Kind);
         Assert.AreEqual(quick.CredentialId, parsed.QuickUnlock.CredentialId);
-        CollectionAssert.AreEqual(quick.Salt, parsed.QuickUnlock.Salt);
-        CollectionAssert.AreEqual(quick.Blob, parsed.QuickUnlock.Blob);
-        CollectionAssert.AreEqual(quick.WrapId, parsed.QuickUnlock.WrapId);
+        Assert.AreSequenceEqual(quick.Salt, parsed.QuickUnlock.Salt);
+        Assert.AreSequenceEqual(quick.Blob, parsed.QuickUnlock.Blob);
+        Assert.AreSequenceEqual(quick.WrapId, parsed.QuickUnlock.WrapId);
         Assert.IsNotNull(parsed.WithState(MasterPasswordHeaderState.Disabling).QuickUnlock, "换进度不丢登记");
     }
 
@@ -388,7 +388,7 @@ public sealed class MasterPasswordQuickUnlockTests
 
         Assert.IsNotNull(parsed, "快速解锁那几行坏了不能连主密码一起读不出来");
         Assert.IsNull(parsed!.QuickUnlock);
-        CollectionAssert.AreEqual(header.Salt, parsed.Salt);
+        Assert.AreSequenceEqual(header.Salt, parsed.Salt);
     }
 
     [TestMethod]
@@ -403,7 +403,7 @@ public sealed class MasterPasswordQuickUnlockTests
         Assert.IsTrue(MasterKeyEnvelope.TryParse(bytes, out MasterKeyEnvelope? parsed), "以后的版本再加一种钥匙,这一版也认得出这是包裹");
         Assert.HasCount(2, parsed!.Records);
         Assert.IsTrue(MasterKeyEnvelope.TryUnwrap(parsed.Find(WrapKind.Password, password.WrapId)!, kek, out byte[] opened));
-        CollectionAssert.AreEqual(dek, opened);
+        Assert.AreSequenceEqual(dek, opened);
     }
 
     /// <summary>假的平台:把登记的 32 字节放在内存里,「blob」是编号的 UTF-8(取回时核对交回来的是不是这一份)。</summary>

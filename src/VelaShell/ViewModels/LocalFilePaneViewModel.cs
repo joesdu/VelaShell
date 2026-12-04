@@ -9,7 +9,7 @@ using VelaShell.Services;
 namespace VelaShell.ViewModels;
 
 /// <summary>SFTP 双栏文档本地侧的领域视图模型。</summary>
-public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
+public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 {
     private readonly TransferOptions _transferOptions;
     private readonly ILocalFileSystem _fileSystem;
@@ -80,9 +80,14 @@ public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref field, value ?? []);
+            LocalShellMenuEntries = [.. field.Select(item => new LocalShellMenuEntry(item, OpenLocalTerminalHereCommand))];
+            this.RaisePropertyChanged(nameof(LocalShellMenuEntries));
             this.RaisePropertyChanged(nameof(CanOpenLocalTerminalHere));
         }
     } = [];
+
+    /// <summary>子菜单实际绑定的项:每项带着这个文件栏的命令(见 <see cref="LocalShellMenuEntry" />)。</summary>
+    public IReadOnlyList<LocalShellMenuEntry> LocalShellMenuEntries { get; private set; } = [];
 
     /// <summary>右键菜单里的「在此处打开本地终端」是否出现。</summary>
     public bool CanOpenLocalTerminalHere => OpenLocalTerminalAt is not null && LocalShellMenuItems.Count > 0;

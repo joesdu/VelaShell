@@ -1688,6 +1688,32 @@ public sealed class SftpTests
         Assert.IsFalse(await harness.Sftp.ExistsAsync("/home/joe/nope.txt", harness.Token));
     }
 
+    /// <summary>「不存在」是 <c>ExistsAsync</c> 的正常答案:直接看状态码,连一次异常都不抛(调试器里不刷「引发的异常」)。</summary>
+    [TestMethod]
+    public async Task 查存在不靠抛异常()
+    {
+        await using Harness harness = await Harness.StartAsync();
+        const string path = "/home/joe/never-there-7f3c.zip";
+        int thrown = 0;
+        void OnFirstChance(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (e.Exception is SftpException && e.Exception.Message.Contains("never-there-7f3c", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref thrown);
+            }
+        }
+        AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+        try
+        {
+            Assert.IsFalse(await harness.Sftp.ExistsAsync(path, harness.Token));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+        }
+        Assert.AreEqual(0, thrown);
+    }
+
     // ------------------------------------------------------------ 符号链接
 
     [TestMethod]

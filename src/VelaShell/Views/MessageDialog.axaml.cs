@@ -90,16 +90,23 @@ public partial class MessageDialog : Window
     /// 指定的按钮以强调色渲染并作为默认(Enter)动作。用于“文件已存在:覆盖 / 全部覆盖 /
     /// 跳过 / 全部跳过”等超过两个选项的场景。
     /// </summary>
-    public static Task<int> ChooseAsync(Window owner,
+    public static async Task<int> ChooseAsync(Window owner,
         string title,
         string message,
         IReadOnlyList<string> choices,
         int primaryIndex = 0,
         int cancelResult = -1,
-        MessageDialogKind kind = MessageDialogKind.Question)
+        MessageDialogKind kind = MessageDialogKind.Question,
+        Control? body = null)
     {
         var dialog = new MessageDialog();
         dialog.Configure(title, message, kind, Strings.OK, null, false);
+        if (body is not null)
+        {
+            // 正文之下的补充内容(如同名文件两边的大小与时间)。
+            dialog.BodyHost.IsVisible = true;
+            dialog.BodyHost.Content = body;
+        }
         dialog._choiceMode = true;
         dialog._choiceCancelResult = cancelResult;
         // 复用同一按钮栏:隐去默认的确认/取消,按选项动态铺按钮(顺序即下标)。
@@ -107,17 +114,20 @@ public partial class MessageDialog : Window
         dialog.CancelButton.IsVisible = false;
         for (int i = 0; i < choices.Count; i++)
         {
-            int index = i;
+            int choice = i;
             var button = new Button
             {
                 Content = choices[i],
-                Classes = { index == primaryIndex ? "dlg-primary" : "dlg-outline" },
-                IsDefault = index == primaryIndex
+                Classes = { choice == primaryIndex ? "dlg-primary" : "dlg-outline" },
+                IsDefault = choice == primaryIndex
             };
-            button.Click += (_, _) => dialog.CloseDeferred(index);
+            button.Click += (_, _) => dialog.CloseDeferred(choice);
             dialog.ButtonBar.Children.Add(button);
         }
-        return dialog.ShowDialog<int>(owner);
+        // 不经按钮与 Esc 关掉(Alt+F4、属主窗口关闭)时结果是 null:按取消下标算。
+        // 直接 ShowDialog<int> 会拿到 0,也就是第一个按钮 —— 冲突弹窗里那是「覆盖」。
+        object? result = await dialog.ShowDialog<object?>(owner);
+        return result is int index ? index : cancelResult;
     }
 
     /// <summary>自定义内容(属性表、权限矩阵等):返回 true 表示用户点击了确认。</summary>
@@ -126,6 +136,8 @@ public partial class MessageDialog : Window
     /// 这类弹窗可能在用户正往终端里打字时弹出,顺手的一个回车只能是拒绝(与 agent 签名确认框同一约定)。
     /// <c>confirmDelay</c> 同为这类弹窗而设:窗口弹出后确认键先灰着这么久 —— 弹出那一瞬鼠标恰好落在确认键上,
     /// 原本要点别处的那一下不能变成批准(#616–#636 复审④)。
+    /// <c>configureConfirm</c> 在弹窗显示前拿到确认键:表单类内容(如压缩的密码与确认密码)用它按输入启用 / 禁用确认键,
+    /// 禁用时回车也不会确认。不要和 <c>confirmDelay</c> 同时用(两者都写 IsEnabled)。
     /// </remarks>
     public static Task<bool> ShowCustomAsync(Window owner,
         string title,
@@ -135,7 +147,8 @@ public partial class MessageDialog : Window
         bool showCancel = true,
         MessageDialogKind kind = MessageDialogKind.Info,
         bool cancelIsDefault = false,
-        TimeSpan confirmDelay = default)
+        TimeSpan confirmDelay = default,
+        Action<Button>? configureConfirm = null)
     {
         var dialog = new MessageDialog();
         dialog.Configure(title, null, kind, confirmText ?? Strings.OK,
@@ -154,6 +167,7 @@ public partial class MessageDialog : Window
             dialog.ConfirmButton.IsEnabled = false;
             dialog.Opened += (_, _) => DispatcherTimer.RunOnce(() => dialog.ConfirmButton.IsEnabled = true, confirmDelay);
         }
+        configureConfirm?.Invoke(dialog.ConfirmButton);
         return dialog.ShowDialog<bool>(owner);
     }
 

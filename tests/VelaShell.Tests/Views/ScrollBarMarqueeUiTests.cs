@@ -114,8 +114,12 @@ public sealed class ScrollBarMarqueeUiTests
             PumpUntil(() => vm.Files.Count > 0, "目录列举没能在预期时间内完成。");
 
             int exports = 0;
-            var view = new FileBrowserView { DataContext = vm, ExternalDragEnabled = true,
-                StartExternalDrag = (download, _) => { exports++; download.Dispose(); return Task.CompletedTask; } };
+            var view = new FileBrowserView
+            {
+                DataContext = vm,
+                ExternalDragEnabled = true,
+                StartExternalDrag = (download, _) => { exports++; download.Dispose(); return Task.CompletedTask; }
+            };
             RunScrollBarDrag(view, () => vm.SelectedFiles.Count);
             Assert.AreEqual(0, exports, "Dragging the scrollbar must not export a row underneath it.");
         });

@@ -1,5 +1,6 @@
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Archives;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
@@ -51,6 +52,9 @@ public partial class FileBrowserViewModel
 
     /// <summary>压缩为 TAR.GZ。</summary>
     public ReactiveCommand<RemoteFileInfoViewModel?, RxVoid>? CompressTarGzCommand { get; private set; }
+
+    /// <summary>压缩为 TAR.ZST(服务器上要有 <c>zstd</c>)。</summary>
+    public ReactiveCommand<RemoteFileInfoViewModel?, RxVoid>? CompressTarZstCommand { get; private set; }
     /// <summary>解压到当前文件夹(压缩包所在的文件夹)。</summary>
     public ReactiveCommand<RemoteFileInfoViewModel?, RxVoid>? ExtractHereCommand { get; private set; }
 
@@ -68,12 +72,25 @@ public partial class FileBrowserViewModel
     /// <summary>由视图设置:压缩包已存在时问要不要替换(参数 = 提示消息) → true 表示替换。没设时直接替换。</summary>
     public Func<string, Task<bool>>? ConfirmReplaceArchive { get; set; }
 
+    /// <summary>由视图设置:「压缩为」弹窗(名字或路径 + 可选的密码)。没设时退回 <see cref="PromptForText" />,不加密。</summary>
+    public Func<ArchiveCompressPrompt, Task<ArchiveCompressAnswer?>>? PromptCompress { get; set; }
+
+    /// <summary>由视图设置:解压时问密码;返回 null 表示用户取消(跳过这个包)。没设时有密码的包按失败报。</summary>
+    public Func<ArchivePasswordPrompt, Task<string?>>? PromptArchivePassword { get; set; }
+
+    /// <summary>
+    /// 解压到已存在的文件夹、遇到同名文件时问用户(替换 / 全部替换 / 跳过 / 全部跳过 / 取消)。
+    /// 视图没接(测试里)时同名文件直接覆盖,与旧行为一致。两边的大小与时间由这里经 SFTP 查好再交给视图。
+    /// </summary>
+    public Func<ArchiveConflict, Task<ArchiveConflictChoice>>? ResolveArchiveConflict { get; set; }
+
     /// <summary>构造函数里调用:建压缩 / 解压的几条命令。</summary>
     private void InitializeArchiveCommands()
     {
         CompressZipCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => CompressAsync(row, RemoteArchiveFormat.Zip, ct));
         CompressTarCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => CompressAsync(row, RemoteArchiveFormat.Tar, ct));
         CompressTarGzCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => CompressAsync(row, RemoteArchiveFormat.TarGz, ct));
+        CompressTarZstCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => CompressAsync(row, RemoteArchiveFormat.TarZst, ct));
         ExtractHereCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => ExtractAsync(row, ArchiveExtractTarget.Here, ct));
         ExtractToNamedFolderCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => ExtractAsync(row, ArchiveExtractTarget.NamedFolder, ct));
         ExtractToCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>((row, ct) => ExtractAsync(row, ArchiveExtractTarget.Chosen, ct));
@@ -85,7 +102,7 @@ public partial class FileBrowserViewModel
     /// </summary>
     private async Task CompressAsync(RemoteFileInfoViewModel? row, RemoteArchiveFormat format, CancellationToken ct)
     {
-        if (ArchiveService is not { } service || PromptForText is null)
+        if (ArchiveService is not { } service || (PromptCompress is null && PromptForText is null))
         {
             return;
         }
@@ -97,18 +114,31 @@ public partial class FileBrowserViewModel
         // 默认名跟着右键所指的那一项走(资源管理器同款);从别处触发时取选区第一项。
         RemoteFileInfoViewModel anchor = row is { IsParentEntry: false } ? row : targets[0];
         string suggested = RemoteArchive.DefaultArchiveName(anchor.Name, anchor.IsDirectory, format);
-        string? input = await PromptForText(Strings.Format("Sftp_CompressPrompt", FormatLabel(format)), suggested);
-        if (string.IsNullOrWhiteSpace(input))
+        if (await ArchivePromptFlow.AskAsync(
+                PromptCompress,
+                PromptForText,
+                new ArchiveCompressPrompt(
+                    Strings.Format("Sftp_CompressPrompt", FormatLabel(format)),
+                    suggested,
+                    format == RemoteArchiveFormat.Zip ? ArchivePasswordSupport.Zip : ArchivePasswordSupport.None,
+                    Remote: true))
+            is not { } answer)
         {
             return;
         }
-        string? resolved = await ResolveTypedPathAsync(input);
+        string? resolved = await ResolveTypedPathAsync(answer.Path);
         if (resolved is null or "/")
         {
             return;
         }
         // 没写后缀就补上所选格式的;写了另一种认得的后缀(选 ZIP 却写 .tar.gz)以写的为准。
         string output = RemoteArchive.EnsureExtension(resolved, format, out RemoteArchiveFormat actual);
+        if (answer.Encryption is { } encryption
+            && (actual != RemoteArchiveFormat.Zip || !ArchiveEncryption.IsRemotePassable(encryption.Password)))
+        {
+            ErrorMessage = Strings.Get(actual != RemoteArchiveFormat.Zip ? "Archive_EncryptionNeedsZip" : "Archive_RemoteAsciiOnly");
+            return;
+        }
 
         // 包不能落进被压缩的文件夹里(会把自己压进去),也不能顶掉被压缩的某一项。
         if (targets.Exists(t => string.Equals(output, t.FullPath, StringComparison.Ordinal)
@@ -125,7 +155,7 @@ public partial class FileBrowserViewModel
         string[] items = [.. targets.Select(t => t.FullPath)];
         RemoteArchiveOutcome outcome = await RunArchiveOperationAsync(
             Strings.Get("Sftp_Compressing"),
-            token => service.CompressAsync(_sessionId, actual, output, items, token),
+            token => service.CompressAsync(_sessionId, actual, output, items, answer.Encryption, token),
             ct);
         await ReportArchiveOutcomeAsync(outcome);
         if (outcome.Status == RemoteArchiveStatus.Completed
@@ -177,8 +207,18 @@ public partial class FileBrowserViewModel
         }
 
         var failures = new List<string>();
+        var mismatched = new List<string>();
+        var passwords = new ArchivePasswordMemo();
         RemoteArchiveOutcome? blocking = null;
         bool cancelled = false;
+        ArchiveConflictResolver? resolveConflict = ResolveArchiveConflict is { } ask
+            ? async (conflict, token) =>
+            {
+                ArchiveFileFacts? existing = await RemoteFactsAsync(conflict.ExistingPath, token);
+                ArchiveFileFacts? incoming = await RemoteFactsAsync(conflict.IncomingPath, token);
+                return await ask(conflict with { Existing = existing, Incoming = incoming });
+            }
+        : null;
         for (int i = 0; i < archives.Count; i++)
         {
             RemoteFileInfoViewModel archive = archives[i];
@@ -192,14 +232,35 @@ public partial class FileBrowserViewModel
             string busy = archives.Count == 1
                 ? Strings.Format("Sftp_Extracting", archive.Name)
                 : Strings.Format("Sftp_ExtractingProgress", i + 1, archives.Count, archive.Name);
-            RemoteArchiveOutcome outcome = await RunArchiveOperationAsync(
-                busy,
-                token => service.ExtractAsync(_sessionId, format, archive.FullPath, destination, token),
-                ct);
+            (RemoteArchiveOutcome outcome, bool userSkipped) = await ArchivePasswordFlow.RunAsync(
+                password => RunArchiveOperationAsync(
+                    busy,
+                    token => service.ExtractAsync(_sessionId, format, archive.FullPath, destination, password, resolveConflict, token),
+                    ct),
+                static o => o.Status switch
+                {
+                    RemoteArchiveStatus.PasswordRequired => ArchivePasswordState.Required,
+                    RemoteArchiveStatus.WrongPassword => ArchivePasswordState.Wrong,
+                    _ => ArchivePasswordState.None,
+                },
+                PromptArchivePassword,
+                archive.Name,
+                remote: true,
+                passwords);
+            if (userSkipped)
+            {
+                continue;
+            }
             if (outcome.Status == RemoteArchiveStatus.Cancelled)
             {
                 cancelled = true;
                 break;
+            }
+            if (outcome.Status is RemoteArchiveStatus.PasswordRequired or RemoteArchiveStatus.WrongPassword)
+            {
+                // 视图没接问密码的弹窗(测试里):记成失败。
+                failures.Add(Strings.Format("Local_ArchivePasswordProtected", archive.Name));
+                continue;
             }
             if (outcome.Status == RemoteArchiveStatus.Failed)
             {
@@ -207,6 +268,12 @@ public partial class FileBrowserViewModel
                 failures.Add($"{archive.Name}: {FirstLine(outcome.Detail)}");
                 continue;
             }
+            if (outcome.Status == RemoteArchiveStatus.DestinationChanged)
+            {
+                failures.Add($"{archive.Name}: {Strings.Get("Archive_DestinationChanged")}");
+                continue;
+            }
+            mismatched.AddRange(outcome.Merge?.Mismatched ?? []);
             if (outcome.Status != RemoteArchiveStatus.Completed)
             {
                 // 缺工具、不是 POSIX、会话断了:换下一个包也一样,停下来说清楚。
@@ -224,6 +291,24 @@ public partial class FileBrowserViewModel
         else if (!cancelled)
         {
             ReportBatchFailures(failures);
+            if (failures.Count == 0 && mismatched.Count > 0)
+            {
+                ErrorMessage = ArchiveMessages.Mismatched(mismatched);
+            }
+        }
+    }
+
+    /// <summary>冲突弹窗里一边的大小与时间;查不到(权限、断线)就不显示,不拦着问。</summary>
+    private async Task<ArchiveFileFacts?> RemoteFactsAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            RemoteFileInfo info = await UploadDirectoryService.GetFileInfoAsync(_sessionId, path, ct);
+            return new ArchiveFileFacts(info.Size, new DateTimeOffset(info.LastModified));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 
@@ -364,6 +449,7 @@ public partial class FileBrowserViewModel
         RemoteArchiveFormat.Zip => "ZIP",
         RemoteArchiveFormat.Tar => "TAR",
         RemoteArchiveFormat.TarGz => "TAR.GZ",
+        RemoteArchiveFormat.TarZst => "TAR.ZST",
         RemoteArchiveFormat.TarBz2 => "TAR.BZ2",
         _ => "TAR.XZ",
     };

@@ -245,6 +245,24 @@ public sealed class MasterPasswordFormatTests
         Assert.IsTrue(store.Entries.Values.All(static v => MasterKeyEnvelope.IsEnvelope(v)), "解锁不把包裹写回明文");
     }
 
+    /// <summary>解包时没打开的记录写一条日志(种类与位置),好分辨解锁时那几次「认证标签不符」出自哪里;不写口令或密钥。</summary>
+    [TestMethod]
+    public void WrongPassword_LogsWhichRecordDidNotOpen()
+    {
+        var store = new MemoryKeychain();
+        _ = Protector(store).Protect("hunter2");
+        WrapEverything(Resolver(store), Password, withRecovery: false);
+        AesSecretProtector protector = Protector(store);
+        using var log = new LogCapture("Secrets");
+
+        Assert.AreEqual(MasterPasswordUnlockStatus.WrongSecret, protector.Vault.Unlock(Utf8("not the password")).Status);
+
+        string[] lines = [.. log.Lines.Where(static l => l.Contains("did not open", StringComparison.Ordinal))];
+        Assert.IsNotEmpty(lines);
+        Assert.IsTrue(lines.All(static l => l.Contains("master password record in", StringComparison.Ordinal)), string.Join("\n", lines));
+        Assert.DoesNotContain(static l => l.Contains("not the password", StringComparison.Ordinal), lines);
+    }
+
     [TestMethod]
     public void WrongPassword_BacksOff_1_2_4_UpTo30Seconds_WithoutLockingOut()
     {

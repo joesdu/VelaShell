@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using VelaShell.Core.Archives;
 using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 
@@ -197,6 +198,29 @@ public sealed class RemoteArchiveShellTests
         await AssertNothingExecuted();
     }
 
+    /// <summary>zstd 在就验 tar.zst 往返(包里路径、脏名字原样);不在就验「缺 zstd」的提示、不留包。</summary>
+    [TestMethod]
+    public async Task TarZst_RoundTrips_OrReportsTheMissingTool()
+    {
+        string archive = _root + "/src/pack.tar.zst";
+        string compress = RemoteArchive.BuildCompressCommand(
+            RemoteArchiveFormat.TarZst, archive, [_root + "/src/dir1", _root + "/src/" + NastyName], RemoteShellKind.PosixSh)!;
+        (string output, string error, int exit) = await Run(compress);
+        if (RemoteArchive.TryParseToolMissing(output.Trim(), out RemoteToolMissing missing))
+        {
+            Assert.AreEqual(3, exit);
+            Assert.AreEqual("zstd", missing.Tool);
+            Assert.DoesNotContain("pack.tar.zst", await List(_root + "/src"));
+            return;
+        }
+        Assert.AreEqual(0, exit, output + error);
+
+        await Extract(RemoteArchiveFormat.TarZst, archive, _root + "/out");
+        Assert.AreEqual("alpha", await Cat(_root + "/out/dir1/deep/a.txt"));
+        Assert.AreEqual("nasty", await Cat(_root + "/out/" + NastyName));
+        await AssertNothingExecuted();
+    }
+
     /// <summary>
     /// 别处做出来的 zip(这里由 .NET 现做,本机没有 zip 时也验得到解压那一边):解到目标目录,目录层级与内容不变。
     /// </summary>
@@ -222,6 +246,46 @@ public sealed class RemoteArchiveShellTests
         }
         Assert.AreEqual(0, exit, output + error);
         Assert.AreEqual("hello", await Cat(_root + "/made/docs/readme.txt"));
+    }
+
+    /// <summary>
+    /// 加密 zip(这里由 VelaShell 自己建传统加密的包,unzip 与 7z 都认):不给密码 → 要密码标记、目标目录不留;
+    /// 错密码 → wrong 标记;对的密码 → 解开。远端有 7z 时走 7z,没有走 unzip -P,两条路结论一样。
+    /// </summary>
+    [TestMethod]
+    public async Task EncryptedZip_AsksForThePassword_ThenExtracts()
+    {
+        (string native, _, int converted) = await Run(
+            (OperatingSystem.IsWindows() ? "cygpath -w " : "printf %s ") + RemoteSha256.Quote(_root));
+        Assert.AreEqual(0, converted);
+        string nativeRoot = native.Trim();
+        File.WriteAllText(Path.Combine(nativeRoot, "secret.txt"), "hidden\n");
+        var local = new LocalArchiveService(() => new LocalArchiveEnvironment(OperatingSystem.IsWindows(), null, null, null));
+        LocalArchiveOutcome made = await local.CompressAsync(
+            LocalArchiveFormat.Zip, Path.Combine(nativeRoot, "enc.zip"), [Path.Combine(nativeRoot, "secret.txt")],
+            new ArchiveEncryption("Remote-Pw1", ArchiveEncryptionMethod.ZipCrypto));
+        Assert.AreEqual(LocalArchiveStatus.Completed, made.Status, made.Detail);
+
+        string archive = _root + "/enc.zip";
+        string destination = _root + "/out";
+        (string output, string error, int exit) = await Run(RemoteArchive.BuildExtractCommand(RemoteArchiveFormat.Zip, archive, destination, RemoteShellKind.PosixSh)!);
+        if (RemoteArchive.TryParseToolMissing(output.Trim(), out _))
+        {
+            Assert.Inconclusive("[SKIP] 本机没有 unzip。");
+        }
+        Assert.IsTrue(RemoteArchive.TryParsePassword(output.Trim(), out bool wrong), output + error);
+        Assert.IsFalse(wrong);
+        Assert.AreEqual(4, exit);
+        Assert.DoesNotContain("out", await List(_root), "要密码时不留新建的空目录。");
+
+        (output, error, exit) = await Run(RemoteArchive.BuildExtractCommand(RemoteArchiveFormat.Zip, archive, destination, RemoteShellKind.PosixSh, password: "nope")!);
+        Assert.IsTrue(RemoteArchive.TryParsePassword(output.Trim(), out wrong), output + error);
+        Assert.IsTrue(wrong);
+        Assert.AreEqual(5, exit);
+
+        (output, error, exit) = await Run(RemoteArchive.BuildExtractCommand(RemoteArchiveFormat.Zip, archive, destination, RemoteShellKind.PosixSh, password: "Remote-Pw1")!);
+        Assert.AreEqual(0, exit, output + error);
+        Assert.AreEqual("hidden", await Cat(destination + "/secret.txt"));
     }
 
     private static async Task Compress(RemoteArchiveFormat format, string archive, params string[] items)

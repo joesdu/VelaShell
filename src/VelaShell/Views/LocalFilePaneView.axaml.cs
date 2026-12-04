@@ -1,7 +1,10 @@
+using VelaShell.Core.Archives;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
@@ -36,6 +39,11 @@ public partial class LocalFilePaneView : UserControl
                 vm.ConfirmDelete = ConfirmAsync;
                 vm.PromptForText = PromptForTextAsync;
                 vm.OpenLocalFile = OpenLocalFileAsync;
+                vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
+                vm.PromptCompress = PromptCompressAsync;
+                vm.PromptArchivePassword = PromptArchivePasswordAsync;
+                vm.ResolveArchiveConflict = ResolveArchiveConflictAsync;
+                vm.ShowArchiveToolMissing = ShowArchiveToolMissingAsync;
             }
         };
 
@@ -272,6 +280,62 @@ public partial class LocalFilePaneView : UserControl
 
         DragSelectionResolver.SynchronizeSelection(vm.SelectedEntries, _selectionAtPress);
         _selectionRestoredForPendingDrag = true;
+    }
+
+    /// <summary>右键菜单打开前重查本机的压缩工具与选区(WinRAR 可能刚装上;解压项只在选区里有压缩包时出现)。</summary>
+    private void OnFileListContextMenuOpening(object? sender, CancelEventArgs e) =>
+        (DataContext as LocalFilePaneViewModel)?.RefreshArchiveMenu();
+
+    private async Task<bool> ConfirmReplaceArchiveAsync(string message)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return false;
+        }
+        return await MessageDialog.ConfirmAsync(
+            owner,
+            Strings.Get("Sftp_FileExistsTitle"),
+            message,
+            Strings.Get("Sftp_ConflictOverwrite"),
+            kind: MessageDialogKind.Warning);
+    }
+
+    /// <summary>
+    /// 本机缺压缩工具(Linux / macOS):说明缺什么、给出安装命令;认得包管理器时多一个「复制安装命令」。
+    /// </summary>
+    private Task<ArchiveCompressAnswer?> PromptCompressAsync(ArchiveCompressPrompt prompt) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptCompressAsync(owner, prompt) : Task.FromResult<ArchiveCompressAnswer?>(null);
+
+    private Task<string?> PromptArchivePasswordAsync(ArchivePasswordPrompt prompt) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptPasswordAsync(owner, prompt) : Task.FromResult<string?>(null);
+
+    /// <summary>解压遇到同名文件:没有宿主窗口(理论上不至于)时按取消处理 —— 那时目标还一个文件都没动。</summary>
+    private Task<ArchiveConflictChoice> ResolveArchiveConflictAsync(ArchiveConflict conflict) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptConflictAsync(owner, conflict) : Task.FromResult(ArchiveConflictChoice.Cancel);
+
+    private async Task ShowArchiveToolMissingAsync(string tool, string? installCommand)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+        string title = Strings.Format("Local_ArchiveToolMissingTitle", tool);
+        if (installCommand is null)
+        {
+            await MessageDialog.ShowMessageAsync(owner, title, Strings.Format("Local_ArchiveToolMissingBodyGeneric", tool), MessageDialogKind.Warning);
+            return;
+        }
+        bool copy = await MessageDialog.ConfirmAsync(
+            owner,
+            title,
+            Strings.Format("Local_ArchiveToolMissingBody", tool, installCommand),
+            Strings.Get("Sftp_CopyInstallCommand"),
+            Strings.Get("Close"),
+            kind: MessageDialogKind.Warning);
+        if (copy && owner.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(installCommand);
+        }
     }
 
     private async Task<string?> PromptForTextAsync(string title, string initialValue)

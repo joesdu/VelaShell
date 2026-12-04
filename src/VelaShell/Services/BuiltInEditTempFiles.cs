@@ -23,8 +23,21 @@ public static class BuiltInEditTempFiles
     /// <summary>多久没碰过的副本算遗留。</summary>
     public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(7);
 
-    /// <summary>宿主所有临时副本的公共父目录:%TEMP%/VelaShell。</summary>
-    public static string TempBase { get; } = Path.Combine(Path.GetTempPath(), "VelaShell");
+    /// <summary>
+    /// <see cref="AppContext" /> 数据键:测试程序集在模块初始化时用它把 <see cref="TempBase" /> 换到自己的临时目录。
+    /// </summary>
+    /// <remarks>
+    /// 这里是宿主启动时扫描、在消息中心列草稿的真实目录。测试直接写进来的话,故意回传失败留下的「草稿」
+    /// 会在开发者下次启动 VelaShell 时一份一份列成「外部编辑的改动没传回服务器」。所以测试必须改到别处。
+    /// 只认 <see cref="AppContext" /> 数据,不认环境变量,免得多出一个用户能碰到的配置项;而且必须在第一次访问本类之前设好。
+    /// </remarks>
+    internal const string TempBaseOverrideKey = "VelaShell.Tests.TempBase";
+
+    /// <summary>宿主所有临时副本的公共父目录:%TEMP%/VelaShell(测试里由 <see cref="TempBaseOverrideKey" /> 换掉)。</summary>
+    public static string TempBase { get; } =
+        AppContext.GetData(TempBaseOverrideKey) is string { Length: > 0 } overridden
+            ? overridden
+            : Path.Combine(Path.GetTempPath(), "VelaShell");
 
     /// <summary>内置编辑器副本的根目录:%TEMP%/VelaShell/builtin-edit。</summary>
     public static string Root { get; } = RootUnder(TempBase);

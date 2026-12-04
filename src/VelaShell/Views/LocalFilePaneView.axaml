@@ -154,7 +154,7 @@
                SelectionMode="Multiple" Background="Transparent" BorderThickness="0"
                DoubleTapped="OnFileDoubleTapped">
         <ListBox.ContextMenu>
-          <ContextMenu x:DataType="vm:LocalFilePaneViewModel">
+          <ContextMenu x:DataType="vm:LocalFilePaneViewModel" Opening="OnFileListContextMenuOpening">
             <MenuItem Header="{loc:Localize Refresh}" Command="{Binding RefreshCommand}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.refresh-cw}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
             </MenuItem>
@@ -165,17 +165,38 @@
             <MenuItem Header="{loc:Localize Upload}" Command="{Binding UploadSelectedCommand}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.upload}" Foreground="{DynamicResource VelaAccent}" /></MenuItem.Icon>
             </MenuItem>
+            <!-- 压缩 / 解压(与远端栏同一组文案与图标):打开菜单时重查本机工具(OnFileListContextMenuOpening),
+                 RAR 只在装了 WinRAR 时出现,解压三项只在选区里有本机解得了的包时出现。只在双栏文件标签里挂(宿主接了服务才出现)。 -->
+            <Separator IsVisible="{Binding IsCompressMenuVisible}" />
+            <MenuItem Header="{loc:Localize Sftp_CompressTo}" IsVisible="{Binding IsCompressMenuVisible}"
+                      IsEnabled="{Binding CanCompressSelection}">
+              <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.box}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
+              <MenuItem Header="{loc:Localize Sftp_CompressZip}" Command="{Binding CompressZipCommand}" />
+              <MenuItem Header="{loc:Localize Sftp_CompressTar}" Command="{Binding CompressTarCommand}" />
+              <MenuItem Header="{loc:Localize Sftp_CompressTarGz}" Command="{Binding CompressTarGzCommand}" />
+              <MenuItem Header="{loc:Localize Sftp_CompressTarZst}" Command="{Binding CompressTarZstCommand}" />
+              <MenuItem Header="{loc:Localize Local_CompressRar}" Command="{Binding CompressRarCommand}" IsVisible="{Binding CanCompressRar}" />
+            </MenuItem>
+            <MenuItem Header="{loc:Localize Sftp_ExtractHere}" Command="{Binding ExtractHereCommand}" IsVisible="{Binding CanExtractSelection}">
+              <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.folder-open}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="{loc:Localize Sftp_ExtractToNamedFolder}" Command="{Binding ExtractToNamedFolderCommand}" IsVisible="{Binding CanExtractSelection}">
+              <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.folder-plus}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="{loc:Localize Sftp_ExtractTo}" Command="{Binding ExtractToCommand}" IsVisible="{Binding CanExtractSelection}">
+              <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.folder-input}" Foreground="{DynamicResource VelaTextTertiary}" /></MenuItem.Icon>
+            </MenuItem>
             <!-- 与远端栏的「在此处打开终端」对称:右键点在文件夹上就从那个文件夹起步,否则从当前目录;
                  子菜单列本机探测到的 shell,行尾标出设置里的默认 shell。只在双栏文件标签里挂(宿主接了才出现)。 -->
             <Separator IsVisible="{Binding CanOpenLocalTerminalHere}" />
             <MenuItem Header="{loc:Localize Local_OpenTerminalHere}"
                       IsVisible="{Binding CanOpenLocalTerminalHere}"
-                      ItemsSource="{Binding LocalShellMenuItems}">
+                      ItemsSource="{Binding LocalShellMenuEntries}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaAccent}" /></MenuItem.Icon>
               <MenuItem.ItemContainerTheme>
-                <ControlTheme TargetType="MenuItem" x:DataType="vm:LocalShellMenuItem"
+                <ControlTheme TargetType="MenuItem" x:DataType="vm:LocalShellMenuEntry"
                               BasedOn="{StaticResource {x:Type MenuItem}}">
-                  <Setter Property="Header" Value="{Binding}" />
+                  <Setter Property="Header" Value="{Binding Item}" />
                   <Setter Property="HeaderTemplate">
                     <DataTemplate x:DataType="vm:LocalShellMenuItem">
                       <Grid ColumnDefinitions="*,Auto" MinWidth="150">
@@ -185,9 +206,9 @@
                       </Grid>
                     </DataTemplate>
                   </Setter>
-                  <Setter Property="Command"
-                          Value="{Binding $parent[ContextMenu].((vm:LocalFilePaneViewModel)DataContext).OpenLocalTerminalHereCommand}" />
-                  <Setter Property="CommandParameter" Value="{Binding Shell}" />
+                  <!-- 命令随项带着(LocalShellMenuEntry),不回头找 ContextMenu 的 DataContext:文件栏被拆掉时那里是 null,会刷绑定错误。 -->
+                  <Setter Property="Command" Value="{Binding Command}" />
+                  <Setter Property="CommandParameter" Value="{Binding Item.Shell}" />
                 </ControlTheme>
               </MenuItem.ItemContainerTheme>
             </MenuItem>
@@ -242,6 +263,19 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
+
+        <!-- 压缩 / 解压进行中:盖住列表(期间不能再右键、拖放),可取消。 -->
+        <Border IsVisible="{Binding IsArchiveBusy}" Background="{DynamicResource VelaBgSurface}" Opacity="0.8">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="300" Spacing="8">
+            <TextBlock Text="{Binding ArchiveBusyText}" Foreground="{DynamicResource VelaTextSecondary}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       FontSize="{DynamicResource VelaFontSize13}" />
+            <ProgressBar IsIndeterminate="True" Height="6" CornerRadius="3"
+                         Background="{DynamicResource VelaBorderPrimary}" Foreground="{DynamicResource VelaAccent}" />
+            <Button Theme="{StaticResource VelaOutlineButtonTheme}" Content="{loc:Localize Cancel}"
+                    Command="{Binding CancelArchiveCommand}" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
 
         <!-- 框选矩形。IsHitTestVisible=False:它盖在列表上,不能把指针事件吃掉。 -->
         <Border Name="MarqueeOverlay" IsVisible="False" IsHitTestVisible="False"

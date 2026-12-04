@@ -130,7 +130,7 @@ public sealed partial class ChatPanelViewUiTests
             Assert.AreEqual("before\nafter\n", view.LeftEditor!.Text);
             Assert.AreEqual("before\ninserted\nafter\n", view.RightEditor!.Text);
             Assert.Contains(2, view.LeftEditor.PlaceholderRows);
-            Assert.IsFalse(view.RightEditor.PlaceholderRows.Contains(2));
+            Assert.DoesNotContain(2, view.RightEditor.PlaceholderRows);
             Assert.AreEqual("", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
             Assert.IsFalse(view.LeftEditor.TextArea.ReadOnlySectionProvider.CanInsert(
                 view.LeftEditor.Document.GetLineByNumber(2).Offset));
@@ -168,10 +168,10 @@ public sealed partial class ChatPanelViewUiTests
             Assert.AreEqual(5, view.LeftEditor!.Document.LineCount - 1);
             Assert.AreEqual("old", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(2)));
             Assert.AreEqual("n1", view.RightEditor!.Document.GetText(view.RightEditor.Document.GetLineByNumber(2)));
-            Assert.AreSequenceEqual([3, 4], view.LeftEditor.PlaceholderRows.Order().ToArray());
+            Assert.AreSequenceEqual([3, 4], [.. view.LeftEditor.PlaceholderRows.Order()]);
             Assert.IsEmpty(view.RightEditor.PlaceholderRows);
             Assert.AreEqual("z", view.LeftEditor.Document.GetText(view.LeftEditor.Document.GetLineByNumber(5)));
-            Assert.AreSequenceEqual([2], view.ChangeStarts.ToArray());
+            Assert.AreSequenceEqual([2], [.. view.ChangeStarts]);
             Assert.AreEqual("a\nold\nz\n", view.LeftEditor.Text, "占位行不进入真实文本");
             return Task.CompletedTask;
         });
@@ -190,7 +190,7 @@ public sealed partial class ChatPanelViewUiTests
             try
             {
                 await PumpAsync(10);
-                Assert.AreSequenceEqual([40], view.ChangeStarts.ToArray());
+                Assert.AreSequenceEqual([40], [.. view.ChangeStarts]);
                 Assert.IsGreaterThan(0d, view.RightEditor!.VerticalOffset, "打开后不停在文件开头");
                 Assert.AreEqual(40, view.RightEditor.TextArea.Caret.Line);
                 Assert.AreEqual(view.RightEditor.VerticalOffset, view.LeftEditor!.VerticalOffset, 1, "左侧跟着同步");
