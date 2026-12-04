@@ -19,9 +19,9 @@
     <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),
          Serilog 只在 VelaShell.Infrastructure 装配落盘管道。 -->
     <PackageVersion Include="ReactiveUI.Binding.Avalonia" Version="12.2.0" />
-    <PackageVersion Include="Serilog" Version="4.4.1" />
-    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0-nblumhardt-02322" />
+    <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <!-- 其它 -->
     <PackageVersion Include="ReactiveUI" Version="28.1.0" />
     <PackageVersion Include="LiveMarkdown.Avalonia" Version="2.8.0" />
