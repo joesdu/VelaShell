@@ -160,6 +160,37 @@ with the user's per-colour overrides layered on top.
 
 ---
 
+### 2.8 Text selection
+
+Text selection uses an opaque background and a paired foreground. Do not reuse `VelaAccentDim`,
+the platform selection blue, or a fixed black foreground for selected text.
+
+| Token | VelaDark | VelaLight | Usage |
+|---|---|---|---|
+| `VelaTextSelectionBackground` | `#604B7F` | `#AEA0E3` | Opaque selected-text background |
+| `VelaTextSelectionForeground` | `#F8F8F2` | `#1F1F1F` | Paired foreground for ordinary selected text |
+
+`ThemeTokenApplier` derives the pair from the effective accent and primary text. Ordinary text
+targets a WCAG contrast ratio of **7:1**; the default pairs achieve 7.010:1 and 7.015:1. Named themes,
+custom-accent previews and resets replace the pair together with the rest of the theme dictionary.
+There is no separate setting. Bind both properties through `DynamicResource`.
+
+The shared `TextSelectionStyles.axaml` covers `TextBox` (including derived, read-only, dynamically
+created and template-contained inputs) and `SelectableTextBlock`. File-name editors, search and
+path inputs, dialogs and popups follow the same rule. The isolated plugin host compiles the same
+stylesheet by source link and receives both tokens in the existing theme snapshot.
+
+Coloured text in AvaloniaEdit, host/AI Markdown and the terminal retains its original syntax or
+ANSI foreground when it reaches **4.5:1** against the actual selection background. Otherwise,
+minimally tint or shade that foreground while retaining its hue where possible; change direction
+when the nearer endpoint cannot reach the threshold. Clearing selection restores the original
+colours and does not modify document or copied text. `TextSelectionContrast` in Core supplies the
+shared RGB calculation. Rich-text selection adapters apply it after syntax colouring. Terminal
+selection uses its existing palette-derived visible band and checks the final foreground/background
+after search, semantic and OSC 8 colouring, with a bounded cache keyed by both colours.
+
+---
+
 ## 3. Typography
 
 Two font families, both loaded as Avalonia resources. Both are *interface* fonts: they

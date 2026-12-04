@@ -27,8 +27,8 @@
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiFont}" />
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize13}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
-      <Setter Property="SelectionBrush" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextPrimary}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource VelaTextSelectionBackground}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextSelectionForeground}" />
     </Style>
     <Style Selector="md|MarkdownRenderer md|Link, md|MarkdownRenderer md|Link:clicked">
       <Setter Property="Foreground" Value="{DynamicResource VelaAccentText}" />

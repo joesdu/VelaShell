@@ -741,6 +741,8 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 **Message toasts:** Operation feedback at the bottom right uses the current theme's opaque floating surface. Text, borders and shadows update immediately with the theme, covering terminal text and background images underneath. A stripe on the left distinguishes information, warnings and errors.
 
+**Text selection:** Selected text in rename, search, path, settings and popup inputs uses an opaque background and paired foreground that follow the theme and accent, with at least 7:1 contrast for ordinary text. Coloured terminal, code-editor and AI / Markdown text keeps its original colour when readable; only colours below 4.5:1 against the selection are adjusted. Clearing selection restores the original colours, and copied text is unchanged. No extra setting is required.
+
 **Entry point and steps:** Adjust theme, rendering, fonts, window, terminal colors, and ANSI palette; save and inspect previews/new windows.
 
 - **Theme:** Named theme, whether accent follows theme, background image and image/content opacity.

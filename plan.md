@@ -4362,3 +4362,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 最终 Release：定向检查之后，在源码提交 `4b4dd83f` 上完成 win-x64 Release 构建，0 警告／0 错误（`SignAssembly=false`）。原目录 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe` 为 `0.0.2-dev`；DLL SHA256：`3EFD76A5DD01C7C6EB684836226320616CD0DAAC60CB1EADF91D03F61CE8467A`。
 
 - 配套中央文档草稿 PR：[velashell-docs #296](https://github.com/VelaShell/velashell-docs/pull/296)。代码与文档均继续使用固定分支；按用户本轮不执行全量回归的要求，本次草稿 PR 的提交带 `[skip ci]`，仅报告已完成的 68 项定向检查与最终 Release 构建。
+
+## 全项目文本选区高对比配色（2026-12-04）
+
+- **普通文本**：新增配对的 `VelaTextSelectionBackground` / `VelaTextSelectionForeground`，从主题强调色与正文色派生不透明背景及至少 7:1 的前景。共享样式覆盖派生、只读、动态创建、模板内的 TextBox 与可选文本，修复重命名选中文字落入默认黑字／蓝底而难读的问题。主题切换、自定义强调色预览及重置均整体替换资源字典，避免分次通知使前景与背景错配；隔离插件宿主通过源文件链接编译同一份样式，现有主题快照携带两个令牌。
+- **彩色文本**：Core 提供与 UI 框架无关的 RGB 对比度计算。AvaloniaEdit、宿主／AI Markdown 与终端优先保留达到 4.5:1 的语法／ANSI 原色，仅对低对比选区按最小幅度调整明暗并尽可能保留色相，端点不足时切换方向。富文本适配层不修改文档及复制内容，取消选择恢复原色；终端在搜索、语义、OSC 8 链接着色完成后检查最终前景／背景，按颜色对限制缓存大小，移除近似亮度绕过条件。
+- **定向验证**：Debug 全解决方案 `-warnaserror` 构建 0 警告／0 错误；Core 13 项、Controls 3 项、AI 25 项、终端逻辑 25 项、终端 Skia 像素 13 项、宿主 UI／设计／本地化 112 项，共 191 项通过，0 失败／0 跳过，无 `[SKIP]` 环境早退。覆盖 12 套主题、自定义强调色预览和重置、模板及弹层输入、隔离插件样式资源实际加载、四种文件栏重命名、迟装高亮器、清除选区及主题切换、真彩色／OSC 8／搜索叠加。浅深两套主题的 100%／150%／200% 使用实际 headless RenderScaling 并读取 Skia 帧，6 张重命名选区截图已目视核对；像素读取按帧的 RGBA／BGRA 格式归一化。未运行全量回归，也未作真实远端服务或物理显示器 DPI 验收。
+- **文档**：同步 DESIGN.md §2.8、中英用户手册与中央中英交互规格；中央两份规格 64 条相对链接检查通过。沿用 0.0.2-dev 和固定分支 `feat/continuous-development`，没有创建工作树或任务分支；本次提交保留 `[skip ci]`，避免触发用户明确排除的全量 CI。
+- **最终 Release**：上述定向检查完成后执行 win-x64 Release 构建，0 警告／0 错误，`SignAssembly=false`。产物位于原目录 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe`，产品版本 `0.0.2-dev`、程序集版本 `0.0.2.0`；DLL SHA256：`9E5A939C577205100B9DBA0A6CFAC9104B23DF5A0697F462695B541CAF278B7E`。本轮 Release 为构建验证，运行行为证据来自 Debug 定向检查。

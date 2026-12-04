@@ -134,6 +134,11 @@ public sealed class FileRenameUiTests
         Assert.AreEqual("item.txt", editor.Input.Text);
         Assert.AreEqual("item", editor.Input.SelectedText);
         Assert.IsTrue(editor.Input.IsFocused);
+        TextPresenter presenter = editor.Input.GetVisualDescendants().OfType<TextPresenter>().Single();
+        var selectedForeground = ((Avalonia.Media.ISolidColorBrush)presenter.SelectionForegroundBrush!).Color;
+        var selectedBackground = ((Avalonia.Media.ISolidColorBrush)presenter.SelectionBrush!).Color;
+        Assert.IsTrue(TextSelectionContrast.Ratio(selectedForeground.ToUInt32(), selectedBackground.ToUInt32()) >= 7,
+            $"文件栏类型 {kind} 的重命名选区必须使用高对比配色。");
         editor.Input.Text = "renamed.txt";
         h.Key(Key.Enter);
         await WaitAsync(() => h.HasName("renamed.txt"));

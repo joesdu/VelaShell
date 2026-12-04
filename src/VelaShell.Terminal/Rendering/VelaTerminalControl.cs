@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
+using VelaShell.Core.Models;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Ssh;
 using VelaShell.Terminal.Emulation;
@@ -1276,18 +1277,15 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         InvalidateTerminal();
     }
 
-    /// <summary>选区填充色的感知亮度;渲染热路径上逐个选中格与前景比对,故预先算好。</summary>
-    private double _selectionFillBrightness;
-
     /// <summary>
     /// 撞上选区底的前景 → 保色相推开明度之后的颜色(<see cref="SelectionContrast.ReadableOnSelection" />)。
     /// </summary>
     /// <remarks>
-    /// 那一步要走相对亮度的 <c>Math.Pow</c> 与二分,不能逐格算;而撞色的前景就那么几种(调色板里与选区底
-    /// 明度相近的那几个,外加偶尔的真彩色),按前景色记下来即可。选区色一变就整表作废;
+    /// 按最终前景和背景成对缓存计算结果，通道线性化由共享查表完成；搜索与链接着色不会绕过检查。
+    /// 选区色一变就整表作废;
     /// 真彩色输出可能撞出很多种,超过上限也整表清掉重来,不让它跟着输出一直长。
     /// </remarks>
-    private readonly Dictionary<uint, Rgba> _selectionForegroundCache = [];
+    private readonly Dictionary<ulong, Rgba> _selectionForegroundCache = [];
 
     /// <summary><see cref="_selectionForegroundCache" /> 的上限。</summary>
     private const int SelectionForegroundCacheLimit = 256;
@@ -1301,14 +1299,14 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     {
         TerminalPalette palette = Emulator.Palette;
         palette.SelectionBackground = SelectionContrast.Fill(palette.SelectionBackground, palette.DefaultBackground);
-        _selectionFillBrightness = SelectionContrast.Brightness(palette.SelectionBackground);
         _selectionForegroundCache.Clear();
     }
 
-    /// <summary>撞上选区底的前景该画成什么颜色(按前景色缓存,见 <see cref="_selectionForegroundCache" />)。</summary>
-    private Rgba SelectionForeground(Rgba foreground)
+    /// <summary>选中文字的实际绘制颜色，按最终前景与背景成对缓存。</summary>
+    private Rgba SelectionForeground(Rgba foreground, Rgba background)
     {
-        if (_selectionForegroundCache.TryGetValue(foreground.Packed, out Rgba cached))
+        ulong key = ((ulong)background.Packed << 32) | foreground.Packed;
+        if (_selectionForegroundCache.TryGetValue(key, out Rgba cached))
         {
             return cached;
         }
@@ -1316,8 +1314,8 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         {
             _selectionForegroundCache.Clear();
         }
-        Rgba readable = SelectionContrast.ReadableOnSelection(foreground, Emulator.Palette.SelectionBackground);
-        _selectionForegroundCache[foreground.Packed] = readable;
+        Rgba readable = SelectionContrast.ReadableOnSelection(foreground, background);
+        _selectionForegroundCache[key] = readable;
         return readable;
     }
 
@@ -3583,14 +3581,6 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             if (IsSelectedColumn(rowSpans, col))
             {
                 bg = palette.SelectionBackground;
-
-                // 选区底是不透明的,原本压在终端底上读得清的前景可能正好贴在明度相近的选区底上
-                // (Solarized Dark 的 ansi black #073642 落在自家选区上就是这么消失的)。撞上了才推,
-                // 而且保色相、只推明度:ls --color / git 的显式配色选中之后仍分得出谁是谁。
-                if (Math.Abs(SelectionContrast.Brightness(fg) - _selectionFillBrightness) < SelectionContrast.MinForegroundDelta)
-                {
-                    fg = SelectionForeground(fg);
-                }
             }
             if (rowSearchSpans is not null)
             {
@@ -3634,6 +3624,13 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
                 {
                     fg = SemanticColor(palette, SemanticKind.Url);
                 }
+            }
+            if (IsSelectedColumn(rowSpans, col))
+            {
+                // 搜索、语义色及 OSC 8 都已落定；检查实际绘制的前景与底色，而不是之前的中间值。
+                uint opaque = TextSelectionContrast.Composite(bg.Packed, palette.DefaultBackground.Packed);
+                bg = new Rgba((byte)(opaque >> 24), (byte)(opaque >> 16), (byte)(opaque >> 8), (byte)opaque);
+                fg = SelectionForeground(fg, bg);
             }
             AppendBackground(context, y, bg, col, width, palette.DefaultBackground);
 

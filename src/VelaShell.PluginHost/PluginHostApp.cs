@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -13,7 +14,14 @@ namespace VelaShell.PluginHost;
 internal sealed class PluginHostApp : Application
 {
     /// <inheritdoc />
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        Styles.Add(new StyleInclude(new Uri("avares://VelaShell.PluginHost/"))
+        {
+            Source = new Uri("avares://VelaShell.PluginHost/Themes/TextSelectionStyles.axaml")
+        });
+    }
 
     /// <summary>
     /// 把宿主的明暗基底应用到本进程(任意线程可调)。

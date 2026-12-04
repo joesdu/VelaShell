@@ -18,7 +18,7 @@ namespace VelaShell.Services;
 /// <b>怎么盖住 axaml 里的值</b>:Avalonia 的资源查找顺序是「字典自身的条目 → 它的
 /// ThemeDictionaries → 合并字典」。本类把整套令牌换进 <c>Application.Resources.ThemeDictionaries</c>
 /// 当前明暗那一格,于是盖得住 <c>VelaTokens.axaml</c> / <c>VelaShellTokens.axaml</c>(它们是合并字典),
-/// 而应用级的自有条目仍高于它 —— 用户的强调色覆盖(#3)照旧生效。
+/// 用户强调色与其派生的选区配色也在这个游离字典内生成，一次替换后同时生效。
 /// axaml 里那两套仍然保留:它们是 VelaDark / VelaLight 的编译期缺省,
 /// 设计器、headless 测试与本类跑起来之前的那一瞬间靠它们。
 /// </para>
@@ -38,26 +38,36 @@ internal static class ThemeTokenApplier
     /// 手上就是"切一下顿一下"。整格替换只发一次通知,同一棵树上实测 0.8 ms。
     /// </para>
     /// <para>
-    /// 主题字典的查找优先级高于合并字典,因此这一格盖得住 <c>VelaTokens.axaml</c> /
-    /// <c>VelaShellTokens.axaml</c> 里的同名条目;而应用级的**自有**条目仍高于它,
-    /// 用户的强调色覆盖(<see cref="ResetAccent" /> 与 <c>App.ApplyAccent</c>)照旧生效。
+    /// 主题字典的查找优先级高于合并字典，因此这一格盖得住 <c>VelaTokens.axaml</c> /
+    /// <c>VelaShellTokens.axaml</c> 里的同名条目。强调色预览与重置也走这次整套替换，
+    /// 避免前景、背景在分次资源通知间出现错配。
     /// </para>
     /// </summary>
-    public static void Apply(Application app, UiTheme theme)
+    public static void Apply(Application app, UiTheme theme, Color? accentOverride = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(theme);
         var palette = new ResourceDictionary();
-        Fill(palette, theme);
+        Fill(palette, theme, accentOverride);
         app.Resources.ThemeDictionaries[theme.IsDark ? ThemeVariant.Dark : ThemeVariant.Light] = palette;
     }
 
     /// <summary>把主题的整套令牌写进给定字典(不负责挂到应用上,见 <see cref="Apply" />)。</summary>
-    public static void Fill(IResourceDictionary resources, UiTheme theme)
+    public static void Fill(IResourceDictionary resources, UiTheme theme, Color? accentOverride = null)
     {
         ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(theme);
         Dictionary<string, Color> tokens = BuildTokens(theme);
+        if (accentOverride is { } custom)
+        {
+            tokens["VelaAccent"] = custom;
+            tokens["VelaAccentDim"] = WithAlpha(custom, 0x30);
+            double brightness = (0.299 * custom.R + 0.587 * custom.G + 0.114 * custom.B) / 255.0;
+            tokens["VelaAccentForeground"] = Parse(brightness > 0.55
+                ? UiThemeCatalog.DefaultDark.Palette.AccentForeground
+                : UiThemeCatalog.DefaultLight.Palette.AccentForeground);
+            SetSelectionTokens(tokens, custom, tokens["VelaTextPrimary"]);
+        }
         foreach ((string key, Color color) in tokens)
         {
             resources[key] = new SolidColorBrush(color);
@@ -122,12 +132,12 @@ internal static class ThemeTokenApplier
         }
     }
 
-    /// <summary>用户自定义强调色会遮蔽的三个令牌(见 <see cref="ResetAccent" />)。</summary>
+    /// <summary>用户自定义强调色影响的令牌，包含配对的文本选区颜色。</summary>
     private static readonly string[] AccentKeys =
-        ["VelaAccent", "VelaAccentDim", "VelaAccentForeground"];
+        ["VelaAccent", "VelaAccentDim", "VelaAccentForeground", "VelaTextSelectionBackground", "VelaTextSelectionForeground"];
 
     /// <summary>
-    /// 把强调色三件套写回**当前主题自己**的值。用户清空自定义强调色时调用。
+    /// 把给定字典的强调色及选区令牌写回当前主题值；运行时重置使用 <see cref="Apply" /> 整体替换。
     /// <para>
     /// 不能改成从资源里把这几个键删掉:删掉会掉到 axaml 的编译期缺省(VelaDark / VelaLight
     /// 的紫),于是除这两套之外的每一套主题,强调色都会变成不属于它的那个紫。
@@ -162,6 +172,7 @@ internal static class ThemeTokenApplier
         Color bgPage = Parse(p.BgPage);
         Color bgTerminal = Parse(p.BgTerminal);
         Color accentForeground = Parse(p.AccentForeground);
+        (uint selectionBackground, uint selectionForeground) = TextSelectionContrast.PlainPair(accent.ToUInt32(), textPrimary.ToUInt32());
 
         // 遮罩:模态浮层压住底下的界面。一律偏黑 —— 亮色主题上铺一层浅遮罩读不出"下面那层
         // 不可点了",而这正是遮罩唯一要传达的事。掺三成窗口底色是为了不让它在带色相的主题
@@ -180,6 +191,8 @@ internal static class ThemeTokenApplier
             ["VelaAccentForeground"] = Parse(p.AccentForeground),
             ["VelaAccentText"] = accent,
             ["VelaTextPrimary"] = textPrimary,
+            ["VelaTextSelectionBackground"] = Color.FromUInt32(selectionBackground),
+            ["VelaTextSelectionForeground"] = Color.FromUInt32(selectionForeground),
             ["VelaTextSecondary"] = Parse(p.TextSecondary),
             ["VelaTextTertiary"] = textTertiary,
             ["VelaTextMuted"] = Parse(p.TextMuted),
@@ -346,6 +359,13 @@ internal static class ThemeTokenApplier
             ["VelaScrollBarButtonBackgroundPointerOver"] = Parse(dark ? "#1AFFFFFF" : "#14000000"),
             ["VelaScrollBarButtonBackgroundPressed"] = Parse(dark ? "#2EFFFFFF" : "#26000000"),
         };
+    }
+
+    private static void SetSelectionTokens(Dictionary<string, Color> tokens, Color accent, Color text)
+    {
+        (uint background, uint foreground) = TextSelectionContrast.PlainPair(accent.ToUInt32(), text.ToUInt32());
+        tokens["VelaTextSelectionBackground"] = Color.FromUInt32(background);
+        tokens["VelaTextSelectionForeground"] = Color.FromUInt32(foreground);
     }
 
     /// <summary>
