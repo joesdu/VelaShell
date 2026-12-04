@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -58,9 +59,20 @@ internal sealed class FilePaneRename<TEntry> where TEntry : class
     private void OnPressed(object? sender, PointerPressedEventArgs e)
     {
         _pressed = null;
+        var source = e.Source as Visual;
+        PointerPointProperties properties = e.GetCurrentPoint(_list).Properties;
+        if (_active is { IsEditing: true } && e.Pointer.Type == PointerType.Mouse
+            && (properties.IsLeftButtonPressed || properties.IsRightButtonPressed)
+            && source is not null && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is null
+            && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is null)
+        {
+            // 在空白点击转移焦点前取消,也让已经排队的失焦提交因编辑代次变化而作废。
+            Cancel();
+            return;
+        }
         if (e.Pointer.Type != PointerType.Mouse || e.ClickCount != 1 || e.KeyModifiers != KeyModifiers.None
-            || !e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed || InlineFileNameEditor.IsInput(e.Source)) return;
-        var editor = (e.Source as Visual)?.FindAncestorOfType<InlineFileNameEditor>(includeSelf: true);
+            || !properties.IsLeftButtonPressed || InlineFileNameEditor.IsInput(e.Source)) return;
+        var editor = source?.FindAncestorOfType<InlineFileNameEditor>(includeSelf: true);
         if (editor is { IsEditing: false, DataContext: TEntry item } && IsSingleSelection(item) && _canRename(item))
         {
             _pressed = editor;

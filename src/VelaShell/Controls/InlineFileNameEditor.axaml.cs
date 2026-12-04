@@ -9,7 +9,7 @@ using FireAndForget = VelaShell.Services.FireAndForget;
 
 namespace VelaShell.Controls;
 
-/// <summary>文件名的显示与原位编辑;提交入口共用,Enter 与失焦不会重复写入。</summary>
+/// <summary>文件名的显示与原位编辑;仅 Enter 提交,失焦或取消编辑时丢弃草稿。</summary>
 public partial class InlineFileNameEditor : UserControl
 {
     /// <summary>真实文件名,编辑时不丢失扩展名。</summary>
@@ -34,7 +34,7 @@ public partial class InlineFileNameEditor : UserControl
     internal TextBox Input => NameInput;
     internal event Action<bool>? EditingEnded;
 
-    /// <summary>初始化名称输入与取消、失焦提交行为。</summary>
+    /// <summary>初始化名称输入、Enter 提交与失焦取消行为。</summary>
     public InlineFileNameEditor()
     {
         InitializeComponent();
@@ -45,7 +45,7 @@ public partial class InlineFileNameEditor : UserControl
             Dispatcher.UIThread.Post(() =>
             {
                 if (generation == _generation && IsEditing && !NameInput.IsFocused)
-                    FireAndForget.Run(CommitAsync);
+                    CancelEdit();
             });
         };
         DataContextChanged += (_, _) => CancelEdit();

@@ -161,8 +161,36 @@ public sealed class FileRenameUiTests
     });
 
     [TestMethod]
+    [DataRow(0, MouseButton.Left), DataRow(1, MouseButton.Left)]
+    [DataRow(2, MouseButton.Left), DataRow(3, MouseButton.Left)]
+    [DataRow(0, MouseButton.Right), DataRow(1, MouseButton.Right)]
+    [DataRow(2, MouseButton.Right), DataRow(3, MouseButton.Right)]
+    public Task BlankClick_CancelsTheDraftWithoutRenaming(int kind, MouseButton button) => Session.RunOnUiAsync(async () =>
+    {
+        using var h = await Harness.CreateAsync(kind);
+        h.Select("item.txt");
+        h.Key(Key.F2);
+        InlineFileNameEditor editor = h.Editing;
+        editor.Input.Text = "cancelled.txt";
+        Point blank = new(20, h.List.Bounds.Height - 20);
+        var target = h.List.InputHitTest(blank) as Visual;
+        Assert.IsNotNull(target, "前置条件:点击必须落在文件列表内。");
+        Assert.IsNull(target.FindAncestorOfType<ListBoxItem>(includeSelf: true),
+            "前置条件:点击必须落在没有条目的空白处。");
+        Point position = h.List.TranslatePoint(blank, h.Window)!.Value;
+        h.Window.MouseDown(position, button);
+        h.Window.MouseUp(position, button);
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(50);
+        Assert.IsFalse(editor.IsEditing);
+        Assert.IsTrue(h.HasName("item.txt"));
+        Assert.IsFalse(h.HasName("cancelled.txt"));
+        Assert.AreEqual(0, h.WriteCount);
+    });
+
+    [TestMethod]
     [DataRow(0), DataRow(1), DataRow(2), DataRow(3)]
-    public Task InvalidDraftStaysEditable_AndFocusLossCommits(int kind) => Session.RunOnUiAsync(async () =>
+    public Task InvalidDraftStaysEditable_AndFocusLossCancels(int kind) => Session.RunOnUiAsync(async () =>
     {
         using var h = await Harness.CreateAsync(kind);
         h.Select("item.txt");
@@ -177,9 +205,31 @@ public sealed class FileRenameUiTests
         Assert.IsNotNull(h.Error);
         editor.Input.Text = "blur.txt";
         Assert.IsTrue(h.List.ContainerFromItem(h.Item("folder"))!.Focus());
-        Assert.IsFalse(editor.Input.IsFocused, "提交前确实把焦点移出名称输入框。");
-        await WaitAsync(() => h.HasName("blur.txt"));
-        Assert.AreEqual(1, h.WriteCount);
+        Assert.IsFalse(editor.Input.IsFocused, "前置条件:确实把焦点移出名称输入框。");
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(50);
+        Assert.IsFalse(editor.IsEditing);
+        Assert.IsTrue(h.HasName("item.txt"));
+        Assert.IsFalse(h.HasName("blur.txt"));
+        Assert.AreEqual(0, h.WriteCount);
+    });
+
+    [TestMethod]
+    [DataRow(0), DataRow(1), DataRow(2), DataRow(3)]
+    public Task TabAway_CancelsInsteadOfSubmitting(int kind) => Session.RunOnUiAsync(async () =>
+    {
+        using var h = await Harness.CreateAsync(kind);
+        h.Select("item.txt");
+        h.Key(Key.F2);
+        InlineFileNameEditor editor = h.Editing;
+        editor.Input.Text = "tab.txt";
+        h.Key(Key.Tab);
+        Assert.IsFalse(editor.Input.IsFocused);
+        await Task.Delay(50);
+        Assert.IsFalse(editor.IsEditing);
+        Assert.IsTrue(h.HasName("item.txt"));
+        Assert.IsFalse(h.HasName("tab.txt"));
+        Assert.AreEqual(0, h.WriteCount);
     });
 
     [TestMethod]
