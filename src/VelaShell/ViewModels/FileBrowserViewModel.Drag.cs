@@ -15,12 +15,23 @@ public partial class FileBrowserViewModel
             token => sink?.AcquireTransferSlotAsync(concurrency, token) ?? Task.FromResult<IDisposable>(new EmptyDragSlot()),
             TransferOptions.TransferMaxRetries)
         {
-            Delay = RetryDelay, PreserveTimestamps = TransferOptions.PreserveTimestamps, ResumeEnabled = TransferOptions.ResumeEnabled,
+            Delay = RetryDelay,
+            PreserveTimestamps = TransferOptions.PreserveTimestamps,
+            ResumeEnabled = TransferOptions.ResumeEnabled,
         };
-        if (sink is not null) { download.Updated = new DragPresentation(download, sink,
-            message => ErrorMessage = message).Update; }
-        else { download.Updated = update => { if (update.Stage == RemoteDragStage.Failed && update.Error is { } error)
-            { Dispatcher.UIThread.Post(() => ErrorMessage = Strings.Format("Sftp_DragFailed", error.Message)); } }; }
+        if (sink is not null)
+        {
+            download.Updated = new DragPresentation(download, sink,
+            message => ErrorMessage = message).Update;
+        }
+        else
+        {
+            download.Updated = update =>
+            {
+                if (update.Stage == RemoteDragStage.Failed && update.Error is { } error)
+                { Dispatcher.UIThread.Post(() => ErrorMessage = Strings.Format("Sftp_DragFailed", error.Message)); }
+            };
+        }
         sink?.BeginPreparing();
         try
         {
@@ -94,8 +105,11 @@ public partial class FileBrowserViewModel
                 }
                 var task = new TransferTask
                 {
-                    Id = Guid.NewGuid(), Type = TransferType.Download, LocalPath = download.CacheDirectory,
-                    RemotePath = update.Entry.RemotePath, Status = TransferStatus.InProgress,
+                    Id = Guid.NewGuid(),
+                    Type = TransferType.Download,
+                    LocalPath = download.CacheDirectory,
+                    RemotePath = update.Entry.RemotePath,
+                    Status = TransferStatus.InProgress,
                     Progress = SizeProgress(update.Entry, update.Stage == RemoteDragStage.Completed),
                 };
                 sink.AddTransfer(task);
@@ -133,9 +147,12 @@ public partial class FileBrowserViewModel
         }
         private static TransferProgress SizeProgress(RemoteDragEntry entry, bool complete) => new()
         {
-            FileName = Path.GetFileName(entry.RemotePath), TotalBytes = entry.Size,
-            BytesTransferred = complete ? entry.Size : 0, Percentage = complete ? 100 : 0,
-            SpeedBytesPerSecond = 0, EstimatedTimeRemaining = TimeSpan.Zero,
+            FileName = Path.GetFileName(entry.RemotePath),
+            TotalBytes = entry.Size,
+            BytesTransferred = complete ? entry.Size : 0,
+            Percentage = complete ? 100 : 0,
+            SpeedBytesPerSecond = 0,
+            EstimatedTimeRemaining = TimeSpan.Zero,
         };
     }
 }

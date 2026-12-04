@@ -301,8 +301,14 @@ public sealed class FileBrowserMarqueeUiTests
             Assert.AreEqual(0, exports);
             var directory = new RemoteFileInfoViewModel(new()
             {
-                Name = "child", FullPath = "/home/user/child", IsDirectory = true, Size = 0,
-                LastModified = DateTime.UtcNow, Permissions = "", Owner = "", Group = "",
+                Name = "child",
+                FullPath = "/home/user/child",
+                IsDirectory = true,
+                Size = 0,
+                LastModified = DateTime.UtcNow,
+                Permissions = "",
+                Owner = "",
+                Group = "",
             });
             vm.Files.Insert(1, directory);
             Pump(window);
