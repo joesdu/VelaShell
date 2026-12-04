@@ -78,6 +78,12 @@ public partial class FileBrowserViewModel
     /// <summary>由视图设置:解压时问密码;返回 null 表示用户取消(跳过这个包)。没设时有密码的包按失败报。</summary>
     public Func<ArchivePasswordPrompt, Task<string?>>? PromptArchivePassword { get; set; }
 
+    /// <summary>
+    /// 解压到已存在的文件夹、遇到同名文件时问用户(替换 / 全部替换 / 跳过 / 全部跳过 / 取消)。
+    /// 视图没接(测试里)时同名文件直接覆盖,与旧行为一致。两边的大小与时间由这里经 SFTP 查好再交给视图。
+    /// </summary>
+    public Func<ArchiveConflict, Task<ArchiveConflictChoice>>? ResolveArchiveConflict { get; set; }
+
     /// <summary>构造函数里调用:建压缩 / 解压的几条命令。</summary>
     private void InitializeArchiveCommands()
     {
@@ -201,9 +207,18 @@ public partial class FileBrowserViewModel
         }
 
         var failures = new List<string>();
+        var mismatched = new List<string>();
         var passwords = new ArchivePasswordMemo();
         RemoteArchiveOutcome? blocking = null;
         bool cancelled = false;
+        ArchiveConflictResolver? resolveConflict = ResolveArchiveConflict is { } ask
+            ? async (conflict, token) =>
+            {
+                ArchiveFileFacts? existing = await RemoteFactsAsync(conflict.ExistingPath, token);
+                ArchiveFileFacts? incoming = await RemoteFactsAsync(conflict.IncomingPath, token);
+                return await ask(conflict with { Existing = existing, Incoming = incoming });
+            }
+        : null;
         for (int i = 0; i < archives.Count; i++)
         {
             RemoteFileInfoViewModel archive = archives[i];
@@ -220,7 +235,7 @@ public partial class FileBrowserViewModel
             (RemoteArchiveOutcome outcome, bool userSkipped) = await ArchivePasswordFlow.RunAsync(
                 password => RunArchiveOperationAsync(
                     busy,
-                    token => service.ExtractAsync(_sessionId, format, archive.FullPath, destination, password, token),
+                    token => service.ExtractAsync(_sessionId, format, archive.FullPath, destination, password, resolveConflict, token),
                     ct),
                 static o => o.Status switch
                 {
@@ -253,6 +268,12 @@ public partial class FileBrowserViewModel
                 failures.Add($"{archive.Name}: {FirstLine(outcome.Detail)}");
                 continue;
             }
+            if (outcome.Status == RemoteArchiveStatus.DestinationChanged)
+            {
+                failures.Add($"{archive.Name}: {Strings.Get("Archive_DestinationChanged")}");
+                continue;
+            }
+            mismatched.AddRange(outcome.Merge?.Mismatched ?? []);
             if (outcome.Status != RemoteArchiveStatus.Completed)
             {
                 // 缺工具、不是 POSIX、会话断了:换下一个包也一样,停下来说清楚。
@@ -270,6 +291,24 @@ public partial class FileBrowserViewModel
         else if (!cancelled)
         {
             ReportBatchFailures(failures);
+            if (failures.Count == 0 && mismatched.Count > 0)
+            {
+                ErrorMessage = ArchiveMessages.Mismatched(mismatched);
+            }
+        }
+    }
+
+    /// <summary>冲突弹窗里一边的大小与时间;查不到(权限、断线)就不显示,不拦着问。</summary>
+    private async Task<ArchiveFileFacts?> RemoteFactsAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            RemoteFileInfo info = await UploadDirectoryService.GetFileInfoAsync(_sessionId, path, ct);
+            return new ArchiveFileFacts(info.Size, new DateTimeOffset(info.LastModified));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 

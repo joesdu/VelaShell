@@ -10681,4 +10681,25 @@ Open About and check for an update?</value></data>
   <data name="Sftp_CompressTarZst" xml:space="preserve">
     <value>Zstandard TAR (.tar.zst)</value>
   </data>
+  <data name="Archive_ConflictBody" xml:space="preserve">
+    <value>The destination folder already has a file with this name. Replace it with the one from the archive?</value>
+  </data>
+  <data name="Archive_ConflictExisting" xml:space="preserve">
+    <value>Existing</value>
+  </data>
+  <data name="Archive_ConflictFacts" xml:space="preserve">
+    <value>{0}, modified {1}</value>
+  </data>
+  <data name="Archive_ConflictIncoming" xml:space="preserve">
+    <value>In archive</value>
+  </data>
+  <data name="Archive_ConflictUnknown" xml:space="preserve">
+    <value>Size and date unavailable</value>
+  </data>
+  <data name="Archive_DestinationChanged" xml:space="preserve">
+    <value>The destination folder changed while you were choosing, so nothing was merged. Extract again.</value>
+  </data>
+  <data name="Archive_MismatchedKept" xml:space="preserve">
+    <value>{0} items were kept as they are because one side is a folder and the other is not: {1}</value>
+  </data>
 </root>

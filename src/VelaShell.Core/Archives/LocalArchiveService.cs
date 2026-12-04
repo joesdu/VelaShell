@@ -25,18 +25,23 @@ public interface ILocalArchiveService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建,同名覆盖)。
+    /// 把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建)。
     /// 有密码而没给时返回 <see cref="LocalArchiveStatus.PasswordRequired" />,给错了返回 <see cref="LocalArchiveStatus.WrongPassword" />,
     /// 这两种情况下都不留下新建的空文件夹。
     /// </summary>
     /// <param name="archivePath">压缩包。</param>
     /// <param name="destinationDirectory">目标目录。</param>
     /// <param name="password">密码;null 表示先不给。</param>
+    /// <param name="resolveConflict">
+    /// 同名文件怎么办。给了且目标文件夹已有内容时,先解在目标里的临时文件夹,逐个问完再合并(见 <see cref="LocalArchiveMerge" />),
+    /// 用户取消返回 <see cref="LocalArchiveStatus.Cancelled" />、目标不动;null 时同名文件直接覆盖(旧行为)。
+    /// </param>
     /// <param name="cancellationToken">取消。</param>
     Task<LocalArchiveOutcome> ExtractAsync(
         string archivePath,
         string destinationDirectory,
         string? password = null,
+        ArchiveConflictResolver? resolveConflict = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -162,8 +167,13 @@ public sealed partial class LocalArchiveService : ILocalArchiveService
         string archivePath,
         string destinationDirectory,
         string? password = null,
+        ArchiveConflictResolver? resolveConflict = null,
         CancellationToken cancellationToken = default)
     {
+        if (resolveConflict is not null && LocalArchiveMerge.NeedsStaging(destinationDirectory))
+        {
+            return await ExtractThroughStagingAsync(archivePath, destinationDirectory, password, resolveConflict, cancellationToken);
+        }
         bool existed = Directory.Exists(destinationDirectory);
         LocalArchiveOutcome outcome = await ExtractCoreAsync(archivePath, destinationDirectory, password, cancellationToken);
         if (!existed && outcome.Status is LocalArchiveStatus.PasswordRequired or LocalArchiveStatus.WrongPassword or LocalArchiveStatus.PasswordProtected)
@@ -172,6 +182,55 @@ public sealed partial class LocalArchiveService : ILocalArchiveService
             TryDeleteEmptyDirectory(destinationDirectory);
         }
         return outcome;
+    }
+
+    /// <summary>
+    /// 目标已有内容:解到目标里的临时文件夹,问完同名文件再合并;不论怎么收场临时文件夹都删掉。
+    /// 解压本身没成(要密码、密码错、失败、取消)时目标一个文件都没动。
+    /// </summary>
+    private async Task<LocalArchiveOutcome> ExtractThroughStagingAsync(
+        string archivePath,
+        string destinationDirectory,
+        string? password,
+        ArchiveConflictResolver resolveConflict,
+        CancellationToken cancellationToken)
+    {
+        string staging;
+        try
+        {
+            staging = LocalArchiveMerge.CreateStaging(destinationDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(LocalArchiveStatus.Failed, ex.Message);
+        }
+        try
+        {
+            LocalArchiveOutcome extracted = await ExtractCoreAsync(archivePath, staging, password, cancellationToken);
+            if (extracted.Status != LocalArchiveStatus.Completed)
+            {
+                return extracted;
+            }
+            ArchiveMergeSummary? merge = await LocalArchiveMerge.MergeAsync(
+                staging, destinationDirectory, new ArchiveConflictSession(resolveConflict), cancellationToken);
+            if (merge is null)
+            {
+                return new(LocalArchiveStatus.Cancelled);
+            }
+            return extracted with { Merge = merge };
+        }
+        catch (OperationCanceledException)
+        {
+            return new(LocalArchiveStatus.Cancelled);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(LocalArchiveStatus.Failed, ex.Message);
+        }
+        finally
+        {
+            await Task.Run(() => LocalArchiveMerge.DeleteStaging(staging), CancellationToken.None);
+        }
     }
 
     private async Task<LocalArchiveOutcome> ExtractCoreAsync(

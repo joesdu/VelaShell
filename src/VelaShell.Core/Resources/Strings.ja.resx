@@ -10675,4 +10675,25 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_CompressTarZst" xml:space="preserve">
     <value>TAR.ZST アーカイブ (.tar.zst)</value>
   </data>
+  <data name="Archive_ConflictBody" xml:space="preserve">
+    <value>展開先フォルダーに同じ名前のファイルがあります。アーカイブ内のファイルで置き換えますか？</value>
+  </data>
+  <data name="Archive_ConflictExisting" xml:space="preserve">
+    <value>既存のファイル</value>
+  </data>
+  <data name="Archive_ConflictFacts" xml:space="preserve">
+    <value>{0}、更新日時 {1}</value>
+  </data>
+  <data name="Archive_ConflictIncoming" xml:space="preserve">
+    <value>アーカイブ内</value>
+  </data>
+  <data name="Archive_ConflictUnknown" xml:space="preserve">
+    <value>サイズと日時を取得できません</value>
+  </data>
+  <data name="Archive_DestinationChanged" xml:space="preserve">
+    <value>選択中に展開先フォルダーが変更されたため、何も結合していません。もう一度展開してください。</value>
+  </data>
+  <data name="Archive_MismatchedKept" xml:space="preserve">
+    <value>{0} 個の同名項目は一方がフォルダーでもう一方がフォルダーではないため、置き換えずに既存のものを残しました: {1}</value>
+  </data>
 </root>

@@ -80,11 +80,13 @@ public enum LocalArchiveStatus
 /// <param name="Detail">失败时的原因(工具的标准错误第一段、异常消息或退出码)。</param>
 /// <param name="Missing">缺工具时缺的是什么、给出安装命令要的环境信息。</param>
 /// <param name="Skipped">解压完成但没有写出来的条目(名字在本机不合法、试图写出目标目录、链接):界面要告诉用户。</param>
+/// <param name="Merge">解到已有内容的文件夹时,同名文件替换 / 保留了几个(没有冲突处理时为 null)。</param>
 public sealed record LocalArchiveOutcome(
     LocalArchiveStatus Status,
     string? Detail = null,
     RemoteToolMissing? Missing = null,
-    IReadOnlyList<string>? Skipped = null);
+    IReadOnlyList<string>? Skipped = null,
+    ArchiveMergeSummary? Merge = null);
 
 /// <summary>本机建得了、解得了哪些格式的一份快照(右键菜单打开时查一次)。</summary>
 /// <param name="CompressFormats">「压缩为」的子项。</param>

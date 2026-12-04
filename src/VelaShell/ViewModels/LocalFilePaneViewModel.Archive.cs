@@ -110,6 +110,12 @@ public sealed partial class LocalFilePaneViewModel
     public Func<ArchivePasswordPrompt, Task<string?>>? PromptArchivePassword { get; set; }
 
     /// <summary>
+    /// 解压到已有内容的文件夹、遇到同名文件时问用户(替换 / 全部替换 / 跳过 / 全部跳过 / 取消)。
+    /// 视图没接(测试里)时同名文件直接覆盖,与旧行为一致。
+    /// </summary>
+    public Func<ArchiveConflict, Task<ArchiveConflictChoice>>? ResolveArchiveConflict { get; set; }
+
+    /// <summary>
     /// 重查本机的压缩工具与选区,刷新右键里几项的显隐。右键菜单打开时调用:WinRAR 可能刚装上或卸掉,
     /// 而在选区每次变化时都去查注册表不值得(框选一次就是几十次变化)。
     /// </summary>
@@ -259,7 +265,11 @@ public sealed partial class LocalFilePaneViewModel
 
         var failures = new List<string>();
         var skipped = new List<string>();
+        var mismatched = new List<string>();
         var passwords = new ArchivePasswordMemo();
+        ArchiveConflictResolver? resolveConflict = ResolveArchiveConflict is { } ask
+            ? (conflict, _) => ask(conflict)
+            : null;
         (LocalArchiveOutcome Outcome, string Name)? blocking = null;
         for (int i = 0; i < archives.Count; i++)
         {
@@ -274,7 +284,7 @@ public sealed partial class LocalFilePaneViewModel
                 ? Strings.Format("Sftp_Extracting", archive.Name)
                 : Strings.Format("Sftp_ExtractingProgress", i + 1, archives.Count, archive.Name);
             (LocalArchiveOutcome outcome, bool userSkipped) = await ArchivePasswordFlow.RunAsync(
-                password => RunArchiveOperationAsync(busy, token => service.ExtractAsync(archive.FullPath, destination, password, token), ct),
+                password => RunArchiveOperationAsync(busy, token => service.ExtractAsync(archive.FullPath, destination, password, resolveConflict, token), ct),
                 static o => o.Status switch
                 {
                     LocalArchiveStatus.PasswordRequired => ArchivePasswordState.Required,
@@ -313,6 +323,7 @@ public sealed partial class LocalFilePaneViewModel
                 break;
             }
             skipped.AddRange(outcome.Skipped ?? []);
+            mismatched.AddRange(outcome.Merge?.Mismatched ?? []);
         }
 
         // 先刷新再报告:刷新会把 ErrorMessage 清掉。
@@ -328,6 +339,10 @@ public sealed partial class LocalFilePaneViewModel
         else if (skipped.Count > 0)
         {
             ErrorMessage = SkippedMessage(skipped);
+        }
+        else if (mismatched.Count > 0)
+        {
+            ErrorMessage = ArchiveMessages.Mismatched(mismatched);
         }
     }
 

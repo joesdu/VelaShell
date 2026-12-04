@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -13,6 +14,77 @@ namespace VelaShell.Views;
 /// </summary>
 internal static class ArchiveDialogs
 {
+    /// <summary>
+    /// 解压时目标已有同名文件:替换 / 全部替换 / 跳过 / 全部跳过 / 取消(与传输冲突同一套按钮文案,多一个取消整次解压)。
+    /// 正文点名是哪个文件(相对目标文件夹的路径),下面列两边的大小与修改时间。Esc / 关闭 = 取消整次解压:
+    /// 什么都还没动,这时停下最不会出错。
+    /// </summary>
+    public static async Task<ArchiveConflictChoice> PromptConflictAsync(Window owner, ArchiveConflict conflict)
+    {
+        var details = new Grid
+        {
+            ColumnDefinitions = [with("Auto,*")],
+            RowDefinitions = [with("Auto,Auto")],
+            ColumnSpacing = 12,
+            RowSpacing = 4,
+        };
+        AddFactsRow(details, 0, "Archive_ConflictExisting", "ArchiveConflictExisting", conflict.Existing);
+        AddFactsRow(details, 1, "Archive_ConflictIncoming", "ArchiveConflictIncoming", conflict.Incoming);
+
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(new TextBlock
+        {
+            Name = "ArchiveConflictPath",
+            Text = conflict.RelativePath,
+            TextWrapping = TextWrapping.Wrap,
+            Classes = { "mono" },
+            MaxWidth = 412,
+        });
+        body.Children.Add(details);
+
+        int choice = await MessageDialog.ChooseAsync(
+            owner,
+            Strings.Get("Sftp_FileExistsTitle"),
+            Strings.Get("Archive_ConflictBody"),
+            [
+                Strings.Get("Sftp_ConflictOverwrite"),
+                Strings.Get("Sftp_ConflictOverwriteAll"),
+                Strings.Get("Sftp_ConflictSkip"),
+                Strings.Get("Sftp_ConflictSkipAll"),
+                Strings.Cancel,
+            ],
+            primaryIndex: 2, // 回车 = 跳过:顺手一个回车不该覆盖用户改过的文件。
+            cancelResult: 4,
+            kind: MessageDialogKind.Warning,
+            body: body);
+        return choice switch
+        {
+            0 => ArchiveConflictChoice.Replace,
+            1 => ArchiveConflictChoice.ReplaceAll,
+            2 => ArchiveConflictChoice.Skip,
+            3 => ArchiveConflictChoice.SkipAll,
+            _ => ArchiveConflictChoice.Cancel,
+        };
+    }
+
+    private static void AddFactsRow(Grid grid, int row, string labelKey, string name, ArchiveFileFacts? facts)
+    {
+        var label = new TextBlock { Text = Strings.Get(labelKey), Classes = { "dim" } };
+        var value = new TextBlock
+        {
+            Name = name,
+            Text = facts is null
+                ? Strings.Get("Archive_ConflictUnknown")
+                : Strings.Format("Archive_ConflictFacts", LocalFileEntry.FormatSize(facts.Size), facts.Modified.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture)),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        Grid.SetRow(label, row);
+        Grid.SetRow(value, row);
+        Grid.SetColumn(value, 1);
+        grid.Children.Add(label);
+        grid.Children.Add(value);
+    }
+
     /// <summary>弹出「压缩为」;取消时为 null。</summary>
     public static async Task<ArchiveCompressAnswer?> PromptCompressAsync(Window owner, ArchiveCompressPrompt prompt)
     {

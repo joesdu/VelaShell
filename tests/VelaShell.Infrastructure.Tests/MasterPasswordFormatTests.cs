@@ -253,14 +253,14 @@ public sealed class MasterPasswordFormatTests
         _ = Protector(store).Protect("hunter2");
         WrapEverything(Resolver(store), Password, withRecovery: false);
         AesSecretProtector protector = Protector(store);
-        using var log = new TestSupport.LogCapture("Secrets");
+        using var log = new LogCapture("Secrets");
 
         Assert.AreEqual(MasterPasswordUnlockStatus.WrongSecret, protector.Vault.Unlock(Utf8("not the password")).Status);
 
         string[] lines = [.. log.Lines.Where(static l => l.Contains("did not open", StringComparison.Ordinal))];
         Assert.IsNotEmpty(lines);
-        Assert.IsTrue(lines.All(static l => l.Contains("Password record in", StringComparison.Ordinal)), string.Join("\n", lines));
-        Assert.IsFalse(lines.Any(static l => l.Contains("not the password", StringComparison.Ordinal)));
+        Assert.IsTrue(lines.All(static l => l.Contains("master password record in", StringComparison.Ordinal)), string.Join("\n", lines));
+        Assert.DoesNotContain(static l => l.Contains("not the password", StringComparison.Ordinal), lines);
     }
 
     [TestMethod]

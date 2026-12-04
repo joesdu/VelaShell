@@ -53,8 +53,11 @@ public sealed class LocalFilePaneArchiveTests
             return Task.FromResult(new LocalArchiveOutcome(LocalArchiveStatus.Completed));
         }
 
-        public Task<LocalArchiveOutcome> ExtractAsync(string archivePath, string destinationDirectory, string? password = null, CancellationToken cancellationToken = default)
+        public List<ArchiveConflictResolver?> Resolvers { get; } = [];
+
+        public Task<LocalArchiveOutcome> ExtractAsync(string archivePath, string destinationDirectory, string? password = null, ArchiveConflictResolver? resolveConflict = null, CancellationToken cancellationToken = default)
         {
+            Resolvers.Add(resolveConflict);
             Extracted.Add((archivePath, destinationDirectory));
             PasswordAttempts.Add((archivePath, password));
             return Task.FromResult(ExtractWithPassword?.Invoke(archivePath, password) ?? ExtractResult(archivePath));
@@ -278,6 +281,45 @@ public sealed class LocalFilePaneArchiveTests
             await vm.ExtractHereCommand.Execute().FirstAsync();
 
             Assert.AreEqual(Strings.Format("Local_ArchiveSkippedEntries", 4, "../evil, con, a:b, …"), vm.ErrorMessage);
+        }
+    }
+
+    [TestMethod]
+    public async Task Extract_PassesTheConflictDialog_AndReportsMismatchedItems()
+    {
+        File.WriteAllText(Path.Combine(_root, "a.zip"), "x");
+        (LocalFilePaneViewModel vm, FakeArchiveService service) = await OpenAsync();
+        using (vm)
+        {
+            var asked = new List<string>();
+            vm.ResolveArchiveConflict = conflict =>
+            {
+                asked.Add(conflict.RelativePath);
+                return Task.FromResult(ArchiveConflictChoice.Skip);
+            };
+            service.ExtractResult = _ => new(LocalArchiveStatus.Completed, Merge: new ArchiveMergeSummary(0, 1, ["logs"]));
+            Select(vm, "a.zip");
+
+            await vm.ExtractHereCommand.Execute().FirstAsync();
+
+            ArchiveConflictResolver? resolver = service.Resolvers.Single();
+            Assert.IsNotNull(resolver, "视图接了冲突弹窗:交给服务。");
+            Assert.AreEqual(ArchiveConflictChoice.Skip, await resolver(new ArchiveConflict("x/readme.md", "e", "i"), CancellationToken.None));
+            Assert.AreSequenceEqual(["x/readme.md"], asked);
+            Assert.AreEqual(Strings.Format("Archive_MismatchedKept", 1, "logs"), vm.ErrorMessage);
+        }
+    }
+
+    [TestMethod]
+    public async Task Extract_WithoutTheDialog_KeepsTheOldOverwrite()
+    {
+        File.WriteAllText(Path.Combine(_root, "a.zip"), "x");
+        (LocalFilePaneViewModel vm, FakeArchiveService service) = await OpenAsync();
+        using (vm)
+        {
+            Select(vm, "a.zip");
+            await vm.ExtractHereCommand.Execute().FirstAsync();
+            Assert.IsNull(service.Resolvers.Single());
         }
     }
 

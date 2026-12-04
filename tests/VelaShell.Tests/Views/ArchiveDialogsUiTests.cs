@@ -148,6 +148,51 @@ public sealed class ArchiveDialogsUiTests
     });
 
     [TestMethod]
+    public Task ConflictDialog_NamesTheFile_ShowsBothSides_AndDefaultsToSkip() => _session.RunOnUiAsync(async () =>
+    {
+        var owner = new Window { Width = 900, Height = 700 };
+        owner.Show();
+        try
+        {
+            var conflict = new ArchiveConflict("config/app.settings.json", "/srv/app/config/app.settings.json", "/srv/app/.vela-x-1/config/app.settings.json")
+            {
+                Existing = new ArchiveFileFacts(2048, new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.Zero)),
+                Incoming = null,
+            };
+            Task<ArchiveConflictChoice> answer = ArchiveDialogs.PromptConflictAsync(owner, conflict);
+            MessageDialog dialog = OpenDialog(owner);
+            Snapshot(dialog, "extract-conflict");
+
+            Assert.AreEqual("config/app.settings.json", Find<TextBlock>(dialog, "ArchiveConflictPath").Text, "点名是哪个文件。");
+            Assert.Contains(LocalFileEntry.FormatSize(2048), Find<TextBlock>(dialog, "ArchiveConflictExisting").Text!);
+            Assert.AreEqual(Strings.Get("Archive_ConflictUnknown"), Find<TextBlock>(dialog, "ArchiveConflictIncoming").Text);
+
+            StackPanel bar = Find<StackPanel>(dialog, "ButtonBar");
+            Button[] buttons = [.. bar.Children.OfType<Button>().Where(static b => b.IsVisible)];
+            Assert.AreSequenceEqual(
+                [Strings.Get("Sftp_ConflictOverwrite"), Strings.Get("Sftp_ConflictOverwriteAll"), Strings.Get("Sftp_ConflictSkip"), Strings.Get("Sftp_ConflictSkipAll"), Strings.Cancel],
+                [.. buttons.Select(static b => (string)b.Content!)]);
+            Assert.IsTrue(buttons[2].IsDefault, "回车 = 跳过,不覆盖。");
+            Point? leftEdge = buttons[0].TranslatePoint(new Point(0, 0), dialog);
+            Assert.IsNotNull(leftEdge);
+            Assert.IsGreaterThanOrEqualTo(0d, leftEdge.Value.X, "五个按钮在弹窗宽度里放得下。");
+
+            buttons[3].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual(ArchiveConflictChoice.SkipAll, await answer);
+
+            Task<ArchiveConflictChoice> closed = ArchiveDialogs.PromptConflictAsync(owner, conflict);
+            OpenDialog(owner).Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual(ArchiveConflictChoice.Cancel, await closed, "关掉弹窗 = 取消整次解压(目标还没动)。");
+        }
+        finally
+        {
+            owner.Close();
+        }
+    });
+
+    [TestMethod]
     public Task PasswordPrompt_ShowsTheRetryLine_AndNeedsAPassword() => _session.RunOnUiAsync(async () =>
     {
         var owner = new Window { Width = 900, Height = 700 };

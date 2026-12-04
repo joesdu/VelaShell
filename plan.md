@@ -4364,4 +4364,15 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **弹窗输入框获得焦点变黑**:Fluent 深色主题在 `:focus` / `:pointerover` 时把 `PART_BorderElement` 换成自己的画刷,`MessageDialog` 只设了常态背景。两个状态接回 `VelaBgInput` / `VelaAccent` / `VelaBorderSecondary` 令牌,所有 `MessageDialog` 都受益。
 - **压缩弹窗左边缘被裁**:表单 `MinWidth = 380` 比弹窗内容区(378)宽,被居中挤出 1 像素并裁掉,复选框的左边线看不见。去掉两个压缩弹窗表单的 `MinWidth`。
 - **`SftpFileSystem.ExistsAsync`**:改为直接看状态码,「不存在」不再经由抛出再捕获 `SftpException`(调试器里那条「GetAttributes 失败」),其余错误状态照常抛。
-- **机密解不开的诊断日志**(类别 `Secrets`):解锁时调试器里有两条 `AuthenticationTagMismatchException`,可能出自解包(快速解锁的密钥逐条试各存放位置的记录)或读凭据(密钥环只有一把还解不开)。新增 `UnreadableSecretLog`:解包时没打开的记录记种类与位置;保护器解不开、或不是用第一把才解开时记密文编号(SHA-256 前 4 字节);连接配置与共享凭据仓储记是哪条记录的哪个字段。每件事每个进程只记一次,不写密文、明文或密钥。查明来源之前不改加密数据。
+- **机密解不开的诊断日志**(类别 `Secrets`):解锁时调试器里有两条 `AuthenticationTagMismatchException`,可能出自解包(快速解锁的密钥逐条试各存放位置的记录)或读凭据(密钥环只有一把还解不开)。新增 `UnreadableSecretLog`:解包时没打开的记录记种类与位置;保护器解不开、或不是用第一把才解开时记密文编号(SHA-256 前 4 字节);连接配置与共享凭据仓储记是哪条记录的哪个字段。每件事每个进程只记一次,不写密文、明文或密钥。查明来源之前不改加密数据。记录种类写成固定说明(`KindLabel`:master password / recovery code / quick unlock),不写枚举值本身:成员名 `Password` 被 CodeQL 判成明文记录密码(code scanning #6,`cs/cleartext-storage-of-sensitive-information`),这条日志是 #876 里新加的。
+
+## 393. 解压遇到同名文件逐个询问(覆盖 / 全部覆盖 / 跳过 / 全部跳过 / 取消) (2026-12-04)
+
+- **起因**:解到当前文件夹或选定的已有文件夹时,同名文件不问就覆盖,改过的文件会丢。
+- **做法:先解到目标里的临时文件夹,问完再合并。** 外部工具(WinRAR、系统 tar、服务器上的 unzip / tar)没法逐个文件回来问,先落地再对照,各引擎走同一条路,弹窗还能给出两边的大小与时间。临时文件夹在目标里面(同一个卷/文件系统),合并只是改名。目标不存在(本地另含「存在但是空的」)时不经临时文件夹、不问。
+  - **两步走**:先扫出全部冲突、逐个问完,再动目标。任何一处点「取消」(或不经按钮关掉弹窗)整次作罢,目标一个文件都不变。文件夹对文件夹合并、不问;一边文件夹一边不是(含指向文件夹的链接)不替换,保留现有的并报出来;现有的是链接时删链接本身再搬,不顺着它写。替换普通文件用一次覆盖式改名,中途失败现有文件还在。
+  - **本地**:`LocalArchiveMerge`(`.vela-extract-随机`,Windows 上隐藏);`LocalArchiveService.ExtractAsync` 新增 `ArchiveConflictResolver? resolveConflict`,null 时保持旧的直接覆盖(只剩没接弹窗的调用方)。
+  - **远端**:`RemoteArchive` 新增探测目标、扫描冲突、合并、删临时文件夹四条命令(`.vela-x-随机`)。扫描与合并共用一段遍历函数(`LC_ALL=C` 下三组通配符,顺序两次一致),决定按冲突出现的顺序作为一串 `r`/`k` 传回去,不回传文件名(换行、会话编码解不回原字节的名字都不影响)。合并先重数一遍冲突,个数对不上(目标在问的期间被改过)打印 `VELA-ARCHIVE-CHANGED`、一个文件不搬(`RemoteArchiveStatus.DestinationChanged`)。删临时文件夹的脚本核对名字前缀,参数出岔子也不会 `rm -rf` 到别处。两边的大小与时间由视图模型经 SFTP 查。
+- **弹窗** `ArchiveDialogs.PromptConflictAsync`:正文点名相对路径,下面列「现有文件 / 压缩包里的」大小与修改时间;按钮沿用传输冲突的「覆盖 / 全部覆盖 / 跳过 / 全部跳过」再加「取消」。回车 = 跳过。`MessageDialog.ChooseAsync` 加了正文下方的内容区;另修了它的一个老问题:不经按钮与 Esc 关掉(Alt+F4、属主关闭)时 `ShowDialog<int>` 拿到 0 = 第一个按钮,传输冲突弹窗里那是「覆盖」,现在按取消下标算(传输冲突是「跳过」,解压冲突是「取消」)。五种语言截图核对过,韩文最宽,左边还留 37 像素。
+- **测试**:Core `LocalArchiveConflictTests`(真 zip:逐个问并合并、全部替换只问一次、取消目标不变、新文件夹不问、不给回调照旧覆盖、要密码不留临时文件夹)、`RemoteArchiveConflictShellTests`(假 SSH 客户端把每条命令交给真的 sh,探测 → 解压 → 扫描 → 合并整条路;全部跳过、取消、目标被改过、删临时文件夹只认前缀)、`RemoteArchiveTests`(解析冲突行、合并命令的参数);宿主 `ArchiveDialogsUiTests`(点名文件、两边信息、按钮顺序与默认、关窗 = 取消)、`LocalFilePaneArchiveTests`(回调交给服务、同名类型冲突的提示)。五份 resx 新增 7 个键。
+- **文档**:手册 9.3 远端与本地两段;velashell-docs `host/交互与界面规格` §6(zh / en)。

@@ -1,3 +1,4 @@
+using VelaShell.Core.Archives;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -112,6 +113,7 @@ public partial class FileBrowserView : UserControl
             vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
             vm.PromptCompress = PromptCompressAsync;
             vm.PromptArchivePassword = PromptArchivePasswordAsync;
+            vm.ResolveArchiveConflict = ResolveArchiveConflictAsync;
             vm.ShowArchiveToolMissing = ShowArchiveToolMissingAsync;
             // 列宽跨重启记忆(全局一份,见 FilePaneLayoutMemory)。
             FilePaneLayoutMemory.RestoreColumns(this, vm);
@@ -820,6 +822,10 @@ public partial class FileBrowserView : UserControl
 
     private Task<string?> PromptArchivePasswordAsync(ArchivePasswordPrompt prompt) =>
         TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptPasswordAsync(owner, prompt) : Task.FromResult<string?>(null);
+
+    /// <summary>解压遇到同名文件:没有宿主窗口(理论上不至于)时按取消处理 —— 那时目标还一个文件都没动。</summary>
+    private Task<ArchiveConflictChoice> ResolveArchiveConflictAsync(ArchiveConflict conflict) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptConflictAsync(owner, conflict) : Task.FromResult(ArchiveConflictChoice.Cancel);
 
     private async Task ShowArchiveToolMissingAsync(string tool, string? installCommand)
     {

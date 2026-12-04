@@ -330,4 +330,29 @@ public sealed class RemoteArchiveTests
         parts.Add(current.ToString());
         return [.. parts];
     }
+    [TestMethod]
+    [DataRow("VELA-ARCHIVE-CONFLICT C sub/a b.txt", true, true, "sub/a b.txt")]
+    [DataRow("VELA-ARCHIVE-CONFLICT M logs", true, false, "logs")]
+    [DataRow("VELA-ARCHIVE-CONFLICT X logs", false, false, "")]
+    [DataRow("VELA-ARCHIVE-CONFLICT C", false, false, "")]
+    [DataRow("prefix VELA-ARCHIVE-CONFLICT C a", false, false, "")]
+    public void TryParseConflict_ReadsKindAndPath(string line, bool parsed, bool isFile, string relative)
+    {
+        Assert.AreEqual(parsed, RemoteArchive.TryParseConflict(line, out bool file, out string path));
+        Assert.AreEqual((isFile, relative), (file, path));
+    }
+
+    /// <summary>合并命令:决定串只认 r / k;路径只作位置参数,不进脚本;只删临时文件夹前缀的目录。</summary>
+    [TestMethod]
+    public void MergeCommand_TakesDecisionsAsAnArgument_AndRefusesOthers()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildMergeCommand("/d/.vela-x-1", "/d", "ry", RemoteShellKind.Bash));
+        Assert.ThrowsExactly<ArgumentException>(() => RemoteArchive.BuildMergeCommand("d/.vela-x-1", "/d", "r", RemoteShellKind.Bash));
+
+        string command = RemoteArchive.BuildMergeCommand("/srv/it's/.vela-x-1", "/srv/it's", "rk", RemoteShellKind.Bash)!;
+        Assert.EndsWith(" 'rk'", command);
+        Assert.Contains(@"'/srv/it'\''s'", command);
+        Assert.Contains(".vela-x-?*) rm -rf", command);
+        Assert.AreEqual("/srv/x/.vela-x-ab", RemoteArchive.StagingPath("/srv/x/", "ab"));
+    }
 }

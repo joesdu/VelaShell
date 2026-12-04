@@ -103,6 +103,40 @@ public static class RemoteArchive
     /// <summary>压缩包要密码时脚本打印的标记,其后是 <c>required</c>(没给密码)或 <c>wrong</c>(给的不对)。</summary>
     public const string PasswordMarker = "VELA-ARCHIVE-PASSWORD";
 
+    /// <summary>扫描冲突的输出:后接 <c>C</c>(同名文件,要问)或 <c>M</c>(一边文件夹一边不是,不替换)与相对路径。</summary>
+    public const string ConflictMarker = "VELA-ARCHIVE-CONFLICT";
+
+    /// <summary>目标文件夹存在的标记(<see cref="BuildDirectoryProbeCommand" />)。</summary>
+    public const string DirectoryMarker = "VELA-ARCHIVE-DIR";
+
+    /// <summary>合并时发现冲突的个数与扫描时不一样(目标在这期间被改过):一个文件都没搬。</summary>
+    public const string ChangedMarker = "VELA-ARCHIVE-CHANGED";
+
+    /// <summary>解到已有内容的文件夹时,先解进去的临时文件夹名的前缀(后接随机串)。删除前脚本核对这个前缀。</summary>
+    public const string StagingPrefix = ".vela-x-";
+
+    /// <summary>
+    /// 遍历临时文件夹并与目标逐项对照的公共部分(扫描与合并共用,保证两边顺序一致):
+    /// <c>$S</c> = 临时文件夹,<c>$D</c> = 目标。目标没有的调 <c>miss 源 目标</c>,一边是文件夹、一边不是的调 <c>odd 相对路径</c>,
+    /// 同名文件(含链接)调 <c>hit 源 目标 相对路径</c>;文件夹对文件夹往里走。
+    /// </summary>
+    /// <remarks>
+    /// 顺序靠 <c>LC_ALL=C</c> 下通配符展开的字节序,两次遍历一样;三组通配符覆盖普通名、点开头的名与 <c>..</c> 开头的名。
+    /// 递归里的变量是全局的,但递归返回后本轮不再用它们;函数的位置参数由 shell 按调用保存与恢复。
+    /// </remarks>
+    private const string WalkFunction =
+        "LC_ALL=C; export LC_ALL; " +
+        "walk() { for p in \"$S/$1\"* \"$S/$1\".[!.]* \"$S/$1\"..?*; do " +
+        "[ -e \"$p\" ] || [ -L \"$p\" ] || continue; r=$1${p##*/}; d=$D/$r; " +
+        "if [ ! -e \"$d\" ] && [ ! -L \"$d\" ]; then miss \"$p\" \"$d\" || return 1; " +
+        "elif [ -d \"$p\" ] && [ ! -L \"$p\" ]; then if [ -d \"$d\" ] && [ ! -L \"$d\" ]; then walk \"$r/\" || return 1; else odd \"$r\"; fi; " +
+        "elif [ -d \"$d\" ] && [ ! -L \"$d\" ]; then odd \"$r\"; " +
+        "else hit \"$p\" \"$d\" \"$r\" || return 1; fi; done; }; ";
+
+    /// <summary>只删以 <see cref="StagingPrefix" /> 起名的文件夹:参数出了岔子也不会 <c>rm -rf</c> 到别处。</summary>
+    private const string RemoveStaging =
+        "case ${S##*/} in " + StagingPrefix + "?*) rm -rf \"$S\";; esac; ";
+
     /// <summary>安装命令里允许出现的工具名:标记来自远端输出,不在这张表里的一律不拼命令(命令要给用户复制去跑)。</summary>
     private static readonly HashSet<string> KnownTools = ["zip", "unzip", "tar", "gzip", "bzip2", "xz", "zstd", "7z"];
 
@@ -486,6 +520,109 @@ public static class RemoteArchive
             : RemoteInstallPrivilege.Sudo;
         missing = new(parts[1], packageManager, privilege);
         return true;
+    }
+
+    /// <summary>临时文件夹的完整路径:目标里的 <see cref="StagingPrefix" /> 加随机串。</summary>
+    /// <param name="destinationDirectory">目标目录的绝对路径。</param>
+    /// <param name="token">随机串(由调用方生成,测试里固定)。</param>
+    public static string StagingPath(string destinationDirectory, string token) =>
+        destinationDirectory.TrimEnd('/') + "/" + StagingPrefix + token;
+
+    /// <summary>拼出「目标文件夹在不在」的命令:在就打印 <see cref="DirectoryMarker" />。</summary>
+    public static string? BuildDirectoryProbeCommand(string directory, RemoteShellKind shell, Encoding? fileNameEncoding = null)
+    {
+        EnsureShell(shell);
+        RequireAbsolute(directory);
+        return Assemble("{DECODE}[ -d \"$1\" ] && echo " + DirectoryMarker + "; exit 0", [directory], shell, fileNameEncoding);
+    }
+
+    /// <summary>
+    /// 拼出扫描冲突的命令:对照临时文件夹与目标,每处同名打印一行 <see cref="ConflictMarker" />(见 <see cref="TryParseConflict" />)。
+    /// 只读,不改任何东西。
+    /// </summary>
+    public static string? BuildConflictScanCommand(string stagingDirectory, string destinationDirectory, RemoteShellKind shell, Encoding? fileNameEncoding = null)
+    {
+        EnsureShell(shell);
+        RequireAbsolute(stagingDirectory);
+        RequireAbsolute(destinationDirectory);
+        const string script =
+            "{DECODE}S=$1; D=$2; " + WalkFunction +
+            "miss() { :; }; odd() { printf '%s M %s\\n' " + ConflictMarker + " \"$1\"; }; " +
+            "hit() { printf '%s C %s\\n' " + ConflictMarker + " \"$3\"; }; walk ''";
+        return Assemble(script, [stagingDirectory, destinationDirectory], shell, fileNameEncoding);
+    }
+
+    /// <summary>
+    /// 拼出合并命令:把临时文件夹并进目标,然后删掉临时文件夹。<paramref name="decisions" /> 按扫描时同名文件出现的顺序,
+    /// 每个一个字符(<c>r</c> 替换、<c>k</c> 保留)。先重数一遍同名文件:个数对不上(目标在这期间被改过)打印 <see cref="ChangedMarker" />、
+    /// 一个文件都不搬。现有的是链接时删的是链接本身,不顺着它写。
+    /// </summary>
+    /// <remarks>按顺序对决定,不把文件名传回去:换行、会话编码解不回原字节的名字都不影响;同名文件再多,命令行也只多一串字符。</remarks>
+    public static string? BuildMergeCommand(
+        string stagingDirectory,
+        string destinationDirectory,
+        string decisions,
+        RemoteShellKind shell,
+        Encoding? fileNameEncoding = null)
+    {
+        EnsureShell(shell);
+        RequireAbsolute(stagingDirectory);
+        RequireAbsolute(destinationDirectory);
+        ArgumentNullException.ThrowIfNull(decisions);
+        if (decisions.Any(static c => c is not ('r' or 'k')))
+        {
+            throw new ArgumentException("Decisions are one 'r' (replace) or 'k' (keep) per conflict.", nameof(decisions));
+        }
+        const string script =
+            "{DECODE}S=$1; D=$2; R=$3; " + WalkFunction +
+            // 第一遍只数:与扫描时的个数对不上就不动。
+            "n=0; miss() { :; }; odd() { :; }; hit() { n=$((n+1)); }; walk ''; " +
+            "if [ \"$n\" -ne ${#R} ]; then echo " + ChangedMarker + "; " + RemoveStaging + "exit 6; fi; " +
+            "miss() { mv \"$1\" \"$2\"; }; " +
+            "hit() { c=${R%\"${R#?}\"}; R=${R#?}; [ \"$c\" = r ] || return 0; if [ -L \"$2\" ]; then rm -f \"$2\" || return 1; fi; mv -f \"$1\" \"$2\"; }; " +
+            "walk ''; rc=$?; " + RemoveStaging + "exit $rc";
+        // 决定串只含 r / k,不经会话编码转义;编码转换对它是原样。
+        return Assemble(script, [stagingDirectory, destinationDirectory, decisions], shell, fileNameEncoding);
+    }
+
+    /// <summary>拼出删临时文件夹的命令(取消、要密码、失败时收尾);名字不是 <see cref="StagingPrefix" /> 开头的一律不删。</summary>
+    public static string? BuildRemoveStagingCommand(string stagingDirectory, RemoteShellKind shell, Encoding? fileNameEncoding = null)
+    {
+        EnsureShell(shell);
+        RequireAbsolute(stagingDirectory);
+        return Assemble("{DECODE}S=$1; " + RemoveStaging + "exit 0", [stagingDirectory], shell, fileNameEncoding);
+    }
+
+    /// <summary>这一行是不是扫描冲突的输出;是的话交出种类(true = 同名文件,false = 文件夹与非文件夹同名)与相对路径。</summary>
+    /// <param name="line">一行标准输出。</param>
+    /// <param name="isFile">true = 同名文件(要问);false = 一边文件夹一边不是(不替换)。</param>
+    /// <param name="relativePath">相对目标的路径。</param>
+    public static bool TryParseConflict(string line, out bool isFile, out string relativePath)
+    {
+        isFile = false;
+        relativePath = string.Empty;
+        string prefix = ConflictMarker + " ";
+        if (line is null || !line.StartsWith(prefix, StringComparison.Ordinal) || line.Length < prefix.Length + 3 || line[prefix.Length + 1] != ' ')
+        {
+            return false;
+        }
+        char kind = line[prefix.Length];
+        if (kind is not ('C' or 'M'))
+        {
+            return false;
+        }
+        isFile = kind == 'C';
+        relativePath = line[(prefix.Length + 2)..];
+        return true;
+    }
+
+    private static void RequireAbsolute(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (path[0] != '/')
+        {
+            throw new ArgumentException("Remote paths must be absolute.", nameof(path));
+        }
     }
 
     /// <summary>这一行是不是「要密码」的标记;是的话 <paramref name="wrong" /> 表示给过密码但不对。</summary>

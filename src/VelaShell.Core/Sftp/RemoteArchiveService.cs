@@ -35,6 +35,9 @@ public enum RemoteArchiveStatus
     /// <summary>给的密码不对:再问一次。</summary>
     WrongPassword,
 
+    /// <summary>问完同名文件、合并之前,目标文件夹又被改过(同名文件的个数对不上):一个文件都没搬。</summary>
+    DestinationChanged,
+
     /// <summary>命令失败了,原因在 <see cref="RemoteArchiveOutcome.Detail" />(远端标准错误的原文)。</summary>
     Failed,
 }
@@ -43,10 +46,12 @@ public enum RemoteArchiveStatus
 /// <param name="Status">怎么收场的。</param>
 /// <param name="Detail">失败时的原因(给界面直接显示)。</param>
 /// <param name="Missing">缺的工具与远端的包管理器、提权方式(<see cref="RemoteArchiveStatus.ToolMissing" /> 时;用来给安装命令)。</param>
+/// <param name="Merge">解到已有的文件夹时,同名文件替换 / 保留了几个(没有冲突处理时为 null)。</param>
 public sealed record RemoteArchiveOutcome(
     RemoteArchiveStatus Status,
     string? Detail = null,
-    RemoteToolMissing? Missing = null);
+    RemoteToolMissing? Missing = null,
+    ArchiveMergeSummary? Merge = null);
 
 /// <summary>远端压缩 / 解压(<c>zip</c> / <c>unzip</c> / <c>tar</c>):文件面板右键菜单的「压缩为」「解压到」用它。</summary>
 public interface IRemoteArchiveService
@@ -70,12 +75,17 @@ public interface IRemoteArchiveService
         ArchiveEncryption? encryption = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建,同名文件覆盖)。</summary>
+    /// <summary>把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建)。</summary>
     /// <param name="sessionId">会话标识。</param>
     /// <param name="format">格式。</param>
     /// <param name="archivePath">压缩包的绝对路径。</param>
     /// <param name="destinationDirectory">目标目录的绝对路径。</param>
     /// <param name="password">zip 的密码;null 先不给(包有密码时返回 <see cref="RemoteArchiveStatus.PasswordRequired" />)。限可打印 ASCII。</param>
+    /// <param name="resolveConflict">
+    /// 同名文件怎么办。给了且目标文件夹已存在时,先解进目标里的临时文件夹(<see cref="RemoteArchive.StagingPrefix" />),
+    /// 逐个问完再合并;用户取消返回 <see cref="RemoteArchiveStatus.Cancelled" />、目标不动。冲突里不带大小与时间(由调用方经 SFTP 查)。
+    /// null 时同名文件直接覆盖(旧行为)。
+    /// </param>
     /// <param name="cancellationToken">取消即停。</param>
     Task<RemoteArchiveOutcome> ExtractAsync(
         Guid sessionId,
@@ -83,6 +93,7 @@ public interface IRemoteArchiveService
         string archivePath,
         string destinationDirectory,
         string? password = null,
+        ArchiveConflictResolver? resolveConflict = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -123,26 +134,140 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
     }
 
     /// <inheritdoc />
-    public Task<RemoteArchiveOutcome> ExtractAsync(
+    public async Task<RemoteArchiveOutcome> ExtractAsync(
         Guid sessionId,
         RemoteArchiveFormat format,
         string archivePath,
         string destinationDirectory,
         string? password = null,
+        ArchiveConflictResolver? resolveConflict = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(archivePath);
         ArgumentException.ThrowIfNullOrEmpty(destinationDirectory);
-        return RunAsync(
+        if (resolveConflict is not null)
+        {
+            bool exists = false;
+            RemoteArchiveOutcome probe = await RunAsync(
+                sessionId,
+                (shell, encoding) => RemoteArchive.BuildDirectoryProbeCommand(destinationDirectory, shell, encoding),
+                cancellationToken,
+                line => exists |= line.Trim() == RemoteArchive.DirectoryMarker);
+            if (probe.Status != RemoteArchiveStatus.Completed)
+            {
+                return probe;
+            }
+            if (exists)
+            {
+                return await ExtractThroughStagingAsync(sessionId, format, archivePath, destinationDirectory, password, resolveConflict, cancellationToken);
+            }
+        }
+        return await RunAsync(
             sessionId,
             (shell, encoding) => RemoteArchive.BuildExtractCommand(format, archivePath, destinationDirectory, shell, encoding, password),
             cancellationToken);
     }
 
+    /// <summary>
+    /// 目标文件夹已存在:解进目标里的临时文件夹 → 扫描同名 → 逐个问 → 合并(合并命令最后删临时文件夹)。
+    /// 解压没成、用户取消、合并前目标被改过时,删掉临时文件夹,目标一个文件都没动。
+    /// </summary>
+    private async Task<RemoteArchiveOutcome> ExtractThroughStagingAsync(
+        Guid sessionId,
+        RemoteArchiveFormat format,
+        string archivePath,
+        string destinationDirectory,
+        string? password,
+        ArchiveConflictResolver resolveConflict,
+        CancellationToken cancellationToken)
+    {
+        string staging = RemoteArchive.StagingPath(destinationDirectory, Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)));
+        bool merged = false;
+        try
+        {
+            RemoteArchiveOutcome extracted = await RunAsync(
+                sessionId,
+                (shell, encoding) => RemoteArchive.BuildExtractCommand(format, archivePath, staging, shell, encoding, password),
+                cancellationToken);
+            if (extracted.Status != RemoteArchiveStatus.Completed)
+            {
+                return extracted;
+            }
+
+            var conflicts = new List<string>();
+            var mismatched = new List<string>();
+            RemoteArchiveOutcome scanned = await RunAsync(
+                sessionId,
+                (shell, encoding) => RemoteArchive.BuildConflictScanCommand(staging, destinationDirectory, shell, encoding),
+                cancellationToken,
+                line =>
+                {
+                    if (RemoteArchive.TryParseConflict(line, out bool isFile, out string relative))
+                    {
+                        (isFile ? conflicts : mismatched).Add(relative);
+                    }
+                });
+            if (scanned.Status != RemoteArchiveStatus.Completed)
+            {
+                return scanned;
+            }
+
+            var session = new ArchiveConflictSession(resolveConflict);
+            var decisions = new StringBuilder(conflicts.Count);
+            string root = destinationDirectory.TrimEnd('/');
+            foreach (string relative in conflicts)
+            {
+                bool? replace = await session.ShouldReplaceAsync(new ArchiveConflict(relative, root + "/" + relative, staging + "/" + relative), cancellationToken);
+                if (replace is null)
+                {
+                    return new(RemoteArchiveStatus.Cancelled);
+                }
+                decisions.Append(replace.Value ? 'r' : 'k');
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+
+            bool changed = false;
+            merged = true;
+            string decided = decisions.ToString();
+            // 合并一旦开始就做完(取消会留下一半在目标里、一半在临时文件夹)。
+            RemoteArchiveOutcome merge = await RunAsync(
+                sessionId,
+                (shell, encoding) => RemoteArchive.BuildMergeCommand(staging, destinationDirectory, decided, shell, encoding),
+                CancellationToken.None,
+                line => changed |= line.Trim() == RemoteArchive.ChangedMarker);
+            if (changed)
+            {
+                return new(RemoteArchiveStatus.DestinationChanged);
+            }
+            if (merge.Status != RemoteArchiveStatus.Completed)
+            {
+                return merge;
+            }
+            int replaced = decided.Count(static c => c == 'r');
+            return new(RemoteArchiveStatus.Completed, Merge: new ArchiveMergeSummary(replaced, decided.Length - replaced, mismatched));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new(RemoteArchiveStatus.Cancelled);
+        }
+        finally
+        {
+            if (!merged)
+            {
+                // 合并命令自己收尾;没走到合并的(没成、取消、问到一半)在这里删。
+                await RunAsync(
+                    sessionId,
+                    (shell, encoding) => RemoteArchive.BuildRemoveStagingCommand(staging, shell, encoding),
+                    CancellationToken.None);
+            }
+        }
+    }
+
     private async Task<RemoteArchiveOutcome> RunAsync(
         Guid sessionId,
         Func<RemoteShellKind, Encoding?, string?> build,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? onOutput = null)
     {
         if (_connections.GetClient(sessionId) is not { IsConnected: true } client)
         {
@@ -185,6 +310,10 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
                     else if (!isError && RemoteArchive.TryParsePassword(line, out bool wrong))
                     {
                         wrongPassword = wrong;
+                    }
+                    else if (!isError && onOutput is not null)
+                    {
+                        onOutput(line);
                     }
                     else if (isError && errors.Count < MaxErrorLines && !string.IsNullOrWhiteSpace(line))
                     {

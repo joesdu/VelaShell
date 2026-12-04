@@ -11160,4 +11160,25 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sftp_CompressTarZst" xml:space="preserve">
     <value>TAR.ZST 压缩包 (.tar.zst)</value>
   </data>
+  <data name="Archive_ConflictBody" xml:space="preserve">
+    <value>目标文件夹里已有同名文件。要用压缩包里的替换它吗？</value>
+  </data>
+  <data name="Archive_ConflictExisting" xml:space="preserve">
+    <value>现有文件</value>
+  </data>
+  <data name="Archive_ConflictFacts" xml:space="preserve">
+    <value>{0}，修改于 {1}</value>
+  </data>
+  <data name="Archive_ConflictIncoming" xml:space="preserve">
+    <value>压缩包里的</value>
+  </data>
+  <data name="Archive_ConflictUnknown" xml:space="preserve">
+    <value>查不到大小与时间</value>
+  </data>
+  <data name="Archive_DestinationChanged" xml:space="preserve">
+    <value>选择期间目标文件夹被改动过，为免覆盖错文件，没有合并任何内容。请重新解压。</value>
+  </data>
+  <data name="Archive_MismatchedKept" xml:space="preserve">
+    <value>有 {0} 个同名项一边是文件夹、一边不是，没有替换，保留了现有的：{1}</value>
+  </data>
 </root>

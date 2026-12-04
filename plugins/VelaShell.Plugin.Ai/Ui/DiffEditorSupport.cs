@@ -281,7 +281,7 @@ internal sealed class AlignedDiffEditor : TextEditor
     {
         if (rowCount == 0) return "";
         string[] lines = LineDiff.SplitLines(text);
-        var placeholders = placeholderRows as IReadOnlySet<int> ?? placeholderRows.ToHashSet();
+        IReadOnlySet<int> placeholders = placeholderRows as IReadOnlySet<int> ?? placeholderRows.ToHashSet();
         var aligned = new List<string>(Math.Max(rowCount, lines.Length));
         int source = 0;
         for (int row = 1; row <= rowCount; row++)
@@ -305,10 +305,10 @@ internal sealed class DiffReadOnlySectionProvider : IReadOnlySectionProvider
     internal DiffReadOnlySectionProvider(TextDocument document)
     {
         _document = document;
-        _segments = new TextSegmentCollection<TextSegment>(document);
+        _segments = [with(document)];
     }
 
-    internal IReadOnlySet<int> Rows => _segments.Select(s => RowOf(s)).Where(row => row > 0).ToHashSet();
+    internal IReadOnlySet<int> Rows => _segments.Select(RowOf).Where(row => row > 0).ToHashSet();
 
     internal void SetRows(IEnumerable<int> rows)
     {
@@ -327,12 +327,12 @@ internal sealed class DiffReadOnlySectionProvider : IReadOnlySectionProvider
     {
         if (offset < 0 || offset > _document.TextLength) return false;
         DocumentLine line = _document.GetLineByOffset(offset);
-        return !IsPlaceholderRow(line.LineNumber) && !_segments.FindSegmentsContaining(offset).Any();
+        return !IsPlaceholderRow(line.LineNumber) && _segments.FindSegmentsContaining(offset).Count == 0;
     }
 
     public IEnumerable<ISegment> GetDeletableSegments(ISegment segment)
     {
-        if (segment is null) throw new ArgumentNullException(nameof(segment));
+        ArgumentNullException.ThrowIfNull(segment);
         if (segment.Length == 0) return CanInsert(segment.Offset) ? [segment] : [];
         int end = segment.EndOffset;
         int cursor = segment.Offset;

@@ -1,4 +1,5 @@
 using VelaShell.Core.Archives;
+using VelaShell.Core.Resources;
 
 namespace VelaShell.ViewModels;
 
@@ -32,6 +33,17 @@ public sealed record ArchiveCompressAnswer(string Path, ArchiveEncryption? Encry
 /// <param name="Retry">上一次填的密码不对。</param>
 /// <param name="Remote">在服务器上解压:密码限可打印 ASCII,并提示会在服务器的进程列表里出现。</param>
 public sealed record ArchivePasswordPrompt(string ArchiveName, bool Retry, bool Remote);
+
+/// <summary>两个文件栏共用的解压结果文案。</summary>
+internal static class ArchiveMessages
+{
+    /// <summary>一边是文件夹、一边不是的同名项没有替换:点名前三个。</summary>
+    public static string Mismatched(IReadOnlyList<string> items)
+    {
+        string sample = string.Join(", ", items.Take(3)) + (items.Count > 3 ? ", …" : string.Empty);
+        return Strings.Format("Archive_MismatchedKept", items.Count, sample);
+    }
+}
 
 /// <summary>两个文件栏共用的弹窗流程。</summary>
 internal static class ArchivePromptFlow
