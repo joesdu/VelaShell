@@ -11009,4 +11009,8 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目錄</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建議清單或行內幽靈可見時</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>命令歷史</value></data>
+  <data name="Sftp_ConfirmUnavailable" xml:space="preserve"><value>檔案瀏覽器的確認視窗無法使用，無法確認覆寫，此批次未上傳。</value></data>
+  <data name="Sc_FileRenameCommit" xml:space="preserve"><value>確認重新命名</value></data>
+  <data name="Sc_FileRenameCancel" xml:space="preserve"><value>取消重新命名</value></data>
+  <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>原位編輯檔案名稱時</value></data>
 </root>

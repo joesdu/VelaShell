@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
+using VelaShell.Controls;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
 using VelaShell.Services;
@@ -60,6 +61,11 @@ public partial class LocalPathPickerDialog : Window
         ViewModel = viewModel;
         DataContext = ViewModel;
         Picker = new(viewModel, store, context);
+        _rename = new(this, FileList,
+            entry => entry is { IsParentEntry: false } && ViewModel.Entries.Contains(entry) && ViewModel.SelectedEntries.Count == 1,
+            CommitRenameAsync);
+        ViewModel.RenameRequested += OnRenameRequested;
+        ViewModel.PropertyChanged += OnRenameContextChanged;
         MappingList.ItemsSource = Picker.Mappings;
         Picker.Changed += OnPickerChanged;
         UploadTargetText.Text = context is null ? string.Empty
@@ -74,7 +80,7 @@ public partial class LocalPathPickerDialog : Window
             FileList,
             Marquee,
             item => item is LocalFileEntry { IsParentEntry: false },
-            e => !IsCheckBoxSource(e.Source)
+            e => !IsCheckBoxSource(e.Source) && !InlineFileNameEditor.IsInput(e.Source)
         );
 
         // 键入定位:在窗口里直接敲文件名开头几个字母就选中它,资源管理器同款。
@@ -133,6 +139,7 @@ public partial class LocalPathPickerDialog : Window
                 return;
             }
             field = value;
+            _rename.Cancel();
             bool icons = value == LocalPickerView.Icons;
             FileList.Classes.Set("tiles", icons);
             FileList.ItemTemplate = (IDataTemplate)Resources[icons ? "TileTemplate" : "RowTemplate"]!;
@@ -146,6 +153,9 @@ public partial class LocalPathPickerDialog : Window
     /// <summary>关窗时务必收起框选,否则自动滚动的计时器会拽着已关闭的窗口继续跑。</summary>
     protected override void OnClosed(EventArgs e)
     {
+        _rename.Cancel();
+        ViewModel.RenameRequested -= OnRenameRequested;
+        ViewModel.PropertyChanged -= OnRenameContextChanged;
         _closed = true;
         MappingContextMenu?.Close();
         _marquee.End();
@@ -287,6 +297,7 @@ public partial class LocalPathPickerDialog : Window
     /// <summary>双击目录进入;双击文件只切换勾选。</summary>
     private void OnFileDoubleTapped(object? sender, TappedEventArgs e)
     {
+        if (InlineFileNameEditor.IsInput(e.Source)) return;
         if (IsCheckBoxSource(e.Source)
             || (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not LocalFileEntry entry)
         {
@@ -306,6 +317,7 @@ public partial class LocalPathPickerDialog : Window
     /// </summary>
     private void OnFileListKeyDown(object? sender, KeyEventArgs e)
     {
+        if (InlineFileNameEditor.IsInput(e.Source)) return;
         if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None)
         {
             return;
@@ -524,6 +536,15 @@ public partial class LocalPathPickerDialog : Window
 
     private void OnDialogKeyDownTunnel(object? sender, KeyEventArgs e)
     {
+        if (InlineFileNameEditor.IsInput(e.Source)) return;
+        if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None
+            && ViewModel.SelectedEntries is [{ IsParentEntry: false } entry]
+            && FileList.IsKeyboardFocusWithin)
+        {
+            ViewModel.RenameCommand.Execute(entry).Subscribe(_ => { }, _ => { });
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.L && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             ViewModel.BeginPathEdit();
@@ -539,6 +560,7 @@ public partial class LocalPathPickerDialog : Window
     /// <summary>Esc 取消。</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (InlineFileNameEditor.IsInput(e.Source)) return;
         if (e.Key == Key.Escape)
         {
             _ = CloseAfterSaveAsync(null);

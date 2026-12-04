@@ -10530,4 +10530,8 @@ Open About and check for an update?</value></data>
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>Directory</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>While the suggestion list or inline ghost text is visible</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>Command history</value></data>
+  <data name="Sftp_ConfirmUnavailable" xml:space="preserve"><value>Cannot confirm replacement because the file browser confirmation window is unavailable. No files were uploaded.</value></data>
+  <data name="Sc_FileRenameCommit" xml:space="preserve"><value>Confirm rename</value></data>
+  <data name="Sc_FileRenameCancel" xml:space="preserve"><value>Cancel rename</value></data>
+  <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>While editing a file name inline</value></data>
 </root>

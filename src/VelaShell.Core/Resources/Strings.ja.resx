@@ -10524,4 +10524,8 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>ディレクトリ</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>候補リストまたは行内ゴーストの表示中</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>コマンド履歴</value></data>
+  <data name="Sftp_ConfirmUnavailable" xml:space="preserve"><value>ファイルブラウザーの確認ウィンドウを利用できないため、上書きを確認できません。このバッチはアップロードされませんでした。</value></data>
+  <data name="Sc_FileRenameCommit" xml:space="preserve"><value>名前の変更を確定</value></data>
+  <data name="Sc_FileRenameCancel" xml:space="preserve"><value>名前の変更を取り消す</value></data>
+  <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>ファイル名をその場で編集中</value></data>
 </root>

@@ -900,12 +900,12 @@ public class FileBrowserViewModelTests
     [TestCategory("FileBrowser")]
     public async Task Rename_RenamesWithinParentDirectory()
     {
-        _vm.PromptForText = (_, _) => Task.FromResult<string?>("renamed.txt");
         _sftpService
             .ListDirectoryAsync(_sessionId, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new List<RemoteFileInfo>()));
         var file = new RemoteFileInfoViewModel(CreateTestFiles()[1]); // /home/user/readme.txt
-        await _vm.RenameCommand.Execute(file).FirstAsync();
+        bool renamed = await _vm.CommitRenameAsync(file, "renamed.txt");
+        Assert.IsTrue(renamed);
         await _sftpService
             .Received(1)
             .RenameAsync(
@@ -926,10 +926,10 @@ public class FileBrowserViewModelTests
     [DataRow("nested\\name")]
     public async Task Rename_RejectsUnsafeLeafNameBeforeSftp(string name)
     {
-        _vm.PromptForText = (_, _) => Task.FromResult<string?>(name);
         var file = new RemoteFileInfoViewModel(CreateTestFiles()[1]);
 
-        await _vm.RenameCommand.Execute(file).FirstAsync();
+        bool renamed = await _vm.CommitRenameAsync(file, name);
+        Assert.IsFalse(renamed);
 
         Assert.AreEqual(Strings.Get("KeySvc_InvalidName"), _vm.ErrorMessage);
         await _sftpService

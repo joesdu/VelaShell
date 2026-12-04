@@ -504,6 +504,8 @@ only genuinely empty list space starts marquee selection. Preserve Ctrl/Shift mu
 scrollbars and column splitters. Internal pane transfers keep their original source snapshot. Local lists and
 the upload picker retain their existing marquee policy; other platforms retain their existing remote gestures.
 
+**Inline filename editor:** Name labels in file panes and upload-picker rows/tiles share `InlineFileNameEditor`. Slow repeated name clicks, F2 and Rename enter the same input. The 22px input fits a 28px row, uses `VelaBgInput`, `VelaTextPrimary`, `VelaAccent`, `VelaUiMonoFont` and `VelaFontSize11`, and stays within the name column or tile. Enter and focus loss commit once; Esc cancels. Invalid drafts remain editable. Text editing is excluded from file activation, marquee selection, type-ahead and drag initiation. Fast double-click activation keeps its original meaning.
+
 **Parent row (`..`):** `VelaBgHover` background, no bottom border
 
 **Hover:** `VelaBgHover` on `Border.file-row:pointerover` (scoped to avoid context menu bleed)

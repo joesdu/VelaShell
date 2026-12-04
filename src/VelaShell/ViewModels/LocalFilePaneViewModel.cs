@@ -47,7 +47,12 @@ public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
         DeleteItemCommand = ReactiveCommand.CreateFromTask<LocalFileEntry>(entry => DeleteItemAsync(entry, _lifetime.Token));
         DeleteSelectedCommand = ReactiveCommand.CreateFromTask(() => DeleteSelectedAsync(_lifetime.Token));
         UploadSelectedCommand = ReactiveCommand.CreateFromTask(() => UploadSelectedAsync?.Invoke() ?? Task.CompletedTask);
-        RenameCommand = ReactiveCommand.CreateFromTask<LocalFileEntry>(entry => RenameAsync(entry, _lifetime.Token));
+        RenameCommand = ReactiveCommand.Create<LocalFileEntry>(entry =>
+        {
+            LocalFileEntry? target = entry ?? (SelectedEntries.Count == 1 ? SelectedEntries[0] : null);
+            if (target is { IsParentEntry: false } && SelectedEntries.Count <= 1)
+                RenameRequested?.Invoke(target);
+        });
         NewFolderCommand = ReactiveCommand.CreateFromTask(() => NewFolderAsync(_lifetime.Token));
         NewFileCommand = ReactiveCommand.CreateFromTask(() => NewFileAsync(_lifetime.Token));
         OpenItemCommand = ReactiveCommand.CreateFromTask<LocalFileEntry>(entry => OpenItemAsync(entry, _lifetime.Token));
@@ -141,6 +146,9 @@ public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
 
     /// <summary>就地重命名选中的本地条目。</summary>
     public ReactiveCommand<LocalFileEntry, RxVoid> RenameCommand { get; }
+
+    /// <summary>请求本地栏在该条目的名称位置开始编辑。</summary>
+    public event Action<LocalFileEntry>? RenameRequested;
 
     /// <summary>在当前目录中创建新文件夹。</summary>
     public ReactiveCommand<RxVoid, RxVoid> NewFolderCommand { get; }
@@ -1071,34 +1079,43 @@ public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
 
     private static StringComparer PathComparisonComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private async Task RenameAsync(LocalFileEntry? entry, CancellationToken cancellationToken = default)
+    /// <summary>提交原位编辑的名称;成功后刷新,失败时保留错误与编辑草稿。</summary>
+    internal async Task<bool> CommitRenameAsync(LocalFileEntry entry, string newName, CancellationToken cancellationToken = default)
     {
-        entry ??= SelectedEntries.FirstOrDefault(static e => !e.IsParentEntry);
-        if (PromptForText is null || entry is null || entry.IsParentEntry)
-        {
-            return;
-        }
-        string? newName = await PromptForText("Rename", entry.Name);
-        if (string.IsNullOrWhiteSpace(newName) || newName.Trim() == entry.Name)
-        {
-            return;
-        }
+        if (entry.IsParentEntry) return false;
         string trimmedName = newName.Trim();
+        if (trimmedName == entry.Name) return true;
         if (!LocalPathSafety.IsSafeLeafName(trimmedName))
         {
             ErrorMessage = Strings.Get("KeySvc_InvalidName");
-            return;
+            return false;
         }
         string target = Path.Combine(ParentOf(entry.FullPath), trimmedName);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        string directoryAtStart = CurrentPath;
         try
         {
             ErrorMessage = null;
-            await _fileSystem.MoveAsync(entry.FullPath, target, cancellationToken);
-            await RefreshAsync(cancellationToken);
+            await _fileSystem.MoveAsync(entry.FullPath, target, cancellation.Token);
+            if (!cancellation.IsCancellationRequested && CurrentPath == directoryAtStart)
+            {
+                await RefreshAsync(cancellation.Token);
+                if (Entries.FirstOrDefault(item => item.FullPath == target) is { } renamed)
+                {
+                    SelectedEntries.Clear();
+                    SelectedEntries.Add(renamed);
+                }
+            }
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return false;
         }
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
+            return false;
         }
     }
 

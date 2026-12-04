@@ -10524,4 +10524,8 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>디렉터리</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>후보 목록 또는 인라인 고스트가 표시될 때</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>명령 기록</value></data>
+  <data name="Sftp_ConfirmUnavailable" xml:space="preserve"><value>파일 브라우저 확인 창을 사용할 수 없어 덮어쓰기를 확인할 수 없습니다. 이 일괄 작업은 업로드되지 않았습니다.</value></data>
+  <data name="Sc_FileRenameCommit" xml:space="preserve"><value>이름 변경 확인</value></data>
+  <data name="Sc_FileRenameCancel" xml:space="preserve"><value>이름 변경 취소</value></data>
+  <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>파일 이름을 제자리에서 편집 중일 때</value></data>
 </root>

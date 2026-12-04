@@ -11009,4 +11009,8 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目录</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建议列表或行内幽灵可见时</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>命令历史</value></data>
+  <data name="Sftp_ConfirmUnavailable" xml:space="preserve"><value>文件浏览器的确认窗口不可用，无法确认覆盖，本批次未上传。</value></data>
+  <data name="Sc_FileRenameCommit" xml:space="preserve"><value>确认重命名</value></data>
+  <data name="Sc_FileRenameCancel" xml:space="preserve"><value>取消重命名</value></data>
+  <data name="Sc_NoteFileRenameEditing" xml:space="preserve"><value>文件名原位编辑时</value></data>
 </root>
