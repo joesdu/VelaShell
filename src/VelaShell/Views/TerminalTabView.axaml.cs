@@ -685,9 +685,9 @@ public partial class TerminalTabView : UserControl
 
     private static CommandSuggestion[] FilterSuggestions(
         string input, IReadOnlyList<CommandSuggestion> items, bool historyOnly) =>
-        items.Where(item => historyOnly
+        [.. items.Where(item => historyOnly
             ? item.Text.Contains(input, StringComparison.OrdinalIgnoreCase)
-            : item.Text.Length > input.Length && item.Text.StartsWith(input, StringComparison.Ordinal)).ToArray();
+            : item.Text.Length > input.Length && item.Text.StartsWith(input, StringComparison.Ordinal))];
 
     private void OnTrackedInputChanged()
     {

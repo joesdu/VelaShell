@@ -90,7 +90,7 @@ public sealed partial class RemoteDragOutTests
         IReadOnlyList<string>? staged = await _vm.StageForExternalDragAsync([Entry("one.txt"), Entry("two.txt")], _root);
 
         Assert.IsNotNull(staged);
-        CollectionAssert.AreEqual(new[] { Path.Combine(_root, "one.txt"), Path.Combine(_root, "two.txt") }, staged.ToArray());
+        Assert.AreSequenceEqual([Path.Combine(_root, "one.txt"), Path.Combine(_root, "two.txt")], [.. staged]);
         Assert.IsTrue(staged.All(File.Exists));
 
         _sftp.ClearReceivedCalls();

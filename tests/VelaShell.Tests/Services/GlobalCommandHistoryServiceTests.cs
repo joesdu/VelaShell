@@ -73,9 +73,9 @@ public sealed class GlobalCommandHistoryServiceTests
         tracker.OnSubmitted("ls", T0);
         tracker.OnSubmitted("pwd", T0.AddSeconds(3));
 
-        Assert.AreSequenceEqual(new[] { "ls", "pwd" }, history.Entries.Select(e => e.Command).ToArray());
+        Assert.AreSequenceEqual(["ls", "pwd"], [.. history.Entries.Select(e => e.Command)]);
         Assert.IsTrue(history.Entries.All(e => e.ExitCode is null && e.DurationMs is null), "没有 C / D:退出码未知,不当成功");
-        Assert.IsFalse(history.Entries.Any(e => e.IsFailure));
+        Assert.DoesNotContain(e => e.IsFailure, history.Entries);
     }
 
     [TestMethod]
@@ -90,7 +90,7 @@ public sealed class GlobalCommandHistoryServiceTests
         // 退出 ssh 之后外层的 D 才到:不能算到 uptime 头上(它没见过 C)。
         tracker.OnFinished(0, T0.AddSeconds(9));
 
-        Assert.AreEqual(2, history.Entries.Count);
+        Assert.HasCount(2, history.Entries);
         Assert.IsNull(history.Entries[0].ExitCode, "被下一条顶掉的那条照记,退出码未知");
         Assert.IsNull(history.Entries[1].ExitCode, "没见过 C 的那条不认外层的 D");
     }
@@ -186,7 +186,7 @@ public sealed class GlobalCommandHistoryServiceTests
         tracker.OnFinished(6, T0.AddSeconds(2));
         tracker.OnSubmitted("pwd", T0.AddSeconds(2.1));
 
-        Assert.AreSequenceEqual(new[] { "ls", "pwd" }, history.Entries.Select(e => e.Command).ToArray());
+        Assert.AreSequenceEqual(["ls", "pwd"], [.. history.Entries.Select(e => e.Command)]);
         Assert.IsTrue(history.Entries.All(e => e.ExitCode is null), "不记的那一行的 C / D 不能被前后两条认领");
     }
 
@@ -219,13 +219,13 @@ public sealed class GlobalCommandHistoryServiceTests
         history.Complete(first, 1, TimeSpan.FromSeconds(1));
 
         Assert.AreEqual(0, changes);
-        Assert.IsFalse(history.Entries.Contains(first));
+        Assert.DoesNotContain(first, history.Entries);
     }
 
     [TestMethod]
     public async Task Persistence_RoundTripsAcrossAReopen_InChunks()
     {
-        Guid profile = Guid.NewGuid();
+        var profile = Guid.NewGuid();
         using (var engine = new SonnetDbEngine(_root))
         {
             var history = new GlobalCommandHistoryService(new SonnetDbAppDataStore(engine), Timeout.InfiniteTimeSpan);
@@ -280,7 +280,7 @@ public sealed class GlobalCommandHistoryServiceTests
         history.Record("one more", "h", null, null, T0);
         await history.FlushAsync();
 
-        Assert.AreSequenceEqual(new[] { GlobalCommandHistoryService.DocumentId(3) }, store.Upserts.ToArray(),
+        Assert.AreSequenceEqual([GlobalCommandHistoryService.DocumentId(3)], [.. store.Upserts],
             "新命令只落在最后一段,前面几段不重写");
     }
 
@@ -331,10 +331,10 @@ public sealed class GlobalCommandHistoryServiceTests
         await history.LoadAsync();
         await history.FlushAsync();
 
-        Assert.AreSequenceEqual(new[] { "old", "early" }, history.Entries.Select(e => e.Command).ToArray());
+        Assert.AreSequenceEqual(["old", "early"], [.. history.Entries.Select(e => e.Command)]);
         var reloaded = new GlobalCommandHistoryService(store, Timeout.InfiniteTimeSpan);
         await reloaded.LoadAsync();
-        Assert.AreSequenceEqual(new[] { "old", "early" }, reloaded.Entries.Select(e => e.Command).ToArray());
+        Assert.AreSequenceEqual(["old", "early"], [.. reloaded.Entries.Select(e => e.Command)]);
     }
 
     /// <summary>内存里的文档存储:记下每次写了哪份文档。</summary>

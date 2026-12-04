@@ -1296,7 +1296,7 @@ public class SftpServiceTests
 
         IReadOnlyList<string> names = await _sftpService.ListSubdirectoryNamesAsync(_sessionId, "/work");
 
-        CollectionAssert.AreEqual(new[] { "src" }, names.ToArray());
+        Assert.AreSequenceEqual(["src"], [.. names]);
         await sshClient.DidNotReceive().RunCommandAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _sftpClient.DidNotReceive().LookupNamesAsync(
             Arg.Any<IReadOnlyList<int>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>());

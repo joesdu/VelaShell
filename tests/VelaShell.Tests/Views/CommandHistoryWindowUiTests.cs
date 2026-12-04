@@ -44,21 +44,21 @@ public sealed class CommandHistoryWindowUiTests
         using var vm = new CommandHistoryViewModel(Sample(), () => null, _ => true);
 
         Assert.AreSequenceEqual(
-            new[] { "Get-Process nginx", "psql -c 'select 1'", "nginx -t", "sudo systemctl restart nginx" }, Commands(vm),
+            ["Get-Process nginx", "psql -c 'select 1'", "nginx -t", "sudo systemctl restart nginx"], Commands(vm),
             "最新的在最上面");
 
         vm.SearchText = "NGINX";
         Assert.HasCount(3, vm.Rows);
 
         vm.SearchText = "  restart   NGINX ";
-        Assert.AreSequenceEqual(new[] { "sudo systemctl restart nginx" }, Commands(vm), "两个词都得命中");
+        Assert.AreSequenceEqual(["sudo systemctl restart nginx"], Commands(vm), "两个词都得命中");
 
         vm.SearchText = "nginx db-1";
         Assert.IsEmpty(vm.Rows);
         Assert.IsTrue(vm.IsEmpty);
 
         vm.SearchText = "postgresql";
-        Assert.AreSequenceEqual(new[] { "psql -c 'select 1'" }, Commands(vm), "目录里命中也算");
+        Assert.AreSequenceEqual(["psql -c 'select 1'"], Commands(vm), "目录里命中也算");
     }
 
     [TestMethod]
@@ -68,19 +68,19 @@ public sealed class CommandHistoryWindowUiTests
         using var vm = new CommandHistoryViewModel(Sample(), () => current, _ => true);
 
         vm.ScopeIndex = CommandHistoryViewModel.ScopeCurrentHost;
-        Assert.AreSequenceEqual(new[] { "nginx -t", "sudo systemctl restart nginx" }, Commands(vm));
+        Assert.AreSequenceEqual(["nginx -t", "sudo systemctl restart nginx"], Commands(vm));
 
         vm.OnlyFailed = true;
-        Assert.AreSequenceEqual(new[] { "nginx -t" }, Commands(vm), "退出码未知的不算失败");
+        Assert.AreSequenceEqual(["nginx -t"], Commands(vm), "退出码未知的不算失败");
 
         vm.ScopeIndex = CommandHistoryViewModel.ScopeAllHosts;
-        Assert.AreSequenceEqual(new[] { "nginx -t" }, Commands(vm));
+        Assert.AreSequenceEqual(["nginx -t"], Commands(vm));
 
         // 本地终端按 shell 名认主机。
         current = new CommandOrigin("PowerShell", null, null);
         vm.OnlyFailed = false;
         vm.ScopeIndex = CommandHistoryViewModel.ScopeCurrentHost;
-        Assert.AreSequenceEqual(new[] { "Get-Process nginx" }, Commands(vm));
+        Assert.AreSequenceEqual(["Get-Process nginx"], Commands(vm));
 
         // 没有活动终端:「当前会话」筛不出东西,状态行说明原因。
         current = null;
@@ -115,7 +115,7 @@ public sealed class CommandHistoryWindowUiTests
         vm.SelectedRow = vm.Rows[^1];
         Assert.IsTrue(vm.InsertSelected());
 
-        Assert.AreSequenceEqual(new[] { "sudo systemctl restart nginx" }, inserted.ToArray());
+        Assert.AreSequenceEqual(["sudo systemctl restart nginx"], [.. inserted]);
     }
 
     [TestMethod]

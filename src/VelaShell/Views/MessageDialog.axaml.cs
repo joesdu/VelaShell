@@ -126,6 +126,8 @@ public partial class MessageDialog : Window
     /// 这类弹窗可能在用户正往终端里打字时弹出,顺手的一个回车只能是拒绝(与 agent 签名确认框同一约定)。
     /// <c>confirmDelay</c> 同为这类弹窗而设:窗口弹出后确认键先灰着这么久 —— 弹出那一瞬鼠标恰好落在确认键上,
     /// 原本要点别处的那一下不能变成批准(#616–#636 复审④)。
+    /// <c>configureConfirm</c> 在弹窗显示前拿到确认键:表单类内容(如压缩的密码与确认密码)用它按输入启用 / 禁用确认键,
+    /// 禁用时回车也不会确认。不要和 <c>confirmDelay</c> 同时用(两者都写 IsEnabled)。
     /// </remarks>
     public static Task<bool> ShowCustomAsync(Window owner,
         string title,
@@ -135,7 +137,8 @@ public partial class MessageDialog : Window
         bool showCancel = true,
         MessageDialogKind kind = MessageDialogKind.Info,
         bool cancelIsDefault = false,
-        TimeSpan confirmDelay = default)
+        TimeSpan confirmDelay = default,
+        Action<Button>? configureConfirm = null)
     {
         var dialog = new MessageDialog();
         dialog.Configure(title, null, kind, confirmText ?? Strings.OK,
@@ -154,6 +157,7 @@ public partial class MessageDialog : Window
             dialog.ConfirmButton.IsEnabled = false;
             dialog.Opened += (_, _) => DispatcherTimer.RunOnce(() => dialog.ConfirmButton.IsEnabled = true, confirmDelay);
         }
+        configureConfirm?.Invoke(dialog.ConfirmButton);
         return dialog.ShowDialog<bool>(owner);
     }
 

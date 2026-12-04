@@ -36,7 +36,7 @@ public class Osc133CommandEventsTests
 
         Feed(e, A + "$ " + B + "false\r\n" + C + D(1) + A + "$ " + B);
 
-        Assert.AreSequenceEqual(new[] { "C", "D:1" }, events, "A 在 D 之后到来时命令已经结束,不再补报。");
+        Assert.AreSequenceEqual(["C", "D:1"], events, "A 在 D 之后到来时命令已经结束,不再补报。");
         Assert.IsFalse(e.IsCommandRunning);
     }
 
@@ -47,7 +47,7 @@ public class Osc133CommandEventsTests
 
         Feed(e, A + "$ " + B + "sleep 10\r\n" + C);
 
-        Assert.AreSequenceEqual(new[] { "C" }, events);
+        Assert.AreSequenceEqual(["C"], events);
         Assert.IsTrue(e.IsCommandRunning);
     }
 
@@ -61,7 +61,7 @@ public class Osc133CommandEventsTests
         // 再来一个 A(重绘提示符):没有在跑的命令,不再补报。
         Feed(e, A + "$ " + B);
 
-        Assert.AreSequenceEqual(new[] { "C", "D:?" }, events);
+        Assert.AreSequenceEqual(["C", "D:?"], events);
     }
 
     [TestMethod]
@@ -72,7 +72,7 @@ public class Osc133CommandEventsTests
         Feed(e, A + "$ " + B + "x\r\n" + C + "\e]133;D\e\\");
         Feed(e, A + "$ " + B + "y\r\n" + C + "\e]133;D;aid=7\e\\");
 
-        Assert.AreSequenceEqual(new[] { "C", "D:?", "C", "D:?" }, events, "aid=7 里的 7 不是退出码。");
+        Assert.AreSequenceEqual(["C", "D:?", "C", "D:?"], events, "aid=7 里的 7 不是退出码。");
     }
 
     [TestMethod]
@@ -83,7 +83,7 @@ public class Osc133CommandEventsTests
         // bash 的集成每画一次提示符都发 D;$?(空回车也发):事件照报,算不算数由消费者判断。
         Feed(e, D(0) + A + "$ " + B);
 
-        Assert.AreSequenceEqual(new[] { "D:0" }, events);
+        Assert.AreSequenceEqual(["D:0"], events);
     }
 
     [TestMethod]
@@ -93,6 +93,6 @@ public class Osc133CommandEventsTests
 
         Feed(e, "\e]633;A\e\\$ \e]633;B\e\\make\r\n\e]633;C\e\\\e]633;D;2\e\\");
 
-        Assert.AreSequenceEqual(new[] { "C", "D:2" }, events);
+        Assert.AreSequenceEqual(["C", "D:2"], events);
     }
 }

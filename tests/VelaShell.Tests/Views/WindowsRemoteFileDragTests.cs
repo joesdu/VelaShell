@@ -40,7 +40,7 @@ public sealed class WindowsRemoteFileDragTests
         FORMATETC contents = WindowsRemoteFileDrag.Format(WindowsRemoteFileDrag.ContentsFormat, TYMED.TYMED_ISTREAM, 0);
         Assert.AreEqual(0, data.QueryGetData(ref contents));
         Assert.ThrowsExactly<COMException>(() => data.GetData(ref contents, out _));
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
         nint unknown = Marshal.GetComInterfaceForObject(data, typeof(IDataObject));
         try
         {
@@ -61,7 +61,7 @@ public sealed class WindowsRemoteFileDragTests
             {
                 byte[] bytes = await Task.Run(() => ReadNative(streamPointer));
                 Assert.AreEqual("abc", System.Text.Encoding.UTF8.GetString(bytes));
-                Assert.AreEqual(1, tree.Downloads);
+                Assert.AreEqual(1, tree._downloads);
                 Assert.IsFalse(download.IsCompleted, "Reading the cache is not confirmation that the Shell saved the file.");
                 data.EndOperation(0, 0, 1);
                 Assert.IsTrue(download.IsCompleted);
@@ -109,7 +109,7 @@ public sealed class WindowsRemoteFileDragTests
         ui.Start();
         Assert.IsTrue(ui.Join(TimeSpan.FromSeconds(15)), "Exporting the stream must not hang the UI apartment.");
         if (failure is not null) { ExceptionDispatchInfo.Capture(failure).Throw(); }
-        Assert.AreEqual(1, tree.Downloads);
+        Assert.AreEqual(1, tree._downloads);
         data.EndOperation(0, 0, 1);
         Assert.IsTrue(download.IsCompleted);
         GC.KeepAlive(data);
@@ -137,7 +137,7 @@ public sealed class WindowsRemoteFileDragTests
             stream.Seek(0, 0, 0);
             await Task.Run(() => stream.Read(bytes, 2, 0));
             Assert.AreEqual("ab", System.Text.Encoding.UTF8.GetString(bytes));
-            Assert.AreEqual(1, tree.Downloads);
+            Assert.AreEqual(1, tree._downloads);
             stream.Seek(0, 0, 0);
             using var received = new MemoryStream();
             stream.CopyTo(new WriteTarget(received), -1, 0, 0);
@@ -177,7 +177,7 @@ public sealed class WindowsRemoteFileDragTests
         Assert.AreEqual(0, formats.Next(5, received, fetched));
         Assert.AreEqual(5, fetched[0]);
         Assert.AreEqual(1, formats.Next(1, received, fetched));
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
         GC.KeepAlive(data);
     }
 
@@ -209,7 +209,7 @@ public sealed class WindowsRemoteFileDragTests
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5)));
         if (failure is not null) { ExceptionDispatchInfo.Capture(failure).Throw(); }
-        Assert.AreEqual(0, tree.Downloads);
+        Assert.AreEqual(0, tree._downloads);
     }
 
     [SupportedOSPlatform("windows")]

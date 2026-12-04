@@ -207,7 +207,7 @@ public sealed class FileBrowserMarqueeUiTests
             window.MouseMove(end, RawInputModifiers.LeftMouseButton);
             PumpUntil(() => exported.Length > 0 || vm.ErrorMessage is not null);
             Assert.IsNull(vm.ErrorMessage);
-            Assert.AreSequenceEqual(new[] { "f1.txt", "f2.txt", "f3.txt" }, exported);
+            Assert.AreSequenceEqual(["f1.txt", "f2.txt", "f3.txt"], exported);
             Border overlay = window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "MarqueeOverlay");
             Assert.IsFalse(overlay.IsVisible);
             window.MouseUp(end, MouseButton.Left);
@@ -234,7 +234,7 @@ public sealed class FileBrowserMarqueeUiTests
             window.MouseMove(end);
             Pump(window);
             window.MouseUp(end, MouseButton.Left);
-            Assert.AreSequenceEqual(new[] { "f2.txt", "f3.txt", "f4.txt" }, vm.SelectedFiles.Select(file => file.Name).ToArray(), SequenceOrder.InAnyOrder);
+            Assert.AreSequenceEqual(["f2.txt", "f3.txt", "f4.txt"], [.. vm.SelectedFiles.Select(file => file.Name)], SequenceOrder.InAnyOrder);
             Assert.AreEqual(0, exports);
         }, external: true, configure: (view, _) => view.StartExternalDrag = (download, _) =>
         {
@@ -278,8 +278,8 @@ public sealed class FileBrowserMarqueeUiTests
             window.MouseDown(third, MouseButton.Left, modifier);
             window.MouseMove(third + new Point(20, 12), modifier | RawInputModifiers.LeftMouseButton);
             PumpUntil(() => exported.Length > 0);
-            Assert.AreSequenceEqual(modifier == RawInputModifiers.Control ? new[] { "f1.txt", "f3.txt" }
-                : new[] { "f1.txt", "f2.txt", "f3.txt" }, exported);
+            Assert.AreSequenceEqual(modifier == RawInputModifiers.Control ? ["f1.txt", "f3.txt"]
+                : ["f1.txt", "f2.txt", "f3.txt"], exported);
             window.MouseUp(third + new Point(20, 12), MouseButton.Left, modifier);
         }, external: true, configure: (view, _) => view.StartExternalDrag = (download, _) =>
         {

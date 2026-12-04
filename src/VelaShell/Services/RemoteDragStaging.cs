@@ -31,7 +31,7 @@ internal sealed class RemoteDragStaging : IDisposable
         System.IO.Directory.CreateDirectory(root);
         if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new IOException(VelaShell.Core.Resources.Strings.Get("Sftp_DragUnsafeCache"));
+            throw new IOException(Core.Resources.Strings.Get("Sftp_DragUnsafeCache"));
         }
         string directory = Path.Combine(root, Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(directory);

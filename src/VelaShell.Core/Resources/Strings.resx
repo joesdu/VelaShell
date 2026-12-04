@@ -10604,4 +10604,81 @@ Open About and check for an update?</value></data>
   <data name="Sftp_ArchiveFailed" xml:space="preserve">
     <value>Compress/extract failed: {0}</value>
   </data>
+  <data name="Local_CompressRar" xml:space="preserve">
+    <value>RAR archive (.rar, WinRAR)</value>
+  </data>
+  <data name="Local_Compressing" xml:space="preserve">
+    <value>Compressing…</value>
+  </data>
+  <data name="Local_ArchiveToolMissingTitle" xml:space="preserve">
+    <value>{0} is not installed on this computer</value>
+  </data>
+  <data name="Local_ArchiveToolMissingBody" xml:space="preserve">
+    <value>This operation needs {0} on this computer. Install it in a terminal, then try again:
+
+{1}</value>
+  </data>
+  <data name="Local_ArchiveToolMissingBodyGeneric" xml:space="preserve">
+    <value>This operation needs {0} on this computer. Install it with the system package manager, then try again</value>
+  </data>
+  <data name="Local_ArchiveUnsupported" xml:space="preserve">
+    <value>No tool on this computer can handle this archive format. On Windows, RAR, 7z, tar.bz2 and tar.xz need WinRAR; without it, the built-in tar cannot handle paths with characters outside the system code page</value>
+  </data>
+  <data name="Local_ArchivePasswordProtected" xml:space="preserve">
+    <value>&quot;{0}&quot; is password-protected and no tool here can decrypt this kind of archive; open it with an extraction tool that supports passwords (on Windows, installing WinRAR lets you enter the password here)</value>
+  </data>
+  <data name="Local_ArchiveSkippedEntries" xml:space="preserve">
+    <value>{0} entries were not extracted (names not allowed on this computer, paths outside the destination folder, or links): {1}</value>
+  </data>
+  <data name="Local_ArchiveInvalidPath" xml:space="preserve">
+    <value>Invalid path: {0}</value>
+  </data>
+  <data name="Archive_SetPassword" xml:space="preserve">
+    <value>Set a password</value>
+  </data>
+  <data name="Archive_Password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="Archive_ConfirmPassword" xml:space="preserve">
+    <value>Confirm password</value>
+  </data>
+  <data name="Archive_LegacyEncryption" xml:space="preserve">
+    <value>Compatible with older tools (legacy ZipCrypto, weak)</value>
+  </data>
+  <data name="Archive_AesHint" xml:space="preserve">
+    <value>AES-256 encryption. File names inside the zip stay visible. Opens with 7-Zip, WinRAR, Windows 11 and bsdtar; the unzip that ships with Linux cannot open it.</value>
+  </data>
+  <data name="Archive_LegacyHint" xml:space="preserve">
+    <value>Legacy ZipCrypto opens almost anywhere (including Windows Explorer and unzip) but can be cracked in minutes to hours. Use it only to keep out casual eyes. File names stay visible.</value>
+  </data>
+  <data name="Archive_RarHint" xml:space="preserve">
+    <value>AES-256 encryption with WinRAR; file names are encrypted too.</value>
+  </data>
+  <data name="Archive_RemoteProcessWarning" xml:space="preserve">
+    <value>The password is passed to zip / 7z / unzip on the server on the command line, so other users on that server can briefly see it in the process list. Printable ASCII only.</value>
+  </data>
+  <data name="Archive_RemoteAsciiOnly" xml:space="preserve">
+    <value>Passwords for archives on the server can only use printable ASCII characters (letters, digits, symbols and spaces).</value>
+  </data>
+  <data name="Archive_PasswordMismatch" xml:space="preserve">
+    <value>The two passwords do not match.</value>
+  </data>
+  <data name="Archive_PasswordTitle" xml:space="preserve">
+    <value>Enter password</value>
+  </data>
+  <data name="Archive_PasswordPrompt" xml:space="preserve">
+    <value>&quot;{0}&quot; is password-protected. Enter its password:</value>
+  </data>
+  <data name="Archive_PasswordRetry" xml:space="preserve">
+    <value>Wrong password (or the archive is damaged). Try again.</value>
+  </data>
+  <data name="Archive_PasswordNotStored" xml:space="preserve">
+    <value>VelaShell does not save this password. Cancel to skip this archive.</value>
+  </data>
+  <data name="Archive_EncryptionNeedsZip" xml:space="preserve">
+    <value>Only zip (and RAR) archives can have a password; tar and tar.gz have no encryption. Change the extension or clear the password.</value>
+  </data>
+  <data name="Sftp_CompressTarZst" xml:space="preserve">
+    <value>Zstandard TAR (.tar.zst)</value>
+  </data>
 </root>

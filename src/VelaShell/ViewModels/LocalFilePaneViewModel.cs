@@ -9,7 +9,7 @@ using VelaShell.Services;
 namespace VelaShell.ViewModels;
 
 /// <summary>SFTP 双栏文档本地侧的领域视图模型。</summary>
-public sealed class LocalFilePaneViewModel : ReactiveObject, IDisposable
+public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 {
     private readonly TransferOptions _transferOptions;
     private readonly ILocalFileSystem _fileSystem;

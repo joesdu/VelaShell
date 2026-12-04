@@ -315,8 +315,7 @@ public sealed class GhostCompletionCandidatesUiTests
         public TerminalTabViewModel Tab { get; }
         public TerminalTabView View { get; }
         public ListBox List => View.FindControl<ListBox>("SuggestList")!;
-        public CommandSuggestion[] Items => List.ItemsSource is IEnumerable<CommandSuggestion> items
-            ? items.ToArray() : [];
+        public CommandSuggestion[] Items => List.ItemsSource is IEnumerable<CommandSuggestion> items ? [.. items] : [];
         public int DirectoryRequests { get; private set; }
 
         public Harness(bool directories = true)
@@ -355,7 +354,7 @@ public sealed class GhostCompletionCandidatesUiTests
 
         public void Backspace(int count)
         {
-            Control.WriteInput(Enumerable.Repeat((byte)0x7f, count).ToArray());
+            Control.WriteInput([.. Enumerable.Repeat((byte)0x7f, count)]);
             Control.Feed(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("\b \b", count))));
         }
 

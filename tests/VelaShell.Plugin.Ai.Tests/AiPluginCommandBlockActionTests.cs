@@ -26,7 +26,7 @@ public sealed class AiPluginCommandBlockActionTests
             var loc = new Loc(context.Host.Locale);
             Assert.AreEqual(loc["BlockActionAsk"], action.Title);
             Assert.AreEqual(loc["BlockActionAskFailed"], action.FailedTitle);
-            Assert.IsFalse(context.RecordingCommands.Registered.Any(c => c.Id == ActionId),
+            Assert.DoesNotContain(c => c.Id == ActionId, context.RecordingCommands.Registered,
                 "不再是命令面板里的命令:它只在侧栏对着一条命令块时有意义。");
         }
         finally

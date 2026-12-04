@@ -35,8 +35,8 @@ public sealed partial class WindowsShellDragIntegrationTests
         foreach ((string library, string[] exports) in new[]
         {
             ("shell32.dll", new[] { "SHCreateItemFromParsingName" }),
-            ("ole32.dll", new[] { "OleInitialize", "OleUninitialize", "ReleaseStgMedium" }),
-            ("user32.dll", new[] { "PeekMessageW", "TranslateMessage", "DispatchMessageW", "GetAsyncKeyState", "GetSystemMetrics" }),
+            ("ole32.dll", ["OleInitialize", "OleUninitialize", "ReleaseStgMedium"]),
+            ("user32.dll", ["PeekMessageW", "TranslateMessage", "DispatchMessageW", "GetAsyncKeyState", "GetSystemMetrics"]),
         })
         {
             nint module = NativeLibrary.Load(library);
@@ -74,7 +74,7 @@ public sealed partial class WindowsShellDragIntegrationTests
                 uint effects = 1;
                 Marshal.ThrowExceptionForHR(target.DragEnter(dataPointer, 1, default, ref effects));
                 Assert.AreEqual(1u, effects & 1, "The real Shell folder must accept the copy.");
-                Assert.AreEqual(0, tree.Downloads, "Hovering over the destination must not fetch file contents.");
+                Assert.AreEqual(0, tree._downloads, "Hovering over the destination must not fetch file contents.");
                 data.InDragLoop = false;
                 download.PermitContents();
                 effects = 1;
@@ -91,7 +91,7 @@ public sealed partial class WindowsShellDragIntegrationTests
                 Assert.IsTrue(File.Exists(received), "The Shell must create the destination file.");
                 Assert.AreEqual("abc", File.ReadAllText(received));
                 Assert.IsTrue(Directory.Exists(Path.Combine(destination, "目录", "empty")));
-                Assert.AreEqual(1, tree.Downloads);
+                Assert.AreEqual(1, tree._downloads);
                 Assert.IsTrue(download.IsCompleted);
                 Assert.AreEqual(RemoteDragStage.Completed, updates.Last().Stage, "A successful Shell copy must settle as completed.");
             }

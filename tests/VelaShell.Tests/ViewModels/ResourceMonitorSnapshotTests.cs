@@ -35,7 +35,7 @@ public sealed class ResourceMonitorSnapshotTests
         metrics.CpuPercent = 80;
         service.GetMetricsAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<SessionMetrics?>(metrics));
         await vm.RefreshAsync();
-        CollectionAssert.AreEquivalent(new[] { nameof(vm.CpuPercent), nameof(vm.CpuText), nameof(vm.CpuWarn) }, changes);
+        Assert.AreSequenceEqual([nameof(vm.CpuPercent), nameof(vm.CpuText), nameof(vm.CpuWarn)], changes, SequenceOrder.InAnyOrder);
         Assert.IsTrue(vm.CpuWarn);
         Assert.AreSame(disks, vm.Disks);
         changes.Clear();

@@ -119,7 +119,7 @@ public sealed class RemoteArchiveServiceTests
                    throw new OperationCanceledException(cts.Token);
                });
 
-        RemoteArchiveOutcome outcome = await Service().CompressAsync(_session, RemoteArchiveFormat.Zip, "/srv/a.zip", ["/srv/a"], cts.Token);
+        RemoteArchiveOutcome outcome = await Service().CompressAsync(_session, RemoteArchiveFormat.Zip, "/srv/a.zip", ["/srv/a"], cancellationToken: cts.Token);
 
         Assert.AreEqual(RemoteArchiveStatus.Cancelled, outcome.Status);
     }

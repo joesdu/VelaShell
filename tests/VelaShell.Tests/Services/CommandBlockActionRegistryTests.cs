@@ -35,7 +35,7 @@ public sealed class CommandBlockActionRegistryTests
         registry.Register("a", Action("a.one", "One") with { FailedTitle = "Why" }, new MemoryLog());
 
         IReadOnlyList<CommandBlockMenuAction> snapshot = registry.Snapshot();
-        Assert.AreSequenceEqual(new[] { "a.one", "b.two" }, snapshot.Select(a => a.Id).ToArray());
+        Assert.AreSequenceEqual(["a.one", "b.two"], [.. snapshot.Select(a => a.Id)]);
         Assert.AreEqual("One", snapshot[0].Title, "同 id 再登记替换文字(换语言),位置不变。");
         Assert.AreEqual("Why", snapshot[0].FailedTitle);
         Assert.AreEqual("a", registry.OwnerOf("a.one"));
@@ -84,7 +84,7 @@ public sealed class CommandBlockActionRegistryTests
         {
             await Task.Delay(20);
         }
-        Assert.IsTrue(log.Messages.Any(m => m.Contains("a.boom", StringComparison.Ordinal)), "插件的异常记进它自己的日志,不冒到宿主。");
+        Assert.Contains(m => m.Contains("a.boom", StringComparison.Ordinal), log.Messages, "插件的异常记进它自己的日志,不冒到宿主。");
 
         Assert.IsFalse(registry.Invoke("a.gone", Block), "插件刚停用、动作已撤:不交。");
     }
@@ -136,7 +136,7 @@ public sealed class CommandBlockActionRegistryTests
 
         ai.Dispose();
 
-        Assert.AreSequenceEqual(new[] { "acme.notes.save" }, registry.Snapshot().Select(a => a.Id).ToArray());
+        Assert.AreSequenceEqual(["acme.notes.save"], [.. registry.Snapshot().Select(a => a.Id)]);
         Assert.ThrowsExactly<ObjectDisposedException>(() => ai.RegisterCommandBlockAction(Action("velashell.ai.ask")),
             "停用之后迟到的登记不该再挂上去。");
     }
@@ -144,7 +144,7 @@ public sealed class CommandBlockActionRegistryTests
     [TestMethod]
     public void ToPluginBlock_CopiesTheSnapshot_AndDropsABlankDirectory()
     {
-        Guid session = Guid.NewGuid();
+        var session = Guid.NewGuid();
         var snapshot = new CommandBlockSnapshot("make", new CommandOutput("boom", 1, 12, true), 2);
 
         TerminalCommandBlock block = MainWindowViewModel.ToPluginBlock(session, snapshot, "root@web-1", " ");

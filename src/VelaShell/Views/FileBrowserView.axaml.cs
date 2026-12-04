@@ -110,6 +110,8 @@ public partial class FileBrowserView : UserControl
             vm.ConfirmOverwrite = ConfirmOverwriteAsync;
             vm.ConfirmRemoteOverwrite = ConfirmRemoteOverwriteAsync;
             vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
+            vm.PromptCompress = PromptCompressAsync;
+            vm.PromptArchivePassword = PromptArchivePasswordAsync;
             vm.ShowArchiveToolMissing = ShowArchiveToolMissingAsync;
             // 列宽跨重启记忆(全局一份,见 FilePaneLayoutMemory)。
             FilePaneLayoutMemory.RestoreColumns(this, vm);
@@ -813,6 +815,12 @@ public partial class FileBrowserView : UserControl
     /// <summary>
     /// 远端缺压缩工具:说明缺什么、给出安装命令;认得包管理器时多一个「复制安装命令」,点了把命令放进剪贴板。
     /// </summary>
+    private Task<ArchiveCompressAnswer?> PromptCompressAsync(ArchiveCompressPrompt prompt) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptCompressAsync(owner, prompt) : Task.FromResult<ArchiveCompressAnswer?>(null);
+
+    private Task<string?> PromptArchivePasswordAsync(ArchivePasswordPrompt prompt) =>
+        TopLevel.GetTopLevel(this) is Window owner ? ArchiveDialogs.PromptPasswordAsync(owner, prompt) : Task.FromResult<string?>(null);
+
     private async Task ShowArchiveToolMissingAsync(string tool, string? installCommand)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner)

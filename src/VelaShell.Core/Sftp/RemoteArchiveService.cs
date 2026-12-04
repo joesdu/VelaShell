@@ -1,4 +1,5 @@
 using System.Text;
+using VelaShell.Core.Archives;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 
@@ -28,6 +29,12 @@ public enum RemoteArchiveStatus
     /// <summary>路径编不进会话的文件名编码,没法原样交给命令:一条命令都没发。</summary>
     PathNotPassable,
 
+    /// <summary>压缩包有密码、还没给:问用户要密码后带上密码再来一次。没写任何文件。</summary>
+    PasswordRequired,
+
+    /// <summary>给的密码不对:再问一次。</summary>
+    WrongPassword,
+
     /// <summary>命令失败了,原因在 <see cref="RemoteArchiveOutcome.Detail" />(远端标准错误的原文)。</summary>
     Failed,
 }
@@ -53,12 +60,14 @@ public interface IRemoteArchiveService
     /// <param name="format">格式(<see cref="RemoteArchive.CompressFormats" /> 之一)。</param>
     /// <param name="outputPath">压缩包的绝对路径。</param>
     /// <param name="items">要压缩的条目的绝对路径。</param>
+    /// <param name="encryption">zip 的加密设置(AES-256 要远端有 7z,传统加密用 zip);null 不加密。密码限可打印 ASCII。</param>
     /// <param name="cancellationToken">取消即停(远端进程一并收掉,不留半截文件)。</param>
     Task<RemoteArchiveOutcome> CompressAsync(
         Guid sessionId,
         RemoteArchiveFormat format,
         string outputPath,
         IReadOnlyList<string> items,
+        ArchiveEncryption? encryption = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>把 <paramref name="archivePath" /> 解到 <paramref name="destinationDirectory" />(不存在就建,同名文件覆盖)。</summary>
@@ -66,12 +75,14 @@ public interface IRemoteArchiveService
     /// <param name="format">格式。</param>
     /// <param name="archivePath">压缩包的绝对路径。</param>
     /// <param name="destinationDirectory">目标目录的绝对路径。</param>
+    /// <param name="password">zip 的密码;null 先不给(包有密码时返回 <see cref="RemoteArchiveStatus.PasswordRequired" />)。限可打印 ASCII。</param>
     /// <param name="cancellationToken">取消即停。</param>
     Task<RemoteArchiveOutcome> ExtractAsync(
         Guid sessionId,
         RemoteArchiveFormat format,
         string archivePath,
         string destinationDirectory,
+        string? password = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -100,13 +111,14 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
         RemoteArchiveFormat format,
         string outputPath,
         IReadOnlyList<string> items,
+        ArchiveEncryption? encryption = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(outputPath);
         ArgumentNullException.ThrowIfNull(items);
         return RunAsync(
             sessionId,
-            (shell, encoding) => RemoteArchive.BuildCompressCommand(format, outputPath, items, shell, encoding),
+            (shell, encoding) => RemoteArchive.BuildCompressCommand(format, outputPath, items, shell, encoding, encryption: encryption),
             cancellationToken);
     }
 
@@ -116,13 +128,14 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
         RemoteArchiveFormat format,
         string archivePath,
         string destinationDirectory,
+        string? password = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(archivePath);
         ArgumentException.ThrowIfNullOrEmpty(destinationDirectory);
         return RunAsync(
             sessionId,
-            (shell, encoding) => RemoteArchive.BuildExtractCommand(format, archivePath, destinationDirectory, shell, encoding),
+            (shell, encoding) => RemoteArchive.BuildExtractCommand(format, archivePath, destinationDirectory, shell, encoding, password),
             cancellationToken);
     }
 
@@ -156,6 +169,7 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
         }
 
         RemoteToolMissing? missingTool = null;
+        bool? wrongPassword = null;
         var errors = new List<string>();
         try
         {
@@ -168,6 +182,10 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
                     {
                         missingTool = missing;
                     }
+                    else if (!isError && RemoteArchive.TryParsePassword(line, out bool wrong))
+                    {
+                        wrongPassword = wrong;
+                    }
                     else if (isError && errors.Count < MaxErrorLines && !string.IsNullOrWhiteSpace(line))
                     {
                         errors.Add(line.Trim());
@@ -178,6 +196,10 @@ public sealed class RemoteArchiveService(ISshConnectionService connections) : IR
             if (missingTool is not null)
             {
                 return new(RemoteArchiveStatus.ToolMissing, Missing: missingTool);
+            }
+            if (wrongPassword is { } wrongOne)
+            {
+                return new(wrongOne ? RemoteArchiveStatus.WrongPassword : RemoteArchiveStatus.PasswordRequired);
             }
             // 连 sh 都没有(127):同样是缺工具,只是探不到包管理器与提权方式。
             if (result.ExitCode == 127)

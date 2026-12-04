@@ -18,7 +18,7 @@ public sealed class DirectorySuggestionProviderTests
     {
         using var provider = new DirectorySuggestionProvider(() => "/work",
             (_, _) => Task.FromResult<IReadOnlyList<string>>(Names));
-        var result = await provider.GetSuggestionsAsync(input, 20);
+        IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
         Assert.IsNotNull(result);
         Assert.HasCount(expected, result);
         Assert.IsTrue(result.All(item => item.Text.StartsWith(input, StringComparison.Ordinal)
@@ -34,9 +34,9 @@ public sealed class DirectorySuggestionProviderTests
             Interlocked.Increment(ref calls);
             return Task.FromResult<IReadOnlyList<string>>(Names);
         });
-        foreach (var (input, count) in new[] { ("cd a", 6), ("cd aaa", 3), ("cd aaaaaaaaaaaa", 0), ("cd aa", 5), ("cd ", 6) })
+        foreach ((string? input, int count) in new[] { ("cd a", 6), ("cd aaa", 3), ("cd aaaaaaaaaaaa", 0), ("cd aa", 5), ("cd ", 6) })
         {
-            var result = await provider.GetSuggestionsAsync(input, 20);
+            IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
             Assert.HasCount(count, result!);
         }
         Assert.AreEqual(1, calls);
@@ -55,7 +55,7 @@ public sealed class DirectorySuggestionProviderTests
             requested = path;
             return Task.FromResult<IReadOnlyList<string>>(Names);
         });
-        var result = await provider.GetSuggestionsAsync(input, 20);
+        IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
         Assert.IsNotNull(result);
         Assert.AreEqual(parent, requested);
     }
@@ -68,7 +68,7 @@ public sealed class DirectorySuggestionProviderTests
     {
         using var provider = new DirectorySuggestionProvider(() => "/work",
             (_, _) => Task.FromResult<IReadOnlyList<string>>(["my folder"]));
-        var result = await provider.GetSuggestionsAsync(input, 20);
+        IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
         Assert.AreEqual(expected, result!.Single().Text);
     }
 
@@ -91,10 +91,10 @@ public sealed class DirectorySuggestionProviderTests
     {
         using var provider = new DirectorySuggestionProvider(() => "/work",
             (_, _) => Task.FromResult<IReadOnlyList<string>>([name, "xsafe"]), () => style);
-        var result = await provider.GetSuggestionsAsync(input, 20);
+        IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
         Assert.IsNotNull(result);
         Assert.ContainsSingle(result, "只剩安全的那一个。");
-        StringAssert.Contains(result.Single().Text, "xsafe");
+        Assert.Contains("xsafe", result.Single().Text);
     }
 
     [TestMethod]
@@ -107,7 +107,7 @@ public sealed class DirectorySuggestionProviderTests
     {
         using var provider = new DirectorySuggestionProvider(() => "/work",
             (_, _) => Task.FromResult<IReadOnlyList<string>>([name]), () => style);
-        var result = await provider.GetSuggestionsAsync(input, 20);
+        IReadOnlyList<CommandSuggestion>? result = await provider.GetSuggestionsAsync(input, 20);
         Assert.AreEqual(expected, result!.Single().Text);
     }
 
@@ -124,13 +124,13 @@ public sealed class DirectorySuggestionProviderTests
             return response.Task;
         });
         using var cancel = new CancellationTokenSource();
-        var first = provider.GetSuggestionsAsync("cd a", 20, cancel.Token);
-        var second = provider.GetSuggestionsAsync("cd aa", 20);
+        Task<IReadOnlyList<CommandSuggestion>?> first = provider.GetSuggestionsAsync("cd a", 20, cancel.Token);
+        Task<IReadOnlyList<CommandSuggestion>?> second = provider.GetSuggestionsAsync("cd aa", 20);
         await started.Task;
         cancel.Cancel();
         await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => first);
         response.SetResult(Names);
-        var result = await second;
+        IReadOnlyList<CommandSuggestion>? result = await second;
         Assert.HasCount(5, result!);
         Assert.AreEqual(1, calls);
     }
@@ -145,11 +145,11 @@ public sealed class DirectorySuggestionProviderTests
             started.TrySetResult(true);
             return response.Task;
         });
-        var request = provider.GetSuggestionsAsync("cd a", 20);
+        Task<IReadOnlyList<CommandSuggestion>?> request = provider.GetSuggestionsAsync("cd a", 20);
         await started.Task;
         provider.Reset();
         response.SetResult(Names);
-        var result = await request;
+        IReadOnlyList<CommandSuggestion>? result = await request;
         Assert.IsNull(result);
     }
 
@@ -162,16 +162,16 @@ public sealed class DirectorySuggestionProviderTests
             Interlocked.Increment(ref calls);
             return Task.FromResult<IReadOnlyList<string>>(Names);
         });
-        var sudo = await provider.GetSuggestionsAsync("sudo ", 20);
-        var compound = await provider.GetSuggestionsAsync("cd a; echo unsafe", 20);
-        var expansion = await provider.GetSuggestionsAsync("cd $HOME/a", 20);
+        IReadOnlyList<CommandSuggestion>? sudo = await provider.GetSuggestionsAsync("sudo ", 20);
+        IReadOnlyList<CommandSuggestion>? compound = await provider.GetSuggestionsAsync("cd a; echo unsafe", 20);
+        IReadOnlyList<CommandSuggestion>? expansion = await provider.GetSuggestionsAsync("cd $HOME/a", 20);
         Assert.IsNull(sudo);
         Assert.IsNull(compound);
         Assert.IsNull(expansion);
         Assert.AreEqual(0, calls);
         using var unknown = new DirectorySuggestionProvider(() => null,
             (_, _) => throw new AssertFailedException("No query without the terminal cwd."));
-        var missingContext = await unknown.GetSuggestionsAsync("cd a", 20);
+        IReadOnlyList<CommandSuggestion>? missingContext = await unknown.GetSuggestionsAsync("cd a", 20);
         Assert.IsNull(missingContext);
     }
 }

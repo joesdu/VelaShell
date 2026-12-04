@@ -42,6 +42,9 @@
     <Style Selector="ContentControl#BodyHost TextBlock.dim">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
     </Style>
+    <Style Selector="ContentControl#BodyHost TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
     <Style Selector="ContentControl#BodyHost TextBlock.mono">
       <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
     </Style>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Core.Archives;
 using VelaShell.Core.DirectorySync;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
@@ -112,7 +113,9 @@ public sealed class SftpDocumentViewModel : ReactiveObject, ISftpDocumentContent
         RemoteFiles.ApplyDisplayOptions(transferOptions);
         LocalFiles = new LocalFilePaneViewModel(transferOptions)
         {
-            UploadSelectedAsync = () => UploadSelectedAsync()
+            UploadSelectedAsync = () => UploadSelectedAsync(),
+            // 右键「压缩为」「解压到」:只在双栏文件标签的本地栏挂(本地路径选择框里不挂)。
+            ArchiveService = new LocalArchiveService(),
         };
         RemoteFiles.PickFolderForDownload = () => Task.FromResult<string?>(LocalFiles.CurrentPath);
         UploadSelectedCommand = ReactiveCommand.CreateFromTask(UploadSelectedAsync);
