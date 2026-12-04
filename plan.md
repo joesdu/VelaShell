@@ -4318,3 +4318,10 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **文档**：同步设计系统、中英用户手册与 velashell-docs 中英交互规格、快捷键和设置审计；中央文档 6 个文件的 120 条相对链接检查可达。原工作区 16 个已修改／新增文件的 SHA256 均与开工快照一致。
 - **最终验证**：功能提交后使用同一源码完成验证。Debug 全解决方案 `-warnaserror` 构建 0 警告／0 错误；宿主全量 3865 通过、52 跳过、0 失败；Core 模型与资源 309 通过、0 跳过／失败。本次新增重命名、缩放与上传次序用例 68 项全部通过，包含于宿主全量，不重复累加；TRX 通过项中带 `[SKIP]` 日志的数量为 0。跳过包括未安装的 shell、Docker SSH 集成、非 Windows 平台场景、未启用的跨平台发布及既有禁用用例。GUI 覆盖是 Headless 与布局缩放，未在真实显示器 DPI／真实远端服务上手工验收。
 - **最终 Release**：全部测试使用 Debug，结束后执行 `vela-dotnet build src/VelaShell/VelaShell.csproj -c Release -r win-x64 -p:SignAssembly=false -p:NuGetAudit=false -warnaserror --nologo`，0 警告／0 错误。产物为本功能 worktree 的 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe`，产品版本 `0.0.1-dev`，程序集版本 `0.0.1.0`，本地未作强名称签名。
+## 0.0.2-dev 改动摘要与版本递增（2026-12-04）
+
+- 文件栏慢速点击、F2、右键统一原位重命名；Enter／失焦提交，Esc 取消；覆盖本地、远端及上传选择窗口列表／图标视图，保留快速双击、中文输入、文本选择和已勾选路径。
+- 新上传先执行同名冲突策略再续传，确认前不写入；已确认项目的继续与重试不重复询问；缺少确认窗口时中止并保留原因。
+- 五份界面语言、快捷键目录、设计规范和中英文手册／中央文档同步，功能验证记录见前一节。
+- 按用户要求将开发版本从 0.0.1-dev 递增为 0.0.2-dev，AssemblyVersion／FileVersion 为 0.0.2；Debug 的 -dev 构建继续使用调试宿主版本参与插件兼容判断，Release 使用真实开发版本。此次提交推送不创建正式 Release 或标签。
+- 递增后 Debug 构建 0 警告／0 错误；版本与依赖元数据定向 8 项通过。
