@@ -4376,3 +4376,8 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **弹窗** `ArchiveDialogs.PromptConflictAsync`:正文点名相对路径,下面列「现有文件 / 压缩包里的」大小与修改时间;按钮沿用传输冲突的「覆盖 / 全部覆盖 / 跳过 / 全部跳过」再加「取消」。回车 = 跳过。`MessageDialog.ChooseAsync` 加了正文下方的内容区;另修了它的一个老问题:不经按钮与 Esc 关掉(Alt+F4、属主关闭)时 `ShowDialog<int>` 拿到 0 = 第一个按钮,传输冲突弹窗里那是「覆盖」,现在按取消下标算(传输冲突是「跳过」,解压冲突是「取消」)。五种语言截图核对过,韩文最宽,左边还留 37 像素。
 - **测试**:Core `LocalArchiveConflictTests`(真 zip:逐个问并合并、全部替换只问一次、取消目标不变、新文件夹不问、不给回调照旧覆盖、要密码不留临时文件夹)、`RemoteArchiveConflictShellTests`(假 SSH 客户端把每条命令交给真的 sh,探测 → 解压 → 扫描 → 合并整条路;全部跳过、取消、目标被改过、删临时文件夹只认前缀)、`RemoteArchiveTests`(解析冲突行、合并命令的参数);宿主 `ArchiveDialogsUiTests`(点名文件、两边信息、按钮顺序与默认、关窗 = 取消)、`LocalFilePaneArchiveTests`(回调交给服务、同名类型冲突的提示)。五份 resx 新增 7 个键。
 - **文档**:手册 9.3 远端与本地两段;velashell-docs `host/交互与界面规格` §6(zh / en)。
+
+## 394. CI:AI 插件两个本机命令用例在 Windows 上偶发超时 (2026-12-04)
+
+- PR #876 的 CI(5fe54228,windows-latest)挂了 `LocalCommand_IsDesktopOnlyAndHonorsBypassApprovalMode` 与 `LocalCommand_ApprovalUsesLiveSelectionBeforeStarting(False)`:工具返回时命令仍是 `Running`、`exitCode` 为 null。`run_local_command` 默认只等 10 秒(`waitSeconds = 10`),这两个用例没传,CI 机器上 PowerShell 冷启动就可能超过 10 秒。同文件 `AgentToolboxTests.LocalCommand` 里等退出码的用例都显式传了 `waitSeconds: 30`;`AgentToolboxTests` 里等 `exitCode 7` 的三处(含 `LocalCommand_OnlyRetriesCreationFailureWithFreshApproval`)改为同样传 30 秒(`ExitWaitSeconds`)。只改测试,工具默认值不变。
+- 本机验证不了:这台机器的 pwsh 是应用商店版,测试进程启动它报「拒绝访问」,本地命令的 7 个用例改前改后都是这个原因失败。
