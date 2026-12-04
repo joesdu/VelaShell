@@ -5,6 +5,7 @@
              xmlns:vm="using:VelaShell.ViewModels"
              xmlns:loc="using:VelaShell.Localization"
              xmlns:pc="using:VelaShell.Controls.Controls"
+             xmlns:controls="using:VelaShell.Controls"
              xmlns:views="using:VelaShell.Views"
              mc:Ignorable="d" d:DesignWidth="420" d:DesignHeight="400"
              x:Class="VelaShell.Views.LocalFilePaneView"
@@ -226,10 +227,9 @@
                   <pc:LucideIcon Classes="dnd-surface" Width="13" Height="13" Margin="0,0,7,0"
                                  Data="{StaticResource Icon.corner-left-up}" Foreground="{DynamicResource VelaTextTertiary}"
                                  IsVisible="{Binding IsParentEntry}" />
-                  <TextBlock Classes="dnd-surface" Grid.Column="1" Text="{Binding DisplayName}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                  <controls:InlineFileNameEditor Grid.Column="1" FileName="{Binding DisplayName}" IsDirectory="{Binding IsDirectory}" FontFamily="{DynamicResource VelaUiMonoFont}"
                              FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}"
-                             VerticalAlignment="Center" HorizontalAlignment="Left"
-                             TextTrimming="CharacterEllipsis" />
+                              VerticalAlignment="Center" />
                 </Grid>
                 <TextBlock Classes="local-size-cell dnd-surface" Grid.Column="1" Text="{Binding FormattedSize}" FontFamily="{DynamicResource VelaUiMonoFont}"
                            FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextTertiary}" VerticalAlignment="Center"

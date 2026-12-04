@@ -1,0 +1,12 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- 也由隔离插件宿主链接编译；不依赖宿主控件或模板部件名称。 -->
+  <Style Selector=":is(TextBox)">
+    <Setter Property="SelectionBrush" Value="{DynamicResource VelaTextSelectionBackground}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextSelectionForeground}" />
+  </Style>
+  <Style Selector=":is(SelectableTextBlock)">
+    <Setter Property="SelectionBrush" Value="{DynamicResource VelaTextSelectionBackground}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextSelectionForeground}" />
+  </Style>
+</Styles>

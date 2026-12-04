@@ -900,12 +900,12 @@ public class FileBrowserViewModelTests
     [TestCategory("FileBrowser")]
     public async Task Rename_RenamesWithinParentDirectory()
     {
-        _vm.PromptForText = (_, _) => Task.FromResult<string?>("renamed.txt");
         _sftpService
             .ListDirectoryAsync(_sessionId, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new List<RemoteFileInfo>()));
         var file = new RemoteFileInfoViewModel(CreateTestFiles()[1]); // /home/user/readme.txt
-        await _vm.RenameCommand.Execute(file).FirstAsync();
+        bool renamed = await _vm.CommitRenameAsync(file, "renamed.txt");
+        Assert.IsTrue(renamed);
         await _sftpService
             .Received(1)
             .RenameAsync(
@@ -926,10 +926,10 @@ public class FileBrowserViewModelTests
     [DataRow("nested\\name")]
     public async Task Rename_RejectsUnsafeLeafNameBeforeSftp(string name)
     {
-        _vm.PromptForText = (_, _) => Task.FromResult<string?>(name);
         var file = new RemoteFileInfoViewModel(CreateTestFiles()[1]);
 
-        await _vm.RenameCommand.Execute(file).FirstAsync();
+        bool renamed = await _vm.CommitRenameAsync(file, name);
+        Assert.IsFalse(renamed);
 
         Assert.AreEqual(Strings.Get("KeySvc_InvalidName"), _vm.ErrorMessage);
         await _sftpService
@@ -1344,7 +1344,7 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
     [TestCategory("FileBrowser")]
     public async Task OpenItem_RejectsUnsafeRemoteLeafNameBeforeSftp()
     {
-        _vm.OpenInBuiltInEditor = (_, _, _) => Task.CompletedTask;
+        _vm.OpenInBuiltInEditor = (_, _, _, _, _) => Task.CompletedTask;
         var file = new RemoteFileInfoViewModel(
             new()
             {
@@ -1370,6 +1370,64 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
                 Arg.Any<IProgress<TransferProgress>?>(),
                 cancellationToken: Arg.Any<CancellationToken>()
             );
+    }
+
+    [TestMethod]
+    [TestCategory("FileBrowser")]
+    public async Task BuiltInRefresh_UsesOriginalSessionAndPath_AndStopsWhenSourceDetaches()
+    {
+        RemoteFileInfo remote = CreateTestFiles()[1];
+        _sftpService.GetFileInfoAsync(_sessionId, remote.FullPath, Arg.Any<CancellationToken>()).Returns(remote);
+        _sftpService.ListDirectoryAsync(_sessionId, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new List<RemoteFileInfo>());
+        string staging = Path.Combine(Path.GetTempPath(), "vela-editor-callback-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            bool opened = false;
+            _vm.OpenInBuiltInEditor = async (_, _, _, download, lifetime) =>
+            {
+                opened = true;
+                await _vm.NavigateToAsync("/different-directory");
+                await download(staging, CancellationToken.None);
+                await _sftpService.Received(1).DownloadFileAsync(_sessionId, remote.FullPath, staging,
+                                                              cancellationToken: Arg.Any<CancellationToken>());
+                using var cancelled = new CancellationTokenSource();
+                cancelled.Cancel();
+                await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => download(staging, cancelled.Token));
+                _vm.Detach();
+                Assert.IsTrue(lifetime.IsCancellationRequested);
+                await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => download(staging, CancellationToken.None));
+                await _sftpService.Received(1).GetFileInfoAsync(_sessionId, remote.FullPath, Arg.Any<CancellationToken>());
+            };
+            await _vm.OpenItemCommand.Execute(new RemoteFileInfoViewModel(remote)).FirstAsync();
+            Assert.IsTrue(opened);
+            Assert.IsNull(_vm.ErrorMessage);
+        }
+        finally { File.Delete(staging); }
+    }
+
+    [TestMethod]
+    [TestCategory("FileBrowser")]
+    public async Task BuiltInRefresh_ChecksCurrentRemoteSizeBeforeDownloading()
+    {
+        RemoteFileInfo remote = CreateTestFiles()[1];
+        _sftpService.GetFileInfoAsync(_sessionId, remote.FullPath, Arg.Any<CancellationToken>()).Returns(new RemoteFileInfo
+        {
+            Name = remote.Name, FullPath = remote.FullPath, Size = 5L * 1024 * 1024 + 1,
+            IsDirectory = false, Permissions = remote.Permissions, LastModified = remote.LastModified,
+            Owner = remote.Owner, Group = remote.Group
+        });
+        bool checkedSize = false;
+        _vm.OpenInBuiltInEditor = async (_, _, _, download, _) =>
+        {
+            await Assert.ThrowsExactlyAsync<IOException>(() => download("unused-stage-path", CancellationToken.None));
+            checkedSize = true;
+        };
+        await _vm.OpenItemCommand.Execute(new RemoteFileInfoViewModel(remote)).FirstAsync();
+        Assert.IsTrue(checkedSize);
+        await _sftpService.Received(1).DownloadFileAsync(_sessionId, remote.FullPath, Arg.Any<string>(),
+                                                       cancellationToken: Arg.Any<CancellationToken>());
+        Assert.IsNull(_vm.ErrorMessage);
     }
 
     [TestMethod]

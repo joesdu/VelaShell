@@ -5,6 +5,7 @@
              xmlns:vm="using:VelaShell.ViewModels"
              xmlns:loc="using:VelaShell.Localization"
              xmlns:pc="using:VelaShell.Controls.Controls"
+             xmlns:controls="using:VelaShell.Controls"
              xmlns:conv="using:VelaShell.Converters"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="220"
              x:Class="VelaShell.Views.FileBrowserView"
@@ -961,22 +962,21 @@
                                      IsVisible="{Binding IsParentEntry}"
                                      Margin="0,0,7,0"
                                      Data="{StaticResource Icon.corner-left-up}" />
-                      <TextBlock Classes="dnd-surface" Grid.Column="1"
-                                 Text="{Binding DisplayName}"
+                      <controls:InlineFileNameEditor Grid.Column="1"
+                                 FileName="{Binding DisplayName}" IsDirectory="{Binding IsDirectory}"
                                  Foreground="{DynamicResource VelaTextSecondary}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
                                  FontSize="{DynamicResource VelaFontSize11}"
                                  VerticalAlignment="Center"
                                  HorizontalAlignment="Left"
-                                 TextTrimming="CharacterEllipsis"
                                  ToolTip.Tip="{Binding LinkTargetTip}"
                                  Classes.dir="{Binding IsRegularDirectory}">
-                        <TextBlock.Styles>
-                          <Style Selector="TextBlock.dir">
+                        <controls:InlineFileNameEditor.Styles>
+                          <Style Selector="controls|InlineFileNameEditor.dir">
                             <Setter Property="Foreground" Value="{DynamicResource VelaFileDirName}" />
                           </Style>
-                        </TextBlock.Styles>
-                      </TextBlock>
+                        </controls:InlineFileNameEditor.Styles>
+                      </controls:InlineFileNameEditor>
                     </Grid>
 
                     <TextBlock Classes="dnd-surface" Grid.Column="2"

@@ -317,8 +317,8 @@
 
     <!-- 选区随主题令牌(编辑器默认是硬编码的黑白)。 -->
     <Style Selector="Border.inputWrap aee|TextArea">
-      <Setter Property="SelectionBrush" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="SelectionForeground" Value="{DynamicResource VelaTextPrimary}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource VelaTextSelectionBackground}" />
+      <Setter Property="SelectionForeground" Value="{x:Null}" />
       <Setter Property="SelectionCornerRadius" Value="2" />
       <Setter Property="Background" Value="Transparent" />
     </Style>

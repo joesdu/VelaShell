@@ -45,6 +45,8 @@
       <!-- 强调色底上的文字/图标:浅紫底配深字。 -->
       <SolidColorBrush x:Key="VelaAccentForeground" Color="#0A0E14" />
       <SolidColorBrush x:Key="VelaTextPrimary" Color="#F8F8F2" />
+      <SolidColorBrush x:Key="VelaTextSelectionBackground" Color="#604B7F" />
+      <SolidColorBrush x:Key="VelaTextSelectionForeground" Color="#F8F8F2" />
       <SolidColorBrush x:Key="VelaTextSecondary" Color="#B0B8D6" />
       <SolidColorBrush x:Key="VelaTextTertiary" Color="#6272A4" />
       <SolidColorBrush x:Key="VelaTextMuted" Color="#545B76" />
@@ -101,6 +103,8 @@
       <!-- 亮色主题 accent 是深紫,深字 #0A0E14 对比不足(§10.C),改配浅字。 -->
       <SolidColorBrush x:Key="VelaAccentForeground" Color="#FFFBEB" />
       <SolidColorBrush x:Key="VelaTextPrimary" Color="#1F1F1F" />
+      <SolidColorBrush x:Key="VelaTextSelectionBackground" Color="#AEA0E3" />
+      <SolidColorBrush x:Key="VelaTextSelectionForeground" Color="#1F1F1F" />
       <SolidColorBrush x:Key="VelaTextSecondary" Color="#4A4636" />
       <SolidColorBrush x:Key="VelaTextTertiary" Color="#6C664B" />
       <SolidColorBrush x:Key="VelaTextMuted" Color="#9A9377" />

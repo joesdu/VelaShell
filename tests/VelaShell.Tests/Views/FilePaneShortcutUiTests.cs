@@ -57,18 +57,16 @@ public sealed class FilePaneShortcutUiTests
     {
         RunWithLocalPane((window, view, list, vm, root) =>
         {
-            string? asked = null;
-            vm.PromptForText = (_, initial) =>
-            {
-                asked = initial;
-                return Task.FromResult<string?>("renamed.txt");
-            };
             SelectAndFocus(window, list, vm.Entries.Single(entry => entry.Name == "b.txt"));
 
             Press(window, Key.F2);
+            var editor = list.GetVisualDescendants().OfType<VelaShell.Controls.InlineFileNameEditor>()
+                .Single(candidate => candidate.IsEditing);
+            Assert.AreEqual("b.txt", editor.Input.Text);
+            editor.Input.Text = "renamed.txt";
+            Press(window, Key.Enter);
             PumpWhile(window, () => !File.Exists(Path.Combine(root, "renamed.txt")));
 
-            Assert.AreEqual("b.txt", asked, "改名框预填原名。");
             Assert.IsTrue(File.Exists(Path.Combine(root, "renamed.txt")));
             Assert.IsFalse(File.Exists(Path.Combine(root, "b.txt")));
         });
@@ -169,10 +167,13 @@ public sealed class FilePaneShortcutUiTests
     {
         RunWithRemotePane((window, list, vm, sftp, sessionId) =>
         {
-            vm.PromptForText = (_, _) => Task.FromResult<string?>("renamed.txt");
             SelectAndFocus(window, list, vm.Files.Single(file => file.Name == "b.txt"));
 
             Press(window, Key.F2);
+            var editor = list.GetVisualDescendants().OfType<VelaShell.Controls.InlineFileNameEditor>()
+                .Single(candidate => candidate.IsEditing);
+            editor.Input.Text = "renamed.txt";
+            Press(window, Key.Enter);
             PumpWhile(window, () => sftp.ReceivedCalls().All(call => call.GetMethodInfo().Name != nameof(ISftpService.RenameAsync)));
 
             sftp.Received().RenameAsync(sessionId, "/home/user/b.txt", "/home/user/renamed.txt", Arg.Any<CancellationToken>());

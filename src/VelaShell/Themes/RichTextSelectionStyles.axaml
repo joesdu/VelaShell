@@ -1,0 +1,12 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ae="using:AvaloniaEdit"
+        xmlns:md="using:LiveMarkdown.Avalonia"
+        xmlns:selection="using:VelaShell.Services">
+  <Style Selector=":is(ae|TextEditor)">
+    <Setter Property="selection:TextSelectionBehavior.Enabled" Value="True" />
+  </Style>
+  <Style Selector=":is(md|MarkdownTextBlock)">
+    <Setter Property="selection:TextSelectionBehavior.Enabled" Value="True" />
+  </Style>
+</Styles>

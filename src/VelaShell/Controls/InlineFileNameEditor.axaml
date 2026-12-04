@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:VelaShell.Controls"
+             x:Class="VelaShell.Controls.InlineFileNameEditor"
+             x:Name="Root" x:DataType="controls:InlineFileNameEditor"
+             FontFamily="{DynamicResource VelaUiMonoFont}"
+             FontSize="{DynamicResource VelaFontSize11}"
+             Foreground="{DynamicResource VelaTextSecondary}">
+  <Grid MinWidth="0">
+    <TextBlock x:Name="NameLabel" Classes="dnd-surface"
+               Text="{Binding FileName, ElementName=Root}"
+               FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
+               Foreground="{Binding Foreground, ElementName=Root}"
+               VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" />
+    <TextBox x:Name="NameInput" IsVisible="False"
+             MinWidth="0" MinHeight="22" Height="22" Padding="2,0"
+             VerticalContentAlignment="Center" CornerRadius="2"
+             FontFamily="{DynamicResource VelaUiMonoFont}"
+             FontSize="{DynamicResource VelaFontSize11}"
+             Background="{DynamicResource VelaBgInput}"
+             Foreground="{DynamicResource VelaTextPrimary}"
+             BorderBrush="{DynamicResource VelaAccent}" BorderThickness="1"
+             AcceptsReturn="False" TextWrapping="NoWrap" />
+  </Grid>
+</UserControl>

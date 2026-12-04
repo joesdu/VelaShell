@@ -116,7 +116,7 @@ public class SelectionContrastTests
     }
 
     /// <summary>
-    /// 撞上的前景<b>保色相、只推明度</b>:推完对比度够 3:1,色相与原色一致。
+    /// 撞上的前景<b>保色相、只推明度</b>:推完对比度够 4.5:1,色相与原色一致。
     /// <para>
     /// 此前撞上的格一律换成同一个兜底色(默认前景,它也撞就纯白 / 纯黑)—— 这条用例在那时会红:
     /// 兜底色是灰的,色相对不上。
@@ -141,7 +141,8 @@ public class SelectionContrastTests
     [TestMethod]
     public void ReadableOnSelection_PushesTowardTheSideItIsAlreadyOn()
     {
-        var grey = Rgba.FromRgb(0x80, 0x80, 0x80);
+        // 这一档灰的两端均可达到正文 4.5:1，才能分别验证向原侧最小调整。
+        var grey = Rgba.FromRgb(0x75, 0x75, 0x75);
         var slightlyBrighter = Rgba.FromRgb(0x90, 0x90, 0x90);
         var slightlyDarker = Rgba.FromRgb(0x70, 0x70, 0x70);
 
@@ -149,6 +150,12 @@ public class SelectionContrastTests
             SelectionContrast.Brightness(SelectionContrast.ReadableOnSelection(slightlyBrighter, grey)));
         Assert.IsLessThan(SelectionContrast.Brightness(slightlyDarker),
             SelectionContrast.Brightness(SelectionContrast.ReadableOnSelection(slightlyDarker, grey)));
+
+        var medium = Rgba.FromRgb(0x80, 0x80, 0x80);
+        Rgba switched = SelectionContrast.ReadableOnSelection(slightlyBrighter, medium);
+        Assert.IsTrue(Contrast(switched, medium) >= 4.5);
+        Assert.IsTrue(SelectionContrast.Brightness(switched) < SelectionContrast.Brightness(medium),
+            "中灰上即使纯白也不足 4.5:1，必须切到深字而不是继续提亮。");
 
         // 选区底贴着黑:往暗里推到纯黑也只有 1.2:1,只能提亮。
         var nearlyBlack = Rgba.FromRgb(0x10, 0x10, 0x10);
@@ -159,7 +166,7 @@ public class SelectionContrastTests
 
     /// <summary>
     /// 尺子:全部内置方案、默认前景 + ANSI 16 色压在各自整定后的选区底上 —— 渲染层判为「撞了」的那些,
-    /// 推完对比度必须够 3:1(与 ANSI 压在自家终端底上的要求同一档),并且色相不变。
+    /// 推完对比度必须够 4.5:1，并且保留可读原色或其色相。
     /// 新增一套方案时它必须仍是绿的。
     /// </summary>
     [TestMethod]
@@ -170,16 +177,12 @@ public class SelectionContrastTests
         foreach (Core.Models.TerminalColorScheme scheme in Core.Models.TerminalColorScheme.BuiltIn)
         {
             Rgba fill = SelectionContrast.Fill(Parse(scheme.Selection), Parse(scheme.Background));
-            double fillBrightness = SelectionContrast.Brightness(fill);
             foreach (string literal in scheme.AnsiNormal.Concat(scheme.AnsiBright).Prepend(scheme.Foreground))
             {
                 Rgba color = Parse(literal);
-                if (Math.Abs(SelectionContrast.Brightness(color) - fillBrightness) >= SelectionContrast.MinForegroundDelta)
-                {
-                    continue; // 渲染层不动它。
-                }
                 collided++;
                 Rgba drawn = SelectionContrast.ReadableOnSelection(color, fill);
+                if (Contrast(color, fill) >= 4.5) Assert.AreEqual(color, drawn, "可读的原色不应改变。");
                 if (Contrast(drawn, fill) < SelectionContrast.MinForegroundContrast)
                 {
                     failures.Add($"{scheme.Name}: {literal} → {drawn.Packed & 0xFFFFFF:X6} 压在选区底上只有 {Contrast(drawn, fill):F2}:1");

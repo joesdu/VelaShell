@@ -5,6 +5,7 @@
         xmlns:vm="using:VelaShell.ViewModels"
         xmlns:loc="using:VelaShell.Localization"
         xmlns:pc="using:VelaShell.Controls.Controls"
+        xmlns:controls="using:VelaShell.Controls"
         xmlns:views="using:VelaShell.Views"
         mc:Ignorable="d" d:DesignWidth="920" d:DesignHeight="640"
         x:Class="VelaShell.Views.LocalPathPickerDialog"
@@ -79,9 +80,9 @@
             <pc:LucideIcon Width="13" Height="13" Margin="0,0,7,0"
                            Data="{StaticResource Icon.corner-left-up}" Foreground="{DynamicResource VelaTextTertiary}"
                            IsVisible="{Binding IsParentEntry}" />
-            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontFamily="{DynamicResource VelaUiMonoFont}"
+            <controls:InlineFileNameEditor Grid.Column="1" FileName="{Binding DisplayName}" IsDirectory="{Binding IsDirectory}" FontFamily="{DynamicResource VelaUiMonoFont}"
                        FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}"
-                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                       VerticalAlignment="Center" />
           </Grid>
           <TextBlock Classes="dnd-surface" Grid.Column="2" Text="{Binding FormattedSize}" FontFamily="{DynamicResource VelaUiMonoFont}"
                      FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextTertiary}" VerticalAlignment="Center" />
@@ -127,10 +128,19 @@
                          Data="{StaticResource Icon.corner-left-up}" Foreground="{DynamicResource VelaTextTertiary}"
                          IsVisible="{Binding IsParentEntry}" />
         </Panel>
-        <TextBlock Text="{Binding DisplayName}" HorizontalAlignment="Center" TextAlignment="Center"
-                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+        <controls:InlineFileNameEditor FileName="{Binding DisplayName}" IsDirectory="{Binding IsDirectory}"
+                   Classes="tile-name"
                    FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
-                   Foreground="{DynamicResource VelaTextSecondary}" />
+                   Foreground="{DynamicResource VelaTextSecondary}">
+          <controls:InlineFileNameEditor.Styles>
+            <Style Selector="controls|InlineFileNameEditor.tile-name TextBlock#NameLabel">
+              <Setter Property="HorizontalAlignment" Value="Center" />
+              <Setter Property="TextAlignment" Value="Center" />
+              <Setter Property="TextWrapping" Value="Wrap" />
+              <Setter Property="MaxLines" Value="2" />
+            </Style>
+          </controls:InlineFileNameEditor.Styles>
+        </controls:InlineFileNameEditor>
       </StackPanel>
       </Grid>
     </DataTemplate>
@@ -397,6 +407,12 @@
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                ItemTemplate="{StaticResource RowTemplate}"
                DoubleTapped="OnFileDoubleTapped">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{loc:Localize Rename}" Command="{Binding RenameCommand}"
+                      CommandParameter="{Binding #FileList.SelectedItem}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.ItemsPanel>
           <ItemsPanelTemplate>
             <views:VirtualizingTilePanel />

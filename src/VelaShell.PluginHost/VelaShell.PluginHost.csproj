@@ -19,6 +19,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <AvaloniaXaml Include="..\VelaShell.Controls\Themes\TextSelectionStyles.axaml" Link="Themes\TextSelectionStyles.axaml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Match the main host before .NET caches Unix authentication provider selection. -->
     <RuntimeHostConfigurationOption Include="System.Net.Security.UseManagedNtlm" Value="true" />
   </ItemGroup>

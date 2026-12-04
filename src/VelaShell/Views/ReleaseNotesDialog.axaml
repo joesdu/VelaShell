@@ -22,8 +22,8 @@
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize13}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
       <Setter Property="LineSpacing" Value="5" />
-      <Setter Property="SelectionBrush" Value="{DynamicResource VelaAccentDim}" />
-      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextPrimary}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource VelaTextSelectionBackground}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextSelectionForeground}" />
     </Style>
     <Style Selector="md|MarkdownRenderer Border.Heading1Block, md|MarkdownRenderer Border.Heading2Block">
       <Setter Property="Margin" Value="0,20,0,10" />

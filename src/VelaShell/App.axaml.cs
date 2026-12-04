@@ -827,52 +827,23 @@ public class App : Application
         }
         // 具名主题:**先贴令牌再换基底**。反过来的话,切到那一格时它还装着上一套主题的调色板,
         // 整棵树要先按旧色重解析一遍、下一句再重解析一遍 —— 白白多一次全树解析,还会闪一下旧色。
-        ThemeTokenApplier.Apply(this, selected);
+        ThemeTokenApplier.Apply(this, selected, ParseAccent(_themeService?.AccentColor));
         RequestedThemeVariant = selected.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
-        ApplyAccent(_themeService?.AccentColor);
     }
 
     /// <summary>当前实际生效的主题:“跟随系统”按应用的实际变体落到 VelaDark / VelaLight。</summary>
     private UiTheme CurrentUiTheme =>
         UiThemeCatalog.Resolve(_themeService?.CurrentTheme, ActualThemeVariant != ThemeVariant.Light);
 
-    /// <summary>把当前主题的令牌贴到应用资源;强调色覆盖必须随后重贴,否则被主题的 accent 盖掉。</summary>
-    private void ApplyThemeTokens()
-    {
-        ThemeTokenApplier.Apply(this, CurrentUiTheme);
-        ApplyAccent(_themeService?.AccentColor);
-    }
+    /// <summary>主题与强调色配对派生后一次替换，选区前景和背景始终同步。</summary>
+    private void ApplyThemeTokens() => ThemeTokenApplier.Apply(this, CurrentUiTheme, ParseAccent(_themeService?.AccentColor));
 
-    /// <summary>
-    /// 通过在应用层级遮蔽主题强调色画刷,实时应用强调色覆盖;
-    /// 每个 <c>DynamicResource VelaAccent</c> 无需重启即更新(#3)。
-    /// null/空值会移除覆盖,恢复主题默认的强调色。
-    /// </summary>
+    private static Color? ParseAccent(string? hex) => Color.TryParse(hex, out Color color) ? color : null;
+
+    /// <summary>自定义强调色及清空／取消预览共用整组资源替换。</summary>
     private void ApplyAccent(string? hex)
     {
-        if (string.IsNullOrWhiteSpace(hex))
-        {
-            // 回到当前主题自己的强调色。**不能删键** —— 删了会掉到 axaml 的编译期缺省
-            // (VelaDark / VelaLight 的紫),Tokyo Night 之类的主题就会顶着一个不属于
-            // 自己的强调色跑。
-            ThemeTokenApplier.ResetAccent(Resources, CurrentUiTheme);
-            return;
-        }
-        if (!Color.TryParse(hex, out Color color))
-        {
-            return;
-        }
-        Resources["VelaAccent"] = new SolidColorBrush(color);
-        // 暗色变体:相同色相、约 19% 不透明度,对应设计稿中的 #RRGGBB30 令牌。
-        Resources["VelaAccentDim"] = new SolidColorBrush(
-            new Color(0x30, color.R, color.G, color.B)
-        );
-
-        // 自定义强调色的配对前景按亮度自动选:亮底深字、深底浅字,
-        // 避免用户挑深色 accent 后按钮文字(令牌随主题固定)对比不足。
-        double luminance = (0.299 * color.R + 0.587 * color.G + 0.114 * color.B) / 255.0;
-        Resources["VelaAccentForeground"] = new SolidColorBrush(
-            luminance > 0.55 ? Color.Parse("#0A0E14") : Color.Parse("#FFFBEB")
-        );
+        if (!string.IsNullOrWhiteSpace(hex) && !Color.TryParse(hex, out _)) return;
+        ThemeTokenApplier.Apply(this, CurrentUiTheme, ParseAccent(hex));
     }
 }

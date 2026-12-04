@@ -174,11 +174,12 @@ public sealed class FtpTransferInterruptionRetryTests
         await rig.RunAsync(browser => browser.UploadLocalPathsAsync([local]));
 
         byte[] landed = await File.ReadAllBytesAsync(Path.Combine(rig.Root, "existing.bin"));
-        Assert.AreEqual(1, rig.Server.UnsupportedResumeCommands, "先按续传试了、被服务器拒了");
+        Assert.AreEqual(policy == "skip" ? 0 : 1, rig.Server.UnsupportedResumeCommands,
+            "跳过策略在规划时就生效,只有允许写入时才尝试续传。");
         Assert.IsEmpty(rig.Delays, "「续不了」不是链路问题,不重试");
         if (policy == "skip")
         {
-            Assert.AreEqual(TransferStatus.Cancelled, rig.Sink.Transfers.Single().Status, "按跳过收尾");
+            Assert.IsEmpty(rig.Sink.Transfers, "规划时跳过,不创建上传任务。");
             Assert.AreSequenceEqual(payload[..30_000], landed, "那份已有的文件原样留着");
         }
         else

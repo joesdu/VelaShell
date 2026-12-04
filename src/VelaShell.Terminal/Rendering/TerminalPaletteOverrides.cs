@@ -21,7 +21,7 @@ public sealed class TerminalPaletteOverrides
     /// <summary>光标色覆盖;null 表示未自定义、跟随主题。</summary>
     public Rgba? Cursor { get; set; }
 
-    /// <summary>选区底色(不含透明度,渲染层负责按方案叠加 alpha)。</summary>
+    /// <summary>选区底色；渲染层整定为与终端底可分辨的不透明填充。</summary>
     public Rgba? Selection { get; set; }
 
     /// <summary>ANSI 0–15(前 8 普通 + 后 8 明亮)。</summary>

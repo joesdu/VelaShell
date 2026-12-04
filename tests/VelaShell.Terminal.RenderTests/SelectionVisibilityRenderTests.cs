@@ -184,13 +184,63 @@ public class SelectionVisibilityRenderTests
                 Assert.IsLessThan(6.0, Math.Min(shift, 360 - shift),
                     $"选中前后色相差 {shift:F1}°(#{unselected & 0xFFFFFF:X6} → #{selected & 0xFFFFFF:X6})。");
                 double contrast = Contrast(selected, band);
-                Assert.IsGreaterThan(2.8, contrast,
+                Assert.IsGreaterThan(4.3, contrast,
                     $"选中的 #{selected & 0xFFFFFF:X6} 压在选区带 #{band & 0xFFFFFF:X6} 上只有 {contrast:F2}:1。");
             }
             finally
             {
                 window.Close();
             }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false, 0), DataRow(true, 0)]
+    [DataRow(false, 1), DataRow(true, 1)]
+    [DataRow(false, 2), DataRow(true, 2)]
+    [DataRow(false, 3), DataRow(true, 3)]
+    public void SelectionContrastUsesFinalTrueColorLinkAndSearchLayers(bool light, int layer)
+    {
+        OnUi(() =>
+        {
+            var overrides = new TerminalPaletteOverrides();
+            using var control = new VelaTerminalControl
+            {
+                CopyOnSelect = false, CursorBlink = false, ShowLineNumber = false,
+                ShowLineTimestamp = false, ShowFoldMarker = false, ThemePalette = overrides,
+            };
+            var window = new Window
+            {
+                Width = 640, Height = 200, Content = control,
+                RequestedThemeVariant = light ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark,
+            };
+            window.Show();
+            try
+            {
+                RenderFrame(window);
+                Emulation.Rgba fill = control.PaletteForTest.SelectionBackground;
+                // OSC 8 的语义蓝故意撞上选区底；须在链接着色之后再校正。
+                overrides.Ansi[12] = fill;
+                control.ThemePalette = overrides;
+                string text = new('█', 8);
+                string sequence = layer == 1 ? "\e]8;;https://example.com\e\\" + text + "\e]8;;\e\\  "
+                    : $"\e[38;2;{fill.R};{fill.G};{fill.B}m" + text + "\e[0m  ";
+                control.Feed(Encoding.UTF8.GetBytes(sequence));
+                if (layer >= 2) control.SetSearchHighlights([new(0, 0, 10)], layer == 3 ? 0 : -1);
+                uint original = CellBackground(window, control, 0, 2);
+                Assert.AreEqual(fill.Packed, original, "未选中时应原样绘制真彩色或 OSC 8 链接色。");
+                Drag(window, control, (0, 0), (0, 10));
+                uint selected = CellBackground(window, control, 0, 2);
+                uint background = CellBackground(window, control, 0, 9);
+                Assert.IsGreaterThan(4.3, Contrast(selected, background),
+                    $"light={light}, layer={layer}, fg={selected:X8}, bg={background:X8}, original={original:X8}, "
+                    + $"search={control.PaletteForTest.SearchMatchBackground.Packed:X8}, selection={fill.Packed:X8}");
+                // 清除选区后恢复原色，不能把校正写回终端单元格。
+                window.MouseDown(CellPoint(control, 1, 0), MouseButton.Left);
+                window.MouseUp(CellPoint(control, 1, 0), MouseButton.Left);
+                Assert.AreEqual(original, CellBackground(window, control, 0, 2));
+            }
+            finally { window.Close(); }
         });
     }
 
@@ -311,7 +361,10 @@ public class SelectionVisibilityRenderTests
             uint[] pixels = new uint[width * height];
             for (int i = 0; i < pixels.Length; i++)
             {
-                pixels[i] = (uint)Marshal.ReadInt32(buffer, i * bytesPerPixel);
+                uint pixel = (uint)Marshal.ReadInt32(buffer, i * bytesPerPixel);
+                pixels[i] = bitmap.Format == Avalonia.Platform.PixelFormat.Rgba8888
+                    ? (pixel & 0xff00ff00) | ((pixel & 255) << 16) | ((pixel >> 16) & 255)
+                    : pixel;
             }
             return pixels;
         }
