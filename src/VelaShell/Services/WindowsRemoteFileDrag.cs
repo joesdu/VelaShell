@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
 using System.Text;
-using VelaShell.Core.Resources;
 
 namespace VelaShell.Services;
 
@@ -29,7 +28,7 @@ internal static partial class WindowsRemoteFileDrag
         nint dataPointer = 0, sourcePointer = 0;
         try
         {
-            dataPointer = Marshal.GetComInterfaceForObject(data, typeof(IDataObject));
+            dataPointer = Marshal.GetComInterfaceForObject(data, typeof(IWindowsRemoteDataObject));
             sourcePointer = Marshal.GetComInterfaceForObject(CreateSource(download, data), typeof(IWindowsRemoteDragSource));
             if (download.IsCompleted || download.Token.IsCancellationRequested || !PrimaryButtonHeld()) { download.Dispose(); return; }
             int result = DoDragDrop(dataPointer, sourcePointer, 1, out uint effect);
@@ -87,41 +86,58 @@ internal static partial class WindowsRemoteFileDrag
         return bytes;
     }
 
+    // Every method returns its HRESULT rather than throwing. Drop targets and the drag-image helper probe GetData
+    // for formats we never offer on every DragEnter/DragOver, so a refusal is the normal answer, not an error.
+    // ComTypes.IDataObject would make each refusal a first-chance COMException: dozens per drag, each one slow
+    // under a debugger and noise in its output.
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    internal sealed class ExportDataObject(RemoteDragDownload download, string internalPaths) : IDataObject, IWindowsRemoteDragAsync
+    internal sealed class ExportDataObject(RemoteDragDownload download, string internalPaths) : IWindowsRemoteDataObject, IWindowsRemoteDragAsync
     {
+        private const int NotImplemented = unchecked((int)0x80004001), Pending = unchecked((int)0x8000000A);
+        private const int NoAdvise = unchecked((int)0x80040003), Failed = unchecked((int)0x80004005);
         private int _inOperation;
         private int _inDragLoop = 1;
         private bool _asyncMode = true;
         internal bool InDragLoop { get => Volatile.Read(ref _inDragLoop) != 0; set => Volatile.Write(ref _inDragLoop, value ? 1 : 0); }
         internal bool InOperation => Volatile.Read(ref _inOperation) != 0;
 
-        public void GetData(ref FORMATETC format, out STGMEDIUM medium)
+        public int GetData(ref FORMATETC format, out STGMEDIUM medium)
         {
+            medium = default;
             int supported = QueryGetData(ref format);
-            if (supported < 0) { throw new COMException(null, supported); }
-            if (format.cfFormat == ContentsFormat)
+            if (supported < 0) { return supported; }
+            try
             {
-                if ((uint)format.lindex >= (uint)download.Entries.Count || download.Entries[format.lindex].IsDirectory)
+                if (format.cfFormat == ContentsFormat)
                 {
-                    throw new COMException(null, IndexError);
+                    if ((uint)format.lindex >= (uint)download.Entries.Count || download.Entries[format.lindex].IsDirectory)
+                    {
+                        return IndexError;
+                    }
+                    if (InDragLoop) { return Pending; }
+                    var stream = new ExportStream(download, format.lindex);
+                    try { medium = new() { tymed = TYMED.TYMED_ISTREAM, unionmember = ExportFromMta(stream) }; }
+                    catch { stream.Dispose(); throw; }
+                    return 0;
                 }
-                if (InDragLoop) { throw new COMException(null, unchecked((int)0x8000000A)); }
-                var stream = new ExportStream(download, format.lindex);
-                try { medium = new() { tymed = TYMED.TYMED_ISTREAM, unionmember = ExportFromMta(stream) }; }
-                catch { stream.Dispose(); throw; }
-                return;
+                byte[] bytes = format.cfFormat == DescriptorFormat ? Descriptors(download.Entries, download.PreserveTimestamps)
+                    : format.cfFormat == 13 ? Encoding.Unicode.GetBytes(internalPaths + '\0')
+                    : BitConverter.GetBytes(format.cfFormat == InDragLoopFormat ? (InDragLoop ? 1u : 0u) : 1u);
+                nint global = GlobalAlloc(0x42, (nuint)bytes.Length);
+                if (global == 0) { throw new OutOfMemoryException(); }
+                nint pointer = GlobalLock(global);
+                if (pointer == 0) { GlobalFree(global); throw new OutOfMemoryException(); }
+                try { Marshal.Copy(bytes, 0, pointer, bytes.Length); }
+                finally { GlobalUnlock(global); }
+                medium = new() { tymed = TYMED.TYMED_HGLOBAL, unionmember = global };
+                return 0;
             }
-            byte[] bytes = format.cfFormat == DescriptorFormat ? Descriptors(download.Entries, download.PreserveTimestamps)
-                : format.cfFormat == 13 ? Encoding.Unicode.GetBytes(internalPaths + '\0')
-                : BitConverter.GetBytes(format.cfFormat == InDragLoopFormat ? (InDragLoop ? 1u : 0u) : 1u);
-            nint global = GlobalAlloc(0x42, (nuint)bytes.Length);
-            if (global == 0) { throw new OutOfMemoryException(); }
-            nint pointer = GlobalLock(global);
-            if (pointer == 0) { GlobalFree(global); throw new OutOfMemoryException(); }
-            try { Marshal.Copy(bytes, 0, pointer, bytes.Length); }
-            finally { GlobalUnlock(global); }
-            medium = new() { tymed = TYMED.TYMED_HGLOBAL, unionmember = global };
+            catch (Exception ex)
+            {
+                // Genuine failures (a name too long for the descriptor, opening the cache, marshaling the stream).
+                medium = default;
+                return ex.HResult < 0 ? ex.HResult : Failed;
+            }
         }
 
         public int QueryGetData(ref FORMATETC format)
@@ -139,25 +155,28 @@ internal static partial class WindowsRemoteFileDrag
             return 0;
         }
 
-        public IEnumFORMATETC EnumFormatEtc(DATADIR direction)
+        public int EnumFormatEtc(DATADIR direction, out IEnumFORMATETC? formats)
         {
-            if (direction != DATADIR.DATADIR_GET) { throw new COMException(null, unchecked((int)0x80004001)); }
-            return new FormatEnumerator([
+            formats = null;
+            if (direction != DATADIR.DATADIR_GET) { return NotImplemented; }
+            formats = new FormatEnumerator([
                 Format(DescriptorFormat, TYMED.TYMED_HGLOBAL), Format(ContentsFormat, TYMED.TYMED_ISTREAM),
                 Format(PreferredEffectFormat, TYMED.TYMED_HGLOBAL), Format(InDragLoopFormat, TYMED.TYMED_HGLOBAL),
                 Format(13, TYMED.TYMED_HGLOBAL)]);
+            return 0;
         }
-        public void GetDataHere(ref FORMATETC format, ref STGMEDIUM medium) => throw new COMException(null, unchecked((int)0x80004001));
+        public int GetDataHere(ref FORMATETC format, ref STGMEDIUM medium) => NotImplemented;
         public int GetCanonicalFormatEtc(ref FORMATETC input, out FORMATETC output) { output = input; output.ptd = 0; return 0x40130; }
-        public void SetData(ref FORMATETC format, ref STGMEDIUM medium, bool release)
+        public int SetData(ref FORMATETC format, ref STGMEDIUM medium, bool release)
         {
             // Shell completion notifications never authorize deleting the remote source.
-            if (medium.pUnkForRelease is not null) { throw new COMException(null, unchecked((int)0x80004001)); }
+            if (medium.pUnkForRelease is not null) { return NotImplemented; }
             if (release) { ReleaseStgMedium(ref medium); }
+            return 0;
         }
-        public int DAdvise(ref FORMATETC format, ADVF flags, IAdviseSink sink, out int connection) { connection = 0; return unchecked((int)0x80040003); }
-        public void DUnadvise(int connection) => throw new COMException(null, unchecked((int)0x80040003));
-        public int EnumDAdvise(out IEnumSTATDATA? result) { result = null; return unchecked((int)0x80040003); }
+        public int DAdvise(ref FORMATETC format, ADVF flags, IAdviseSink? sink, out int connection) { connection = 0; return NoAdvise; }
+        public int DUnadvise(int connection) => NoAdvise;
+        public int EnumDAdvise(out IEnumSTATDATA? result) { result = null; return NoAdvise; }
 
         public int SetAsyncMode(bool value) { _asyncMode = value; return 0; }
         public int GetAsyncMode(out bool value) { value = _asyncMode; return 0; }
@@ -203,7 +222,8 @@ internal static partial class WindowsRemoteFileDrag
             {
                 try { packet = MarshalForAnotherProcess(unknown); }
                 catch (Exception ex) { failure = ex; }
-            }) { IsBackground = true, Name = "Drag export marshal" };
+            })
+            { IsBackground = true, Name = "Drag export marshal" };
             worker.SetApartmentState(ApartmentState.MTA);
             worker.Start();
             worker.Join();
@@ -281,7 +301,7 @@ internal static partial class WindowsRemoteFileDrag
         private readonly RemoteDragDownload _download;
         private readonly int _index;
         private readonly Stream _stream;
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
         internal ExportStream(RemoteDragDownload download, int index)
         {
             _download = download; _index = index; _stream = download.OpenFile(index);
@@ -313,7 +333,8 @@ internal static partial class WindowsRemoteFileDrag
         }
         public void Stat(out STATSTG stat, int flags) => stat = new()
         {
-            type = 2, cbSize = _download.Entries[_index].Size,
+            type = 2,
+            cbSize = _download.Entries[_index].Size,
             pwcsName = (flags & 1) == 0 ? _download.Entries[_index].RelativeName : null!, // STATFLAG_NONAME requires a null pointer.
         };
         public void Clone(out IStream copy)
@@ -393,11 +414,11 @@ internal static partial class WindowsRemoteFileDrag
     private static partial int CoGetInterfaceAndReleaseStream(nint stream, in Guid iid, out nint result);
     // STGMEDIUM's managed pUnkForRelease is non-blittable. Our exported media always have a null release owner.
     [StructLayout(LayoutKind.Sequential)]
-    private struct NativeMedium { internal int Type; internal nint Union; internal nint ReleaseOwner; }
+    private struct NativeMedium { internal int _type; internal nint _union; internal nint _releaseOwner; }
     internal static void ReleaseStgMedium(ref STGMEDIUM medium)
     {
-        if (medium.pUnkForRelease is not null) { throw new ArgumentException(nameof(medium)); }
-        NativeMedium native = new() { Type = (int)medium.tymed, Union = medium.unionmember };
+        if (medium.pUnkForRelease is not null) { throw new ArgumentException(null, nameof(medium)); }
+        NativeMedium native = new() { _type = (int)medium.tymed, _union = medium.unionmember };
         ReleaseNativeMedium(ref native);
         medium = default;
     }
@@ -430,6 +451,33 @@ public interface IWindowsRemoteDragSource
     [PreserveSig] int QueryContinueDrag([MarshalAs(UnmanagedType.Bool)] bool escape, uint keys);
     /// <summary>Use the standard Windows drag cursor.</summary>
     [PreserveSig] int GiveFeedback(uint effect);
+}
+
+/// <summary>Windows IDataObject ABI used by the file drag adapter, with every result returned as an HRESULT.</summary>
+/// <remarks>Same vtable as <see cref="IDataObject"/>, in the same order;
+/// only the error reporting differs, so refusing a probed format does not raise an exception.</remarks>
+[SupportedOSPlatform("windows"), System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+[ComVisible(true), Guid("0000010E-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IWindowsRemoteDataObject
+{
+    /// <summary>Render the data in a new storage medium owned by the caller.</summary>
+    [PreserveSig] int GetData(ref FORMATETC format, out STGMEDIUM medium);
+    /// <summary>Render the data into a storage medium the caller supplies.</summary>
+    [PreserveSig] int GetDataHere(ref FORMATETC format, ref STGMEDIUM medium);
+    /// <summary>Report whether <see cref="GetData"/> would succeed for the format.</summary>
+    [PreserveSig] int QueryGetData(ref FORMATETC format);
+    /// <summary>Report the canonical equivalent of a format.</summary>
+    [PreserveSig] int GetCanonicalFormatEtc(ref FORMATETC input, out FORMATETC output);
+    /// <summary>Accept data the consumer sends back, such as Shell completion notices.</summary>
+    [PreserveSig] int SetData(ref FORMATETC format, ref STGMEDIUM medium, [MarshalAs(UnmanagedType.Bool)] bool release);
+    /// <summary>Enumerate the offered formats.</summary>
+    [PreserveSig] int EnumFormatEtc(DATADIR direction, out IEnumFORMATETC? formats);
+    /// <summary>Register an advise sink.</summary>
+    [PreserveSig] int DAdvise(ref FORMATETC format, ADVF flags, IAdviseSink? sink, out int connection);
+    /// <summary>Remove an advise sink.</summary>
+    [PreserveSig] int DUnadvise(int connection);
+    /// <summary>Enumerate the advise sinks.</summary>
+    [PreserveSig] int EnumDAdvise(out IEnumSTATDATA? result);
 }
 
 /// <summary>Windows IDataObjectAsyncCapability ABI for asynchronous Shell consumers.</summary>

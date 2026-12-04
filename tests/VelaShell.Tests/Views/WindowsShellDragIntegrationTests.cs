@@ -1,13 +1,15 @@
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
+using VelaShell.Core.Models;
 using VelaShell.Services;
 
 namespace VelaShell.Tests.Views;
 
 /// <summary>Exercises the actual Windows folder drop target, using a fake remote backend and an isolated temporary destination.</summary>
 [TestClass, TestCategory("WindowsShellIntegration"), SupportedOSPlatform("windows")]
+[OSCondition(OperatingSystems.Windows)]
 public sealed partial class WindowsShellDragIntegrationTests
 {
     [TestMethod]
@@ -23,7 +25,8 @@ public sealed partial class WindowsShellDragIntegrationTests
         {
             try { RunShellDrop(); }
             catch (Exception ex) { failure = ex; }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(25)), "Shell transfer must not hang its source apartment.");
@@ -44,14 +47,22 @@ public sealed partial class WindowsShellDragIntegrationTests
             finally { NativeLibrary.Free(module); }
         }
         Marshal.ThrowExceptionForHR(OleInitialize(0));
+        // Explorer probes GetData for formats we never offer. Each refusal must come back as an HRESULT:
+        // a thrown COMException per probe flooded the debugger output during every drag.
+        int refusalsThrown = 0;
+        void Watch(object? _, FirstChanceExceptionEventArgs e)
+        {
+            if (e.Exception.TargetSite?.DeclaringType == typeof(WindowsRemoteFileDrag.ExportDataObject)) { Interlocked.Increment(ref refusalsThrown); }
+        }
+        AppDomain.CurrentDomain.FirstChanceException += Watch;
         try
         {
             using var tree = new RemoteDragDownloadTests.ExportTree();
             tree.Write = async (path, _) => { await Task.Delay(700); await File.WriteAllTextAsync(path, "abc"); };
-            var directory = tree.Add("/目录", directory: true);
+            RemoteFileInfo directory = tree.Add("/目录", directory: true);
             tree.Add("/目录/empty", directory: true);
             tree.Add("/目录/内容.txt");
-            using var download = tree.Download();
+            using RemoteDragDownload download = tree.Download();
             var updates = new System.Collections.Concurrent.ConcurrentQueue<RemoteDragUpdate>();
             download.Updated = updates.Enqueue;
             download.PrepareAsync([directory]).GetAwaiter().GetResult();
@@ -59,7 +70,8 @@ public sealed partial class WindowsShellDragIntegrationTests
             Directory.CreateDirectory(destination);
             Guid itemId = typeof(IShellItem).GUID;
             Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(destination, 0, in itemId, out nint itemPointer));
-            var item = (IShellItem)Marshal.GetObjectForIUnknown(itemPointer);
+            var wrappers = new StrategyBasedComWrappers();
+            var item = (IShellItem)wrappers.GetOrCreateObjectForComInstance(itemPointer, CreateObjectFlags.None);
             Marshal.Release(itemPointer);
             IDropTarget? target = null;
             nint dataPointer = 0;
@@ -68,9 +80,9 @@ public sealed partial class WindowsShellDragIntegrationTests
             {
                 Guid handler = new("3981E225-F559-11D3-8E3A-00C04F6837D5"), targetId = typeof(IDropTarget).GUID;
                 Marshal.ThrowExceptionForHR(item.BindToHandler(0, in handler, in targetId, out nint targetPointer));
-                target = (IDropTarget)Marshal.GetObjectForIUnknown(targetPointer);
+                target = (IDropTarget)wrappers.GetOrCreateObjectForComInstance(targetPointer, CreateObjectFlags.None);
                 Marshal.Release(targetPointer);
-                dataPointer = Marshal.GetComInterfaceForObject(data, typeof(IDataObject));
+                dataPointer = Marshal.GetComInterfaceForObject(data, typeof(IWindowsRemoteDataObject));
                 uint effects = 1;
                 Marshal.ThrowExceptionForHR(target.DragEnter(dataPointer, 1, default, ref effects));
                 Assert.AreEqual(1u, effects & 1, "The real Shell folder must accept the copy.");
@@ -94,36 +106,42 @@ public sealed partial class WindowsShellDragIntegrationTests
                 Assert.AreEqual(1, tree._downloads);
                 Assert.IsTrue(download.IsCompleted);
                 Assert.AreEqual(RemoteDragStage.Completed, updates.Last().Stage, "A successful Shell copy must settle as completed.");
+                Assert.AreEqual(0, Volatile.Read(ref refusalsThrown), "The data object must answer the Shell's format probes without throwing.");
             }
             finally
             {
                 if (dataPointer != 0) { Marshal.Release(dataPointer); }
-                if (target is not null) { Marshal.FinalReleaseComObject(target); }
-                Marshal.FinalReleaseComObject(item);
+                ((object?)target as ComObject)?.FinalRelease();
+                ((ComObject)(object)item).FinalRelease();
                 GC.KeepAlive(data);
                 download.Dispose();
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
         }
-        finally { OleUninitialize(); }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Watch;
+            OleUninitialize();
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint { public int X, Y; }
+    internal struct NativePoint { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeMessage
     {
         public nint Window; public uint Message; public nuint WParam; public nint LParam;
         public uint Time; public NativePoint Point; public uint Private;
     }
-    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItem
+    // Only the IShellItem slot the test calls; the generated RCW never needs the rest of the vtable.
+    [GeneratedComInterface, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+    internal partial interface IShellItem
     {
         [PreserveSig] int BindToHandler(nint context, in Guid handler, in Guid iid, out nint result);
     }
-    [ComImport, Guid("00000122-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDropTarget
+    [GeneratedComInterface, Guid("00000122-0000-0000-C000-000000000046")]
+    internal partial interface IDropTarget
     {
         [PreserveSig] int DragEnter(nint data, uint keys, NativePoint point, ref uint effects);
         [PreserveSig] int DragOver(uint keys, NativePoint point, ref uint effects);

@@ -42,8 +42,14 @@ public sealed partial class RemoteDragOutTests
 
     private static RemoteFileInfoViewModel Entry(string name, long size = 3, bool directory = false) => new(new RemoteFileInfo
     {
-        Name = name, FullPath = "/srv/" + name, Size = size, IsDirectory = directory,
-        Permissions = directory ? "drwxr-xr-x" : "-rw-r--r--", LastModified = DateTime.UtcNow, Owner = "u", Group = "u",
+        Name = name,
+        FullPath = "/srv/" + name,
+        Size = size,
+        IsDirectory = directory,
+        Permissions = directory ? "drwxr-xr-x" : "-rw-r--r--",
+        LastModified = DateTime.UtcNow,
+        Owner = "u",
+        Group = "u",
     });
 
     private void DownloadsSucceed() => _sftp
@@ -106,16 +112,16 @@ public sealed partial class RemoteDragOutTests
     public void Staging_NotHandedOffIsDeletedAtOnce_HandedOffIsKeptForTheReceiver_AndALeasedOneSurvivesCleanup()
     {
         string root = Path.Combine(_root, "stage");
-        RemoteDragStaging cancelled = RemoteDragStaging.Create(root);
+        var cancelled = RemoteDragStaging.Create(root);
         Assert.IsTrue(File.Exists(Path.Combine(cancelled.Directory, RemoteDragDownload.LeaseName)));
         cancelled.Complete(handedOff: false);
         Assert.IsFalse(Directory.Exists(cancelled.Directory));
 
-        RemoteDragStaging handed = RemoteDragStaging.Create(root);
+        var handed = RemoteDragStaging.Create(root);
         handed.Complete(handedOff: true);
         Assert.IsTrue(Directory.Exists(handed.Directory), "接收方在拖放结束后才拷,交出去的要留着。");
 
-        using RemoteDragStaging active = RemoteDragStaging.Create(root);
+        using var active = RemoteDragStaging.Create(root);
         Directory.SetLastWriteTimeUtc(handed.Directory, DateTime.UtcNow.AddDays(-2));
         Directory.SetLastWriteTimeUtc(active.Directory, DateTime.UtcNow.AddDays(-2));
         RemoteDragDownload.Cleanup(root);
@@ -184,10 +190,10 @@ public sealed partial class RemoteDragOutTests
         nint display = XOpenDisplay(0);
         Assert.AreNotEqual(0, display, "XOpenDisplay");
         nint window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
-        XSync(display, 0);
+        _ = XSync(display, 0);
         try
         {
-            using X11DirectSaveProperty? property = X11DirectSaveProperty.TryOpen(window);
+            using var property = X11DirectSaveProperty.TryOpen(window);
             Assert.IsNotNull(property);
             Assert.IsTrue(property.Offer("report.txt"));
             Assert.AreEqual("report.txt", property.Read());
@@ -196,7 +202,7 @@ public sealed partial class RemoteDragOutTests
             byte[] uri = "file:///tmp/drop/report.txt"u8.ToArray();
             XChangeProperty(display, window, XInternAtom(display, XdndDirectSave.FormatName, 0),
                 XInternAtom(display, "text/plain", 0), 8, 0, uri, uri.Length);
-            XSync(display, 0);
+            _ = XSync(display, 0);
             Assert.AreEqual("file:///tmp/drop/report.txt", property.Read());
 
             property.Withdraw();
@@ -204,8 +210,8 @@ public sealed partial class RemoteDragOutTests
         }
         finally
         {
-            XDestroyWindow(display, window);
-            XCloseDisplay(display);
+            _ = XDestroyWindow(display, window);
+            _ = XCloseDisplay(display);
         }
     }
 
@@ -223,20 +229,17 @@ public sealed partial class RemoteDragOutTests
     [LibraryImport(LibX11, EntryPoint = "XInternAtom", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint XInternAtom(nint display, string name, int onlyIfExists);
     [LibraryImport(LibX11, EntryPoint = "XChangeProperty")]
-    private static partial int XChangeProperty(nint display, nint window, nint property, nint type, int format, int mode, byte[] data, int count);
+    private static partial int XChangeProperty(nint display, nint window, nint property, nint type, int format, int mode, [In] byte[] data, int count);
     [LibraryImport(LibX11, EntryPoint = "XSync")]
     private static partial int XSync(nint display, int discard);
 
     // ---- macOS:文件承诺的运行时注册与回调(CI 的 macOS 作业;真实拖到 Finder 需手工验收) ----
 
     [TestMethod]
+    [OSCondition(OperatingSystems.OSX)]
+    [SupportedOSPlatform("macos")] // OSCondition skips the test elsewhere, but the platform analyzer cannot see it.
     public async Task MacFilePromise_NamesTheEntry_WritesThroughTheDeliverer_AndReportsFailureToFinder()
     {
-        if (!OperatingSystem.IsMacOS())
-        {
-            Assert.Inconclusive("Objective-C runtime test.");
-            return;
-        }
         string delivered = Path.Combine(_root, "report.txt");
         (string? name, nuint mask, nint successError) = await RunPromiseAsync(delivered, succeed: true);
         Assert.AreEqual("report.txt", name);
@@ -249,7 +252,7 @@ public sealed partial class RemoteDragOutTests
         Assert.AreNotEqual(0, failureError, "失败时完成块收到 NSError,Finder 据此撤掉占位文件。");
     }
 
-    private static TaskCompletionSource<nint>? s_completion;
+    private static TaskCompletionSource<nint>? _completion;
 
     [SupportedOSPlatform("macos")]
     private static unsafe Task<(string? Name, nuint Mask, nint Error)> RunPromiseAsync(string target, bool succeed)
@@ -274,7 +277,7 @@ public sealed partial class RemoteDragOutTests
 
             // 全局块:_Block_copy 原样返回、_Block_release 不做事,测试不用管它的生命周期。
             nint libSystem = NativeLibrary.Load("/usr/lib/libSystem.B.dylib");
-            var descriptor = (nuint*)NativeMemory.AllocZeroed((nuint)(2 * sizeof(nuint)));
+            nuint* descriptor = (nuint*)NativeMemory.AllocZeroed((nuint)(2 * sizeof(nuint)));
             descriptor[1] = (nuint)sizeof(MacRemoteFileDrag.BlockLiteral);
             var block = (MacRemoteFileDrag.BlockLiteral*)NativeMemory.AllocZeroed((nuint)sizeof(MacRemoteFileDrag.BlockLiteral));
             block->Isa = NativeLibrary.GetExport(libSystem, "_NSConcreteGlobalBlock");
@@ -282,10 +285,10 @@ public sealed partial class RemoteDragOutTests
             block->Invoke = (nint)(delegate* unmanaged<nint, nint, void>)&OnPromiseCompleted;
             block->Descriptor = (nint)descriptor;
 
-            s_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             nint url = MacRemoteFileDrag.Send(MacRemoteFileDrag.Class("NSURL"), "fileURLWithPath:", MacRemoteFileDrag.NSString(target));
             MacRemoteFileDrag.Send(source, "filePromiseProvider:writePromiseToURL:completionHandler:", provider, url, (nint)block);
-            return Finish(s_completion.Task, name, mask);
+            return Finish(_completion.Task, name, mask);
         }
         finally
         {
@@ -300,5 +303,5 @@ public sealed partial class RemoteDragOutTests
     }
 
     [UnmanagedCallersOnly]
-    private static void OnPromiseCompleted(nint block, nint error) => s_completion?.TrySetResult(error);
+    private static void OnPromiseCompleted(nint block, nint error) => _completion?.TrySetResult(error);
 }
