@@ -350,6 +350,8 @@ public static class ShortcutCatalog
                     // 资源管理器口径,与任务管理器的 F5 / Delete 一致;本地栏、远端栏都有(Views/FilePaneKeys)。
                     Item("Sc_RefreshDirectory", ["F5"], "Sc_NoteFilePaneFocused"),
                     Item("Sc_RenameSelected", ["F2"], "Sc_NoteListFocused"),
+                    Item("Sc_FileRenameCommit", ["Enter"], "Sc_NoteFileRenameEditing"),
+                    Item("Sc_FileRenameCancel", ["Esc"], "Sc_NoteFileRenameEditing"),
                     Item("Sc_DeleteSelected", ["Delete"], "Sc_NoteListFocused"),
                     // 头部工具条上可收起的过滤框(Views/FilePaneFilter)。
                     Item("Sc_FilterClear", ["Esc"], "Sc_NoteFilterFocused"),
