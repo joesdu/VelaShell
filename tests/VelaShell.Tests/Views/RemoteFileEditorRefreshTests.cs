@@ -42,7 +42,8 @@ public sealed class RemoteFileEditorRefreshTests
         f.Remote.Complete("remote");
         await refresh;
         Assert.AreEqual("remote", f.Editor.Text);
-        Assert.AreEqual("remote", await File.ReadAllTextAsync(f.LocalPath));
+        string localContent = await File.ReadAllTextAsync(f.LocalPath);
+        Assert.AreEqual("remote", localContent);
         Assert.IsFalse(f.View.IsDirtyForTest);
         Assert.IsFalse(f.Editor.CanUndo);
         Assert.AreEqual(f.Editor.Document.TextLength, f.Editor.CaretOffset);
@@ -126,7 +127,8 @@ public sealed class RemoteFileEditorRefreshTests
         await old;
         await UntilAsync(() => f.Remote.Count == 2);
         Assert.AreEqual("initial", f.Editor.Text);
-        Assert.AreEqual("initial", await File.ReadAllTextAsync(f.LocalPath));
+        string localContent = await File.ReadAllTextAsync(f.LocalPath);
+        Assert.AreEqual("initial", localContent);
         Task current = f.View.RefreshForTestAsync();
         f.Remote.Complete("latest");
         await current;
@@ -173,7 +175,8 @@ public sealed class RemoteFileEditorRefreshTests
         await f.View.RefreshForTestAsync();
         Assert.AreEqual(1, f.Remote.Count);
         Assert.AreEqual("save me", f.Editor.Text);
-        Assert.AreEqual("save me", await File.ReadAllTextAsync(f.LocalPath));
+        string localContent = await File.ReadAllTextAsync(f.LocalPath);
+        Assert.AreEqual("save me", localContent);
         f.UploadGate.SetResult();
         await save;
         Assert.IsFalse(f.View.IsDirtyForTest);
@@ -286,7 +289,8 @@ public sealed class RemoteFileEditorRefreshTests
         Assert.AreNotEqual(true, f.Auto.IsChecked);
         Assert.AreEqual("unsaved", f.Editor.Text);
         Assert.IsTrue(f.View.IsDirtyForTest);
-        Assert.AreEqual("initial", await File.ReadAllTextAsync(f.LocalPath));
+        string localContent = await File.ReadAllTextAsync(f.LocalPath);
+        Assert.AreEqual("initial", localContent);
         Assert.HasCount(1, Directory.GetFiles(f.DirectoryPath));
         Assert.IsFalse(string.IsNullOrEmpty(f.View.FindControl<TextBlock>("StatusText")!.Text));
         await f.RefreshAsync("retry succeeded");
@@ -313,7 +317,8 @@ public sealed class RemoteFileEditorRefreshTests
         byte[] remote = [.. encoding.GetPreamble(), .. encoding.GetBytes("远端文本")];
         await f.RefreshAsync(remote);
         Assert.AreEqual("远端文本", f.Editor.Text);
-        CollectionAssert.AreEqual(remote, await File.ReadAllBytesAsync(f.LocalPath));
+        byte[] localContent = await File.ReadAllBytesAsync(f.LocalPath);
+        CollectionAssert.AreEqual(remote, localContent);
         f.Auto.IsChecked = false;
         f.Editor.Text += "修改";
         await f.View.SaveForTestAsync();
@@ -337,7 +342,8 @@ public sealed class RemoteFileEditorRefreshTests
         f.View.Width = f.View.MinWidth;
         f.View.Height = f.View.MinHeight;
         await SettleAsync();
-        foreach (Control control in new Control[] { f.Auto, f.Interval, f.Keep })
+        var caretStatus = f.View.FindControl<TextBlock>("CaretStatusText")!;
+        foreach (Control control in new Control[] { f.Auto, f.Interval, f.Keep, caretStatus })
         {
             Assert.IsTrue(control.Bounds.Width > 0 && control.Bounds.Height > 0);
             Point? point = control.TranslatePoint(default, f.View);
@@ -345,6 +351,12 @@ public sealed class RemoteFileEditorRefreshTests
             Assert.IsTrue(point.Value.X >= 0 && point.Value.X + control.Bounds.Width <= f.View.Bounds.Width + 1);
             Assert.IsTrue(point.Value.Y + control.Bounds.Height <= f.View.Bounds.Height + 1);
         }
+        Point? caretPosition = caretStatus.TranslatePoint(default, f.View);
+        Point? refreshPosition = f.Auto.TranslatePoint(default, f.View);
+        Assert.IsNotNull(caretPosition);
+        Assert.IsNotNull(refreshPosition);
+        Assert.IsTrue(caretPosition.Value.X + caretStatus.Bounds.Width <= refreshPosition.Value.X,
+            "行列状态不能与自动刷新控件重叠。");
         string? output = Environment.GetEnvironmentVariable("VELASHELL_EDITOR_PREVIEW");
         if (!string.IsNullOrEmpty(output) && cultureName == "zh-Hans")
         {

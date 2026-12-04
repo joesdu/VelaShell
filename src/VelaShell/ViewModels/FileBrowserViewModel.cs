@@ -1871,13 +1871,13 @@ public partial class FileBrowserViewModel : ReactiveObject
                         using LifetimeScope scope = LinkToLifetime(refreshToken);
                         CancellationToken token = scope.Token;
                         token.ThrowIfCancellationRequested();
-                        RemoteFileInfo info = await _sftpService.GetFileInfoAsync(_sessionId, remotePath, token);
+                        RemoteFileInfo info = await UploadDirectoryService.GetFileInfoAsync(_sessionId, remotePath, token);
                         token.ThrowIfCancellationRequested();
                         if (info.Size > MaxBuiltInEditSize)
                         {
                             throw new IOException(Strings.Get("Msg_FileTooLargeForBuiltInEditor"));
                         }
-                        await _sftpService.DownloadFileAsync(_sessionId, remotePath, destination, null, cancellationToken: token);
+                        await UploadDirectoryService.DownloadFileAsync(_sessionId, remotePath, destination, null, cancellationToken: token);
                         token.ThrowIfCancellationRequested();
                     },
                     _lifetime.Token
