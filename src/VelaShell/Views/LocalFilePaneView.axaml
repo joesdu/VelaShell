@@ -191,12 +191,12 @@
             <Separator IsVisible="{Binding CanOpenLocalTerminalHere}" />
             <MenuItem Header="{loc:Localize Local_OpenTerminalHere}"
                       IsVisible="{Binding CanOpenLocalTerminalHere}"
-                      ItemsSource="{Binding LocalShellMenuItems}">
+                      ItemsSource="{Binding LocalShellMenuEntries}">
               <MenuItem.Icon><pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.terminal}" Foreground="{DynamicResource VelaAccent}" /></MenuItem.Icon>
               <MenuItem.ItemContainerTheme>
-                <ControlTheme TargetType="MenuItem" x:DataType="vm:LocalShellMenuItem"
+                <ControlTheme TargetType="MenuItem" x:DataType="vm:LocalShellMenuEntry"
                               BasedOn="{StaticResource {x:Type MenuItem}}">
-                  <Setter Property="Header" Value="{Binding}" />
+                  <Setter Property="Header" Value="{Binding Item}" />
                   <Setter Property="HeaderTemplate">
                     <DataTemplate x:DataType="vm:LocalShellMenuItem">
                       <Grid ColumnDefinitions="*,Auto" MinWidth="150">
@@ -206,9 +206,9 @@
                       </Grid>
                     </DataTemplate>
                   </Setter>
-                  <Setter Property="Command"
-                          Value="{Binding $parent[ContextMenu].((vm:LocalFilePaneViewModel)DataContext).OpenLocalTerminalHereCommand}" />
-                  <Setter Property="CommandParameter" Value="{Binding Shell}" />
+                  <!-- 命令随项带着(LocalShellMenuEntry),不回头找 ContextMenu 的 DataContext:文件栏被拆掉时那里是 null,会刷绑定错误。 -->
+                  <Setter Property="Command" Value="{Binding Command}" />
+                  <Setter Property="CommandParameter" Value="{Binding Item.Shell}" />
                 </ControlTheme>
               </MenuItem.ItemContainerTheme>
             </MenuItem>

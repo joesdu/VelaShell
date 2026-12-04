@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Core.Archives;
@@ -64,6 +66,13 @@ public sealed class ArchiveDialogsUiTests
             Find<CheckBox>(dialog, "ArchiveEncryptToggle").IsChecked = true;
             Dispatcher.UIThread.RunJobs();
             Assert.IsFalse(Confirm(dialog).IsEnabled, "勾了设置密码、还没填:不能确认。");
+            TextBox focused = Find<TextBox>(dialog, "ArchivePasswordInput");
+            Assert.IsTrue(focused.IsFocused, "勾上设置密码后光标落在密码框。");
+            Border frame = focused.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_BorderElement");
+            Assert.IsTrue(dialog.TryFindResource("VelaBgInput", dialog.ActualThemeVariant, out object? input));
+            Assert.AreEqual(((ISolidColorBrush)input!).Color, ((ISolidColorBrush)frame.Background!).Color,
+                "焦点态的输入框底色仍是输入框令牌,不是 Fluent 深色主题的纯黑。");
+            Snapshot(dialog, "compress-focused");
 
             Find<TextBox>(dialog, "ArchivePasswordInput").Text = "s3cret";
             Find<TextBox>(dialog, "ArchivePasswordConfirm").Text = "s3cre";
@@ -113,6 +122,13 @@ public sealed class ArchiveDialogsUiTests
             Assert.AreEqual(Strings.Get("Archive_RemoteAsciiOnly"), Find<TextBlock>(dialog, "ArchivePasswordError").Text);
             Assert.IsFalse(Confirm(dialog).IsEnabled);
             Snapshot(dialog, "compress-remote");
+            // 表单不能比弹窗内容区宽:宽了会被居中挤出去,左右各裁掉一列像素,复选框的左边线就没了。
+            ContentControl host = Find<ContentControl>(dialog, "BodyHost");
+            CheckBox legacyToggle = Find<CheckBox>(dialog, "ArchiveLegacyToggle");
+            Point? left = legacyToggle.TranslatePoint(new Point(0, 0), host);
+            Assert.IsNotNull(left);
+            Assert.IsGreaterThanOrEqualTo(0d, left.Value.X, "复选框的左边缘在内容区里,不被裁掉。");
+            Assert.IsLessThanOrEqualTo(host.Bounds.Width, ((Control)host.Content!).Bounds.Width, "表单不比内容区宽。");
             dialog.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.IsNull(await remote);

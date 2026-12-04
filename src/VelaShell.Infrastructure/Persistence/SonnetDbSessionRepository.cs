@@ -327,10 +327,27 @@ public sealed class SonnetDbSessionRepository(SonnetDbEngine engine, ISecretProt
     private SessionProfile Unprotect(SessionProfile profile)
     {
         CredentialMaterial.ClearTailscaleCredentials(profile);
-        profile.Password = _protector.Unprotect(profile.Password);
-        profile.PrivateKeyPassphrase = _protector.Unprotect(profile.PrivateKeyPassphrase);
+        profile.Password = Reveal(profile.Password, profile.Id, "password");
+        profile.PrivateKeyPassphrase = Reveal(profile.PrivateKeyPassphrase, profile.Id, "private key passphrase");
         profile.PluginSecrets = MapSecrets(profile.PluginSecrets, _protector.Unprotect);
         return profile;
+    }
+
+    /// <summary>
+    /// 与 <see cref="ISecretProtector.Unprotect" /> 同一口径(解不开原样交回密文),另外把解不开的是哪个连接的哪个字段记进日志。
+    /// 锁着时解不开是常态,不记。
+    /// </summary>
+    private string? Reveal(string? stored, Guid id, string field)
+    {
+        if (_protector.TryUnprotect(stored, out string? plaintext))
+        {
+            return plaintext;
+        }
+        if (!_protector.IsLocked)
+        {
+            UnreadableSecretLog.Field("connection", id, field, stored!);
+        }
+        return stored;
     }
 
     private async Task EnsureMigratedAsync()

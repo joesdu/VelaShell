@@ -18,7 +18,8 @@ internal static class ArchiveDialogs
     {
         var path = new TextBox { Name = "ArchivePathInput", Text = prompt.SuggestedPath };
         AutomationProperties.SetName(path, prompt.Title);
-        var form = new StackPanel { Spacing = 8, MinWidth = 380 };
+        // 不设 MinWidth:弹窗宽度固定(内容区 378),比它宽的表单会被居中挤出去、左右各裁掉一列像素(复选框的左边线因此看不见)。
+        var form = new StackPanel { Spacing = 8 };
         form.Children.Add(path);
 
         CheckBox? encrypt = null;
@@ -136,7 +137,7 @@ internal static class ArchiveDialogs
     /// <summary>问压缩包的密码;用户取消为 null(跳过这个包)。</summary>
     public static async Task<string?> PromptPasswordAsync(Window owner, ArchivePasswordPrompt prompt)
     {
-        var content = new StackPanel { Spacing = 8, MinWidth = 360 };
+        var content = new StackPanel { Spacing = 8 };
         content.Children.Add(new TextBlock
         {
             Text = Strings.Format("Archive_PasswordPrompt", prompt.ArchiveName),

@@ -116,30 +116,37 @@ public sealed class AesSecretProtector : ISecretProtector, IMasterKeyStatusSourc
         }
         catch (FormatException)
         {
+            UnreadableSecretLog.Malformed(ciphertext);
             plaintext = null;
             return false;
         }
         if (blob.Length < NonceSize + TagSize)
         {
+            UnreadableSecretLog.Malformed(ciphertext);
             plaintext = null;
             return false;
         }
         byte[] plain = new byte[blob.Length - NonceSize - TagSize];
+        // 记下用第几把解开的、一共几把(-1 = 锁着没试):解不开、或不是第一把才解开时写一条日志,好查是哪条机密。
+        int openedWith = -1;
+        int keyCount = -1;
         bool decrypted = Vault.UseKeys(ring =>
         {
             if (ring is null)
             {
                 return false;
             }
+            keyCount = ring.Keys.Count;
             ReadOnlySpan<byte> nonce = blob.AsSpan(0, NonceSize);
             ReadOnlySpan<byte> tag = blob.AsSpan(NonceSize, TagSize);
             ReadOnlySpan<byte> cipher = blob.AsSpan(NonceSize + TagSize);
-            foreach (byte[] key in ring.Keys)
+            for (int i = 0; i < ring.Keys.Count; i++)
             {
                 try
                 {
-                    using var aes = new AesGcm(key, TagSize);
+                    using var aes = new AesGcm(ring.Keys[i], TagSize);
                     aes.Decrypt(nonce, cipher, tag, plain);
+                    openedWith = i;
                     return true;
                 }
                 catch (CryptographicException)
@@ -149,6 +156,14 @@ public sealed class AesSecretProtector : ISecretProtector, IMasterKeyStatusSourc
             }
             return false;
         });
+        if (openedWith > 0)
+        {
+            UnreadableSecretLog.OpenedWithOlderKey(ciphertext, openedWith, keyCount);
+        }
+        else if (!decrypted && keyCount > 0)
+        {
+            UnreadableSecretLog.NoKeyOpens(ciphertext, keyCount);
+        }
         plaintext = decrypted ? Encoding.UTF8.GetString(plain) : null;
         return decrypted;
     }

@@ -4357,3 +4357,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **互通(实测)**:我们建的 tar.zst → Windows 11 `tar.exe`(libarchive 3.8.9 带 libzstd)解得开;`tar.exe --zstd` 建的 → 我们解得开。远端脚本在 Git sh 里配一个用 .NET `ZstandardStream` 写的临时 `zstd` 替身实跑:脚本建的包我们解得开、我们建的包脚本解得开、坏包 tar 报失败(退出码 2)。本机没有真正的 `zstd`,CI 的 Ubuntu 镜像自带 zstd,`TarZst_RoundTrips_OrReportsTheMissingTool` 在那里走真实往返。
 - **测试**:Core `LocalArchiveTests`(后缀、去后缀、能力列表含 TarZst)、`LocalArchiveServiceTests`(四种格式往返含 tar.zst、与 tar.exe 两个方向互通并核对帧头校验和标记、坏 zstd 帧报失败)、`RemoteArchiveTests`(后缀、解压管道、压缩命令与位置参数、zstd 安装命令)、`RemoteArchiveShellTests`(真实 sh:往返或缺 zstd 不留包);宿主假服务的能力列表加 TarZst。
 - **文档**:手册 9.3 远端与本地两段;velashell-docs `host/交互与界面规格` §6(zh / en)。
+
+## 392. 运行日志里几处报错与弹窗显示问题 (2026-12-04)
+
+- **本地栏「在此处打开本地终端」绑定报错**:子菜单项的命令原先写成 `$parent[ContextMenu].DataContext.OpenLocalTerminalHereCommand`,SSH 会话断开、文件栏被拆掉时菜单的 DataContext 变成 null,每个 shell 记一条 `Value is null`。改为每项带着自己的命令(`LocalShellMenuEntry`),不再回头找菜单。`LocalPaneShellMenuUiTests` 复现了原报错。远端栏(`FileBrowserView.axaml` 协议动作)与会话树(移动到分组)还是同一种写法,日志里没出现,暂未改。
+- **弹窗输入框获得焦点变黑**:Fluent 深色主题在 `:focus` / `:pointerover` 时把 `PART_BorderElement` 换成自己的画刷,`MessageDialog` 只设了常态背景。两个状态接回 `VelaBgInput` / `VelaAccent` / `VelaBorderSecondary` 令牌,所有 `MessageDialog` 都受益。
+- **压缩弹窗左边缘被裁**:表单 `MinWidth = 380` 比弹窗内容区(378)宽,被居中挤出 1 像素并裁掉,复选框的左边线看不见。去掉两个压缩弹窗表单的 `MinWidth`。
+- **`SftpFileSystem.ExistsAsync`**:改为直接看状态码,「不存在」不再经由抛出再捕获 `SftpException`(调试器里那条「GetAttributes 失败」),其余错误状态照常抛。
+- **机密解不开的诊断日志**(类别 `Secrets`):解锁时调试器里有两条 `AuthenticationTagMismatchException`,可能出自解包(快速解锁的密钥逐条试各存放位置的记录)或读凭据(密钥环只有一把还解不开)。新增 `UnreadableSecretLog`:解包时没打开的记录记种类与位置;保护器解不开、或不是用第一把才解开时记密文编号(SHA-256 前 4 字节);连接配置与共享凭据仓储记是哪条记录的哪个字段。每件事每个进程只记一次,不写密文、明文或密钥。查明来源之前不改加密数据。

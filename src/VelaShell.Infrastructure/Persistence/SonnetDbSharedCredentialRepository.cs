@@ -122,8 +122,25 @@ public sealed class SonnetDbSharedCredentialRepository(SonnetDbEngine engine, IS
 
     private SharedCredential Unprotect(SharedCredential credential)
     {
-        credential.Password = _protector.Unprotect(credential.Password);
-        credential.PrivateKeyPassphrase = _protector.Unprotect(credential.PrivateKeyPassphrase);
+        credential.Password = Reveal(credential.Password, credential.Id, "password");
+        credential.PrivateKeyPassphrase = Reveal(credential.PrivateKeyPassphrase, credential.Id, "private key passphrase");
         return credential;
+    }
+
+    /// <summary>
+    /// 与 <see cref="ISecretProtector.Unprotect" /> 同一口径(解不开原样交回密文),另外把解不开的是哪条共享凭据的哪个字段记进日志。
+    /// 锁着时解不开是常态,不记。
+    /// </summary>
+    private string? Reveal(string? stored, Guid id, string field)
+    {
+        if (_protector.TryUnprotect(stored, out string? plaintext))
+        {
+            return plaintext;
+        }
+        if (!_protector.IsLocked)
+        {
+            UnreadableSecretLog.Field("shared credential", id, field, stored!);
+        }
+        return stored;
     }
 }

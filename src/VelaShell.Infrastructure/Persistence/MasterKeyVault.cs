@@ -361,6 +361,12 @@ internal sealed partial class MasterKeyVault
             anyCandidate = true;
             if (!MasterKeyEnvelope.TryUnwrap(record, key, out byte[] dek))
             {
+                // 认证标签对不上:这个位置的这条记录不是用这把解锁密钥包的(主密码输错,或者是换过之后留下的旧记录)。
+                // 写一条,好分辨解锁时那几次「认证标签不符」出自哪里。
+                if (Log.IsEnabled(LogLevel.Information))
+                {
+                    Log.LogInformation("The {Kind} record in {Slot} did not open; skipping it", kind, wrapped.Slot);
+                }
                 continue;
             }
             string id = MasterKeyResolver.KeyIdOf(dek);
