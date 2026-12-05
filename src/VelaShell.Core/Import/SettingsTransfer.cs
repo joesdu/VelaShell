@@ -228,7 +228,7 @@ public static class SettingsTransfer
         {
             KeepLocalProxyPassword(merged.Proxy, current.Proxy);
             // 只有 http / socks5 才读用户名密码(none / system 根本不消费它们)。
-            proxyPasswordMissing = merged.Proxy.Type is "http" or "socks5"
+            proxyPasswordMissing = merged.Proxy.Type is "http" or "https" or "socks5"
                                    && merged.Proxy.Username.Length > 0
                                    && merged.Proxy.Password.Length == 0;
         }

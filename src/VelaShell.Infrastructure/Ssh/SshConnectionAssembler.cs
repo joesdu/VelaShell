@@ -319,9 +319,12 @@ internal static class SshConnectionAssembler
                 credentials = await BuildCredentialsAsync(info, cancellationToken, keyboard).ConfigureAwait(false);
             }
 
+            // 「经 TLS 连接」:TLS 套在到这一跳的连接上(代理、跳板通道或直连),每次建连现建 —— 校验回调要记下这一次看到的证书。
+            SshTlsHop? tls = SshTlsHop.For(info);
+
             SshConnectionOptions options = new(info.Username, info.Host, info.Port)
             {
-                Dialer = dialer,
+                Dialer = tls?.Wrap(dialer) ?? dialer,
                 HostKeyPolicy = deadline ?? policy,
                 Credentials = credentials,
                 ConnectTimeout = connectTimeout,
@@ -352,6 +355,11 @@ internal static class SshConnectionAssembler
                 // 过滤器只记「谈不成的是哪一跳」、永远不接住:库会把它包进「连不上跳板」往外传,
                 // 覆盖层上的一键补救据此改对那一跳的配置,而不是终点的。
                 throw;
+            }
+            catch (SshConnectException ex) when (tls is not null && SshTlsHop.IsHandshakeFailure(ex))
+            {
+                // 这一跳自己的 TLS 握手失败:用界面语言说清是证书不可信、指纹对不上还是对方根本不说 TLS,并带上证书指纹。
+                throw tls.Describe(ex);
             }
             catch (Exception ex) when (isTailscale)
             {
@@ -412,8 +420,12 @@ internal static class SshConnectionAssembler
 
             // 「自动加载密钥到 Agent」:认证成功之后才加(配错的钥不该进 agent),而且丢到后台 ——
             // agent 没在跑时要等满三秒才知道,那段等待不该落在连接路径上。
+            // 开了「只许用于登录加它的那台主机」却拼不出约束时不加 —— 不能悄悄加一把不受限的钥。
+            SshAgentKeyConstraints? agentConstraints = null;
             if (AddKeysToAgent(settings)
-                && SshAgentKeyLoader.TryGetKeyToAdd(info, credentials, out ISshSigner key, out string comment))
+                && SshAgentKeyLoader.TryGetKeyToAdd(info, credentials, out ISshSigner key, out string comment)
+                && (!AddKeysToAgentRestrictDestination(settings)
+                    || (agentConstraints = SshAgentKeyLoader.DestinationConstraint(info, connection.HostKey)) is not null))
             {
                 handedToAgentLoader = key;
                 _ = Task.Run(
@@ -422,7 +434,7 @@ internal static class SshConnectionAssembler
                         try
                         {
                             // 加进这条连接用的那个 agent(按连接指定了端点时就是它),与 OpenSSH 的 AddKeysToAgent 一致。
-                            await SshAgentKeyLoader.AddAsync(key, comment, ct => ConnectAgentAtAsync(info, ct)).ConfigureAwait(false);
+                            await SshAgentKeyLoader.AddAsync(key, comment, ct => ConnectAgentAtAsync(info, ct), agentConstraints).ConfigureAwait(false);
                         }
                         finally
                         {
@@ -801,6 +813,19 @@ internal static class SshConnectionAssembler
             () => SshPrivateKeyFile.LoadAsync(
                 path, string.IsNullOrWhiteSpace(passphrase) ? null : passphrase, cancellationToken).AsTask(),
             cancellationToken).ConfigureAwait(false);
+
+    /// <summary>设置 → 密钥管理 →「只许用于登录加它的那台主机」。读不到设置时按默认值(关)。</summary>
+    private static bool AddKeysToAgentRestrictDestination(ISettingsService? settings)
+    {
+        try
+        {
+            return settings?.GetSnapshotBlocking().Keys.AddKeysToAgentRestrictDestination ?? false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     /// <summary>设置 → 密钥管理 →「自动加载密钥到 Agent」。读不到设置时按默认值(关)。</summary>
     private static bool AddKeysToAgent(ISettingsService? settings)

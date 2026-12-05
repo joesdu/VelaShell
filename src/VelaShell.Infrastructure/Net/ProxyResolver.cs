@@ -37,6 +37,9 @@ public sealed class ProxyResolver(ISettingsService settings) : IProxyResolver
         return o.Type switch
         {
             "http" => Explicit(ProxyKind.Http, o),
+            // https:到代理那一段先握 TLS 再发 CONNECT(代理口令不明文过网)。SSH / SFTP 与 HTTP 出站都认;
+            // FTP 的 FluentFTP 只会在明文套接字上发 CONNECT,遇到它如实报不支持(Msg_ProxyHttpsFtpUnsupported)。
+            "https" => Explicit(ProxyKind.Https, o),
             "socks5" => Explicit(ProxyKind.Socks5, o),
             // system 是**解析器**,不是协议:读 OS 当前代理,折成 http / https / socks5 再交给调用方,
             // 作用于**全部出站 TCP**(SSH / SFTP / FTP 控制与数据 / HTTP)。

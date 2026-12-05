@@ -1592,6 +1592,24 @@ public class KeyOptions : ObservableOptions
         get;
         set => Set(ref field, value);
     }
+
+    /// <summary>
+    /// 「自动加载密钥到 Agent」加钥时附上目的地约束(OpenSSH 的 <c>ssh-add -h</c>,<c>restrict-destination-v00@openssh.com</c>):
+    /// 这把钥在 agent 里只能用来以这个用户登录刚连上的那台主机(按这次连接核实过的主机钥认)。默认关。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 代价:经 agent 转发到远端之后,那边用不了这把钥(没有登记从那台主机出发的一跳)。
+    /// 只有 OpenSSH 8.9 起的 ssh-agent 认这种约束;Windows 自带的 OpenSSH agent 与 Pageant 会拒收,
+    /// 这时只记一行日志、不去掉约束重加(那样就违背了用户要的限制),连接照常。
+    /// </para>
+    /// <para>只在 <see cref="AddKeysToAgent" /> 开着时起作用;agent 里已经有这把钥时不重复加,原来那份的约束不变。</para>
+    /// </remarks>
+    public bool AddKeysToAgentRestrictDestination
+    {
+        get;
+        set => Set(ref field, value);
+    }
 }
 
 /// <summary>
@@ -1600,10 +1618,10 @@ public class KeyOptions : ObservableOptions
 /// </summary>
 public class ProxyOptions : ObservableOptions
 {
-    /// <summary>代理类型:none(强制直连,默认)/ system(跟随系统代理)/ http(HTTP CONNECT)/ socks5。</summary>
+    /// <summary>代理类型:none(强制直连,默认)/ system(跟随系统代理)/ http(HTTP CONNECT)/ https(先与代理握 TLS 再 CONNECT,2026-12-05 起)/ socks5。</summary>
     /// <remarks>
     /// <para>
-    /// 这四种模式只决定「VelaShell 自己连远程主机的第一跳 TCP 怎么走」,作用于**全部出站**
+    /// 这几种模式只决定「VelaShell 自己连远程主机的第一跳 TCP 怎么走」,作用于**全部出站**
     /// (SSH / SFTP / FTP 控制与数据 / 更新检查 / Gist / 资讯源 / AI 插件 HTTP)。
     /// 隧道(<c>-L</c> / <c>-R</c> / <c>-D</c>)是**入站**,由 <see cref="TunnelType" /> 单独表达,
     /// 与这里无关。

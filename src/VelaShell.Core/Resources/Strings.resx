@@ -6644,7 +6644,7 @@ Overwrite it?</value>
     <value>Proxy type</value>
   </data>
   <data name="SetProxy_TypeDesc" xml:space="preserve">
-    <value>// Only HTTP and SOCKS5 take host, port and credentials. "System proxy" resolves the OS setting into HTTP or SOCKS5 and covers every outbound channel; for SSH / FTP prefer SOCKS5, since HTTP proxies often refuse CONNECT to :22 / :21.</value>
+    <value>// Only HTTP, HTTPS and SOCKS5 take host, port and credentials. &quot;System proxy&quot; resolves the OS setting into HTTP, HTTPS or SOCKS5 and covers every outbound channel; for SSH / FTP prefer SOCKS5, since HTTP proxies often refuse CONNECT to :22 / :21.</value>
   </data>
   <data name="SetProxy_TypeNone" xml:space="preserve">
     <value>No proxy</value>
@@ -6683,7 +6683,7 @@ Overwrite it?</value>
     <value>How the four modes differ</value>
   </data>
   <data name="SetProxy_ModesIntro" xml:space="preserve">
-    <value>// All four decide one thing only: how VelaShell makes the first TCP hop to the remote host. The inbound tunnels (-L / -R / -D) are a separate layer and have nothing to do with them. A change applies from the next connection — no restart.</value>
+    <value>// Every mode decides one thing only: how VelaShell makes the first TCP hop to the remote host. The inbound tunnels (-L / -R / -D) are a separate layer and have nothing to do with them. A change applies from the next connection — no restart.</value>
   </data>
   <data name="SetProxy_ModeNoneDesc" xml:space="preserve">
     <value>Direct. Never consults the OS proxy, never reads HTTP_PROXY / ALL_PROXY.</value>
@@ -10735,5 +10735,62 @@ Open About and check for an update?</value></data>
   </data>
   <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
     <value>Check that this computer holds a Kerberos ticket for the realm (klist; on Linux / macOS run kinit first), that the server has a host/&lt;host name&gt; principal in its keytab (fill in the service principal host name if you connect by alias or IP), and that the server enables GSSAPIAuthentication and maps the principal to this user (.k5login).</value>
+  </data>
+  <data name="SetProxy_TypeHttps" xml:space="preserve">
+    <value>HTTPS proxy</value>
+  </data>
+  <data name="SetProxy_ModeHttpsDesc" xml:space="preserve">
+    <value>Same as an HTTP proxy, but the connection to the proxy is TLS first (its certificate is checked against the system&apos;s trusted roots), so the proxy password never crosses the network in plain text. SSH / SFTP and HTTP traffic use it; FTP does not support it.</value>
+  </data>
+  <data name="SshErr_TlsPinInvalid" xml:space="preserve">
+    <value>This connection&apos;s TLS certificate fingerprint is malformed. Use 64 hex digits (colons allowed) or SHA256: followed by Base64.</value>
+  </data>
+  <data name="SshErr_TlsHandshakeFailed" xml:space="preserve">
+    <value>The TLS handshake with {0} failed (it may not speak TLS on this port, or it does not accept this server name): {1}</value>
+  </data>
+  <data name="SshErr_TlsPinMismatch" xml:space="preserve">
+    <value>The TLS certificate of {0} does not match the fingerprint pinned for this connection. The server presented: {1}. If the certificate was renewed, check it and update the fingerprint; if not, someone may be impersonating the server.</value>
+  </data>
+  <data name="SshErr_TlsUntrusted" xml:space="preserve">
+    <value>The TLS certificate of {0} is not trusted ({1}). Certificate SHA-256 fingerprint: {2}. If this is the self-signed certificate of your own stunnel / sslh, verify the fingerprint and enter it under this connection&apos;s &quot;TLS certificate fingerprint&quot;.</value>
+  </data>
+  <data name="SshErr_TlsNameMismatch" xml:space="preserve">
+    <value>the name on the certificate does not match {0}</value>
+  </data>
+  <data name="SshErr_TlsChainUntrusted" xml:space="preserve">
+    <value>the certificate chain is not trusted (self-signed, or the issuer is not in the system&apos;s trusted list)</value>
+  </data>
+  <data name="SshErr_TlsNoCertificate" xml:space="preserve">
+    <value>the server sent no certificate</value>
+  </data>
+  <data name="SshErr_TlsReasonSeparator" xml:space="preserve">
+    <value>; </value>
+  </data>
+  <data name="Profile_SshTlsTunnel" xml:space="preserve">
+    <value>Connect through TLS</value>
+  </data>
+  <data name="Profile_SshTlsTunnelHint" xml:space="preserve">
+    <value>Does a TLS handshake with the server&apos;s port first and runs SSH inside it, for networks that only let HTTPS through. The server must unwrap the TLS in front of sshd (sslh, stunnel or similar); an ordinary sshd does not understand it. Through a proxy or jump host, TLS wraps this hop.</value>
+  </data>
+  <data name="Profile_SshTlsServerName" xml:space="preserve">
+    <value>Server name for TLS (optional)</value>
+  </data>
+  <data name="Profile_SshTlsServerNamePlaceholder" xml:space="preserve">
+    <value>Empty = the host name above (sent as SNI and checked against the certificate)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprint" xml:space="preserve">
+    <value>TLS certificate fingerprint (optional)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintPlaceholder" xml:space="preserve">
+    <value>SHA-256, e.g. AB:CD:…, or SHA256:…</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintHint" xml:space="preserve">
+    <value>Empty = the certificate is checked strictly by the system&apos;s rules (trusted chain, matching name, not expired). For a self-signed stunnel / sslh certificate, pin it here: only that certificate is then accepted. A failed connection reports the fingerprint the server presented.</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestination" xml:space="preserve">
+    <value>Only for the host it was added for</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
+    <value>Adds the key with a destination constraint (ssh-add -h): the agent only lets it sign in as this user to the host just connected, recognised by the host key verified on this connection. Forwarded agents on remote hosts cannot use it. Requires OpenSSH 8.9+ ssh-agent (Linux, macOS, WSL); the Windows OpenSSH agent and Pageant refuse such keys, in which case the key is not added (logged only, the connection is unaffected).</value>
   </data>
 </root>

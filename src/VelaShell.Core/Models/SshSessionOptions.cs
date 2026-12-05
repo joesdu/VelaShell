@@ -158,6 +158,25 @@ public sealed class SshSessionOptions
     /// </summary>
     public string? KerberosServiceHost { get; set; }
 
+    /// <summary>
+    /// 经 TLS 连接这台主机:先与它的端口握 TLS,再在 TLS 里跑 SSH(服务器那头用 sslh / stunnel 剥掉 TLS 再交给 sshd),
+    /// 用来穿只放行 HTTPS、有深度包检测的网络。走代理或跳板时 TLS 套在代理 / 跳板连到的这一跳上。
+    /// </summary>
+    public bool TlsTunnel { get; set; }
+
+    /// <summary>
+    /// TLS 握手的 SNI 与证书校验用的名字;<see langword="null" /> 或空 = 用连接里填的主机名。
+    /// 按 IP 连而证书签给域名,或服务器前面的 sslh / stunnel 按 SNI 分流时才要填。只在 <see cref="TlsTunnel" /> 开着时有意义。
+    /// </summary>
+    public string? TlsServerName { get; set; }
+
+    /// <summary>
+    /// 钉住的服务器证书 SHA-256 指纹(十六进制,可带冒号或空格;也认 <c>SHA256:</c> 加 Base64)。
+    /// <see langword="null" /> 或空 = 按系统的规则严格校验(证书链可信、名字对得上、在有效期内);
+    /// 填了就只认这一张证书(给自签证书的 stunnel 用),不看证书链与名字。格式见 <see cref="VelaShell.Core.Net.TlsCertificatePin" />。
+    /// </summary>
+    public string? TlsCertificateFingerprint { get; set; }
+
     /// <summary>四个自定义清单是否至少写了一个。</summary>
     public bool HasCustomAlgorithms =>
         !string.IsNullOrWhiteSpace(KexAlgorithms) || !string.IsNullOrWhiteSpace(HostKeyAlgorithms)
@@ -167,7 +186,8 @@ public sealed class SshSessionOptions
     public bool IsEmpty => TerminalCompression == SshTerminalCompressionMode.Off && !Compression
                            && !ObscureKeystrokeTiming && !AgentForwarding && !X11Forwarding && !LegacyAlgorithms
                            && !HasCustomAlgorithms && Ssh.SshAgentEndpoints.IsDefault(AgentEndpoint)
-                           && !KerberosDelegation && string.IsNullOrWhiteSpace(KerberosServiceHost);
+                           && !KerberosDelegation && string.IsNullOrWhiteSpace(KerberosServiceHost)
+                           && !TlsTunnel && string.IsNullOrWhiteSpace(TlsServerName) && string.IsNullOrWhiteSpace(TlsCertificateFingerprint);
 
     /// <summary>返回本对象的副本。</summary>
     /// <returns>与本实例等值的新实例。</returns>
@@ -190,6 +210,9 @@ public sealed class SshSessionOptions
             Ciphers = Ciphers,
             Macs = Macs,
             KerberosDelegation = KerberosDelegation,
-            KerberosServiceHost = KerberosServiceHost
+            KerberosServiceHost = KerberosServiceHost,
+            TlsTunnel = TlsTunnel,
+            TlsServerName = TlsServerName,
+            TlsCertificateFingerprint = TlsCertificateFingerprint
         };
 }

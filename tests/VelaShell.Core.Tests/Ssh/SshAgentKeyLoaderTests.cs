@@ -62,7 +62,7 @@ public sealed class SshAgentKeyLoaderTests
                     byte[] response = request[0] switch
                     {
                         11 => Identities(),
-                        17 => Add(request),
+                        17 or 25 => Add(request),
                         _ => [5],
                     };
 
@@ -78,9 +78,13 @@ public sealed class SshAgentKeyLoaderTests
             }
         }
 
+        /// <summary>最近一次加钥报文的消息号:17 不带约束,25 带约束。</summary>
+        public byte? LastAddMessage { get; private set; }
+
         private byte[] Add(byte[] request)
         {
             AddRequests++;
+            LastAddMessage = request[0];
             int typeLength = (int)BinaryPrimitives.ReadUInt32BigEndian(request.AsSpan(1));
             LastAddedKeyType = Encoding.ASCII.GetString(request, 5, typeLength);
             return RejectAdditions ? [5] : [6];
@@ -121,6 +125,48 @@ public sealed class SshAgentKeyLoaderTests
 
         Assert.AreEqual(SshAgentKeyLoader.Outcome.Added, outcome);
         Assert.AreEqual(1, agent.AddRequests);
+    }
+
+    /// <summary>
+    /// 「只许用于登录加它的那台主机」:约束是一跳 —— 从本机出发、以连接的用户名登到这台主机,按这次核实过的主机钥认;
+    /// 主机名不合约束写法时拼不出约束(调用方就不加这把钥)。
+    /// </summary>
+    [TestMethod]
+    public void DestinationConstraint_IsOneHopFromHereToTheVerifiedHostKey()
+    {
+        using var hostKey = InMemorySshSigner.GenerateEd25519();
+        ConnectionInfo info = new() { Host = "prod.example.com", Port = 22, Username = "deploy", AuthMethod = AuthMethod.PrivateKey };
+
+        SshAgentKeyConstraints? constraints = SshAgentKeyLoader.DestinationConstraint(info, hostKey.PublicKey);
+
+        Assert.IsNotNull(constraints);
+        SshAgentHop hop = constraints.AllowedHops!.Single();
+        Assert.IsNull(hop.Via, "从本机出发");
+        Assert.AreEqual("deploy", hop.UserName);
+        Assert.AreEqual("prod.example.com", hop.Destination.Name);
+        Assert.IsTrue(hop.Destination.HostKeys.Single().Blob.Span.SequenceEqual(hostKey.PublicKey.Blob.Span));
+        Assert.IsNull(constraints.Lifetime);
+        Assert.IsFalse(constraints.IsConfirmationRequired);
+
+        Assert.IsNull(SshAgentKeyLoader.DestinationConstraint(
+            new ConnectionInfo { Host = "bad host", Port = 22, Username = "deploy", AuthMethod = AuthMethod.PrivateKey }, hostKey.PublicKey), "主机名带空白:拼不出约束");
+    }
+
+    /// <summary>带约束加钥发的是 25 号;agent 拒收时报「没加上」,而且绝不去掉约束再加一次。</summary>
+    [TestMethod]
+    public async Task ConstrainedAdd_IsNeverRetriedWithoutTheConstraint()
+    {
+        FakeAgent agent = new() { RejectAdditions = true };
+        using var key = InMemorySshSigner.GenerateEd25519();
+        using var hostKey = InMemorySshSigner.GenerateEd25519();
+        ConnectionInfo info = new() { Host = "prod.example.com", Port = 22, Username = "deploy", AuthMethod = AuthMethod.PrivateKey };
+        SshAgentKeyConstraints constraints = SshAgentKeyLoader.DestinationConstraint(info, hostKey.PublicKey)!;
+
+        SshAgentKeyLoader.Outcome outcome = await SshAgentKeyLoader.AddAsync(key, "~/.ssh/id_ed25519", agent.ConnectAsync, constraints);
+
+        Assert.AreEqual(SshAgentKeyLoader.Outcome.Failed, outcome);
+        Assert.AreEqual(1, agent.AddRequests, "被拒之后不去掉约束重加");
+        Assert.AreEqual((byte)25, agent.LastAddMessage);
     }
 
     /// <summary>每连一次就往 agent 里写一次私钥没有必要:先列一遍,有了就不加。</summary>

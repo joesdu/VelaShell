@@ -152,6 +152,17 @@ public static class SshConfigExporter
                     .Append("  (VelaShell; GSSAPIServerIdentity in some OpenSSH builds)\n");
             }
         }
+        // 「经 TLS 连接」在 ssh_config 里没有关键字(OpenSSH 要靠 ProxyCommand 拉起 openssl s_client 之类):
+        // 不替用户拼一条会拉起外部程序的 ProxyCommand,只留注释说明这条连接在 VelaShell 里是套着 TLS 的。
+        if (session.Ssh?.TlsTunnel == true)
+        {
+            text.Append("    # VelaShell connects through TLS (sslh / stunnel in front of sshd)");
+            if (session.Ssh.TlsServerName is { Length: > 0 } sni && !sni.Any(char.IsControl))
+            {
+                text.Append(", server name ").Append(sni);
+            }
+            text.Append("; OpenSSH needs a ProxyCommand such as openssl s_client\n");
+        }
 
         if (session.Ssh is { } ssh)
         {

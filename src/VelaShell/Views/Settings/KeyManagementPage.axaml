@@ -158,5 +158,13 @@
       </StackPanel>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding Keys.AddKeysToAgent}" VerticalAlignment="Center" />
     </Grid>
+    <!-- 目的地约束:只许这把钥登录刚连上的那台主机。默认关;Windows 自带 agent 与 Pageant 不认,说明里写明。 -->
+    <Grid ColumnDefinitions="*,Auto" Margin="20,0,0,0" IsEnabled="{Binding Keys.AddKeysToAgent}">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetKeys_AgentRestrictDestination}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetKeys_AgentRestrictDestinationDesc}" TextWrapping="Wrap" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Keys.AddKeysToAgentRestrictDestination}" VerticalAlignment="Center" />
+    </Grid>
   </StackPanel>
 </UserControl>

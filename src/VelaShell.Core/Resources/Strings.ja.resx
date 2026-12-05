@@ -6638,7 +6638,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>プロキシの種類</value>
   </data>
   <data name="SetProxy_TypeDesc" xml:space="preserve">
-    <value>// ホスト・ポート・資格情報は HTTP と SOCKS5 のみ。システムプロキシは OS の設定を HTTP または SOCKS5 に解決し、すべての送信接続に適用されます。SSH / FTP には SOCKS5 を推奨(HTTP プロキシは :22 / :21 への CONNECT を拒否することが多い)。</value>
+    <value>// ホスト・ポート・資格情報が必要なのは HTTP、HTTPS、SOCKS5 だけです。「システムのプロキシ」は OS の設定を HTTP、HTTPS または SOCKS5 に解釈し、すべての送信接続に適用されます。SSH / FTP には SOCKS5 をおすすめします — HTTP プロキシは :22 / :21 への CONNECT を拒否することがよくあります。</value>
   </data>
   <data name="SetProxy_TypeNone" xml:space="preserve">
     <value>プロキシなし</value>
@@ -6677,7 +6677,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>4つのモードの違い</value>
   </data>
   <data name="SetProxy_ModesIntro" xml:space="preserve">
-    <value>// 4つのモードが決めるのは1つだけ:VelaShell が接続先へ最初の TCP をどう張るか。トンネル(-L / -R / -D)は受信側で、これらとは無関係です。変更は次回の接続から有効になり、再起動は不要です。</value>
+    <value>// どのモードも決めるのは 1 つだけです: VelaShell がリモートホストへの最初の TCP ホップをどう張るか。トンネル(-L / -R / -D)は受信側の別の層で、これらとは関係ありません。変更は次の接続から有効で、再起動は不要です。</value>
   </data>
   <data name="SetProxy_ModeNoneDesc" xml:space="preserve">
     <value>直接接続。システムプロキシを見ず、HTTP_PROXY / ALL_PROXY も読みません。</value>
@@ -10729,5 +10729,62 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   </data>
   <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
     <value>このコンピューターにそのレルムの Kerberos チケットがあること(klist で確認。Linux / macOS では先に kinit)、サーバーの keytab に host/ホスト名 のサービスプリンシパルがあること(別名や IP で接続する場合は「サービスプリンシパルのホスト名」を入力)、サーバーで GSSAPIAuthentication が有効で、そのプリンシパルがこのユーザーにログインできること(.k5login)を確認してください。</value>
+  </data>
+  <data name="SetProxy_TypeHttps" xml:space="preserve">
+    <value>HTTPS プロキシ</value>
+  </data>
+  <data name="SetProxy_ModeHttpsDesc" xml:space="preserve">
+    <value>HTTP プロキシと同じですが、プロキシまでの区間を先に TLS にします(プロキシの証明書はシステムが信頼するルート証明書で検証)。プロキシのパスワードが平文でネットワークを流れません。SSH / SFTP と HTTP の送信が使います。FTP は非対応です。</value>
+  </data>
+  <data name="SshErr_TlsPinInvalid" xml:space="preserve">
+    <value>この接続の TLS 証明書フィンガープリントの書式が正しくありません。16 進 64 桁(コロン可)、または SHA256: に続く Base64 で入力してください。</value>
+  </data>
+  <data name="SshErr_TlsHandshakeFailed" xml:space="preserve">
+    <value>{0} との TLS ハンドシェイクに失敗しました(このポートが TLS でないか、このサーバー名を受け付けていない可能性があります): {1}</value>
+  </data>
+  <data name="SshErr_TlsPinMismatch" xml:space="preserve">
+    <value>{0} の TLS 証明書がこの接続で固定したフィンガープリントと一致しません。サーバーが提示したもの: {1}。証明書を更新したのなら確認してフィンガープリントを更新してください。更新していなければ、誰かがなりすましている可能性があります。</value>
+  </data>
+  <data name="SshErr_TlsUntrusted" xml:space="preserve">
+    <value>{0} の TLS 証明書は信頼できません({1})。証明書の SHA-256 フィンガープリント: {2}。自分で設置した stunnel / sslh の自己署名証明書なら、フィンガープリントを確認してこの接続の「TLS 証明書フィンガープリント」に入力してください。</value>
+  </data>
+  <data name="SshErr_TlsNameMismatch" xml:space="preserve">
+    <value>証明書の名前が {0} と一致しません</value>
+  </data>
+  <data name="SshErr_TlsChainUntrusted" xml:space="preserve">
+    <value>証明書チェーンが信頼されていません(自己署名、または発行元がシステムの信頼リストにありません)</value>
+  </data>
+  <data name="SshErr_TlsNoCertificate" xml:space="preserve">
+    <value>サーバーが証明書を送ってきませんでした</value>
+  </data>
+  <data name="SshErr_TlsReasonSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
+  <data name="Profile_SshTlsTunnel" xml:space="preserve">
+    <value>TLS 経由で接続</value>
+  </data>
+  <data name="Profile_SshTlsTunnelHint" xml:space="preserve">
+    <value>先にサーバーのポートと TLS ハンドシェイクを行い、その中で SSH を動かします。HTTPS しか通さないネットワーク向けです。サーバー側で sshd の手前で TLS を外す必要があります(sslh、stunnel など)。通常の sshd は対応しません。プロキシや踏み台を経由する場合、TLS はこのホップにかかります。</value>
+  </data>
+  <data name="Profile_SshTlsServerName" xml:space="preserve">
+    <value>TLS のサーバー名(任意)</value>
+  </data>
+  <data name="Profile_SshTlsServerNamePlaceholder" xml:space="preserve">
+    <value>空欄 = 上のホスト名(SNI として送り、証明書と照合)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprint" xml:space="preserve">
+    <value>TLS 証明書フィンガープリント(任意)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintPlaceholder" xml:space="preserve">
+    <value>SHA-256。例: AB:CD:… または SHA256:…</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintHint" xml:space="preserve">
+    <value>空欄 = システムの規則で証明書を厳密に検証します(信頼できるチェーン、名前の一致、有効期限内)。stunnel / sslh が自己署名証明書を使う場合はここで固定してください。以後はその証明書だけを受け入れます。接続に失敗すると、サーバーが提示した証明書のフィンガープリントがエラーに表示されます。</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestination" xml:space="preserve">
+    <value>追加した接続先のホストにだけ使う</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
+    <value>キーに宛先制約(ssh-add -h)を付けて追加します。agent はこのキーを、今接続したホストにこのユーザーでログインする用途にだけ使わせます(この接続で確認したホストキーで識別)。agent 転送先のリモートでは使えません。OpenSSH 8.9 以降の ssh-agent(Linux、macOS、WSL)が必要です。Windows 標準の OpenSSH agent と Pageant はこの種のキーを拒否し、その場合は追加しません(ログに記録するだけで接続には影響しません)。</value>
   </data>
 </root>

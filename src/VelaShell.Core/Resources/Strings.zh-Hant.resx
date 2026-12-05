@@ -6864,7 +6864,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>代理類型</value>
   </data>
   <data name="SetProxy_TypeDesc" xml:space="preserve">
-    <value>// 僅 HTTP 與 SOCKS5 需要填寫主機、連接埠與憑證。「系統代理」會把系統設定解析成 HTTP 或 SOCKS5,並作用於全部出站連線;SSH / FTP 建議優先用 SOCKS5 —— HTTP 代理常拒絕 CONNECT 到 :22 / :21。</value>
+    <value>// 僅 HTTP、HTTPS 與 SOCKS5 需要填寫主機、連接埠與憑證。「系統代理」會把系統設定解析成 HTTP、HTTPS 或 SOCKS5,並作用於全部對外連線;SSH / FTP 建議優先用 SOCKS5 —— HTTP 代理常拒絕 CONNECT 到 :22 / :21。</value>
   </data>
   <data name="SetProxy_TypeNone" xml:space="preserve">
     <value>無代理</value>
@@ -6903,7 +6903,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>四種模式的差異</value>
   </data>
   <data name="SetProxy_ModesIntro" xml:space="preserve">
-    <value>// 四種模式只決定一件事:VelaShell 連遠端主機的第一跳 TCP 怎麼走。隧道(-L / -R / -D)是入站,與它們無關。改完立即對下一次連線生效,不用重啟。</value>
+    <value>// 這幾種模式只決定一件事:VelaShell 連遠端主機的第一跳 TCP 怎麼走。通道(-L / -R / -D)是入站,與它們無關。改完立即對下一次連線生效,不用重新啟動。</value>
   </data>
   <data name="SetProxy_ModeNoneDesc" xml:space="preserve">
     <value>直連。不回看系統代理,也不讀 HTTP_PROXY / ALL_PROXY。</value>
@@ -11214,5 +11214,62 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   </data>
   <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
     <value>確認這台電腦上有該領域的 Kerberos 票證(klist 可查;Linux / macOS 上先 kinit),伺服器的 keytab 裡有 host/主機名稱 的服務主體(用別名或 IP 連線時填「服務主體主機名稱」),伺服器開了 GSSAPIAuthentication 並允許這個主體登入這個使用者(.k5login)。</value>
+  </data>
+  <data name="SetProxy_TypeHttps" xml:space="preserve">
+    <value>HTTPS 代理</value>
+  </data>
+  <data name="SetProxy_ModeHttpsDesc" xml:space="preserve">
+    <value>與 HTTP 代理相同,只是到代理的那一段先走 TLS(依系統信任的根憑證驗證代理的憑證),代理密碼不再以明文經過網路。SSH / SFTP 與 HTTP 對外連線都走它;FTP 不支援。</value>
+  </data>
+  <data name="SshErr_TlsPinInvalid" xml:space="preserve">
+    <value>這條連線的 TLS 憑證指紋寫法不對。要 64 位十六進位(可帶冒號),或 SHA256: 加 Base64。</value>
+  </data>
+  <data name="SshErr_TlsHandshakeFailed" xml:space="preserve">
+    <value>與 {0} 的 TLS 交握失敗(這個連接埠上可能不是 TLS,或者對方不接受這個伺服器名稱):{1}</value>
+  </data>
+  <data name="SshErr_TlsPinMismatch" xml:space="preserve">
+    <value>{0} 的 TLS 憑證與這條連線釘選的指紋不一致。伺服器給的憑證指紋:{1}。憑證換過的話核對後更新指紋;沒換過就可能有人在中間冒充。</value>
+  </data>
+  <data name="SshErr_TlsUntrusted" xml:space="preserve">
+    <value>{0} 的 TLS 憑證不可信({1})。憑證 SHA-256 指紋:{2}。如果這是你自行部署的 stunnel / sslh 用的自簽憑證,核對指紋無誤後把它填進這條連線的「TLS 憑證指紋」。</value>
+  </data>
+  <data name="SshErr_TlsNameMismatch" xml:space="preserve">
+    <value>憑證上的名稱與 {0} 對不上</value>
+  </data>
+  <data name="SshErr_TlsChainUntrusted" xml:space="preserve">
+    <value>憑證鏈不受信任(自簽,或簽發機構不在系統的信任清單裡)</value>
+  </data>
+  <data name="SshErr_TlsNoCertificate" xml:space="preserve">
+    <value>伺服器沒有提供憑證</value>
+  </data>
+  <data name="SshErr_TlsReasonSeparator" xml:space="preserve">
+    <value>;</value>
+  </data>
+  <data name="Profile_SshTlsTunnel" xml:space="preserve">
+    <value>經 TLS 連線</value>
+  </data>
+  <data name="Profile_SshTlsTunnelHint" xml:space="preserve">
+    <value>先與伺服器的連接埠交握 TLS,再在裡面跑 SSH,用來穿越只放行 HTTPS 的網路。伺服器那頭要在 sshd 前面剝掉 TLS(sslh、stunnel 之類);一般的 sshd 不認。走代理或跳板時 TLS 套在這一跳上。</value>
+  </data>
+  <data name="Profile_SshTlsServerName" xml:space="preserve">
+    <value>TLS 伺服器名稱(選填)</value>
+  </data>
+  <data name="Profile_SshTlsServerNamePlaceholder" xml:space="preserve">
+    <value>留空 = 用上面的主機名稱(作為 SNI 送出,並拿來比對憑證)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprint" xml:space="preserve">
+    <value>TLS 憑證指紋(選填)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintPlaceholder" xml:space="preserve">
+    <value>SHA-256,如 AB:CD:…,或 SHA256:…</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintHint" xml:space="preserve">
+    <value>留空 = 依系統的規則嚴格驗證憑證(憑證鏈可信、名稱對得上、在有效期內)。stunnel / sslh 用的是自簽憑證時在這裡釘選它:之後只認這一張。連不上時錯誤訊息會給出伺服器那張憑證的指紋。</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestination" xml:space="preserve">
+    <value>只允許用於登入加入它的那台主機</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
+    <value>加入金鑰時附上目的地限制(ssh-add -h):agent 只允許這把金鑰以這個使用者登入剛連上的那台主機,依這次連線核對過的主機金鑰辨認。經 agent 轉送到遠端後用不了這把金鑰。需要 OpenSSH 8.9 起的 ssh-agent(Linux、macOS、WSL);Windows 內建的 OpenSSH agent 與 Pageant 不收這種金鑰,這時不加入(只記錄日誌,不影響連線)。</value>
   </data>
 </root>

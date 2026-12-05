@@ -1453,6 +1453,38 @@
                     <TextBlock Classes="field-hint" Margin="0,6,0,0" Text="{loc:Localize Profile_SshAgentEndpointHint}" />
                   </StackPanel>
                 </StackPanel>
+
+                <!-- 经 TLS 连接(SSH 与 SFTP 都有):穿只放行 HTTPS 的网络,服务器那头用 sslh / stunnel 剥掉 TLS。
+                     证书默认按系统规则严格校验;自签证书钉指纹,不给「一律放行」。 -->
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Classes="section-title" Text="TLS" />
+                    <Border Grid.Column="1" Classes="section-rule" />
+                  </Grid>
+                  <StackPanel Spacing="4">
+                    <CheckBox IsChecked="{Binding SshTlsTunnel}">
+                      <TextBlock Classes="check-title" Text="{loc:Localize Profile_SshTlsTunnel}" />
+                    </CheckBox>
+                    <TextBlock Classes="check-desc" Text="{loc:Localize Profile_SshTlsTunnelHint}" />
+                  </StackPanel>
+                  <StackPanel Spacing="10" Margin="26,0,0,0" IsVisible="{Binding SshTlsTunnel}">
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="{loc:Localize Profile_SshTlsServerName}" />
+                      <TextBox Text="{Binding SshTlsServerName}"
+                               PlaceholderText="{loc:Localize Profile_SshTlsServerNamePlaceholder}"
+                               AutomationProperties.Name="{loc:Localize Profile_SshTlsServerName}" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="{loc:Localize Profile_SshTlsFingerprint}" />
+                      <TextBox Text="{Binding SshTlsCertificateFingerprint}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                               PlaceholderText="{loc:Localize Profile_SshTlsFingerprintPlaceholder}"
+                               AutomationProperties.Name="{loc:Localize Profile_SshTlsFingerprint}" />
+                      <TextBlock Classes="field-error" Text="{Binding SshTlsFingerprintError}"
+                                 IsVisible="{Binding SshTlsFingerprintError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <TextBlock Classes="field-hint" Margin="0,6,0,0" Text="{loc:Localize Profile_SshTlsFingerprintHint}" />
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
 
               <!-- ============================== 转发(只有 SSH) ==============================
