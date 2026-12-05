@@ -34,6 +34,9 @@ public sealed record SharedCredentialRow(SharedCredential Credential, int UsageC
     /// <summary>使用中列:「N 条连接」。</summary>
     public string UsageText => Strings.Format("SharedCred_UsageCount", UsageCount);
 
+    /// <summary>有连接在用它(没有时「试连」不可点)。</summary>
+    public bool HasUsers => UsageCount > 0;
+
     /// <summary>
     /// 本机缺认证材料(云同步没开端到端口令时拉来的凭据只有名称与用户名)。
     /// 表格上给个记号,免得用户到连接时才发现。
@@ -164,6 +167,80 @@ public sealed class SharedCredentialsViewModel : ReactiveObject
     }
 
     private static bool IsTypedSecret(string? value) => !string.IsNullOrEmpty(value) && !StoredSecret.IsUnreadable(value);
+
+    /// <summary>
+    /// 用户要对引用某条凭据的连接逐台试一次登录(由主窗口接上:打开会话健康巡检、打开「验证登录」)。
+    /// 没人接(设计期、无 UI 单测)时页面不给试连。
+    /// </summary>
+    public event Action<IReadOnlyList<SessionProfile>>? LoginTestRequested
+    {
+        add
+        {
+            _loginTestRequested += value;
+            this.RaisePropertyChanged(nameof(CanTestLogins));
+        }
+        remove
+        {
+            _loginTestRequested -= value;
+            this.RaisePropertyChanged(nameof(CanTestLogins));
+        }
+    }
+
+    private Action<IReadOnlyList<SessionProfile>>? _loginTestRequested;
+
+    /// <summary>有没有人接「试连」(没人接时按钮与保存后的询问都不出现)。</summary>
+    public bool CanTestLogins => IsAvailable && _loginTestRequested is not null;
+
+    /// <summary>
+    /// 这次保存有没有改到登录用的东西:新建的凭据(挂上它的连接从此换了登录材料)、
+    /// 或者用户名、认证方式、密码、私钥、私钥口令、证书任一项变了。只改名称或备注不算。
+    /// </summary>
+    /// <param name="before">编辑前的凭据;新建时为 null。</param>
+    /// <param name="after">保存的凭据。</param>
+    /// <returns>改到了登录材料时为 true。</returns>
+    public static bool ChangesLogin(SharedCredential? before, SharedCredential after)
+    {
+        ArgumentNullException.ThrowIfNull(after);
+        return before is null
+               || !string.Equals(before.Username, after.Username, StringComparison.Ordinal)
+               || before.AuthMethod != after.AuthMethod
+               || !string.Equals(before.Password, after.Password, StringComparison.Ordinal)
+               || !string.Equals(before.PrivateKeyPath, after.PrivateKeyPath, StringComparison.Ordinal)
+               || !string.Equals(before.PrivateKeyPassphrase, after.PrivateKeyPassphrase, StringComparison.Ordinal)
+               || !string.Equals(before.CertificatePath, after.CertificatePath, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 对引用 <paramref name="credential" /> 的连接逐台试一次登录:取出这批连接交给 <see cref="LoginTestRequested" />。
+    /// 这是一批外连,只在用户点了「试连」或在保存后的询问里点头时调用。
+    /// </summary>
+    /// <param name="credential">凭据。</param>
+    /// <returns>交出去了几条连接;没有连接在用、或没人接时为 0。</returns>
+    public async Task<int> RequestLoginTestAsync(SharedCredential credential)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        if (_service is null || _loginTestRequested is not { } handler)
+        {
+            return 0;
+        }
+        IReadOnlyList<SessionProfile> users;
+        try
+        {
+            users = await _service.GetUsersAsync(credential.Id);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            StatusMessage = ex.Message;
+            return 0;
+        }
+        if (users.Count == 0)
+        {
+            StatusMessage = Strings.Format("SharedCred_TestLoginsNone", credential.Name);
+            return 0;
+        }
+        handler(users);
+        return users.Count;
+    }
 
     /// <summary>删除确认框的正文:有连接在用时说清楚它们会怎样。</summary>
     /// <param name="row">要删的那一行。</param>

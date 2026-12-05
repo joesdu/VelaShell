@@ -10682,4 +10682,16 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Archive_MismatchedKept" xml:space="preserve">
     <value>{0} 個の同名項目は一方がフォルダーでもう一方がフォルダーではないため、置き換えずに既存のものを残しました: {1}</value>
   </data>
+  <data name="SetCred_TestLogins" xml:space="preserve">
+    <value>使用中の接続でログインを試す</value>
+  </data>
+  <data name="SharedCred_TestLoginsConfirm" xml:space="preserve">
+    <value>「{0}」が変更されました。{1} 件の接続がこれを使っています。今すぐ 1 台ずつログインを試しますか?変更後の資格情報で各ホストに 1 回ログインしてすぐ切断します。ログインダイアログは出さず、監査ログと接続履歴にも記録しません。拒否したホストは「資格情報が必要」になります。</value>
+  </data>
+  <data name="SharedCred_TestLoginsNow" xml:space="preserve">
+    <value>今すぐ試す</value>
+  </data>
+  <data name="SharedCred_TestLoginsNone" xml:space="preserve">
+    <value>「{0}」を使っている接続はありません。</value>
+  </data>
 </root>

@@ -11167,4 +11167,16 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Archive_MismatchedKept" xml:space="preserve">
     <value>有 {0} 个同名项一边是文件夹、一边不是，没有替换，保留了现有的：{1}</value>
   </data>
+  <data name="SetCred_TestLogins" xml:space="preserve">
+    <value>试连使用它的连接</value>
+  </data>
+  <data name="SharedCred_TestLoginsConfirm" xml:space="preserve">
+    <value>「{0}」改过了,有 {1} 条连接在用它。要现在逐台试一次登录吗?会用改后的凭据对每台登录一次随即断开,不弹登录框,不记审计与连接历史;拒绝它的那几台会标成「需要凭据」。</value>
+  </data>
+  <data name="SharedCred_TestLoginsNow" xml:space="preserve">
+    <value>现在试连</value>
+  </data>
+  <data name="SharedCred_TestLoginsNone" xml:space="preserve">
+    <value>没有连接在用「{0}」。</value>
+  </data>
 </root>

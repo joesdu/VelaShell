@@ -239,7 +239,7 @@ For a server that supports ML-DSA-44/Ed25519, you can use a composite OpenSSH id
 
 **Entry point:** **Settings → Shared Credentials** to create, search, edit, or delete identities. Select a credential source in a connection's General page; authentication material can also be copied from an existing connection.
 
-**Prerequisites and steps:** When multiple hosts genuinely use the same identity, create a named credential with username and authentication material, then reference it from those profiles. A blank profile username inherits the shared value; a filled username overrides it. Save and reconnect to verify.
+**Prerequisites and steps:** When multiple hosts genuinely use the same identity, create a named credential with username and authentication material, then reference it from those profiles. A blank profile username inherits the shared value; a filled username overrides it. After saving a change to the username, authentication method, or authentication material, you are asked whether to **Test now**; the plug button on a table row (**Test sign-in on connections using it**) does the same at any time. It opens the session health check with **Verify sign-in** on: each referencing host gets one sign-in with the new credential and is disconnected right away, without login dialogs and without audit-log or connection-history entries; hosts that reject it are marked **Needs credentials**.
 
 **Result and how it works:** Profiles retain references rather than independent secret copies. An edit affects every referencing profile's **next connection**. Missing/rejected credentials may lead to a login dialog where you can choose whether to update the shared credential; updating is not preselected for a rejection case.
 
@@ -765,7 +765,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 ### 15.5 Shared Credentials
 
-**Operation and mechanism:** Create, search, edit, or delete shared identities. Management changes take effect immediately; referenced profiles read updated material on the next connection. Check affected profiles before editing. Passwords/passphrases absent from sync without end-to-end encryption reflect its security design, not accidental credential loss.
+**Operation and mechanism:** Create, search, edit, or delete shared identities. Management changes take effect immediately; referenced profiles read updated material on the next connection. Check affected profiles before editing. After an edit, **Test sign-in on connections using it** signs in to each referencing host once and lists the ones that reject the new credential (a batch of outbound connections, started only when you click). Passwords/passphrases absent from sync without end-to-end encryption reflect its security design, not accidental credential loss.
 
 ### 15.6 Keyboard Shortcuts
 

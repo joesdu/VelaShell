@@ -10688,4 +10688,16 @@ Open About and check for an update?</value></data>
   <data name="Archive_MismatchedKept" xml:space="preserve">
     <value>{0} items were kept as they are because one side is a folder and the other is not: {1}</value>
   </data>
+  <data name="SetCred_TestLogins" xml:space="preserve">
+    <value>Test sign-in on connections using it</value>
+  </data>
+  <data name="SharedCred_TestLoginsConfirm" xml:space="preserve">
+    <value>&quot;{0}&quot; has changed and {1} connection(s) use it. Try signing in to each of them now? Each host gets one sign-in with the new credential and is disconnected right away — no login dialogs, nothing written to the audit log or connection history. Hosts that reject it are marked &quot;Needs credentials&quot;.</value>
+  </data>
+  <data name="SharedCred_TestLoginsNow" xml:space="preserve">
+    <value>Test now</value>
+  </data>
+  <data name="SharedCred_TestLoginsNone" xml:space="preserve">
+    <value>No connection uses &quot;{0}&quot;.</value>
+  </data>
 </root>

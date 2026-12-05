@@ -43,6 +43,22 @@ public sealed class SharedCredentialServiceTests
         Assert.AreEqual("operator", _sessions.Store[other.Id].Username);
     }
 
+    /// <summary>「试连使用它的连接」只取引用这条凭据的连接,按名称排好。</summary>
+    [TestMethod]
+    public async Task GetUsers_ReturnsOnlyConnectionsReferencingTheCredential_SortedByName()
+    {
+        SharedCredential credential = PasswordCredential();
+        SharedCredential other = PasswordCredential("operator");
+        Add(new() { Name = "zeta", Host = "z", CredentialSource = CredentialReference.ForShared(credential.Id) });
+        Add(new() { Name = "Alpha", Host = "a", CredentialSource = CredentialReference.ForShared(credential.Id) });
+        Add(new() { Name = "beta", Host = "b", CredentialSource = CredentialReference.ForShared(other.Id) });
+        Add(new() { Name = "gamma", Host = "g", Username = "admin", Password = "s3cret" });
+
+        IReadOnlyList<SessionProfile> users = await _service.GetUsersAsync(credential.Id);
+
+        Assert.AreSequenceEqual(new[] { "Alpha", "zeta" }, users.Select(static p => p.Name).ToArray());
+    }
+
     [TestMethod]
     public async Task Attach_SkipsConnectionsThatCannotUseTheCredential()
     {

@@ -50,6 +50,20 @@ public sealed class SharedCredentialService(ISharedCredentialRepository credenti
                .ToDictionary(static g => g.Key, static g => g.Count());
     }
 
+    /// <summary>引用这条共享凭据的连接(按名称排序),给「试连使用它的连接」用。</summary>
+    /// <param name="credentialId">凭据 Id。</param>
+    /// <returns>引用它的连接;没有时为空表。</returns>
+    public async Task<IReadOnlyList<SessionProfile>> GetUsersAsync(Guid credentialId)
+    {
+        List<SessionProfile> profiles = await _sessions.GetAllSessionsAsync().ConfigureAwait(false);
+        return
+        [
+            .. profiles
+               .Where(p => SharedCredentialIdOf(p) == credentialId)
+               .OrderBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+        ];
+    }
+
     /// <summary>
     /// 这条连接是不是认证材料与凭据完全相同、但还各存各的 —— 把现有连接迁到共享凭据上时,
     /// 用它一次勾出"其实本来就是同一套"的那一批。

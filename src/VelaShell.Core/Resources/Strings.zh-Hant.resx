@@ -11167,4 +11167,16 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Archive_MismatchedKept" xml:space="preserve">
     <value>有 {0} 個同名項目一邊是資料夾、一邊不是，沒有取代，保留了現有的：{1}</value>
   </data>
+  <data name="SetCred_TestLogins" xml:space="preserve">
+    <value>試連使用它的連線</value>
+  </data>
+  <data name="SharedCred_TestLoginsConfirm" xml:space="preserve">
+    <value>「{0}」改過了,有 {1} 條連線在用它。要現在逐台試一次登入嗎?會用改後的憑證對每台登入一次隨即中斷,不彈登入框,不記稽核與連線歷史;拒絕它的那幾台會標成「需要憑證」。</value>
+  </data>
+  <data name="SharedCred_TestLoginsNow" xml:space="preserve">
+    <value>現在試連</value>
+  </data>
+  <data name="SharedCred_TestLoginsNone" xml:space="preserve">
+    <value>沒有連線在用「{0}」。</value>
+  </data>
 </root>

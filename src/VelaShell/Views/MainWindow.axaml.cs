@@ -1460,7 +1460,11 @@ public partial class MainWindow : Window
     /// 上一轮还没查完时不打断它,只把窗口前置并提示一句。
     /// </summary>
     /// <param name="profiles">要查的连接。</param>
-    private async Task OpenHealthCheckAsync(IReadOnlyList<SessionProfile> profiles)
+    /// <param name="verifyLogin">
+    /// 为 true 时这一轮一定走到登录(共享凭据页的「试连」:要看的就是哪几台把新凭据拒了),
+    /// 并把「验证登录」开关一并打开,窗口上看得见;为 false 时沿用开关现在的状态。
+    /// </param>
+    private async Task OpenHealthCheckAsync(IReadOnlyList<SessionProfile> profiles, bool verifyLogin = false)
     {
         if (profiles.Count == 0)
         {
@@ -1468,6 +1472,10 @@ public partial class MainWindow : Window
         }
         if (_healthCheckWindow is { DataContext: SessionHealthCheckViewModel existing } open)
         {
+            if (verifyLogin && !existing.IsRunning)
+            {
+                existing.VerifyLogin = true;
+            }
             if (!existing.TryStart(profiles))
             {
                 (DataContext as MainWindowViewModel)?.Toasts.Info(Strings.Get("Health_StillRunning"));
@@ -1505,6 +1513,10 @@ public partial class MainWindow : Window
             await layoutStore.RememberAsync(HealthCheckLayoutKey, window);
         }
         window.Show(this);
+        if (verifyLogin)
+        {
+            viewModel.VerifyLogin = true;
+        }
         viewModel.TryStart(profiles);
     }
 
@@ -1821,6 +1833,11 @@ public partial class MainWindow : Window
             settingsViewModel.SelectSection(target);
         }
         var dialog = new SettingsView { DataContext = settingsViewModel };
+        // 共享凭据页的「试连」:设置窗口开着时才接,关了就摘掉(设置视图模型是单例,不摘会越挂越多)。
+        Action<IReadOnlyList<SessionProfile>> testLogins = profiles =>
+            Dispatcher.UIThread.Post(() => FireAndForget.Run(() => OpenHealthCheckAsync(profiles, verifyLogin: true)));
+        settingsViewModel.SharedCredentials.LoginTestRequested += testLogins;
+        dialog.Closed += (_, _) => settingsViewModel.SharedCredentials.LoginTestRequested -= testLogins;
         if (checkForUpdates)
         {
             dialog.Opened += (_, _) => FireAndForget.Run(async () =>

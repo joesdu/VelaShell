@@ -619,6 +619,69 @@ public sealed class SharedCredentialUiTests
 
     // ———— 设置页 ————
 
+    /// <summary>
+    /// 「试连使用它的连接」:没人接时不给试;有人接时把引用这条凭据的连接(只这些)交出去;
+    /// 没有连接在用时不外连,状态行说一句。
+    /// </summary>
+    [TestMethod]
+    public async Task SettingsPage_TestLogins_HandsOverOnlyTheConnectionsUsingTheCredential()
+    {
+        SharedCredential credential = Credential();
+        SharedCredential unused = Credential("nobody");
+        SessionProfile first = Referencing(credential);
+        SessionProfile second = Referencing(credential);
+        second.Name = "sw-02";
+        ISessionRepository sessions = Substitute.For<ISessionRepository>();
+        sessions.GetAllSessionsAsync().Returns(_ => [first, second, new SessionProfile { Name = "x" }]);
+        ISharedCredentialRepository repository = RepositoryWith(credential);
+        var vm = new SharedCredentialsViewModel(repository, new SharedCredentialService(repository, sessions), sessions);
+
+        Assert.IsFalse(vm.CanTestLogins, "没人接(主窗口没挂上)时不给试连");
+        Assert.AreEqual(0, await vm.RequestLoginTestAsync(credential));
+
+        IReadOnlyList<SessionProfile>? handed = null;
+        Action<IReadOnlyList<SessionProfile>> handler = profiles => handed = profiles;
+        vm.LoginTestRequested += handler;
+        Assert.IsTrue(vm.CanTestLogins);
+
+        Assert.AreEqual(2, await vm.RequestLoginTestAsync(credential));
+        Assert.IsNotNull(handed);
+        Assert.AreSequenceEqual([first.Id, second.Id], [.. handed.Select(static p => p.Id)], SequenceOrder.InAnyOrder);
+
+        handed = null;
+        Assert.AreEqual(0, await vm.RequestLoginTestAsync(unused));
+        Assert.IsNull(handed, "没有连接在用:不外连");
+        Assert.AreEqual(Strings.Format("SharedCred_TestLoginsNone", unused.Name), vm.StatusMessage);
+
+        vm.LoginTestRequested -= handler;
+        Assert.IsFalse(vm.CanTestLogins);
+    }
+
+    /// <summary>保存后只在改到登录材料时才问要不要试连:只改名称、备注不打扰。</summary>
+    [TestMethod]
+    public void SettingsPage_ChangesLogin_IgnoresNameAndNotes()
+    {
+        var before = new SharedCredential
+        {
+            Name = "switches", Username = "admin", Password = "old", PrivateKeyPath = "/k", CertificatePath = "/c", Notes = "n"
+        };
+        SharedCredential Edit(Action<SharedCredential> change)
+        {
+            SharedCredential after = before.Clone();
+            change(after);
+            return after;
+        }
+
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(null, before), "新建的凭据:挂上它的连接从此换了登录材料");
+        Assert.IsFalse(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => { c.Name = "renamed"; c.Notes = "other"; })));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.Password = "new")));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.Username = "root")));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.AuthMethod = AuthMethod.PrivateKey)));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.PrivateKeyPath = "/k2")));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.PrivateKeyPassphrase = "p")));
+        Assert.IsTrue(SharedCredentialsViewModel.ChangesLogin(before, Edit(c => c.CertificatePath = "/c2")));
+    }
+
     [TestMethod]
     public async Task SettingsPage_ListsCredentialsWithTheirUsage()
     {
