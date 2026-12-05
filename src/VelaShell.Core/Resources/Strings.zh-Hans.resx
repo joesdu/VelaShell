@@ -10763,12 +10763,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sftp_UploadMappingInvalidRemote" xml:space="preserve"><value>无法解析远端目录。</value></data>
   <data name="Sftp_UploadMappingInvalidLocal" xml:space="preserve"><value>请输入本地目录路径。</value></data>
   <data name="Sftp_UploadMappingRemoteUnavailable" xml:space="preserve"><value>无法打开远端目录：{0}。已保留原映射。</value></data>
-  <data name="Sftp_DragPathTooLong" xml:space="preserve"><value>无法拖出路径过长的条目：{0}</value></data>
-  <data name="Sftp_DragNotDropped" xml:space="preserve"><value>请先将文件放到本地目录。</value></data>
-  <data name="Sftp_DragUnsafeCache" xml:space="preserve"><value>拖出下载缓存不可用。</value></data>
-  <data name="Sftp_DragSourceChanged" xml:space="preserve"><value>远端文件在准备后发生变化：{0}</value></data>
-  <data name="Sftp_DragFailed" xml:space="preserve"><value>拖出下载失败：{0}</value></data>
-  <data name="Sftp_DragAwaitingDelivery" xml:space="preserve"><value>已下载，等待系统接收</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>暂停</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>未加入</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>全部</value></data>
@@ -11006,7 +11000,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>循环选择幽灵补全候选</value></data>
   <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>开启 Tab 优先且有可用候选</value></data>
   <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 优先关闭或无候选</value></data>
-  <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目录</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建议列表或行内幽灵可见时</value></data>
   <data name="Svc_CommandHistory" xml:space="preserve"><value>命令历史</value></data>
   <data name="Sftp_CompressTo" xml:space="preserve">

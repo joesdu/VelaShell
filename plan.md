@@ -4387,3 +4387,40 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 现象:开发机的消息中心不断多出「外部编辑的改动没传回服务器」,都是 `/etc/app.conf`、没有服务器名,而当天根本没有外部编辑(`remote-edit-*.log` 没有当天的行)。`%TEMP%/VelaShell/remote-edit` 下每份草稿的内容都是 `my unsaved work`,创建时刻对得上每一次 `dotnet test`。
 - 根因:`RemoteEditSessionManager.TempRoot` 写死在 `%TEMP%/VelaShell/remote-edit`,走 `OpenAsync` 的测试直接写在宿主启动时扫描的真实目录里。`ReopeningWithUnuploadedChanges_KeepsTheLocalDraft` 故意让回传一直失败,`CleanupAll` 按规则把副本留成草稿(产品行为没错),下次启动就列进消息中心,跑一次测试多一条。
 - 修法:`BuiltInEditTempFiles.TempBase` 先读 `AppContext` 数据 `VelaShell.Tests.TempBase`(只认 AppContext,不认环境变量,不多出用户能碰的配置项),`TempRoot` 改为由 `TempBase` 派生。测试程序集的 `ModuleInit` 最先调用 `TestSupport/TestTempBase.Initialize`,把它指到 `%TEMP%/vela-tests-tempbase-<随机>`,`[AssemblyCleanup]` 删掉;崩溃来不及删的,超过 1 天的下次运行时清掉。那条用例另外在 `finally` 里删掉自己的子目录。新增 `BuiltInEditTempFilesTests.TestRun_DoesNotUseTheUserTempBase` 拦回归。用户可见行为不变,不涉及文档。
+
+## 396. 移除「远端条目拖到系统文件管理器」与「`cd ` 目录候选」(2026-12-05)
+
+两项分别来自 PR #868(拖出:`7524b267`、`06476847`、`dc973140`、`e5fc9352`,合并后 `05a9e6b1`、`17c4adc1`)与 PR #869(目录候选:`71013542`,维护者 `ba7a0363`、`1dea38b1`),都已随 1.9.6 发布。合并前维护者已做过大量修补(MTA 提供文件流、格式探测不再抛 COMException、按 shell 规则拒绝目录名、本地只枚举本机路径、拒绝 UNC 等),合并后复审仍找出下面这些问题,其中好几条要改设计才修得掉,继续修补的成本与风险都高于功能本身的价值,决定整体移除。幽灵补全的其余改动(分段退格回显后恢复、Esc 拒绝后恢复、Tab 优先幽灵补全设置、Alt+Enter 命令历史、`sudo ` 优先历史)保留。
+
+### 拖出下载为什么移除
+
+- **Windows 临时缓存按整批占盘**(`RemoteDragDownload`):每个文件先完整下载到 `%TEMP%\velashell-remote-drag\<guid>\<序号>`,只有整批引用归零时才删除,资源管理器读完的文件不会单独释放。把 30 GB 的目录拖到 D 盘,系统盘要先腾出 30 GB,空间不够就整批失败;而且 `IStream.Read` 要等整个文件下完才返回第一个字节,大文件在资源管理器里长时间没有进度。要修得改成边下边交付的流式实现,等于重写。
+- **一个文件失败就取消整批**:任一文件遇到不可重试的错误(没有读权限、准备之后文件又变了 `Sftp_DragSourceChanged`,比如正在写的日志)就 `Complete(false)` 并取消全部,资源管理器那边只剩一部分文件。手册只写了「失败后重新拖动」,没说一个失败等于全部失败。
+- **准备阶段逐个 stat**:目录里每个文件串行一次 `GetFileInfoAsync`,一万个文件就是一万次往返,期间必须一直按住鼠标,没有数量或深度上限。
+- **同步拖放目标读不到文件**:目标不走 `IDataObjectAsyncCapability` 时,`DoDragDrop` 一返回就把所有流 Dispose,在 Drop 之后才读 `IStream` 的第三方程序(Outlook、7-Zip 等)会读失败。只有资源管理器验证过。
+- **Linux 每次拖动都先暂存下载**:选区不超过 64 个文件、64 MiB 时,拖动一开始就下载到 `velashell-drag-stage`,不管最后放到哪里,拖到本窗口的本地栏也一样,结果同一份数据下两遍,传输浮窗多出一条「已取消」;暂存失败还会写 `ErrorMessage`,和真正的下载互相覆盖提示。目标一请求 uri-list 就算「已交出」,取消的拖放也要留一天。
+- **Linux XdndDirectSave 冲突重复处理**:Dolphin 写回落点前可能已经问过同名怎么办,之后下载又按「文件已存在时」策略处理一遍,可能重复询问或误跳过。
+- **macOS 会话可能泄漏**:实验功能,Finder 接受拖放后若某个承诺始终没有回调(例如用户在 Finder 的冲突框里取消),会话和 provider 永远不释放。从未在真机上验收。
+- **三个平台都没有人工验收**:Dolphin / Thunar / Nautilus / Finder / 第三方 Windows 目标的真实拖放都没有手工测过,CI 只覆盖了测试替身。
+- **改变了远端列表的基础手势**:为了拖出,Windows / Linux 上整行都变成拖动起点,只有空白处才能框选,与本地栏和终端模式不一致。
+- 下载本身已有右键「下载」「下载为…」和拖到本地栏三条路,拖出只是少点一次,不值得背上面这些问题。
+
+### `cd ` 目录候选为什么移除
+
+- **会列错机器**:SSH 标签里只用本会话的 SFTP 去列目录,不校验 OSC 7 带的主机。在 A 机里 `ssh B` 之后,B 上报 `/home/x`,补全列的却是 A 的 `/home/x`,写进去的是 B 的命令行。本地终端虽然校验主机,但目录只在上报时更新、提交命令时不作废:本地 pwsh 里 `ssh host`(对端没装 OSC 钩子)、`su`、`sudo -i` 之后,补全还在按旧的本机目录列。要修得先能可靠判断「当前 shell 是谁」,终端里做不到。
+- **转义仍有缺口**:目录名来自文件系统,不受用户控制,却会被写进命令行。复审后仍有:cmd 双引号里没过滤 `%`(名为 `%USERPROFILE%` 的目录会被展开,开了延迟展开时 `!` 也一样);远端 shell 探测为 Unknown 时按 POSIX 规则转义,对端其实是 PowerShell 时 `\$(…)` 会被当成子表达式;PowerShell 下带 `[` `]` 的名字被 `Set-Location` 当通配符;以 `-` 开头的名字被当成选项;fish 双引号里反引号转义错。每种 shell、每种引号都要单独论证,补一处还会有下一处。
+- **补全语义错误**:引号里的 `~/` 被当成家目录(shell 在引号里不展开 `~`,cmd 根本不认);接受带引号的候选后补上了闭合引号,解析又遇到闭合引号就放弃,所以 `cd "my dir"/` 之后没有候选,不能往下一层补;隐藏目录按 Ordinal 排在最前,家目录里默认选中 `.cache`,Windows 还会列出 `$Recycle.Bin`、`System Volume Information`;列表最多 20 项,超过 20 个子目录时后面的看不到。
+- **性能与网络开销**:命中缓存时过滤、去重和对全部匹配项排序都在 UI 线程上做,几万个子目录时每次按键能卡几十毫秒。远端 `ListSubdirectoryNamesAsync` 底层仍是完整 READDIR,文件也全部传回来,库里还会对每个符号链接再发一次 STAT(`/usr/lib/x86_64-linux-gnu` 这类目录补一次就是上千次往返);缓存 5 秒过期后整份重列。没打开过文件栏时第一次 `cd ` 会新开一条 SFTP 通道;对端禁用 SFTP 时失败只缓存 5 秒,之后每次 `cd ` 都再试一次。本机挂了离线网络盘时 `Directory.EnumerateDirectories` 卡住,取消令牌打断不了,每 5 秒多堵一个线程池线程。
+- **界面闪烁**:按键时先在最多 20 项的旧候选里按区分大小写的 Ordinal 立即过滤。目录超过 20 个或 Windows 上大小写不一致时过滤结果为 0,列表先关、90 毫秒后再打开,Windows 上弹窗是独立窗口,能看到明显闪烁。
+- **抢走了 ↑↓**:`cd ` 自动弹出的列表打开时 ↑↓ 归列表,这一行上 shell 的历史导航被接管;手册与快捷键目录都没有讲清楚这个例外。
+- 目录名补全本来就是 shell 自己的 Tab 补全能做好的事(引号、展开、当前用户、嵌套会话都由 shell 自己处理),宿主在终端外面猜 shell 的状态,猜错的代价是写错命令。
+
+### 改动
+
+- **拖出**:删除 `WindowsRemoteFileDrag`、`LinuxRemoteFileDrag`、`MacRemoteFileDrag`、`RemoteDragDownload`、`RemoteDragOut`、`RemoteDragStaging`、`FileBrowserViewModel.Drag` 及其测试;`FileBrowserView` 去掉 `ExternalDragEnabled` / `StartExternalDrag` 与准备阶段的取消逻辑,框选恢复为「双栏模式只从空白处起框、终端模式行上也能起框」;`FileBrowserViewModel.DownloadEntriesAsync` 收回到 `DownloadRemoteEntriesAsync`(`persist` / `onItemSettled` 只为拖出而加);`TransferItemViewModel.IsAwaitingExternalDelivery` 删除;`DESIGN.md` 删除「Remote row gestures on Windows」;测试工程不再需要 `AllowUnsafeBlocks`。内部跨栏拖放沿用 #868 带来的来源快照(`ActiveDragEntries`、拒收自己发出的拖动),行为不变。
+- **遗留临时目录**:新增 `LegacyRemoteDragCache.Sweep`,启动时清掉 1.9.6 留下的 `velashell-remote-drag` 与 `velashell-drag-stage` 里一天没动过、以 GUID 命名的子目录,根目录或子目录是链接时不碰(Linux 的 `/tmp` 多用户共享),清空后删掉根目录。功能代码不在了,不清就永远没人清。
+- **目录候选**:删除 `DirectorySuggestionProvider`、`DirectoryCompletionPaths`、`MainWindowViewModel.Completion` 及其测试;`ISftpService.ListSubdirectoryNamesAsync`(含 `SftpService`、`SerializedSftpService`、`RoutingRemoteFileService` 的实现)、`ITerminalEmulator.WorkingDirectoryHost`(含 `TerminalEmulator`、`VelaTerminalControl`)、`TerminalTabViewModel.DirectorySuggestions` / `TerminalWorkingDirectoryHost` 删除;`TerminalTabView` 去掉自动列表(`autoList`)、目录变化时重查(`OnSuggestionDirectoryChanged`)与只为自动列表服务的 `_acceptedCompletionInput`。自动建议一律只给行内幽灵,列表只由 Alt+Enter 或开启 Tab 优先时的 Tab 打开。
+- **资源**:五份 resx 删除 `Sftp_DragPathTooLong`、`Sftp_DragNotDropped`、`Sftp_DragUnsafeCache`、`Sftp_DragSourceChanged`、`Sftp_DragFailed`、`Sftp_DragAwaitingDelivery`、`Svc_DirectorySuggestions`。
+- **测试**:`GhostCompletionCandidatesUiTests` 去掉目录相关用例,Tab 循环改用历史候选验证,新增 `CdArgument_OnlyOffersHistoryInline_WithoutAnAutomaticList`;`FileBrowserMarqueeUiTests`、`ScrollBarMarqueeUiTests` 恢复到拖出之前的版本;新增 `LegacyRemoteDragCacheTests`(只删一天前的 GUID 批次、留新近的与非 GUID 的、删空的根目录)。验证:全解决方案 Debug `-warnaserror` 0 警告 0 错误;宿主 3704 通过 / 53 跳过(环境早退)/ 0 失败,终端 692、Core 1801(60 跳过)、Infrastructure 1529(33 跳过)全部通过;真实终端与文件管理器未手工验收。
+- **文档**:手册 §7.5 与文件栏一节(中英);velashell-docs 同步删除拖出三平台规格与目录候选的设计说明。
+- 复审时还发现幽灵补全「有幽灵时 Esc 被宿主吞掉」(bash/zsh vi 模式进不了 normal 模式、`Esc .` 失效),那是保留下来的部分,不在本次范围,记入 feature-plan 另行处理。

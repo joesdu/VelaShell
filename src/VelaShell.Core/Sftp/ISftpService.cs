@@ -37,16 +37,6 @@ public interface ISftpService : IAsyncDisposable
     /// <summary>列举远端目录的条目。</summary>
     Task<List<RemoteFileInfo>> ListDirectoryAsync(Guid sessionId, string path, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// 只列远端目录下子目录的名称(终端 <c>cd</c> 补全用):不需要属主 / 属组名,实现应跳过为此在对端执行的查表命令。
-    /// 默认实现退回 <see cref="ListDirectoryAsync" />。
-    /// </summary>
-    async Task<IReadOnlyList<string>> ListSubdirectoryNamesAsync(Guid sessionId, string path, CancellationToken cancellationToken = default)
-    {
-        List<RemoteFileInfo> entries = await ListDirectoryAsync(sessionId, path, cancellationToken).ConfigureAwait(false);
-        return [.. entries.Where(entry => entry.IsDirectory).Select(entry => entry.Name)];
-    }
-
     /// <summary>将本地文件上传到给定远端路径,并报告传输进度。</summary>
     Task UploadFileAsync(Guid sessionId, string localPath, string remotePath, IProgress<TransferProgress>? progress = null, long resumeOffset = 0, CancellationToken cancellationToken = default);
 
