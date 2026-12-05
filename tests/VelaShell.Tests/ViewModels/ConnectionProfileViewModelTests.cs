@@ -3,6 +3,7 @@ using ReactiveUI.Primitives;
 using VelaShell.Behaviors;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
+using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.Infrastructure.Plugins.Protocols;
@@ -543,6 +544,39 @@ public sealed class ConnectionProfileViewModelTests
         vm.SelectAuthMethodCommand.Execute(AuthMethod.Password).Subscribe();
         SessionProfile? switched = await vm.SaveCommand.Execute().FirstAsync();
         Assert.IsNull(switched?.Ssh, "换了认证方式,Kerberos 的两项不存");
+    }
+
+    /// <summary>
+    /// 经 TLS 连接:指纹写错时保存灰着;写对了按统一的大写冒号写法存;关掉 TLS 后名字与指纹都不存
+    /// (不留看不见、下次打开 TLS 却悄悄生效的旧值);打开存过的配置能读回三项。
+    /// </summary>
+    [TestMethod]
+    public async Task TlsTunnel_ValidatesThePin_AndSavesItsOptionsOnlyWhileOn()
+    {
+        var vm = new ConnectionProfileViewModel { Host = "203.0.113.5", Username = "ops", Port = 443 };
+        vm.SshTlsTunnel = true;
+        vm.SshTlsServerName = "  ssh.example.com ";
+        vm.SshTlsCertificateFingerprint = "not-a-fingerprint";
+        Assert.AreEqual(Strings.Get("SshErr_TlsPinInvalid"), vm.SshTlsFingerprintError);
+        Assert.IsFalse(await vm.SaveCommand.CanExecute.FirstAsync(), "指纹写错了不许保存");
+
+        byte[] hash = [.. Enumerable.Range(0, 32).Select(static i => (byte)i)];
+        vm.SshTlsCertificateFingerprint = Convert.ToHexString(hash).ToLowerInvariant();
+        Assert.IsNull(vm.SshTlsFingerprintError);
+        SessionProfile? saved = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNotNull(saved);
+        Assert.IsTrue(saved.Ssh?.TlsTunnel);
+        Assert.AreEqual("ssh.example.com", saved.Ssh?.TlsServerName);
+        Assert.AreEqual(TlsCertificatePin.Format(hash), saved.Ssh?.TlsCertificateFingerprint);
+
+        var reopened = new ConnectionProfileViewModel(saved);
+        Assert.IsTrue(reopened.SshTlsTunnel);
+        Assert.AreEqual("ssh.example.com", reopened.SshTlsServerName);
+        Assert.AreEqual(TlsCertificatePin.Format(hash), reopened.SshTlsCertificateFingerprint);
+
+        vm.SshTlsTunnel = false;
+        SessionProfile? off = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNull(off?.Ssh, "TLS 关着:名字与指纹不存");
     }
 
     /// <summary>存过的那一把这台电脑上找不到(别的电脑上建的、卡没插):照样列着、选中、标明找不到,打开再保存不丢。</summary>

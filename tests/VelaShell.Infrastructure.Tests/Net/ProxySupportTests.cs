@@ -480,6 +480,20 @@ public class ProxySupportTests
         Assert.AreEqual(ProxyKind.None, resolver.Resolve("::1", 22).Kind);
     }
 
+    /// <summary>手动选 HTTPS 代理:路由是 Https(到代理那一段先握 TLS),主机、端口、凭据照填的走。</summary>
+    [TestMethod]
+    public void Resolver_ExplicitHttps_RoutesThroughTlsProxy()
+    {
+        ProxyResolver resolver = CreateResolver(
+            new ProxyOptions { Type = "https", Host = " proxy.example ", Port = 8443, Username = "u", Password = "p" });
+        ProxyRoute route = resolver.Resolve("example.com", 22);
+        Assert.AreEqual(ProxyKind.Https, route.Kind);
+        Assert.AreEqual("proxy.example", route.Host);
+        Assert.AreEqual(8443, route.Port);
+        Assert.AreEqual("https", route.Scheme);
+        Assert.IsTrue(route.HasCredentials);
+    }
+
     /// <summary>用户显式开代理但配置不完整:必须抛错,绝不静默直连泄漏流量。</summary>
     [TestMethod]
     public void Resolver_EnabledButIncomplete_Throws()

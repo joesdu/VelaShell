@@ -228,7 +228,7 @@ For a server that supports ML-DSA-44/Ed25519, you can use a composite OpenSSH id
 
 **Entry point:** **Settings → Key Management**.
 
-**Operation:** Search existing keys, generate Ed25519, ECDSA 256/384/521, or RSA 4096 keys, or import an existing key. Import parses the whole private key: damaged keys and unsupported formats (such as legacy encrypted PEM) are rejected; passphrase-protected keys are accepted and the passphrase is asked for when connecting; a `.pub` chosen along with it that does not belong to the same key is rejected too. Copy the public key to the administrator for authorization according to server policy; each row's **Export** menu saves the public key (`name.pub`) or the private key. A default key can be selected. Automatically adding keys to the SSH Agent after login is optional and off by default.
+**Operation:** Search existing keys, generate Ed25519, ECDSA 256/384/521, or RSA 4096 keys, or import an existing key. Import parses the whole private key: damaged keys and unsupported formats (such as legacy encrypted PEM) are rejected; passphrase-protected keys are accepted and the passphrase is asked for when connecting; a `.pub` chosen along with it that does not belong to the same key is rejected too. Copy the public key to the administrator for authorization according to server policy; each row's **Export** menu saves the public key (`name.pub`) or the private key. A default key can be selected. Automatically adding keys to the SSH Agent after login is optional and off by default. With it on, **Only for the host it was added for** (off by default) adds the key with a destination constraint (as `ssh-add -h`): the agent only lets the key sign in as this user to the host just connected, recognised by the host key verified on this connection, and forwarded agents on remote hosts cannot use it. This needs an OpenSSH 8.9+ ssh-agent (Linux, macOS, WSL); the Windows OpenSSH agent and Pageant refuse constrained keys, in which case the key is not added (logged only, the connection is unaffected) and an unconstrained key is never added in its place. A key the agent already holds is not added again, and its existing constraints stay as they are.
 
 **Result and how it works:** These entries manage real files. Public keys can be distributed; private keys belong on controlled devices. A key passphrase protects use after a file is copied; it does not replace local access control.
 
@@ -251,11 +251,11 @@ For a server that supports ML-DSA-44/Ed25519, you can use a composite OpenSSH id
 
 ### 6.1 Global Proxy
 
-When the system selects an HTTPS proxy, SSH and SFTP validate its TLS certificate before sending the destination address or proxy credentials. FTP and FTPS report a connection error for this proxy type.
+With an HTTPS proxy (chosen manually as **HTTPS proxy**, or returned by the system), SSH, SFTP and outgoing HTTP first validate the proxy's TLS certificate against the system's trusted roots, then send the destination address and proxy credentials, so the proxy password never crosses the network in plain text. FTP and FTPS report a connection error for this proxy type.
 
 **Entry point:** **Settings → Network Proxy**.
 
-**Steps:** Select no proxy, system proxy, HTTP, or SOCKS5 as required. For a custom proxy, enter address, port, and credentials; enable remote DNS if appropriate. Save and test a new connection.
+**Steps:** Select no proxy, system proxy, HTTP, SOCKS5, or HTTPS as required. For a custom proxy, enter address, port, and credentials; enable remote DNS if appropriate. Save and test a new connection.
 
 **Result and how it works:** No proxy (direct connection) is the default; select **System proxy** explicitly if you need to go out through the OS proxy. Proxy settings already saved by an earlier version are kept as they are after upgrading. The setting affects SSH/SFTP/FTP and outgoing HTTP paths such as updates, Gist, feeds, and plugins running inside the main process, plus the Remote Desktop (RDP, including RD Gateway) and Telnet plugin connections (plugins running in their own process use the system default proxy; connection diagnostics resolve names locally and connect directly). Through a proxy RDP uses TCP only, with no UDP side channel; the Redis and MongoDB plugins do not use this proxy yet. In a jump-host chain, it affects the first outbound hop from this computer, not a separate proxy configuration on every host. DNS resolution location affects internal names and where name information is exposed.
 
@@ -762,7 +762,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 ### 15.4 Key Management
 
-**Entry point, steps, and result:** Search, generate/import (import validates the private key), copy or export public/private keys, set a default, or add keys to the Agent after login; see [authentication](#authentication). Deletion immediately affects real private-key files. Verify path and backup before confirming; it is not a draft waiting for Save Settings.
+**Entry point, steps, and result:** Search, generate/import (import validates the private key), copy or export public/private keys, set a default, or add keys to the Agent after login (optionally only for the host they were added for); see [authentication](#authentication). Deletion immediately affects real private-key files. Verify path and backup before confirming; it is not a draft waiting for Save Settings.
 
 ### 15.5 Shared Credentials
 
@@ -797,7 +797,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 ### 15.9 Network Proxy
 
-**Operation:** Select none/system/HTTP/SOCKS5, set credentials and remote DNS as needed, save, and retry. See the [proxy chapter](#network) for scope and the first-hop boundary. A masked password field protects display only, not the network or backups.
+**Operation:** Select none/system/HTTP/SOCKS5/HTTPS, set credentials and remote DNS as needed, save, and retry. See the [proxy chapter](#network) for scope and the first-hop boundary. A masked password field protects display only, not the network or backups.
 
 ### 15.10 X Server
 
@@ -882,6 +882,8 @@ For an old device's negotiation failure, verify server requirements first. Only 
 **One-click fix after a negotiation failure:** When the failure card of a terminal tab or a standalone SFTP document shows **Allow these algorithms and reconnect**, the server offers algorithms this version implements but does not enable by default. Clicking it asks once more, then appends **only the algorithms the diagnosis named** (with `+`) to the custom algorithm list of the hop that failed (the jump host's own profile when it was a jump host) and reconnects. The legacy-algorithms switch is left alone. The issue card in the Connection Diagnostics window has the same button as **Allow these algorithms and diagnose again** (it changes the profile and runs the diagnosis once more); when **Test** fails on the connection profile page, the feedback bar offers **Allow these algorithms and test again** — that one changes **the form you are editing** (the custom algorithm lists open up) and is stored only when you click Save or Connect, unless the failing hop is a jump host, whose own profile is changed right away.
 
 **Obscure keystroke timing (SSH only):** Input goes out on a fixed 20 ms beat and cover packets fill the empty beats while you type, closing the side channel where key gaps reveal what is typed. The cost is about 50 packets a second each way while typing and up to 20 ms extra delay per key; off by default. Cover packets need the PING extension (OpenSSH 9.5+); without it the terminal shows a yellow note that input is only batched.
+
+**Connect through TLS (SSH and SFTP):** SSH options → TLS → **Connect through TLS**. VelaShell does a TLS handshake with the server's port first and runs SSH inside it, for networks that only let HTTPS through and inspect packets; the server must unwrap the TLS in front of sshd with sslh, stunnel or similar, and an ordinary sshd does not understand it. Through the global proxy or a jump host, TLS wraps this hop (the port the proxy or jump host reaches). **Server name for TLS** defaults to the connection's host name; it is sent as SNI and checked against the certificate. The certificate is checked strictly by the system's rules by default (trusted chain, matching name, not expired); for a self-signed certificate enter its SHA-256 fingerprint under **TLS certificate fingerprint** (`AB:CD:…` or `SHA256:…`), after which only that certificate is accepted, regardless of chain and name. There is no "accept anything" option: a failed connection says whether the certificate is untrusted, the fingerprint does not match, or the peer does not speak TLS at all, and shows the fingerprint the server presented, to be verified before you enter it. SSH's own host key check still runs inside the TLS. Exporting to OpenSSH config writes a comment only (OpenSSH needs a `ProxyCommand` that runs `openssl s_client` or similar, which VelaShell does not write for you).
 
 ### 16.4 Local Encryption and Audit Boundaries
 

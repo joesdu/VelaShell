@@ -4516,3 +4516,47 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   `SshConfigInteropTests.Kerberos导出后读得回来_导入只在没有别的认证时才按Kerberos`、`ConnectionProfileViewModelTests.KerberosAuth_SavesItsOptionsOnlyWhileSelected`、
   `CredentialModelTests`(序号钉住 5 / 6、清凭据覆盖 Kerberos)。五份 resx 新增 `Profile_Kerberos*` 六条、`SshErr_AuthDetailGssApi*` 五条与 `DiagSvc_SuggestKerberos`。
   手册 §5.1 加一行、§4.3 / §4.4 的 ssh_config 导入导出补上两个关键字(中英);velashell-docs 交互与界面规格、会话导入、ssh getting-started 与 architecture §6 同步。
+## 400. SSH 库已有、宿主还没接的两样:经 TLS 连接 / HTTPS 代理,agent 加钥的目的地约束 (2026-12-05)
+
+`feature-plan.md` 一、终端与 SSH 的「SSH 库已有、宿主还没接的能力」(§161 / §163 / §259)。复核时两样都确实没接:TLS 拨号器(`DialerChain.Tls`)宿主只在系统代理返回 HTTPS 代理时用到,手动代理选不出 HTTPS、连接也不能自己套 TLS;
+`SshAgentKeyConstraints.AllowedHops` 宿主一处没用。维护者 2026-12-05 定:TLS 两种都接;目的地约束做成设置里的显式开关、默认关,Windows 上也显示并写明自带 agent 与 Pageant 不支持。
+
+- **手动 HTTPS 代理**:`ProxyOptions.Type` 多一个 `"https"`(设置页类型下拉第五项「HTTPS 代理」、模式表多一行),`ProxyResolver` 映射成已有的 `ProxyKind.Https` —— SSH / SFTP 的 `ProxyTransportDialer` 与 HTTP 出站本来就认它
+  (先与代理握 TLS、按系统根证书校验,再 CONNECT),FTP 照旧报 `Msg_ProxyHttpsFtpUnsupported`。主机 / 端口 / 账号 / 远端 DNS 与 HTTP 档共用,设置导出的「代理密码缺失」判断带上 https。
+- **每连接「经 TLS 连接」**:`SshSessionOptions.TlsTunnel` / `TlsServerName` / `TlsCertificateFingerprint`(全默认时整个对象仍存 null)。连接配置「SSH 选项」页「SSH Agent」之后新一节「TLS」,SSH 与 SFTP 都有。
+  - `SshTlsHop`(Infrastructure):每次建连现建一个,用 `DialerChain.Tls(options, inner)` 把这一跳的拨号器包上(不另包一层自定义拨号器,免得逐跳记录里的种类变成 Custom),自己做证书校验 ——
+    钉了指纹只认那一张(`FixedTimeEquals`,不看链与名字),没钉按系统规则(`SslPolicyErrors.None`)。没有「一律放行」。
+  - 失败说明:`SshConnectionAssembler` 只接这一层自己的握手失败(`TlsFailed` 且内层是 `AuthenticationException` / `IOException`;HTTPS 代理那一段的失败内层是另一个 `SshConnectException`,不会认错),
+    换成界面语言:证书不可信(名字对不上 / 链不可信 / 没给证书)、指纹对不上、对方不说 TLS,前两种带上服务器证书的 SHA-256 指纹。跳板链每一跳各看各的配置。
+  - `TlsCertificatePin`(Core):认 `AB:CD:…` 十六进制(冒号 / 空格 / `-` / 大小写随意)与 `SHA256:` + Base64(带不带填充),统一存成大写冒号写法;编辑页写错时框下报错并拦保存,导入的配置写错时连接报 `InvalidConfiguration`。
+  - ssh_config 导出只写一行注释,不替用户拼 `ProxyCommand`(拼错了是一条看似能连、其实不校验证书的配置)。
+- **agent 目的地约束**:`KeyOptions.AddKeysToAgentRestrictDestination`(默认关),设置 → 密钥管理「自动加载密钥到 Agent」下面缩进的子开关,父开关关着时灰掉。
+  `SshAgentKeyLoader.DestinationConstraint` 拼一跳:从本机出发、以连接的用户名登到这台主机,按这次连接核实过的主机钥认(主机证书则登记证书里的钥与签发它的 CA);
+  经跳板连的终点照样是「从本机出发」(每一跳的认证都在本机做)。拼不出(主机名带空白之类)时这次不加钥;agent 拒收只记一行点明「可能不支持目的地约束」的日志,**绝不去掉约束重加**。
+  agent 里已有这把钥时照旧不重复加,原来那份的约束不变。CVE-2023-51384(OpenSSH 9.6 之前对 PKCS#11 钥的约束应用不完整)与这里无关:宿主加的是内存里的私钥。
+- 测试:`TlsCertificatePinTests`;`SshTlsHopTests`(环回上用自签证书的 TLS 服务端:没钉指纹被拒且报错带指纹、钉对放行并能收发、钉错报对不上、对方不说 TLS、写错指纹是配置错误);
+  `ConnectionProfileViewModelTests.TlsTunnel_ValidatesThePin_AndSavesItsOptionsOnlyWhileOn`;`ProxySupportTests.Resolver_ExplicitHttps_RoutesThroughTlsProxy`;`ProxySettingsPageUiTests` 的模式表改成五行;`SettingsViewModelTests` 的类型下标;
+  `SshAgentKeyLoaderTests.DestinationConstraint_IsOneHopFromHereToTheVerifiedHostKey` / `ConstrainedAdd_IsNeverRetriedWithoutTheConstraint`;`SessionProfileCloneTests` 补三个新字段。
+  **没对真 sslh / stunnel 与真 OpenSSH agent 跑过**:TLS 用的是测试里的 TLS 服务端,目的地约束的报文编码由 SSH 库的 `AgentAddIdentityTests` 盯着。
+- 五份 resx:`SetProxy_TypeHttps` / `SetProxy_ModeHttpsDesc`(并改 `SetProxy_TypeDesc` / `SetProxy_ModesIntro`)、`Profile_SshTls*` 七条、`SshErr_Tls*` 八条、`SetKeys_AgentRestrictDestination(Desc)`。
+  手册 §6.1 / §5.3 / §15.4 / §16.3(中英);velashell-docs 交互与界面规格(SSH 选项、网络代理、密钥管理)、会话导入、settings-audit 同步。
+
+## 401. `feature-plan.md` 全文重核:只留缺陷、待验收与维护者要留的 (2026-12-05)
+
+维护者 2026-12-05:「大量不需要做的内容就不要写在里面了,很多都是和本产品不太符合的内容和问题。」逐行对着代码重核之后,欠账从 25 行减到 15 行、路线图从 29 行减到 8 行;
+文件头那几段历次复核的经过也删了(在 git 历史里)。「四、确认不做」照维护约定第 8 条只增不减,只把「按会话的独立代理」那条里的出站模式补成五种,并把两行游离在表外的并回表里。
+
+- **做完删掉**:「SSH 库已有、宿主还没接的能力」(§400)。
+- **并进别的行**:AI 传输安全提交的实机核对 ①、内置 X 服务端「需要实机核对的」三条 → 「跨平台实机验收」⑤;两行渲染停顿(测试一节的重测与 H 的「整个应用的渲染停顿」)合成一行;
+  全局命令历史只留 ignorespace 口径不一致那一条;主密码边角只留有明确动作的四条;X 服务端「核对新设置时看到的」只留透明窗口与防冒充。
+- **删掉、不再跟踪**(都写着「等有人要 / 等真实需求 / 待重新界定」,或与产品定位不合;要再提就重新评估):
+  - 安全与凭据:macOS 钥匙串改回只认 VelaShell(要稳定的 Developer ID 签名,与 §398 删掉的几行同一理由);Xshell / `ssh://` 证书字段(等样本、`ssh://` 本就不做)。
+  - 文件传输:AI 传输安全提交 ②③④(维护者 10-25 已定维持现状);「远程 + 远程」同步窗口(暂缓到等有人要)。
+  - 终端与 SSH:SSH 库剩余的中文诊断(宿主碰不到;这一轮宿主自己的 TLS 路径已有本地化说明,§400)。
+  - 窗口与外观:设计稿的两处残留(设计文件里的停用图标、修改时间列宽,没有用户问题)。
+  - 插件生态:插件更新检查的响应缓存;对外 MCP 的带外审批(暂缓)。
+  - 路线图 A–D 全部:录制遮盖接输出规则表、终端搜索的正则与大小写、OSC 633 `E` 与 fish 4.x、Sixel / Kitty 图形、巡检记审计、运维编排中心、文件栏图标视图与缩略图、
+    插件协议创建符号链接、SecureCRT 斜杠命令行、更多协议插件(交给插件市场)。
+  - 路线图 F / G:无障碍(跨全部视图、诉求未评估)、插件互调、启动画面支持 macOS / Linux。
+  - 路线图 H:整数倍放大(维护者 10-10 已定先等)、压感触摸手势、间接 GL 的其余、WSL 与 MIT-SHM 1.2、新功能各平台补齐、互操作靶场扩充。
+- 路线图的小节重新编号为 A 安全与合规 / B 性能与稳定 / C 生态与分发 / D 内置 X 服务端;「建议的下一步」第 2 条改成本机 Docker 已能用。

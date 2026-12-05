@@ -26,6 +26,7 @@
         <ComboBoxItem Content="{loc:Localize SetProxy_TypeSystem}" />
         <ComboBoxItem Content="{loc:Localize SetProxy_TypeHttp}" />
         <ComboBoxItem Content="{loc:Localize SetProxy_TypeSocks5}" />
+        <ComboBoxItem Content="{loc:Localize SetProxy_TypeHttps}" />
       </ComboBox>
     </Grid>
 
@@ -99,6 +100,12 @@
             <Grid ColumnDefinitions="104,*">
               <TextBlock Classes="row-label" TextWrapping="Wrap" Text="{loc:Localize SetProxy_TypeSocks5}" />
               <TextBlock Grid.Column="1" Classes="row-desc" Margin="12,0,0,0" Text="{loc:Localize SetProxy_ModeSocks5Desc}" />
+            </Grid>
+          </Border>
+          <Border Padding="12,9" BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="104,*">
+              <TextBlock Classes="row-label" TextWrapping="Wrap" Text="{loc:Localize SetProxy_TypeHttps}" />
+              <TextBlock Grid.Column="1" Classes="row-desc" Margin="12,0,0,0" Text="{loc:Localize SetProxy_ModeHttpsDesc}" />
             </Grid>
           </Border>
         </StackPanel>

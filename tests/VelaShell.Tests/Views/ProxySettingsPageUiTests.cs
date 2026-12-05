@@ -92,14 +92,14 @@ public sealed class ProxySettingsPageUiTests
         });
 
     [TestMethod]
-    public void ProxyPage_ModeHelp_IsATableThatCoversAllFourModes() =>
+    public void ProxyPage_ModeHelp_IsATableThatCoversAllFiveModes() =>
         OnProxyPage((page, scroll) =>
         {
             StackPanel help = HelpPanel(page);
             Border table = help.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("table"));
             Grid[] rows = [.. table.GetVisualDescendants().OfType<Grid>()];
 
-            Assert.HasCount(4, rows, "四种模式各占一行");
+            Assert.HasCount(5, rows, "五种模式各占一行");
             TextBlock[] names = [.. rows.Select(row => row.GetVisualDescendants().OfType<TextBlock>().First())];
             TextBlock[] descs = [.. rows.Select(row => row.GetVisualDescendants().OfType<TextBlock>().Skip(1).First())];
 
@@ -117,6 +117,7 @@ public sealed class ProxySettingsPageUiTests
             Assert.Contains("PAC", text, "系统代理那条要写明它含 PAC、是解析器");
             Assert.Contains("CONNECT", text, "HTTP 代理那条要写明它用 CONNECT 打隧道");
             Assert.Contains("socks5h", text, "SOCKS5 那条要写明默认由代理解析主机名");
+            Assert.Contains("TLS", text, "HTTPS 代理那条要写明先与代理握 TLS");
         });
 
     /// <summary>四种模式的说明区(标题 + 表格 + 两条注)。</summary>

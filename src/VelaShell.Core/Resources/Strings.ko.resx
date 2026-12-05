@@ -6638,7 +6638,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>프록시 유형</value>
   </data>
   <data name="SetProxy_TypeDesc" xml:space="preserve">
-    <value>// 호스트·포트·자격 증명은 HTTP 및 SOCKS5에서만 사용합니다. 시스템 프록시는 OS 설정을 HTTP 또는 SOCKS5로 해석해 모든 아웃바운드 연결에 적용합니다. SSH / FTP에는 SOCKS5를 권장합니다(HTTP 프록시는 :22 / :21로의 CONNECT를 거부하는 경우가 많음).</value>
+    <value>// 호스트, 포트, 자격 증명은 HTTP, HTTPS, SOCKS5에서만 입력합니다. &quot;시스템 프록시&quot;는 OS 설정을 HTTP, HTTPS 또는 SOCKS5로 해석해 모든 나가는 연결에 적용합니다. SSH / FTP에는 SOCKS5를 권장합니다 — HTTP 프록시는 :22 / :21로의 CONNECT를 거부하는 경우가 많습니다.</value>
   </data>
   <data name="SetProxy_TypeNone" xml:space="preserve">
     <value>프록시 없음</value>
@@ -6677,7 +6677,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>네 가지 모드의 차이</value>
   </data>
   <data name="SetProxy_ModesIntro" xml:space="preserve">
-    <value>// 네 가지 모드가 정하는 것은 하나뿐입니다: VelaShell이 대상에 첫 TCP 연결을 어떻게 맺는가. 터널(-L / -R / -D)은 인바운드이며 이것들과 무관합니다. 변경은 다음 연결부터 적용되고 재시작은 필요 없습니다.</value>
+    <value>// 모든 모드는 한 가지만 정합니다: VelaShell이 원격 호스트로 가는 첫 TCP 홉을 어떻게 맺는지. 터널(-L / -R / -D)은 들어오는 쪽의 별개 계층이며 이들과 관계없습니다. 변경은 다음 연결부터 적용되며 재시작할 필요가 없습니다.</value>
   </data>
   <data name="SetProxy_ModeNoneDesc" xml:space="preserve">
     <value>직접 연결. 시스템 프록시를 보지 않고 HTTP_PROXY / ALL_PROXY도 읽지 않습니다.</value>
@@ -10729,5 +10729,62 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
     <value>이 컴퓨터에 해당 영역의 Kerberos 티켓이 있는지(klist로 확인, Linux / macOS에서는 먼저 kinit), 서버 keytab에 host/호스트 이름 서비스 주체가 있는지(별칭이나 IP로 연결하면 &quot;서비스 주체 호스트 이름&quot;을 입력), 서버에서 GSSAPIAuthentication이 켜져 있고 그 주체가 이 사용자로 로그인할 수 있는지(.k5login) 확인하세요.</value>
+  </data>
+  <data name="SetProxy_TypeHttps" xml:space="preserve">
+    <value>HTTPS 프록시</value>
+  </data>
+  <data name="SetProxy_ModeHttpsDesc" xml:space="preserve">
+    <value>HTTP 프록시와 같지만 프록시까지의 구간을 먼저 TLS로 연결합니다(프록시 인증서는 시스템이 신뢰하는 루트 인증서로 검증). 프록시 비밀번호가 평문으로 네트워크를 지나지 않습니다. SSH / SFTP와 HTTP 나가는 연결이 사용하며 FTP는 지원하지 않습니다.</value>
+  </data>
+  <data name="SshErr_TlsPinInvalid" xml:space="preserve">
+    <value>이 연결의 TLS 인증서 지문 형식이 올바르지 않습니다. 16진수 64자리(콜론 허용) 또는 SHA256: 뒤에 Base64로 입력하세요.</value>
+  </data>
+  <data name="SshErr_TlsHandshakeFailed" xml:space="preserve">
+    <value>{0}과(와)의 TLS 핸드셰이크에 실패했습니다(이 포트가 TLS가 아니거나 이 서버 이름을 받지 않을 수 있습니다): {1}</value>
+  </data>
+  <data name="SshErr_TlsPinMismatch" xml:space="preserve">
+    <value>{0}의 TLS 인증서가 이 연결에 고정한 지문과 다릅니다. 서버가 제시한 지문: {1}. 인증서를 갱신했다면 확인 후 지문을 업데이트하고, 갱신하지 않았다면 누군가 서버를 사칭하고 있을 수 있습니다.</value>
+  </data>
+  <data name="SshErr_TlsUntrusted" xml:space="preserve">
+    <value>{0}의 TLS 인증서를 신뢰할 수 없습니다({1}). 인증서 SHA-256 지문: {2}. 직접 배포한 stunnel / sslh의 자체 서명 인증서라면 지문을 확인한 뒤 이 연결의 &quot;TLS 인증서 지문&quot;에 입력하세요.</value>
+  </data>
+  <data name="SshErr_TlsNameMismatch" xml:space="preserve">
+    <value>인증서의 이름이 {0}과(와) 일치하지 않습니다</value>
+  </data>
+  <data name="SshErr_TlsChainUntrusted" xml:space="preserve">
+    <value>인증서 체인을 신뢰할 수 없습니다(자체 서명이거나 발급 기관이 시스템 신뢰 목록에 없음)</value>
+  </data>
+  <data name="SshErr_TlsNoCertificate" xml:space="preserve">
+    <value>서버가 인증서를 보내지 않았습니다</value>
+  </data>
+  <data name="SshErr_TlsReasonSeparator" xml:space="preserve">
+    <value>; </value>
+  </data>
+  <data name="Profile_SshTlsTunnel" xml:space="preserve">
+    <value>TLS를 통해 연결</value>
+  </data>
+  <data name="Profile_SshTlsTunnelHint" xml:space="preserve">
+    <value>먼저 서버 포트와 TLS 핸드셰이크를 한 뒤 그 안에서 SSH를 실행합니다. HTTPS만 통과시키는 네트워크용입니다. 서버 쪽에서 sshd 앞에서 TLS를 벗겨야 합니다(sslh, stunnel 등). 일반 sshd는 이해하지 못합니다. 프록시나 점프 호스트를 거치면 TLS는 이 홉에 적용됩니다.</value>
+  </data>
+  <data name="Profile_SshTlsServerName" xml:space="preserve">
+    <value>TLS 서버 이름(선택)</value>
+  </data>
+  <data name="Profile_SshTlsServerNamePlaceholder" xml:space="preserve">
+    <value>비워 두면 위의 호스트 이름(SNI로 보내고 인증서와 대조)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprint" xml:space="preserve">
+    <value>TLS 인증서 지문(선택)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintPlaceholder" xml:space="preserve">
+    <value>SHA-256, 예: AB:CD:… 또는 SHA256:…</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintHint" xml:space="preserve">
+    <value>비워 두면 시스템 규칙으로 인증서를 엄격히 검증합니다(신뢰할 수 있는 체인, 이름 일치, 유효 기간 내). stunnel / sslh가 자체 서명 인증서를 쓰면 여기에 고정하세요. 이후에는 그 인증서만 받습니다. 연결에 실패하면 오류에 서버가 제시한 인증서 지문이 표시됩니다.</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestination" xml:space="preserve">
+    <value>추가한 호스트에만 사용</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
+    <value>키에 목적지 제약(ssh-add -h)을 붙여 추가합니다. agent는 이 키를 방금 연결한 호스트에 이 사용자로 로그인하는 데만 쓰게 합니다(이 연결에서 확인한 호스트 키로 식별). agent 전달된 원격 호스트에서는 쓸 수 없습니다. OpenSSH 8.9 이상의 ssh-agent(Linux, macOS, WSL)가 필요합니다. Windows 기본 OpenSSH agent와 Pageant는 이런 키를 거부하며, 이때는 추가하지 않습니다(로그만 남기고 연결에는 영향 없음).</value>
   </data>
 </root>

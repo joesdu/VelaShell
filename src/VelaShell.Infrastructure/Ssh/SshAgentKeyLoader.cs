@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Ssh.Auth;
+using VelaShell.Ssh.HostKeys;
 using VelaShell.Ssh.Keys;
 using VelaConnectionInfo = VelaShell.Core.Models.ConnectionInfo;
 
@@ -63,14 +64,48 @@ internal static class SshAgentKeyLoader
         return false;
     }
 
+    /// <summary>
+    /// 「只许用于登录加它的那台主机」(<see cref="KeyOptions.AddKeysToAgentRestrictDestination" />)的约束:
+    /// 一跳,从本机出发、以这条连接的用户名登到这台主机,按这次连接核实过的主机钥认。
+    /// </summary>
+    /// <param name="info">刚连上的那一跳。</param>
+    /// <param name="hostKey">这次连接核实过的主机钥;是主机证书时登记证书里的那把钥,并把签发它的 CA 一并登记。</param>
+    /// <returns>约束;拼不出来(主机名或用户名不合约束的写法)时为 <see langword="null" />,调用方就不加这把钥。</returns>
+    /// <remarks>
+    /// 经跳板连的终点照样是「从本机出发」:跳板链上每一跳的认证都在本机做,钥没有转发到跳板上去用。
+    /// </remarks>
+    internal static SshAgentKeyConstraints? DestinationConstraint(VelaConnectionInfo info, SshPublicKey hostKey)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(hostKey);
+        try
+        {
+            SshAgentHopHost destination = hostKey.Certificate is { } certificate
+                ? new SshAgentHopHost(info.Host, [certificate.Key], certificate.SignatureKey is { } ca ? [ca] : null)
+                : new SshAgentHopHost(info.Host, [hostKey]);
+            string? user = string.IsNullOrWhiteSpace(info.Username) ? null : info.Username;
+            return new SshAgentKeyConstraints { AllowedHops = [new SshAgentHop(destination, user)] };
+        }
+        catch (ArgumentException ex)
+        {
+            Log.LogWarning("没能为 {Host} 拼出 agent 目的地约束,这次不加钥:{Error}", info.Host, ex.Message);
+            return null;
+        }
+    }
+
     /// <summary>把 <paramref name="key"/> 加进 agent;agent 里已有同一把钥(证书就看同一张证书)时不重复加。</summary>
     /// <param name="key">要加的私钥,或者证书签名器(证书 + 私钥)。</param>
     /// <param name="comment">注释,<c>ssh-add -l</c> 显示的那一列;写私钥文件路径,与 <c>ssh-add</c> 一致。</param>
     /// <param name="connect">连本机 agent。</param>
+    /// <param name="constraints">
+    /// 加钥时附上的约束(目的地约束);<see langword="null" /> = 不加约束。agent 拒收带约束的钥时(Windows 自带 agent、Pageant)
+    /// 只记一行日志,<b>不去掉约束重加</b> —— 那样就违背了用户要的限制。
+    /// </param>
     internal static async Task<Outcome> AddAsync(
         ISshSigner key,
         string comment,
-        Func<CancellationToken, ValueTask<SshAgentClient>> connect)
+        Func<CancellationToken, ValueTask<SshAgentClient>> connect,
+        SshAgentKeyConstraints? constraints = null)
     {
         using CancellationTokenSource budget = new(Budget);
         try
@@ -89,10 +124,10 @@ internal static class SshAgentKeyLoader
             switch (key)
             {
                 case SshCertificateSigner certificate:
-                    await agent.AddIdentityAsync(certificate, comment, cancellationToken: budget.Token).ConfigureAwait(false);
+                    await agent.AddIdentityAsync(certificate, comment, constraints, budget.Token).ConfigureAwait(false);
                     break;
                 case InMemorySshSigner plain:
-                    await agent.AddIdentityAsync(plain, comment, cancellationToken: budget.Token).ConfigureAwait(false);
+                    await agent.AddIdentityAsync(plain, comment, constraints, budget.Token).ConfigureAwait(false);
                     break;
                 default:
                     return Outcome.Failed;
@@ -107,7 +142,15 @@ internal static class SshAgentKeyLoader
         {
             // 后台尽力而为,任何失败都只记一笔:调用方是丢进 Task.Run 不等的,漏出去就是一个没人观察的任务异常。
             // 曾经只接 agent / 取消 / IO / 已释放这几种,别的(agent 应答畸形时库漏出的内部异常、连接器里的 BCL 异常)都漏了出去。
-            Log.LogWarning("没能把 {Comment} 加入 agent:{Error}", comment, ex.Message);
+            // 带约束被拒多半是 agent 不认目的地约束(Windows 自带 agent、Pageant):日志里点明,用户才知道该关哪个开关。
+            if (constraints is null)
+            {
+                Log.LogWarning("没能把 {Comment} 加入 agent:{Error}", comment, ex.Message);
+            }
+            else
+            {
+                Log.LogWarning("没能把 {Comment} 带目的地约束加入 agent(这个 agent 可能不支持目的地约束):{Error}", comment, ex.Message);
+            }
             return Outcome.Failed;
         }
     }

@@ -1037,6 +1037,10 @@ public class SettingsViewModelTests
         Assert.AreEqual("socks5", vm.Proxy.Type);
         Assert.IsTrue(vm.IsProxyEditable);
 
+        vm.ProxyTypeIndex = 4;
+        Assert.AreEqual("https", vm.Proxy.Type);
+        Assert.IsTrue(vm.IsProxyEditable, "HTTPS 代理同样要填主机、端口与凭据");
+
         vm.Proxy.Type = "none";
         Assert.AreEqual(0, vm.ProxyTypeIndex);
         Assert.IsFalse(vm.IsProxyEditable);

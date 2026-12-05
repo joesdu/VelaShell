@@ -1944,6 +1944,7 @@ public partial class SettingsViewModel : ReactiveObject
                 "system" => 1,
                 "http" => 2,
                 "socks5" => 3,
+                "https" => 4,
                 _ => 0,
             };
         set
@@ -1953,6 +1954,7 @@ public partial class SettingsViewModel : ReactiveObject
                 1 => "system",
                 2 => "http",
                 3 => "socks5",
+                4 => "https",
                 _ => "none",
             };
             this.RaisePropertyChanged();
@@ -1960,8 +1962,8 @@ public partial class SettingsViewModel : ReactiveObject
         }
     }
 
-    /// <summary>代理连接参数(主机/端口/凭据/DNS)是否可编辑:仅 http / socks5 类型开放。</summary>
-    public bool IsProxyEditable => Proxy.Type is "http" or "socks5";
+    /// <summary>代理连接参数(主机/端口/凭据/DNS)是否可编辑:仅 http / https / socks5 类型开放。</summary>
+    public bool IsProxyEditable => Proxy.Type is "http" or "https" or "socks5";
 
     /// <summary>标签栏位置下拉选中项与 <see cref="AppearanceOptions.TabBarPosition" /> 之间的索引映射。</summary>
     public int TabBarPositionIndex

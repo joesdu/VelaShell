@@ -6864,7 +6864,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>代理类型</value>
   </data>
   <data name="SetProxy_TypeDesc" xml:space="preserve">
-    <value>// 仅 HTTP 与 SOCKS5 需要填写主机、端口与凭据。「系统代理」会把系统设置解析成 HTTP 或 SOCKS5,并作用于全部出站连接;SSH / FTP 建议优先用 SOCKS5 —— HTTP 代理常拒绝 CONNECT 到 :22 / :21。</value>
+    <value>// 仅 HTTP、HTTPS 与 SOCKS5 需要填写主机、端口与凭据。「系统代理」会把系统设置解析成 HTTP、HTTPS 或 SOCKS5,并作用于全部出站连接;SSH / FTP 建议优先用 SOCKS5 —— HTTP 代理常拒绝 CONNECT 到 :22 / :21。</value>
   </data>
   <data name="SetProxy_TypeNone" xml:space="preserve">
     <value>无代理</value>
@@ -6903,7 +6903,7 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>四种模式的区别</value>
   </data>
   <data name="SetProxy_ModesIntro" xml:space="preserve">
-    <value>// 四种模式只决定一件事:VelaShell 连远程主机的第一跳 TCP 怎么走。隧道(-L / -R / -D)是入站,与它们无关。改完立即对下一次连接生效,不用重启。</value>
+    <value>// 这几种模式只决定一件事:VelaShell 连远程主机的第一跳 TCP 怎么走。隧道(-L / -R / -D)是入站,与它们无关。改完立即对下一次连接生效,不用重启。</value>
   </data>
   <data name="SetProxy_ModeNoneDesc" xml:space="preserve">
     <value>直连。不回看系统代理,也不读 HTTP_PROXY / ALL_PROXY。</value>
@@ -11214,5 +11214,62 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
     <value>确认这台电脑上有该领域的 Kerberos 票据(klist 可查;Linux / macOS 上先 kinit),服务器的 keytab 里有 host/主机名 的服务主体(用别名或 IP 连时填「服务主体主机名」),服务器开了 GSSAPIAuthentication 并允许这个主体登录这个用户(.k5login)。</value>
+  </data>
+  <data name="SetProxy_TypeHttps" xml:space="preserve">
+    <value>HTTPS 代理</value>
+  </data>
+  <data name="SetProxy_ModeHttpsDesc" xml:space="preserve">
+    <value>与 HTTP 代理相同,只是到代理的那一段先走 TLS(按系统信任的根证书校验代理的证书),代理口令不再明文过网。SSH / SFTP 与 HTTP 出站都走它;FTP 不支持。</value>
+  </data>
+  <data name="SshErr_TlsPinInvalid" xml:space="preserve">
+    <value>这条连接的 TLS 证书指纹写法不对。要 64 位十六进制(可带冒号),或 SHA256: 加 Base64。</value>
+  </data>
+  <data name="SshErr_TlsHandshakeFailed" xml:space="preserve">
+    <value>与 {0} 的 TLS 握手失败(这个端口上可能不是 TLS,或者对方不接受这个服务器名):{1}</value>
+  </data>
+  <data name="SshErr_TlsPinMismatch" xml:space="preserve">
+    <value>{0} 的 TLS 证书与这条连接钉住的指纹不一致。服务器给的证书指纹:{1}。证书换过的话核对后更新指纹;没换过就可能有人在中间冒充。</value>
+  </data>
+  <data name="SshErr_TlsUntrusted" xml:space="preserve">
+    <value>{0} 的 TLS 证书不可信({1})。证书 SHA-256 指纹:{2}。如果这是你自己部署的 stunnel / sslh 用的自签证书,核对指纹无误后把它填进这条连接的「TLS 证书指纹」。</value>
+  </data>
+  <data name="SshErr_TlsNameMismatch" xml:space="preserve">
+    <value>证书上的名字与 {0} 对不上</value>
+  </data>
+  <data name="SshErr_TlsChainUntrusted" xml:space="preserve">
+    <value>证书链不受信任(自签,或签发机构不在系统的信任列表里)</value>
+  </data>
+  <data name="SshErr_TlsNoCertificate" xml:space="preserve">
+    <value>服务器没有给证书</value>
+  </data>
+  <data name="SshErr_TlsReasonSeparator" xml:space="preserve">
+    <value>;</value>
+  </data>
+  <data name="Profile_SshTlsTunnel" xml:space="preserve">
+    <value>经 TLS 连接</value>
+  </data>
+  <data name="Profile_SshTlsTunnelHint" xml:space="preserve">
+    <value>先与服务器的端口握 TLS,再在里面跑 SSH,用来穿只放行 HTTPS 的网络。服务器那头要在 sshd 前面剥掉 TLS(sslh、stunnel 之类);普通的 sshd 不认。走代理或跳板时 TLS 套在这一跳上。</value>
+  </data>
+  <data name="Profile_SshTlsServerName" xml:space="preserve">
+    <value>TLS 服务器名(可选)</value>
+  </data>
+  <data name="Profile_SshTlsServerNamePlaceholder" xml:space="preserve">
+    <value>留空 = 用上面的主机名(作为 SNI 发出,并拿来对证书)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprint" xml:space="preserve">
+    <value>TLS 证书指纹(可选)</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintPlaceholder" xml:space="preserve">
+    <value>SHA-256,如 AB:CD:…,或 SHA256:…</value>
+  </data>
+  <data name="Profile_SshTlsFingerprintHint" xml:space="preserve">
+    <value>留空 = 按系统的规则严格校验证书(证书链可信、名字对得上、在有效期内)。stunnel / sslh 用的是自签证书时在这里钉住它:之后只认这一张。连不上时报错里会给出服务器那张证书的指纹。</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestination" xml:space="preserve">
+    <value>只许用于登录加它的那台主机</value>
+  </data>
+  <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
+    <value>加钥时附上目的地约束(ssh-add -h):agent 只许这把钥以这个用户登录刚连上的那台主机,按这次连接核实过的主机钥认。经 agent 转发到远端后用不了这把钥。要 OpenSSH 8.9 起的 ssh-agent(Linux、macOS、WSL);Windows 自带的 OpenSSH agent 与 Pageant 不收这种钥,这时不加(只记日志,不影响连接)。</value>
   </data>
 </root>

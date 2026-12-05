@@ -168,6 +168,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     private string? _sshMacs;
     private bool _kerberosDelegation;
     private string? _kerberosServiceHost;
+    private bool _sshTlsTunnel;
+    private string? _sshTlsServerName;
+    private string? _sshTlsCertificateFingerprint;
 
     // ---- 插件协议 ----
     private readonly PluginProtocolRegistry? _protocolRegistry;
@@ -314,6 +317,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 _sshMacs = ssh.Macs;
                 _kerberosDelegation = ssh.KerberosDelegation;
                 _kerberosServiceHost = ssh.KerberosServiceHost;
+            _sshTlsTunnel = ssh.TlsTunnel;
+            _sshTlsServerName = ssh.TlsServerName;
+            _sshTlsCertificateFingerprint = ssh.TlsCertificateFingerprint;
             }
         }
         else
@@ -410,7 +416,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                  // 保存/连接/测试三个按钮同时灰死,连改个名字都存不下去。
                  (type == ConnectionType.Plugin && (pluginAnonymous || pluginUnavailable))) &&
                 port is >= 1 and <= 65535)
-            .CombineLatest(this.WhenAnyValue(x => x.NeedsTerminalCompressionConfirmation), (valid, needsConfirmation) => valid && !needsConfirmation);
+            .CombineLatest(this.WhenAnyValue(x => x.NeedsTerminalCompressionConfirmation), (valid, needsConfirmation) => valid && !needsConfirmation)
+            // 钉住的 TLS 证书指纹写错了:存下去连接时只会报配置错误,与算法清单写错同一个口径。
+            .CombineLatest(this.WhenAnyValue(x => x.SshTlsFingerprintError), (valid, tlsError) => valid && tlsError is null);
         SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, canExecute);
         ConnectCommand = ReactiveCommand.CreateFromTask(ConnectAsync, canExecute);
         CancelCommand = ReactiveCommand.Create(() => (SessionProfile?)null);
@@ -1546,7 +1554,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// <summary>「SSH 选项」页是否有非默认值。</summary>
     public bool IsSshOptionsSectionModified =>
         (SupportsPostAuthCommand && (_terminalCompression != SshTerminalCompressionMode.Off || _sshObscureKeystrokeTiming)) || _sshLegacyAlgorithms || _sshCustomAlgorithms
-        || !SshAgentEndpoints.IsDefault(_sshAgentEndpoint);
+        || !SshAgentEndpoints.IsDefault(_sshAgentEndpoint) || _sshTlsTunnel;
 
     /// <summary>「转发」页是否有非默认值。</summary>
     public bool IsForwardingSectionModified => _sshAgentForwarding || _sshX11Forwarding;
@@ -1649,7 +1657,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> SshOptionsSectionInputs =
-        new[] { nameof(TerminalCompressionIndex), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms), nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint) }
+        new[] { nameof(TerminalCompressionIndex), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms), nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint), nameof(SshTlsTunnel) }
             .ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> ForwardingSectionInputs =
@@ -2161,6 +2169,42 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         SshAgentEndpointProblem.TooLong => Strings.Format("Profile_SshAgentEndpointTooLong", SshAgentEndpoints.MaxSocketPathBytes(OperatingSystem.IsMacOS())),
         _ => null
     };
+
+    /// <summary>经 TLS 连接(<see cref="SshSessionOptions.TlsTunnel" />):先与服务器的端口握 TLS,再在里面跑 SSH。</summary>
+    public bool SshTlsTunnel
+    {
+        get => _sshTlsTunnel;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _sshTlsTunnel, value);
+            this.RaisePropertyChanged(nameof(SshTlsFingerprintError));
+        }
+    }
+
+    /// <summary>TLS 的 SNI 与证书名;留空用连接的主机名。</summary>
+    public string? SshTlsServerName
+    {
+        get => _sshTlsServerName;
+        set => this.RaiseAndSetIfChanged(ref _sshTlsServerName, value);
+    }
+
+    /// <summary>钉住的服务器证书 SHA-256 指纹;留空按系统规则严格校验。</summary>
+    public string? SshTlsCertificateFingerprint
+    {
+        get => _sshTlsCertificateFingerprint;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _sshTlsCertificateFingerprint, value);
+            this.RaisePropertyChanged(nameof(SshTlsFingerprintError));
+        }
+    }
+
+    /// <summary>指纹写法不对时的提示;TLS 关着、没填或写得对时为 <see langword="null" />。不为 null 时保存 / 连接 / 测试都灰着。</summary>
+    public string? SshTlsFingerprintError =>
+        _sshTlsTunnel && RequiresSshAuth && !string.IsNullOrWhiteSpace(_sshTlsCertificateFingerprint)
+                      && !TlsCertificatePin.TryParse(_sshTlsCertificateFingerprint, out _)
+            ? Strings.Get("SshErr_TlsPinInvalid")
+            : null;
 
     /// <summary>端点输入框的占位文字:按平台给一个例子。</summary>
     public static string SshAgentEndpointPlaceholder =>
@@ -2916,7 +2960,13 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             Macs = _sshCustomAlgorithms ? TrimToNull(_sshMacs) : null,
             // 只在选的就是 Kerberos 时存:切到别的认证方式还留着,就是一项看不见、切回来却突然生效的设置。
             KerberosDelegation = IsKerberosAuth && _kerberosDelegation,
-            KerberosServiceHost = IsKerberosAuth ? TrimToNull(_kerberosServiceHost) : null
+            KerberosServiceHost = IsKerberosAuth ? TrimToNull(_kerberosServiceHost) : null,
+            // TLS 关着时名字与指纹不存:看不见的旧值不该在下次打开 TLS 时悄悄生效。
+            TlsTunnel = _sshTlsTunnel,
+            TlsServerName = _sshTlsTunnel ? TrimToNull(_sshTlsServerName) : null,
+            TlsCertificateFingerprint = _sshTlsTunnel && TlsCertificatePin.TryParse(_sshTlsCertificateFingerprint, out byte[] pin)
+                ? TlsCertificatePin.Format(pin)
+                : null
         };
         return options.IsEmpty ? null : options;
     }
