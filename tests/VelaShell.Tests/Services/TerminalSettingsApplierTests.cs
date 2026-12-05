@@ -42,21 +42,6 @@ public sealed class TerminalSettingsApplierTests
     private static UiTheme Theme() => UiThemeCatalog.Resolve("VelaDark", systemPrefersDark: true);
 
     [TestMethod]
-    public void GhostTabPriority_DefaultsOff_AndAppliesToExistingTerminals() => OnUi(() =>
-    {
-        using var control = new VelaTerminalControl();
-        var settings = new AppSettings();
-        TerminalSettingsApplier.Apply(control, settings, Theme());
-        Assert.IsFalse(control.TabPrioritizesGhostCompletion);
-        settings.TerminalBehavior.TabPrioritizesGhostCompletion = true;
-        TerminalSettingsApplier.Apply(control, settings, Theme());
-        Assert.IsTrue(control.TabPrioritizesGhostCompletion);
-        settings.TerminalBehavior.TabPrioritizesGhostCompletion = false;
-        TerminalSettingsApplier.Apply(control, settings, Theme());
-        Assert.IsFalse(control.TabPrioritizesGhostCompletion);
-    });
-
-    [TestMethod]
     public void AnUnknownEncodingNameFallsBackToUtf8()
     {
         // 名字来自设置文件与会话配置,两者都可以手改;一个打错的编码名不该把连接流程炸掉。

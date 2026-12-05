@@ -816,13 +816,6 @@ public class AppearanceOptions : ObservableOptions
 /// <summary>设置 - 终端(设计 08FpM;字体/字号/回滚沿用 AppSettings 顶层字段)。</summary>
 public class TerminalBehaviorOptions : ObservableOptions
 {
-    /// <summary>有幽灵候选时 Tab 优先导航候选,Enter 填入;默认关闭,Tab 保持 shell 原生语义。</summary>
-    public bool TabPrioritizesGhostCompletion
-    {
-        get;
-        set => Set(ref field, value);
-    }
-
     /// <summary>行间距倍数;1.0 = 字体自然行高(与历史版本渲染一致)。</summary>
     public double LineHeight
     {

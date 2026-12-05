@@ -27,6 +27,36 @@ public class SessionMetricsServiceTests
         $"__S__\ncpu  {cpuBusy} 0 0 {cpuIdle} 0 0 0\n" +
         $"__N__\n{rx} {tx}\n";
 
+    /// <summary>
+    /// 探测命令一直不返回(失效的 NFS 挂载让 df 卡住之类)时按超时收口为「数据不可用」,
+    /// 不让合并在途请求的资源面板与状态栏永远停在旧数值上。
+    /// </summary>
+    [TestMethod]
+    public async Task HungProbe_TimesOutAsUnavailable()
+    {
+        var sessionId = Guid.NewGuid();
+        ISshClientWrapper client = Substitute.For<ISshClientWrapper>();
+        client.IsConnected.Returns(true);
+        StubPosixShell(client);
+        client.RunCommandAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>()).ContinueWith<string>(
+                _ => throw new OperationCanceledException(), TaskScheduler.Default));
+        ISshConnectionService connections = Substitute.For<ISshConnectionService>();
+        connections.GetClient(sessionId).Returns(client);
+        var service = new SessionMetricsService(connections) { ProbeTimeout = TimeSpan.FromMilliseconds(200) };
+
+        Task<SessionMetrics?> probe = service.GetMetricsAsync(sessionId);
+        Task finished = await Task.WhenAny(probe, Task.Delay(TimeSpan.FromSeconds(10)));
+
+        Assert.AreSame(probe, finished, "卡住的探测应在超时后返回。");
+        SessionMetrics? metrics = await probe;
+        Assert.IsNull(metrics);
+    }
+
+    /// <summary>不带路径的 df 有 timeout 时限时,碰上卡死的网络挂载也不会拖住整条探测。</summary>
+    [TestMethod]
+    public void DiskListProbe_IsBoundedByTimeoutWhenAvailable() =>
+        StringAssert.Contains(SessionMetrics.MetricsCommand, "then timeout 3 df -B1 -x tmpfs");
     [TestMethod]
     public async Task SecondSample_ComputesInstantCpuAndNetRates()
     {

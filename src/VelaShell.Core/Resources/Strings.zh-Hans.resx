@@ -4979,7 +4979,7 @@
     <value>克隆当前会话</value>
   </data>
   <data name="Sc_CompletionPopup" xml:space="preserve">
-    <value>打开命令历史</value>
+    <value>弹出命令补全</value>
   </data>
   <data name="Sc_DeleteWord" xml:space="preserve">
     <value>删除前一个单词</value>
@@ -10995,13 +10995,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="LockScreen_Back" xml:space="preserve">
     <value>返回</value>
   </data>
-  <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab优先幽灵补全</value></data>
-  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>有候选时，Tab / Shift+Tab 循环选择，Enter 填入；没有候选时使用 shell 原生补全。</value></data>
-  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>循环选择幽灵补全候选</value></data>
-  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>开启 Tab 优先且有可用候选</value></data>
-  <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 优先关闭或无候选</value></data>
-  <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建议列表或行内幽灵可见时</value></data>
-  <data name="Svc_CommandHistory" xml:space="preserve"><value>命令历史</value></data>
   <data name="Sftp_CompressTo" xml:space="preserve">
     <value>压缩为</value>
   </data>

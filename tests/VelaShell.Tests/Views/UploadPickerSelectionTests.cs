@@ -247,7 +247,8 @@ public sealed class UploadPickerSelectionTests
         await picker.FlushAsync();
         Assert.AreEqual(tree.A, browser.CurrentPath);
         Assert.IsEmpty(picker.CheckedEntries);
-        Assert.IsTrue(picker.Mappings.Single().IsCurrent);
+        Assert.IsEmpty(picker.Mappings, "只打开选择器不建映射,第一次真正上传时才记。");
+        Assert.IsNull(picker.ActiveMappingId);
     });
 
     [TestMethod]
@@ -380,7 +381,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task UnmappedEntry_CreatesAndSelectsItEvenWhenAnotherRemoteWasLastSubmitted() => _session.RunOnUiAsync(async () =>
+    public Task UnmappedEntry_IsRecordedOnFirstUpload_EvenWhenAnotherRemoteWasLastSubmitted() => _session.RunOnUiAsync(async () =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -395,9 +396,63 @@ public sealed class UploadPickerSelectionTests
         Assert.AreEqual("/new", picker.TargetRemotePath);
         Assert.AreEqual(tree.B, browser.CurrentPath);
         Assert.IsEmpty(picker.CheckedEntries);
+        Assert.IsNull(picker.ActiveMappingId);
+        UploadPickerState opened = await store.LoadAsync();
+        Assert.HasCount(1, opened.Mappings, "打开选择器本身不新增映射。");
+        Assert.AreEqual(web, opened.LastUploadedMappings[context.ProfileId.Value]);
+
+        picker.SetAll(true);
+        UploadSelectionResult? result = picker.Submit();
+        Assert.IsNotNull(result);
+        Assert.AreEqual("/new", result.RemotePath);
+        await picker.FlushAsync();
+        UploadPickerState uploaded = await store.LoadAsync();
+        Assert.HasCount(2, uploaded.Mappings);
+        UploadDirectoryMapping recorded = uploaded.Mappings.Single(item => item.RemotePath == "/new");
+        Assert.AreEqual(tree.B, recorded.LocalPath);
+        Assert.AreSequenceEqual([tree.FileB], recorded.CheckedPaths);
+        Assert.AreEqual(recorded.Id, uploaded.LastUploadedMappings[context.ProfileId.Value]);
+    });
+
+    /// <summary>
+    /// 手动进子目录再回到映射的本地目录:恢复映射记住的勾选,不能让紧接着的列表刷新把空勾选写回映射。
+    /// </summary>
+    [TestMethod]
+    public Task LeavingAndReturningToTheMappingDirectory_KeepsItsRememberedChecks() => _session.RunOnUiAsync(async () =>
+    {
+        using var tree = new Tree();
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        var context = new UploadPickerContext(Guid.NewGuid(), "/app", "one");
+        await store.AddMappingAsync(context, tree.A, [tree.FileA]);
+        using LocalFilePaneViewModel browser = UnwatchedLocalFileSystem.NewPane();
+        using var picker = new UploadPickerSelection(browser, store, context);
+        await picker.InitializeAsync();
+        Assert.AreSequenceEqual([tree.FileA], [.. picker.CheckedEntries.Select(entry => entry.FullPath)]);
+
+        await browser.NavigateToAsync(Path.Combine(tree.A, "folder"));
+        await picker.FlushAsync();
+        Assert.IsEmpty(picker.CheckedEntries);
+        await browser.NavigateToAsync(tree.A);
+        await picker.FlushAsync();
+
+        Assert.AreSequenceEqual([tree.FileA], [.. picker.CheckedEntries.Select(entry => entry.FullPath)]);
         UploadPickerState state = await store.LoadAsync();
-        Assert.HasCount(2, state.Mappings);
-        Assert.AreEqual(web, state.LastUploadedMappings[context.ProfileId.Value]);
+        Assert.AreSequenceEqual([tree.FileA], state.Mappings.Single().CheckedPaths);
+    });
+
+    /// <summary>临时连接不套用全局的上次勾选(那是别的连接写的),只回到上次的本地目录。</summary>
+    [TestMethod]
+    public Task TemporaryConnection_DoesNotPreCheckAnotherConnectionsFiles() => _session.RunOnUiAsync(async () =>
+    {
+        using var tree = new Tree();
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        await store.SaveSelectionAsync(new(Guid.NewGuid(), "/srv", "saved"), null, tree.A, [tree.FileA], false);
+        using LocalFilePaneViewModel browser = UnwatchedLocalFileSystem.NewPane();
+        using var picker = new UploadPickerSelection(browser, store, new(null, "/tmp", "adhoc"));
+        await picker.InitializeAsync();
+        await picker.FlushAsync();
+        Assert.AreEqual(tree.A, browser.CurrentPath);
+        Assert.IsEmpty(picker.CheckedEntries);
     });
 
     [TestMethod]
@@ -426,8 +481,11 @@ public sealed class UploadPickerSelectionTests
         await store.SaveSelectionAsync(context, id, tree.B, [tree.FileB], true);
         await picker.FlushAsync();
         UploadPickerState state = await store.LoadAsync();
-        Assert.IsEmpty(state.Mappings);
-        Assert.IsEmpty(state.LastUploadedMappings);
+        // 删除后的这次上传重新记了一条新映射;删掉的那条不会被旧写入复活。
+        UploadDirectoryMapping recorded = state.Mappings.Single();
+        Assert.AreNotEqual(id, recorded.Id);
+        Assert.AreEqual("/app", recorded.RemotePath);
+        Assert.AreEqual(recorded.Id, state.LastUploadedMappings[context.ProfileId!.Value]);
         await picker.AddMappingAsync("/web", tree.B);
         Assert.IsNotNull(picker.ActiveMappingId);
         Assert.AreEqual("/web", picker.TargetRemotePath);
@@ -664,6 +722,59 @@ public sealed class UploadPickerSelectionTests
         public Task<long> GetFileSizeAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Stream> OpenReadAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Stream> OpenWriteAsync(string path, FileMode mode, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    /// <summary>每个连接的映射有上限:超出时淘汰最久没用过的,最近上传的那条保留。</summary>
+    [TestMethod]
+    public async Task AddingMappingsBeyondTheCap_EvictsTheOldest_ButKeepsTheLastUploaded()
+    {
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        var profile = Guid.NewGuid();
+        Guid first = (await store.AddMappingAsync(new(profile, "/r0", "s"), Path.GetTempPath())).Id;
+        await store.MarkUploadedAsync(profile, first);
+        Guid second = (await store.AddMappingAsync(new(profile, "/r1", "s"), Path.GetTempPath())).Id;
+        for (int i = 2; i <= UploadPickerStateStore.MaxMappingsPerProfile; i++)
+        {
+            await store.AddMappingAsync(new(profile, "/r" + i, "s"), Path.GetTempPath());
+        }
+        Guid other = (await store.AddMappingAsync(new(Guid.NewGuid(), "/x", "s"), Path.GetTempPath())).Id;
+
+        UploadPickerState state = await store.LoadAsync();
+        Assert.HasCount(UploadPickerStateStore.MaxMappingsPerProfile, state.Mappings.Where(item => item.ProfileId == profile).ToArray());
+        Assert.IsTrue(state.Mappings.Any(item => item.Id == first), "最近上传的映射不淘汰。");
+        Assert.IsFalse(state.Mappings.Any(item => item.Id == second), "淘汰最久没用过的一条。");
+        Assert.IsTrue(state.Mappings.Any(item => item.Id == other), "别的连接的映射不受影响。");
+    }
+
+    [TestMethod]
+    public async Task PruneProfiles_RemovesMappingsOfDeletedConnections()
+    {
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        Guid kept = Guid.NewGuid();
+        Guid deleted = Guid.NewGuid();
+        Guid keptId = (await store.AddMappingAsync(new(kept, "/a", "s"), Path.GetTempPath())).Id;
+        Guid deletedId = (await store.AddMappingAsync(new(deleted, "/b", "s"), Path.GetTempPath())).Id;
+        await store.MarkUploadedAsync(deleted, deletedId);
+
+        Assert.IsTrue(await store.PruneProfilesAsync(new HashSet<Guid> { kept }));
+
+        UploadPickerState state = await store.LoadAsync();
+        Assert.AreEqual(keptId, state.Mappings.Single().Id);
+        Assert.IsFalse(state.LastUploadedMappings.ContainsKey(deleted));
+    }
+
+    /// <summary>文档损坏(反序列化失败)时从空状态重来,之后的保存能写进去,不会永远「保存失败」。</summary>
+    [TestMethod]
+    public async Task CorruptState_IsResetSoLaterSavesSucceed()
+    {
+        var disk = new UploadMemoryStore { ReadFailure = () => new System.Text.Json.JsonException("bad") };
+        var store = new UploadPickerStateStore(disk);
+        UploadPickerState loaded = await store.LoadAsync();
+        Assert.IsEmpty(loaded.Mappings);
+        disk.ReadFailure = null;
+        (_, bool saved) = await store.SaveSelectionAsync(null, null, Path.GetTempPath(), [], false);
+        Assert.IsTrue(saved);
+        Assert.IsTrue(disk.Contains("uploadPickerState", "state"));
     }
 
     private sealed class Tree : IDisposable

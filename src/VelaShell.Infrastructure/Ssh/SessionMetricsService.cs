@@ -59,6 +59,9 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
     internal int CachedSessionCountForTest =>
         _lastSamples.Keys.Select(k => k.Session).Concat(_staticInfo.Keys).Distinct().Count();
 
+    /// <summary>一次指标探测(含 shell 判别)最长等待时间;测试可调短。</summary>
+    internal TimeSpan ProbeTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     /// <inheritdoc />
     public Task<SessionMetrics?> GetMetricsAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         GetMetricsAsync(sessionId, MetricsScope.Basic, cancellationToken);
@@ -83,13 +86,17 @@ public sealed class SessionMetricsService : ISessionMetricsService, IDisposable
             Forget(sessionId);
             return null;
         }
-        if (!await IsPosixRemoteAsync(sessionId, client, cancellationToken).ConfigureAwait(false))
-        {
-            return null;
-        }
+        // 探测命令卡住(远端负载极高、某个探针挂死)时不能无限等:资源面板与状态栏都合并在途请求,
+        // 一次不返回就永远停在旧数值上。超时按「数据不可用」处理,下一轮再试。
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ProbeTimeout);
         try
         {
-            string output = await client.RunCommandAsync(SessionMetrics.BuildCommand(scope), cancellationToken).ConfigureAwait(false);
+            if (!await IsPosixRemoteAsync(sessionId, client, timeout.Token).ConfigureAwait(false))
+            {
+                return null;
+            }
+            string output = await client.RunCommandAsync(SessionMetrics.BuildCommand(scope), timeout.Token).ConfigureAwait(false);
             var metrics = SessionMetrics.Parse(output);
             if (metrics is not null)
             {
