@@ -4871,7 +4871,7 @@ Rerun anyway?</value>
     <value>Clone Current Session</value>
   </data>
   <data name="Sc_CompletionPopup" xml:space="preserve">
-    <value>Open command history</value>
+    <value>Show Command Completion</value>
   </data>
   <data name="Sc_DeleteWord" xml:space="preserve">
     <value>Delete Previous Word</value>
@@ -10516,13 +10516,6 @@ Open About and check for an update?</value></data>
   <data name="LockScreen_Back" xml:space="preserve">
     <value>Back</value>
   </data>
-  <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab prioritizes ghost completion</value></data>
-  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>When candidates are available, Tab / Shift+Tab cycle through them and Enter inserts the selection. Otherwise Tab uses shell completion.</value></data>
-  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>Cycle ghost completion candidates</value></data>
-  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>Tab priority enabled and candidates available</value></data>
-  <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab priority disabled or no candidates</value></data>
-  <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>While the suggestion list or inline ghost text is visible</value></data>
-  <data name="Svc_CommandHistory" xml:space="preserve"><value>Command history</value></data>
   <data name="Sftp_CompressTo" xml:space="preserve">
     <value>Compress to</value>
   </data>

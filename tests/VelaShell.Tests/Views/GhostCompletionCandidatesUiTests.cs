@@ -5,7 +5,6 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using NSubstitute;
 using VelaShell.Core.Models;
-using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.Services;
 using VelaShell.Terminal.Rendering;
@@ -22,76 +21,32 @@ public sealed class GhostCompletionCandidatesUiTests
     private static HeadlessUnitTestSession Session =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(GhostCompletionCandidatesUiTests).Assembly);
 
+    /// <summary>Tab 始终是 shell 自己的补全:有幽灵时也不被宿主拦下,不弹列表。</summary>
     [TestMethod]
-    public Task TabPriority_SingleGhostOpensAOneItemList_AndWaitsForEnter() => Session.RunOnUiAsync(async () =>
+    public Task Tab_WithAGhost_StillGoesToTheShell() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness();
-        h.Control.TabPrioritizesGhostCompletion = true;
         h.History.Record("cd aaaaa");
         h.Type("cd a");
         await WaitAsync(() => h.Control.HasGhost);
-        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
-        h.Key(Key.Tab);
-        Assert.IsTrue(h.View.SuggestPopupOpenForTest);
-        Assert.HasCount(1, h.Items);
-        h.Key(Key.Tab);
-        Assert.AreEqual("cd a", h.Tab.InputTracker.CurrentInput);
-        h.Key(Key.Enter);
-        Assert.AreEqual("cd aaaaa", h.Tab.InputTracker.CurrentInput);
-    });
-
-    [TestMethod]
-    public Task TabPriority_CyclesWithoutSendingTab_EnterFillsThenNextEnterSubmits() => Session.RunOnUiAsync(async () =>
-    {
-        await using var h = new Harness();
-        h.Control.TabPrioritizesGhostCompletion = true;
-        h.History.Record("vela-probe one");
-        h.History.Record("vela-probe two");
-        h.History.Record("vela-probe three");
-        h.Type("vela-p");
-        await WaitAsync(() => h.Control.HasGhost);
-        Assert.IsFalse(h.View.SuggestPopupOpenForTest, "自动建议只给行内幽灵,不弹列表。");
-        h.Key(Key.Tab);
-        Assert.IsTrue(h.View.SuggestPopupOpenForTest);
-        int count = h.Items.Length;
-        Assert.IsGreaterThanOrEqualTo(3, count);
-        Assert.AreEqual(0, h.List.SelectedIndex);
-        h.Key(Key.Tab);
-        Assert.AreEqual(1, h.List.SelectedIndex);
-        Assert.AreEqual("vela-p", h.Tab.InputTracker.CurrentInput);
-        for (int i = 0; i < count - 1; i++) h.Key(Key.Tab);
-        Assert.AreEqual(0, h.List.SelectedIndex);
-        h.Key(Key.Tab, RawInputModifiers.Shift);
-        Assert.AreEqual(count - 1, h.List.SelectedIndex);
-        string selected = ((CommandSuggestion)h.List.SelectedItem!).Text;
-        Assert.AreEqual(selected["vela-p".Length..], h.Control.CurrentGhostRemainder());
-        int submissions = 0;
-        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
-        h.Key(Key.Enter);
-        Assert.AreEqual(selected, h.Tab.InputTracker.CurrentInput);
-        Assert.AreEqual(0, submissions, "选择候选只填入,不能执行。");
-        h.Control.Feed(Encoding.UTF8.GetBytes(selected["vela-p".Length..]));
-        await Task.Delay(140);
-        Assert.IsFalse(h.View.SuggestPopupOpenForTest, "填入后列表不再拦下一次 Enter。");
-        h.Key(Key.Enter);
-        Assert.AreEqual(1, submissions);
-        Assert.AreEqual("", h.Tab.InputTracker.CurrentInput);
-    });
-
-    [TestMethod]
-    [DataRow(false, "cd a")]
-    [DataRow(true, "cd zzzzz")]
-    public Task TabWithoutAnEligibleGhostChoice_UsesTheNativeTerminal(bool priority, string input) => Session.RunOnUiAsync(async () =>
-    {
-        await using var h = new Harness();
-        h.Control.TabPrioritizesGhostCompletion = priority;
-        h.History.Record("cd aaaaa");
-        h.Type(input);
-        await Task.Delay(150);
         h.Key(Key.Tab);
         Assert.IsNull(h.Tab.InputTracker.CurrentInput, "原生 Tab 发送到 shell 后,本机不再猜整行内容。");
         Assert.IsFalse(h.View.SuggestPopupOpenForTest);
         Assert.IsFalse(h.Control.HasGhost);
+    });
+
+    /// <summary>
+    /// 有幽灵时 Esc 照常发给 shell(vi 模式进 normal 模式、emacs 模式的 Esc 前缀键),宿主不拦。
+    /// </summary>
+    [TestMethod]
+    public Task Escape_WithOnlyAGhost_GoesToTheShell() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.History.Record("cd aaaaa");
+        h.Type("cd a");
+        await WaitAsync(() => h.Control.HasGhost);
+        h.Key(Key.Escape);
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "Esc 应发往 shell,而不是被幽灵吞掉。");
     });
 
     /// <summary>
@@ -114,19 +69,82 @@ public sealed class GhostCompletionCandidatesUiTests
         Assert.AreEqual("cd p", submitted, "Enter 执行已键入的内容,不强制采用幽灵。");
     });
 
+    /// <summary>Alt+Enter 打开补全列表并随键入刷新;Enter 只填入选中项,不执行。</summary>
     [TestMethod]
-    public Task AltEnter_ShowsOnlyHistory_AndContinuesFilteringHistory() => Session.RunOnUiAsync(async () =>
+    public Task AltEnter_OpensTheList_EnterFillsTheSelectionWithoutSubmitting() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness();
-        h.History.Record("cd aaaaa");
-        h.History.Record("sudo apt update");
+        h.History.Record("vela-probe alpha");
+        h.History.Record("vela-probe beta");
+        h.Type("vela-p");
         h.Key(Key.Enter, RawInputModifiers.Alt);
-        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length == 2);
-        Assert.AreEqual(Strings.Get("Svc_CommandHistory"), h.View.FindControl<TextBlock>("SuggestTitle")!.Text);
-        Assert.IsTrue(h.Items.All(item => item.Source == Strings.Get("Svc_History")));
-        h.Type("cd a");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length >= 2);
+        Assert.IsFalse(h.Control.HasGhost, "列表开着时不再叠画幽灵。");
+        h.Type("robe a");
         await WaitAsync(() => h.Items.Length == 1);
-        Assert.AreEqual("cd aaaaa", h.Items[0].Text);
+        Assert.AreEqual("vela-probe alpha", h.Items[0].Text);
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+        h.Key(Key.Enter);
+        Assert.AreEqual("vela-probe alpha", h.Tab.InputTracker.CurrentInput);
+        Assert.AreEqual(0, submissions, "选择候选只填入,不能执行。");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    /// <summary>
+    /// 列表因为没有匹配而关闭后不能自己重新弹出:退格回到能匹配的输入,Enter 执行的仍是用户键入的行。
+    /// </summary>
+    [TestMethod]
+    public Task AltEnterList_ClosedForNoMatches_DoesNotReopenAndHijackEnter() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.History.Record("vela-probe ps -a");
+        h.Type("vela-probe ps");
+        h.Key(Key.Enter, RawInputModifiers.Alt);
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+        h.Type("x");
+        await WaitAsync(() => !h.View.SuggestPopupOpenForTest);
+        h.Backspace(1);
+        await Task.Delay(200);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest, "无匹配关掉的列表不应在退格后自己弹回来。");
+        string? submitted = null;
+        h.Tab.InputTracker.CommandSubmitted += value => submitted = value;
+        h.Key(Key.Enter);
+        Assert.AreEqual("vela-probe ps", submitted);
+    });
+
+    /// <summary>
+    /// 未知态(按过 ↑)下只知道光标前新键入的一段:试探段为空时 Alt+Enter 什么都不列,
+    /// 免得把整条候选拼到 shell 召回的那一行后面。
+    /// </summary>
+    [TestMethod]
+    public Task AltEnter_AfterHistoryRecallWithNothingTyped_OffersNothing() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.History.Record("git status");
+        h.Key(Key.Up);
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput);
+        h.Key(Key.Enter, RawInputModifiers.Alt);
+        await Task.Delay(200);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    /// <summary>未知态下列表只给续写试探段的候选,接受时只追加剩余部分。</summary>
+    [TestMethod]
+    public Task AltEnter_InUnknownState_OnlyOffersAndAppendsContinuations() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.History.Record("vela-probe alpha");
+        h.Key(Key.Up);
+        h.Type("vela-p");
+        Assert.AreEqual("vela-p", h.Tab.InputTracker.TentativeRun);
+        h.Key(Key.Enter, RawInputModifiers.Alt);
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+        Assert.IsTrue(h.Items.All(item => item.Text.StartsWith("vela-p", StringComparison.Ordinal)));
+        h.Key(Key.Enter);
+        Assert.AreEqual("vela-probe alpha", h.Tab.InputTracker.TentativeRun, "只追加剩余部分,不回删也不写整条。");
     });
 
     [TestMethod]
@@ -136,37 +154,14 @@ public sealed class GhostCompletionCandidatesUiTests
         h.History.Record("sudo systemctl restart my-service");
         h.Type("sudo ");
         await WaitAsync(() => h.Control.CurrentGhostRemainder() == "systemctl restart my-service");
-        if (h.View.SuggestPopupOpenForTest)
-        {
-            Assert.AreEqual(Strings.Get("Svc_History"), h.Items[0].Source);
-        }
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
     });
 
+    /// <summary>多条历史命中只给行内幽灵、不弹列表,↑ 仍交给 shell 调历史。</summary>
     [TestMethod]
-    public Task EscapeDismissesGhost_EditingAndDeletingRestoresItWithoutLosingTheLine() => Session.RunOnUiAsync(async () =>
+    public Task MultipleHistoryMatches_StayInline_AndUpStillReachesTheShell() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness();
-        h.History.Record("cd aaaaa");
-        h.Type("cd a");
-        await WaitAsync(() => h.Control.HasGhost);
-        h.Key(Key.Escape);
-        Assert.IsFalse(h.Control.HasGhost);
-        Assert.AreEqual("cd a", h.Tab.InputTracker.CurrentInput, "收起幽灵不应把 Esc 发往 shell 而丢失当前行。");
-        h.Type("b");
-        h.Backspace(1);
-        await WaitAsync(() => h.Control.CurrentGhostRemainder() == "aaaa");
-    });
-
-    /// <summary>
-    /// 多条历史命中只给行内幽灵、不弹列表,↑ 仍交给 shell 调历史;开着 Tab 优先时按 Tab 才打开列表。
-    /// </summary>
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public Task MultipleHistoryMatches_StayInline_AndUpStillReachesTheShell(bool tabPriority) => Session.RunOnUiAsync(async () =>
-    {
-        await using var h = new Harness();
-        h.Control.TabPrioritizesGhostCompletion = tabPriority;
         h.History.Record("git status");
         h.History.Record("git stash list");
         h.Type("git st");
@@ -174,14 +169,6 @@ public sealed class GhostCompletionCandidatesUiTests
         await Task.Delay(150);
         Dispatcher.UIThread.RunJobs();
         Assert.IsFalse(h.View.SuggestPopupOpenForTest, "历史候选不自动弹列表。");
-        if (tabPriority)
-        {
-            h.Key(Key.Tab);
-            Assert.IsTrue(h.View.SuggestPopupOpenForTest, "Tab 优先时 Tab 打开列表。");
-            // 除两条历史外还有内置的常用子命令(git status -s 之类),不按条数断言。
-            CollectionAssert.IsSubsetOf(new[] { "git status", "git stash list" }, h.Items.Select(item => item.Text).ToArray());
-            h.Key(Key.Escape);
-        }
         h.Key(Key.Up);
         Assert.IsNull(h.Tab.InputTracker.CurrentInput, "↑ 应发往 shell(调历史),而不是被列表拦下。");
     });

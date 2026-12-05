@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 
@@ -49,6 +52,10 @@ internal sealed class UploadPickerState
 /// <summary>串行读写上传记忆。每次修改从最新内存状态合并,慢写入不能覆盖较新的选择。</summary>
 internal sealed class UploadPickerStateStore(IAppDataStore? store)
 {
+    /// <summary>每个连接最多记住的映射条数;超出时淘汰最久没用过的(最近上传的那条不淘汰)。</summary>
+    internal const int MaxMappingsPerProfile = 30;
+
+    private static readonly ILogger Log = AppLog.For("UploadPicker");
     private readonly Lock _sync = new();
     private Task _pending = Task.CompletedTask;
     private UploadPickerState? _state;
@@ -125,10 +132,42 @@ internal sealed class UploadPickerStateStore(IAppDataStore? store)
                     SavedOrder = ++state.SaveOrder,
                 };
                 state.Mappings.Add(mapping);
+                TrimMappings(state, profileId, mapping.Id);
+            }
+            else if (checkedPaths is not null)
+            {
+                mapping.CheckedPaths = paths;
+                mapping.SavedOrder = ++state.SaveOrder;
             }
             return (state.Clone(), await PersistAsync(state), mapping.Id);
         });
     }
+
+    private static void TrimMappings(UploadPickerState state, Guid profileId, Guid keep)
+    {
+        Guid lastUploaded = state.LastUploadedMappings.GetValueOrDefault(profileId);
+        UploadDirectoryMapping[] evictable = [.. state.Mappings
+            .Where(item => item.ProfileId == profileId && item.Id != keep && item.Id != lastUploaded)
+            .OrderBy(item => item.SavedOrder)];
+        int excess = state.Mappings.Count(item => item.ProfileId == profileId) - MaxMappingsPerProfile;
+        foreach (UploadDirectoryMapping item in evictable.Take(Math.Max(0, excess)))
+        {
+            state.Mappings.Remove(item);
+        }
+    }
+
+    /// <summary>删掉已不在连接库里的连接留下的映射与「最近上传」记录;没有可删的就不写盘。</summary>
+    public Task<bool> PruneProfilesAsync(IReadOnlySet<Guid> existingProfiles) => Enqueue(async () =>
+    {
+        UploadPickerState state = await ReadCoreAsync();
+        int removed = state.Mappings.RemoveAll(item => !existingProfiles.Contains(item.ProfileId));
+        foreach (Guid profile in state.LastUploadedMappings.Keys.Where(id => !existingProfiles.Contains(id)).ToArray())
+        {
+            state.LastUploadedMappings.Remove(profile);
+            removed++;
+        }
+        return removed == 0 || await PersistAsync(state);
+    });
 
     public Task<(UploadPickerState State, bool Saved)> DeleteMappingAsync(Guid profileId, Guid id) => Enqueue(async () =>
     {
@@ -167,6 +206,7 @@ internal sealed class UploadPickerStateStore(IAppDataStore? store)
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Log.LogWarning("Save upload picker state failed: {Error}", ex.Message);
             return false;
         }
     }
@@ -183,9 +223,16 @@ internal sealed class UploadPickerStateStore(IAppDataStore? store)
             loaded = store is null ? null
                 : await store.GetAsync<UploadPickerState>("uploadPickerState", "state").ConfigureAwait(false);
         }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            // 内容本身坏了(不是一时读不到):每次重读都会同样失败,永远存不进去。记下来,从空状态重新开始,下次保存覆盖掉坏文档。
+            Log.LogWarning("Upload picker state is unreadable and was reset: {Error}", ex.Message);
+            loaded = null;
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // 读不出来时仍允许打开选择器:先用内存里的临时状态,不写盘(见 PersistAsync),下次操作再重读。
+            // 一时读不到(库被占用之类):仍允许打开选择器,先用内存里的临时状态,不写盘(见 PersistAsync),下次操作再重读。
+            Log.LogWarning("Read upload picker state failed: {Error}", ex.Message);
             return _state ??= Normalize(new());
         }
         // 读成功后以磁盘内容为准;读失败期间的临时改动没写过盘,直接丢弃,不与真实数据交错合并。

@@ -11,8 +11,14 @@ internal sealed class UploadMemoryStore : IAppDataStore
     private readonly ConcurrentDictionary<string, string> _rows = new();
     public Func<Task>? BeforeWrite { get; set; }
 
+    /// <summary>非空时读取抛出它返回的异常(模拟文档损坏或库被占用)。</summary>
+    public Func<Exception>? ReadFailure { get; set; }
+
     public Task<T?> GetAsync<T>(string collection, string id, CancellationToken cancellationToken = default) where T : class =>
-        Task.FromResult(_rows.TryGetValue(collection + "/" + id, out string? json) ? JsonSerializer.Deserialize<T>(json) : null);
+        ReadFailure is { } failure ? Task.FromException<T?>(failure())
+            : Task.FromResult(_rows.TryGetValue(collection + "/" + id, out string? json) ? JsonSerializer.Deserialize<T>(json) : null);
+
+    public bool Contains(string collection, string id) => _rows.ContainsKey(collection + "/" + id);
 
     public Task<List<T>> GetAllAsync<T>(string collection, CancellationToken cancellationToken = default) where T : class =>
         Task.FromResult(_rows.Where(pair => pair.Key.StartsWith(collection + "/", StringComparison.Ordinal))

@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
@@ -31,6 +33,7 @@ internal sealed class UploadMappingItem(UploadDirectoryMapping mapping, bool isC
 /// <summary>上传专用勾选与映射状态,独立于文件列表的高亮和定位。</summary>
 internal sealed class UploadPickerSelection : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("UploadPicker");
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly LocalFilePaneViewModel _browser;
@@ -147,7 +150,9 @@ internal sealed class UploadPickerSelection : IDisposable
             {
                 ErrorMessage = Strings.Format("Sftp_UploadMappingUnavailable", mapping.LocalPath);
             }
-            string[] paths = restored ? mapping!.CheckedPaths : CanManageMappings ? [] : state.CheckedPaths;
+            // 只恢复映射自己记住的勾选。全局的上次勾选由所有连接共用写入,临时连接若照搬,
+            // 会预先勾上在别的服务器上传过的文件,焦点在列表上时一个 Enter 就传出去了。
+            string[] paths = restored ? mapping!.CheckedPaths : [];
             if (!restored)
             {
                 restored = await NavigateAsync(state.LocalPath);
@@ -162,17 +167,7 @@ internal sealed class UploadPickerSelection : IDisposable
                 return;
             }
             _directory = _browser.CurrentPath;
-            if (mapping is null && CanManageMappings && _browser.CurrentPath.Length > 0 && _browser.ErrorMessage is null)
-            {
-                (UploadPickerState addedState, bool saved, Guid mappingId) = await _store.AddMappingAsync(_context!, _browser.CurrentPath);
-                if (!IsCurrent(version))
-                {
-                    return;
-                }
-                ActiveMappingId = mappingId;
-                AcceptState(addedState, saved);
-                paths = [];
-            }
+            // 入口远端目录还没有映射时不在这里建:每打开一次就多一条、永不回收。真正上传时才记(见 Submit)。
             RestoreChecks(paths);
         }
         finally
@@ -216,6 +211,7 @@ internal sealed class UploadPickerSelection : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
             {
+                Log.LogWarning("Open upload mapping local directory {Path} failed: {Error}", mapping.LocalPath, ex.Message);
                 if (IsCurrent(version))
                 {
                     ErrorMessage = Strings.Format("Sftp_UploadMappingUnavailable", mapping.LocalPath);
@@ -227,7 +223,11 @@ internal sealed class UploadPickerSelection : IDisposable
             {
                 bool opened;
                 try { opened = await navigateRemote(mapping.RemotePath, navigation.Token); }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException) { opened = false; }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    Log.LogWarning("Open upload mapping remote directory {Path} failed: {Error}", mapping.RemotePath, ex.Message);
+                    opened = false;
+                }
                 if (!IsCurrent(version) || navigation.IsCancellationRequested) { return; }
                 if (!opened)
                 {
@@ -330,11 +330,20 @@ internal sealed class UploadPickerSelection : IDisposable
         }
         var result = new UploadSelectionResult([.. CheckedEntries.Select(entry => entry.FullPath)], TargetRemotePath, ActiveMappingId);
         Save(userChangedChecks: true);
-        if (_context?.ProfileId is { } profile && ActiveMappingId is { } id)
+        if (_context?.ProfileId is { } profile)
         {
-            _pendingSave = MarkUploadedAsync(++_saveVersion, profile, id);
+            // 没有映射的远端目录在第一次真正上传时才记一条(本地目录 + 这次的勾选)。
+            _pendingSave = ActiveMappingId is { } id
+                ? MarkUploadedAsync(++_saveVersion, profile, id)
+                : RecordUploadMappingAsync(++_saveVersion, profile, NormalizeDirectory(_browser.CurrentPath), [.. _checked]);
         }
         return result;
+    }
+
+    private async Task RecordUploadMappingAsync(long version, Guid profile, string directory, string[] paths)
+    {
+        (_, _, Guid id) = await _store.AddMappingAsync(_context! with { RemotePath = TargetRemotePath }, directory, paths);
+        await MarkUploadedAsync(version, profile, id);
     }
 
     private async Task MarkUploadedAsync(long version, Guid profile, Guid id)
@@ -407,6 +416,7 @@ internal sealed class UploadPickerSelection : IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
+            Log.LogWarning("Open upload picker directory {Path} failed: {Error}", path, ex.Message);
             return false;
         }
     }
@@ -425,6 +435,15 @@ internal sealed class UploadPickerSelection : IDisposable
         {
             _directory = _browser.CurrentPath;
             _checked.Clear();
+            // 手动离开映射目录再回来(进子目录后按「上一级」/「后退」):恢复映射记住的勾选。
+            // 不恢复的话,紧接着的列表刷新会把空勾选当作映射的新勾选写回磁盘。
+            // CurrentPath 先变、条目随后整体替换,替换时的对账会去掉已经不存在的项。
+            if (ActiveMappingId is { } id
+                && Mappings.FirstOrDefault(item => item.Mapping.Id == id)?.Mapping is { } mapping
+                && PathComparer.Equals(NormalizeDirectory(mapping.LocalPath), NormalizeDirectory(_directory)))
+            {
+                _checked.UnionWith(mapping.CheckedPaths);
+            }
             ErrorMessage = null;
         }
         RaiseChanged();

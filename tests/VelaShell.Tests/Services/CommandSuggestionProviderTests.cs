@@ -16,20 +16,6 @@ public class CommandSuggestionProviderTests
     /// </summary>
     private static QuickCommand SampleBuiltIn => QuickCommandCatalog.BuiltIns[0];
 
-    [TestMethod]
-    public async Task CommandHistory_ContainsOnlySubmittedHistory_InRecentOrder()
-    {
-        CommandSuggestionProvider provider = CreateProvider(out CommandHistoryService history);
-        history.Record("cd aaaaa");
-        history.Record("sudo systemctl restart nginx");
-        var all = await provider.GetHistorySuggestionsAsync("", 500);
-        Assert.HasCount(2, all);
-        Assert.AreEqual("sudo systemctl restart nginx", all[0].Text);
-        Assert.IsTrue(all.All(item => item.Source == Strings.Get("Svc_History")));
-        var filtered = await provider.GetHistorySuggestionsAsync("aaaa", 500);
-        Assert.AreEqual("cd aaaaa", filtered.Single().Text);
-    }
-
     private static string SamplePrefix => SampleBuiltIn.CommandText[..3];
 
     private static CommandSuggestionProvider CreateProvider(out CommandHistoryService history)

@@ -4424,3 +4424,53 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **测试**:`GhostCompletionCandidatesUiTests` 去掉目录相关用例,Tab 循环改用历史候选验证,新增 `CdArgument_OnlyOffersHistoryInline_WithoutAnAutomaticList`;`FileBrowserMarqueeUiTests`、`ScrollBarMarqueeUiTests` 恢复到拖出之前的版本;新增 `LegacyRemoteDragCacheTests`(只删一天前的 GUID 批次、留新近的与非 GUID 的、删空的根目录)。验证:全解决方案 Debug `-warnaserror` 0 警告 0 错误;宿主 3704 通过 / 53 跳过(环境早退)/ 0 失败,终端 692、Core 1801(60 跳过)、Infrastructure 1529(33 跳过)全部通过;真实终端与文件管理器未手工验收。
 - **文档**:手册 §7.5 与文件栏一节(中英);velashell-docs 同步删除拖出三平台规格与目录候选的设计说明。
 - 复审时还发现幽灵补全「有幽灵时 Esc 被宿主吞掉」(bash/zsh vi 模式进不了 normal 模式、`Esc .` 失效),那是保留下来的部分,不在本次范围,记入 feature-plan 另行处理。
+
+## 397. 外部贡献者已合并 PR 复审跟进:移除 Tab 优先幽灵补全与 Alt+Enter 命令历史,修补全拼接、上传映射与资源采样超时 (2026-12-05)
+
+§396 之后把同一位贡献者已合并的 PR(#776、#868、#869)剩下的部分再审了一遍。按维护者的口径处理:**#868 / #869 引入的功能有问题就整体删除,其余(早就存在的、或 #776 引入的)就修**。最怕的「勾选串到别的目录、传错远端目录」在当前代码里不存在;窗口阴影(#776 / #868)、Toast 背景(#868 把不存在的 `VelaBgElevated` 换成 `VelaBgSurface`)复审没有问题,不动。
+
+### 删除:#869 的 Tab 优先幽灵补全
+
+- **看不到幽灵时也抢 Tab**:判断只看内部有没有候选(`_suggestions`),不看屏幕上是否真的画出了幽灵。光标右侧有文字(zsh-autosuggestions、RPROMPT)时控件不画幽灵,候选列表却照样填好,开着这个设置按 Tab 弹出的是 VelaShell 的列表,zsh 自己的补全不执行;设置说明写的是「有候选时」,用户在屏上看不到任何候选。
+- **全屏程序与交互提示行里白吞 Tab**:同一分支不排除备用屏和密码 / 确认提示行,`ApplySuggestions` 在那里直接 return,但按键已经标成 Handled,Tab 什么都没做就没了。
+- 修它要把「幽灵是否可见」「当前是不是 shell 提示行」都接进按键判断,而 Tab 是 shell 最核心的键,宿主在终端外面猜错一次就是丢一次补全,价值撑不起这份风险。删除后 Tab 始终交给 shell。
+
+### 删除:#869 把 Alt+Enter 改成「只列命令历史」
+
+- **无匹配后不退出历史模式,之后自己弹回来并改写 Enter**:列表因为没有匹配而关闭时只收起弹层,`_historySuggestions` 没复位,90 毫秒后的防抖查询仍按 `openPanel: true` 查。输入 `docker psx` 列表消失,退格回到 `docker ps`,历史列表自己又弹出来并选中首项;这时按 Enter 填进去的是 `sudo docker ps -a` 之类的历史条目,本想执行的命令没执行。
+- **跨主机列出带口令的历史**:命令建议的历史是全局的、不分主机、不脱敏,改版后一次列出 500 条,在 B 主机上能看到 A 主机上敲过的 `mysql -p…`、`export TOKEN=…`,共享屏幕时直接泄露。幽灵本来也会给出这些,但整列铺开把暴露面放大了。
+- 删除后 Alt+Enter 回到 #869 之前的行为:按前缀列出近期历史、常见子命令与快捷命令(最多 20 条),空输入看快捷命令和历史,Enter 填入选中项(不执行),Esc 收起。命令历史仍可在 `Ctrl+Shift+H` 的窗口里查(按主机筛选、带退出码)。
+
+### 删除:#869 的「有幽灵时 Esc 只收起幽灵」
+
+- 幽灵在输入时几乎一直都在,于是 Esc 几乎总被宿主吞掉:bash / zsh 的 vi 模式第一次 Esc 进不了 normal 模式,emacs 模式下把 Esc 当 Meta 用的 `Esc .`、`Esc b` 失效。原先的测试还把吞掉 Esc 当成预期。
+- 删除后幽灵不拦 Esc,只有 Alt+Enter 的列表开着时 Esc 收起列表(#869 之前就是这样)。这条原记在 `feature-plan.md`(§396 复审发现),做完划掉。
+
+### 修:未知态下接受候选会把整条命令拼到原行后面(早就存在,#869 让它更常见)
+
+- `WriteCompletion` 只回删 `EffectiveInput()` 那么长。按过 ↑ / Tab / Ctrl+W 之后输入跟踪器进入未知态,这个值只是光标前新键入的试探段,常常是空串:↑ 召回 `ls -la` 再从 Alt+Enter 列表选 `git status`,命令行变成 `ls -lagit status`。
+- 改为:未知态下列表只给**续写试探段**的候选,试探段为空时什么都不列;`WriteCompletion` 在未知态遇到不续写试探段的文本(含带变量的快捷命令替换后对不上的)一个字节都不写。确定态行为不变(不同前缀先回删已键入的字符再写整条)。
+
+### 修:上传映射(#776 与 #868 的 882cdadc)
+
+- **离开映射目录再回来,映射记住的勾选被清空写盘**:手动进子目录时清空勾选(只清界面),按「上一级」/「后退」回到映射的本地目录后,紧接着的列表刷新以空勾选调 `SaveSelectionAsync`,存储层发现路径相同,就把映射的 `CheckedPaths` 覆盖成空,下次打开勾选没了。原测试回到目录后立刻全部取消勾选,从不检查回来时写下的值,测不出来。改为:`CurrentPath` 变回当前映射的本地目录时先恢复映射记住的勾选(本地栏先改 `CurrentPath`、再整体替换条目,替换时的对账去掉已不存在的项)。
+- **映射只增不减**:入口远端目录没有映射时,打开上传窗口就 `AddMappingAsync` 一条;保存过的连接每在一个新的远端目录打开一次上传就永久多一条,删除连接也不清,每条还存完整的勾选路径。改为:打开窗口不建映射,**第一次真正提交上传时**才把「远端目录 + 当时的本地目录与勾选」记成一条;每个连接最多 30 条(`MaxMappingsPerProfile`),超出淘汰 `SavedOrder` 最旧的,最近上传的那条不淘汰;关掉上传窗口后按连接库清掉已删除连接留下的映射与「最近上传」记录(`PruneProfilesAsync`,不拖慢打开)。删除当前映射后的那次上传也按同样规则重新记一条。
+- **读写失败被静默吞掉**(违反 AGENTS.md「日志只走 ILogger」):`UploadPickerStateStore` 读、写失败,`UploadPickerSelection` 打开映射的本地 / 远端目录失败、本地导航失败,`FileBrowserView` 查连接失败,全都只给通用提示或什么都不说,诊断包里找不到线索。现在一律 `AppLog.For("UploadPicker")` 记 Warning。另外文档本身坏了(反序列化抛 `JsonException` / `NotSupportedException`)时,原先每次操作都重读、失败、提示「保存失败」,永远存不进去;现在记日志后从空状态重来,下次保存覆盖坏文档。一时读不到(IO、库被占用)仍维持原来的不写盘,不会用空状态覆盖已有映射。
+- **临时连接会预先勾上别的连接的文件**:临时连接(没有可持久化的配置)打开上传窗口时套用全局的上次勾选,而全局勾选由所有连接共用写入,会预先勾上在已保存连接 A 上传过的文件,焦点在列表上时一个 Enter 就提交了。改为:临时连接只回到最近的本地目录,不恢复勾选。
+
+### 修:资源采样卡住后面板永远停在旧数值(#868 的合并在途请求)
+
+- 调用链上没有任何超时(`GetMetricsAsync` 不带令牌、`RunCommandAsync` 无超时),探测里不带路径的 `df` 碰上失效的 NFS / CIFS 挂载会一直阻塞。#868 让资源悬停面板合并在途请求后,一次不返回 `_refresh` 就永远完不成,面板停在旧数值上、`IsAvailable` 还可能是 true,只有断线才解除;状态栏的指标轮询同样如此。这不算 #868 的回归(合并之前每秒新开一个 exec 通道,同样拿不到结果,还在远端堆积卡住的 df 进程),按「修」处理。
+- 改为:`SessionMetricsService.GetMetricsAsync` 对 shell 判别与探测命令整体限时 10 秒(`ProbeTimeout`),超时按「数据不可用」返回 null,下一轮再采,面板与状态栏一起受益;探测里列全部磁盘的 `df` 在远端有 `timeout` 时限 3 秒,超时(或老 BusyBox 的 `timeout` 语法不同导致失败)该段为空,UI 照原设计退回 `__D__` 的根分区单行(`__D__` 只 stat `/`,不受影响)。
+
+### 改动清单
+
+- `TerminalTabView`:删 `_historySuggestions` / `_suggestNavigated` / `_suggestionInput`、Tab 优先分支、幽灵可见时的 Esc / Ctrl+C 分支与 `SuggestTitle`;列表开着时不再叠画幽灵;`FilterSuggestions` 只按前缀;`WriteCompletion` 加未知态保护。#869 的恢复修复(按逻辑输入立即收窄幽灵、查询取消、`_suppressedInput` 复位、弹层关闭重入保护)保留。
+- `CommandSuggestionProvider.GetHistorySuggestionsAsync`、`TerminalBehaviorOptions.TabPrioritizesGhostCompletion`、`VelaTerminalControl.TabPrioritizesGhostCompletion`、`TerminalSettingsApplier` 一行、设置页开关、`ShortcutCatalog` 的 Tab / Shift+Tab 两条与 Esc 备注恢复到 #869 之前;五份 resx 删 `SetTerm_TabGhostPriority`、`SetTerm_TabGhostPriorityDesc`、`Sc_SuggestTabCycle`、`Sc_NoteTabGhostPriority`、`Sc_NoteTabNativeFallback`、`Sc_NoteGhostVisible`、`Svc_CommandHistory`。设置文件里残留的 `TabPrioritizesGhostCompletion` 字段读入时忽略。
+- `UploadPickerStateStore`:日志、坏文档重置、`MaxMappingsPerProfile` 淘汰、`PruneProfilesAsync`,`AddMappingAsync` 给了勾选时更新已有映射的勾选;`UploadPickerSelection`:回到映射目录恢复勾选、打开不建映射、提交时记映射、临时连接不恢复勾选、日志;`FileBrowserView`:查连接失败记日志、选择器关闭后清孤儿映射。
+- `SessionMetricsService.ProbeTimeout`;`SessionMetrics.MetricsCommand` 的 `__DL__` 段加 `timeout 3`。
+- 测试:`GhostCompletionCandidatesUiTests` 重写(Tab 有幽灵也交给 shell、Esc 有幽灵也交给 shell、Alt+Enter 列表 Enter 只填入、无匹配关掉后不自己弹回来并劫持 Enter、↑ 之后什么都没键入时 Alt+Enter 不列、未知态只列并只追加续写);删 `CommandSuggestionProviderTests` / `TerminalSettingsApplierTests` 里 #869 加的两条;`UploadPickerSelectionTests` 改三条旧预期(打开不建映射、首次上传才记、删除后上传重记新映射且旧 Id 不复活),新增回到映射目录保留勾选(去掉修复时确认会失败)、临时连接不预勾、超上限淘汰、清孤儿、坏文档重置;`SessionMetricsServiceTests` 新增卡住的探测按超时返回、`df` 受 `timeout` 限制。
+
+### 文档
+
+手册 §7.5、快捷键表、上传选择窗口与上传映射两段、资源悬停面板一段(中英);velashell-docs 同步交互与界面规格 §5.2.4、快捷键参考、设置项审计与上传映射说明。

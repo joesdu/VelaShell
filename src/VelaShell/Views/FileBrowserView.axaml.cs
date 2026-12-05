@@ -13,6 +13,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using VelaShell.Core.Logging;
 using ReactiveUI.Primitives;
 using VelaShell.Controls.Controls;
 using VelaShell.Core.Data;
@@ -487,6 +489,8 @@ public partial class FileBrowserView : UserControl
         await top.Launcher.LaunchFileInfoAsync(new(localPath));
     }
 
+    private static readonly ILogger UploadLog = AppLog.For("UploadPicker");
+
     /// <summary>
     /// 上传的选择步骤:开应用内的选择器,文件与文件夹一次混选。
     /// 系统对话框做不到混选(见 <see cref="LocalPathPickerDialog" />),上传以前正是因此
@@ -512,12 +516,34 @@ public partial class FileBrowserView : UserControl
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                // 查不到稳定连接标识时仍可上传,使用全局最近状态。
+                // 查不到稳定连接标识时仍可上传,按临时连接处理(不显示映射、不恢复勾选)。
+                UploadLog.LogWarning("Look up connection for upload mappings failed: {Error}", ex.Message);
             }
         }
-        return await LocalPathPickerDialog.PickAsync(owner, vm.TransferOptions,
+        UploadSelectionResult? result = await LocalPathPickerDialog.PickAsync(owner, vm.TransferOptions,
             new UploadPickerContext(profileId, destination, vm.ServerDisplayName),
             vm.UploadDirectoryService, vm.SessionId, vm.NavigateForUploadMappingAsync);
+        await PruneUploadMappingsAsync(services);
+        return result;
+    }
+
+    /// <summary>选择器关掉之后顺手清掉已删除连接留下的上传映射(不拖慢打开)。</summary>
+    private static async Task PruneUploadMappingsAsync(IServiceProvider? services)
+    {
+        if (services?.GetService<ISessionRepository>() is not { } repository
+            || services.GetService<UploadPickerStateStore>() is not { } store)
+        {
+            return;
+        }
+        try
+        {
+            List<SessionProfile> sessions = await repository.GetAllSessionsAsync();
+            await store.PruneProfilesAsync(sessions.Select(session => session.Id).ToHashSet());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            UploadLog.LogWarning("Prune upload mappings failed: {Error}", ex.Message);
+        }
     }
 
     /// <summary>

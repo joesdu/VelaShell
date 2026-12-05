@@ -36,6 +36,10 @@ public sealed record NetInterfaceRate(string Name, double RxBytesPerSec, double 
 /// <summary>远端会话主机在某一时刻的资源快照(设计面板 EP3Gd)。</summary>
 public sealed partial class SessionMetrics
 {
+    /// <summary>__DL__ 段列全部真实文件系统的 df 命令(需 GNU df)。</summary>
+    private const string DiskListCommand =
+        "df -B1 -x tmpfs -x devtmpfs -x squashfs -x overlay --output=source,fstype,size,used,target";
+
     /// <summary>
     /// 一次性探测:每段以分隔符隔开,使得任一探针的部分失败不会拖垮其余部分。面向 Linux(规范目标为 Ubuntu/CentOS)。
     /// __S__/__N__ 导出原始累计计数;采集器将连续两次采样转换为瞬时 CPU% 与网络速率。
@@ -56,7 +60,9 @@ public sealed partial class SessionMetrics
         """echo __N__; awk -F: 'NR>2 {gsub(/^ +/,"",$1); if ($1!="lo") {split($2,f," "); rx+=f[1]; tx+=f[9]}} END {print rx+0" "tx+0}' /proc/net/dev 2>/dev/null; """ +
         // __DL__:多磁盘面板/提示所用的全部真实文件系统(排除 tmpfs 等虚拟盘;
         // 需 GNU df,BusyBox 上该段为空,UI 退回 __D__ 的根分区聚合值)。
-        "echo __DL__; df -B1 -x tmpfs -x devtmpfs -x squashfs -x overlay --output=source,fstype,size,used,target 2>/dev/null | tail -n +2; " +
+        // 不带路径的 df 要 stat 每个挂载点,碰上失效的 NFS/CIFS 挂载会一直卡住、整条探测拿不到结果:
+        // 有 timeout 就限 3 秒,超时该段为空,同样退回根分区单行(__D__ 只 stat /,不受影响)。
+        "echo __DL__; if command -v timeout >/dev/null 2>&1; then timeout 3 " + DiskListCommand + "; else " + DiskListCommand + "; fi 2>/dev/null | tail -n +2; " +
         // __C__:状态栏 CPU 提示所用的逐核心 /proc/stat 行。
         "echo __C__; grep '^cpu[0-9]' /proc/stat 2>/dev/null; " +
         // __NI__:状态栏网络提示所用的逐网卡累计 rx/tx。

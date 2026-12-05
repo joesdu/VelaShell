@@ -99,7 +99,6 @@ public static class TerminalSettingsApplier
         control.ScrollOnKeystroke = behavior.ScrollOnKeystroke;
         control.CopyOnSelect = behavior.CopyOnSelect;
         control.RightClickPaste = behavior.RightClickPaste;
-        control.TabPrioritizesGhostCompletion = behavior.TabPrioritizesGhostCompletion;
         control.TrimTrailingWhitespaceOnCopy = behavior.TrimTrailingWhitespaceOnCopy;
         control.DoubleClickSelectsWord = behavior.DoubleClickSelectsWord;
         control.ConfirmMultilinePaste = behavior.ConfirmMultilinePaste;
