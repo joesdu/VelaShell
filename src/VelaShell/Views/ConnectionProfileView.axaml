@@ -973,6 +973,12 @@
                                 Command="{Binding SelectAuthMethodCommand}"
                                 CommandParameter="{x:Static models:AuthMethod.KeyStore}"
                                 Content="{loc:Localize Profile_KeyStoreAuth}" />
+                        <!-- Kerberos(gssapi-with-mic):用这台电脑当前登录用户的票据,配置里不存凭据。 -->
+                        <Button Theme="{StaticResource AuthSegmentTheme}"
+                                Classes.selected="{Binding IsKerberosAuth}"
+                                Command="{Binding SelectAuthMethodCommand}"
+                                CommandParameter="{x:Static models:AuthMethod.Kerberos}"
+                                Content="{loc:Localize Profile_KerberosAuth}" />
                       </UniformGrid>
                     </Border>
                   </StackPanel>
@@ -1089,6 +1095,23 @@
 
                   <TextBlock Classes="field-hint" IsVisible="{Binding ShowTailscaleHint}"
                              Text="{loc:Localize Profile_TailscaleAuthHint}" />
+
+                  <!-- Kerberos:票据由操作系统提供(域登录 / kinit),这里只有服务主体主机名与委派两项,都可以不动。 -->
+                  <StackPanel Spacing="8" IsVisible="{Binding ShowKerberosFields}">
+                    <TextBlock Classes="field-hint" Text="{loc:Localize Profile_KerberosHint}" TextWrapping="Wrap" />
+                    <StackPanel>
+                      <TextBlock Classes="field-label" Text="{loc:Localize Profile_KerberosServiceHost}" />
+                      <TextBox Text="{Binding KerberosServiceHost}"
+                               PlaceholderText="{loc:Localize Profile_KerberosServiceHostPlaceholder}"
+                               AutomationProperties.Name="{loc:Localize Profile_KerberosServiceHost}" />
+                    </StackPanel>
+                    <CheckBox IsChecked="{Binding KerberosDelegation}">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="check-title" Text="{loc:Localize Profile_KerberosDelegation}" />
+                        <TextBlock Classes="field-hint" Text="{loc:Localize Profile_KerberosDelegationHint}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </CheckBox>
+                  </StackPanel>
 
                   <!-- 系统密钥库:从证书存储 / TPM / 智能卡里选一把钥,配置里只存它的引用;
                        「复制公钥」贴进服务器的 authorized_keys 才登得上。存过却找不到的那把照样列着并标明。 -->

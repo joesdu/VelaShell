@@ -168,6 +168,8 @@ public sealed class CredentialModelTests
     [DataRow(AuthMethod.Certificate, 2)]
     [DataRow(AuthMethod.Agent, 3)]
     [DataRow(AuthMethod.Tailscale, 4)]
+    [DataRow(AuthMethod.KeyStore, 5)]
+    [DataRow(AuthMethod.Kerberos, 6)]
     public void AuthMethod_PreservesStoredNumbers(AuthMethod method, int number)
     {
         SessionProfile profile = JsonSerializer.Deserialize<SessionProfile>($$"""{"authMethod":{{number}}}""", Options)!;
@@ -182,7 +184,8 @@ public sealed class CredentialModelTests
     [DataRow(AuthMethod.Certificate)]
     [DataRow(AuthMethod.Agent)]
     [DataRow(AuthMethod.Tailscale)]
-    public void ClearTailscaleCredentials_OnlyClearsTailscale(AuthMethod method)
+    [DataRow(AuthMethod.Kerberos)]
+    public void ClearAmbientIdentityCredentials_OnlyClearsTailscaleAndKerberos(AuthMethod method)
     {
         var profile = new SessionProfile
         {
@@ -200,14 +203,14 @@ public sealed class CredentialModelTests
         };
         SessionProfile original = profile.Clone();
 
-        CredentialMaterial.ClearTailscaleCredentials(profile);
+        CredentialMaterial.ClearAmbientIdentityCredentials(profile);
 
         Assert.AreEqual(original.Username, profile.Username);
         Assert.AreEqual(original.AuthMethod, profile.AuthMethod);
         Assert.AreEqual(original.JumpHostProfileId, profile.JumpHostProfileId);
         Assert.AreEqual(ConnectionType.SFTP, profile.ConnectionType);
         Assert.AreEqual(2222, profile.Port);
-        bool tailscale = method == AuthMethod.Tailscale;
+        bool tailscale = method is AuthMethod.Tailscale or AuthMethod.Kerberos;
         Assert.AreEqual(tailscale ? null : original.Password, profile.Password);
         Assert.AreEqual(tailscale ? null : original.PrivateKeyPath, profile.PrivateKeyPath);
         Assert.AreEqual(tailscale ? null : original.PrivateKeyPassphrase, profile.PrivateKeyPassphrase);

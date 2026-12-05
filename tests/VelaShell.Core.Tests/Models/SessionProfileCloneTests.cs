@@ -82,6 +82,8 @@ public sealed class SessionProfileCloneTests
                 Compression = true,
                 TerminalCompression = SshTerminalCompressionMode.Bidirectional,
                 ObscureKeystrokeTiming = true,
+                KerberosDelegation = true,
+                KerberosServiceHost = "srv01.corp.example",
                 AgentForwarding = true,
                 AgentForwardKeys = ["SHA256:abc"],
                 AgentForwardConfirm = true,

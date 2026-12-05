@@ -169,6 +169,9 @@ public sealed partial class SshConnection
                 DebugMessageHandler = options.DebugMessageHandler,
                 AllowSha1RsaSignatures = options.AllowSha1RsaSignatures,
                 BatchMode = options.BatchMode,
+                // 〔velashell-docs/zh/ssh/spec/04 §10.6〕没写目标主机名的 Kerberos 凭据用这一跳拨号时的主机名，原样、不反查。
+                TargetHostName = options.Host,
+                GssApiContextFactory = options.GssApiContextFactory ?? NegotiateGssApiContext.Create,
                 SessionProof = kex.CreateSessionProof(),
                 PeerKexInitHandler = async (peerKexInit, ct) =>
                 {

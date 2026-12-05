@@ -10694,4 +10694,40 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="SharedCred_TestLoginsNone" xml:space="preserve">
     <value>&quot;{0}&quot;을(를) 사용하는 연결이 없습니다.</value>
   </data>
+  <data name="Profile_KerberosAuth" xml:space="preserve">
+    <value>Kerberos</value>
+  </data>
+  <data name="Profile_KerberosHint" xml:space="preserve">
+    <value>이 컴퓨터에 로그인한 사용자의 Kerberos 티켓으로 로그인합니다(Windows 도메인 로그온, 또는 Linux / macOS에서 kinit 이후). 비밀번호를 저장하지 않고 대화 상자도 띄우지 않습니다. 서버에서 GSSAPIAuthentication을 켜고 host/호스트 이름 서비스 주체가 있어야 합니다.</value>
+  </data>
+  <data name="Profile_KerberosServiceHost" xml:space="preserve">
+    <value>서비스 주체 호스트 이름(선택)</value>
+  </data>
+  <data name="Profile_KerberosServiceHostPlaceholder" xml:space="preserve">
+    <value>비워 두면 위의 호스트 이름</value>
+  </data>
+  <data name="Profile_KerberosDelegation" xml:space="preserve">
+    <value>자격 증명을 서버에 위임</value>
+  </data>
+  <data name="Profile_KerberosDelegationHint" xml:space="preserve">
+    <value>그 서버에서 다시 ssh하거나 공유에 접근할 때 비밀번호가 필요 없습니다. 대신 당신을 대신할 수 있는 티켓을 서버에 넘기므로 그 서버의 root가 이를 이용해 당신을 사칭할 수 있습니다. 신뢰하는 서버에서만 켜세요.</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiUnavailable" xml:space="preserve">
+    <value>이 컴퓨터에 사용할 수 있는 Kerberos 티켓이 없어 요청을 보내지 않았습니다: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiMechanismRefused" xml:space="preserve">
+    <value>서버가 이 사용자의 Kerberos 로그인을 받지 않습니다</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiExchangeFailed" xml:space="preserve">
+    <value>이 컴퓨터에서 Kerberos 교환에 실패했습니다: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiServerError" xml:space="preserve">
+    <value>서버 보고: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiProtectionUnavailable" xml:space="preserve">
+    <value>서버가 Kerberos 신원을 증명하지 않았거나 무결성 보호를 쓸 수 없어 로그인을 포기했습니다</value>
+  </data>
+  <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
+    <value>이 컴퓨터에 해당 영역의 Kerberos 티켓이 있는지(klist로 확인, Linux / macOS에서는 먼저 kinit), 서버 keytab에 host/호스트 이름 서비스 주체가 있는지(별칭이나 IP로 연결하면 &quot;서비스 주체 호스트 이름&quot;을 입력), 서버에서 GSSAPIAuthentication이 켜져 있고 그 주체가 이 사용자로 로그인할 수 있는지(.k5login) 확인하세요.</value>
+  </data>
 </root>

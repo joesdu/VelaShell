@@ -109,6 +109,11 @@ internal static partial class SshInterop
         SshAuthDetailKind.CertificateNotYetValid => "SshErr_AuthDetailCertificateNotYetValid",
         SshAuthDetailKind.HostCertificateForLogin => "SshErr_AuthDetailHostCertificateForLogin",
         SshAuthDetailKind.PrincipalNotListed => "SshErr_AuthDetailPrincipalNotListed",
+        SshAuthDetailKind.GssApiUnavailable => "SshErr_AuthDetailGssApiUnavailable",
+        SshAuthDetailKind.GssApiMechanismRefused => "SshErr_AuthDetailGssApiMechanismRefused",
+        SshAuthDetailKind.GssApiExchangeFailed => "SshErr_AuthDetailGssApiExchangeFailed",
+        SshAuthDetailKind.GssApiServerError => "SshErr_AuthDetailGssApiServerError",
+        SshAuthDetailKind.GssApiProtectionUnavailable => "SshErr_AuthDetailGssApiProtectionUnavailable",
         _ => null,
     };
 
@@ -134,6 +139,10 @@ internal static partial class SshInterop
                 Strings.Format(key, PeerText.Sanitize(detail.KeyId, 128), FormatTime(detail.Time)),
             SshAuthDetailKind.HostCertificateForLogin => Strings.Format(key, PeerText.Sanitize(detail.KeyId, 128)),
             SshAuthDetailKind.PrincipalNotListed => Strings.Format(key, JoinPeerNames(detail.Principals), detail.UserName),
+            // 本地安全上下文(SSPI / 系统 GSSAPI)给的原因:它的文本来自操作系统,照原文接在后面。
+            SshAuthDetailKind.GssApiUnavailable or SshAuthDetailKind.GssApiExchangeFailed =>
+                Strings.Format(key, DescribeCredentialError(detail.Error)),
+            SshAuthDetailKind.GssApiServerError => Strings.Format(key, PeerText.Sanitize(detail.ServerText, 256)),
             _ => Strings.Get(key),
         };
     }

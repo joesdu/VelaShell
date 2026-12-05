@@ -10700,4 +10700,40 @@ Open About and check for an update?</value></data>
   <data name="SharedCred_TestLoginsNone" xml:space="preserve">
     <value>No connection uses &quot;{0}&quot;.</value>
   </data>
+  <data name="Profile_KerberosAuth" xml:space="preserve">
+    <value>Kerberos</value>
+  </data>
+  <data name="Profile_KerberosHint" xml:space="preserve">
+    <value>Signs in with the Kerberos ticket of the user logged in on this computer (a Windows domain logon, or kinit on Linux / macOS). No password is stored and nothing is prompted. The server needs GSSAPIAuthentication enabled and a host/&lt;host name&gt; principal.</value>
+  </data>
+  <data name="Profile_KerberosServiceHost" xml:space="preserve">
+    <value>Service principal host name (optional)</value>
+  </data>
+  <data name="Profile_KerberosServiceHostPlaceholder" xml:space="preserve">
+    <value>Empty = the host name above</value>
+  </data>
+  <data name="Profile_KerberosDelegation" xml:space="preserve">
+    <value>Delegate credentials to the server</value>
+  </data>
+  <data name="Profile_KerberosDelegationHint" xml:space="preserve">
+    <value>Lets you ssh onward or reach file shares from that server without a password. It hands the server a ticket that can act as you — root on that machine could use it. Turn on only for servers you trust.</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiUnavailable" xml:space="preserve">
+    <value>No usable Kerberos ticket on this computer, nothing sent: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiMechanismRefused" xml:space="preserve">
+    <value>The server does not accept Kerberos for this user</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiExchangeFailed" xml:space="preserve">
+    <value>The Kerberos exchange failed on this computer: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiServerError" xml:space="preserve">
+    <value>Server reported: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiProtectionUnavailable" xml:space="preserve">
+    <value>The server did not prove its Kerberos identity, or integrity protection is unavailable; sign-in abandoned</value>
+  </data>
+  <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
+    <value>Check that this computer holds a Kerberos ticket for the realm (klist; on Linux / macOS run kinit first), that the server has a host/&lt;host name&gt; principal in its keytab (fill in the service principal host name if you connect by alias or IP), and that the server enables GSSAPIAuthentication and maps the principal to this user (.k5login).</value>
+  </data>
 </root>

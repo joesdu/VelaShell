@@ -128,6 +128,32 @@ public sealed class SessionCsvTests
         Assert.IsFalse(bad.IsValid, "认证方式写了 keystore,私钥那一列却是文件路径:报错");
     }
 
+    /// <summary>
+    /// Kerberos 认证写成 <c>kerberos</c>,导回来还是 Kerberos;它用本机的票据,私钥、证书、共享凭据与密码那几列一律不作数
+    /// (表里手填了也不带上),<c>gssapi</c> / <c>gssapi-with-mic</c> 两种写法同样认。
+    /// </summary>
+    [TestMethod]
+    public void KerberosAuth_RoundTrips_AndIgnoresCredentialColumns()
+    {
+        var profile = new SessionProfile { Name = "ad", Host = "srv.corp.example", Username = "alice", AuthMethod = AuthMethod.Kerberos };
+
+        string csv = SessionCsv.Write(new SessionArchive { Sessions = [profile] });
+        SessionImportCandidate read = SessionCsv.Read("x.csv", csv).Candidates.Single();
+
+        Assert.Contains("kerberos", csv);
+        Assert.IsTrue(read.IsValid, string.Join("; ", read.Errors));
+        Assert.AreEqual(AuthMethod.Kerberos, read.Profile.AuthMethod);
+
+        SessionImportCandidate typed = SessionCsv.Read(
+            "x.csv", $"{Header}\n,ad2,,,ssh,10.0.0.14,22,alice,gssapi-with-mic,secret,C:\\keys\\id,C:\\keys\\id-cert.pub,,\n").Candidates.Single();
+        Assert.IsTrue(typed.IsValid, string.Join("; ", typed.Errors));
+        Assert.AreEqual(AuthMethod.Kerberos, typed.Profile.AuthMethod);
+        Assert.IsNull(typed.Profile.Password, "Kerberos 不存密码");
+        Assert.IsNull(typed.Profile.PrivateKeyPath);
+        Assert.IsNull(typed.Profile.CertificatePath);
+        Assert.IsNull(typed.Profile.CredentialSource);
+    }
+
     /// <summary>系统密钥库配的证书照证书认证的口径写在 certificate 那一列,导回来还在;认证方式仍是 keystore。</summary>
     [TestMethod]
     public void KeyStoreAuth_RoundTripsTheOptionalCertificate()

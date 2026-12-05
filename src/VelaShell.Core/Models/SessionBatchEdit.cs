@@ -178,7 +178,7 @@ public sealed class SessionBatchEdit
                 profile.AuthMethod = AuthMethod.Tailscale;
                 break;
         }
-        CredentialMaterial.ClearTailscaleCredentials(profile);
+        CredentialMaterial.ClearAmbientIdentityCredentials(profile);
     }
 
     /// <summary>从 <paramref name="start" /> 沿跳板链往上走,会不会走到这批连接里的任何一条(含它自己就在这批里)。</summary>

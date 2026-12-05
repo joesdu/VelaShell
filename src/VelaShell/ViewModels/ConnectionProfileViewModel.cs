@@ -166,6 +166,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     private string? _sshHostKeyAlgorithms;
     private string? _sshCiphers;
     private string? _sshMacs;
+    private bool _kerberosDelegation;
+    private string? _kerberosServiceHost;
 
     // ---- 插件协议 ----
     private readonly PluginProtocolRegistry? _protocolRegistry;
@@ -310,6 +312,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 _sshHostKeyAlgorithms = ssh.HostKeyAlgorithms;
                 _sshCiphers = ssh.Ciphers;
                 _sshMacs = ssh.Macs;
+                _kerberosDelegation = ssh.KerberosDelegation;
+                _kerberosServiceHost = ssh.KerberosServiceHost;
             }
         }
         else
@@ -328,7 +332,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 IsKeyAuth = method == AuthMethod.PrivateKey;
                 IsCertAuth = method == AuthMethod.Certificate;
                 // 系统密钥库与 Tailscale 一样不走共享凭据:引用的材料在这台电脑的密钥库里,共享不了。
-                if (method is AuthMethod.Tailscale or AuthMethod.KeyStore)
+                // Kerberos 同理:票据是这台电脑当前登录用户的。
+                if (method is AuthMethod.Tailscale or AuthMethod.KeyStore or AuthMethod.Kerberos)
                 {
                     _credentialSource = null;
                     _selectedCredentialSource = CredentialSources[0];
@@ -340,6 +345,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 this.RaisePropertyChanged(nameof(IsKeyStoreAuth));
                 this.RaisePropertyChanged(nameof(ShowKeyStoreFields));
                 this.RaisePropertyChanged(nameof(ShowKeyStoreAuthOption));
+                this.RaisePropertyChanged(nameof(IsKerberosAuth));
+                this.RaisePropertyChanged(nameof(ShowKerberosFields));
                 if (method == AuthMethod.KeyStore)
                 {
                     _ = LoadSystemKeysAsync();
@@ -1208,7 +1215,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         {
             // ComboBox 在 ItemsSource 重建的瞬间会回写一个 null,不能让它把引用清掉。
             if (value is null || ReferenceEquals(value, _selectedCredentialSource)
-                || ((IsTailscaleAuth || IsKeyStoreAuth) && value.Reference is not null))
+                || ((IsTailscaleAuth || IsKeyStoreAuth || IsKerberosAuth) && value.Reference is not null))
             {
                 return;
             }
@@ -1244,7 +1251,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// <summary>这种连接用不用得上凭据来源:匿名 FTP 与无凭据协议(Telnet)用不上。</summary>
     /// <remarks>与仓储在不在无关 —— 没有仓储只是选不了,已有的引用照样要存回去。</remarks>
     private bool CredentialSourceApplies =>
-        ShowCredentialFields && !IsTailscaleAuth && !IsKeyStoreAuth && !(IsFtpSelected && FtpAnonymous);
+        ShowCredentialFields && !IsTailscaleAuth && !IsKeyStoreAuth && !IsKerberosAuth && !(IsFtpSelected && FtpAnonymous);
 
     /// <summary>认证方式分段按钮是否显示:用共享凭据时认证方式由凭据决定。</summary>
     public bool ShowAuthMethodSelector => RequiresSshAuth && !UsesSharedCredential;
@@ -1777,6 +1784,28 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
     /// <summary>当前是否选了系统密钥库认证。</summary>
     public bool IsKeyStoreAuth => AuthMethod == AuthMethod.KeyStore;
+
+    // ---- Kerberos(gssapi-with-mic):用操作系统里当前用户的票据,配置里不存凭据 ----
+
+    /// <summary>当前是否选了 Kerberos 认证。</summary>
+    public bool IsKerberosAuth => AuthMethod == AuthMethod.Kerberos;
+
+    /// <summary>Kerberos 那几栏(说明、服务主体主机名、委派)是否显示:SSH / SFTP 且选了 Kerberos。</summary>
+    public bool ShowKerberosFields => RequiresSshAuth && IsKerberosAuth;
+
+    /// <summary>把可转发的票据委派给服务器(默认关,见 <see cref="SshSessionOptions.KerberosDelegation" />)。</summary>
+    public bool KerberosDelegation
+    {
+        get => _kerberosDelegation;
+        set => this.RaiseAndSetIfChanged(ref _kerberosDelegation, value);
+    }
+
+    /// <summary>服务主体用的主机名;空 = 用上面填的主机名(见 <see cref="SshSessionOptions.KerberosServiceHost" />)。</summary>
+    public string? KerberosServiceHost
+    {
+        get => _kerberosServiceHost;
+        set => this.RaiseAndSetIfChanged(ref _kerberosServiceHost, value);
+    }
 
     /// <summary>
     /// 认证方式里要不要有「系统密钥库」那一段:只有 Windows 有;别的平台上不显示 ——
@@ -2784,7 +2813,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             // 测出来的根本不是共享凭据。
             CredentialMaterial.ClearInline(profile);
         }
-        CredentialMaterial.ClearTailscaleCredentials(profile);
+        CredentialMaterial.ClearAmbientIdentityCredentials(profile);
         return profile;
     }
 
@@ -2802,7 +2831,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             Port = port,
             Username = hidesCredentials ? string.Empty : Username.Trim(),
             AuthMethod = AuthMethod,
-            Password = IsTailscaleAuth || IsKeyStoreAuth || hidesCredentials ? null : SecureStringConvert.ToPlaintext(Password),
+            Password = IsTailscaleAuth || IsKeyStoreAuth || IsKerberosAuth || hidesCredentials ? null : SecureStringConvert.ToPlaintext(Password),
             RememberPassword = RememberPassword,
             PrivateKeyPath = PrivateKeyPath,
             PrivateKeyPassphrase = PrivateKeyPassphrase,
@@ -2884,7 +2913,10 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             KexAlgorithms = _sshCustomAlgorithms ? TrimToNull(_sshKexAlgorithms) : null,
             HostKeyAlgorithms = _sshCustomAlgorithms ? TrimToNull(_sshHostKeyAlgorithms) : null,
             Ciphers = _sshCustomAlgorithms ? TrimToNull(_sshCiphers) : null,
-            Macs = _sshCustomAlgorithms ? TrimToNull(_sshMacs) : null
+            Macs = _sshCustomAlgorithms ? TrimToNull(_sshMacs) : null,
+            // 只在选的就是 Kerberos 时存:切到别的认证方式还留着,就是一项看不见、切回来却突然生效的设置。
+            KerberosDelegation = IsKerberosAuth && _kerberosDelegation,
+            KerberosServiceHost = IsKerberosAuth ? TrimToNull(_kerberosServiceHost) : null
         };
         return options.IsEmpty ? null : options;
     }

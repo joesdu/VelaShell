@@ -23,11 +23,12 @@ public sealed class CredentialResolver(IEnumerable<ICredentialProvider> provider
         if (profile.AuthMethod == AuthMethod.Tailscale)
         {
             SessionProfile copy = profile.Clone();
-            CredentialMaterial.ClearTailscaleCredentials(copy);
+            CredentialMaterial.ClearAmbientIdentityCredentials(copy);
             return copy;
         }
         // 系统密钥库同样不走共享凭据:钥在这台电脑的密钥库里。万一带着引用(手改的配置),不去取它。
-        if (profile.AuthMethod == AuthMethod.KeyStore && profile.CredentialSource is not null)
+        // Kerberos 也一样:用的是操作系统里当前用户的票据,配置上没有凭据可取。
+        if (profile.AuthMethod is AuthMethod.KeyStore or AuthMethod.Kerberos && profile.CredentialSource is not null)
         {
             SessionProfile copy = profile.Clone();
             copy.CredentialSource = null;

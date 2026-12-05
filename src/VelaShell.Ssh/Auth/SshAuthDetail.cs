@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 VelaShell Labs
 //
-// 行为规格: velashell-docs/zh/ssh/spec/04-authentication.md §3.4、§4.4、§4.5、§5.1;velashell-docs/zh/ssh/spec/08-failures.md §一
+// 行为规格: velashell-docs/zh/ssh/spec/04-authentication.md §3.4、§4.4、§4.5、§5.1、§10.9;velashell-docs/zh/ssh/spec/08-failures.md §一
 
 using VelaShell.Ssh.Diagnostics;
 
@@ -76,6 +76,27 @@ public enum SshAuthDetailKind
 
     /// <summary>证书签给的用户（<see cref="SshAuthDetail.Principals"/>）不含登录用户 <see cref="SshAuthDetail.UserName"/>。</summary>
     PrincipalNotListed,
+
+    /// <summary>
+    /// 本机生成不出 Kerberos 的第一个令牌（没有票据、KDC 不通、没有这个服务主体、平台没有 GSSAPI 库），
+    /// 本机安全上下文给的原因在 <see cref="SshAuthDetail.Error"/>；请求没有发出（velashell-docs/zh/ssh/spec/04 §10.3）。
+    /// </summary>
+    GssApiUnavailable,
+
+    /// <summary>服务端对 <c>gssapi-with-mic</c> 请求直接回了失败：不接受 Kerberos 机制，或者不许这个用户用它。</summary>
+    GssApiMechanismRefused,
+
+    /// <summary>Kerberos 交换中途本机安全上下文失败，原因在 <see cref="SshAuthDetail.Error"/>。</summary>
+    GssApiExchangeFailed,
+
+    /// <summary>
+    /// 服务端发来一条 <c>GSSAPI_ERROR</c>，消息在 <see cref="SshAuthDetail.ServerText"/>（截到 4 KiB，<b>对端原文，未清洗</b>）。
+    /// 每收到一条记一条。
+    /// </summary>
+    GssApiServerError,
+
+    /// <summary>Kerberos 上下文建立了，但没有完成双向认证或没有完整性保护，本机放弃（不发 MIC）。</summary>
+    GssApiProtectionUnavailable,
 }
 
 /// <summary>认证尝试记录里的一条说明：种类加上拼句子用的参数。</summary>
@@ -102,10 +123,16 @@ public sealed record SshAuthDetail(SshAuthDetailKind Kind)
     /// <summary>次数（<see cref="SshAuthDetailKind.MethodFailureLimit"/>、<see cref="SshAuthDetailKind.NewPasswordRejected"/>）。</summary>
     public int Count { get; init; }
 
-    /// <summary>服务端的原话（<see cref="SshAuthDetailKind.NewPasswordRejected"/> 时是改密码的提示）。<b>不可信文本，未清洗。</b></summary>
+    /// <summary>
+    /// 服务端的原话（<see cref="SshAuthDetailKind.NewPasswordRejected"/> 时是改密码的提示，<see cref="SshAuthDetailKind.GssApiServerError"/> 时是
+    /// <c>GSSAPI_ERROR</c> 的消息）。<b>不可信文本，未清洗。</b>
+    /// </summary>
     public string? ServerText { get; init; }
 
-    /// <summary>凭据抛出的异常（<see cref="SshAuthDetailKind.CredentialFailed"/>）：私钥、agent、外部签名器或使用者回调的。</summary>
+    /// <summary>
+    /// 凭据抛出的异常（<see cref="SshAuthDetailKind.CredentialFailed"/>）：私钥、agent、外部签名器或使用者回调的；
+    /// 或者本机 Kerberos 安全上下文给的原因（<see cref="SshAuthDetailKind.GssApiUnavailable"/>、<see cref="SshAuthDetailKind.GssApiExchangeFailed"/>）。
+    /// </summary>
     public Exception? Error { get; init; }
 
     /// <summary>密钥类型，如 <c>ssh-rsa</c>（<see cref="SshAuthDetailKind.NoUsableSignatureAlgorithm"/>）。</summary>
@@ -158,6 +185,12 @@ public sealed record SshAuthDetail(SshAuthDetailKind Kind)
         SshAuthDetailKind.PrincipalNotListed =>
             $"证书签给的用户是 {string.Join("、", Principals.Take(MaxPrincipalsShown).Select(static p => PeerText.Sanitize(p, 64)))}" +
             $"{(Principals.Count > MaxPrincipalsShown ? "……" : "")}，不含登录用户 {UserName}",
+        SshAuthDetailKind.GssApiUnavailable => $"本机生成不出 Kerberos 的第一个令牌：{Error?.Message}",
+        SshAuthDetailKind.GssApiMechanismRefused => "服务端不接受 Kerberos（gssapi-with-mic），或不允许这个用户使用它。",
+        SshAuthDetailKind.GssApiExchangeFailed => $"Kerberos 交换中途本机安全上下文失败：{Error?.Message}",
+        SshAuthDetailKind.GssApiServerError =>
+            "服务端报告 GSSAPI 错误：" + PeerText.Sanitize(ServerText, SshAuthenticator.MaxGssApiErrorTextBytes),
+        SshAuthDetailKind.GssApiProtectionUnavailable => "Kerberos 上下文没有完成双向认证或没有完整性保护，本机放弃了这次认证。",
         _ => "",
     };
 

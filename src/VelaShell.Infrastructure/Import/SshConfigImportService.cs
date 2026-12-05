@@ -17,7 +17,7 @@ namespace VelaShell.Infrastructure.Import;
 /// 按 OpenSSH 的取值规则解析每个主机别名(<c>HostName</c> / <c>Port</c> / <c>User</c> /
 /// <c>IdentityFile</c> / <c>CertificateFile</c> / <c>IdentityAgent</c> / <c>ProxyJump</c>、
 /// <c>KexAlgorithms</c> / <c>HostKeyAlgorithms</c> / <c>Ciphers</c> / <c>MACs</c> / <c>PubkeyAcceptedAlgorithms</c>(放开 SHA-1 RSA 签名的 → 允许老算法)/
-/// <c>ForwardAgent</c> /
+/// <c>ForwardAgent</c> / <c>GSSAPIAuthentication</c> / <c>GSSAPIDelegateCredentials</c> /
 /// <c>ForwardX11</c> / <c>ForwardX11Trusted</c> / <c>ObscureKeystrokeTiming</c>、
 /// <c>LocalForward</c> / <c>RemoteForward</c> / <c>DynamicForward</c>),把选中的会话写入 <see cref="ISessionRepository" />。
 /// </summary>
@@ -182,7 +182,7 @@ public sealed class SshConfigImportService(ISessionRepository repository, IAppDa
     /// <summary>
     /// 认证:<c>CertificateFile</c>(或 <c>IdentityFile</c> 旁边存在的 <c>-cert.pub</c>)→ 证书;<c>IdentityFile</c> → 私钥;
     /// 两样都没有而 <c>IdentityAgent</c> 指着默认的 agent、或这台电脑上用得了的别的端点 → SSH Agent(端点记进 SSH 选项);
-    /// 都不沾 → 交给写入器按密码处理。
+    /// 再没有而明写了 <c>GSSAPIAuthentication yes</c> → Kerberos;都不沾 → 交给写入器按密码处理。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -230,6 +230,11 @@ public sealed class SshConfigImportService(ISessionRepository repository, IAppDa
             && ReadIdentityAgent(options, notes) is { Usable: true } agent)
         {
             return (null, null, AuthMethod.Agent, agent.Endpoint);
+        }
+        // 没有私钥、证书与 agent,而明写了 GSSAPIAuthentication yes:按 Kerberos 导入(OpenSSH 客户端默认是 no,写了 yes 就是有意要用它)。
+        if (YesNo(options, "GSSAPIAuthentication", notes) == true)
+        {
+            return (null, null, AuthMethod.Kerberos, null);
         }
         return (null, null, null, null);
     }
@@ -313,6 +318,11 @@ public sealed class SshConfigImportService(ISessionRepository repository, IAppDa
 
         MapX11(options, ssh, notes);
         MapObscureKeystrokeTiming(options, ssh, notes);
+        // 委派只对 Kerberos 认证有意义;别的认证方式下写了也不带过来(存下来是一项看不见、切到 Kerberos 才突然生效的设置)。
+        if (auth == AuthMethod.Kerberos && YesNo(options, "GSSAPIDelegateCredentials", notes) == true)
+        {
+            ssh.KerberosDelegation = true;
+        }
         return ssh;
     }
 

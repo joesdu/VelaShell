@@ -117,7 +117,7 @@ public static class SharedCredentialPrompt
         {
             copy.AuthMethod = AuthMethod.Tailscale;
             copy.Username = result.Username;
-            CredentialMaterial.ClearTailscaleCredentials(copy);
+            CredentialMaterial.ClearAmbientIdentityCredentials(copy);
             updatedCredential = null;
             return copy;
         }

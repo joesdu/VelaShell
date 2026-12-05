@@ -52,5 +52,16 @@ public enum AuthMethod
     /// 可以选配一张 CA 给这把钥签的 OpenSSH 用户证书(<c>SessionProfile.CertificatePath</c>):配了就照证书认证那一路出示证书,
     /// 服务端认的是 CA 而不是这把公钥;没配就是普通的公钥认证。
     /// </remarks>
-    KeyStore = 5
+    KeyStore = 5,
+
+    /// <summary>
+    /// Kerberos 单点登录(SSH 的 <c>gssapi-with-mic</c>):用这台电脑当前登录用户已有的 Kerberos 票据认证 ——
+    /// Windows 的域登录,或 Linux / macOS 上 <c>kinit</c> 之后的票据缓存。配置里不存任何凭据,也从不弹框。
+    /// </summary>
+    /// <remarks>
+    /// 取票是操作系统与用户的事,本程序不替用户 <c>kinit</c>;没有票据时这条认证被跳过,报「没有可用的 Kerberos 票据」一类的原因。
+    /// 服务主体默认是 <c>host@连接里填的主机名</c>(不做反向 DNS),要别名时填 <see cref="SshSessionOptions.KerberosServiceHost" />;
+    /// 凭据委派默认关(<see cref="SshSessionOptions.KerberosDelegation" />)。不走共享凭据(与 Tailscale、系统密钥库一样)。
+    /// </remarks>
+    Kerberos = 6
 }

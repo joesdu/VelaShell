@@ -506,6 +506,45 @@ public sealed class ConnectionProfileViewModelTests
         Assert.IsNull(switched?.KeyStoreKey, "换了认证方式,引用不存 —— 不留看不见、切回来却生效的旧值");
     }
 
+    /// <summary>
+    /// Kerberos:选到这一段时密码、私钥那几栏收起,存下的配置不带密码;服务主体主机名与委派只在选的就是 Kerberos 时存,
+    /// 换回别的认证方式就不存(不留看不见、切回来却生效的旧值);打开存过的配置能读回这两项。
+    /// </summary>
+    [TestMethod]
+    public async Task KerberosAuth_SavesItsOptionsOnlyWhileSelected()
+    {
+        var vm = new ConnectionProfileViewModel
+        {
+            Host = "srv.corp.example",
+            Username = "alice",
+            Password = SecureStringConvert.FromPlaintext("not-for-kerberos"),
+        };
+
+        vm.SelectAuthMethodCommand.Execute(AuthMethod.Kerberos).Subscribe();
+        Assert.IsTrue(vm.ShowKerberosFields);
+        Assert.IsFalse(vm.ShowPasswordField);
+        Assert.IsFalse(vm.ShowsPrivateKeyFields);
+        vm.KerberosServiceHost = "  srv01.corp.example  ";
+        vm.KerberosDelegation = true;
+
+        SessionProfile? saved = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(AuthMethod.Kerberos, saved.AuthMethod);
+        Assert.IsNull(saved.Password, "Kerberos 不用密码:表单里留着的那个不存");
+        Assert.IsNull(saved.CredentialSource);
+        Assert.AreEqual("srv01.corp.example", saved.Ssh?.KerberosServiceHost);
+        Assert.IsTrue(saved.Ssh?.KerberosDelegation);
+
+        var reopened = new ConnectionProfileViewModel(saved);
+        Assert.IsTrue(reopened.IsKerberosAuth);
+        Assert.AreEqual("srv01.corp.example", reopened.KerberosServiceHost);
+        Assert.IsTrue(reopened.KerberosDelegation);
+
+        vm.SelectAuthMethodCommand.Execute(AuthMethod.Password).Subscribe();
+        SessionProfile? switched = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNull(switched?.Ssh, "换了认证方式,Kerberos 的两项不存");
+    }
+
     /// <summary>存过的那一把这台电脑上找不到(别的电脑上建的、卡没插):照样列着、选中、标明找不到,打开再保存不丢。</summary>
     [TestMethod]
     public async Task KeyStoreAuth_KeepsASavedKeyThatIsNotHere()

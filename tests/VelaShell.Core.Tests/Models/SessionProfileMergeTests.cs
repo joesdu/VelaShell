@@ -214,7 +214,7 @@ public sealed class SessionProfileMergeTests
         stored.CredentialSource = CredentialReference.ForShared(Guid.NewGuid());
         SessionProfile prompted = stored.Clone();
         prompted.AuthMethod = AuthMethod.Tailscale;
-        CredentialMaterial.ClearTailscaleCredentials(prompted);
+        CredentialMaterial.ClearAmbientIdentityCredentials(prompted);
 
         SessionProfileMerge.CopyLoginFields(prompted, stored);
 

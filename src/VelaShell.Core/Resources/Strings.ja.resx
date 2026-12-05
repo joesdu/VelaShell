@@ -10694,4 +10694,40 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="SharedCred_TestLoginsNone" xml:space="preserve">
     <value>「{0}」を使っている接続はありません。</value>
   </data>
+  <data name="Profile_KerberosAuth" xml:space="preserve">
+    <value>Kerberos</value>
+  </data>
+  <data name="Profile_KerberosHint" xml:space="preserve">
+    <value>このコンピューターにログインしているユーザーの Kerberos チケットでログインします(Windows のドメインログオン、または Linux / macOS で kinit した後)。パスワードは保存せず、ダイアログも出しません。サーバー側で GSSAPIAuthentication を有効にし、host/ホスト名 のサービスプリンシパルが必要です。</value>
+  </data>
+  <data name="Profile_KerberosServiceHost" xml:space="preserve">
+    <value>サービスプリンシパルのホスト名(任意)</value>
+  </data>
+  <data name="Profile_KerberosServiceHostPlaceholder" xml:space="preserve">
+    <value>空欄 = 上のホスト名</value>
+  </data>
+  <data name="Profile_KerberosDelegation" xml:space="preserve">
+    <value>資格情報をサーバーに委任する</value>
+  </data>
+  <data name="Profile_KerberosDelegationHint" xml:space="preserve">
+    <value>そのサーバーからさらに ssh したり共有にアクセスしたりするときにパスワードが不要になります。代わりに、あなたとして振る舞えるチケットをサーバーに渡します ― そのマシンの root はそれを使ってあなたになりすませます。信頼できるサーバーでだけ有効にしてください。</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiUnavailable" xml:space="preserve">
+    <value>このコンピューターに使える Kerberos チケットがないため、要求を送っていません: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiMechanismRefused" xml:space="preserve">
+    <value>サーバーはこのユーザーの Kerberos ログインを受け付けません</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiExchangeFailed" xml:space="preserve">
+    <value>Kerberos のやり取りがこのコンピューターで失敗しました: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiServerError" xml:space="preserve">
+    <value>サーバーからの報告: {0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiProtectionUnavailable" xml:space="preserve">
+    <value>サーバーが Kerberos の身元を証明しなかったか、完全性保護が使えないため、ログインを中止しました</value>
+  </data>
+  <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
+    <value>このコンピューターにそのレルムの Kerberos チケットがあること(klist で確認。Linux / macOS では先に kinit)、サーバーの keytab に host/ホスト名 のサービスプリンシパルがあること(別名や IP で接続する場合は「サービスプリンシパルのホスト名」を入力)、サーバーで GSSAPIAuthentication が有効で、そのプリンシパルがこのユーザーにログインできること(.k5login)を確認してください。</value>
+  </data>
 </root>

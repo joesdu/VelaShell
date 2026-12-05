@@ -167,7 +167,7 @@ public sealed class SonnetDbSessionRepository(SonnetDbEngine engine, ISecretProt
         copy.PluginSecrets = secrets;
         // 换回来的是库里那份的密文,认证材料的两条不变量要再守一遍(同 Protect):Tailscale 不存任何认证材料
         // (库里那份可能是切到 Tailscale 之前存的密码),引用了共享凭据的不存认证材料。
-        CredentialMaterial.ClearTailscaleCredentials(copy);
+        CredentialMaterial.ClearAmbientIdentityCredentials(copy);
         if (copy.CredentialSource is not null)
         {
             CredentialMaterial.ClearInline(copy);
@@ -280,7 +280,7 @@ public sealed class SonnetDbSessionRepository(SonnetDbEngine engine, ISecretProt
         // Clone 已经把全部字段深拷贝了(它是唯一的拷贝口径,加字段只改那一处);
         // 这里只覆盖需要加密的三项。原先这里是逐字段手写的,每加一个字段就得记得回来补一行。
         SessionProfile copy = profile.Clone();
-        CredentialMaterial.ClearTailscaleCredentials(copy);
+        CredentialMaterial.ClearAmbientIdentityCredentials(copy);
         if (copy.CredentialSource is not null)
         {
             // 引用了凭据的配置,认证材料一律不落盘(#550)。放在仓储而不是各个调用方:
@@ -326,7 +326,7 @@ public sealed class SonnetDbSessionRepository(SonnetDbEngine engine, ISecretProt
 
     private SessionProfile Unprotect(SessionProfile profile)
     {
-        CredentialMaterial.ClearTailscaleCredentials(profile);
+        CredentialMaterial.ClearAmbientIdentityCredentials(profile);
         profile.Password = Reveal(profile.Password, profile.Id, "password");
         profile.PrivateKeyPassphrase = Reveal(profile.PrivateKeyPassphrase, profile.Id, "private key passphrase");
         profile.PluginSecrets = MapSecrets(profile.PluginSecrets, _protector.Unprotect);
