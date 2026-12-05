@@ -610,7 +610,6 @@ public partial class TerminalTabView : UserControl
     private bool _suggestNavigated;
     private bool _closingSuggestPopup;
     private string? _suggestionInput;
-    private string? _acceptedCompletionInput;
 
     // 建议查询防抖:每个可打印字节都触发 InputChanged,连打时不该每键都对
     // 500 条历史全量过滤 + 排序 + 分配一轮(幽灵文本的本地即时消耗不受影响,手感不变)。
@@ -627,18 +626,15 @@ public partial class TerminalTabView : UserControl
     {
         _suggestVm?.InputTracker.InputChanged -= OnTrackedInputChanged;
         _suggestVm?.Disconnected -= OnSuggestVmDisconnected;
-        if (_suggestVm is { } previous) previous.WorkingDirectoryChanged -= OnSuggestionDirectoryChanged;
         _suggestVm = DataContext as TerminalTabViewModel;
         _suggestVm?.InputTracker.InputChanged += OnTrackedInputChanged;
         _suggestVm?.Disconnected += OnSuggestVmDisconnected;
-        if (_suggestVm is { } current) current.WorkingDirectoryChanged += OnSuggestionDirectoryChanged;
         if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
             SuggestLog.LogDebug("[hook] view={HashCode:X} vm={HashCode2:X} provider={Value}", GetHashCode(), _suggestVm?.GetHashCode(), (_suggestVm?.SuggestionProvider is null ? "null" : "ok"));
         }
         DismissSuggestions(suppress: false);
         _suppressedInput = null;
-        _acceptedCompletionInput = null;
     }
 
     /// <summary>断连横幅会移动光标,残留的幽灵会被画到新光标处——断连即收口。</summary>
@@ -675,14 +671,6 @@ public partial class TerminalTabView : UserControl
         _suggestCancellation = null;
     }
 
-    private void OnSuggestionDirectoryChanged(string _)
-    {
-        DismissSuggestions(suppress: false);
-        _suppressedInput = null;
-        _acceptedCompletionInput = null;
-        OnTrackedInputChanged();
-    }
-
     private static CommandSuggestion[] FilterSuggestions(
         string input, IReadOnlyList<CommandSuggestion> items, bool historyOnly) =>
         [.. items.Where(item => historyOnly
@@ -703,7 +691,6 @@ public partial class TerminalTabView : UserControl
         // 程序注入(快捷命令下发)不是用户键入:收起并记为已抑制,待用户继续
         // 编辑(输入内容变化)后再恢复正常补全。
         if (input != _suppressedInput) _suppressedInput = null;
-        if (input != _acceptedCompletionInput) _acceptedCompletionInput = null;
         _suggestNavigated = false;
         if (_suggestVm?.IsProgrammaticInput == true)
         {
@@ -810,12 +797,8 @@ public partial class TerminalTabView : UserControl
         TerminalTabViewModel? owner = _suggestVm;
         try
         {
-            IReadOnlyList<CommandSuggestion>? items = null;
-            if (!historyOnly && owner?.DirectorySuggestions is { } directories)
-                items = await directories.GetSuggestionsAsync(prefix, max, token);
-            // 只有目录候选会自动弹出列表(列表开着时 ↑↓ 归它);历史与其他建议照旧只给行内幽灵,↑ 仍是 shell 的历史。
-            bool autoList = items is not null;
-            items ??= historyOnly
+            // 自动建议只给行内幽灵、不弹列表,↑ 仍是 shell 的历史;列表只由 Alt+Enter 或 Tab 优先模式下的 Tab 打开。
+            IReadOnlyList<CommandSuggestion> items = historyOnly
                 ? await provider.GetHistorySuggestionsAsync(prefix, max)
                 : await provider.GetSuggestionsAsync(prefix, max);
             if (!ReferenceEquals(owner, _suggestVm) || token.IsCancellationRequested) return;
@@ -824,10 +807,10 @@ public partial class TerminalTabView : UserControl
             // 线程亲和性异常会被静默吞掉,表现为"弹层时灵时不灵")。
             if (!Dispatcher.UIThread.CheckAccess())
             {
-                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList));
+                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly));
                 return;
             }
-            ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList);
+            ApplySuggestions(seq, prefix, items, openPanel, historyOnly);
         }
         catch
         {
@@ -848,7 +831,7 @@ public partial class TerminalTabView : UserControl
         }
     }
 
-    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly, bool autoList = false)
+    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly)
     {
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
         if (seq != _suggestSeq || prefix != EffectiveInput())
@@ -889,8 +872,7 @@ public partial class TerminalTabView : UserControl
             ClearGhost();
             return;
         }
-        bool showPanel = openPanel || (autoList && items.Count > 1 && input != _acceptedCompletionInput);
-        if (!showPanel)
+        if (!openPanel)
         {
             CloseSuggestPopup(suppress: false);
             _suggestions = items;
@@ -1008,7 +990,6 @@ public partial class TerminalTabView : UserControl
             {
                 DismissSuggestions(suppress: false);
                 _suppressedInput = null;
-                _acceptedCompletionInput = null;
                 _historySuggestions = true;
                 _ = UpdateSuggestionsAsync(EffectiveInput(), 500, openPanel: true, historyOnly: true);
             }
@@ -1038,7 +1019,6 @@ public partial class TerminalTabView : UserControl
                 e.Handled = true;
                 return true;
             }
-            _acceptedCompletionInput = full;
             _termControl.WriteInput(_termControl.SessionEncoding.GetBytes(remainder));
             e.Handled = true;
             return true;
@@ -1144,7 +1124,6 @@ public partial class TerminalTabView : UserControl
             return;
         }
         string current = EffectiveInput();
-        _acceptedCompletionInput = text;
         string payload = text.StartsWith(current, StringComparison.Ordinal)
             ? text[current.Length..]
             // 候选与已输入不同前缀:回删已键入的字符再写入完整候选(shell 每次 DEL 删一个字符)。
@@ -1416,7 +1395,6 @@ public partial class TerminalTabView : UserControl
         // 脱离可视树后不该再响应跟踪器(重新 attach 时 HookSuggestions 会幂等重订)。
         _suggestVm?.InputTracker.InputChanged -= OnTrackedInputChanged;
         _suggestVm?.Disconnected -= OnSuggestVmDisconnected;
-        if (_suggestVm is { } oldOwner) oldOwner.WorkingDirectoryChanged -= OnSuggestionDirectoryChanged;
         _hostWindow?.Deactivated -= OnHostWindowDeactivated;
         _hostWindow?.Activated -= OnHostWindowActivated;
         _hostWindow = null;

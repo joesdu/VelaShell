@@ -1370,9 +1370,6 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     }
 
     /// <inheritdoc />
-    public string? WorkingDirectoryHost => Emulator.WorkingDirectoryHost;
-
-    /// <inheritdoc />
     public event Action? CommandStarted
     {
         add => Emulator.CommandStarted += value;

@@ -68,10 +68,6 @@ public partial class FileBrowserView : UserControl
     private readonly List<RemoteFileInfoViewModel> _selectionAtPress = [];
     private bool _selectionRestoredForPendingDrag;
     private const double DragThreshold = 5;
-    private CancellationTokenSource? _dragPreparation;
-    private bool _nativeDragRunning;
-    internal bool ExternalDragEnabled { get; set; } = RemoteDragOut.IsSupported;
-    internal Func<RemoteDragDownload, string, Task>? StartExternalDrag { get; set; }
 
     /// <summary>按下拖拽条那一刻的列宽快照(列键 → 像素),拖拽期间按位移量增量应用。</summary>
     private readonly Dictionary<string, double> _startWidths = [];
@@ -84,7 +80,6 @@ public partial class FileBrowserView : UserControl
         // VM 无法访问 Avalonia 的存储 API;由视图提供操作系统的选择器。
         DataContextChanged += (_, _) =>
         {
-            if (!_nativeDragRunning) { _dragPreparation?.Cancel(); }
             _viewModel?.DirectoryChanged -= OnDirectoryChanged;
             _viewModel?.PathEditActivated -= OnPathEditActivated;
             _viewModel?.RevealRequested -= OnRevealRequested;
@@ -119,7 +114,8 @@ public partial class FileBrowserView : UserControl
             FilePaneLayoutMemory.RestoreColumns(this, vm);
         };
 
-        // 能拖到系统文件管理器的平台(RemoteDragOut):整行用于拖出,只有真正空白处起框;其它平台保持原来的跨栏表面。
+        // 框选与跨栏拖放使用不相交的按下表面。终端模式没有拖放时,
+        // 所有行内容也都留给框选。
         if (this.FindControl<ListBox>("FileList") is { } list
             && this.FindControl<Border>("MarqueeOverlay") is { } overlay)
         {
@@ -127,9 +123,8 @@ public partial class FileBrowserView : UserControl
                 list,
                 overlay,
                 item => item is RemoteFileInfoViewModel { IsParentEntry: false },
-                e => ExternalDragEnabled ? RemoteRowAt(e.Source, e.GetPosition(FileList)) is null
-                    : DataContext is not FileBrowserViewModel { IsDragEnabled: true }
-                        || !MarqueeSelection.IsDndSurface(e.Source, FileList, e.GetPosition(FileList))
+                e => DataContext is not FileBrowserViewModel { IsDragEnabled: true }
+                    || !MarqueeSelection.IsDndSurface(e.Source, FileList, e.GetPosition(FileList))
             );
         }
 
@@ -145,7 +140,6 @@ public partial class FileBrowserView : UserControl
             // 跨面板拖拽发起(行 → 本地面板)。
             fileList.AddHandler(PointerMovedEvent, OnRemoteDragPointerMoved, RoutingStrategies.Bubble, true);
             fileList.AddHandler(PointerReleasedEvent, OnRemoteDragPointerReleased, RoutingStrategies.Bubble, true);
-            fileList.PointerCaptureLost += (_, _) => { if (!_nativeDragRunning) { _dragPreparation?.Cancel(); } };
 
             // 键入定位:焦点在这一栏里时直接敲文件名开头几个字母就选中它,资源管理器同款。
             // 挂在这个视图自己身上:双栏的另一栏、终端都不受影响;路径输入框里的键入它不碰。
@@ -161,19 +155,12 @@ public partial class FileBrowserView : UserControl
         // Ctrl+L 切到手动输入路径(浏览器/文件管理器的通用手势)。走隧道,免得先被
         // 文件列表的键盘导航吃掉。F5 / F2 / Delete 同一个处理器(见 FilePaneKeys)。
         AddHandler(KeyDownEvent, OnFileBrowserKeyDown, RoutingStrategies.Tunnel);
-        DetachedFromVisualTree += (_, _) => { if (!_nativeDragRunning) { _dragPreparation?.Cancel(); } };
     }
 
     // ---- 手动输入路径(#226)-------------------------------------------------
 
     private void OnFileBrowserKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _dragPreparation is { } preparation && !_nativeDragRunning)
-        {
-            preparation.Cancel();
-            e.Handled = true;
-            return;
-        }
         if (DataContext is not FileBrowserViewModel vm)
         {
             return;
@@ -1044,9 +1031,9 @@ public partial class FileBrowserView : UserControl
                 _selectionAtPress.Add(file);
             }
         }
-        if (DataContext is FileBrowserViewModel browser && (ExternalDragEnabled || browser.IsDragEnabled)
+        if (DataContext is FileBrowserViewModel { IsDragEnabled: true }
             && RemoteRowAt(e.Source, e.GetPosition(FileList)) is { IsParentEntry: false } row
-            && (ExternalDragEnabled || MarqueeSelection.IsDndSurface(e.Source, FileList, e.GetPosition(FileList))))
+            && MarqueeSelection.IsDndSurface(e.Source, FileList, e.GetPosition(FileList)))
         {
             _dragOrigin = e.GetPosition(FileList);
             _dragRow = row;
@@ -1096,7 +1083,6 @@ public partial class FileBrowserView : UserControl
 
     private void OnRemoteDragPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (!_nativeDragRunning) { _dragPreparation?.Cancel(); }
         if (!_isDragging
             && _selectionRestoredForPendingDrag
             && _dragRow is { } source
@@ -1126,44 +1112,10 @@ public partial class FileBrowserView : UserControl
             _activeRemoteDrag = active;
             try
             {
-                if (ExternalDragEnabled && StartExternalDrag is null && OperatingSystem.IsLinux() && TopLevel.GetTopLevel(this) is { } linuxTop)
-                {
-                    // XdndDirectSave / 暂存回退:放下后才下载(见 LinuxRemoteFileDrag)。
-                    _nativeDragRunning = true;
-                    await LinuxRemoteFileDrag.RunAsync(vm, active.Entries, active.Text, pointerArgs, linuxTop);
-                }
-                else if (ExternalDragEnabled && StartExternalDrag is null && OperatingSystem.IsMacOS() && TopLevel.GetTopLevel(this) is { } macTop
-                    && MacRemoteFileDrag.RunAsync(vm, active.Entries, macTop) is { } promised)
-                {
-                    // 文件承诺:必须在这次指针事件里同步开始(上面没有 await),Finder 放下后才下载。
-                    _nativeDragRunning = true;
-                    pointerArgs.Pointer.Capture(null);
-                    await promised;
-                }
-                else if (ExternalDragEnabled && (StartExternalDrag is not null || OperatingSystem.IsWindows()))
-                {
-                    using var preparing = new CancellationTokenSource();
-                    _dragPreparation = preparing;
-                    RemoteDragDownload download = await vm.PrepareDragDownloadAsync(active.Entries, preparing.Token);
-                    try
-                    {
-                        preparing.Token.ThrowIfCancellationRequested();
-                        _nativeDragRunning = true;
-                        pointerArgs.Pointer.Capture(null);
-                        if (StartExternalDrag is { } start) { await start(download, active.Text); }
-                        else if (OperatingSystem.IsWindows()) { WindowsRemoteFileDrag.Run(download, active.Text); }
-                        else { download.Dispose(); }
-                    }
-                    catch { download.Dispose(); throw; }
-                }
-                else { await StartRemoteDragAsync(paths, pointerArgs); }
+                await StartRemoteDragAsync(paths, pointerArgs);
             }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { vm.ErrorMessage = Strings.Format("Sftp_DragFailed", ex.Message); }
             finally
             {
-                _nativeDragRunning = false;
-                _dragPreparation = null;
                 if (ReferenceEquals(_activeRemoteDrag, active)) { _activeRemoteDrag = null; }
                 ResetRemoteDragGesture();
             }

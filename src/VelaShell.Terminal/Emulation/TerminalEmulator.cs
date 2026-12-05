@@ -626,7 +626,6 @@ public sealed class TerminalEmulator : IVtActions
                 // 用户自己在 rc 里发的同样认。
                 if (p.Count > 1 && ParseOsc7Path(p[1]) is { Length: > 0 } dir)
                 {
-                    WorkingDirectoryHost = ParseOsc7Host(p[1]);
                     WorkingDirectoryChanged?.Invoke(dir);
                 }
                 break;
@@ -635,7 +634,6 @@ public sealed class TerminalEmulator : IVtActions
                 // 裸的 OSC 9(iTerm2 的桌面通知)与目录无关,故必须先认第二个参数是不是 "9"。
                 if (p.Count > 2 && p[1] == "9" && ParsePlainPath(JoinFrom(p, 2)) is { Length: > 0 } cwd9)
                 {
-                    WorkingDirectoryHost = null;
                     WorkingDirectoryChanged?.Invoke(cwd9);
                 }
                 break;
@@ -647,7 +645,6 @@ public sealed class TerminalEmulator : IVtActions
                 if (p.Count > 2 && p[1] == "P"
                     && ParseKeyedPath(JoinFrom(p, 2), "Cwd=") is { Length: > 0 } cwd633)
                 {
-                    WorkingDirectoryHost = null;
                     WorkingDirectoryChanged?.Invoke(cwd633);
                 }
                 break;
@@ -656,7 +653,6 @@ public sealed class TerminalEmulator : IVtActions
                 // 用户已有的配置(iTerm2 官方安装脚本会把它写进 rc)。
                 if (p.Count > 1 && ParseKeyedPath(JoinFrom(p, 1), "CurrentDir=") is { Length: > 0 } cwd1337)
                 {
-                    WorkingDirectoryHost = null;
                     WorkingDirectoryChanged?.Invoke(cwd1337);
                 }
                 break;
@@ -822,14 +818,6 @@ public sealed class TerminalEmulator : IVtActions
         return null;
     }
 
-    /// <summary>OSC 7 载荷 <c>file://host/path</c> 里的主机段(<c>file:///path</c> 时为空串)。</summary>
-    private static string ParseOsc7Host(string payload)
-    {
-        const string scheme = "file://";
-        int slash = payload.IndexOf('/', scheme.Length);
-        return slash < 0 ? payload[scheme.Length..] : payload[scheme.Length..slash];
-    }
-
     /// <summary>从 OSC 7 载荷 file://host/path 提取绝对路径(百分号编码按需解码);非法/非绝对路径返回 null。</summary>
     private static string? ParseOsc7Path(string payload)
     {
@@ -966,9 +954,6 @@ public sealed class TerminalEmulator : IVtActions
 
     /// <summary>OSC 7 当前工作目录变更(绝对路径)。事件来自 feed 线程,消费者需自行编组到 UI 线程。</summary>
     public event Action<string>? WorkingDirectoryChanged;
-
-    /// <inheritdoc cref="ITerminalEmulator.WorkingDirectoryHost" />
-    public string? WorkingDirectoryHost { get; private set; }
 
     /// <summary>
     /// 对端 shell 报「命令开始执行」(<c>OSC 133 ; C</c>,633 同义)。事件来自 feed 线程,消费者需自行编组到 UI 线程。

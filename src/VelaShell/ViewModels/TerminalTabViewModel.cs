@@ -304,9 +304,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>补全建议提供器(宿主 MainWindowViewModel 注入;null = 补全不可用)。</summary>
     public CommandSuggestionProvider? SuggestionProvider { get; set; }
 
-    /// <summary>本标签的目录候选与短期目录快照,不与其他会话共享路径上下文。</summary>
-    public DirectorySuggestionProvider? DirectorySuggestions { get; set; }
-
     /// <summary>
     /// 补全里选中一条带 <c>{{变量}}</c> 的快捷命令时,把它换成要写进命令行的正文:
     /// 弹与快捷命令区同一个询问框(预填上一次的值),取消返回 null(一个字节都不写)。
@@ -611,11 +608,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>该终端 shell 当前工作目录(经 OSC 7 / 633 / 1337 / 9;9 上报);未知/未上报时为 null。</summary>
     public string? TerminalWorkingDirectory { get; private set; }
 
-    /// <summary>
-    /// 最近一次目录上报带的主机(见 <see cref="ITerminalEmulator.WorkingDirectoryHost" />):OSC 7 的主机段,不带主机的上报方式为 null。
-    /// </summary>
-    public string? TerminalWorkingDirectoryHost { get; private set; }
-
     /// <summary>终端 shell 工作目录【变化】时触发(去重:同值不重复触发)。参数为绝对路径。</summary>
     public event Action<string>? WorkingDirectoryChanged;
 
@@ -625,14 +617,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // 而不是"目录变没变" —— 装了钩子的 shell 在原地回车也会报。
         Interlocked.Increment(ref _workingDirectoryReports);
 
-        // 上报的主机先记下(目录补全据此判断路径在不在本机);同一路径换了主机(嵌套 ssh 进另一台的同名目录)也要作废目录快照。
-        string? host = TerminalEmulator.WorkingDirectoryHost;
-        if (!string.Equals(host, TerminalWorkingDirectoryHost, StringComparison.Ordinal))
-        {
-            TerminalWorkingDirectoryHost = host;
-            DirectorySuggestions?.Reset();
-        }
-
         // bash/zsh/sh 那几段钩子挂在提示符上,每次回车都会发一遍(即使 cwd 没变;只有 fish 那段
         // 是挂在 PWD 变量上、真变了才响)。这里只在真正变化时对外播报,避免把用户在文件浏览器里
         // 的手动切换在每次回车时都拽回终端目录(仅当终端 cd 到新目录才同步)。
@@ -641,7 +625,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             return;
         }
         TerminalWorkingDirectory = path;
-        DirectorySuggestions?.Reset();
         WorkingDirectoryChanged?.Invoke(path);
     }
 
@@ -1002,7 +985,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalEmulator.CommandFinished -= OnEmulatorCommandFinished;
         InputTracker.CommandSubmitted -= OnTrackedCommandSubmitted;
         InputTracker.UnknownLineSubmitted -= OnUnknownLineSubmitted;
-        DirectorySuggestions?.Dispose();
 
         // 即时、UI 安全的拆除,使标签立即关闭:这里只解绑模拟器的
         // Updated 事件处理,不涉及网络 I/O。
@@ -1536,7 +1518,6 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             return;
         }
-        DirectorySuggestions?.Reset();
         if (!string.IsNullOrEmpty(reason))
         {
             ConnectionError = reason;
