@@ -66,7 +66,7 @@ public static class SessionArchiveJson
     {
         ArgumentNullException.ThrowIfNull(profile);
         SessionProfile copy = profile.Clone();
-        CredentialMaterial.ClearTailscaleCredentials(copy);
+        CredentialMaterial.ClearAmbientIdentityCredentials(copy);
         if (copy.CredentialSource is not null)
         {
             CredentialMaterial.ClearInline(copy);

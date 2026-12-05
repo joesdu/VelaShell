@@ -11167,4 +11167,52 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Archive_MismatchedKept" xml:space="preserve">
     <value>有 {0} 個同名項目一邊是資料夾、一邊不是，沒有取代，保留了現有的：{1}</value>
   </data>
+  <data name="SetCred_TestLogins" xml:space="preserve">
+    <value>試連使用它的連線</value>
+  </data>
+  <data name="SharedCred_TestLoginsConfirm" xml:space="preserve">
+    <value>「{0}」改過了,有 {1} 條連線在用它。要現在逐台試一次登入嗎?會用改後的憑證對每台登入一次隨即中斷,不彈登入框,不記稽核與連線歷史;拒絕它的那幾台會標成「需要憑證」。</value>
+  </data>
+  <data name="SharedCred_TestLoginsNow" xml:space="preserve">
+    <value>現在試連</value>
+  </data>
+  <data name="SharedCred_TestLoginsNone" xml:space="preserve">
+    <value>沒有連線在用「{0}」。</value>
+  </data>
+  <data name="Profile_KerberosAuth" xml:space="preserve">
+    <value>Kerberos</value>
+  </data>
+  <data name="Profile_KerberosHint" xml:space="preserve">
+    <value>用這台電腦目前登入使用者的 Kerberos 票證登入(Windows 網域登入,或 Linux / macOS 上 kinit 之後)。不存密碼,也不彈框。伺服器要開 GSSAPIAuthentication,並且有 host/主機名稱 的服務主體。</value>
+  </data>
+  <data name="Profile_KerberosServiceHost" xml:space="preserve">
+    <value>服務主體主機名稱(選填)</value>
+  </data>
+  <data name="Profile_KerberosServiceHostPlaceholder" xml:space="preserve">
+    <value>留空 = 用上面的主機名稱</value>
+  </data>
+  <data name="Profile_KerberosDelegation" xml:space="preserve">
+    <value>把憑證委派給伺服器</value>
+  </data>
+  <data name="Profile_KerberosDelegationHint" xml:space="preserve">
+    <value>在那台伺服器上再 ssh 或存取共用時免密碼。代價是把一張能代表你的票證交給了伺服器 —— 那台機器上的 root 可以拿它冒充你。只對信得過的伺服器開啟。</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiUnavailable" xml:space="preserve">
+    <value>這台電腦上沒有可用的 Kerberos 票證,沒有送出請求:{0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiMechanismRefused" xml:space="preserve">
+    <value>伺服器不接受這個使用者用 Kerberos 登入</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiExchangeFailed" xml:space="preserve">
+    <value>Kerberos 交換在本機出錯:{0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiServerError" xml:space="preserve">
+    <value>伺服器回報:{0}</value>
+  </data>
+  <data name="SshErr_AuthDetailGssApiProtectionUnavailable" xml:space="preserve">
+    <value>伺服器沒有證明自己的 Kerberos 身分,或沒有完整性保護,已放棄這次登入</value>
+  </data>
+  <data name="DiagSvc_SuggestKerberos" xml:space="preserve">
+    <value>確認這台電腦上有該領域的 Kerberos 票證(klist 可查;Linux / macOS 上先 kinit),伺服器的 keytab 裡有 host/主機名稱 的服務主體(用別名或 IP 連線時填「服務主體主機名稱」),伺服器開了 GSSAPIAuthentication 並允許這個主體登入這個使用者(.k5login)。</value>
+  </data>
 </root>

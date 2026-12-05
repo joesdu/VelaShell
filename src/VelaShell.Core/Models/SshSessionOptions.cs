@@ -146,6 +146,18 @@ public sealed class SshSessionOptions
     /// <summary>MAC 算法的自定义清单(<c>MACs</c> 写法),两个方向共用;<see langword="null" /> = 默认。</summary>
     public string? Macs { get; set; }
 
+    /// <summary>
+    /// Kerberos 认证(<see cref="AuthMethod.Kerberos" />)时把可转发的票据委派给服务器(OpenSSH 的 <c>GSSAPIDelegateCredentials</c>),
+    /// 在服务器上再 <c>ssh</c> 或访问共享时免密。默认关:委派等于把一张能代表用户的票据交给目标主机,那台机器上的 root 可以拿它冒充用户。
+    /// </summary>
+    public bool KerberosDelegation { get; set; }
+
+    /// <summary>
+    /// Kerberos 认证时拼服务主体 <c>host@名字</c> 用的主机名(OpenSSH 的 <c>GSSAPIServerIdentity</c>);
+    /// <see langword="null" /> 或空 = 用连接里填的主机名原样(不做反向 DNS)。主机用别名或 IP 连、而 KDC 里登记的是另一个名字时才要填。
+    /// </summary>
+    public string? KerberosServiceHost { get; set; }
+
     /// <summary>四个自定义清单是否至少写了一个。</summary>
     public bool HasCustomAlgorithms =>
         !string.IsNullOrWhiteSpace(KexAlgorithms) || !string.IsNullOrWhiteSpace(HostKeyAlgorithms)
@@ -154,7 +166,8 @@ public sealed class SshSessionOptions
     /// <summary>一项都没开(X11 的两个附属字段在没开 X11 时不算数)。</summary>
     public bool IsEmpty => TerminalCompression == SshTerminalCompressionMode.Off && !Compression
                            && !ObscureKeystrokeTiming && !AgentForwarding && !X11Forwarding && !LegacyAlgorithms
-                           && !HasCustomAlgorithms && Ssh.SshAgentEndpoints.IsDefault(AgentEndpoint);
+                           && !HasCustomAlgorithms && Ssh.SshAgentEndpoints.IsDefault(AgentEndpoint)
+                           && !KerberosDelegation && string.IsNullOrWhiteSpace(KerberosServiceHost);
 
     /// <summary>返回本对象的副本。</summary>
     /// <returns>与本实例等值的新实例。</returns>
@@ -175,6 +188,8 @@ public sealed class SshSessionOptions
             KexAlgorithms = KexAlgorithms,
             HostKeyAlgorithms = HostKeyAlgorithms,
             Ciphers = Ciphers,
-            Macs = Macs
+            Macs = Macs,
+            KerberosDelegation = KerberosDelegation,
+            KerberosServiceHost = KerberosServiceHost
         };
 }

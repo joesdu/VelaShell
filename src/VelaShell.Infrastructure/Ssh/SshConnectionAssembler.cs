@@ -691,6 +691,18 @@ internal static class SshConnectionAssembler
                         : [await WithCertificateAsync(signer, info.CertificatePath, cancellationToken).ConfigureAwait(false)];
                 }
 
+            case AuthMethod.Kerberos:
+                // 票据由操作系统提供(SSPI / 系统 GSSAPI),这里只说服务主体用哪个名字、要不要委派(规格 04 §10)。
+                // 服务主体名默认就是这一跳拨号时的主机名(库自己取,不做反向 DNS);委派默认关。
+                return
+                [
+                    new GssApiCredential(info.Ssh?.KerberosServiceHost is { } serviceHost && !string.IsNullOrWhiteSpace(serviceHost)
+                        ? serviceHost.Trim() : null)
+                    {
+                        AllowDelegation = info.Ssh?.KerberosDelegation == true
+                    }
+                ];
+
             default:
                 throw new ArgumentOutOfRangeException(
                     nameof(info), info.AuthMethod, "Unsupported authentication method.");

@@ -335,7 +335,7 @@ public static class SessionImportPlanner
         {
             target.Notes = source.Notes;
         }
-        CredentialMaterial.ClearTailscaleCredentials(target);
+        CredentialMaterial.ClearAmbientIdentityCredentials(target);
     }
 
     /// <summary>一次 <see cref="BuildWrites" /> 的工作状态。拆成一个类只是为了不把十几个局部变量在方法之间传来传去。</summary>
@@ -543,8 +543,8 @@ public static class SessionImportPlanner
                 }
             }
 
-            CredentialMaterial.ClearTailscaleCredentials(profile);
-            if (profile.AuthMethod != AuthMethod.Tailscale)
+            CredentialMaterial.ClearAmbientIdentityCredentials(profile);
+            if (profile.AuthMethod is not (AuthMethod.Tailscale or AuthMethod.Kerberos))
             {
                 ResolveCredential(candidate, profile, target, item.Existing);
             }

@@ -4474,3 +4474,45 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 ### 文档
 
 手册 §7.5、快捷键表、上传选择窗口与上传映射两段、资源悬停面板一段(中英);velashell-docs 同步交互与界面规格 §5.2.4、快捷键参考、设置项审计与上传映射说明。
+
+## 398. 共享凭据改完后批量试连;路线图「E. 安全与合规」清掉做不了的四行 (2026-12-05)
+
+`feature-plan.md` 二、E 的「共享凭据改完后批量试连」(#550 的场景:一百台同账号,改了共享凭据之后别等逐台连接时登录框才暴露哪一台密码不同)。
+
+- **入口两个,都由用户显式点开**(一批外连,`feature-plan.md` 维护约定 6):设置 → 共享凭据表格行上的「试连使用它的连接」(`plug` 图标,没有连接在用时灰);改了登录材料并保存后弹确认框「现在试连」。
+  「改了登录材料」= 新建(挂上它的连接从此换了登录材料),或用户名、认证方式、密码、私钥路径、私钥口令、证书路径任一项变了;只改名称、备注不问(`SharedCredentialsViewModel.ChangesLogin`)。
+- **复用会话健康巡检**(§268),不另起一套批量测试:`SharedCredentialService.GetUsersAsync` 取出引用这条凭据的连接(按名称排),`SharedCredentialsViewModel.LoginTestRequested` 交给主窗口,
+  `MainWindow.OpenHealthCheckAsync(profiles, verifyLogin: true)` 把「验证登录」开关打开再开跑 —— 这一轮要看的就是哪几台拒了新凭据,只查到握手没有意义;开关打开在窗口上看得见,不偷偷改口径。
+  巡检本来就走 `TestConnectionUnattendedAsync`:不弹登录框、主机密钥与动态码一律谢绝,不写 `audit_log`、连接历史与最近列表;拒绝新凭据的那几台记「需要凭据」。
+- **只在设置窗口开着时接上**:设置视图模型是单例,`OpenSettingsAsync` 在弹窗前挂 `LoginTestRequested`、窗口关闭时摘掉;没人接时 `CanTestLogins` 为 false,按钮与保存后的询问都不出现(设计期、无 UI 单测)。
+  巡检窗口以主窗口为属主非模态打开,关掉设置窗口后照常留着。
+- 测试:`SharedCredentialServiceTests.GetUsers_ReturnsOnlyConnectionsReferencingTheCredential_SortedByName`、`SharedCredentialUiTests.SettingsPage_TestLogins_HandsOverOnlyTheConnectionsUsingTheCredential` / `SettingsPage_ChangesLogin_IgnoresNameAndNotes`。
+  五份 resx 新增 `SetCred_TestLogins`、`SharedCred_TestLoginsConfirm` / `TestLoginsNow` / `TestLoginsNone`;手册 §5.4、§15.5 中英两份同步;velashell-docs 交互与界面规格 §11C 的触发方式补上这一条。
+
+**路线图同时拿掉的四行**(维护者 2026-12-05 定:这一轮做不了的先不做,从 `feature-plan.md` 移除):团队共享配置(要先定商业授权边界)、FIDO 安全密钥直连硬件(第二阶段)、PKCS#11 与 macOS Secure Enclave 签名器、
+主密码快速解锁的真机验证与 macOS 签名(§373)—— 后三条都卡在真硬件或 Developer ID 签名上。PKCS#11 那一行里「系统密钥库的钥目前不能配证书认证」早已过时:§299(651daf51)已经让系统密钥库认证可选配 OpenSSH 用户证书(`SshConnectionAssembler` 的 `AuthMethod.KeyStore` 分支走 `WithCertificateAsync`)。
+
+## 399. Kerberos(gssapi-with-mic)认证 (2026-12-05)
+
+`feature-plan.md` 二、E 的「gssapi-with-mic(Kerberos)认证」。§113 当时只做评估;这一轮按「E. 安全与合规」把能动手的都做掉(维护者 2026-12-05),这一项连同互操作验证一起落地。
+
+- **规格先行**(净室纪律 2):velashell-docs `ssh/spec/04-authentication.md` 新增第十节(中英两份)—— 只做 Kerberos V5 一个机制;第一个令牌在发请求之前本机生成,失败记 `SkippedNoMaterial`、不发请求(不耗服务端的 `MaxAuthTries`);
+  服务端选的 OID 必须与我们给的逐字节相同;从不发 63 / 64,要求双向认证与完整性保护,做不到就放弃;服务主体 `host@名字`,默认拨号主机名原样、不做反向 DNS;委派默认关;
+  上限 16 个令牌 / 单个 64 KiB / 16 条 `GSSAPI_ERROR` / 错误文本截到 4 KiB。新增五个 `SshAuthDetailKind`:`GssApiUnavailable` / `GssApiMechanismRefused` / `GssApiExchangeFailed` / `GssApiServerError` / `GssApiProtectionUnavailable`。
+- **库**(`src/VelaShell.Ssh`,实现会话与分析会话分开):公开 `GssApiCredential(string? targetHostName = null)`,`AllowDelegation { get; init; }`;其余都是 internal。
+  交换在 `SshAuthenticator.GssApi.cs`(没有让 1200 行的 `SshAuthenticator.cs` 再长);GSS-API 走 BCL `NegotiateAuthentication`(Package `Kerberos`、TargetName `host/名字`、`RequiredProtectionLevel = Sign`、要求双向认证,
+  委派时 `AllowedImpersonationLevel = Delegation`),MIC 用 `ComputeIntegrityCheck`;单元测试经 `IGssApiSecurityContext` 换假上下文。建连把拨号主机名交给认证器做默认目标(`SshConnection.Connect.cs`)。
+- **互操作**:`scripts/ssh/interop/kerberos/Run-KerberosInterop.ps1` 用 Docker 起 Debian MIT KDC + 只开 GSSAPI 的 OpenSSH sshd(keytab 来自 KDC)+ 装了 krb5-user 的 .NET 11 SDK 客户端容器,`kinit` 后只跑 `KerberosInteropTests`
+  (`VELASHELL_SSH_KRB5_INTEROP=1` 时才跑,否则 `[SKIP]`)。实测 2 / 2 通过:带票据登录成功、`id -un` 是目标用户;写错服务主体记 `SkippedNoMaterial` / `GssApiUnavailable`,原因是「KDC 里找不到服务主体」。
+  **Windows SSPI 那一路只有假上下文的单元测试**,没有对真域控跑过。
+- **宿主**:`AuthMethod.Kerberos = 6`(按序号持久化,只能追加)。连接配置页认证分段第七段;选中后一行说明、「服务主体主机名(可选)」与「把凭据委派给服务器」(默认关),
+  存进 `SshSessionOptions.KerberosServiceHost` / `KerberosDelegation`,只在选的就是 Kerberos 时存。与 Tailscale、系统密钥库一样不挂共享凭据、不存密码
+  (`CredentialMaterial.ClearTailscaleCredentials` 改名 `ClearAmbientIdentityCredentials`,对两者都清;`CredentialResolver` 丢掉引用;共享凭据编辑框判不兼容)。
+  `SshConnectionAssembler` 产出一条 `GssApiCredential`;尝试记录的五种细节在 `SshInterop.Diagnostics.cs` 本地化;连接诊断把它算作已存凭据,认证失败给 Kerberos 的排查建议(`DiagSvc_SuggestKerberos`)。
+- **导入导出**:CSV `auth` 写 `kerberos`(也认 `gssapi` / `gssapi-with-mic`),私钥、证书、密码、共享凭据几列不作数;JSON 是 `"kerberos"`(数字 6);
+  ssh_config 导出写 `GSSAPIAuthentication yes`,开了委派加 `GSSAPIDelegateCredentials yes`,服务主体主机名上游 OpenSSH 没有关键字、写成注释;
+  导入时私钥 / 证书 / agent 都没有而明写了 `GSSAPIAuthentication yes` 才按 Kerberos,委派只跟着 Kerberos 带过来。
+- 测试:库 `GssApiAuthenticationTests`(含 MIC 计算失败、MIC 被拒)与 `KerberosInteropTests`;宿主 `SessionCsvTests.KerberosAuth_RoundTrips_AndIgnoresCredentialColumns`、
+  `SshConfigInteropTests.Kerberos导出后读得回来_导入只在没有别的认证时才按Kerberos`、`ConnectionProfileViewModelTests.KerberosAuth_SavesItsOptionsOnlyWhileSelected`、
+  `CredentialModelTests`(序号钉住 5 / 6、清凭据覆盖 Kerberos)。五份 resx 新增 `Profile_Kerberos*` 六条、`SshErr_AuthDetailGssApi*` 五条与 `DiagSvc_SuggestKerberos`。
+  手册 §5.1 加一行、§4.3 / §4.4 的 ssh_config 导入导出补上两个关键字(中英);velashell-docs 交互与界面规格、会话导入、ssh getting-started 与 architecture §6 同步。

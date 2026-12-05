@@ -129,6 +129,16 @@ internal sealed record TestAuthPolicy
     /// </summary>
     /// <remarks>模拟只认 <c>ssh-rsa</c>（SHA-1）的老服务器：它不认 rsa-sha2-*，也不发 server-sig-algs。</remarks>
     public IReadOnlyList<string>? AcceptedPublicKeyAlgorithms { get; init; }
+
+    /// <summary>
+    /// <c>gssapi-with-mic</c> 请求的剧本：拿到请求解出来的机制列表后逐条发、逐条收，返回这一步通不通过。
+    /// <see langword="null"/> 表示这个方法一律拒绝。
+    /// </summary>
+    /// <remarks>
+    /// 返回 <see langword="false"/> 时外层照常回 <c>FAILURE</c> —— 除非剧本读到了客户端的下一条请求（客户端放弃了这一轮）
+    /// 或者客户端已经断开：那时不再补 <c>FAILURE</c>，外层接着处理那条请求。
+    /// </remarks>
+    public Func<TestGssApiExchange, CancellationToken, Task<bool>>? GssApi { get; init; }
 }
 
 /// <summary>认证过程中服务端观察到的事实，供断言使用。</summary>
@@ -166,6 +176,9 @@ internal sealed class TestAuthObservation
 
     /// <summary>认证期间服务端发起并做完的重协商次数。</summary>
     public int RekeysDuringAuth { get; set; }
+
+    /// <summary>每一次 <c>gssapi-with-mic</c> 请求的剧本句柄（机制列表、客户端发来的报文号）。</summary>
+    public List<TestGssApiExchange> GssApiExchanges { get; } = [];
 }
 
 /// <summary>测试服务端的认证侧。</summary>
@@ -214,6 +227,21 @@ internal sealed class TestAuthServer(SshPacketTransport transport, byte[] sessio
 
         while (true)
         {
+            // gssapi-with-mic 的剧本可能已经替外层读到了客户端的下一条请求（客户端放弃了上一轮）。
+            if (_pendingRequest is { } pending)
+            {
+                _pendingRequest = null;
+                if (await HandleRequestAsync(pending, cancellationToken))
+                {
+                    return true;
+                }
+                if (_disconnected)
+                {
+                    return false;
+                }
+                continue;
+            }
+
             SshInboundPacket packet = await _transport.ReadPacketAsync(cancellationToken);
             if (packet.IsEndOfStream || packet.MessageNumber == SshMessageNumber.Disconnect)
             {
@@ -278,6 +306,7 @@ internal sealed class TestAuthServer(SshPacketTransport transport, byte[] sessio
                 SshProtocolNames.AuthPassword => await HandlePasswordAsync(request, cancellationToken),
                 SshProtocolNames.AuthPublicKey => await HandlePublicKeyAsync(request, payload, cancellationToken),
                 SshProtocolNames.AuthKeyboardInteractive => await HandleKeyboardInteractiveAsync(cancellationToken),
+                SshProtocolNames.AuthGssApiWithMic => await HandleGssApiAsync(payload, cancellationToken),
                 _ => false,
             };
         }
@@ -554,6 +583,47 @@ internal sealed class TestAuthServer(SshPacketTransport transport, byte[] sessio
         return allMatched;
     }
 
+    /// <summary>剧本替外层读到的客户端下一条请求。</summary>
+    private byte[]? _pendingRequest;
+
+    private async Task<bool> HandleGssApiAsync(byte[] payload, CancellationToken cancellationToken)
+    {
+        (uint count, List<byte[]> mechanisms) = ParseGssApiMechanisms(payload);
+        TestGssApiExchange exchange = new(_transport, count, mechanisms);
+        Observation.GssApiExchanges.Add(exchange);
+
+        if (_policy.GssApi is not { } script)
+        {
+            return false;
+        }
+
+        bool accepted = await script(exchange, cancellationToken);
+        if (!accepted && (exchange.PendingRequest is not null || exchange.ClientGone))
+        {
+            // RFC 4252 §5：客户端发了新请求，服务端放弃上一轮，只回新请求；客户端走了就什么都不回。
+            _alreadyAnswered = true;
+            _pendingRequest = exchange.PendingRequest;
+            _disconnected = exchange.ClientGone;
+        }
+        return accepted;
+    }
+
+    private static (uint Count, List<byte[]> Mechanisms) ParseGssApiMechanisms(byte[] payload)
+    {
+        SshDataReader reader = new(new ReadOnlySequence<byte>(payload));
+        reader.ReadMessageNumber(SshMessageNumber.UserAuthRequest);
+        _ = reader.ReadUtf8String(MaxField);   // 用户名
+        _ = reader.ReadUtf8String(MaxField);   // 服务名
+        _ = reader.ReadUtf8String(MaxField);   // 方法名
+        uint count = reader.ReadUInt32();
+        List<byte[]> mechanisms = [];
+        for (uint i = 0; i < count && i < 16; i++)
+        {
+            mechanisms.Add(reader.ReadStringAsArray(MaxField));
+        }
+        return (count, mechanisms);
+    }
+
     private static List<string> ParseInfoResponse(byte[] payload)
     {
         SshDataReader reader = new(new ReadOnlySequence<byte>(payload));
@@ -706,5 +776,142 @@ internal sealed class TestAuthServer(SshPacketTransport transport, byte[] sessio
         w.WriteBoolean(partialSuccess);
         _transport.WritePacket(buffer.WrittenSpan);
         await _transport.FlushAsync(cancellationToken);
+    }
+}
+
+// ------------------------------------------------------------ gssapi-with-mic（RFC 4462 §3）的服务端剧本句柄
+//
+// 放在这个文件里而不是单独一个文件：VelaShell.Core.Tests 按文件链接了 TestAuthServer.cs，它引用的类型要跟着它走。
+
+/// <summary>一次 gssapi-with-mic 请求的服务端剧本句柄。</summary>
+internal sealed class TestGssApiExchange(SshPacketTransport transport, uint mechanismCount, IReadOnlyList<byte[]> mechanisms)
+{
+    /// <summary>Kerberos V5 机制 OID 的 DER 编码（RFC 1964 §1）。</summary>
+    public static readonly byte[] KerberosOid = [0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x12, 0x01, 0x02, 0x02];
+
+    private readonly SshPacketTransport _transport = transport;
+
+    /// <summary>请求里声明的机制个数。</summary>
+    public uint MechanismCount { get; } = mechanismCount;
+
+    /// <summary>请求里列出的机制 OID（DER）。</summary>
+    public IReadOnlyList<byte[]> Mechanisms { get; } = mechanisms;
+
+    /// <summary>交换期间客户端发来的报文号，按顺序（不含噪声报文）。</summary>
+    public List<byte> ClientMessageNumbers { get; } = [];
+
+    /// <summary>剧本读到的一条新的 <c>USERAUTH_REQUEST</c>：客户端放弃了这一轮、改发下一条凭据（RFC 4252 §5）。服务端外层接着处理它。</summary>
+    public byte[]? PendingRequest { get; private set; }
+
+    /// <summary>剧本读的时候客户端已经断开。</summary>
+    public bool ClientGone { get; private set; }
+
+    public Task SendResponseAsync(byte[] oid, CancellationToken cancellationToken) =>
+        SendAsync(w =>
+        {
+            w.WriteByte(60);
+            w.WriteString(oid);
+        }, cancellationToken);
+
+    public Task SendTokenAsync(byte[] token, CancellationToken cancellationToken) =>
+        SendAsync(w =>
+        {
+            w.WriteByte(61);
+            w.WriteString(token);
+        }, cancellationToken);
+
+    /// <summary>发 <c>GSSAPI_ERROR</c>（65）；消息按原样的字节发出（测试截断要能发半个字符）。</summary>
+    public Task SendErrorAsync(byte[] message, CancellationToken cancellationToken) =>
+        SendAsync(w =>
+        {
+            w.WriteByte(65);
+            w.WriteUInt32(0x000D0000);   // major_status：GSS_S_FAILURE
+            w.WriteUInt32(7);            // minor_status
+            w.WriteString(message);
+            w.WriteUtf8String("");       // 语言标记
+        }, cancellationToken);
+
+    public Task SendErrorAsync(string message, CancellationToken cancellationToken) =>
+        SendErrorAsync(System.Text.Encoding.UTF8.GetBytes(message), cancellationToken);
+
+    /// <summary>原样发一段载荷。</summary>
+    public async Task SendRawAsync(byte[] payload, CancellationToken cancellationToken)
+    {
+        _transport.WritePacket(payload);
+        await _transport.FlushAsync(cancellationToken);
+    }
+
+    private async Task SendAsync(Action<SshDataWriterBox> build, CancellationToken cancellationToken)
+    {
+        ArrayBufferWriter<byte> buffer = new();
+        build(new SshDataWriterBox(buffer));
+        _transport.WritePacket(buffer.WrittenSpan);
+        await _transport.FlushAsync(cancellationToken);
+    }
+
+    /// <summary>读客户端的下一条报文（跳过噪声）。客户端断开时为 <see langword="null"/>；新的认证请求会记进 <see cref="PendingRequest"/>。</summary>
+    public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            SshInboundPacket packet = await _transport.ReadPacketAsync(cancellationToken);
+            if (packet.IsEndOfStream || packet.MessageNumber == SshMessageNumber.Disconnect)
+            {
+                ClientGone = true;
+                return null;
+            }
+            if (packet.MessageNumber is SshMessageNumber.Ignore or SshMessageNumber.Debug)
+            {
+                continue;
+            }
+
+            byte[] payload = packet.Payload.ToArray();
+            if (packet.MessageNumber == SshMessageNumber.UserAuthRequest)
+            {
+                PendingRequest = payload;
+            }
+            else
+            {
+                ClientMessageNumbers.Add(payload[0]);
+            }
+            return payload;
+        }
+    }
+
+    /// <summary>读下一条，必须是 <c>GSSAPI_TOKEN</c>（61），交回令牌。</summary>
+    public async Task<byte[]> ExpectTokenAsync(CancellationToken cancellationToken) =>
+        StringField(await ExpectAsync(61, cancellationToken));
+
+    /// <summary>读下一条，必须是 <c>GSSAPI_MIC</c>（66），交回 MIC。</summary>
+    public async Task<byte[]> ExpectMicAsync(CancellationToken cancellationToken) =>
+        StringField(await ExpectAsync(66, cancellationToken));
+
+    private async Task<byte[]> ExpectAsync(byte number, CancellationToken cancellationToken)
+    {
+        byte[]? payload = await ReadAsync(cancellationToken);
+        if (payload is null || payload[0] != number)
+        {
+            throw new InvalidOperationException(
+                $"gssapi-with-mic 期间期望客户端发 {number}，收到 {(payload is null ? "断开" : payload[0].ToString(System.Globalization.CultureInfo.InvariantCulture))}。");
+        }
+        return payload;
+    }
+
+    private static byte[] StringField(byte[] payload)
+    {
+        int length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(payload.AsSpan(1, 4)));
+        return payload.AsSpan(5, length).ToArray();
+    }
+
+    /// <summary><c>SshDataWriter</c> 是 ref struct，进不了 lambda；包一层只为剧本里写起来顺手。</summary>
+    internal sealed class SshDataWriterBox(ArrayBufferWriter<byte> buffer)
+    {
+        public void WriteByte(byte value) => new SshDataWriter(buffer).WriteByte(value);
+
+        public void WriteUInt32(uint value) => new SshDataWriter(buffer).WriteUInt32(value);
+
+        public void WriteString(byte[] value) => new SshDataWriter(buffer).WriteString(value);
+
+        public void WriteUtf8String(string value) => new SshDataWriter(buffer).WriteUtf8String(value);
     }
 }

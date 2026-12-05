@@ -36,7 +36,7 @@ public sealed class SharedCredentialService(ISharedCredentialRepository credenti
     /// <param name="profile">连接配置。</param>
     /// <returns>能用时为 true。</returns>
     public static bool IsCompatible(SharedCredential credential, SessionProfile profile) =>
-        profile.AuthMethod != AuthMethod.KeyStore && CredentialCompatibility.Supports(profile, credential.AuthMethod);
+        profile.AuthMethod is not (AuthMethod.KeyStore or AuthMethod.Kerberos) && CredentialCompatibility.Supports(profile, credential.AuthMethod);
 
     /// <summary>每条共享凭据被多少条连接引用(没人引用的不在字典里)。</summary>
     /// <returns>凭据 Id → 引用数。</returns>
@@ -48,6 +48,20 @@ public sealed class SharedCredentialService(ISharedCredentialRepository credenti
                .OfType<Guid>()
                .GroupBy(static id => id)
                .ToDictionary(static g => g.Key, static g => g.Count());
+    }
+
+    /// <summary>引用这条共享凭据的连接(按名称排序),给「试连使用它的连接」用。</summary>
+    /// <param name="credentialId">凭据 Id。</param>
+    /// <returns>引用它的连接;没有时为空表。</returns>
+    public async Task<IReadOnlyList<SessionProfile>> GetUsersAsync(Guid credentialId)
+    {
+        List<SessionProfile> profiles = await _sessions.GetAllSessionsAsync().ConfigureAwait(false);
+        return
+        [
+            .. profiles
+               .Where(p => SharedCredentialIdOf(p) == credentialId)
+               .OrderBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+        ];
     }
 
     /// <summary>

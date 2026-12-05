@@ -9,6 +9,7 @@
 //   RFC 4253 §10   SERVICE_REQUEST / SERVICE_ACCEPT
 //   RFC 4256       keyboard-interactive,INFO_REQUEST(60) / INFO_RESPONSE(61)
 //   RFC 8308 §3.1  server-sig-algs
+//   RFC 4462 §3    gssapi-with-mic（交换本体在 SshAuthenticator.GssApi.cs）
 //   行为规格:      velashell-docs/zh/ssh/spec/04-authentication.md 全部
 
 using System.Buffers;
@@ -48,7 +49,7 @@ internal sealed record SshAuthenticationResult(
 /// <param name="transport">已完成密钥交换的传输。</param>
 /// <param name="userName">用户名。</param>
 /// <param name="sessionId">会话标识（公钥签名的第一个输入）。</param>
-internal sealed class SshAuthenticator(SshPacketTransport transport, string userName, byte[] sessionId)
+internal sealed partial class SshAuthenticator(SshPacketTransport transport, string userName, byte[] sessionId)
 {
     private const int MaxFieldBytes = 64 * 1024;
 
@@ -352,6 +353,7 @@ internal sealed class SshAuthenticator(SshPacketTransport transport, string user
                 PasswordCredential password => await TryPasswordAsync(password, cancellationToken).ConfigureAwait(false),
                 PublicKeyCredential publicKey => await TryPublicKeyAsync(publicKey, cancellationToken).ConfigureAwait(false),
                 KeyboardInteractiveCredential kbd => await TryKeyboardInteractiveAsync(kbd, cancellationToken).ConfigureAwait(false),
+                GssApiCredential gssApi => await TryGssApiAsync(gssApi, cancellationToken).ConfigureAwait(false),
                 // SshCredential 的构造函数是 private protected，库外写不出别的子类；none 在调度之前就滤掉了。
                 _ => throw new UnreachableException($"认证器不认识的凭据类型 {credential.GetType().Name}。"),
             };

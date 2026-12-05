@@ -100,8 +100,8 @@ public static class SessionProfileMerge
         target.PrivateKeyPath = source.PrivateKeyPath;
         target.PrivateKeyPassphrase = source.PrivateKeyPassphrase;
         target.CertificatePath = source.CertificatePath;
-        // 登录框里切到 Tailscale 时,交回的那份已经去掉了凭据引用与认证材料(见 CredentialMaterial.ClearTailscaleCredentials)。
-        CredentialMaterial.ClearTailscaleCredentials(target);
+        // 登录框里切到 Tailscale 时,交回的那份已经去掉了凭据引用与认证材料;Kerberos 同样不留(见 CredentialMaterial.ClearAmbientIdentityCredentials)。
+        CredentialMaterial.ClearAmbientIdentityCredentials(target);
     }
 
     /// <summary>

@@ -421,6 +421,8 @@ public sealed class ConnectionDiagnosticsService(
             AuthMethod.KeyStore => profile.KeyStoreKey is not null,
             // Tailscale SSH 只要远端用户名,身份由本机已登录的 Tailscale 提供;check 模式的浏览器验证照常弹窗。
             AuthMethod.Tailscale => !string.IsNullOrWhiteSpace(profile.Username),
+            // Kerberos 用操作系统里当前用户的票据,配置里本来就不存凭据;有没有票据到认证那一步才知道。
+            AuthMethod.Kerberos => true,
             _ => false
         };
 
@@ -462,6 +464,11 @@ public sealed class ConnectionDiagnosticsService(
             if (profile.AuthMethod == AuthMethod.Agent)
             {
                 yield return Strings.Get("DiagSvc_SuggestAgentKeys");
+            }
+            else if (profile.AuthMethod == AuthMethod.Kerberos)
+            {
+                // 没有密码 / 密钥可查:方向是本机有没有票据、服务主体对不对、服务器开没开 GSSAPI。
+                yield return Strings.Get("DiagSvc_SuggestKerberos");
             }
             else if (profile.AuthMethod is AuthMethod.PrivateKey or AuthMethod.Certificate or AuthMethod.KeyStore)
             {

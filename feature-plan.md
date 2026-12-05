@@ -61,7 +61,7 @@
 | 部分 | 🔴 P0 | 🟠 P1 | 🟡 P2 | 🟢 P3 | 合计 |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | 一、欠账 | — | 1 | 5 | 19 | **25** |
-| 二、路线图 | — | 1 | 7 | 27 | **35** |
+| 二、路线图 | — | 1 | 6 | 22 | **29** |
 | 三、文档待同步 | — | — | — | — | **2** |
 
 ---
@@ -167,10 +167,9 @@
 | 云同步 | ✅ Gist | — | ✅ | ✅ | ✅ | ✅ 自营 |
 | 键盘复制模式 | ❌ 不做 | — | — | — | ✅ | — |
 | 凭据管理器集成 | 🚧 共享凭据 ✅ · 外部保险库 ⏳ | — | — | — | — | ✅ 自营保险库 |
-| 团队共享配置 | 💡 | 企业版 | — | — | — | ✅ |
 
 **结论**：连接与运维这条主线已经追平甚至反超 —— 计量隧道、录制回放、双模插件、AI 协作接入、内置 X 服务端都是别家少有的。
-剩下的空档集中在**凭据与团队**(凭据管理器的外部保险库、团队共享配置);主机证书(`plan.md` §242)与文件侧的远端搜索、传输队列持久化(§239、§238)已在 2026-10-24 补上,文件侧只剩「远程 + 远程」的同步窗口这类边角。
+剩下的空档集中在**凭据**(凭据管理器的外部保险库;团队共享配置要先定商业授权边界,2026-12-05 从路线图拿掉);主机证书(`plan.md` §242)与文件侧的远端搜索、传输队列持久化(§239、§238)已在 2026-10-24 补上,文件侧只剩「远程 + 远程」的同步窗口这类边角。
 
 ### A. 终端体验
 
@@ -208,12 +207,6 @@
 | :---: | :---: | --- | --- | --- |
 | 🚧 | 🟠 P1 | **插件发布者的信任根** | VS Code / JetBrains | 已有：验签 + 发布者连续性（`plan.md` §57，钉住首装的公钥，换钥 / 去签名要用户看过两个指纹再点头）；市场 `GET /api/plugins/latest` 给出每版的发布者指纹、宿主有只读客户端 `IPluginMarketClient`，**更新路径**已拿它比对（`plan.md` §71）。⚠️ 但这仍是 TOFU：`velashell-identity` 是 OIDC 账号服务，不是公钥注册表。真要闭合，缺一份**由发布者身份背书**的 id ↔ 公钥映射（市场把上传者 `sub` 与公钥绑定并可对外验证），且**装包路径也去查它**。外呼仍只在打开插件管理页时发生，别改成开机外呼（`PRIVACY.md`） |
 | 🚧 | 🟡 P2 | **凭据管理器集成** | Termius | **设计已定稿**（velashell-docs [`zh/host/凭据管理器集成设计.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/凭据管理器集成设计.md)，v3）。**已落地第一个凭据来源：本机共享凭据**（`plan.md` §157，#550）—— `CredentialReference` / `ICredentialProvider` / `ICredentialResolver` 契约、仓储不变量、五个构建点接线、解析失败退回登录框，以及设计 §3 的 D1 / D3。**还差外部保险库**：1Password / Bitwarden / KeePassXC 三家 CLI（`CliCredentialRunner`、解锁口令内存 TTL 缓存、`ICredentialUnlockPrompt`），届时给解析补上交互 / 非交互之分（自动重连不许弹解锁框，设计 §5.7）与单次尝试缓存，`CredentialReference` 再加 `Scope` 等字段（JSON 省略 null，零迁移）。⚠️ `ISecretProtector` **不是**那层抽象（它管加密不管来源，见设计 §1）。外部保险库的私钥走 SSH Agent。系统密钥链 provider 可复用 `IMasterKeyStore` 那一层 P/Invoke(`plan.md` §253 已落地 macOS / Linux;Windows 上 `IMasterKeyStore` 没有实现,provider 要另接 `CredReadW` / `CredEnumerateW`,见 [`系统密钥链与sudo凭据填充可行性调研.md`](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/系统密钥链与sudo凭据填充可行性调研.md))。设计 §3 的 D2（私钥口令不受「记住密码」控制）、D4（`SshSession.ConnectionInfo` 持有每一跳的密码）仍在；§16 另有 11 项待确认决策 |
-| 💡 | 🟢 P3 | **共享凭据改完后批量试连** | — | #550 的场景是一百台同账号：改了共享凭据（`plan.md` §157）之后对引用它的连接逐台试一次认证、列出被拒的那几台，不必等逐台连接时登录框才暴露哪一台密码不同。⚠️ 这是一次批量外呼，由用户显式点开 |
-| 💡 | 🟡 P2 | **团队共享配置（只读策略分发）** | Termius / Xshell 企业版 | 「运维组长发一份机器清单，组员只读订阅」。Gist 云同步的载荷格式与版本回溯现成，差的是**方向**：现在是「我的多设备漫游」，团队要的是「一处发布、多处只读」。⚠️ 这条会把产品推向企业形态，**先想清楚商业授权边界再动手** |
-| 💡 | 🟢 P3 | **FIDO 安全密钥直连硬件（第二阶段）** | OpenSSH `ssh-sk-helper` | 第一阶段（经 agent 用 `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256`）已落地（`plan.md` §161）。第二阶段直接驱动硬件：Windows 走 `webauthn.dll`，其余平台要 libfido2 —— 新依赖要过 `src/VelaShell.Ssh/AGENTS.md` 3.3 的许可审查；还要有一把真钥做验证 |
-| 💡 | 🟢 P3 | **PKCS#11 与 macOS Secure Enclave 签名器** | OpenSSH `PKCS11Provider` | Windows 的 CNG 签名器已落地并接进连接配置的「系统密钥库」认证（`plan.md` §161、§259），同一个 `ISshSigner` 形状;系统密钥库的钥目前不能配证书认证(库的 `SshCertificateSigner.Create` 收任意 `ISshSigner`,技术上可行,没做)。PKCS#11 要按平台加载厂商的 `.so` / `.dll`（P/Invoke，零反射照守）；Secure Enclave 要 macOS 的 Security 框架。都要真硬件验证 |
-| 🚧 | 🟢 P3 | **主密码快速解锁(Windows Hello / Touch ID):真机验证与 macOS 签名** | 1Password / Bitwarden | 代码已做(`plan.md` §373),只剩:① 在开了 Windows Hello(人脸 / 指纹 / PIN)的真机上走一遍开启、解锁、取消、重置 PIN 后失效、关闭,再在没有 TPM 的机器(或不带 vTPM 的虚拟机)上确认设置页如实报原因、不给开;② macOS 的 Touch ID 要求数据保护钥匙串,而它要求应用带钥匙串访问组授权 —— `release.yml` 现在是 ad-hoc 签名(`codesign --sign -`),设置页会如实报「用不了」。要先有 Developer ID 签名与 entitlements,再在带 Touch ID 的 Mac 上验证(`kSecUseOperationPrompt` 已弃用但仍生效,验证时顺带确认);③ 维护者定:要不要把 `kSecUseOperationPrompt` 换成带 `localizedReason` 的 `LAContext` |
-| ⏳ | 🟢 P3 | **gssapi-with-mic（Kerberos）认证** | OpenSSH / PuTTY / SecureCRT | SSH 库还没实现（`plan.md` §113 评估）。协议面不大：RFC 4462 §3 的几种报文（60 / 61 / 63 / 64 / 65 / 66），MIC 覆盖 `session_id` 与认证请求头。GSS-API 本身走 BCL 的 `NegotiateAuthentication`（Windows 上是 SSPI，Linux / macOS 上是系统 GSSAPI 库），动手前先确认：①选 Kerberos 包时产出的是不是裸 krb5 机制令牌（不是 SPNEGO 包装），`host@主机名` 在两个平台上怎么写；②有没有可用的 MIC 接口；③凭据委派能否经 `TokenImpersonationLevel.Delegation` 拿到。**卡点在验证**：要 KDC + 配了 keytab 的 sshd + 拿得到票据的客户端，建议用 Docker 起 MIT krb5 KDC + sshd，Windows 域环境另找一台。`gssapi-keyex` 不在范围内 |
 
 ### F. 性能与稳定
 

@@ -84,6 +84,10 @@ public sealed record SshConnectionOptions
     /// <remarks>只有测试会换成手动拨的时钟 —— 「停表时预算刚好用完」这种时刻靠真实时钟摆不出来。</remarks>
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>建 Kerberos 安全上下文的工厂（<see cref="GssApiCredential"/> 用）；<see langword="null"/> 时走 BCL 的 <c>NegotiateAuthentication</c>。</summary>
+    /// <remarks>internal：只有用例需要换成假的上下文 —— 真的要 KDC 与票据。</remarks>
+    internal Func<GssApiContextOptions, IGssApiSecurityContext>? GssApiContextFactory { get; init; }
+
     /// <summary>算法清单。</summary>
     public SshAlgorithmSet Algorithms { get; init; } = SshAlgorithmSet.Default;
 

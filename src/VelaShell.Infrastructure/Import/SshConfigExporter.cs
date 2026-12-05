@@ -136,6 +136,22 @@ public static class SshConfigExporter
             // 导入那边认这个字面量,与环境变量设没设无关(Windows 上通常没设)。
             Setting("IdentityAgent", agentEndpoint ?? "SSH_AUTH_SOCK");
         }
+        if (auth == AuthMethod.Kerberos)
+        {
+            // OpenSSH 客户端的 GSSAPIAuthentication 默认是 no:不写这一行,这份配置拿去用就不会尝试 Kerberos,再导入回来也认不出。
+            Line("GSSAPIAuthentication", "yes");
+            if (session.Ssh?.KerberosDelegation == true)
+            {
+                Line("GSSAPIDelegateCredentials", "yes");
+            }
+            // 服务主体主机名没有上游 OpenSSH 的关键字(GSSAPIServerIdentity 只在部分发行版的补丁里),
+            // 写成关键字会让上游 ssh 整份配置报错:写成注释。
+            if (session.Ssh?.KerberosServiceHost is { Length: > 0 } serviceHost)
+            {
+                text.Append("    # Kerberos service principal: host@").Append(serviceHost)
+                    .Append("  (VelaShell; GSSAPIServerIdentity in some OpenSSH builds)\n");
+            }
+        }
 
         if (session.Ssh is { } ssh)
         {

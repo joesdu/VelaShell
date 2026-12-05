@@ -58,9 +58,35 @@ public partial class SharedCredentialsPage : UserControl
             return;
         }
         var dialog = new SharedCredentialEditorView { DataContext = editor };
-        if (await dialog.ShowDialog<SharedCredentialEditResult?>(owner) is { } result)
+        if (await dialog.ShowDialog<SharedCredentialEditResult?>(owner) is not { } result)
         {
-            await viewModel.SharedCredentials.SaveAsync(result);
+            return;
+        }
+        SharedCredentialsViewModel credentials = viewModel.SharedCredentials;
+        await credentials.SaveAsync(result);
+        // 改了登录材料、又有连接在用:问一句要不要现在逐台试一次,别等逐台连接时登录框才暴露哪一台密码不同(#550)。
+        // 试连是一批外连,只在用户点头后发起。
+        if (credentials.CanTestLogins
+            && result.Users.Count > 0
+            && SharedCredentialsViewModel.ChangesLogin(existing, result.Credential)
+            && await MessageDialog.ConfirmAsync(
+                owner,
+                Strings.Get("SetCred_TestLogins"),
+                Strings.Format("SharedCred_TestLoginsConfirm", result.Credential.Name, result.Users.Count),
+                Strings.Get("SharedCred_TestLoginsNow"),
+                Strings.Cancel,
+                MessageDialogKind.Info))
+        {
+            await credentials.RequestLoginTestAsync(result.Credential);
         }
     }
+
+    /// <summary>行上的「试连」:对引用这条凭据的连接逐台试一次登录(会话健康巡检,打开「验证登录」)。</summary>
+    private void TestLogins_Click(object? sender, RoutedEventArgs e) => FireAndForget.Run(async () =>
+    {
+        if (sender is Control { DataContext: SharedCredentialRow row } && DataContext is SettingsViewModel viewModel)
+        {
+            await viewModel.SharedCredentials.RequestLoginTestAsync(row.Credential);
+        }
+    });
 }

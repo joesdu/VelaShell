@@ -103,11 +103,11 @@ public static class SessionCsv
                 // 系统密钥库的钥没有文件:私钥那一列写它的引用(cng:密钥库/钥名),导回来才不会变成一条没有钥的配置。
                 session.AuthMethod switch
                 {
-                    AuthMethod.Tailscale => string.Empty,
+                    AuthMethod.Tailscale or AuthMethod.Kerberos => string.Empty,
                     AuthMethod.KeyStore => session.KeyStoreKey?.ToText() ?? string.Empty,
                     _ => session.PrivateKeyPath ?? string.Empty
                 },
-                session.AuthMethod == AuthMethod.Tailscale ? string.Empty : session.CertificatePath ?? string.Empty,
+                session.AuthMethod is AuthMethod.Tailscale or AuthMethod.Kerberos ? string.Empty : session.CertificatePath ?? string.Empty,
                 credential,
                 jumpHost,
                 string.Join(';', session.Tags),
@@ -230,6 +230,7 @@ public static class SessionCsv
         AuthMethod.Agent => "agent",
         AuthMethod.Tailscale => "tailscale",
         AuthMethod.KeyStore => "keystore",
+        AuthMethod.Kerberos => "kerberos",
         _ => "password"
     };
 
@@ -365,8 +366,8 @@ public static class SessionCsv
             }
         }
         string credential = Cell(SessionCsvColumns.Credential);
-        // Tailscale 使用本机身份,credential 列不能覆盖它,也不能绕过协议兼容检查。
-        if (method == AuthMethod.Tailscale)
+        // Tailscale 与 Kerberos 使用本机身份,credential 列不能覆盖它,也不能绕过协议兼容检查。
+        if (method is AuthMethod.Tailscale or AuthMethod.Kerberos)
         {
             credential = string.Empty;
         }
@@ -386,7 +387,7 @@ public static class SessionCsv
             profile.Password = password;
             profile.RememberPassword = true;
         }
-        CredentialMaterial.ClearTailscaleCredentials(profile);
+        CredentialMaterial.ClearAmbientIdentityCredentials(profile);
 
         profile.Tags = [.. Cell(SessionCsvColumns.Tags)
             .Split([';', ',', '|', '，', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -529,6 +530,9 @@ public static class SessionCsv
                 return true;
             case "keystore" or "systemkeystore" or "cng":
                 method = AuthMethod.KeyStore;
+                return true;
+            case "kerberos" or "gssapi" or "gssapiwithmic":
+                method = AuthMethod.Kerberos;
                 return true;
             default:
                 method = AuthMethod.Password;

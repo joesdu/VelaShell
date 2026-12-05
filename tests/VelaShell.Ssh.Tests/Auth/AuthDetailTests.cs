@@ -42,6 +42,11 @@ public sealed class AuthDetailTests
         [new SshAuthDetail(SshAuthDetailKind.PrincipalNotListed) { Principals = ["joe", "deploy"], UserName = "alice" }, "证书签给的用户是 joe、deploy，不含登录用户 alice"],
         [new SshAuthDetail(SshAuthDetailKind.PrincipalNotListed) { Principals = [.. Enumerable.Range(1, 9).Select(static i => $"u{i}")], UserName = "alice" },
             "证书签给的用户是 u1、u2、u3、u4、u5、u6、u7、u8……，不含登录用户 alice"],
+        [new SshAuthDetail(SshAuthDetailKind.GssApiUnavailable) { Error = new IOException("没有票据") }, "本机生成不出 Kerberos 的第一个令牌：没有票据"],
+        [new SshAuthDetail(SshAuthDetailKind.GssApiMechanismRefused), "服务端不接受 Kerberos（gssapi-with-mic），或不允许这个用户使用它。"],
+        [new SshAuthDetail(SshAuthDetailKind.GssApiExchangeFailed) { Error = new IOException("AP-REP 不对") }, "Kerberos 交换中途本机安全上下文失败：AP-REP 不对"],
+        [new SshAuthDetail(SshAuthDetailKind.GssApiServerError) { ServerText = "bad\u001b]52;" }, "服务端报告 GSSAPI 错误：bad?]52;"],
+        [new SshAuthDetail(SshAuthDetailKind.GssApiProtectionUnavailable), "Kerberos 上下文没有完成双向认证或没有完整性保护，本机放弃了这次认证。"],
     ];
 
     [TestMethod]

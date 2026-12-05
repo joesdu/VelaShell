@@ -323,6 +323,56 @@ public sealed class SshConfigInteropTests
         }
     }
 
+    /// <summary>
+    /// Kerberos:导出写 <c>GSSAPIAuthentication yes</c>(OpenSSH 客户端默认是 no)、开了委派写 <c>GSSAPIDelegateCredentials yes</c>,
+    /// 服务主体主机名只写成注释(上游 OpenSSH 没有这个关键字);读回来还是 Kerberos、委派还在。
+    /// 导入时私钥 / 证书 / agent 优先(一条连接只用一种认证),都没有才按 Kerberos;委派只跟着 Kerberos 带过来。
+    /// </summary>
+    [TestMethod]
+    public async Task Kerberos导出后读得回来_导入只在没有别的认证时才按Kerberos()
+    {
+        SessionProfile delegating = new()
+        {
+            Name = "ad",
+            Host = "srv.corp.example",
+            Username = "alice",
+            AuthMethod = AuthMethod.Kerberos,
+            Ssh = new SshSessionOptions { KerberosDelegation = true, KerberosServiceHost = "srv01.corp.example" },
+        };
+        SessionProfile plain = new() { Name = "ad2", Host = "srv2.corp.example", Username = "alice", AuthMethod = AuthMethod.Kerberos };
+
+        SshConfigExport export = SshConfigExporter.Write(Archive(delegating, plain));
+
+        SshHostConfig host = ReadBack(export, "ad");
+        Assert.AreEqual("yes", host.First("GSSAPIAuthentication"));
+        Assert.AreEqual("yes", host.First("GSSAPIDelegateCredentials"));
+        Assert.IsNull(host.First("GSSAPIServerIdentity"), "上游 OpenSSH 不认这个关键字,不写成关键字");
+        Assert.Contains("host@srv01.corp.example", export.Content);
+        Assert.IsNull(ReadBack(export, "ad2").First("GSSAPIDelegateCredentials"), "委派关着不写");
+
+        string path = WriteConfig(export.Content);
+        ImportedSession importedDelegating = await ScanOneAsync(path, "ad");
+        Assert.AreEqual(AuthMethod.Kerberos, importedDelegating.AuthMethod);
+        Assert.IsTrue(importedDelegating.Ssh?.KerberosDelegation);
+        ImportedSession importedPlain = await ScanOneAsync(path, "ad2");
+        Assert.AreEqual(AuthMethod.Kerberos, importedPlain.AuthMethod);
+        Assert.IsNull(importedPlain.Ssh, "没有委派:没有别的 SSH 选项要带");
+
+        string config = WriteConfig(
+            """
+            Host keyed
+                GSSAPIAuthentication yes
+                GSSAPIDelegateCredentials yes
+                IdentityFile /keys/id
+            Host off
+                GSSAPIAuthentication no
+            """);
+        ImportedSession keyed = await ScanOneAsync(config, "keyed");
+        Assert.AreNotEqual(AuthMethod.Kerberos, keyed.AuthMethod, "有私钥时按私钥");
+        Assert.IsFalse(keyed.Ssh?.KerberosDelegation ?? false, "不是 Kerberos 认证:委派不带过来");
+        Assert.IsNull((await ScanOneAsync(config, "off")).AuthMethod);
+    }
+
     // ------------------------------------------------------------ 导入:转发
 
     [TestMethod]

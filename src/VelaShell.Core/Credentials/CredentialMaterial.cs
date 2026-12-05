@@ -31,6 +31,8 @@ public static class CredentialMaterial
                                   && !string.IsNullOrWhiteSpace(profile.CertificatePath),
         // 系统密钥库的「材料」就是那把钥的引用;它不走共享凭据,有引用就算带着。
         AuthMethod.KeyStore => profile.KeyStoreKey is not null,
+        // Kerberos 用操作系统里当前用户的票据,配置上本来就不带材料;它也不走共享凭据。
+        AuthMethod.Kerberos => true,
         _ => false
     };
 
@@ -44,7 +46,7 @@ public static class CredentialMaterial
     /// <param name="profile">连接配置。</param>
     /// <returns>需要解析时为 true。</returns>
     public static bool NeedsResolution(SessionProfile profile) =>
-        profile.AuthMethod is not (AuthMethod.Tailscale or AuthMethod.KeyStore) && profile.CredentialSource is not null && !HasInline(profile);
+        profile.AuthMethod is not (AuthMethod.Tailscale or AuthMethod.KeyStore or AuthMethod.Kerberos) && profile.CredentialSource is not null && !HasInline(profile);
 
     /// <summary>
     /// 配置上这次要用的那份已存机密(密码认证的密码,私钥 / 证书认证的私钥口令)在这台设备上解不开 ——
@@ -78,11 +80,14 @@ public static class CredentialMaterial
         profile.CertificatePath = null;
     }
 
-    /// <summary>清掉 Tailscale SSH 不使用的认证材料与引用,保留远端用户名和其它连接设置。</summary>
+    /// <summary>
+    /// 清掉用本机身份认证的配置(Tailscale SSH、Kerberos)不使用的认证材料与引用,保留远端用户名和其它连接设置。
+    /// 这两种身份由本机已登录的 Tailscale / 操作系统里的 Kerberos 票据提供,配置里不该留着密码、私钥或共享凭据引用。
+    /// </summary>
     /// <param name="profile">要清的配置(就地修改)。其它认证方式不动。</param>
-    public static void ClearTailscaleCredentials(SessionProfile profile)
+    public static void ClearAmbientIdentityCredentials(SessionProfile profile)
     {
-        if (profile.AuthMethod != AuthMethod.Tailscale)
+        if (profile.AuthMethod is not (AuthMethod.Tailscale or AuthMethod.Kerberos))
         {
             return;
         }

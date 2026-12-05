@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 VelaShell Labs
+#
+# Kerberos（gssapi-with-mic，RFC 4462 §3）互操作靶场：MIT KDC + 带 keytab 的 OpenSSH sshd + 跑测试的 .NET 客户端。
+# 入口是同目录的 Run-KerberosInterop.ps1；它以只读方式把仓库挂进 client 容器，只跑 KerberosInteropTests。
+
+name: velashell-krb5-interop
+
+services:
+  kdc:
+    build:
+      context: .
+      dockerfile: kdc/Dockerfile
+    hostname: kdc.velashell.test
+    networks:
+      krb5:
+        aliases: [kdc.velashell.test]
+    volumes:
+      - shared:/shared
+
+  sshd:
+    build:
+      context: .
+      dockerfile: sshd/Dockerfile
+    hostname: sshd.velashell.test
+    depends_on: [kdc]
+    networks:
+      krb5:
+        aliases: [sshd.velashell.test]
+    volumes:
+      - shared:/shared:ro
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    depends_on: [kdc, sshd]
+    networks:
+      - krb5
+    volumes:
+      - ${VELASHELL_REPO:-../../../..}:/src:ro
+      - artifacts:/artifacts
+      - nuget:/root/.nuget/packages
+
+networks:
+  krb5: {}
+
+volumes:
+  shared: {}
+  artifacts: {}
+  nuget: {}
