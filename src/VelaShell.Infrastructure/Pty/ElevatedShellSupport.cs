@@ -45,7 +45,7 @@ public static class ElevatedShellSupport
     public static IReadOnlyList<string> ElevatableShellIds => ElevatedPtyProtocol.AllowedShellIds;
 
     /// <summary>
-    /// 在只有管理员写得了的位置(System32、Program Files)里找 shell 的可执行文件;找不到为 null。
+    /// 在只有管理员写得了的位置(System32、Program Files、受保护的 WindowsApps 包目录)里找 shell 的可执行文件;找不到为 null。
     /// 与提权宿主用的是同一个函数,主程序据此决定显示哪些管理员入口。
     /// </summary>
     /// <param name="shellId">shell 标识。</param>

@@ -310,7 +310,7 @@ Linux/macOS 当前没有这些入口（「▾」和本地终端按钮都不显�
 - 标签上显示同色盾牌。
 - 右键菜单里没有「同步输入」，不能加入任何同步输入频道。
 - 插件和 AI 助手读不到、也写不进这个标签。
-- 只认装在系统目录（`C:\Windows\System32`）或 `C:\Program Files` 里的 shell，不看 PATH。比如装在用户目录的 Scoop 版 pwsh 就没有管理员版本。
+- 只认装在系统目录（`C:\Windows\System32`）、`C:\Program Files`，或 Microsoft Store 的受保护 `WindowsApps` 包目录里的 shell，不看 PATH。Store 版 PowerShell 7 会使用包目录中的真实 `pwsh.exe`，不会使用用户目录下的执行别名；比如装在用户目录的 Scoop 版 pwsh 就没有管理员版本。
 - 「按上次的分屏恢复」或打开布局模板时，管理员标签先停在「需要管理员授权」，不会一启动就弹 UAC。按 Enter 或点「重新连接」才会弹。
 - 关掉标签会结束其中的 shell 及其全部子进程。
 
@@ -1281,7 +1281,7 @@ VelaShell.exe -f "C:\Temp\session.xsh"
 | 自动重连不再继续 | 次数已达、主动退出、需认证或指纹裁决 | 手动重连并检查原因；指纹独立核对，不关闭校验 |
 | 指纹突然改变 | 重装/轮换或冒名/错误路由 | 暂停登录，向管理员核对新旧指纹及变更，不直接删记录接受 |
 | 本地终端入口没有（标签栏没有「▾」、空工作区没有本地终端按钮） | 非 Windows 或相关 shell 未安装 | 当前 Windows 动态探测；Linux/macOS 无该入口，勿按远端 shell 排障 |
-| 没有「以管理员身份打开」 | 设置里关了；组策略 `DisableElevatedLocalShell` 禁用；VelaShell 本身已是管理员；shell 不在 System32 / Program Files | 依次检查「设置 → 终端 → 本地终端」、`HKLM\SOFTWARE\Policies\VelaShell` 与 `HKCU\SOFTWARE\Policies\VelaShell`；用户目录里的 pwsh 没有管理员版本是有意的 |
+| 没有「以管理员身份打开」 | 设置里关了；组策略 `DisableElevatedLocalShell` 禁用；VelaShell 本身已是管理员；shell 不在可信目录 | 依次检查「设置 → 终端 → 本地终端」、`HKLM\SOFTWARE\Policies\VelaShell` 与 `HKCU\SOFTWARE\Policies\VelaShell`；用户目录里的 pwsh 没有管理员版本是有意的，Store 版需使用受保护包目录中的真实 `pwsh.exe` |
 | 快捷键到不了 nano/bash | 窗口级快捷键先吃键 | 设置 → 快捷键改键/解绑；不要把 Ctrl+K 当命令面板默认键 |
 | Ctrl+C 没中断 | 选区复制例外开启且存在选区 | 取消选区再按；检查终端输入设置 |
 | 输出乱码或表格错位 | 编码不符、缺字/比例字体 | 分别核输出编码和等宽字体，二者不能互相替代 |

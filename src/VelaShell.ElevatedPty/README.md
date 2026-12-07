@@ -22,7 +22,7 @@
   - 主程序：`GetNamedPipeClientProcessId` 必须等于自己 `runas` 拉起的那个 PID。
   - 宿主：`GetNamedPipeServerProcessId` 必须等于 `--parent`，且那个进程的映像与本宿主在同一目录。
   - Hello 里的随机数用 `FixedTimeEquals` 比对，只是兜底：它在命令行里，同一用户的普通进程读得到，真正的绑定是上面两条 PID 核验。
-- **shell 只认白名单与可信路径**：`--shell` 只能是 `pwsh` / `powershell` / `cmd`，不接受任意命令行（UAC 详情里能看到完整参数，用户看到的就是会执行的）。可执行文件只从 `System32` 与 `Program Files` 找 —— 不看 PATH、`ComSpec`，因为 `HKCU\Environment` 普通权限就能改。
+- **shell 只认白名单与可信路径**：`--shell` 只能是 `pwsh` / `powershell` / `cmd`，不接受任意命令行（UAC 详情里能看到完整参数，用户看到的就是会执行的）。可执行文件只从 `System32`、`Program Files` 或 Microsoft.PowerShell 的受保护 `WindowsApps` 包目录找 —— 不看 PATH、`ComSpec`，因为 `HKCU\Environment` 普通权限就能改；WindowsApps 里的执行别名也不会被当成真实程序。
 - **握手之后才起 shell**：Accept 之前什么都不执行，核验失败直接以退出码 4 退出，一个字节也不发。
 - **进程树跟着宿主走**：shell 放进带 `KILL_ON_JOB_CLOSE` 的作业对象。主程序结束不了管理员进程，所以由宿主收尾：收到 Terminate、管道断开、或者 shell 自己退出，都会结束整个树。
 - **自包含发布与主程序共享运行时**：与 `VelaShell.PluginHost` 同一模式 —— 主程序工程引用本工程，产物落在同一目录，`Release` 自包含。不走 NativeAOT。
