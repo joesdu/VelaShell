@@ -619,6 +619,59 @@ public sealed class LocalFilePaneViewModelTests
     private static readonly LocalShellInfo TerminalPwsh = new("pwsh", "PowerShell 7", "pwsh.exe");
     private static readonly LocalShellInfo TerminalCmd = new("cmd", "Command Prompt", "cmd.exe");
 
+    [TestMethod]
+    public async Task LocalPane_OpenContainingDirectory_UsesSelectedItemLocation()
+    {
+        var fs = new FakeLocalFileSystem();
+        string work = Path.GetFullPath("/work");
+        fs.SetChildren(work,
+            new LocalFileSystemEntry("src", Path.Combine(work, "src"), true, 0, DateTime.UtcNow),
+            new LocalFileSystemEntry("readme.md", Path.Combine(work, "readme.md"), false, 1, DateTime.UtcNow));
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
+        await vm.NavigateToAsync(work);
+        List<string> opened = [];
+        vm.OpenLocalPath = path =>
+        {
+            opened.Add(path);
+            return Task.CompletedTask;
+        };
+
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+        await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
+        vm.SelectedEntries.Clear();
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "src"));
+        await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
+
+        Assert.HasCount(2, opened);
+        Assert.AreEqual(Path.Combine(work, "readme.md"), opened[0]);
+        Assert.AreEqual(Path.Combine(work, "src"), opened[1]);
+    }
+
+    [TestMethod]
+    public async Task LocalPane_OpenContainingDirectory_IgnoresAmbiguousOrParentSelection()
+    {
+        var fs = new FakeLocalFileSystem();
+        string work = Path.GetFullPath("/work");
+        fs.SetChildren(work, new LocalFileSystemEntry("readme.md", Path.Combine(work, "readme.md"), false, 1, DateTime.UtcNow));
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
+        await vm.NavigateToAsync(work);
+        List<string> opened = [];
+        vm.OpenLocalPath = path =>
+        {
+            opened.Add(path);
+            return Task.CompletedTask;
+        };
+
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.IsParentEntry));
+        await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
+        vm.SelectedEntries.Clear();
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.IsParentEntry));
+        await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
+
+        Assert.IsEmpty(opened);
+    }
+
     // ---- 本地文件栏右键「在此处打开本地终端」(方案 D) ----
 
     [TestMethod]

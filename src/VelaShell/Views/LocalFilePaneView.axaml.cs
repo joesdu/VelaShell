@@ -1,5 +1,6 @@
 using VelaShell.Core.Archives;
 using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -39,6 +40,7 @@ public partial class LocalFilePaneView : UserControl
                 vm.ConfirmDelete = ConfirmAsync;
                 vm.PromptForText = PromptForTextAsync;
                 vm.OpenLocalFile = OpenLocalFileAsync;
+                vm.OpenLocalPath = OpenLocalPathAsync;
                 vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
                 vm.PromptCompress = PromptCompressAsync;
                 vm.PromptArchivePassword = PromptArchivePasswordAsync;
@@ -355,6 +357,37 @@ public partial class LocalFilePaneView : UserControl
             return;
         }
         await top.Launcher.LaunchFileInfoAsync(new(localPath));
+    }
+
+    private async Task OpenLocalPathAsync(string localPath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            ProcessStartInfo startInfo = new("explorer.exe") { UseShellExecute = false };
+            startInfo.ArgumentList.Add($"/select,{localPath}");
+            Process.Start(startInfo);
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            ProcessStartInfo startInfo = new("open") { UseShellExecute = false };
+            startInfo.ArgumentList.Add("-R");
+            startInfo.ArgumentList.Add(localPath);
+            Process.Start(startInfo);
+            return;
+        }
+
+        TopLevel? top = TopLevel.GetTopLevel(this);
+        if (top is null)
+        {
+            return;
+        }
+
+        string directory = Directory.Exists(localPath)
+            ? localPath
+            : Path.GetDirectoryName(localPath) ?? localPath;
+        await top.Launcher.LaunchDirectoryInfoAsync(new(directory));
     }
 
     // ── 拖拽发起(本地 → 远端) ────────────────────────────────

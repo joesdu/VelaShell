@@ -4740,6 +4740,9 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_OpenSettings" xml:space="preserve">
     <value>設定を開く</value>
   </data>
+  <data name="Local_OpenContainingDirectory" xml:space="preserve">
+    <value>場所を表示</value>
+  </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>既定のエディターで開く</value>
   </data>

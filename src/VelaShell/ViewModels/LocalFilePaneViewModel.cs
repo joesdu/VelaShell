@@ -51,6 +51,7 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         NewFolderCommand = ReactiveCommand.CreateFromTask(() => NewFolderAsync(_lifetime.Token));
         NewFileCommand = ReactiveCommand.CreateFromTask(() => NewFileAsync(_lifetime.Token));
         OpenItemCommand = ReactiveCommand.CreateFromTask<LocalFileEntry>(entry => OpenItemAsync(entry, _lifetime.Token));
+        OpenContainingDirectoryCommand = ReactiveCommand.CreateFromTask(() => OpenContainingDirectoryAsync(_lifetime.Token));
         SortCommand = ReactiveCommand.Create<string>(ToggleSort);
         BeginPathEditCommand = ReactiveCommand.Create(BeginPathEdit);
         CancelPathEditCommand = ReactiveCommand.Create(CancelPathEdit);
@@ -155,6 +156,12 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 
     /// <summary>用默认程序打开本地文件,或进入某个目录。</summary>
     public ReactiveCommand<LocalFileEntry, RxVoid> OpenItemCommand { get; }
+
+    /// <summary>由宿主提供、用于在系统文件管理器中打开并定位本地路径。</summary>
+    public Func<string, Task>? OpenLocalPath { get; set; }
+
+    /// <summary>在系统文件管理器中打开所选文件所在的目录,或打开所选目录本身。</summary>
+    public ReactiveCommand<RxVoid, RxVoid> OpenContainingDirectoryCommand { get; }
 
     /// <summary>由宿主提供、被 UploadSelectedCommand 调用的上传委托。</summary>
     public Func<Task>? UploadSelectedAsync { get; set; }
@@ -1188,6 +1195,27 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         {
             await OpenLocalFile(entry.FullPath);
         }
+    }
+
+    /// <summary>
+    /// 用 Avalonia 的文件启动器打开系统文件管理器。文件选中时打开其父目录,目录选中时打开目录本身;
+    /// 由平台启动器分别交给 Windows Explorer、macOS Finder 或 Linux 默认文件管理器处理。
+    /// </summary>
+    private async Task OpenContainingDirectoryAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SelectedEntries.Count != 1 || OpenLocalPath is null)
+        {
+            return;
+        }
+
+        LocalFileEntry entry = SelectedEntries[0];
+        if (entry.IsParentEntry)
+        {
+            return;
+        }
+
+        await OpenLocalPath(entry.FullPath);
     }
 }
 
