@@ -5068,6 +5068,9 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sftp_OpenSettings" xml:space="preserve">
     <value>打开设置</value>
   </data>
+  <data name="Local_OpenContainingDirectory" xml:space="preserve">
+    <value>在资源管理器中打开所在目录</value>
+  </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>使用默认编辑器打开</value>
   </data>
