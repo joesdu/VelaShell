@@ -4965,6 +4965,9 @@ Open Settings now to configure it?</value>
   <data name="Local_OpenContainingDirectory" xml:space="preserve">
     <value>Show in folder</value>
   </data>
+  <data name="Local_OpenContainingDirectoryFailed" xml:space="preserve">
+    <value>Could not show it in the file manager: {0}</value>
+  </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>Open with default editor</value>
   </data>

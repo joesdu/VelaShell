@@ -835,15 +835,17 @@ public sealed class UpdateApplier(string applicationDirectory)
         {
             return false;
         }
-        try
-        {
-            using var process = Process.GetProcessById(journal.OwnerProcessId);
-            return !process.HasExited && (journal.OwnerProcessStartUtcTicks == 0
-                || process.StartTime.ToUniversalTime().Ticks == journal.OwnerProcessStartUtcTicks);
-        }
-        catch (ArgumentException)
+        if (!Process.TryGetProcessById(journal.OwnerProcessId, out Process? process))
         {
             return false;
+        }
+        try
+        {
+            using (process)
+            {
+                return !process.HasExited && (journal.OwnerProcessStartUtcTicks == 0
+                    || process.StartTime.ToUniversalTime().Ticks == journal.OwnerProcessStartUtcTicks);
+            }
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         {

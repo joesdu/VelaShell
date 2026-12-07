@@ -276,6 +276,8 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         startInfo.Environment["VELA_PLUGIN_ENTRY"] = entryPath;
         startInfo.Environment["VELA_PLUGIN_DATA_DIR"] = dataDirectory;
         startInfo.Environment["VELA_PARENT_PID"] = Environment.ProcessId.ToString();
+        // 刻意不设 KillOnParentExit:Windows 上它是随本进程关闭的作业对象,会连插件经 Process.Start 拉起的
+        // 外部程序(编辑器、浏览器)一起杀掉(实测孙进程同样被结束)。插件宿主靠 VELA_PARENT_PID 自己盯父进程退场。
         if (waitForDebugger)
         {
             // 子进程据此在装载插件程序集之前挂起等附加(见 VelaShell.PluginHost/Program.cs)。

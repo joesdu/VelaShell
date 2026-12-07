@@ -663,13 +663,51 @@ public sealed class LocalFilePaneViewModelTests
         };
 
         vm.SelectedEntries.Add(vm.Entries.Single(e => e.IsParentEntry));
-        await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
+        bool parentOnly = await vm.OpenContainingDirectoryCommand.CanExecute.FirstAsync();
         vm.SelectedEntries.Clear();
         vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+        bool single = await vm.OpenContainingDirectoryCommand.CanExecute.FirstAsync();
         vm.SelectedEntries.Add(vm.Entries.Single(e => e.IsParentEntry));
+        bool multiple = await vm.OpenContainingDirectoryCommand.CanExecute.FirstAsync();
+
+        Assert.IsFalse(parentOnly);
+        Assert.IsTrue(single);
+        Assert.IsFalse(multiple);
+        Assert.IsEmpty(opened);
+    }
+
+    [TestMethod]
+    public async Task LocalPane_OpenContainingDirectory_IsDisabledWithoutHostCallback()
+    {
+        var fs = new FakeLocalFileSystem();
+        string work = Path.GetFullPath("/work");
+        fs.SetChildren(work, new LocalFileSystemEntry("readme.md", Path.Combine(work, "readme.md"), false, 1, DateTime.UtcNow));
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
+        await vm.NavigateToAsync(work);
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+
+        bool withoutCallback = await vm.OpenContainingDirectoryCommand.CanExecute.FirstAsync();
+        vm.OpenLocalPath = _ => Task.CompletedTask;
+        bool withCallback = await vm.OpenContainingDirectoryCommand.CanExecute.FirstAsync();
+
+        Assert.IsFalse(withoutCallback);
+        Assert.IsTrue(withCallback);
+    }
+
+    [TestMethod]
+    public async Task LocalPane_OpenContainingDirectory_ReportsLaunchFailureInsteadOfThrowing()
+    {
+        var fs = new FakeLocalFileSystem();
+        string work = Path.GetFullPath("/work");
+        fs.SetChildren(work, new LocalFileSystemEntry("readme.md", Path.Combine(work, "readme.md"), false, 1, DateTime.UtcNow));
+        using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
+        await vm.NavigateToAsync(work);
+        vm.OpenLocalPath = _ => throw new System.ComponentModel.Win32Exception(2, "explorer missing");
+        vm.SelectedEntries.Add(vm.Entries.Single(e => e.Name == "readme.md"));
+
         await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
 
-        Assert.IsEmpty(opened);
+        Assert.Contains("explorer missing", vm.ErrorMessage!);
     }
 
     // ---- 本地文件栏右键「在此处打开本地终端」(方案 D) ----

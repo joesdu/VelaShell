@@ -4743,6 +4743,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Local_OpenContainingDirectory" xml:space="preserve">
     <value>위치 표시</value>
   </data>
+  <data name="Local_OpenContainingDirectoryFailed" xml:space="preserve">
+    <value>파일 관리자에서 위치를 표시할 수 없습니다: {0}</value>
+  </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>기본 편집기로 열기</value>
   </data>

@@ -129,23 +129,30 @@ internal sealed partial class PseudoConsoleProcess
                 environmentBlock = BuildUnicodeEnvironmentBlock(environmentOverrides);
                 creationFlags |= NativeMethods.CREATE_UNICODE_ENVIRONMENT;
             }
-            if (!NativeMethods.CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                    creationFlags, environmentBlock, workingDirectory,
-                    ref startupInfo, out NativeMethods.PROCESS_INFORMATION processInfo))
-            {
-                // 外层按界面语言包一句「启动 {shell} 失败:…」(Msg_LocalShellStartFailed),这里只给技术细节,与上一行同样写英文
-                throw new InvalidOperationException($"CreateProcess failed ({Marshal.GetLastWin32Error()}).");
-            }
+            // 自己调 CreateProcessW(Process.Start 不支持 PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE),再把进程句柄交给
+            // WindowsProcessStartArguments.Start(.NET 11)包成 Process。以前是关掉句柄后按 PID 重新 GetProcessById:
+            // shell 一启动就退出时会抛「进程不存在」,PID 被复用时还会拿到别的进程。现在 Process 直接持有 CreateProcess 的句柄。
+            IntPtr job = IntPtr.Zero;
+            Process process = WindowsProcessStartArguments.Start(
+                new ProcessStartInfo { FileName = commandLine, UseShellExecute = false },
+                _ =>
+                {
+                    if (!NativeMethods.CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                            creationFlags, environmentBlock, workingDirectory,
+                            ref startupInfo, out NativeMethods.PROCESS_INFORMATION processInfo))
+                    {
+                        // 外层按界面语言包一句「启动 {shell} 失败:…」(Msg_LocalShellStartFailed),这里只给技术细节,与上一行同样写英文
+                        throw new InvalidOperationException($"CreateProcess failed ({Marshal.GetLastWin32Error()}).");
+                    }
 
-            // 把刚启动的 shell 收进「随句柄关闭而整树终止」的 Job,关标签时据此秒杀进程树。
-            // 需在关闭进程句柄前分配(AssignProcessToJobObject 要拿有效的进程句柄)。
-            IntPtr job = CreateKillOnCloseJob(processInfo.hProcess);
-
-            NativeMethods.CloseHandle(processInfo.hThread);
-            NativeMethods.CloseHandle(processInfo.hProcess);
+                    // 把刚启动的 shell 收进「随句柄关闭而整树终止」的 Job,关标签时据此秒杀进程树。
+                    // 需在交出进程句柄前分配(AssignProcessToJobObject 要拿有效的进程句柄)。
+                    job = CreateKillOnCloseJob(processInfo.hProcess);
+                    NativeMethods.CloseHandle(processInfo.hThread);
+                    return processInfo.hProcess;
+                });
             var input = new FileStream(new(inputWrite, true), FileAccess.Write, 4096);
             var output = new FileStream(new(outputRead, true), FileAccess.Read, 16384);
-            var process = Process.GetProcessById((int)processInfo.dwProcessId);
             return new(console, input, output, process, job);
         }
         catch

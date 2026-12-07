@@ -275,14 +275,20 @@ internal static class Program
     {
         _ = Task.Run(async () =>
         {
-            try
+            // 拿不到父进程 = 已经没了。
+            if (Process.TryGetProcessById(parentPid, out Process? parent))
             {
-                using var parent = Process.GetProcessById(parentPid);
-                await parent.WaitForExitAsync().ConfigureAwait(false);
-            }
-            catch
-            {
-                // 拿不到父进程 = 已经没了。
+                using (parent)
+                {
+                    try
+                    {
+                        await parent.WaitForExitAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // 句柄打不开(权限)之类,同样按父进程已不在处理。
+                    }
+                }
             }
             ExitCode.TrySetResult(3);
 

@@ -1,6 +1,5 @@
 using VelaShell.Core.Archives;
 using System.ComponentModel;
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -14,6 +13,7 @@ using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
 using VelaShell.ViewModels;
 using FireAndForget = VelaShell.Services.FireAndForget;
+using VelaShell.Services;
 
 namespace VelaShell.Views;
 
@@ -94,7 +94,7 @@ public partial class LocalFilePaneView : UserControl
         {
             return;
         }
-        if (e.Key == Key.L && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (e.Key == Key.L && e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control))
         {
             vm.BeginPathEdit();
             e.Handled = true;
@@ -202,7 +202,7 @@ public partial class LocalFilePaneView : UserControl
     private void OnFileListKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter
-            || e.KeyModifiers != KeyModifiers.None
+            || e.KeyModifiers != Avalonia.Input.KeyModifiers.None
             || DataContext is not LocalFilePaneViewModel vm
             || (e.Source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not null)
         {
@@ -273,8 +273,8 @@ public partial class LocalFilePaneView : UserControl
         if (_dragRow is not { } source
             || _selectionAtPress.Count <= 1
             || !_selectionAtPress.Contains(source)
-            || e.KeyModifiers.HasFlag(KeyModifiers.Control)
-            || e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+            || e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)
+            || e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift)
             || DataContext is not LocalFilePaneViewModel vm)
         {
             return;
@@ -361,33 +361,24 @@ public partial class LocalFilePaneView : UserControl
 
     private async Task OpenLocalPathAsync(string localPath)
     {
-        if (OperatingSystem.IsWindows())
+        // 条目可能在列表刷新前已被删除:资源管理器拿到不存在的路径会悄悄打开「文档」,不如直接报错。
+        if (!File.Exists(localPath) && !Directory.Exists(localPath))
         {
-            ProcessStartInfo startInfo = new("explorer.exe") { UseShellExecute = false };
-            startInfo.ArgumentList.Add($"/select,{localPath}");
-            Process.Start(startInfo);
-            return;
+            throw new FileNotFoundException(localPath, localPath);
         }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            ProcessStartInfo startInfo = new("open") { UseShellExecute = false };
-            startInfo.ArgumentList.Add("-R");
-            startInfo.ArgumentList.Add(localPath);
-            Process.Start(startInfo);
-            return;
-        }
-
-        TopLevel? top = TopLevel.GetTopLevel(this);
-        if (top is null)
+        if (await FileManagerReveal.TryRevealAsync(localPath))
         {
             return;
         }
 
-        string directory = Directory.Exists(localPath)
-            ? localPath
-            : Path.GetDirectoryName(localPath) ?? localPath;
-        await top.Launcher.LaunchDirectoryInfoAsync(new(directory));
+        // Linux 文件管理器不支持 FileManager1 时退回到打开所在目录(不选中)。
+        TopLevel top = TopLevel.GetTopLevel(this)
+            ?? throw new InvalidOperationException("The local file pane is not attached to a window.");
+        string directory = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(localPath)) ?? localPath;
+        if (!await top.Launcher.LaunchDirectoryInfoAsync(new(directory)))
+        {
+            throw new IOException(directory);
+        }
     }
 
     // ── 拖拽发起(本地 → 远端) ────────────────────────────────
@@ -434,8 +425,8 @@ public partial class LocalFilePaneView : UserControl
                 vm.SelectedEntries,
                 source,
                 item => item.IsParentEntry,
-                usePressSnapshot: !pointerArgs.KeyModifiers.HasFlag(KeyModifiers.Control)
-                    && !pointerArgs.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                usePressSnapshot: !pointerArgs.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)
+                    && !pointerArgs.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift));
             DragSelectionResolver.SynchronizeSelection(vm.SelectedEntries, entries);
             string[] paths = [.. entries.Select(item => item.FullPath)];
             await StartDragAsync(paths, pointerArgs, DragDropFormats.LocalPaths);
