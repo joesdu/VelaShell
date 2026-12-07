@@ -630,7 +630,7 @@ public sealed class LocalFilePaneViewModelTests
         using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
         await vm.NavigateToAsync(work);
         List<string> opened = [];
-        vm.OpenLocalDirectory = path =>
+        vm.OpenLocalPath = path =>
         {
             opened.Add(path);
             return Task.CompletedTask;
@@ -643,7 +643,7 @@ public sealed class LocalFilePaneViewModelTests
         await vm.OpenContainingDirectoryCommand.Execute().FirstAsync();
 
         Assert.HasCount(2, opened);
-        Assert.AreEqual(work, opened[0]);
+        Assert.AreEqual(Path.Combine(work, "readme.md"), opened[0]);
         Assert.AreEqual(Path.Combine(work, "src"), opened[1]);
     }
 
@@ -656,7 +656,7 @@ public sealed class LocalFilePaneViewModelTests
         using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
         await vm.NavigateToAsync(work);
         List<string> opened = [];
-        vm.OpenLocalDirectory = path =>
+        vm.OpenLocalPath = path =>
         {
             opened.Add(path);
             return Task.CompletedTask;
