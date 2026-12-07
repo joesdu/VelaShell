@@ -288,9 +288,12 @@ a far one that spreads.
 On Windows dialogs and tool windows use the shared template in `Themes/WindowChrome.axaml`.
 Its `WindowShadow` underlay draws the token outside the clipped content card; never put the
 shadow on a `ClipToBounds="True"` content border. Maximized and full-screen windows hide the
-underlay. The main window (`window-main`) keeps the framework template: opaque, DWM-rounded,
-no shadow and no transparent inset, so saved sizes, snap layouts and edge resizing behave like a
-native window. macOS keeps native shadows and Wayland uses its decorations layer.
+underlay. The main window (`window-main`) keeps the framework template: opaque, with native DWM
+shadows and rounded corners in normal state, and no transparent inset. Its non-client rendering
+policy is reapplied after native style updates; maximized and full-screen windows disable that
+policy and use square corners. No glass frame is extended into the client area. Saved sizes, snap
+layouts and edge resizing retain their existing geometry. macOS keeps native shadows and Wayland
+uses its decorations layer.
 
 | Theme | Token value |
 |---|---|

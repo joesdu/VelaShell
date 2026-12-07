@@ -137,7 +137,7 @@ public sealed class WindowChromeTests
     /// 贴边分屏留缝,还会在窗口四周留下一圈看不见却吃点击的区域(WM_NCHITTEST 一律 HTCLIENT)。
     /// </summary>
     [TestMethod]
-    public void MainWindow_OnWindows_StaysOpaqueWithoutShadowInset()
+    public void MainWindow_OnWindows_StaysOpaqueWithoutSelfDrawnShadowInset()
     {
         OnUi(() =>
         {

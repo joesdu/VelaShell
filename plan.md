@@ -4403,3 +4403,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **任务与输出**：`.vscode/tasks.json` 新增默认构建任务 `build-release`，可按 Ctrl+Shift+B 运行。Windows 直接使用本机 `%LOCALAPPDATA%/Microsoft/dotnet11/dotnet.exe`，以 Release、win-x64、自包含、SignAssembly=false 构建宿主；输出保持在 `src/VelaShell/bin/Release/net11.0/win-x64/`，并通过 VelaDevAppDir 将本次 AI 插件镜像到同一目录。原有 build、publish、watch 任务保持原配置。
 - **定向验证**：任务 JSON、默认构建组、SDK 路径和 MSBuild 输出属性检查通过；按任务实际参数完成 Release 编译，退出码 0、0 警告／0 错误，用时 56.49 秒。产品版本为 0.0.3-dev，已核对主程序、隔离插件宿主、运行库和 AI 插件；构建日志在被忽略的 `TestResults/vscode-release-task/build.log`。本次只改构建配置与说明，未运行全量回归或新增运行行为验收。
 - **文档与提交**：同步中英 CONTRIBUTING 与中央中英宿主入口说明；中央两份入口文档 54 条相对链接可达。继续在原始目录的 feat/continuous-development 提交并推送 upload-review，配套更新代码草稿 PR #875 与文档草稿 PR #296，不创建正式标签或 GitHub Release。
+
+## Windows 主窗口恢复原生阴影（2026-12-07）
+
+- 主窗口继续使用不透明、无透明边距的框架模板；普通态通过 DWM 非客户区绘制策略恢复原生投影，最大化／全屏时关闭并保持直角，不延伸玻璃框架。对话框与工具窗口继续使用原有独立阴影层。
+- Avalonia 的 None 外框会拦截 WM_NCPAINT 与 WM_NCACTIVATE；Win32WindowChrome 把这两类消息交给系统默认过程，并在原生样式、绘制策略和窗口状态变化后合并补应用。隐藏重显重新应用外观，但不重复注册钩子；框架刷新增加 SWP_NOACTIVATE。
+- Debug 宿主及测试工程构建均为 0 警告／0 错误。55 项定向检查通过，0 失败／0 跳过、无 [SKIP] 早退，覆盖窗口外框、唯一 WndProc 所有权、隐藏原生窗口策略、派发约定及单项幽灵补全。使用 MSTest 4.5.3 适配器进程内执行，绕开本机 VSTest 套接字通道的 10055 问题。
+- Windows 10 19045 后台实窗检查加载本次宿主 DLL；确认实际后端分别为 D3D11 ANGLE 与软件渲染。普通态首次显示、调整尺寸、隐藏重显后，DWM 绘制状态均为 1，窗口与客户区尺寸保持一致，客户区截图 SHA256 完全一致；测试窗口激活次数为 0，前台焦点保持不变。隐藏窗口切换最大化／全屏时策略为 0，恢复普通态为 1。
+- DESIGN.md §4.5、manual.md、manual.en.md 与中央中英宿主架构／交互规格同步。中央 4 份文档 104 条相对链接可达。证据保存在 TestResults/main-window-shadow-2026-12-07；未执行全量回归，未做 Win11 圆角、前台最大化／全屏或物理 DPI 实机验收。

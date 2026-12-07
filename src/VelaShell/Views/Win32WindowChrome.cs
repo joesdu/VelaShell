@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace VelaShell.Views;
@@ -20,15 +21,15 @@ namespace VelaShell.Views;
 /// 圆角要显式声明:WM_NCCALCSIZE 把非客户区裁到零之后,DWM 的默认策略(DWMWCP_DEFAULT =
 /// 系统自行判断)对这种"没有可见框架"的窗口不保证圆角,还原、改尺寸时尤其容易掉回直角。
 /// 用 DWMWA_WINDOW_CORNER_PREFERENCE 显式声明即可,但必须【跟着窗口状态走】:普通态圆角、
-/// 最大化/全屏直角,见 <see cref="ApplyCornerPreference" />。
+/// 最大化/全屏直角,见 <see cref="ApplyFramePreference" />。
 ///
-/// 【但别再加 DwmExtendFrameIntoClientArea】(#171 试过又撤掉):它能把 DWM 投影一并拿回来,
-/// 代价却是主窗口启动时挂着一层要手动缩放一次才消散的显示效果,不划算,已按决定回退。
-/// 两者别混为一谈 —— 圆角属性只影响窗口轮廓怎么裁,不参与合成,不产生那层残影。
-/// 主窗口因此有圆角、没投影;次级窗体本来就不走这条路,它们是透明窗 + WindowChrome.axaml
-/// 窗口模板在内容卡片之外独立绘制的 VelaShadowWindow 投影,不受影响。
+/// 投影通过 DWMWA_NCRENDERING_POLICY 显式启用,不把玻璃框架延伸进客户区:
+/// DwmExtendFrameIntoClientArea 曾造成启动残影,这里保持客户区不透明、没有透明边距。
+/// Avalonia 的 None 外框会吞掉非客户区重绘与激活消息,须在这里交回系统以保留 DWM 绘制。
+/// 原生样式和状态变化结束后合并补应用一次策略,让普通态、最大化与全屏使用对应外观。
+/// 次级窗体不走这条路,仍由透明窗 + WindowChrome.axaml 的独立底层绘制 VelaShadowWindow。
 ///
-/// 主窗口与任务管理器共用这一套,新的自绘窗体只要调用 <see cref="Attach" /> 即可获得同样的外观。
+/// 主窗口通过 <see cref="Attach" /> 使用这一套原生外框语义。
 /// </remarks>
 internal static partial class Win32WindowChrome
 {
@@ -92,11 +93,30 @@ internal static partial class Win32WindowChrome
     )
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (!OperatingSystem.IsWindows() || !Attached.Add(window))
+        if (!OperatingSystem.IsWindows())
         {
             return;
         }
+        if (!Attached.Add(window))
+        {
+            // 从托盘重新 Show 时 Avalonia 会重新应用窗口样式,钩子不重复注册,外观要重新应用。
+            if (window.TryGetPlatformHandle() is { } existing) ApplyFramePreference(window, existing.Handle);
+            return;
+        }
         window.Closed += (_, _) => Attached.Remove(window);
+
+        bool frameUpdateQueued = false;
+        void QueueFrameUpdate()
+        {
+            if (frameUpdateQueued) return;
+            frameUpdateQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                frameUpdateQueued = false;
+                if (Attached.Contains(window) && window.TryGetPlatformHandle() is { } current)
+                    ApplyFramePreference(window, current.Handle);
+            }, DispatcherPriority.Loaded);
+        }
 
         Win32Properties.AddWindowStylesCallback(
             window,
@@ -122,6 +142,7 @@ internal static partial class Win32WindowChrome
                     wParam,
                     lParam,
                     ref handled,
+                    QueueFrameUpdate,
                     maximizeButton,
                     setMaximizeHover,
                     toggleMaximize
@@ -135,6 +156,7 @@ internal static partial class Win32WindowChrome
             const uint SWP_FRAMECHANGED = 0x0020,
                 SWP_NOMOVE = 0x0002,
                 SWP_NOSIZE = 0x0001,
+                SWP_NOACTIVATE = 0x0010,
                 SWP_NOZORDER = 0x0004;
             long style = GetWindowLongPtrW(handle.Handle, GWL_STYLE);
             SetWindowLongPtrW(
@@ -149,9 +171,10 @@ internal static partial class Win32WindowChrome
                 0,
                 0,
                 0,
-                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
             );
-            ApplyCornerPreference(window, handle.Handle);
+            ApplyFramePreference(window, handle.Handle);
+            QueueFrameUpdate();
         }
         // 兜底:WM_SIZE 里读到的 Avalonia 窗口状态可能还没跟上这一拍(还原时尤其明显),
         // 状态属性真正落定后再钉一次,两条路合起来才不会停在错的那一档。
@@ -160,13 +183,14 @@ internal static partial class Win32WindowChrome
             if (args.Property == Window.WindowStateProperty
                 && window.TryGetPlatformHandle() is { } current)
             {
-                ApplyCornerPreference(window, current.Handle);
+                ApplyFramePreference(window, current.Handle);
+                QueueFrameUpdate();
             }
         };
     }
 
     /// <summary>
-    /// 按窗口当前状态钉 Win11 的圆角策略:普通态圆角,最大化/全屏直角。
+    /// 按窗口当前状态应用 DWM 非客户区绘制与 Win11 圆角:普通态投影与圆角,最大化/全屏收起。
     /// </summary>
     /// <remarks>
     /// 不设这个属性时 DWM 走 DWMWCP_DEFAULT —— 由系统判断该不该圆,而本窗口的非客户区已在
@@ -181,8 +205,10 @@ internal static partial class Win32WindowChrome
     /// 谁先更新并不确定,取并集才不会在中间态判错。
     /// 22000 以下不认这个属性,会返回 E_INVALIDARG,直接不发;失败也忽略 —— 圆角只是观感。
     /// </remarks>
-    private static void ApplyCornerPreference(Window window, IntPtr hWnd)
+    private static void ApplyFramePreference(Window window, IntPtr hWnd)
     {
+        bool flat = window.WindowState is WindowState.Maximized or WindowState.FullScreen || IsZoomed(hWnd);
+        _ = SetNonClientRendering(hWnd, flat);
         const int DWMWA_WINDOW_CORNER_PREFERENCE = 33,
             DWMWCP_DONOTROUND = 1,
             DWMWCP_ROUND = 2;
@@ -190,9 +216,16 @@ internal static partial class Win32WindowChrome
         {
             return;
         }
-        bool flat = window.WindowState is WindowState.Maximized or WindowState.FullScreen || IsZoomed(hWnd);
         int corner = flat ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
         _ = DwmSetWindowAttribute(hWnd, DWMWA_WINDOW_CORNER_PREFERENCE, in corner, sizeof(int));
+    }
+
+    /// <summary>恢复 DWM 投影所需的非客户区绘制,不改变窗口尺寸、客户区范围或玻璃边距。</summary>
+    internal static int SetNonClientRendering(IntPtr hWnd, bool expanded)
+    {
+        const int DWMWA_NCRENDERING_POLICY = 2, DWMNCRP_DISABLED = 1, DWMNCRP_ENABLED = 2;
+        int policy = expanded ? DWMNCRP_DISABLED : DWMNCRP_ENABLED;
+        return DwmSetWindowAttribute(hWnd, DWMWA_NCRENDERING_POLICY, in policy, sizeof(int));
     }
 
     private static IntPtr WndProc(
@@ -202,14 +235,23 @@ internal static partial class Win32WindowChrome
         IntPtr wParam,
         IntPtr lParam,
         ref bool handled,
+        Action queueFrameUpdate,
         Func<Control?>? maximizeButton,
         Action<bool>? setMaximizeHover,
         Action? toggleMaximize
     )
     {
         const uint WM_SIZE = 0x0005,
+            WM_ACTIVATE = 0x0006,
+            WM_SHOWWINDOW = 0x0018,
+            WM_WINDOWPOSCHANGED = 0x0047,
+            WM_STYLECHANGED = 0x007D,
+            WM_DWMCOMPOSITIONCHANGED = 0x031E,
+            WM_DWMNCRENDERINGCHANGED = 0x031F,
             WM_NCCALCSIZE = 0x0083,
             WM_NCHITTEST = 0x0084,
+            WM_NCPAINT = 0x0085,
+            WM_NCACTIVATE = 0x0086,
             WM_NCMOUSELEAVE = 0x02A2,
             WM_NCLBUTTONDOWN = 0x00A1,
             WM_NCLBUTTONUP = 0x00A2;
@@ -223,8 +265,28 @@ internal static partial class Win32WindowChrome
                 // 每次尺寸变化都按当前状态重钉一次:退出最大化时 DWM 不一定把圆角还回来
                 // (反馈:窗口一缩小就变直角),进入最大化又必须收掉圆角,免得铺满的窗口
                 // 在屏幕四角啃出缺口。幂等且极廉价,不设 handled,尺寸消息照常交给 Avalonia。
-                ApplyCornerPreference(window, hWnd);
+                ApplyFramePreference(window, hWnd);
+                queueFrameUpdate();
                 break;
+            case WM_ACTIVATE:
+            case WM_SHOWWINDOW:
+            case WM_WINDOWPOSCHANGED:
+            case WM_STYLECHANGED:
+            case WM_DWMCOMPOSITIONCHANGED:
+                // 钩子先于 Avalonia 的默认处理运行,后者可能把策略与圆角恢复为默认值。
+                // 延后到本轮原生消息处理完再补应用,不需要手动改变窗口尺寸触发刷新。
+                queueFrameUpdate();
+                break;
+            case WM_DWMNCRENDERINGCHANGED when wParam == IntPtr.Zero && window.WindowState == WindowState.Normal:
+                queueFrameUpdate();
+                break;
+            case WM_NCPAINT:
+                // Avalonia 的 None 外框会吞掉这条消息;这里保留 DWM 绘制,客户区范围仍由 NCCALCSIZE 占满。
+                handled = true;
+                return DefWindowProcW(hWnd, msg, wParam, lParam);
+            case WM_NCACTIVATE:
+                handled = true;
+                return DefWindowProcW(hWnd, msg, wParam, new IntPtr(-1));
             case WM_NCCALCSIZE when wParam != IntPtr.Zero:
                 // 客户区占满窗口(去掉可视的系统标题/边框,保留 DWM 框架语义)。
                 // 最大化时窗口矩形按惯例大出边框宽度,须裁回工作区,否则四周越屏。
@@ -290,6 +352,9 @@ internal static partial class Win32WindowChrome
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static partial long GetWindowLongPtrW(IntPtr hWnd, int index);
 
+    [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW", SetLastError = false)]
+    private static partial IntPtr DefWindowProcW(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static partial long SetWindowLongPtrW(IntPtr hWnd, int index, long value);
 
@@ -308,7 +373,7 @@ internal static partial class Win32WindowChrome
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO info);
 
-    [LibraryImport("dwmapi.dll")]
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute", SetLastError = false)]
     private static partial int DwmSetWindowAttribute(IntPtr hWnd, int attribute, in int value, int size);
 
     [StructLayout(LayoutKind.Sequential)]
