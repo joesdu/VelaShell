@@ -4963,7 +4963,7 @@ Open Settings now to configure it?</value>
     <value>Open Settings</value>
   </data>
   <data name="Local_OpenContainingDirectory" xml:space="preserve">
-    <value>Open containing folder</value>
+    <value>Show in folder</value>
   </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>Open with default editor</value>
