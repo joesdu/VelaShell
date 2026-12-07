@@ -35,6 +35,8 @@ Thanks for taking the time to improve VelaShell. This document records the conve
 - ✅ `dotnet build` (Debug by default) — fine
 - ❌ `dotnet build -c Release` — will always fail locally, no key file
 
+For a local unsigned Release, run the default VS Code build task `build-release` (`Ctrl+Shift+B`). It uses `%LOCALAPPDATA%/Microsoft/dotnet11/dotnet.exe` to build the host with `Release`, `win-x64`, `--self-contained true` and `-p:SignAssembly=false`, writing to `src/VelaShell/bin/Release/net11.0/win-x64/`. `VelaDevAppDir` mirrors the current AI plugin into the same directory. This is a local build directory and does not create an official Release; the existing `build` debugging task remains available.
+
 There is a knock-on effect: `InternalsVisibleTo("VelaShell.Tests")` is declared **only in unsigned builds** (a signed assembly's friend declaration needs the public key). That means **tests only run against Debug**. This is not optional.
 
 ---

@@ -4397,3 +4397,9 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **复用与边界**：单项走原有候选接受入口，保留快捷命令变量询问、取消、凭据历史过滤及迟到结果／焦点／所属标签校验；没有新增出厂快捷键。ShortcutCatalog 先登记单项说明，设置描述与快捷键提示五语言齐全。
 - **定向验证**：最终 Debug 构建 0 警告／0 错误。宿主功能／本地化／派发 77 项、快捷键目录 7 项、Core 本地化 29 项，共 113 项通过，0 失败／0 跳过，TRX 内没有 [SKIP] 环境早退。覆盖无标记／仅目录上报 SSH、真实按钮点击、UTF-8／GBK／fish、输入与会话边界，以及 Tab／Shift+Tab 单项、目录多项缩为单项、Alt+Enter 单项／非前缀历史、填入不执行、多项循环、原生回退、迟到结果、变量与凭据处理。
 - **文档与范围**：同步中英用户手册、中央中英交互规格／设置审计／快捷键参考，6 份中央文档的 120 条相对链接可达。沿用 0.0.3-dev、原始目录、feat/continuous-development 与 upload-review。TRX 保存在被忽略的 TestResults/terminal-usability-0.0.3-dev/，未执行全量回归或真实远端手工验收。
+
+## VS Code 默认 Release 构建任务（2026-12-07）
+
+- **任务与输出**：`.vscode/tasks.json` 新增默认构建任务 `build-release`，可按 Ctrl+Shift+B 运行。Windows 直接使用本机 `%LOCALAPPDATA%/Microsoft/dotnet11/dotnet.exe`，以 Release、win-x64、自包含、SignAssembly=false 构建宿主；输出保持在 `src/VelaShell/bin/Release/net11.0/win-x64/`，并通过 VelaDevAppDir 将本次 AI 插件镜像到同一目录。原有 build、publish、watch 任务保持原配置。
+- **定向验证**：任务 JSON、默认构建组、SDK 路径和 MSBuild 输出属性检查通过；按任务实际参数完成 Release 编译，退出码 0、0 警告／0 错误，用时 56.49 秒。产品版本为 0.0.3-dev，已核对主程序、隔离插件宿主、运行库和 AI 插件；构建日志在被忽略的 `TestResults/vscode-release-task/build.log`。本次只改构建配置与说明，未运行全量回归或新增运行行为验收。
+- **文档与提交**：同步中英 CONTRIBUTING 与中央中英宿主入口说明；中央两份入口文档 54 条相对链接可达。继续在原始目录的 feat/continuous-development 提交并推送 upload-review，配套更新代码草稿 PR #875 与文档草稿 PR #296，不创建正式标签或 GitHub Release。

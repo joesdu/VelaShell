@@ -14,6 +14,36 @@
             "problemMatcher": "$msCompile"
         },
         {
+            "label": "build-release",
+            "command": "dotnet",
+            "windows": {
+                "command": "${env:LOCALAPPDATA}/Microsoft/dotnet11/dotnet.exe"
+            },
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/src/VelaShell/VelaShell.csproj",
+                "--configuration",
+                "Release",
+                "--runtime",
+                "win-x64",
+                "--self-contained",
+                "true",
+                "-p:SignAssembly=false",
+                "-p:VelaDevAppDir=${workspaceFolder}/src/VelaShell/bin/Release/net11.0/win-x64",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary;ForceNoAlign"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
             "label": "publish",
             "command": "dotnet",
             "type": "process",
