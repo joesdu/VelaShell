@@ -191,6 +191,57 @@ public class ElevatedPtyProtocolTests
         Assert.IsNull(ResolveTrustedShellPath("gitbash"));
     }
 
+    [TestMethod]
+    public void StorePowerShellPath_UsesTheHighestMatchingPackageAndIgnoresAliases()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "VelaShell-StoreShell-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string oldPackage = Path.Combine(root, "Microsoft.PowerShell_7.6.0.0_x64__8wekyb3d8bbwe");
+            string newPackage = Path.Combine(root, "Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe");
+            string neutralPackage = Path.Combine(root, "Microsoft.PowerShell_2026.1110.418.0_neutral_~_8wekyb3d8bbwe");
+            string malformedPackage = Path.Combine(root, "Microsoft.PowerShell_not-a-version_x64__8wekyb3d8bbwe");
+            Directory.CreateDirectory(oldPackage);
+            Directory.CreateDirectory(newPackage);
+            Directory.CreateDirectory(neutralPackage);
+            Directory.CreateDirectory(malformedPackage);
+            File.WriteAllText(Path.Combine(oldPackage, "pwsh.exe"), "old");
+            File.WriteAllText(Path.Combine(newPackage, "pwsh.exe"), "new");
+            File.WriteAllText(Path.Combine(neutralPackage, "pwsh.exe"), "neutral");
+            File.WriteAllText(Path.Combine(root, "pwsh.exe"), "execution alias");
+
+            string[] registered = [Path.GetFileName(oldPackage), Path.GetFileName(neutralPackage), Path.GetFileName(malformedPackage)];
+            Assert.AreEqual(Path.Combine(oldPackage, "pwsh.exe"), ResolveStorePowerShellPath(root, registered));
+            string? resolved = ResolveStorePowerShellPath(root, [.. registered, Path.GetFileName(newPackage)]);
+
+            Assert.AreEqual(Path.Combine(newPackage, "pwsh.exe"), resolved);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void StorePowerShellPath_DoesNotUsePathOrUnrelatedPackageNames()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "VelaShell-StoreShell-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string unrelated = Path.Combine(root, "Other.PowerShell_99.0.0.0_x64__8wekyb3d8bbwe");
+            Directory.CreateDirectory(unrelated);
+            File.WriteAllText(Path.Combine(unrelated, "pwsh.exe"), "not PowerShell package");
+
+            Assert.IsNull(ResolveStorePowerShellPath(root, [Path.GetFileName(unrelated)]));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>每次只吐一个字节的流:钉住「一帧可能分好几次读到」的处理。</summary>
     private sealed class OneByteStream(Stream inner) : Stream
     {

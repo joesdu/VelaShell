@@ -287,11 +287,12 @@ internal static class ElevatedPtyProtocol
     /// <para>
     /// 刻意<b>不看 PATH、不看 ComSpec</b>:提权进程的环境变量取自注册表里的用户配置,而 <c>HKCU\Environment</c>
     /// 普通权限的程序就能改 —— 谁往用户 PATH 里塞一个 pwsh.exe、或者把 ComSpec 指向别处,用户在 UAC 上点的「是」
-    /// 就替它点了。所以只认 System32 与 Program Files(两者的路径都来自已知文件夹 API,不来自环境变量)。
+    /// 就替它点了。所以只认 System32、Program Files 和受保护的 WindowsApps 包目录。
     /// </para>
     /// <para>
-    /// 代价:装在用户目录里的 pwsh(Scoop、dotnet tool、商店版的执行别名)不提供管理员入口。
-    /// 主程序用同一个函数决定显示哪些提权入口,所以不会出现「入口在、点了却说找不到」。
+    /// Microsoft Store 版 PowerShell 的 WindowsApps 执行别名只是用户目录里的转发文件,不能作为提权目标;
+    /// 这里按固定的包身份目录名寻找包内真实的 <c>pwsh.exe</c>。主程序用同一个函数决定显示哪些提权入口,
+    /// 所以不会出现「入口在、点了却说找不到」。
     /// </para>
     /// </remarks>
     /// <param name="shellId">白名单里的 shell 标识。</param>
@@ -319,22 +320,95 @@ internal static class ElevatedPtyProtocol
                 try
                 {
                     // 7-preview 或其它版本目录:按目录名倒序挑第一个有 pwsh.exe 的。
-                    return Directory.Exists(root)
-                        ? Directory.GetDirectories(root)
+                    if (Directory.Exists(root)
+                        && Directory.GetDirectories(root)
                                    .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
                                    .Select(d => Path.Combine(d, "pwsh.exe"))
-                                   .FirstOrDefault(File.Exists)
-                        : null;
+                                   .FirstOrDefault(File.Exists) is { } traditional)
+                    {
+                        return traditional;
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    return null;
+                    // WindowsApps is a separate protected root; an unreadable traditional
+                    // install must not hide a valid Store installation.
                 }
+
+                return ResolveStorePowerShellPath(Path.Combine(programFiles, "WindowsApps"), RegisteredPowerShellPackages.GetNames());
             default:
                 return null;
         }
 
         static string? ExistingOrNull(string path) => File.Exists(path) ? path : null;
+    }
+
+    /// <summary>
+    /// 从受保护的 WindowsApps 根目录解析 Microsoft Store 版 PowerShell 的真实可执行文件。
+    /// </summary>
+    /// <remarks>
+    /// 只接受固定包名、包发布者 family name、已识别的处理器架构和可解析的版本号;
+    /// 不接受 WindowsApps 下的执行别名,也不把 PATH 当成可信来源。单独抽出根目录参数便于测试，
+    /// 同时保证管理员宿主和主程序使用完全相同的目录筛选规则。
+    /// </remarks>
+    internal static string? ResolveStorePowerShellPath(string windowsAppsRoot, IEnumerable<string> registeredNames)
+    {
+        ArgumentNullException.ThrowIfNull(windowsAppsRoot);
+        try
+        {
+            if (!Directory.Exists(windowsAppsRoot))
+            {
+                return null;
+            }
+
+            const string prefix = "Microsoft.PowerShell_";
+            const string suffix = "__8wekyb3d8bbwe";
+            string preferredArchitecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
+            {
+                System.Runtime.InteropServices.Architecture.X64 => "x64",
+                System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+                System.Runtime.InteropServices.Architecture.X86 => "x86",
+                System.Runtime.InteropServices.Architecture.Arm => "arm",
+                _ => string.Empty,
+            };
+
+            // Standard desktop processes can open a known package file, but cannot list WindowsApps.
+            var candidates = registeredNames.Where(name => name == Path.GetFileName(name))
+                .Select(name => (Path: Path.Combine(windowsAppsRoot, name), Name: name))
+                .Where(candidate => candidate.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && candidate.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                .Select(candidate => ParseStorePackage(candidate.Path, candidate.Name, prefix, suffix))
+                .Where(candidate => candidate is not null)
+                .Select(candidate => candidate!.Value)
+                .Where(candidate => File.Exists(Path.Combine(candidate.Path, "pwsh.exe")))
+                .OrderByDescending(candidate => string.Equals(candidate.Architecture, preferredArchitecture, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(candidate => candidate.Version)
+                .Select(candidate => Path.Combine(candidate.Path, "pwsh.exe"));
+
+            return candidates.FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        static (string Path, string Architecture, System.Version Version)? ParseStorePackage(
+            string path, string name, string prefix, string suffix)
+        {
+            string package = name[prefix.Length..^suffix.Length];
+            int separator = package.LastIndexOf('_');
+            if (separator <= 0 || separator == package.Length - 1
+                || !System.Version.TryParse(package[..separator], out System.Version? version)
+                || version is null)
+            {
+                return null;
+            }
+
+            string architecture = package[(separator + 1)..];
+            return architecture is "x64" or "x86" or "arm64" or "arm"
+                ? (path, architecture, version)
+                : null;
+        }
     }
 
     private static async ValueTask<int> ReadAtMostAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)

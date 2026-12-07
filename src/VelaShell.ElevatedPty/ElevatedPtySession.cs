@@ -29,7 +29,7 @@ internal sealed class ElevatedPtySession(NamedPipeClientStream pipe, ElevatedPty
         {
             await SendAsync(FrameType.Failed, Encoding.UTF8.GetBytes(
                 $"'{arguments.ShellId}' was not found in a location only administrators can write to "
-                + "(System32 or Program Files), so it cannot be started as administrator.")).ConfigureAwait(false);
+                + "(System32, Program Files, or a protected Microsoft.PowerShell WindowsApps package), so it cannot be started as administrator.")).ConfigureAwait(false);
             return Program.ExitCodes.ShellFailed;
         }
 
