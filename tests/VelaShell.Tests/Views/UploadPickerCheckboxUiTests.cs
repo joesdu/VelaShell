@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -138,10 +140,8 @@ public sealed class UploadPickerCheckboxUiTests
             Assert.IsTrue(ToolTip.GetIsOpen(mapping));
             Assert.IsInstanceOfType<StackPanel>(ToolTip.GetTip(mapping));
             var mappingTip = (StackPanel)ToolTip.GetTip(mapping)!;
-            Assert.AreSequenceEqual(
-                new[] { Strings.Get("Sftp_UploadMappingTipRemote"), "/web", Strings.Get("Sftp_UploadMappingTipLocal"), local },
-                mappingTip.Children.OfType<TextBlock>().Select(text => text.Text).ToArray(),
-                "映射悬停提示按远端标签、完整远端地址、本地标签、完整本地地址依次分行显示。");
+            AssertMappingRows(mappingTip, ["/web", "web", local, "sub"]);
+            AssertMappingRows(mapping, ["/web", "web", local, "sub"]);
             ToolTip.SetIsOpen(mapping, false);
             Click(dialog, mapping);
             await WaitForAsync(dialog, () => dialog.Picker.IsRestoring);
@@ -518,6 +518,76 @@ public sealed class UploadPickerCheckboxUiTests
             Dispatcher.UIThread.RunJobs();
         }
     });
+
+    [TestMethod]
+    [DataRow(false, 1.0, 1160)]
+    [DataRow(false, 1.5, 800)]
+    [DataRow(false, 2.0, 1160)]
+    [DataRow(true, 1.0, 800)]
+    [DataRow(true, 1.5, 1160)]
+    [DataRow(true, 2.0, 800)]
+    public Task MappingRowsAndTooltip_ShowFourLinesAndBoldNames_WithAWiderSidebar(bool light, double scale, double width) => RunAsync(async (_, _, root) =>
+    {
+        string local = Path.Combine(root, "sub");
+        string remote = "/srv/远端业务目录/" + new string('r', 70) + "/remote-name";
+        var context = new UploadPickerContext(Guid.NewGuid(), remote, "deployment");
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        await store.SaveAsync(context, local, [], true);
+        using LocalFilePaneViewModel browser = UnwatchedLocalFileSystem.NewPane();
+        var dialog = new LocalPathPickerDialog(browser, false, store, context)
+        {
+            Width = width,
+            RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark,
+        };
+        try
+        {
+            await dialog.Picker.InitializeAsync();
+            dialog.Show();
+            dialog.SetRenderScaling(scale);
+            Pump(dialog);
+            Button mapping = dialog.MappingList.GetVisualDescendants().OfType<Button>().Single();
+            Assert.AreEqual(360, dialog.FindControl<Border>("MappingArea")!.Bounds.Width);
+            Assert.IsGreaterThan(350, dialog.FindControl<DockPanel>("BrowserArea")!.Bounds.Width);
+            Assert.IsGreaterThan(100, mapping.Bounds.Height, "长路径换行后条目应随内容增高。");
+            AssertMappingRows(mapping, [remote, "remote-name", local, "sub"]);
+            SaveFrame(dialog, $"mapping-rows-{light}-{scale:0.0}-{width:0}.png");
+            ToolTip.SetShowDelay(mapping, 0);
+            dialog.MouseMove(mapping.TranslatePoint(new Point(10, mapping.Bounds.Height / 2), dialog)!.Value);
+            Pump(dialog);
+            Assert.IsTrue(ToolTip.GetIsOpen(mapping));
+            AssertMappingRows((Control)ToolTip.GetTip(mapping)!, [remote, "remote-name", local, "sub"]);
+            ToolTip.SetIsOpen(mapping, false);
+        }
+        finally
+        {
+            await dialog.Picker.FlushAsync();
+            dialog.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    });
+
+    private static void AssertMappingRows(Control source, string[] values)
+    {
+        TextBlock[] rows = [.. source.GetVisualDescendants().OfType<TextBlock>().Where(text => text.Classes.Contains("mapping-detail-row"))];
+        Assert.HasCount(4, rows);
+        string[] labels = [Strings.Get("Sftp_UploadMappingTipRemote"), Strings.Get("Sftp_UploadMappingDirectoryName"),
+            Strings.Get("Sftp_UploadMappingTipLocal"), Strings.Get("Sftp_UploadMappingDirectoryName")];
+        double previousBottom = 0;
+        for (int index = 0; index < rows.Length; index++)
+        {
+            Run[] runs = [.. rows[index].Inlines!.OfType<Run>()];
+            Assert.HasCount(2, runs);
+            Assert.AreEqual(labels[index], runs[0].Text);
+            Assert.AreEqual(values[index], runs[1].Text);
+            Assert.AreEqual(FontWeight.Normal, runs[0].FontWeight);
+            Assert.AreEqual(index % 2 == 1 ? FontWeight.Bold : FontWeight.Normal, runs[1].FontWeight);
+            Assert.AreEqual(TextWrapping.Wrap, rows[index].TextWrapping);
+            Assert.AreEqual(TextTrimming.None, rows[index].TextTrimming);
+            double top = rows[index].TranslatePoint(default, source)!.Value.Y;
+            Assert.IsGreaterThanOrEqualTo(previousBottom, top, "四行按顺序布局且不重叠。");
+            previousBottom = top + rows[index].Bounds.Height;
+        }
+    }
 
     private static MenuItem RightClickMenu(LocalPathPickerDialog dialog, Control control, Point local)
     {

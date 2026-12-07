@@ -10278,8 +10278,9 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>アップロードフォルダーの関連付け</value></data>
   <data name="Sftp_UploadMappingRemote" xml:space="preserve"><value>リモートフォルダー</value></data>
   <data name="Sftp_UploadMappingLocal" xml:space="preserve"><value>ローカルフォルダー</value></data>
-  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>リモート:</value></data>
-  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>ローカル:</value></data>
+  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>リモートディレクトリ: </value></data>
+  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>ローカルディレクトリ: </value></data>
+  <data name="Sftp_UploadMappingDirectoryName" xml:space="preserve"><value>ディレクトリ名: </value></data>
   <data name="Sftp_UploadMappingPath" xml:space="preserve"><value>フォルダーのパス</value></data>
   <data name="Sftp_UploadMappingOpen" xml:space="preserve"><value>フォルダーを開く</value></data>
   <data name="Sftp_UploadMappingChoose" xml:space="preserve"><value>選択</value></data>

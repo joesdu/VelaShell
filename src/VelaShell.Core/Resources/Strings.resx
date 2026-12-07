@@ -10284,8 +10284,9 @@ Send anyway?</value>
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>Bind upload directories</value></data>
   <data name="Sftp_UploadMappingRemote" xml:space="preserve"><value>Remote directory</value></data>
   <data name="Sftp_UploadMappingLocal" xml:space="preserve"><value>Local directory</value></data>
-  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>Remote:</value></data>
-  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>Local:</value></data>
+  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>Remote directory: </value></data>
+  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>Local directory: </value></data>
+  <data name="Sftp_UploadMappingDirectoryName" xml:space="preserve"><value>Directory name: </value></data>
   <data name="Sftp_UploadMappingPath" xml:space="preserve"><value>Directory path</value></data>
   <data name="Sftp_UploadMappingOpen" xml:space="preserve"><value>Open directory</value></data>
   <data name="Sftp_UploadMappingChoose" xml:space="preserve"><value>Select</value></data>

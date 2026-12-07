@@ -4381,3 +4381,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **文档**：五份 resx 同步增加按钮名称、空闲条件和不安全路径提示；中英用户手册与中央中英交互规格、设置审计同时更新。沿用原目录、固定分支 `feat/continuous-development` 和远端 `upload-review`；代码草稿 [PR #875](https://github.com/joesdu/VelaShell/pull/875) 与文档草稿 [PR #296](https://github.com/VelaShell/velashell-docs/pull/296) 配套审查。
 - **定向验证**：`vela-dotnet build tests/VelaShell.Tests/VelaShell.Tests.csproj -c Debug --no-restore -warnaserror --nologo` 最终 0 警告／0 错误。宿主 76 项、Core 72 项，共 148 项通过，0 失败／0 跳过，TRX 内 `[SKIP]` 环境早退为 0。新增 23 个场景涵盖实际按钮鼠标点击、目录与选中／草稿分离、空格／引号／中文、UTF-8／GBK／fish、输入未回显、未知输入、命令运行、备用屏、续行、断开／旧会话与同步频道边界。另复核原有跟随目录、新终端入口、列布局、重跑发送、本地化、版本和 headless 派发约束；四份中央文档 118 条相对链接可达。
 - **渲染证据与范围**：浅深主题在 headless 实际 RenderScaling 100%／150%／200% 下完成位置、尺寸、名称及点击检查，已逐张查看 6 张 Skia 截图。TRX 与截图保存在被忽略的 `TestResults/terminal-directory-0.0.3-dev/`。按用户选择只交付开发版本提交，不创建正式标签或 GitHub Release；未执行全量回归、Release 构建、真实 SSH/SFTP 或物理显示器 DPI 手工验收。
+
+## 上传目录映射四行布局与分栏加宽（2026-12-07）
+
+- **显示布局**：上传文件窗口的目录映射项及悬停提示共用 `UploadMappingDetails` 模板，依次显示「远端目录:[完整目录]」「目录名:[名称]」「本地目录:[完整目录]」「目录名:[名称]」。两处名称值使用 Bold，标签与目录路径保持正常字重；长路径自动换行、不截断。
+- **尺寸与数据**：映射分栏从 240px 加宽到 360px，条目高度随四行内容增长，保留最近选中标记。目录名由各自完整路径派生，识别正反斜杠、尾部分隔符、根目录、盘符根与中文；原位更新路径时同步通知名称变化，不新增持久化字段。
+- **文档与版本**：五份 resx 同步更新远端／本地目录标签并补齐目录名标签；中英手册与中央中英交互规格同时更新。沿用 0.0.3-dev、原始目录、feat/continuous-development 与 upload-review。
+- **定向验证**：Debug 构建 0 警告／0 错误；宿主 68 项、Core 本地化 29 项，共 97 项通过，0 失败／0 跳过，TRX 内无 [SKIP] 环境早退。覆盖映射项与已打开 tip 的四行顺序、完整路径、两处 Bold、内容增高、360px 宽度、800／1160 窗口、目录名派生及变更通知，并复核既有映射选择／滚动／勾选／保存、对话框按钮、本地化与 headless 派发约束。两份中央交互规格 64 条相对链接可达。
+- **渲染证据**：已逐张查看明暗主题在 headless 实际 RenderScaling 100%／150%／200% 下的 6 张映射布局截图；TRX 和截图保存在被忽略的 TestResults/upload-mapping-layout-0.0.3-dev/。未执行全量回归、真实 SSH/SFTP 或物理显示器 DPI 手工验收。

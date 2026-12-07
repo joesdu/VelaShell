@@ -16,14 +16,34 @@ internal sealed class UploadMappingItem(UploadDirectoryMapping mapping, bool isC
     public bool IsCurrent { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = isCurrent;
     public string RemotePath => Mapping.RemotePath;
     public string LocalPath => Mapping.LocalPath;
+    public string RemoteName => DirectoryName(RemotePath);
+    public string LocalName => DirectoryName(LocalPath);
+
+    private static string DirectoryName(string path)
+    {
+        string trimmed = path.TrimEnd('/', '\\');
+        if (trimmed.Length == 0 || (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':'))
+        {
+            return path;
+        }
+        return trimmed[(trimmed.LastIndexOfAny(['/', '\\']) + 1)..];
+    }
 
     public void Update(UploadDirectoryMapping value, bool current)
     {
         string remote = RemotePath;
         string local = LocalPath;
         Mapping = value;
-        if (remote != RemotePath) { this.RaisePropertyChanged(nameof(RemotePath)); }
-        if (local != LocalPath) { this.RaisePropertyChanged(nameof(LocalPath)); }
+        if (remote != RemotePath)
+        {
+            this.RaisePropertyChanged(nameof(RemotePath));
+            this.RaisePropertyChanged(nameof(RemoteName));
+        }
+        if (local != LocalPath)
+        {
+            this.RaisePropertyChanged(nameof(LocalPath));
+            this.RaisePropertyChanged(nameof(LocalName));
+        }
         IsCurrent = current;
     }
 }

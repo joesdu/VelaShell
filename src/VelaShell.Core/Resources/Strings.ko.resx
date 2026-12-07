@@ -10278,8 +10278,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sftp_UploadMappingBindTitle" xml:space="preserve"><value>업로드 폴더 매핑 연결</value></data>
   <data name="Sftp_UploadMappingRemote" xml:space="preserve"><value>원격 폴더</value></data>
   <data name="Sftp_UploadMappingLocal" xml:space="preserve"><value>로컬 폴더</value></data>
-  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>원격:</value></data>
-  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>로컬:</value></data>
+  <data name="Sftp_UploadMappingTipRemote" xml:space="preserve"><value>원격 디렉터리: </value></data>
+  <data name="Sftp_UploadMappingTipLocal" xml:space="preserve"><value>로컬 디렉터리: </value></data>
+  <data name="Sftp_UploadMappingDirectoryName" xml:space="preserve"><value>디렉터리 이름: </value></data>
   <data name="Sftp_UploadMappingPath" xml:space="preserve"><value>폴더 경로</value></data>
   <data name="Sftp_UploadMappingOpen" xml:space="preserve"><value>폴더 열기</value></data>
   <data name="Sftp_UploadMappingChoose" xml:space="preserve"><value>선택</value></data>

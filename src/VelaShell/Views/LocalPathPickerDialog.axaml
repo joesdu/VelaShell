@@ -22,6 +22,30 @@
        尺寸与视图(列表 / 图标)记在 windowLayout 里,下次照旧。 -->
 
   <Window.Resources>
+    <DataTemplate x:Key="UploadMappingDetails" x:DataType="vm:UploadMappingItem">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="mapping-detail-row" TextWrapping="Wrap" FontWeight="Normal"
+                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize10}"
+                   Foreground="{DynamicResource VelaTextSecondary}">
+          <Run Text="{loc:Localize Sftp_UploadMappingTipRemote}" /><Run Text="{Binding RemotePath}" />
+        </TextBlock>
+        <TextBlock Classes="mapping-detail-row" TextWrapping="Wrap" FontWeight="Normal"
+                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
+                   Foreground="{DynamicResource VelaTextPrimary}">
+          <Run Text="{loc:Localize Sftp_UploadMappingDirectoryName}" /><Run Text="{Binding RemoteName}" FontWeight="Bold" />
+        </TextBlock>
+        <TextBlock Classes="mapping-detail-row" TextWrapping="Wrap" FontWeight="Normal"
+                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize10}"
+                   Foreground="{DynamicResource VelaTextSecondary}">
+          <Run Text="{loc:Localize Sftp_UploadMappingTipLocal}" /><Run Text="{Binding LocalPath}" />
+        </TextBlock>
+        <TextBlock Classes="mapping-detail-row" TextWrapping="Wrap" FontWeight="Normal"
+                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
+                   Foreground="{DynamicResource VelaTextPrimary}">
+          <Run Text="{loc:Localize Sftp_UploadMappingDirectoryName}" /><Run Text="{Binding LocalName}" FontWeight="Bold" />
+        </TextBlock>
+      </StackPanel>
+    </DataTemplate>
     <!-- 28px 文件行用紧凑勾选框,不继承 Fluent 模板内部的 32px 高度。 -->
     <ControlTheme x:Key="UploadCheckTheme" TargetType="CheckBox">
       <Setter Property="MinHeight" Value="0" />
@@ -295,7 +319,7 @@
       </Border>
 
       <!-- 每条映射独立决定本地来源、勾选状态和远端上传目标。 -->
-      <Border Name="MappingArea" DockPanel.Dock="Left" Width="240" Padding="12,10"
+      <Border Name="MappingArea" DockPanel.Dock="Left" Width="360" Padding="12,10"
               ContextRequested="OnMappingsContextRequested"
               Background="{DynamicResource VelaBgSidebar}"
               BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,1,0">
@@ -316,25 +340,19 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:UploadMappingItem">
                     <Button Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnMappingClick"
-                            Height="72" Padding="8,4" Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                            Height="NaN" MinHeight="100" Padding="8,6" Margin="0,0,0,6" HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch">
                       <ToolTip.Tip>
                         <StackPanel MaxWidth="600">
-                          <TextBlock Text="{loc:Localize Sftp_UploadMappingTipRemote}" />
-                          <TextBlock Text="{Binding RemotePath}" TextWrapping="Wrap" />
-                          <TextBlock Text="{loc:Localize Sftp_UploadMappingTipLocal}" />
-                          <TextBlock Text="{Binding LocalPath}" TextWrapping="Wrap" />
+                          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource UploadMappingDetails}"
+                                          HorizontalContentAlignment="Stretch" />
                         </StackPanel>
                       </ToolTip.Tip>
                       <StackPanel Spacing="3">
                         <TextBlock Text="{loc:Localize Sftp_UploadMappingCurrent}" IsVisible="{Binding IsCurrent}"
                                    FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" />
-                        <TextBlock Text="{Binding RemotePath}" TextTrimming="CharacterEllipsis"
-                                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
-                                   Foreground="{DynamicResource VelaTextPrimary}" />
-                        <TextBlock Text="{Binding LocalPath}" TextTrimming="CharacterEllipsis"
-                                   FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize10}"
-                                   Foreground="{DynamicResource VelaTextTertiary}" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource UploadMappingDetails}"
+                                        HorizontalContentAlignment="Stretch" />
                       </StackPanel>
                     </Button>
                   </DataTemplate>

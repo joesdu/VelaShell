@@ -16,6 +16,32 @@ public sealed class UploadPickerSelectionTests
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UploadPickerSelectionTests).Assembly);
 
     [TestMethod]
+    [DataRow("/srv/app/", "C:\\work\\out\\", "app", "out")]
+    [DataRow("/", "C:\\", "/", "C:\\")]
+    [DataRow("/srv/目录", "/home/本地", "目录", "本地")]
+    [DataRow("/srv/app", "\\\\server\\share\\folder\\", "app", "folder")]
+    public void MappingNamesUseTheLastDirectoryComponent(string remote, string local, string remoteName, string localName)
+    {
+        var item = new UploadMappingItem(new UploadDirectoryMapping { RemotePath = remote, LocalPath = local }, false);
+        Assert.AreEqual(remoteName, item.RemoteName);
+        Assert.AreEqual(localName, item.LocalName);
+    }
+
+    [TestMethod]
+    public void UpdatingAMappingRefreshesBothDisplayedNamesWithoutReplacingTheItem()
+    {
+        var item = new UploadMappingItem(new UploadDirectoryMapping { RemotePath = "/old", LocalPath = "C:\\old" }, false);
+        var changed = new List<string?>();
+        item.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        item.Update(new UploadDirectoryMapping { RemotePath = "/srv/new", LocalPath = "C:\\work\\new-local" }, true);
+        Assert.AreEqual("new", item.RemoteName);
+        Assert.AreEqual("new-local", item.LocalName);
+        Assert.Contains(nameof(UploadMappingItem.RemoteName), changed);
+        Assert.Contains(nameof(UploadMappingItem.LocalName), changed);
+        Assert.IsTrue(item.IsCurrent);
+    }
+
+    [TestMethod]
     public Task ExactMapping_RestoresItsDirectoryAndChecks_AcrossStoreInstances() => _session.RunOnUiAsync(async () =>
     {
         using var tree = new Tree();
