@@ -4370,3 +4370,14 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **定向验证**：Debug 全解决方案 `-warnaserror` 构建 0 警告／0 错误；Core 13 项、Controls 3 项、AI 25 项、终端逻辑 25 项、终端 Skia 像素 13 项、宿主 UI／设计／本地化 112 项，共 191 项通过，0 失败／0 跳过，无 `[SKIP]` 环境早退。覆盖 12 套主题、自定义强调色预览和重置、模板及弹层输入、隔离插件样式资源实际加载、四种文件栏重命名、迟装高亮器、清除选区及主题切换、真彩色／OSC 8／搜索叠加。浅深两套主题的 100%／150%／200% 使用实际 headless RenderScaling 并读取 Skia 帧，6 张重命名选区截图已目视核对；像素读取按帧的 RGBA／BGRA 格式归一化。未运行全量回归，也未作真实远端服务或物理显示器 DPI 验收。
 - **文档**：同步 DESIGN.md §2.8、中英用户手册与中央中英交互规格；中央两份规格 64 条相对链接检查通过。沿用 0.0.2-dev 和固定分支 `feat/continuous-development`，没有创建工作树或任务分支；本次提交保留 `[skip ci]`，避免触发用户明确排除的全量 CI。
 - **最终 Release**：上述定向检查完成后执行 win-x64 Release 构建，0 警告／0 错误，`SignAssembly=false`。产物位于原目录 `src/VelaShell/bin/Release/net11.0/win-x64/VelaShell.exe`，产品版本 `0.0.2-dev`、程序集版本 `0.0.2.0`；DLL SHA256：`9E5A939C577205100B9DBA0A6CFAC9104B23DF5A0697F462695B541CAF278B7E`。本轮 Release 为构建验证，运行行为证据来自 Debug 定向检查。
+
+## 0.0.3-dev：文件栏目录同步到现有终端（2026-12-07）
+
+- **功能核对**：原有 `FollowTerminal` 是终端目录变化后移动文件浏览器；右键「在此处打开终端」会创建新标签。现有代码没有让所属现有终端进入文件栏当前目录的入口，因此本次增加单次目录同步动作。
+- **交互**：SSH 终端下方文件栏在上传按钮右侧、跟随开关之前增加「终端进入当前目录」按钮，复用 `folder-input` 图标、24×24 命中区、13px 图标与工具栏主题令牌。操作读取 `CurrentPath`，忽略选中行与未提交的路径编辑，发送一次 `cd` 与 Enter 后把焦点交回所属终端；不新建标签、不改变跟随开关、不向同步频道转发。
+- **空闲保护**：复用完整 Shell 集成的 OSC 133/633 空提示符检测，并额外检查本地输入跟踪，防止键入尚未回显时拼入已有命令。运行命令、备用屏、已有输入、续行或没有完整提示符标记时不发送并提示原因。自动目录上报不包含完整提示符标记，未配置完整 Shell 集成的会话也不发送，不自动修改服务器配置。
+- **路径与生命周期**：沿用 `ChangeDirectoryCommand` 的 shell 转义、非 ASCII 路径八进制写法与会话字符集；控制字符路径拒绝发送，`cd` 的错误仍在终端显示。回调绑定所属标签和会话，拆除时清空；断开、关闭或重连更换会话后的旧回调不能发送。独立文件文档、本地栏、FTP、插件协议和占位面板不挂这个入口。
+- **版本摘要**：开发版本从 0.0.2-dev 递增到 0.0.3-dev，AssemblyVersion／FileVersion 同步为 0.0.3。当前分支此前的主题选区高对比、仅 Enter 提交原位重命名、新上传覆盖确认、编辑器自动刷新与保持视图等改动继续包含在本开发版本内，详见前述进展记录。Debug 宿主继续按现有规则使用调试兼容版本 `999999999.999.999-dev` 作为信息版本，实际程序集版本为 0.0.3.0；Terminal／Core 信息版本为 0.0.3-dev。
+- **文档**：五份 resx 同步增加按钮名称、空闲条件和不安全路径提示；中英用户手册与中央中英交互规格、设置审计同时更新。沿用原目录、固定分支 `feat/continuous-development` 和远端 `upload-review`；代码草稿 [PR #875](https://github.com/joesdu/VelaShell/pull/875) 与文档草稿 [PR #296](https://github.com/VelaShell/velashell-docs/pull/296) 配套审查。
+- **定向验证**：`vela-dotnet build tests/VelaShell.Tests/VelaShell.Tests.csproj -c Debug --no-restore -warnaserror --nologo` 最终 0 警告／0 错误。宿主 76 项、Core 72 项，共 148 项通过，0 失败／0 跳过，TRX 内 `[SKIP]` 环境早退为 0。新增 23 个场景涵盖实际按钮鼠标点击、目录与选中／草稿分离、空格／引号／中文、UTF-8／GBK／fish、输入未回显、未知输入、命令运行、备用屏、续行、断开／旧会话与同步频道边界。另复核原有跟随目录、新终端入口、列布局、重跑发送、本地化、版本和 headless 派发约束；四份中央文档 118 条相对链接可达。
+- **渲染证据与范围**：浅深主题在 headless 实际 RenderScaling 100%／150%／200% 下完成位置、尺寸、名称及点击检查，已逐张查看 6 张 Skia 截图。TRX 与截图保存在被忽略的 `TestResults/terminal-directory-0.0.3-dev/`。按用户选择只交付开发版本提交，不创建正式标签或 GitHub Release；未执行全量回归、Release 构建、真实 SSH/SFTP 或物理显示器 DPI 手工验收。

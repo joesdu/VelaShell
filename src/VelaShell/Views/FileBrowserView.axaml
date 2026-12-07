@@ -182,6 +182,17 @@
                            VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button x:Name="SyncDirectoryToTerminalButton"
+                    Classes="toolbar-btn" Width="24" Height="24" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    IsVisible="{Binding CanSyncDirectoryToTerminal}"
+                    Command="{Binding SyncDirectoryToTerminalCommand}"
+                    ToolTip.Tip="{loc:Localize Sftp_SyncDirectoryToTerminal}"
+                    AutomationProperties.Name="{loc:Localize Sftp_SyncDirectoryToTerminal}">
+              <pc:LucideIcon Width="13" Height="13"
+                             Data="{StaticResource Icon.folder-input}"
+                             Foreground="{DynamicResource VelaTextTertiary}" />
+            </Button>
             <!-- 「跟随终端目录」:开启后本会话终端 cd 到新目录时文件浏览器自动同步;关闭则不同步。
                  手动切目录不改开关,终端下次 cd 再同步到最新(见 FileBrowserViewModel.FollowTerminal)。
                  字形用 terminal(`>_`)—— 这颗钮讲的就是「跟不跟终端走」,开/关靠 accent 色区分。

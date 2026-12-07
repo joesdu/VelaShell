@@ -5964,6 +5964,15 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="SetAppear_ContentBgOpacityDesc" xml:space="preserve">
     <value>// すべてのコンテンツ(ターミナル・SFTP・サイドバー)の背後にある画像を覆います。低いほど画像がよく見えます</value>
   </data>
+  <data name="Sftp_SyncDirectoryToTerminal" xml:space="preserve">
+    <value>ターミナルを現在のディレクトリに移動</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
+    <value>ターミナルが空のシェルプロンプトで待機している必要があります。実行中のコマンドを終了するか入力を消去し、完全なシェル統合（OSC 133/633 のプロンプトマーカー）を有効にしてください。作業ディレクトリの通知だけでは待機状態を確認できません。</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
+    <value>フォルダー名に安全に入力できない制御文字が含まれているため、ターミナルのディレクトリは変更されませんでした。</value>
+  </data>
   <data name="Sftp_FollowTerminal" xml:space="preserve">
     <value>ターミナルのディレクトリに追従(現在のパスに同期)</value>
   </data>

@@ -922,6 +922,15 @@
   <data name="Sftp_ForwardRemotePane" xml:space="preserve">
     <value>Forward (remote pane, Alt+→)</value>
   </data>
+  <data name="Sftp_SyncDirectoryToTerminal" xml:space="preserve">
+    <value>Change terminal to current directory</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
+    <value>The terminal must be at an empty shell prompt. Finish the current command or clear the input, and enable full shell integration (OSC 133/633 prompt markers); working-directory reporting alone is not enough.</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
+    <value>The folder name contains control characters that cannot be typed safely. The terminal directory was not changed.</value>
+  </data>
   <data name="Sftp_FollowTerminal" xml:space="preserve">
     <value>Follow terminal directory (sync to the terminal's current path)</value>
   </data>

@@ -975,6 +975,15 @@
   <data name="Sftp_ForwardRemotePane" xml:space="preserve">
     <value>远程栏前进 (Alt+→)</value>
   </data>
+  <data name="Sftp_SyncDirectoryToTerminal" xml:space="preserve">
+    <value>终端进入当前目录</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
+    <value>终端需要停在空提示符上。请结束当前命令或清空输入，并启用完整 Shell 集成（OSC 133/633 提示符标记）；仅开启工作目录上报还不足以确认空闲。</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
+    <value>目录名含有无法安全输入终端的控制字符，终端目录未改变。</value>
+  </data>
   <data name="Sftp_FollowTerminal" xml:space="preserve">
     <value>跟随终端目录(同步到终端当前路径)</value>
   </data>

@@ -5964,6 +5964,15 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="SetAppear_ContentBgOpacityDesc" xml:space="preserve">
     <value>// 모든 콘텐츠(터미널, SFTP, 사이드바) 뒤의 이미지를 덮습니다. 낮을수록 이미지가 잘 보입니다</value>
   </data>
+  <data name="Sftp_SyncDirectoryToTerminal" xml:space="preserve">
+    <value>터미널을 현재 디렉터리로 이동</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
+    <value>터미널이 빈 셸 프롬프트에서 대기 중이어야 합니다. 실행 중인 명령을 종료하거나 입력을 지우고 전체 셸 통합(OSC 133/633 프롬프트 마커)을 활성화하세요. 작업 디렉터리 보고만으로는 대기 상태를 확인할 수 없습니다.</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
+    <value>폴더 이름에 안전하게 입력할 수 없는 제어 문자가 포함되어 있어 터미널 디렉터리를 변경하지 않았습니다.</value>
+  </data>
   <data name="Sftp_FollowTerminal" xml:space="preserve">
     <value>터미널 디렉터리 따라가기(현재 경로에 동기화)</value>
   </data>

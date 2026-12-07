@@ -1626,6 +1626,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// </summary>
     public bool IsAtShellPrompt => CommandBlocks.IsAtShellPrompt(Emulator);
 
+    /// <summary>完整 shell 集成确认终端停在空提示符上,可接收一条新的目录切换命令。</summary>
+    public bool IsIdleAtShellPrompt => CommandBlocks.IsIdleAtPrompt(Emulator);
+
     // ---- 幽灵文本(fish/Warp 式补全叠画)---------------------------------------
     //
     // 纯视觉覆盖层,不进屏幕缓冲;宿主(补全逻辑)只负责设置/清除"完整候选",

@@ -1937,6 +1937,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         tab.WorkingDirectoryChanged += browser.OnTerminalWorkingDirectoryChanged;
         // 右键「在此处打开终端」:终端侧栏的面板挂在 SSH 会话上(插件终端与本地 shell 前面已经排除了)。
         WireOpenTerminalHere(browser, () => tab.Profile);
+        browser.SyncDirectoryToTerminal = directory => SyncFileBrowserDirectoryToTerminal(browser, tab, directory);
 
         _fileBrowserCache[tab.SessionId] = browser;
         FileBrowser = browser;
@@ -7752,6 +7753,34 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         if (profile() is { ConnectionType: ConnectionType.SSH })
         {
             pane.OpenTerminalAt = directory => profile() is { } current ? OpenTerminalHereAsync(current, directory) : Task.CompletedTask;
+        }
+    }
+
+    /// <summary>将文件栏当前目录发送给它所属的终端;缓存面板不能借当前活动标签向另一会话发送。</summary>
+    internal void SyncFileBrowserDirectoryToTerminal(FileBrowserViewModel pane, TerminalTabViewModel tab, string directory)
+    {
+        if (!pane.CanSyncDirectoryToTerminal || pane.SessionId == Guid.Empty || pane.SessionId != tab.SessionId
+            || !tab.IsSshTerminal || !tab.IsConnected || FindDocument(tab) is not { } document)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(directory) || !SilentCommand.CanTypeLiterally(directory))
+        {
+            Toasts.Warning(Strings.Get("Sftp_SyncDirectoryToTerminalUnsafePath"));
+            return;
+        }
+        // 目录上报(OSC 7 / 633 Cwd)不等于完整提示符标记;不能据此判断前台程序可以接收 cd。
+        if (tab.TerminalEmulator is not VelaTerminalControl { IsIdleAtShellPrompt: true }
+            || tab.InputTracker.CurrentInput is not "")
+        {
+            Toasts.Warning(Strings.Get("Sftp_SyncDirectoryToTerminalNotIdle"));
+            return;
+        }
+        string command = ChangeDirectoryCommand.Build(tab.RemoteShellKind, directory, tab.TerminalEmulator.SessionEncoding);
+        if (tab.TrySendCommandText(command, executeAfterSend: true))
+        {
+            Layout.ActivateDocument(document);
+            TerminalFocusRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 

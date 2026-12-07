@@ -117,6 +117,10 @@ public partial class FileBrowserViewModel : ReactiveObject
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshAsync);
         LoadInitialCommand = ReactiveCommand.CreateFromTask(LoadInitialAsync);
         UploadCommand = ReactiveCommand.CreateFromTask(UploadAsync);
+        SyncDirectoryToTerminalCommand = ReactiveCommand.Create(() =>
+        {
+            SyncDirectoryToTerminal?.Invoke(CurrentPath);
+        });
         NewFolderCommand = ReactiveCommand.CreateFromTask(NewFolderAsync);
         NewFileCommand = ReactiveCommand.CreateFromTask(NewFileAsync);
         NewSymbolicLinkCommand = ReactiveCommand.CreateFromTask<RemoteFileInfoViewModel?>(NewSymbolicLinkAsync);
@@ -276,6 +280,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// </summary>
     public void Detach()
     {
+        SyncDirectoryToTerminal = null;
         try
         {
             _lifetime.Cancel();
@@ -385,6 +390,23 @@ public partial class FileBrowserViewModel : ReactiveObject
 
     /// <summary>「在此处打开终端」;参数是目录(目录行的右键菜单传它自己),null = 当前目录(空白处右键)。</summary>
     public ReactiveCommand<string?, RxVoid> OpenTerminalHereCommand { get; }
+
+    /// <summary>由宿主绑定到本面板所属的 SSH 终端,将它切到指定目录;独立文件文档不绑定。</summary>
+    public Action<string>? SyncDirectoryToTerminal
+    {
+        get;
+        set
+        {
+            field = value;
+            this.RaisePropertyChanged(nameof(CanSyncDirectoryToTerminal));
+        }
+    }
+
+    /// <summary>本面板是否有关联的终端可接收当前目录。</summary>
+    public bool CanSyncDirectoryToTerminal => SyncDirectoryToTerminal is not null;
+
+    /// <summary>让关联终端进入当前浏览目录,不使用选中行或尚未提交的路径编辑内容。</summary>
+    public ReactiveCommand<RxVoid, RxVoid> SyncDirectoryToTerminalCommand { get; }
 
     /// <summary>
     /// 定位到一个远端条目之后触发(参数是已选中的那一行),视图据此把它滚进可见区。

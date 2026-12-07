@@ -975,6 +975,15 @@
   <data name="Sftp_ForwardRemotePane" xml:space="preserve">
     <value>遠端欄前進 (Alt+→)</value>
   </data>
+  <data name="Sftp_SyncDirectoryToTerminal" xml:space="preserve">
+    <value>終端進入目前目錄</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
+    <value>終端需要停在空提示符上。請結束目前命令或清空輸入，並啟用完整 Shell 整合（OSC 133/633 提示符標記）；僅開啟工作目錄回報仍不足以確認閒置。</value>
+  </data>
+  <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
+    <value>目錄名稱含有無法安全輸入終端的控制字元，終端目錄未變更。</value>
+  </data>
   <data name="Sftp_FollowTerminal" xml:space="preserve">
     <value>跟隨終端機目錄(同步到終端機目前路徑)</value>
   </data>
