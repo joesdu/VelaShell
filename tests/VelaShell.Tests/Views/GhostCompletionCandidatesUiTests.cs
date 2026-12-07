@@ -25,7 +25,9 @@ public sealed class GhostCompletionCandidatesUiTests
     private static readonly string[] Names = ["aaa", "aaaa", "aaaaa", "aabbb", "abbbb", "aaabbb"];
 
     [TestMethod]
-    public Task TabPriority_SingleGhostOpensAOneItemList_AndWaitsForEnter() => Session.RunOnUiAsync(async () =>
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task TabPriority_SingleGhostInsertsDirectlyWithoutAList(bool reverse) => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness(directories: false);
         h.Control.TabPrioritizesGhostCompletion = true;
@@ -33,13 +35,40 @@ public sealed class GhostCompletionCandidatesUiTests
         h.Type("cd a");
         await WaitAsync(() => h.Control.HasGhost);
         Assert.IsFalse(h.View.SuggestPopupOpenForTest);
-        h.Key(Key.Tab);
-        Assert.IsTrue(h.View.SuggestPopupOpenForTest);
-        Assert.HasCount(1, h.Items);
-        h.Key(Key.Tab);
-        Assert.AreEqual("cd a", h.Tab.InputTracker.CurrentInput);
-        h.Key(Key.Enter);
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+        h.Key(Key.Tab, reverse ? RawInputModifiers.Shift : RawInputModifiers.None);
         Assert.AreEqual("cd aaaaa", h.Tab.InputTracker.CurrentInput);
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.AreEqual(0, submissions);
+        await Task.Delay(140);
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task SingleDirectoryCandidate_StaysInlineAndTabInsertsWithoutExecuting(bool narrowAnOpenList) => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.Control.TabPrioritizesGhostCompletion = true;
+        if (narrowAnOpenList)
+        {
+            h.Type("cd aa");
+            await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length == 5);
+            h.Type("ab");
+            Assert.IsFalse(h.View.SuggestPopupOpenForTest, "收窄成单项时立即收起列表。");
+        }
+        else h.Type("cd aaab");
+        await WaitAsync(() => h.Control.CurrentGhostRemainder() == "bb");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.AreEqual("cd aaab", h.Tab.InputTracker.CurrentInput);
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+        h.Key(Key.Tab);
+        Assert.AreEqual("cd aaabbb", h.Tab.InputTracker.CurrentInput);
+        Assert.AreEqual(0, submissions);
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
     });
 
     [TestMethod]
@@ -132,9 +161,28 @@ public sealed class GhostCompletionCandidatesUiTests
         Assert.AreEqual(Strings.Get("Svc_CommandHistory"), h.View.FindControl<TextBlock>("SuggestTitle")!.Text);
         Assert.IsTrue(h.Items.All(item => item.Source == Strings.Get("Svc_History")));
         h.Type("cd a");
-        await WaitAsync(() => h.Items.Length == 1);
-        Assert.AreEqual("cd aaaaa", h.Items[0].Text);
+        await WaitAsync(() => !h.View.SuggestPopupOpenForTest && h.Control.CurrentGhostRemainder() == "aaaa");
+        Assert.AreEqual("cd a", h.Tab.InputTracker.CurrentInput, "仅过滤到单项不自动填入。");
         Assert.AreEqual(0, h.DirectoryRequests, "主动历史入口不能混入文件系统或快捷命令。");
+        h.Key(Key.Enter, RawInputModifiers.Alt);
+        await WaitAsync(() => h.Tab.InputTracker.CurrentInput == "cd aaaaa");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("status")]
+    public Task AltEnter_OnlyHistoryMatchInsertsWithoutAListOrEnter(string input) => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness(directories: false);
+        h.History.Record("git status");
+        if (input.Length > 0) h.Type(input);
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+        h.Key(Key.Enter, RawInputModifiers.Alt);
+        await WaitAsync(() => h.Tab.InputTracker.CurrentInput == "git status");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.AreEqual(0, submissions);
     });
 
     [TestMethod]

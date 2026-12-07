@@ -979,7 +979,7 @@
     <value>終端進入目前目錄</value>
   </data>
   <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
-    <value>終端需要停在空提示符上。請結束目前命令或清空輸入，並啟用完整 Shell 整合（OSC 133/633 提示符標記）；僅開啟工作目錄回報仍不足以確認閒置。</value>
+    <value>請先回到終端的命令提示符並清空目前輸入，再切換目錄。</value>
   </data>
   <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
     <value>目錄名稱含有無法安全輸入終端的控制字元，終端目錄未變更。</value>
@@ -11012,9 +11012,10 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
     <value>返回</value>
   </data>
   <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab 優先幽靈補全</value></data>
-  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>有候選時，Tab / Shift+Tab 循環選擇，Enter 填入；沒有候選時使用 shell 原生補全。</value></data>
-  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>循環選擇幽靈補全候選</value></data>
-  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>開啟 Tab 優先且有可用候選</value></data>
+  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>只有一個候選時，Tab / Shift+Tab 直接填入；多個候選時循環選擇，Enter 填入；沒有候選時使用 shell 原生補全。</value></data>
+  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>填入唯一幽靈候選或循環選擇</value></data>
+  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>開啟 Tab 優先；單項直接填入</value></data>
+  <data name="Sc_NoteSingleSuggestion" xml:space="preserve"><value>僅一項時直接填入，不彈清單</value></data>
   <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 優先關閉或無候選</value></data>
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>目錄</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>建議清單或行內幽靈可見時</value></data>

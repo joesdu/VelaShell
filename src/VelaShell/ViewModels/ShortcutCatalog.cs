@@ -274,7 +274,7 @@ public static class ShortcutCatalog
             ),
             Group("Sc_GroupCompletion",
                 [
-                    Item("Sc_CompletionPopup", [Alt, "Enter"]),
+                    Item("Sc_CompletionPopup", [Alt, "Enter"], "Sc_NoteSingleSuggestion"),
                     Item("Sc_SuggestNext", ["Down"], "Sc_NoteSuggestOpen"),
                     Item("Sc_SuggestPrev", ["Up"], "Sc_NoteSuggestOpen"),
                     Item("Sc_SuggestAccept", ["Enter"], "Sc_NoteSuggestOpen"),

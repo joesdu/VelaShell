@@ -24,7 +24,7 @@ using VelaShell.Views;
 
 namespace VelaShell.Tests.Views;
 
-/// <summary>文件栏当前目录到关联终端的单次切换:实际按钮、提示符保护、发送字节与会话归属。</summary>
+/// <summary>文件栏当前目录到关联终端的单次切换:普通 SSH、实际按钮、输入保护、发送字节与会话归属。</summary>
 [TestClass]
 [TestCategory("FileBrowser")]
 public sealed class FileBrowserTerminalDirectoryTests
@@ -53,7 +53,7 @@ public sealed class FileBrowserTerminalDirectoryTests
                 Name = "selected", FullPath = "/selected", IsDirectory = true, Size = 0,
                 Permissions = "drwxr-xr-x", LastModified = DateTime.UnixEpoch, Owner = "u", Group = "g",
             }));
-            Feed(scenario.Control, Prompt);
+            Feed(scenario.Control, "$ ");
             var flags = new List<(bool Suppressed, bool Programmatic)>();
             scenario.Control.TypedInput += _ => flags.Add((scenario.Tab.IsSyncForwardSuppressed, scenario.Tab.IsProgrammaticInput));
 
@@ -69,7 +69,6 @@ public sealed class FileBrowserTerminalDirectoryTests
     });
 
     [TestMethod]
-    [DataRow("no-markers")]
     [DataRow("running")]
     [DataRow("echoed-input")]
     [DataRow("alternate-screen")]
@@ -81,7 +80,7 @@ public sealed class FileBrowserTerminalDirectoryTests
         Scenario scenario = Create();
         try
         {
-            Feed(scenario.Control, state == "no-markers" ? "$ " : Prompt);
+            Feed(scenario.Control, Prompt);
             switch (state)
             {
                 case "running": Feed(scenario.Control, "cat\r\n\e]133;C\e\\"); break;
@@ -97,6 +96,22 @@ public sealed class FileBrowserTerminalDirectoryTests
 
             Assert.IsEmpty(scenario.Sent);
             Assert.AreEqual(Strings.Get("Sftp_SyncDirectoryToTerminalNotIdle"), scenario.Host.Toasts.Toasts.Single().Message);
+        }
+        finally { await scenario.Tab.DisposeAsync(); }
+    });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task PlainSshAndDirectoryReportingOnlyCanChangeDirectory(bool reportDirectory) => Session.RunOnUiAsync(async () =>
+    {
+        Scenario scenario = Create();
+        try
+        {
+            Feed(scenario.Control, reportDirectory ? "\e]7;file://test.invalid/home/u\e\\$ " : "$ ");
+            await scenario.Pane.SyncDirectoryToTerminalCommand.Execute().FirstAsync();
+            Assert.AreEqual("cd '/srv/app'\r", Sent(scenario));
+            Assert.IsEmpty(scenario.Host.Toasts.Toasts);
         }
         finally { await scenario.Tab.DisposeAsync(); }
     });
@@ -215,7 +230,7 @@ public sealed class FileBrowserTerminalDirectoryTests
                 Directory.CreateDirectory(artifacts);
                 bitmap.Save(Path.Combine(artifacts, $"file-browser-terminal-{themeId}-{scale:0.0}.png"), PngBitmapEncoderOptions.Default);
             }
-            Feed(scenario.Control, Prompt);
+            Feed(scenario.Control, "$ ");
             Point point = button.TranslatePoint(new Point(12, 12), window) ?? throw new AssertFailedException("未取得按钮位置。");
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);

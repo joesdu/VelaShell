@@ -729,6 +729,7 @@ public partial class TerminalTabView : UserControl
             }
             else
             {
+                if (filtered.Length == 1) CloseSuggestPopup(suppress: false);
                 _suggestions = filtered;
                 _suggestionInput = input;
                 if (SuggestPopup.IsOpen)
@@ -796,7 +797,7 @@ public partial class TerminalTabView : UserControl
 
     private bool IsAttachedToVisualTree() => VisualRoot is not null;
 
-    private async Task UpdateSuggestionsAsync(string prefix, int max, bool openPanel, bool historyOnly = false)
+    private async Task UpdateSuggestionsAsync(string prefix, int max, bool openPanel, bool historyOnly = false, bool acceptSingle = false)
     {
         if (_suggestVm?.SuggestionProvider is not { } provider)
         {
@@ -824,10 +825,10 @@ public partial class TerminalTabView : UserControl
             // 线程亲和性异常会被静默吞掉,表现为"弹层时灵时不灵")。
             if (!Dispatcher.UIThread.CheckAccess())
             {
-                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList));
+                Dispatcher.UIThread.Post(() => ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList, acceptSingle));
                 return;
             }
-            ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList);
+            ApplySuggestions(seq, prefix, items, openPanel, historyOnly, autoList, acceptSingle);
         }
         catch
         {
@@ -848,7 +849,7 @@ public partial class TerminalTabView : UserControl
         }
     }
 
-    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly, bool autoList = false)
+    private void ApplySuggestions(int seq, string prefix, IReadOnlyList<CommandSuggestion> items, bool openPanel, bool historyOnly, bool autoList = false, bool acceptSingle = false)
     {
         // 键入速度快于查询时只应用最后一次结果;期间行内容变了(seq 落后)直接丢弃。
         if (seq != _suggestSeq || prefix != EffectiveInput())
@@ -889,13 +890,15 @@ public partial class TerminalTabView : UserControl
             ClearGhost();
             return;
         }
-        bool showPanel = openPanel || (autoList && items.Count > 1 && input != _acceptedCompletionInput);
+        bool showPanel = items.Count > 1 && (openPanel || (autoList && input != _acceptedCompletionInput));
         if (!showPanel)
         {
             CloseSuggestPopup(suppress: false);
             _suggestions = items;
             _suggestionInput = input;
+            _historySuggestions = historyOnly;
             ApplyGhost(input, items);
+            if (acceptSingle && items.Count == 1) AcceptSuggestion(items[0]);
             return;
         }
         _suggestions = items;
@@ -1010,7 +1013,7 @@ public partial class TerminalTabView : UserControl
                 _suppressedInput = null;
                 _acceptedCompletionInput = null;
                 _historySuggestions = true;
-                _ = UpdateSuggestionsAsync(EffectiveInput(), 500, openPanel: true, historyOnly: true);
+                _ = UpdateSuggestionsAsync(EffectiveInput(), 500, openPanel: true, historyOnly: true, acceptSingle: true);
             }
             e.Handled = true;
             return true;
@@ -1048,10 +1051,14 @@ public partial class TerminalTabView : UserControl
             && _termControl?.TabPrioritizesGhostCompletion == true
             && _suggestionInput == EffectiveInput() && _suggestions.Count > 0)
         {
-            if (!SuggestPopup.IsOpen)
+            if (_suggestions.Count == 1)
+            {
+                AcceptSuggestion(_suggestions[0]);
+            }
+            else if (!SuggestPopup.IsOpen)
             {
                 InvalidateSuggestionQuery();
-                ApplySuggestions(_suggestSeq, EffectiveInput(), _suggestions, openPanel: true, _historySuggestions);
+                ApplySuggestions(_suggestSeq, EffectiveInput(), _suggestions, openPanel: true, _historySuggestions, acceptSingle: true);
                 _suggestNavigated = true;
                 if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift) MoveSuggestion(-1);
             }
@@ -1113,9 +1120,10 @@ public partial class TerminalTabView : UserControl
         ApplyGhost(EffectiveInput(), [_suggestions[next]]);
     }
 
-    private void AcceptSuggestion()
+    private void AcceptSuggestion(CommandSuggestion? suggestion = null)
     {
-        if (_termControl is null || SuggestList.SelectedItem is not CommandSuggestion suggestion)
+        suggestion ??= SuggestList.SelectedItem as CommandSuggestion;
+        if (_termControl is null || suggestion is null)
         {
             return;
         }

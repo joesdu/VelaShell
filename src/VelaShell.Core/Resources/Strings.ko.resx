@@ -5968,7 +5968,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>터미널을 현재 디렉터리로 이동</value>
   </data>
   <data name="Sftp_SyncDirectoryToTerminalNotIdle" xml:space="preserve">
-    <value>터미널이 빈 셸 프롬프트에서 대기 중이어야 합니다. 실행 중인 명령을 종료하거나 입력을 지우고 전체 셸 통합(OSC 133/633 프롬프트 마커)을 활성화하세요. 작업 디렉터리 보고만으로는 대기 상태를 확인할 수 없습니다.</value>
+    <value>셸 프롬프트로 돌아가 현재 입력을 지운 후 디렉터리를 변경하세요.</value>
   </data>
   <data name="Sftp_SyncDirectoryToTerminalUnsafePath" xml:space="preserve">
     <value>폴더 이름에 안전하게 입력할 수 없는 제어 문자가 포함되어 있어 터미널 디렉터리를 변경하지 않았습니다.</value>
@@ -10527,9 +10527,10 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>뒤로</value>
   </data>
   <data name="SetTerm_TabGhostPriority" xml:space="preserve"><value>Tab 키로 고스트 완성 우선</value></data>
-  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>후보가 있으면 Tab / Shift+Tab으로 순환하고 Enter로 입력합니다. 후보가 없으면 셸의 완성을 사용합니다.</value></data>
-  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>고스트 완성 후보 순환</value></data>
-  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>Tab 우선이 켜져 있고 후보가 있을 때</value></data>
+  <data name="SetTerm_TabGhostPriorityDesc" xml:space="preserve"><value>후보가 하나면 Tab / Shift+Tab으로 바로 입력합니다. 여러 후보는 순환하여 Enter로 입력하고, 후보가 없으면 셸 완성을 사용합니다.</value></data>
+  <data name="Sc_SuggestTabCycle" xml:space="preserve"><value>단일 고스트 후보 입력 또는 후보 순환</value></data>
+  <data name="Sc_NoteTabGhostPriority" xml:space="preserve"><value>Tab 우선 사용 시 단일 후보는 바로 입력</value></data>
+  <data name="Sc_NoteSingleSuggestion" xml:space="preserve"><value>일치 항목이 하나면 목록 없이 바로 입력</value></data>
   <data name="Sc_NoteTabNativeFallback" xml:space="preserve"><value>Tab 우선이 꺼져 있거나 후보가 없을 때</value></data>
   <data name="Svc_DirectorySuggestions" xml:space="preserve"><value>디렉터리</value></data>
   <data name="Sc_NoteGhostVisible" xml:space="preserve"><value>후보 목록 또는 인라인 고스트가 표시될 때</value></data>

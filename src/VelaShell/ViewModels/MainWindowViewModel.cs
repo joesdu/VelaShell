@@ -7769,8 +7769,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             Toasts.Warning(Strings.Get("Sftp_SyncDirectoryToTerminalUnsafePath"));
             return;
         }
-        // 目录上报(OSC 7 / 633 Cwd)不等于完整提示符标记;不能据此判断前台程序可以接收 cd。
-        if (tab.TerminalEmulator is not VelaTerminalControl { IsIdleAtShellPrompt: true }
+        // 普通 SSH 会话无需提示符标记;已有标记时继续利用它拦住已知忙碌状态。
+        if (tab.TerminalEmulator is VelaTerminalControl { CanAcceptDirectoryChange: false }
             || tab.InputTracker.CurrentInput is not "")
         {
             Toasts.Warning(Strings.Get("Sftp_SyncDirectoryToTerminalNotIdle"));
