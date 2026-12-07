@@ -630,7 +630,7 @@ public sealed class LocalFilePaneViewModelTests
         using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
         await vm.NavigateToAsync(work);
         List<string> opened = [];
-        vm.OpenLocalFile = path =>
+        vm.OpenLocalDirectory = path =>
         {
             opened.Add(path);
             return Task.CompletedTask;
@@ -656,7 +656,7 @@ public sealed class LocalFilePaneViewModelTests
         using var vm = new LocalFilePaneViewModel(new TransferOptions(), fs, new FakeLocalRootProvider());
         await vm.NavigateToAsync(work);
         List<string> opened = [];
-        vm.OpenLocalFile = path =>
+        vm.OpenLocalDirectory = path =>
         {
             opened.Add(path);
             return Task.CompletedTask;

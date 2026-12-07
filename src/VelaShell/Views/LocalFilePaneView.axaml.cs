@@ -39,6 +39,7 @@ public partial class LocalFilePaneView : UserControl
                 vm.ConfirmDelete = ConfirmAsync;
                 vm.PromptForText = PromptForTextAsync;
                 vm.OpenLocalFile = OpenLocalFileAsync;
+                vm.OpenLocalDirectory = OpenLocalDirectoryAsync;
                 vm.ConfirmReplaceArchive = ConfirmReplaceArchiveAsync;
                 vm.PromptCompress = PromptCompressAsync;
                 vm.PromptArchivePassword = PromptArchivePasswordAsync;
@@ -355,6 +356,16 @@ public partial class LocalFilePaneView : UserControl
             return;
         }
         await top.Launcher.LaunchFileInfoAsync(new(localPath));
+    }
+
+    private async Task OpenLocalDirectoryAsync(string localPath)
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null)
+        {
+            return;
+        }
+        await top.Launcher.LaunchDirectoryInfoAsync(new(localPath));
     }
 
     // ── 拖拽发起(本地 → 远端) ────────────────────────────────

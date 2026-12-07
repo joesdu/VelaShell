@@ -157,6 +157,9 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     /// <summary>用默认程序打开本地文件,或进入某个目录。</summary>
     public ReactiveCommand<LocalFileEntry, RxVoid> OpenItemCommand { get; }
 
+    /// <summary>由宿主提供、用于在系统文件管理器中打开本地目录。</summary>
+    public Func<string, Task>? OpenLocalDirectory { get; set; }
+
     /// <summary>在系统文件管理器中打开所选文件所在的目录,或打开所选目录本身。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenContainingDirectoryCommand { get; }
 
@@ -1201,7 +1204,7 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     private async Task OpenContainingDirectoryAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (SelectedEntries.Count != 1 || OpenLocalFile is null)
+        if (SelectedEntries.Count != 1 || OpenLocalDirectory is null)
         {
             return;
         }
@@ -1215,7 +1218,7 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         string directory = entry.IsDirectory
             ? entry.FullPath
             : Path.GetDirectoryName(entry.FullPath) ?? CurrentPath;
-        await OpenLocalFile(directory);
+        await OpenLocalDirectory(directory);
     }
 }
 
