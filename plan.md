@@ -4620,3 +4620,13 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   `SessionExportRequest.GroupName` 原本只是拼进建议文件名的分组名,现在单条导出时放连接名,文件名成了 `velashell-<连接名>-<日期>.json`(文档注释已改)。
 - 测试:`SessionTreeGroupOperationsTests` 新增单条导出只带这一条且带连接名、分组行与未选中时不可用;`SessionTreeMenusUiTests.SessionRowMenu_HasExportThisConnection` 右键连接行,断言菜单里有这一项、可见可点、文案对。
 - 手册中英两份补一句;velashell-docs 交互与界面规格 §3、§12 与会话导入第七节中英同步。
+
+## 405. 商店版不带管理员终端:MSIX 去掉 `allowElevation` (2026-12-08)
+
+商店认证卡了好几天,根因是包清单里声明的受限能力 `allowElevation`(#854 管理员终端加上的)。微软的能力声明文档写明这一项「提交商店的应用多数情况下不会被批准」。
+
+- `build/msix/AppxManifest.template.xml` 去掉 `allowElevation`,注释写明为什么不能加回来。
+- `build/msix/Build-Msix.ps1` 发布后删掉包布局顶层的 `VelaShell.ElevatedPty.*`,删完还在就抛错。宿主不需要另加判断:提权宿主不在时 `ElevatedShellSupport.GetAvailability()` 本来就返回 `HostMissing`,「▾」菜单的管理员一节、本地栏右键的管理员项、命令面板的 `local.<id>.admin`、设置里的开关全部不出现,布局里记着的管理员标签也不还原。
+- 便携版与 exe 安装版不受影响。
+- 手册中英两份在 7.1 与排障表补「商店版没有这项功能」;velashell-docs 交互与界面规格、设置项审计中英同步。
+- 后续:管理员终端改成插件(从插件市场装,不进商店包),见 `feature-plan.md`。

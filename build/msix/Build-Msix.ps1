@@ -286,6 +286,14 @@ foreach ($rid in $Runtimes) {
 
     Get-ChildItem $layout -Recurse -File -Filter '*.pdb' | Remove-Item -Force
 
+    # 商店版不带管理员终端(#854):包清单不声明 allowElevation(商店不批),包里也就不该有
+    # 要靠 runas 拉起的提权宿主。删掉它,宿主判定为 HostMissing,管理员入口全部不出现。
+    # 只删顶层那几个文件(exe / dll / deps.json / runtimeconfig.json),不碰 plugins/ 等子目录。
+    Get-ChildItem $layout -File -Filter 'VelaShell.ElevatedPty.*' | Remove-Item -Force
+    if (Test-Path (Join-Path $layout 'VelaShell.ElevatedPty.exe')) {
+        throw '提权宿主还在包里:商店版不能带 VelaShell.ElevatedPty.exe'
+    }
+
     New-MsixAssets -AssetsDirectory (Join-Path $layout 'Assets')
     New-AppxManifest -Destination (Join-Path $layout 'AppxManifest.xml') `
                      -MsixVersion $msixVersion -Architecture $arch

@@ -316,6 +316,8 @@ Linux/macOS 当前没有这些入口（「▾」和本地终端按钮都不显�
 
 **不想看到管理员入口：** 在「设置 → 终端 → 本地终端」关掉「提供「以管理员身份运行」入口」。企业要统一禁用时，在注册表 `HKLM\SOFTWARE\Policies\VelaShell`（或 `HKCU\…`）下写 DWORD `DisableElevatedLocalShell=1`，所有入口和这个开关都会消失。VelaShell 本身已经以管理员身份运行时，普通本地终端已经是管理员权限，这些入口同样不显示。
 
+**Microsoft Store 版没有这项功能：** 商店不批准应用声明提权能力（`allowElevation`），所以商店版不带管理员终端，上面这些入口和设置项都不出现。需要时改用 GitHub Releases 上的便携版或 exe 安装版。
+
 管理员终端和 `sudo` 一样，需要你在 UAC 上逐次同意；同意后，在这个标签里执行的命令会以管理员身份改动本机，命令执行前请先看清标签上的盾牌。PowerShell 照常加载你的个人配置脚本（`$PROFILE`），不想加载时在终端里改用 `-NoProfile` 另开一个 shell。
 
 **步骤与结果：** 输入命令按 Enter 交给当前终端，输出显示在该标签中。远端命令消耗服务器权限和资源；本地命令操作本机。打开 SSH 侧边文件栏不会把本地终端“切到远端”，切换标签也不会把已经运行的命令搬到另一台机器。
@@ -1281,7 +1283,7 @@ VelaShell.exe -f "C:\Temp\session.xsh"
 | 自动重连不再继续 | 次数已达、主动退出、需认证或指纹裁决 | 手动重连并检查原因；指纹独立核对，不关闭校验 |
 | 指纹突然改变 | 重装/轮换或冒名/错误路由 | 暂停登录，向管理员核对新旧指纹及变更，不直接删记录接受 |
 | 本地终端入口没有（标签栏没有「▾」、空工作区没有本地终端按钮） | 非 Windows 或相关 shell 未安装 | 当前 Windows 动态探测；Linux/macOS 无该入口，勿按远端 shell 排障 |
-| 没有「以管理员身份打开」 | 设置里关了；组策略 `DisableElevatedLocalShell` 禁用；VelaShell 本身已是管理员；shell 不在可信目录 | 依次检查「设置 → 终端 → 本地终端」、`HKLM\SOFTWARE\Policies\VelaShell` 与 `HKCU\SOFTWARE\Policies\VelaShell`；用户目录里的 pwsh 没有管理员版本是有意的，Store 版需使用受保护包目录中的真实 `pwsh.exe` |
+| 没有「以管理员身份打开」 | 用的是 Microsoft Store 版（不带这项功能）；设置里关了；组策略 `DisableElevatedLocalShell` 禁用；VelaShell 本身已是管理员；shell 不在可信目录 | 依次检查「设置 → 终端 → 本地终端」、`HKLM\SOFTWARE\Policies\VelaShell` 与 `HKCU\SOFTWARE\Policies\VelaShell`；用户目录里的 pwsh 没有管理员版本是有意的，Store 版需使用受保护包目录中的真实 `pwsh.exe` |
 | 快捷键到不了 nano/bash | 窗口级快捷键先吃键 | 设置 → 快捷键改键/解绑；不要把 Ctrl+K 当命令面板默认键 |
 | Ctrl+C 没中断 | 选区复制例外开启且存在选区 | 取消选区再按；检查终端输入设置 |
 | 输出乱码或表格错位 | 编码不符、缺字/比例字体 | 分别核输出编码和等宽字体，二者不能互相替代 |

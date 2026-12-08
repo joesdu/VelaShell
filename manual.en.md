@@ -316,6 +316,8 @@ Linux/macOS currently have none of these (the ▾ and local-terminal buttons are
 
 **Hiding the administrator entries:** turn off **Offer "Run as administrator"** in Settings → Terminal → Local terminal. To disable them across an organization, set the DWORD `DisableElevatedLocalShell=1` under `HKLM\SOFTWARE\Policies\VelaShell` (or `HKCU\…`). Every entry and the setting itself then disappear. The entries are also hidden when VelaShell itself runs as administrator, because ordinary local terminals already have administrator rights then.
 
+**Not in the Microsoft Store version:** the Store does not approve apps that declare the elevation capability (`allowElevation`), so the Store version ships without administrator terminals and none of the entries or the setting above appear. Use the portable or exe installer build from GitHub Releases if you need them.
+
 Like `sudo`, an administrator terminal needs your UAC approval every time. Once approved, commands in that tab change your computer with administrator rights, so check for the shield before running anything. PowerShell still loads your profile script (`$PROFILE`); if you don't want it, start another shell inside the terminal with `-NoProfile`.
 
 **Steps and result:** Type and press Enter to send a command to the active terminal. Remote commands use server permissions/resources; local commands affect your computer. Opening the SSH side file pane does not turn a local terminal into a remote one. Changing tabs does not move a running command to another machine.
@@ -1280,7 +1282,7 @@ Override username/port/password/private key with `-l/-user`, `-p/-port`, `-pw/-p
 | Automatic reconnect stops | Attempts exhausted, intentional exit, authentication/trust intervention | Reconnect manually and investigate; independently verify fingerprints |
 | Fingerprint changed | Reinstall/rotation, impostor, wrong route | Stop and verify old/new keys and change with administrator; do not simply delete trust |
 | No local-terminal entry (no ▾ on the tab bar, no local-terminal button on the empty workspace) | Non-Windows or missing shell | Windows detects installed shells; Linux/macOS lack this entry |
-| No **Open as administrator** | Turned off in Settings; disabled by the `DisableElevatedLocalShell` policy; VelaShell already runs as administrator; the shell is not in a trusted folder | Check Settings → Terminal → Local terminal, then `HKLM\SOFTWARE\Policies\VelaShell` and `HKCU\SOFTWARE\Policies\VelaShell`; a pwsh in your user folder has no administrator version by design, and Store PowerShell must use the real `pwsh.exe` in its protected package folder |
+| No **Open as administrator** | You are running the Microsoft Store version (it does not include this feature); turned off in Settings; disabled by the `DisableElevatedLocalShell` policy; VelaShell already runs as administrator; the shell is not in a trusted folder | Check Settings → Terminal → Local terminal, then `HKLM\SOFTWARE\Policies\VelaShell` and `HKCU\SOFTWARE\Policies\VelaShell`; a pwsh in your user folder has no administrator version by design, and Store PowerShell must use the real `pwsh.exe` in its protected package folder |
 | Shortcut missing in nano/bash | Window shortcut intercepts it | Remap/unbind in Settings; Ctrl+K is not the default palette shortcut |
 | Ctrl+C does not interrupt | Selection-copy exception and active selection | Clear selection; check input settings |
 | Garbled/misaligned output | Encoding mismatch, missing glyphs, proportional font | Check decoding and monospaced font separately |

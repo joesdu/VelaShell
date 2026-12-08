@@ -15,9 +15,10 @@
     runFullTrust                — 桌面(Win32/Avalonia)应用的必备受限能力,商店自动批准。
     internetClient              — SSH/SFTP 出站连接、检查 GitHub 上的资源。
     privateNetworkClientServer  — 连内网主机(家庭/公司网段)所必需。
-    allowElevation              — 以管理员身份打开本地终端(#854):主程序用 ShellExecuteEx(runas) 拉起包内的
-                                  VelaShell.ElevatedPty.exe,每次都弹 UAC。打包应用不声明这一项就不能请求提权。
-                                  受限能力,提交商店时要写明用途(同上一句)。
+  刻意不声明 allowElevation:微软的能力声明文档写明这一项「提交商店的应用多数情况下不会被批准」,
+  声明了它商店认证就过不去。所以商店版不带「以管理员身份打开本地终端」(#854):Build-Msix.ps1 把
+  VelaShell.ElevatedPty.* 从包里剔掉,宿主发现提权宿主不在(ElevatedShellAvailability.HostMissing)
+  就把全部管理员入口藏起来。别为了这项功能把 allowElevation 加回来。
   刻意不声明 unvirtualizedResources:应用数据根已经统一为用户主目录下的 ~/.velashell，
   不再依赖 %LocalAppData%\VelaShell 的写入或 AppData 虚拟化开关。
 -->
@@ -80,7 +81,6 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="allowElevation" />
     <Capability Name="internetClient" />
     <Capability Name="privateNetworkClientServer" />
   </Capabilities>
