@@ -173,7 +173,7 @@ public sealed class SshSessionOptions
     /// <summary>
     /// 钉住的服务器证书 SHA-256 指纹(十六进制,可带冒号或空格;也认 <c>SHA256:</c> 加 Base64)。
     /// <see langword="null" /> 或空 = 按系统的规则严格校验(证书链可信、名字对得上、在有效期内);
-    /// 填了就只认这一张证书(给自签证书的 stunnel 用),不看证书链与名字。格式见 <see cref="VelaShell.Core.Net.TlsCertificatePin" />。
+    /// 填了就只认这一张证书(给自签证书的 stunnel 用),不看证书链与名字。格式见 <see cref="Net.TlsCertificatePin" />。
     /// </summary>
     public string? TlsCertificateFingerprint { get; set; }
 
