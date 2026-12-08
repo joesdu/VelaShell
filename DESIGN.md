@@ -291,8 +291,13 @@ shadow on a `ClipToBounds="True"` content border. Maximized and full-screen wind
 underlay. The main window (`window-main`) keeps the framework template: opaque, with native DWM
 shadows and rounded corners in normal state, and no transparent inset. Its non-client rendering
 policy is reapplied after native style updates; maximized and full-screen windows disable that
-policy and use square corners. No glass frame is extended into the client area. Saved sizes, snap
-layouts and edge resizing retain their existing geometry. macOS keeps native shadows and Wayland
+policy and use square corners. Normal state extends the DWM frame by one physical pixel on each
+edge: enabling non-client rendering alone does not establish a shadow-casting frame after
+`WM_NCCALCSIZE` removes the visible frame. Expanded states clear the extension. Cache successful
+extensions, and invalidate them on frame/style/composition changes or showing the window again;
+ordinary moves and resizes must not repeatedly recreate the frame. No transparent outer margin or
+negative glass margins are added. Saved sizes, snap layouts and edge resizing retain their existing
+geometry. macOS keeps native shadows and Wayland
 uses its decorations layer.
 
 | Theme | Token value |

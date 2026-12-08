@@ -10,7 +10,7 @@ namespace VelaShell.Tests.Views;
 public sealed partial class Win32WindowChromeNativeTests
 {
     [TestMethod]
-    public void RenderingPolicy_TogglesOnAHiddenWindow_WithoutChangingGeometryOrFocus()
+    public void RenderingPolicyAndFrameExtension_ToggleOnAHiddenWindow_WithoutChangingGeometryOrFocus()
     {
         nint foreground = GetForegroundWindow();
         nint window = CreateWindowExW(0x08000000, "STATIC", null, 0x80C40000, 0, 0, 160, 100, 0, 0, 0, 0);
@@ -23,11 +23,13 @@ public sealed partial class Win32WindowChromeNativeTests
             {
                 int setResult = Win32WindowChrome.SetNonClientRendering(window, expanded);
                 Assert.AreEqual(0, setResult);
+                int frameResult = Win32WindowChrome.SetFrameExtension(window, !expanded);
+                Assert.AreEqual(0, frameResult);
                 int getResult = DwmGetWindowAttribute(window, 1, out int enabled, sizeof(int));
                 Assert.AreEqual(0, getResult);
                 Assert.AreEqual(expanded ? 0 : 1, enabled, "DWM 的实际绘制状态必须跟随策略。");
                 Assert.IsTrue(GetWindowRect(window, out NativeRect current));
-                Assert.AreEqual(initial, current, "切换投影不能改变窗口或客户区尺寸。");
+                Assert.AreEqual(initial, current, "切换框架不能改变窗口或客户区尺寸。");
                 Assert.IsTrue(GetClientRect(window, out NativeRect currentClient));
                 Assert.AreEqual(initialClient, currentClient);
                 Assert.IsFalse(IsWindowVisible(window));

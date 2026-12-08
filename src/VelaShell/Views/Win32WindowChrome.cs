@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -23,8 +24,9 @@ namespace VelaShell.Views;
 /// 用 DWMWA_WINDOW_CORNER_PREFERENCE 显式声明即可,但必须【跟着窗口状态走】:普通态圆角、
 /// 最大化/全屏直角,见 <see cref="ApplyFramePreference" />。
 ///
-/// 投影通过 DWMWA_NCRENDERING_POLICY 显式启用,不把玻璃框架延伸进客户区:
-/// DwmExtendFrameIntoClientArea 曾造成启动残影,这里保持客户区不透明、没有透明边距。
+/// 非客户区绘制策略本身不保证产生投影;客户区占满窗口时,还需扩展四边各 1 个物理像素的 DWM 框架。
+/// 客户区仍由 Avalonia 不透明绘制,不添加窗口外边距。仅在状态或原生框架失效时重新扩展,
+/// 避免移动、缩放期间反复重建框架。最大化/全屏清零扩展,不使用负边距的整窗玻璃效果。
 /// Avalonia 的 None 外框会吞掉非客户区重绘与激活消息,须在这里交回系统以保留 DWM 绘制。
 /// 原生样式和状态变化结束后合并补应用一次策略,让普通态、最大化与全屏使用对应外观。
 /// 次级窗体不走这条路,仍由透明窗 + WindowChrome.axaml 的独立底层绘制 VelaShadowWindow。
@@ -41,6 +43,7 @@ internal static partial class Win32WindowChrome
         StyleWsMaximizeBox = 0x00010000;
 
     private static readonly HashSet<Window> Attached = [];
+    private static readonly ConditionalWeakTable<Window, FrameExtensionState> FrameExtensions = new();
 
     /// <summary>窗口的 WM_SYSCOMMAND 处理器(系统菜单里加的自定义项),见 <see cref="AddSystemCommandHandler" />。</summary>
     private static readonly Dictionary<Window, Func<uint, bool>> SystemCommands = [];
@@ -100,10 +103,15 @@ internal static partial class Win32WindowChrome
         if (!Attached.Add(window))
         {
             // 从托盘重新 Show 时 Avalonia 会重新应用窗口样式,钩子不重复注册,外观要重新应用。
+            InvalidateFrameExtension(window);
             if (window.TryGetPlatformHandle() is { } existing) ApplyFramePreference(window, existing.Handle);
             return;
         }
-        window.Closed += (_, _) => Attached.Remove(window);
+        window.Closed += (_, _) =>
+        {
+            Attached.Remove(window);
+            FrameExtensions.Remove(window);
+        };
 
         bool frameUpdateQueued = false;
         void QueueFrameUpdate()
@@ -209,6 +217,17 @@ internal static partial class Win32WindowChrome
     {
         bool flat = window.WindowState is WindowState.Maximized or WindowState.FullScreen || IsZoomed(hWnd);
         _ = SetNonClientRendering(hWnd, flat);
+        FrameExtensionState frame = FrameExtensions.GetOrCreateValue(window);
+        bool extend = !flat;
+        if (frame.Handle != hWnd || frame.Extended != extend)
+        {
+            int result = SetFrameExtension(hWnd, extend);
+            if (result >= 0)
+            {
+                frame.Handle = hWnd;
+                frame.Extended = extend;
+            }
+        }
         const int DWMWA_WINDOW_CORNER_PREFERENCE = 33,
             DWMWCP_DONOTROUND = 1,
             DWMWCP_ROUND = 2;
@@ -226,6 +245,19 @@ internal static partial class Win32WindowChrome
         const int DWMWA_NCRENDERING_POLICY = 2, DWMNCRP_DISABLED = 1, DWMNCRP_ENABLED = 2;
         int policy = expanded ? DWMNCRP_DISABLED : DWMNCRP_ENABLED;
         return DwmSetWindowAttribute(hWnd, DWMWA_NCRENDERING_POLICY, in policy, sizeof(int));
+    }
+
+    /// <summary>恢复可供 DWM 投影的最小框架;不修改客户区尺寸或窗口矩形。</summary>
+    internal static int SetFrameExtension(IntPtr hWnd, bool enabled)
+    {
+        int edge = enabled ? 1 : 0;
+        var margins = new MARGINS { Left = edge, Right = edge, Top = edge, Bottom = edge };
+        return DwmExtendFrameIntoClientArea(hWnd, in margins);
+    }
+
+    private static void InvalidateFrameExtension(Window window)
+    {
+        if (FrameExtensions.TryGetValue(window, out FrameExtensionState? frame)) frame.Extended = null;
     }
 
     private static IntPtr WndProc(
@@ -270,14 +302,23 @@ internal static partial class Win32WindowChrome
                 break;
             case WM_ACTIVATE:
             case WM_SHOWWINDOW:
+                if (msg == WM_SHOWWINDOW && wParam != IntPtr.Zero) InvalidateFrameExtension(window);
+                queueFrameUpdate();
+                break;
             case WM_WINDOWPOSCHANGED:
+                if (lParam != IntPtr.Zero && (Marshal.PtrToStructure<WINDOWPOS>(lParam).Flags & 0x0020) != 0)
+                    InvalidateFrameExtension(window);
+                queueFrameUpdate();
+                break;
             case WM_STYLECHANGED:
             case WM_DWMCOMPOSITIONCHANGED:
+                InvalidateFrameExtension(window);
                 // 钩子先于 Avalonia 的默认处理运行,后者可能把策略与圆角恢复为默认值。
                 // 延后到本轮原生消息处理完再补应用,不需要手动改变窗口尺寸触发刷新。
                 queueFrameUpdate();
                 break;
             case WM_DWMNCRENDERINGCHANGED when wParam == IntPtr.Zero && window.WindowState == WindowState.Normal:
+                InvalidateFrameExtension(window);
                 queueFrameUpdate();
                 break;
             case WM_NCPAINT:
@@ -375,6 +416,29 @@ internal static partial class Win32WindowChrome
 
     [LibraryImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute", SetLastError = false)]
     private static partial int DwmSetWindowAttribute(IntPtr hWnd, int attribute, in int value, int size);
+
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmExtendFrameIntoClientArea", SetLastError = false)]
+    private static partial int DwmExtendFrameIntoClientArea(IntPtr hWnd, in MARGINS margins);
+
+    private sealed class FrameExtensionState
+    {
+        public IntPtr Handle;
+        public bool? Extended;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS
+    {
+        public int Left, Right, Top, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS
+    {
+        public IntPtr Handle, InsertAfter;
+        public int X, Y, Width, Height;
+        public uint Flags;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WINRECT

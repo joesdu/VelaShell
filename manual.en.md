@@ -741,7 +741,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 ### 15.2 Appearance
 
-**Window boundaries:** On Windows, dialogs and standalone tools share rounded borders and shadows drawn outside the content clip; shadows are hidden when maximized or full-screen. The main window remains opaque, with system-rounded corners and native shadows in normal state, hidden when maximized or full-screen. There is no extra transparent inset, so snapped windows leave no gaps and its outer edge is the resize edge. Resizing or showing the window again from the tray restores the appearance for its current state. macOS keeps system shadows, Wayland uses its decorations layer, and external X11 shadows depend on the desktop compositor.
+**Window boundaries:** On Windows, dialogs and standalone tools share rounded borders and shadows drawn outside the content clip; shadows are hidden when maximized or full-screen. The main window remains opaque, with system-rounded corners and a native shadow frame in normal state, hidden when maximized or full-screen. There is no extra transparent inset, so snapped windows leave no gaps and its outer edge is the resize edge. The shadow frame is established at startup and follows the current state after resizing or showing the window again from the tray. macOS keeps system shadows, Wayland uses its decorations layer, and external X11 shadows depend on the desktop compositor.
 
 **Message toasts:** Operation feedback at the bottom right uses the current theme's opaque floating surface. Text, borders and shadows update immediately with the theme, covering terminal text and background images underneath. A stripe on the left distinguishes information, warnings and errors.
 
