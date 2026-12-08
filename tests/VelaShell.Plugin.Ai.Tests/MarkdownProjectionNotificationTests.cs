@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
-using Avalonia.VisualTree;
 using LiveMarkdown.Avalonia;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
@@ -31,6 +31,7 @@ public sealed class MarkdownProjectionNotificationTests
     {
         OnUi(async () =>
         {
+            MarkdownSetup.EnsureRegistered();
             var text = new ObservableStringBuilder();
             var renderer = new MarkdownRenderer { MarkdownBuilder = text };
             int hits = 0;
@@ -72,8 +73,7 @@ public sealed class MarkdownProjectionNotificationTests
     {
         OnUi(async () =>
         {
-            using var context = new TestPluginContext();
-            var panel = new ChatPanelView(context, new Configuration.AiSettingsStore(context));
+            MarkdownSetup.EnsureRegistered();
             var text = new ObservableStringBuilder();
             var renderer = new MarkdownRenderer { MarkdownBuilder = text };
             var window = new Window { Width = 480, Height = 320, Content = renderer, RequestedThemeVariant = ThemeVariant.Dark };
@@ -81,28 +81,30 @@ public sealed class MarkdownProjectionNotificationTests
             window.Show();
             try
             {
-                text.Append("行内 $E=mc^2$。\n\n$$\\frac{1}{2}$$\n");
+                text.Append("行内 $E=mc^2$。\n\n$$\n\\frac{1}{2}\n$$\n");
+                await PumpUntilCommittedAsync(renderer, text);
                 await PumpAsync();
-                var formulas = renderer.GetVisualDescendants().OfType<Control>()
-                    .Where(control => control.GetType().FullName == "RaTeX.Avalonia.FormulaControl").ToList();
-                Assert.IsGreaterThanOrEqualTo(2, formulas.Count, "行内与块级公式应生成 RaTeX 控件,而非退回纯文本。");
-                foreach (Control formula in formulas)
-                    Assert.AreEqual(Brushes.White, TextElement.GetForeground(formula));
+                MathPresenter[] Formulas() => [.. renderer.GetLogicalDescendants().OfType<MathPresenter>().Where(p => p.IsRendered)];
+                var formulas = Formulas();
+                Assert.IsGreaterThanOrEqualTo(2, formulas.Length, "行内与块级公式应生成 MathPresenter,而非退回纯文本。");
+                foreach (MathPresenter formula in formulas)
+                    Assert.AreEqual(Brushes.White, TextElement.GetForeground(formula.Formula));
 
                 window.RequestedThemeVariant = ThemeVariant.Light;
                 TextElement.SetForeground(renderer, Brushes.Black);
                 await PumpAsync();
-                foreach (Control formula in formulas)
-                    Assert.AreEqual(Brushes.Black, TextElement.GetForeground(formula), "已有公式应跟随前景色变化。");
+                foreach (MathPresenter formula in formulas)
+                    Assert.AreEqual(Brushes.Black, TextElement.GetForeground(formula.Formula), "已有公式应跟随前景色变化。");
 
                 window.RequestedThemeVariant = ThemeVariant.Dark;
                 TextElement.SetForeground(renderer, Brushes.White);
                 text.Append("\n新增 $a+b$。\n");
+                await PumpUntilCommittedAsync(renderer, text);
                 await PumpAsync();
-                formulas = [.. renderer.GetVisualDescendants().OfType<Control>().Where(control => control.GetType().FullName == "RaTeX.Avalonia.FormulaControl")];
-                Assert.IsGreaterThanOrEqualTo(3, formulas.Count, "流式追加应渲染新公式。");
-                foreach (Control formula in formulas)
-                    Assert.AreEqual(Brushes.White, TextElement.GetForeground(formula));
+                formulas = Formulas();
+                Assert.IsGreaterThanOrEqualTo(3, formulas.Length, "流式追加应渲染新公式。");
+                foreach (MathPresenter formula in formulas)
+                    Assert.AreEqual(Brushes.White, TextElement.GetForeground(formula.Formula));
             }
             finally { window.Close(); }
         });
