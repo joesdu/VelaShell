@@ -527,6 +527,10 @@ public sealed class BridgeAgentRunner(
                 throw new InvalidOperationException($"{modelLabel}: {detail}", ex);
             }
 
+            // 协调器可能先拿到报告、跑完最后一轮，子任务线程才来得及发终态快照。
+            // 在退订前补报一次；事件已经送达时，ReportSubagents 会按相同进度去重。
+            if (progress is not null && subagents is not null) ReportSubagents(subagents.Snapshots());
+
             var response = updates.ToChatResponse();
             conversation.History.AddRange(execution.CompletedMessages);
             checkpoints?.Discard(); // 跑完了,不需要续

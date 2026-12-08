@@ -359,7 +359,11 @@ public sealed class ReleaseNotesDialogUiTests
             Assert.Contains("更新与下载", renderer.SelectedText!);
             Assert.DoesNotContain("**", renderer.SelectedText!);
             Assert.DoesNotContain("##", renderer.SelectedText!);
-            Assert.Contains(b => b.Classes.Contains("Heading2Block"), renderer.GetVisualDescendants().OfType<Border>());
+            dialog.UpdateLayout();
+            var heading = renderer.GetVisualDescendants().OfType<MarkdownHeading>().Single();
+            Assert.AreEqual(2, heading.Level);
+            Assert.AreEqual((double)dialog.FindResource("VelaFontSize16")!,
+                heading.GetVisualDescendants().OfType<MarkdownTextBlock>().Single().FontSize);
             Assert.IsNotEmpty(renderer.GetVisualDescendants().OfType<MarkdownTextBlock>());
             Assert.IsEmpty(renderer.GetVisualDescendants().OfType<Image>());
             Assert.IsNull(renderer.LinkContextMenu);

@@ -25,24 +25,24 @@
       <Setter Property="SelectionBrush" Value="{DynamicResource VelaAccentDim}" />
       <Setter Property="SelectionForegroundBrush" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
-    <Style Selector="md|MarkdownRenderer Border.Heading1Block, md|MarkdownRenderer Border.Heading2Block">
+    <Style Selector="md|MarkdownRenderer md|MarkdownHeading[Level=1], md|MarkdownRenderer md|MarkdownHeading[Level=2]">
       <Setter Property="Margin" Value="0,20,0,10" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
       <Setter Property="Padding" Value="0,0,0,8" />
     </Style>
-    <Style Selector="md|MarkdownRenderer Border.Heading1Block md|MarkdownTextBlock,
-                     md|MarkdownRenderer Border.Heading2Block md|MarkdownTextBlock">
+    <Style Selector="md|MarkdownRenderer md|MarkdownHeading[Level=1] md|MarkdownTextBlock,
+                     md|MarkdownRenderer md|MarkdownHeading[Level=2] md|MarkdownTextBlock">
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize16}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="md|MarkdownRenderer Border.Heading3Block">
+    <Style Selector="md|MarkdownRenderer md|MarkdownHeading[Level=3]">
       <Setter Property="Margin" Value="0,14,0,6" />
     </Style>
-    <Style Selector="md|MarkdownRenderer Border.Heading3Block md|MarkdownTextBlock,
-                     md|MarkdownRenderer Border.Heading4Block md|MarkdownTextBlock,
-                     md|MarkdownRenderer Border.Heading5Block md|MarkdownTextBlock,
-                     md|MarkdownRenderer Border.Heading6Block md|MarkdownTextBlock">
+    <Style Selector="md|MarkdownRenderer md|MarkdownHeading[Level=3] md|MarkdownTextBlock,
+                     md|MarkdownRenderer md|MarkdownHeading[Level=4] md|MarkdownTextBlock,
+                     md|MarkdownRenderer md|MarkdownHeading[Level=5] md|MarkdownTextBlock,
+                     md|MarkdownRenderer md|MarkdownHeading[Level=6] md|MarkdownTextBlock">
       <Setter Property="FontSize" Value="{DynamicResource VelaFontSize14}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>

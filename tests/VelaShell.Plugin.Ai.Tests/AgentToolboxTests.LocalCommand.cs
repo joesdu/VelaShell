@@ -180,8 +180,19 @@ public sealed partial class AgentToolboxTests
         await using (run)
         using (context)
         {
+            // 短等返回 Running 时还没有退出码;只等本轮这条命令的完成通知,不重跑。
+            string result = await RunLocalAsync(cli, command, waitSeconds: 0);
+            if (ReadJob(result).State == nameof(CommandJobState.Running))
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                var completed = await run.WaitForCompletionAsync(deadline.Token);
+                result = AgentToolbox.FormatJob(completed.Single());
+            }
+
             // 5.1 把重定向进来的 stderr 当成错误记录、把 $? 置假;只因为这个就报退出码 1 是误报
-            Assert.AreEqual(expected, ReadJob(await RunLocalAsync(cli, command, waitSeconds: 30)).Exit);
+            var terminal = ReadJob(result);
+            Assert.AreEqual(expected == 0 ? nameof(CommandJobState.Succeeded) : nameof(CommandJobState.Failed), terminal.State, result);
+            Assert.AreEqual(expected, terminal.Exit, result);
         }
     }
 
