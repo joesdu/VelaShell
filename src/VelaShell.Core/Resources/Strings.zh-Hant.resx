@@ -10575,6 +10575,12 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Profile_KeyStoreMachine" xml:space="preserve">
     <value>{0}(電腦層級)</value>
   </data>
+  <data name="Profile_KeyStoreUnnamedKey" xml:space="preserve">
+    <value>未命名的金鑰</value>
+  </data>
+  <data name="Profile_KeyStoreUnnamedKeyAt" xml:space="preserve">
+    <value>未命名的金鑰 · {0}</value>
+  </data>
   <data name="SharedCred_ErrTailscaleUnsupported" xml:space="preserve"><value>Tailscale SSH 使用本機 Tailscale 身分，不能儲存為共用認證。</value></data>
   <data name="Ssh_TailscaleCheckTitle" xml:space="preserve"><value>Tailscale SSH 驗證</value></data>
   <data name="Ssh_TailscaleCheckWaiting" xml:space="preserve"><value>伺服器要求身分複核。請點擊連結在瀏覽器中驗證；伺服器批准後，本次連線會自動繼續。</value></data>

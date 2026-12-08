@@ -10096,6 +10096,12 @@ Send anyway?</value>
   <data name="Profile_KeyStoreMachine" xml:space="preserve">
     <value>{0} (machine)</value>
   </data>
+  <data name="Profile_KeyStoreUnnamedKey" xml:space="preserve">
+    <value>Unnamed key</value>
+  </data>
+  <data name="Profile_KeyStoreUnnamedKeyAt" xml:space="preserve">
+    <value>Unnamed key · {0}</value>
+  </data>
   <data name="SharedCred_ErrTailscaleUnsupported" xml:space="preserve"><value>Tailscale SSH uses this device's Tailscale identity and cannot be stored as a shared credential.</value></data>
   <data name="Ssh_TailscaleCheckTitle" xml:space="preserve"><value>Tailscale SSH verification</value></data>
   <data name="Ssh_TailscaleCheckWaiting" xml:space="preserve"><value>The server requires identity verification. Open the link in your browser. This connection will continue automatically when the server approves it.</value></data>

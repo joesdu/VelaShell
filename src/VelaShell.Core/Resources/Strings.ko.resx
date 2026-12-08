@@ -10090,6 +10090,12 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Profile_KeyStoreMachine" xml:space="preserve">
     <value>{0}(컴퓨터)</value>
   </data>
+  <data name="Profile_KeyStoreUnnamedKey" xml:space="preserve">
+    <value>이름 없는 키</value>
+  </data>
+  <data name="Profile_KeyStoreUnnamedKeyAt" xml:space="preserve">
+    <value>이름 없는 키 · {0}</value>
+  </data>
   <data name="SharedCred_ErrTailscaleUnsupported" xml:space="preserve"><value>Tailscale SSH는 이 기기의 Tailscale ID를 사용하므로 공유 자격 증명으로 저장할 수 없습니다.</value></data>
   <data name="Ssh_TailscaleCheckTitle" xml:space="preserve"><value>Tailscale SSH 확인</value></data>
   <data name="Ssh_TailscaleCheckWaiting" xml:space="preserve"><value>서버가 신원 확인을 요청했습니다. 링크를 브라우저에서 열어 확인하세요. 서버가 승인하면 이 연결이 자동으로 계속됩니다.</value></data>

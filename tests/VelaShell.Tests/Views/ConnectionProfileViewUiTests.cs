@@ -1329,6 +1329,47 @@ public sealed class ConnectionProfileViewUiTests
         Assert.IsEmpty(keyErrors, $"系统密钥那几行有绑定错误:{Environment.NewLine}{string.Join(Environment.NewLine, keyErrors)}");
     });
 
+    /// <summary>
+    /// 认证方式那一排七段等宽:五种界面语言里每一段的文字都要整段放下。卡片 760 宽时「Tailscale SSH」被截成「Tailscale S」,
+    /// 880 时 Inter 下仍差约 2px(70.9 对 69)。按真实字体(Skia + 内置 Inter)量文字宽度,与段内可用宽度比,不数像素。
+    /// </summary>
+    [TestMethod]
+    public Task AuthSegments_FitTheirLabels_InEveryLanguage() => _session.RunOnUiAsync(() =>
+        {
+            var vm = new ConnectionProfileViewModel(systemKeyStore: KeyStoreWith("k"));
+            ConnectionProfileView window = ShowProfile(vm);
+            try
+            {
+                object theme = window.Resources["AuthSegmentTheme"]!;
+                Button[] segments = [.. window.GetVisualDescendants().OfType<Button>().Where(b => ReferenceEquals(b.Theme, theme) && b.IsEffectivelyVisible)];
+                Assert.HasCount(7, segments, "前提:有系统密钥库时七段都在");
+
+                string[] keys = ["Profile_PasswordAuth", "Profile_KeyAuth", "Profile_CertAuth", "Profile_AgentAuth",
+                    "Profile_TailscaleAuth", "Profile_KeyStoreAuth", "Profile_KerberosAuth"];
+                var resources = new System.Resources.ResourceManager("VelaShell.Core.Resources.Strings", typeof(Strings).Assembly);
+                Button segment = segments[0];
+                double available = segment.Bounds.Width - segment.Padding.Left - segment.Padding.Right
+                                   - segment.BorderThickness.Left - segment.BorderThickness.Right;
+                var typeface = new Typeface(segment.FontFamily, FontStyle.Normal, segment.FontWeight);
+                // 拉丁字母必须由内置的 Inter 排:回退到系统字体时各平台宽度不同(Segoe UI 偏窄,Linux 的偏宽),量出来的不是生产里的字。
+                Assert.StartsWith("Inter", typeface.GlyphTypeface.FamilyName, "前提:分段用的是内置 Inter,没有回退到系统字体");
+                foreach (string culture in (string[])["en", "zh-Hans", "zh-Hant", "ja", "ko"])
+                {
+                    foreach (string key in keys)
+                    {
+                        string text = resources.GetString(key, System.Globalization.CultureInfo.GetCultureInfo(culture))!;
+                        using var layout = new Avalonia.Media.TextFormatting.TextLayout(text, typeface, segment.FontSize, null);
+                        Assert.IsLessThanOrEqualTo(available, layout.WidthIncludingTrailingWhitespace,
+                            $"{culture}「{text}」宽 {layout.WidthIncludingTrailingWhitespace:F1},段内只有 {available:F1}");
+                    }
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
     private static ISystemKeyStore KeyStoreWith(string name)
     {
         ISystemKeyStore store = Substitute.For<ISystemKeyStore>();

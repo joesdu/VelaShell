@@ -8,12 +8,17 @@ namespace VelaShell.Core.Ssh;
 /// <param name="KeyBits">位数。</param>
 /// <param name="Fingerprint">SHA256 指纹。</param>
 /// <param name="CertificateSubject">证书存储里有证书用这把钥时,证书的主题(给人认钥用);没有为 <see langword="null" />。</param>
+/// <param name="LastModified">
+/// 密钥库记的这把钥最后写入的时间(CNG 的 <c>Modified</c> 属性,没再改过属性的钥就是建它的时间);密钥库不给时为 <see langword="null" />。
+/// 名字是一串 GUID、又没有证书的钥(导入 PFX 时自动起的名字)只剩它能让人分辨。
+/// </param>
 public sealed record SystemKeyInfo(
     SystemKeyReference Reference,
     string KeyType,
     int KeyBits,
     string Fingerprint,
-    string? CertificateSubject);
+    string? CertificateSubject,
+    DateTimeOffset? LastModified = null);
 
 /// <summary>
 /// 系统密钥库:列出能用来登录 SSH 的钥(Windows CNG 的软件密钥库、TPM、智能卡,以及证书存储里证书用的那些)。

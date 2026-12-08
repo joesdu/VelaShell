@@ -65,6 +65,7 @@ public sealed class SystemKeyStoreTests
         {
             return;
         }
+        DateTimeOffset before = DateTimeOffset.Now.AddMinutes(-1);
         using var key = TestKey.Create();
 
         IReadOnlyList<SystemKeyInfo> keys = await new SystemKeyStore().ListKeysAsync(TestContext.CancellationToken);
@@ -77,6 +78,9 @@ public sealed class SystemKeyStoreTests
         Assert.AreEqual(256, found.KeyBits);
         Assert.StartsWith("ecdsa-sha2-nistp256 ", found.Reference.PublicKey);
         Assert.AreEqual(key.PublicKeyBlob, Convert.ToBase64String(VelaShell.Ssh.HostKeys.SshPublicKey.Parse(found.Reference.PublicKey).Blob.Span));
+        // 软件密钥库给 Modified 属性:现建的钥就是刚才。
+        Assert.IsNotNull(found.LastModified);
+        Assert.IsTrue(found.LastModified >= before && found.LastModified <= DateTimeOffset.Now.AddMinutes(1), $"写入时间应是刚才,实际 {found.LastModified}");
     }
 
     /// <summary>

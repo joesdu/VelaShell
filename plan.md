@@ -4592,3 +4592,21 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   `ElevatedPtyProtocolTests` 新增宿主自己列举的包、其它盘的包只在核验通过时采用、其它盘布局判定。`dotnet build VelaShell.slnx` 0 警告 0 错误;`VelaShell.Tests` / `VelaShell.Infrastructure.Tests` / `VelaShell.Core.Tests` / `VelaShell.Ssh.Tests` 全部通过(伪控制台的真进程用例含「一启动就退出」)。
   **没有实机验证**:Linux 的 FileManager1 定位、装到其它盘的商店版 PowerShell、换管理员账号过 UAC。
 - 手册中英两份更新 Linux 的定位方式与报错;velashell-docs 交互与界面规格、settings-audit、SSH 规格 09 §6 中英同步。
+
+## 403. 新建连接弹窗加宽到 920;系统密钥库不列 GUID 名字的孤儿钥 (2026-12-08)
+
+维护者截图反馈两处:认证方式那一排「Tailscale SSH」被截成「Tailscale S」;选「系统密钥库」时下拉里满屏 `{B1437B52-…}` 这样的 GUID,分不清是什么。
+
+- **弹窗尺寸**:卡片 760×664 → 920×688(XAML 792×696 → 952×720)。认证方式七段等宽(`UniformGrid`),卡片 760 时每段内容宽只剩约 52px;界面字体是内置的 Inter(三平台一致),最宽的 `Tailscale SSH` 量出来 70.9px(五种语言都是它最宽,其次日文「エージェント」66.0)。头一版只加到 880(每段约 69px),是在 Windows 上按回退的 Segoe UI 量的、以为放得下,CI 的 Linux / macOS 作业(回退到更宽的系统字体)先红了,换成 Inter 后 Windows 上也差约 2px;于是再加 40 到 920,每段约 74.7px。左侧协议栏仍是 188,多出来的宽度全给表单区。窄屏照旧由 `ApplyScreenBounds` 按工作区钳 `MaxWidth`。
+- **GUID 钥从哪来**:本机实测当前用户软件密钥库 203 把钥里 199 把是 GUID 名、所有证书存储里都没有证书引用、CNG 的名字 / 描述 / UI 策略 / 用途属性全空的 RSA 2048 钥,193 把写于 11 月测试集中跑的那几天。
+  来源是 `X509CertificateLoader.LoadPkcs12` / 载入 PFX 时 Windows 把私钥持久化成一把 GUID 名字的钥,证书对象不释放(如 velashell-plugins `RdpTunnelTests` 里 `Lazy<X509Certificate2>` 的静态证书)或进程被杀,钥就永远留下。
+  CNG 里没有任何能让人认出它们的信息,唯一可读的是 `Modified` 属性(没改过属性的钥就是建它的时间)。
+- **处理**:〔决策〕(维护者 2026-12-08 拍板「完全不列」)钥名能解析成 GUID、又没有证书的钥(`SystemKeyChoice.IsUnnamed`)不进下拉;配置里存的正好是这样一把时照样列着并选中,
+  标题写「未命名的钥 · 写入时间」(`Profile_KeyStoreUnnamedKeyAt` / 没有时间时 `Profile_KeyStoreUnnamedKey`,五份 resx),GUID 放在详情末尾;找不到时同样不显示 GUID 当标题。只剩孤儿钥时等于一把都没有,出「怎么建钥」的说明。
+  - `SystemKeyInfo` 加 `LastModified`,`SystemKeyStore` 经 `NCryptOpenKey` + `NCryptGetProperty("Modified")` 静默读取(`LibraryImport`,显式 `EntryPoint`);TPM / 智能卡不给这个属性时为 null。
+  - 「有没有证书」决定藏不藏,所以证书查找从当前用户「个人」扩到当前用户与本机的「个人」「证书申请」(`REQUEST`:私钥在、证书还没签回来)存储,本机存储只读打开、不需要管理员;「个人」在前,两处都有时用它的主题。
+  - 标题不是钥名时(证书主题、未命名的钥)详情末尾都带钥名,好与 `certutil -csp … -key` 的输出对上。
+- 维护者本机的 199 把孤儿钥(只动 GUID 名、用户 + 本机全部系统证书存储里都没有引用的软件密钥库用户级钥)的钥文件已从 `%APPDATA%\Microsoft\Crypto\Keys` 移到备份目录(附清单),拷回即可恢复;TPM 和有名字的钥没动。测试泄漏钥的根源(载入 PFX 的测试证书不释放)没有在这一轮改。
+- 测试:`ConnectionProfileViewModelTests` 新增孤儿钥不列、GUID 名但有证书的照列、只剩孤儿钥算没有钥、存过的孤儿钥照列且标题不是 GUID;`SystemKeyStoreTests` 断言现建软件钥的写入时间是刚才(真 CNG);`ConnectionProfileViewUiTests.AuthSegments_FitTheirLabels_InEveryLanguage` 按真实字体量五种语言七段文字的宽度,与段内可用宽度比(912 时失败,952 时通过),并先断言分段确实由 Inter 排版。测试宿主 `VelaHeadlessApp` 补上与生产 `Program.BuildAvaloniaApp` 同样的 `.WithInterFont()`:原先漏了它,所有 headless 界面测试的拉丁文字都排在各平台不同的系统回退字体上。
+  `dotnet build VelaShell.slnx` 0 警告 0 错误;`VelaShell.Tests` 3723 项通过、53 项按环境跳过;`SystemKeyStoreTests` 9 项通过。弹窗加宽后的整体观感**没有截图核对**。
+- 手册中英两份补一句;velashell-docs 交互与界面规格 §13.1(卡片尺寸与选钥下拉)、design-specs 大弹窗尺寸中英同步。

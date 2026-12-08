@@ -1898,8 +1898,11 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
         // 由界面线程上的属性 setter / 命令发起、全程不 ConfigureAwait(false),回到这里时仍在界面线程。
         SystemKeyReference? current = _keyStoreKey;
-        List<SystemKeyChoice> choices = [.. found.Select(static key => SystemKeyChoice.Found(key))];
-        SystemKeyChoice? selected = current is null ? null : choices.FirstOrDefault(c => c.Matches(current));
+        List<SystemKeyChoice> all = [.. found.Select(static key => SystemKeyChoice.Found(key))];
+        SystemKeyChoice? selected = current is null ? null : all.FirstOrDefault(c => c.Matches(current));
+        // 没名字的孤儿钥(GUID 名、没有证书)不列:一台开发机上动辄几百把,全是载入 PFX 留下的,没人认得出来。
+        // 配置里存的正好是这样一把时照样列着、选中,打开再保存不丢。
+        List<SystemKeyChoice> choices = [.. all.Where(c => !c.IsUnnamed || ReferenceEquals(c, selected))];
         if (current is not null && selected is null)
         {
             selected = SystemKeyChoice.Missing(current);

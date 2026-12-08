@@ -604,6 +604,76 @@ public sealed class ConnectionProfileViewModelTests
     }
 
     /// <summary>
+    /// 没名字的孤儿钥(GUID 名、没有证书 —— 载入 PFX 留下的)不列;GUID 名但有证书的照列,标题是证书主题。
+    /// </summary>
+    [TestMethod]
+    public async Task KeyStoreAuth_HidesUnnamedOrphanKeys()
+    {
+        string withCertificate = Guid.NewGuid().ToString("B").ToUpperInvariant();
+        ISystemKeyStore store = KeyStore(true,
+            StoreKey(Guid.NewGuid().ToString("B").ToUpperInvariant()),
+            StoreKey(Guid.NewGuid().ToString("D")),
+            StoreKey("named-key"),
+            StoreKey(withCertificate, subject: "Joe Laptop"));
+        var vm = new ConnectionProfileViewModel(systemKeyStore: store);
+        vm.SelectAuthMethodCommand.Execute(AuthMethod.KeyStore).Subscribe();
+        await vm.LoadSystemKeysAsync();
+
+        Assert.AreSequenceEqual(new[] { "named-key", "Joe Laptop" }, vm.SystemKeyChoices.Select(c => c.Title).ToArray());
+        Assert.EndsWith(" · " + withCertificate, vm.SystemKeyChoices[1].Detail, "标题是证书主题时钥名放在详情末尾");
+        Assert.IsFalse(vm.HasNoSystemKeys);
+    }
+
+    /// <summary>只剩孤儿钥时等于一把都没有:出「怎么建钥」的说明。</summary>
+    [TestMethod]
+    public async Task KeyStoreAuth_OnlyOrphanKeys_CountsAsNoKeys()
+    {
+        var vm = new ConnectionProfileViewModel(systemKeyStore: KeyStore(true, StoreKey(Guid.NewGuid().ToString("B"))));
+        vm.SelectAuthMethodCommand.Execute(AuthMethod.KeyStore).Subscribe();
+        await vm.LoadSystemKeysAsync();
+
+        Assert.IsEmpty(vm.SystemKeyChoices);
+        Assert.IsTrue(vm.HasNoSystemKeys);
+    }
+
+    /// <summary>
+    /// 配置里存的正好是一把孤儿钥:照样列着、选中,标题写「未命名的钥 · 写入时间」而不是一串 GUID,GUID 放在详情末尾;
+    /// 别的孤儿钥照旧不列。
+    /// </summary>
+    [TestMethod]
+    public async Task KeyStoreAuth_KeepsASavedUnnamedKey()
+    {
+        string name = Guid.NewGuid().ToString("B").ToUpperInvariant();
+        var modified = new DateTimeOffset(2026, 11, 30, 17, 29, 0, TimeSpan.Zero);
+        SystemKeyInfo key = StoreKey(name) with { LastModified = modified };
+        var existing = new SessionProfile
+        {
+            Name = "orphan",
+            Host = "10.0.0.9",
+            Username = "ops",
+            AuthMethod = AuthMethod.KeyStore,
+            KeyStoreKey = key.Reference,
+        };
+
+        var vm = new ConnectionProfileViewModel(existing, systemKeyStore: KeyStore(true, key, StoreKey(Guid.NewGuid().ToString("B"))));
+        await vm.LoadSystemKeysAsync();
+
+        SystemKeyChoice only = Assert.ContainsSingle(vm.SystemKeyChoices);
+        Assert.AreSame(only, vm.SelectedSystemKey);
+        Assert.IsFalse(only.IsMissing);
+        string time = modified.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.AreEqual(Strings.Format("Profile_KeyStoreUnnamedKeyAt", time), only.Title);
+        Assert.EndsWith(" · " + name, only.Detail);
+
+        // 这台电脑上找不到时:标题同样不是 GUID。
+        var missingVm = new ConnectionProfileViewModel(existing, systemKeyStore: KeyStore(true));
+        await missingVm.LoadSystemKeysAsync();
+        Assert.IsTrue(missingVm.SelectedSystemKey?.IsMissing);
+        Assert.AreEqual(Strings.Get("Profile_KeyStoreUnnamedKey"), missingVm.SelectedSystemKey?.Title);
+        Assert.EndsWith(" · " + name, missingVm.SelectedSystemKey!.Detail);
+    }
+
+    /// <summary>
     /// 系统密钥库可以选配一张证书(与证书认证共用同一个字段与校验):留空不算错(就是按公钥认证),
     /// 填了就要文件在;存下的是钥的引用加证书路径。
     /// </summary>

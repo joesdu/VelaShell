@@ -10090,6 +10090,12 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Profile_KeyStoreMachine" xml:space="preserve">
     <value>{0}(コンピューター)</value>
   </data>
+  <data name="Profile_KeyStoreUnnamedKey" xml:space="preserve">
+    <value>名前のない鍵</value>
+  </data>
+  <data name="Profile_KeyStoreUnnamedKeyAt" xml:space="preserve">
+    <value>名前のない鍵 · {0}</value>
+  </data>
   <data name="SharedCred_ErrTailscaleUnsupported" xml:space="preserve"><value>Tailscale SSH はこの端末の Tailscale ID を使用するため、共有認証情報として保存できません。</value></data>
   <data name="Ssh_TailscaleCheckTitle" xml:space="preserve"><value>Tailscale SSH の確認</value></data>
   <data name="Ssh_TailscaleCheckWaiting" xml:space="preserve"><value>サーバーが本人確認を要求しています。リンクをブラウザーで開いて確認してください。サーバーが承認すると、この接続は自動的に続行します。</value></data>
