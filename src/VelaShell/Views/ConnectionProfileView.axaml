@@ -10,11 +10,11 @@
         xmlns:pc="using:VelaShell.Controls.Controls"
         xmlns:conv="using:VelaShell.Converters"
         xmlns:services="using:VelaShell.Services"
-        mc:Ignorable="d" d:DesignWidth="912" d:DesignHeight="696"
+        mc:Ignorable="d" d:DesignWidth="952" d:DesignHeight="696"
         x:Class="VelaShell.Views.ConnectionProfileView"
         x:DataType="vm:ConnectionProfileViewModel"
         Title="{loc:Localize Profile_Title}"
-        Width="912"
+        Width="952"
         Height="720"
         CanResize="False"
         WindowStartupLocation="CenterOwner">

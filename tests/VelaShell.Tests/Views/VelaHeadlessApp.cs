@@ -58,6 +58,10 @@ public class VelaHeadlessApp : Application
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<VelaHeadlessApp>()
                   .UseSkia()
+                  // 与生产 Program.BuildAvaloniaApp 一样注册 fonts:Inter:界面字体令牌第一顺位就是它。
+                  // 漏掉时各平台回退到不同的系统字体(Windows 是 Segoe UI,Linux/macOS 更宽),
+                  // 量文字宽度的测试就会在一个平台绿、另一个平台红,而且量的都不是生产里的字。
+                  .WithInterFont()
                   // 与生产 Program.BuildAvaloniaApp 同源的内置字体集合:令牌里的
                   // fonts:VelaShell#... 在测试里同样可解析,EmbeddedFontTests 据此守住资源接线。
                   .ConfigureFonts(fontManager => fontManager.AddFontCollection(

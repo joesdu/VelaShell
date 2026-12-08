@@ -1330,8 +1330,8 @@ public sealed class ConnectionProfileViewUiTests
     });
 
     /// <summary>
-    /// 认证方式那一排七段等宽:五种界面语言里每一段的文字都要整段放下。卡片 760 宽时「Tailscale SSH」被截成「Tailscale S」。
-    /// 按真实字体(Skia + 内置字体)量文字宽度,与段内可用宽度比,不数像素。
+    /// 认证方式那一排七段等宽:五种界面语言里每一段的文字都要整段放下。卡片 760 宽时「Tailscale SSH」被截成「Tailscale S」,
+    /// 880 时 Inter 下仍差约 2px(70.9 对 69)。按真实字体(Skia + 内置 Inter)量文字宽度,与段内可用宽度比,不数像素。
     /// </summary>
     [TestMethod]
     public Task AuthSegments_FitTheirLabels_InEveryLanguage() => _session.RunOnUiAsync(() =>
@@ -1351,6 +1351,8 @@ public sealed class ConnectionProfileViewUiTests
                 double available = segment.Bounds.Width - segment.Padding.Left - segment.Padding.Right
                                    - segment.BorderThickness.Left - segment.BorderThickness.Right;
                 var typeface = new Typeface(segment.FontFamily, FontStyle.Normal, segment.FontWeight);
+                // 拉丁字母必须由内置的 Inter 排:回退到系统字体时各平台宽度不同(Segoe UI 偏窄,Linux 的偏宽),量出来的不是生产里的字。
+                Assert.StartsWith("Inter", typeface.GlyphTypeface.FamilyName, "前提:分段用的是内置 Inter,没有回退到系统字体");
                 foreach (string culture in (string[])["en", "zh-Hans", "zh-Hant", "ja", "ko"])
                 {
                     foreach (string key in keys)
