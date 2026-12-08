@@ -431,7 +431,7 @@ internal static class ElevatedPtyProtocol
             _ => string.Empty,
         };
 
-        var candidates = new List<(string Executable, bool Native, System.Version Version)>();
+        var candidates = new List<(string Executable, bool Native, Version Version)>();
         foreach (StorePowerShellPackage package in packages)
         {
             if (!string.Equals(Path.GetFileName(package.Directory), package.FullName, StringComparison.OrdinalIgnoreCase)
@@ -461,7 +461,7 @@ internal static class ElevatedPtyProtocol
             .Select(candidate => candidate.Executable)
             .FirstOrDefault();
 
-        static (string Architecture, System.Version Version)? ParseStorePackageName(string name)
+        static (string Architecture, Version Version)? ParseStorePackageName(string name)
         {
             if (name.Length <= StorePackagePrefix.Length + StorePackageSuffix.Length
                 || !name.StartsWith(StorePackagePrefix, StringComparison.OrdinalIgnoreCase)
@@ -472,7 +472,7 @@ internal static class ElevatedPtyProtocol
             string package = name[StorePackagePrefix.Length..^StorePackageSuffix.Length];
             int separator = package.LastIndexOf('_');
             if (separator <= 0 || separator == package.Length - 1
-                || !System.Version.TryParse(package[..separator], out System.Version? version))
+                || !System.Version.TryParse(package[..separator], out Version? version))
             {
                 return null;
             }

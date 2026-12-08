@@ -108,8 +108,7 @@ public sealed partial class ChatPanelViewUiTests
                 Assert.AreEqual(string.Concat(chunks), bubble.ReplyText);
                 Assert.IsTrue(await WaitForAsync(() =>
                     renderer.RenderedTextProjection?.SourceVersion == renderer.MarkdownBuilder.Version));
-                Assert.HasCount(1, renderer.GetVisualDescendants().OfType<Border>()
-                    .Where(b => b.Classes.Contains("Table")).ToArray());
+                Assert.HasCount(1, renderer.GetVisualDescendants().OfType<MarkdownTable>().ToArray());
                 Assert.HasCount(1, renderer.GetVisualDescendants().OfType<CodeBlock>().ToArray());
             }
             finally { panel.Detach(); window.Close(); }
