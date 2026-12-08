@@ -108,12 +108,24 @@ fix/226-file-browser-manual-path
 
 ---
 
+## PR 变更原则与质量底线
+
+- **一个 PR 只做一个功能或一项独立修复。** 不要把多个功能混入同一个 PR;不同功能必须分别开 PR,便于审查、回滚和发布。
+- **不能对程序整体性能造成明显下降。** 重点关注 UI 无响应、窗口移动或其他交互操作卡顿、长时间占用 UI 线程等问题;涉及性能敏感路径的改动应补充验证依据。
+- **不能对用户硬件造成损坏或不必要的额外负担。** 避免磁盘过度缓存、无界日志或临时文件增长,以及同一文件被重复复制、下载等不必要的 I/O;需要重复操作时应明确去重、清理和失败恢复策略。
+- **确保跨平台兼容性。** 任何功能都必须同时适配 Linux 和 macOS。若某平台确实不支持,必须在 PR 中说明原因并提供针对该平台的兼容处理,不得引入异常或程序崩溃。
+- **使用 AI 生成或辅助代码时必须进行高能力模型审核。** 提交 PR 前,请使用 Opus 5.5 或 GPT-6.2 Astra 及以上能力规模的模型审核改动,解决审核发现的问题后再提交 PR。
+
 ## Pull Request
 
 > **PR 门禁是 [`ci.yml`](.github/workflows/ci.yml)**:windows / ubuntu / macos 三平台 Debug 构建(`-warnaserror`)+ 测试,ubuntu 上另以 `runtime-async=off` 编一遍、扫 Span 跨 `await`(CS4007,见 [`AGENTS.md`](AGENTS.md))。它**不跑** `DockerIntegration` / `CrossPlatform` / `Interop` 三类(要 Docker、真 sshd 或发布环境)—— 动到这几块,合并前的正确性仍靠你本地跑过。只改 Markdown 与 `changelogs/` 的 PR 不触发它(`paths-ignore`),文档与代码混在一起的 PR 照常跑全套。
 
 提 PR 前请自己确认:
 
+- [ ] 本 PR 只包含一个功能或一项独立修复,其他功能已拆分到单独的 PR
+- [ ] 没有明显的性能回退、硬件负担或不必要的重复复制/下载
+- [ ] 已验证 Linux 和 macOS 兼容性;不支持的平台已在 PR 中说明原因与兼容处理
+- [ ] 若使用了 AI 生成或辅助代码,已使用 Opus 5.5 或 GPT-6.2 Astra 及以上能力规模的模型完成审核并解决问题
 - [ ] `dotnet build VelaShell.slnx` 零警告零错误(仓库当前是干净的,别把警告带进来)
 - [ ] `dotnet test VelaShell.slnx` 全绿
 - [ ] 新增/修改的行为有对应测试
