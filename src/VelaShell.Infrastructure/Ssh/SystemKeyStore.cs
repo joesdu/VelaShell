@@ -82,7 +82,8 @@ public sealed partial class SystemKeyStore : ISystemKeyStore
                 signer.PublicKey.KeyType,
                 signer.PublicKey.KeyBits,
                 signer.PublicKey.Sha256Fingerprint,
-                subject);
+                subject,
+                LastModified(provider, name, machine));
         }
         catch (SshPrivateKeyException)
         {
@@ -141,6 +142,53 @@ public sealed partial class SystemKeyStore : ISystemKeyStore
         return names;
     }
 
+    /// <summary>
+    /// 钥最后写入的时间(<c>NCRYPT_LAST_MODIFIED_PROPERTY</c>,一个 FILETIME);密钥库不支持这个属性(TPM、智能卡多半如此)或读不出时为 <see langword="null" />。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CngKey" /> 没有给出这个属性的类型化读法,直接走 <c>NCryptGetProperty</c>。打开与读取同样静默,
+    /// 读不出来不影响这把钥列不列 —— 它只是给 GUID 名字的钥一个能分辨的标签。
+    /// </remarks>
+    [SupportedOSPlatform("windows")]
+    private static DateTimeOffset? LastModified(string provider, string name, bool machine)
+    {
+        if (NCryptOpenStorageProvider(out nint providerHandle, provider, 0) != 0)
+        {
+            return null;
+        }
+        try
+        {
+            uint flags = NcryptSilentFlag | (machine ? NcryptMachineKeyFlag : 0);
+            if (NCryptOpenKey(providerHandle, out nint key, name, 0, flags) != 0)
+            {
+                return null;
+            }
+            try
+            {
+                return NCryptGetProperty(key, NcryptLastModifiedProperty, out long fileTime, sizeof(long), out uint written, NcryptSilentFlag) == 0
+                       && written == sizeof(long) && fileTime > 0
+                    ? DateTimeOffset.FromFileTime(fileTime)
+                    : null;
+            }
+            finally
+            {
+                _ = NCryptFreeObject(key);
+            }
+        }
+        finally
+        {
+            _ = NCryptFreeObject(providerHandle);
+        }
+    }
+
+    private const string NcryptLastModifiedProperty = "Modified";
+
+    [LibraryImport("ncrypt.dll", EntryPoint = "NCryptOpenKey", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int NCryptOpenKey(nint provider, out nint key, string keyName, uint legacyKeySpec, uint flags);
+
+    [LibraryImport("ncrypt.dll", EntryPoint = "NCryptGetProperty", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int NCryptGetProperty(nint handle, string property, out long output, uint outputSize, out uint resultSize, uint flags);
+
     [LibraryImport("ncrypt.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int NCryptOpenStorageProvider(out nint provider, string providerName, uint flags);
 
@@ -159,32 +207,51 @@ public sealed partial class SystemKeyStore : ISystemKeyStore
     private const uint CryptMachineKeyset = 0x20;
 
     /// <summary>
-    /// 当前用户「个人」证书存储里,有私钥、私钥在 CNG 密钥库里的证书:(密钥库, 钥名, 机器级) → 证书主题。
+    /// 放带私钥证书的存储:当前用户与本机的「个人」,以及还没装上证书的申请(<c>REQUEST</c>,私钥在、证书还没签回来)。
+    /// 「个人」排在前面:两处都有时用它的主题。
+    /// </summary>
+    /// <remarks>
+    /// 没有证书的 GUID 名字的钥在界面上不列(当孤儿处理),所以这里要把会引用钥的存储找全,免得把有证书的钥藏掉。
+    /// 本机的存储只读打开,不需要管理员。
+    /// </remarks>
+    private static readonly (string Name, StoreLocation Location)[] CertificateStores =
+    [
+        ("My", StoreLocation.CurrentUser),
+        ("My", StoreLocation.LocalMachine),
+        ("REQUEST", StoreLocation.CurrentUser),
+        ("REQUEST", StoreLocation.LocalMachine),
+    ];
+
+    /// <summary>
+    /// <see cref="CertificateStores" /> 里有私钥、私钥在 CNG 密钥库里的证书:(密钥库, 钥名, 机器级) → 证书主题。
     /// </summary>
     [SupportedOSPlatform("windows")]
     private static Dictionary<(string Provider, string Name, bool Machine), string> CertificateSubjects()
     {
         Dictionary<(string, string, bool), string> subjects = [];
-        try
+        foreach ((string name, StoreLocation location) in CertificateStores)
         {
-            using X509Store store = new(StoreName.My, StoreLocation.CurrentUser);
-            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-            foreach (X509Certificate2 certificate in store.Certificates)
+            try
             {
-                using (certificate)
+                using X509Store store = new(name, location);
+                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                foreach (X509Certificate2 certificate in store.Certificates)
                 {
-                    if (certificate.HasPrivateKey && KeyProviderInfo(certificate) is { } info)
+                    using (certificate)
                     {
-                        subjects.TryAdd(info, certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple
-                            ? simple
-                            : certificate.Subject);
+                        if (certificate.HasPrivateKey && KeyProviderInfo(certificate) is { } info)
+                        {
+                            subjects.TryAdd(info, certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false) is { Length: > 0 } simple
+                                ? simple
+                                : certificate.Subject);
+                        }
                     }
                 }
             }
-        }
-        catch (CryptographicException)
-        {
-            // 证书存储打不开:钥照样列,只是没有主题。
+            catch (CryptographicException)
+            {
+                // 这个存储打不开(不存在、没权限):钥照样列,只是没有主题。
+            }
         }
         return subjects;
     }

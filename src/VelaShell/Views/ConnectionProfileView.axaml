@@ -10,17 +10,14 @@
         xmlns:pc="using:VelaShell.Controls.Controls"
         xmlns:conv="using:VelaShell.Converters"
         xmlns:services="using:VelaShell.Services"
-        mc:Ignorable="d" d:DesignWidth="792" d:DesignHeight="696"
+        mc:Ignorable="d" d:DesignWidth="912" d:DesignHeight="696"
         x:Class="VelaShell.Views.ConnectionProfileView"
         x:DataType="vm:ConnectionProfileViewModel"
         Title="{loc:Localize Profile_Title}"
-        Width="792"
-        Height="696"
+        Width="912"
+        Height="720"
         CanResize="False"
         WindowStartupLocation="CenterOwner">
-  <!-- 尺寸按 Windows 口径写(含卡片外 16px 的透明边距):卡片可见 760×664。
-       定高而不是随内容:切页签时窗口不再忽高忽低;放不下的由表单区自己滚(S3、Redis 的字段多)。
-       矮屏上由代码后置按工作区钳住(见 ApplyScreenBounds)。 -->
   <Window.Resources>
     <!-- 左侧协议栏的一项。自带模板而不是改 Fluent 按钮的状态:Fluent 的悬停 / 焦点层画在
          Background 之上,只改 Background 盖不住它,键盘聚焦时会冒出系统强调色(#Todo2 像素回归)。 -->
