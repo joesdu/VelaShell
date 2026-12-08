@@ -187,12 +187,13 @@
                                FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" />
                     <!-- 失败且原会话仍在时可重试:重新探测续传起点后单文件重跑(断点续传收尾)。 -->
-                    <Button Grid.Column="1" Theme="{StaticResource VelaAccentPillCompactButtonTheme}" Margin="0,0,6,0"
+                    <Button Grid.Column="1" Background="Transparent" Padding="4,0" Margin="0,0,6,0" Cursor="Hand"
                             IsVisible="{Binding CanRetry}"
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).RetryTransferCommand}"
                             CommandParameter="{Binding Id}"
                             ToolTip.Tip="{loc:Localize Transfer_Retry}">
                       <TextBlock Text="{loc:Localize Transfer_Retry}"
+                                 Foreground="{DynamicResource VelaAccent}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
                                  FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium" />
                     </Button>
