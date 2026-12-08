@@ -9502,6 +9502,9 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Tree_ExportSelected" xml:space="preserve">
     <value>選択した接続をエクスポート</value>
   </data>
+  <data name="Tree_ExportSession" xml:space="preserve">
+    <value>この接続をエクスポート</value>
+  </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>接続を開く</value>
   </data>

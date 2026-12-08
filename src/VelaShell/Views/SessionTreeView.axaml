@@ -430,6 +430,15 @@
                                    Foreground="{DynamicResource VelaTextTertiary}" />
                   </MenuItem.Icon>
                 </MenuItem>
+                <!-- 只导出这一条(分享单台机器的连接),走与「导出此分组 / 导出全部」同一个导出对话框;经过的跳板机自动带上。 -->
+                <MenuItem Header="{loc:Localize Tree_ExportSession}"
+                          Command="{Binding $parent[ListBox].((vm:SessionTreeViewModel)DataContext).ExportSessionCommand}"
+                          IsVisible="{Binding !IsGroup}">
+                  <MenuItem.Icon>
+                    <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.file-down}"
+                                   Foreground="{DynamicResource VelaTextTertiary}" />
+                  </MenuItem.Icon>
+                </MenuItem>
                 <!-- 置顶(#474):文案随当前置顶态翻转,置顶项被提到整棵树的最前。 -->
                 <MenuItem Header="{Binding PinToggleText}"
                           Command="{Binding $parent[ListBox].((vm:SessionTreeViewModel)DataContext).TogglePinCommand}"

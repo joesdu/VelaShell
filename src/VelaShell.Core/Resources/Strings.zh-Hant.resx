@@ -9987,6 +9987,9 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Tree_ExportSelected" xml:space="preserve">
     <value>匯出所選</value>
   </data>
+  <data name="Tree_ExportSession" xml:space="preserve">
+    <value>匯出此連線</value>
+  </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>開啟連線</value>
   </data>

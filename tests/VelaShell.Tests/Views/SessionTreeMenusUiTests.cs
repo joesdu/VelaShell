@@ -134,6 +134,42 @@ public class SessionTreeMenusUiTests
     }
 
     [TestMethod]
+    public void SessionRowMenu_HasExportThisConnection()
+    {
+        _session.Dispatch(async () =>
+        {
+            SessionTreeViewModel viewModel = await LoadTreeAsync();
+            var view = new SessionTreeView { DataContext = viewModel };
+            var window = new Window { Width = 260, Height = 400, Content = view };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Border rootRow = view.GetVisualDescendants().OfType<Border>()
+                .Single(b => b.Classes.Contains("session") && b.IsVisible && b.DataContext is SessionTreeNodeViewModel { Name: "root" });
+
+            // 右键先选中所指连接(菜单命令都作用于 SelectedNode)。
+            Point at = rootRow.TranslatePoint(new Point(40, rootRow.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Right);
+            window.MouseUp(at, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual("root", viewModel.SelectedNode?.Name);
+
+            ContextMenu menu = rootRow.ContextMenu!;
+            menu.Open(rootRow);
+            Dispatcher.UIThread.RunJobs();
+            MenuItem? export = menu.Items.OfType<MenuItem>().SingleOrDefault(item => ReferenceEquals(item.Command, viewModel.ExportSessionCommand));
+            Assert.IsNotNull(export, "连接行菜单少了「导出此连接」,或者绑定路径写错成了 null");
+            Assert.IsTrue(export.IsVisible);
+            Assert.IsTrue(export.IsEffectivelyEnabled);
+            Assert.AreEqual(Strings.Get("Tree_ExportSession"), export.Header);
+            menu.Close();
+
+            window.Close();
+            return true;
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    [TestMethod]
     public void SidebarMoreMenu_BindsToTheSessionTreeCommands()
     {
         _session.Dispatch(async () =>

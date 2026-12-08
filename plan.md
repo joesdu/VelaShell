@@ -4610,3 +4610,13 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`ConnectionProfileViewModelTests` 新增孤儿钥不列、GUID 名但有证书的照列、只剩孤儿钥算没有钥、存过的孤儿钥照列且标题不是 GUID;`SystemKeyStoreTests` 断言现建软件钥的写入时间是刚才(真 CNG);`ConnectionProfileViewUiTests.AuthSegments_FitTheirLabels_InEveryLanguage` 按真实字体量五种语言七段文字的宽度,与段内可用宽度比(912 时失败,952 时通过),并先断言分段确实由 Inter 排版。测试宿主 `VelaHeadlessApp` 补上与生产 `Program.BuildAvaloniaApp` 同样的 `.WithInterFont()`:原先漏了它,所有 headless 界面测试的拉丁文字都排在各平台不同的系统回退字体上。
   `dotnet build VelaShell.slnx` 0 警告 0 错误;`VelaShell.Tests` 3723 项通过、53 项按环境跳过;`SystemKeyStoreTests` 9 项通过。弹窗加宽后的整体观感**没有截图核对**。
 - 手册中英两份补一句;velashell-docs 交互与界面规格 §13.1(卡片尺寸与选钥下拉)、design-specs 大弹窗尺寸中英同步。
+
+## 404. 资源管理器连接右键菜单加「导出此连接」 (2026-12-08)
+
+维护者反馈:资源管理器只能导出全部(另有分组菜单「导出此分组」、多选菜单「导出所选」),想把某一台机器的连接分享给别人时不方便。
+
+- 连接行右键菜单在「复制 IP/域名」之后加「导出此连接」(`file-down`,`Tree_ExportSession`,五份 resx),绑 `SessionTreeViewModel.ExportSessionCommand`(选中的是连接时可用)。
+- 走与「导出此分组 / 导出全部连接」同一个 `ExportRequested` → `SessionExportView`:`SessionExportRequest([这一条的 Id], 连接名)`,三种格式、JSON 口令加密带密码、跳板机自动带上都照旧;不带 `GroupId`,所以同组其余连接不进文件。
+  `SessionExportRequest.GroupName` 原本只是拼进建议文件名的分组名,现在单条导出时放连接名,文件名成了 `velashell-<连接名>-<日期>.json`(文档注释已改)。
+- 测试:`SessionTreeGroupOperationsTests` 新增单条导出只带这一条且带连接名、分组行与未选中时不可用;`SessionTreeMenusUiTests.SessionRowMenu_HasExportThisConnection` 右键连接行,断言菜单里有这一项、可见可点、文案对。
+- 手册中英两份补一句;velashell-docs 交互与界面规格 §3、§12 与会话导入第七节中英同步。
