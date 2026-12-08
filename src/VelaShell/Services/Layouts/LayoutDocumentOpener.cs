@@ -27,13 +27,6 @@ public interface ILayoutDocumentOpener
     /// <returns>shell。</returns>
     LocalShellInfo? FindLocalShell(string shellId);
 
-    /// <summary>
-    /// 按标识找本机 shell 的管理员版本(#854);本机没有、策略禁用了、或 VelaShell 本身已是管理员时返回 null
-    /// (还原时按「shell 不可用」报缺,而不是悄悄开一个普通权限的)。
-    /// </summary>
-    /// <param name="shellId">shell 标识。</param>
-    /// <returns>管理员版本的 shell。</returns>
-    LocalShellInfo? FindElevatedLocalShell(string shellId) => null;
 
     /// <summary>打开一个标签。走宿主既有的连接流程,新标签经 <c>DockWorkspace.AddDocument</c> 放进工作区。</summary>
     /// <param name="request">要打开什么。</param>
@@ -69,12 +62,10 @@ public sealed record LayoutOpenActions(
 /// <param name="findProfile">按 Id 从库里取配置。</param>
 /// <param name="findShell">按标识找本机的 shell。</param>
 /// <param name="actions">宿主的打开路径。</param>
-/// <param name="findElevatedShell">按标识找本机 shell 的管理员版本(#854);不给 = 一律找不到。</param>
 public sealed class LayoutDocumentOpener(
     Func<Guid, Task<SessionProfile?>> findProfile,
     Func<string, LocalShellInfo?> findShell,
-    LayoutOpenActions actions,
-    Func<string, LocalShellInfo?>? findElevatedShell = null) : ILayoutDocumentOpener
+    LayoutOpenActions actions) : ILayoutDocumentOpener
 {
     /// <inheritdoc />
     public Task<SessionProfile?> FindProfileAsync(Guid profileId) => findProfile(profileId);
@@ -82,8 +73,6 @@ public sealed class LayoutDocumentOpener(
     /// <inheritdoc />
     public LocalShellInfo? FindLocalShell(string shellId) => findShell(shellId);
 
-    /// <inheritdoc />
-    public LocalShellInfo? FindElevatedLocalShell(string shellId) => findElevatedShell?.Invoke(shellId);
 
     /// <inheritdoc />
     public Task OpenAsync(LayoutOpenRequest request)

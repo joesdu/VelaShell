@@ -1,16 +1,15 @@
 using System.Text;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
-using VelaShell.Infrastructure.Pty;
 
 namespace VelaShell.Services;
 
 /// <summary>本机可用的一种本地 shell(§12 P1-1)。CommandLine 含参数,直接交给 ConPTY 启动。</summary>
-/// <param name="Id">shell 标识(pwsh / powershell / cmd / wsl / gitbash);管理员版本与普通版本同一个 Id。</param>
-/// <param name="Name">显示名;管理员版本带「(管理员)」后缀。</param>
-/// <param name="CommandLine">普通版本:交给 ConPTY 的完整命令行。管理员版本:提权宿主将要启动的可执行文件(仅供日志与诊断,宿主自己解析路径)。</param>
-/// <param name="Elevated">以管理员身份运行(#854):经 UAC 拉起提权宿主,由 <c>ElevatedShellStream</c> 接入,而不是直接走 ConPTY。</param>
-public sealed record LocalShellInfo(string Id, string Name, string CommandLine, bool Elevated = false);
+/// <param name="Id">shell 标识(pwsh / powershell / cmd / wsl / gitbash)。</param>
+/// <param name="Name">显示名。</param>
+/// <param name="CommandLine">交给 ConPTY 的完整命令行。</param>
+/// <remarks>以管理员身份运行(#854)不在这里:搬进了管理员终端插件(velashell.elevated-terminal),商店版不批 <c>allowElevation</c>。</remarks>
+public sealed record LocalShellInfo(string Id, string Name, string CommandLine);
 
 /// <summary>解析后的本地 shell 启动计划:最终命令行、Win32 工作目录、附加环境变量,以及因不存在而回退的原配置目录。</summary>
 public sealed record LocalShellLaunchPlan(
@@ -67,38 +66,6 @@ public static class LocalShellCatalog
             shells.Add(new("gitbash", "Git Bash", Quote(gitBash) + " --login -i"));
         }
         return shells;
-    }
-
-    /// <summary>
-    /// 普通 shell 里能以管理员身份运行的那几个(#854),顺序与普通列表一致。
-    /// </summary>
-    /// <remarks>
-    /// 只有 PowerShell 7 / Windows PowerShell / CMD,而且要求可执行文件在只有管理员写得了的位置
-    /// (System32、Program Files、商店版 PowerShell 受保护的 WindowsApps 包目录;判定与提权宿主是同一个函数,
-    /// 见 <see cref="ElevatedShellSupport.ResolveTrustedShellPath" />)——
-    /// 装在用户目录里的 pwsh 没有管理员入口,免得出现「入口在、点了宿主却拒绝启动」。
-    /// 「此刻能不能用」(策略、是否已经是管理员、宿主在不在)不在这里判,由调用方按 <see cref="ElevatedShellSupport.GetAvailability" /> 决定要不要调用。
-    /// </remarks>
-    /// <param name="shells">普通 shell 列表(<see cref="DetectShells" /> 的结果)。</param>
-    /// <param name="resolveTrustedPath">可信路径解析;测试替换,默认走提权宿主同一份解析。</param>
-    /// <returns>管理员版本的 shell。</returns>
-    public static IReadOnlyList<LocalShellInfo> ElevatedVariants(
-        IReadOnlyList<LocalShellInfo> shells,
-        Func<string, string?>? resolveTrustedPath = null)
-    {
-        ArgumentNullException.ThrowIfNull(shells);
-        resolveTrustedPath ??= ElevatedShellSupport.ResolveTrustedShellPath;
-        var variants = new List<LocalShellInfo>();
-        foreach (LocalShellInfo shell in shells)
-        {
-            if (!shell.Elevated
-                && ElevatedShellSupport.ElevatableShellIds.Contains(shell.Id)
-                && resolveTrustedPath(shell.Id) is { } path)
-            {
-                variants.Add(new(shell.Id, Strings.Format("LocalShell_ElevatedName", shell.Name), path, Elevated: true));
-            }
-        }
-        return variants;
     }
 
     /// <summary>按设置里的首选 Id 挑选默认本地 shell;未配置或本机未安装该项时回退到首个可用项。</summary>

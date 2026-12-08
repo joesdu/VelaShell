@@ -1,3 +1,4 @@
+using VelaShell.Tests.TestSupport;
 using VelaShell.Views;
 
 namespace VelaShell.Tests.Views;
@@ -122,16 +123,5 @@ public sealed class TypeAheadSearchTests
         string?[] names = ["readme.md", "报告-2026.docx", "报表.xlsx"];
 
         Assert.AreEqual(1, TypeAheadSearch.FindMatch(names, -1, search.Append("报告")!));
-    }
-
-    private sealed class ManualClock : TimeProvider
-    {
-        private long _ticks;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => _ticks;
-
-        public void Advance(TimeSpan by) => _ticks += by.Ticks;
     }
 }

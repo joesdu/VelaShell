@@ -28,12 +28,19 @@ public sealed class FilePaneKeyboardUiTests
 {
     private static HeadlessUnitTestSession _session = null!;
 
+    /// <summary>键入定位用的钟停着不走:慢机器上连敲的字符之间隔了一秒多也不会把前缀当成过期;要过期时手动拨。</summary>
+    private static readonly ManualClock _clock = new();
+
     [ClassInitialize]
     public static void Init(TestContext _)
     {
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(FilePaneKeyboardUiTests).Assembly);
         LocalizedStrings.Instance.Attach(new LocalizationService());
+        TypeAheadSelection.Clock = _clock;
     }
+
+    [ClassCleanup]
+    public static void Cleanup() => TypeAheadSelection.Clock = TimeProvider.System;
 
     // ---- 本地栏 ----
 
@@ -269,7 +276,7 @@ public sealed class FilePaneKeyboardUiTests
 
             vm.SelectedEntries.Clear();
             PumpWhile(window, () => false);
-            Thread.Sleep(TypeAheadSearch.Timeout + TimeSpan.FromMilliseconds(50));   // 让前缀过期,下面重新敲
+            _clock.Advance(TypeAheadSearch.Timeout + TimeSpan.FromMilliseconds(50));   // 让前缀过期,下面重新敲
             Type(window, "sub");
             Press(window, Key.Enter, PhysicalKey.Enter, RawInputModifiers.None);
             PumpWhile(window, () => vm.CurrentPath != Path.Combine(tempRoot, "sub") || FocusedItem(window) is null);

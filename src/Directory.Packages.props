@@ -15,7 +15,7 @@
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
     <PackageVersion Include="ReactiveUI.Avalonia" Version="12.1.9" />
     <!-- Microsoft.Extensions -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),
          Serilog 只在 VelaShell.Infrastructure 装配落盘管道。 -->
     <PackageVersion Include="ReactiveUI.Binding.Avalonia" Version="12.2.0" />
@@ -24,7 +24,7 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <!-- 其它 -->
     <PackageVersion Include="ReactiveUI" Version="28.1.0" />
-    <PackageVersion Include="LiveMarkdown.Avalonia" Version="3.0.0" />
+    <PackageVersion Include="LiveMarkdown.Avalonia" Version="3.1.0" />
     <!-- MMDB 读取器(Apache 2.0)。只是格式读取库,不绑定 MaxMind 的数据 ——
          我们配的是 DB-IP Lite City(CC BY 4.0),同一格式。 -->
     <PackageVersion Include="MaxMind.Db" Version="5.3.0" />
@@ -47,9 +47,9 @@
          (VelaShell/velashell-plugins)里,版本由那边的中央包管理登记,别再加回来。
          本仓库 plugins/ 下的插件(AI)不走中央包版本管理
          (根目录没有 Directory.Packages.props),依赖版本写在各自的 csproj 里。 -->
-    <PackageVersion Include="VelaShell.PluginSdk" Version="2.2.2" />
-    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+    <PackageVersion Include="VelaShell.PluginSdk" Version="2.2.3" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <!-- 构建期工具:SourceLink(见 src/Directory.Build.props) -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 </Project>

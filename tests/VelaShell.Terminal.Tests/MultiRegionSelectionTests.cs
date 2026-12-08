@@ -115,12 +115,7 @@ public sealed class MultiRegionSelectionTests
                 Drag(window, control, (0, 0), (0, 3)); // "abc"
 
                 // 双击选词在 Ctrl+Shift 下是"再添一个词",不是重来。
-                Point point = CellPoint(control, 2, 3);
-                window.MouseDown(point, MouseButton.Left, Append);
-                window.MouseUp(point, MouseButton.Left, Append);
-                window.MouseDown(point, MouseButton.Left, Append);
-                window.MouseUp(point, MouseButton.Left, Append);
-                Dispatcher.UIThread.RunJobs();
+                HeadlessDoubleClick.DoubleClick(window, CellPoint(control, 2, 3), Append);
 
                 Assert.AreEqual("abc\nqrstuvwx", control.GetSelectedText());
             }

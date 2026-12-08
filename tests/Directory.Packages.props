@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 测试框架 -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="MSTest.TestAdapter" Version="4.5.3" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.3" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
@@ -12,8 +12,8 @@
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <!-- 插件契约与测试替身,由插件工具链仓库(joesdu/velashell-plugin-toolchain)
          发布到 nuget.org。 -->
-    <PackageVersion Include="VelaShell.PluginSdk" Version="2.2.2" />
-    <PackageVersion Include="VelaShell.PluginSdk.Testing" Version="2.2.2" />
+    <PackageVersion Include="VelaShell.PluginSdk" Version="2.2.3" />
+    <PackageVersion Include="VelaShell.PluginSdk.Testing" Version="2.2.3" />
     <PackageVersion Include="Avalonia" Version="12.2.0" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
     <!-- 真实光栅化后端。headless 平台默认 UseHeadlessDrawing=true(绘制是空操作,

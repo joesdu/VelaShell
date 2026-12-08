@@ -4620,3 +4620,44 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   `SessionExportRequest.GroupName` 原本只是拼进建议文件名的分组名,现在单条导出时放连接名,文件名成了 `velashell-<连接名>-<日期>.json`(文档注释已改)。
 - 测试:`SessionTreeGroupOperationsTests` 新增单条导出只带这一条且带连接名、分组行与未选中时不可用;`SessionTreeMenusUiTests.SessionRowMenu_HasExportThisConnection` 右键连接行,断言菜单里有这一项、可见可点、文案对。
 - 手册中英两份补一句;velashell-docs 交互与界面规格 §3、§12 与会话导入第七节中英同步。
+
+## 405. 商店版不带管理员终端:MSIX 去掉 `allowElevation` (2026-12-08)
+
+商店认证卡了好几天,根因是包清单里声明的受限能力 `allowElevation`(#854 管理员终端加上的)。微软的能力声明文档写明这一项「提交商店的应用多数情况下不会被批准」。
+
+- `build/msix/AppxManifest.template.xml` 去掉 `allowElevation`,注释写明为什么不能加回来。
+- `build/msix/Build-Msix.ps1` 发布后删掉包布局顶层的 `VelaShell.ElevatedPty.*`,删完还在就抛错。宿主不需要另加判断:提权宿主不在时 `ElevatedShellSupport.GetAvailability()` 本来就返回 `HostMissing`,「▾」菜单的管理员一节、本地栏右键的管理员项、命令面板的 `local.<id>.admin`、设置里的开关全部不出现,布局里记着的管理员标签也不还原。
+- 便携版与 exe 安装版不受影响。
+- 手册中英两份在 7.1 与排障表补「商店版没有这项功能」;velashell-docs 交互与界面规格、设置项审计中英同步。
+- 后续:管理员终端改成插件(从插件市场装,不进商店包),见 `feature-plan.md`。
+
+## 406. 管理员终端改成插件:宿主删掉内置实现,隔离改认 `ProtocolFeatures.Elevated` (2026-12-08)
+
+§405 让商店版先过审;这一节把功能本身搬走。三个仓库一起改:
+
+- **SDK**(velashell-plugin-sdk):`ProtocolFeatures` 加 `Elevated = 1 << 8`,注释写明宿主对这种会话的义务。版本号没动,**需要发一版 SDK**,发完抬 `src/Directory.Packages.props` 与 `tests/Directory.Packages.props`;在那之前本分支编译不过(预期内)。
+- **插件**(velashell-plugins 的 `velashell.elevated-terminal`):进程内终端协议,`NoEndpoint | NoCredentials | Elevated`,主机栏是 shell 下拉(只列可信位置里的 pwsh / powershell / cmd),外加启动目录。提权宿主 `VelaShell.ElevatedTerminal.Host` 由 `VelaShell.ElevatedPty` 改名搬过去,按 win-x64 / win-arm64 发布成单文件、自包含、裁剪的 exe 放进插件的 `host/<架构>/`。宿主认人只核对管道服务端 PID == `--parent`(插件目录与安装目录不同,原来的同目录核验做不到;抢注管道名过不了 `FirstPipeInstance`)。组策略键 `DisableElevatedLocalShell` 不变。
+- **宿主**(本仓库):
+  - 删掉 `src/VelaShell.ElevatedPty/`、`Infrastructure/Pty/ElevatedShellStream.cs` / `ElevatedShellSupport.cs`、`Pty/Shared/` 下除 `PseudoConsoleProcess.cs` 以外的四个文件,以及 `ElevatedPtyProtocolTests`、`ElevatedShellStreamTests`、`ElevatedLocalShellTests`。
+  - 删掉入口:`LocalShellInfo.Elevated`、`LocalShellCatalog.ElevatedVariants`、「▾」菜单的「以管理员身份打开」一节、本地栏右键的管理员项、命令面板 `local.<id>.admin`、设置项 `TerminalBehavior.ShowElevatedLocalShells` 与设置页那一行。旧设置文件里的这个键读时忽略(反序列化不拒未知成员)。
+  - 隔离改认协议声明:`TerminalTabViewModel.IsElevatedSession`,由 `MarkElevatedSession()` 置上,只置不撤,置上时先退出所在的同步输入频道。`OpenPluginTerminalForProfileAsync` 在第一个 `await` 之前、`AttachPluginTerminalAsync`(重连也经过它)各查一次描述符的 `Elevated`。原有几道闸门照旧,只是换了判据:`SyncChannel` setter 拒绝加入、`ITerminalResolver` 解析不到、命令块不列也不执行插件动作、标签头的警示色盾牌(协议图标让位,免得两个图标)。新增:`automatic` 重连一律跳过提权会话(倒计时自动重连、断网恢复、睡眠唤醒都不替用户弹 UAC;改代理后的重试本来只挑 SSH 标签)。
+  - 布局还原:`LayoutOpenActions.Connect` 改走 `TryConnectProfileCoreAsync(deferElevatedSession: true)`,提权会话停在「需要管理员授权」(`MarkElevationPending`),按 Enter / 重新连接才调插件的 `ConnectAsync`。`LayoutDocument.Elevated` 只读不写:旧版记下的管理员本地终端按「shell 不可用」报缺,不降成普通权限打开。`ILayoutDocumentOpener.FindElevatedLocalShell` 删掉。
+  - 文案:五语删 `LocalShell_ElevatedName`、`Dock_ElevatedTerminalSection`、`Msg_ElevatedShellCanceled`、`SetTerm_ShowElevatedShells`(+`Desc`);覆盖层与盾牌提示的四个键留用。
+  - `Build-Msix.ps1` 的兜底改成递归查旧名与插件版宿主,任何一层出现都抛错。
+- **未验证**:商店版主进程不声明 `allowElevation`,能否 `runas` 拉起包外的插件 exe。要在开了开发者模式的机器上把商店包以松散布局注册、装插件实测。手册里写的是「还没有验证」。
+- 测试:`ElevatedSessionTests`(频道闸门、置上时退出频道、协议图标让位、待授权覆盖层、布局按配置记录)、`DockLayoutTemplateTests` 的旧标记报缺与可读。编译检查期间把 `ProtocolFeatures.Elevated` 临时换成 `NoEndpoint` 跑过,`dotnet build VelaShell.slnx` 0 警告 0 错误。
+- 手册中英两份:§7.1 改写成插件用法并加「从旧版升级」,功能速查、§15.3 设置表、§18.2 插件表、排障表同步;README 目录树去掉 `VelaShell.ElevatedPty`。velashell-docs 交互与界面规格、设置项审计、SDK 参考中英同步。
+
+## 407. 发布产物加构建来源证明 (2026-12-08)
+
+便携版与 exe 安装版没有代码签名。讨论过用自签名证书签名,结论是不做:证书链追溯不到受信任的根,UAC 照样显示「未知发布者」,SmartScreen 按未签名处理;谁都能造一张同名的自签名证书,属性页里的名字证明不了什么;让用户把它导入受信任的根证书,风险比不签还大。要让 UAC 显示发布者,只能用公共 CA 签发的证书(Azure Artifact Signing 的个人资格目前只开放美国 / 加拿大),以后另议。
+
+先做能做的:证明「这个文件出自本仓库的发布流水线」。
+
+- `.github/workflows/release.yml` 的 `attach-to-release`:生成 `SHA256SUMS.txt` 之后、上传之前,取校验表里除 `latest.json` 以外的每一行作主体,用 `actions/attest@v4` 签一份 SLSA build provenance(Sigstore 短期证书,记进公开透明日志,存到本仓库的 attestations)。作业级 `permissions` 加 `id-token: write`、`attestations: write`,并重写 `contents: write`(作业级会整个替换工作流级)。
+- 不签 `latest.json` 与 `SHA256SUMS.txt`:编辑 Release 时 `sync-release-notes` 会改写它们,旧证明随即对不上。
+- 签不出来就不上传:Release 上不出现没有证明的安装包。Sigstore 临时不可用时用 `workflow_dispatch` 重跑。手动重跑构建的是选中的分支(默认 main)而不是标签,证明如实记下那个提交。
+- 用户核对:`gh attestation verify <文件> --repo joesdu/VelaShell`,或看仓库的 Attestations 页面。
+- 不改 UAC / SmartScreen / Gatekeeper 的表现;商店版 msixbundle 不挂 Release,不签证明。
+- 手册中英两份 §2.1 加「核对下载」;velashell-docs 交互与界面规格 §14 的发布契约中英同步。
+- 第一次真跑要等下一次发版,本地没法验证 `actions/attest` 这一步。

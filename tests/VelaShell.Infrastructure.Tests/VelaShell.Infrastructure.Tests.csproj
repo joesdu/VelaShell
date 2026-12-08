@@ -45,8 +45,6 @@
     <ProjectReference Include="..\fixtures\VelaShell.TestPlugin.Terminal\VelaShell.TestPlugin.Terminal.csproj" />
     <!-- 隔离模式 e2e:测试目录里要有真实的 PluginHost 可执行。 -->
     <ProjectReference Include="..\..\src\VelaShell.PluginHost\VelaShell.PluginHost.csproj" />
-    <!-- 提权终端 e2e(#854):测试目录里要有真实的 VelaShell.ElevatedPty 可执行(用例以普通权限拉起它,走同一套管道与握手)。 -->
-    <ProjectReference Include="..\..\src\VelaShell.ElevatedPty\VelaShell.ElevatedPty.csproj" />
   </ItemGroup>
 
 </Project>

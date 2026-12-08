@@ -38,7 +38,6 @@ public static class LayoutDocumentDescriber
             {
                 Kind = LayoutDocumentKind.LocalShell,
                 ShellId = shell.Id,
-                Elevated = shell.Elevated,
             },
             TerminalDocument { Terminal.Profile: { } profile } => ForProfile(LayoutDocumentKind.Terminal, profile),
             SftpDocument sftp => ForProfile(LayoutDocumentKind.Files, sftp.ViewModel.Profile),
