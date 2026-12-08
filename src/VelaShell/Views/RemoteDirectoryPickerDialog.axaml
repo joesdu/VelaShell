@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VelaShell.ViewModels"
+        xmlns:loc="using:VelaShell.Localization"
+        xmlns:pc="using:VelaShell.Controls.Controls"
+        x:Class="VelaShell.Views.RemoteDirectoryPickerDialog"
+        x:DataType="vm:DirectoryNavigationPane"
+        Title="{loc:Localize Sftp_CopyDirectoryTitle}"
+        Width="640" Height="500" MinWidth="480" MinHeight="340"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Border Classes="window-card" ClipToBounds="True" Background="{DynamicResource VelaBgSurface}"
+            BorderBrush="{DynamicResource VelaBorderSecondary}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="window-titlebar window-card-top" Height="28"
+                BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1"
+                PointerPressed="OnTitleBarPointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0" VerticalAlignment="Center">
+              <pc:LucideIcon Width="15" Height="15" Data="{StaticResource Icon.folder}"
+                             Foreground="{DynamicResource VelaAccent}" />
+              <TextBlock Text="{loc:Localize Sftp_CopyDirectoryTitle}" FontSize="{DynamicResource VelaFontSize13}"
+                         FontWeight="SemiBold" Foreground="{DynamicResource VelaTextPrimary}" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="caption-close" Width="27" Height="27" Padding="0"
+                    Click="OnCancel" Background="Transparent" BorderThickness="0"
+                    AutomationProperties.Name="{loc:Localize Cancel}" ToolTip.Tip="{loc:Localize Cancel}">
+              <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.x}"
+                             Foreground="{DynamicResource VelaTextSecondary}" />
+            </Button>
+          </Grid>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Padding="12,10" BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource VelaBorderPrimary}">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="CancelButton" Content="{loc:Localize Cancel}" Click="OnCancel"
+                    Theme="{DynamicResource VelaOutlineButtonTheme}" />
+            <Button Name="ConfirmButton" Content="{loc:Localize Sftp_CopyDirectoryConfirm}"
+                    Click="OnConfirm" IsDefault="True" IsEnabled="False"
+                    Theme="{DynamicResource VelaAccentPillButtonTheme}" />
+          </StackPanel>
+        </Border>
+        <Grid Name="ContentArea" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="12">
+          <TextBlock Text="{loc:Localize Sftp_CopyDirectoryPath}" Margin="0,0,0,6"
+                     FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaTextSecondary}" />
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <TextBox Name="PathBox" Text="{Binding InputPath, Mode=TwoWay}" KeyDown="OnPathKeyDown"
+                     FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize11}"
+                     AutomationProperties.Name="{loc:Localize Sftp_CopyDirectoryPath}" />
+            <Button Name="OpenPathButton" Grid.Column="1" Content="{loc:Localize Sftp_UploadMappingOpen}"
+                    Margin="6,0,0,0" Theme="{DynamicResource VelaOutlineFieldButtonTheme}" Click="OnOpenPath" />
+          </Grid>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8">
+            <Button Name="ParentButton" Content="{loc:Localize Sftp_UploadMappingParent}"
+                    Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnParent" />
+            <Button Name="RefreshButton" Content="{loc:Localize Refresh}"
+                    Theme="{DynamicResource VelaOutlineButtonTheme}" Click="OnRefresh" />
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="64" Height="3" />
+          </StackPanel>
+          <ListBox Name="DirectoryList" Grid.Row="3" ItemsSource="{Binding Entries}"
+                   SelectedItem="{Binding SelectedItem, Mode=TwoWay}" DoubleTapped="OnDirectoryDoubleTapped"
+                   KeyDown="OnDirectoryKeyDown" Background="{DynamicResource VelaBgPage}"
+                   BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="1"
+                   FontSize="{DynamicResource VelaFontSize11}"
+                   AutomationProperties.Name="{loc:Localize Sftp_CopyDirectoryPath}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DirectoryNavigationItem">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="4" MinHeight="20">
+                  <pc:LucideIcon Width="14" Height="14" Data="{StaticResource Icon.folder}"
+                                 Foreground="{DynamicResource VelaFileFolderIcon}" />
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                             FontFamily="{DynamicResource VelaUiMonoFont}"
+                             Foreground="{DynamicResource VelaFileDirName}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="4" Text="{Binding SelectedPath}" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding SelectedPath}" Margin="0,8,0,0"
+                     FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize10}"
+                     Foreground="{DynamicResource VelaTextSecondary}" />
+          <StackPanel Grid.Row="5" Spacing="4" Margin="0,4,0,0">
+            <TextBlock Name="NoticeText" IsVisible="False" TextWrapping="Wrap"
+                       FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaWarning}" />
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                       FontSize="{DynamicResource VelaFontSize11}" Foreground="{DynamicResource VelaError}" />
+          </StackPanel>
+        </Grid>
+      </DockPanel>
+    </Border>
+    <Panel Name="ResizeGrips" ZIndex="200">
+      <Border Tag="North" Height="16" VerticalAlignment="Top" Margin="22,0" Background="Transparent" Cursor="TopSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="South" Height="16" VerticalAlignment="Bottom" Margin="22,0" Background="Transparent" Cursor="BottomSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="West" Width="16" HorizontalAlignment="Left" Margin="0,22" Background="Transparent" Cursor="LeftSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="East" Width="16" HorizontalAlignment="Right" Margin="0,22" Background="Transparent" Cursor="RightSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+    </Panel>
+  </Panel>
+</Window>

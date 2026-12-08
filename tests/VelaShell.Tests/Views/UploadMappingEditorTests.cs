@@ -79,9 +79,9 @@ public sealed class UploadMappingEditorTests
     [TestMethod]
     public Task LateDirectoryListing_AndClosedPaneCannotOverwriteNewerState() => _session.RunOnUiAsync(async () =>
     {
-        var slow = new TaskCompletionSource<UploadDirectoryListing>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var pane = new UploadDirectoryPane((path, _, _) => path == "/slow" ? slow.Task
-            : Task.FromResult(new UploadDirectoryListing(path, [new("new", path + "/new")])), path => "/");
+        var slow = new TaskCompletionSource<DirectoryNavigationListing>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pane = new DirectoryNavigationPane((path, _, _) => path == "/slow" ? slow.Task
+            : Task.FromResult(new DirectoryNavigationListing(path, [new("new", path + "/new")])), path => "/");
         Task<bool> old = pane.NavigateAsync("/slow");
         Assert.IsTrue(await pane.NavigateAsync("/new"));
         slow.SetResult(new("/slow", [new("old", "/slow/old")]));
@@ -89,8 +89,8 @@ public sealed class UploadMappingEditorTests
         Assert.AreEqual("/new", pane.CurrentPath);
         Assert.AreEqual("new", pane.Entries.Single().Name);
 
-        var afterClose = new TaskCompletionSource<UploadDirectoryListing>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var closing = new UploadDirectoryPane((_, _, _) => afterClose.Task, path => "/");
+        var afterClose = new TaskCompletionSource<DirectoryNavigationListing>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var closing = new DirectoryNavigationPane((_, _, _) => afterClose.Task, path => "/");
         Task<bool> pending = closing.NavigateAsync("/pending");
         closing.Dispose();
         afterClose.SetResult(new("/pending", []));
@@ -176,7 +176,7 @@ public sealed class UploadMappingEditorTests
     public Task LocalSelectButton_CancelAndFailuresPreserveDirectoryAndSelection() => WithDialogAsync(async (dialog, editor, tree, result) =>
     {
         Button select = PaneButton(dialog, editor.Local, "Sftp_UploadMappingChoose");
-        UploadDirectoryItem selected = editor.Local.Entries.Single();
+        DirectoryNavigationItem selected = editor.Local.Entries.Single();
         editor.Local.SelectedItem = selected;
         editor.Local.InputPath = Path.Combine(tree.Root, "typed");
         dialog.PickLocalDirectory = _ => Task.FromResult<string?>(null);
@@ -269,7 +269,7 @@ public sealed class UploadMappingEditorTests
             finally { dialog.Close(); owner.Close(); }
         });
 
-    private static Button PaneButton(UploadMappingDialog dialog, UploadDirectoryPane pane, string key) =>
+    private static Button PaneButton(UploadMappingDialog dialog, DirectoryNavigationPane pane, string key) =>
         dialog.GetVisualDescendants().OfType<Button>().Single(button => ReferenceEquals(button.DataContext, pane)
             && Equals(button.Content, Strings.Get(key)));
 

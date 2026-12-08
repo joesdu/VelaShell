@@ -97,7 +97,7 @@ public partial class UploadMappingDialog : Window
     private void OnOpenPath(object? sender, RoutedEventArgs e) => NavigateInput(sender);
     private void NavigateInput(object? sender)
     {
-        if (CanBrowse && sender is Control { DataContext: UploadDirectoryPane pane })
+        if (CanBrowse && sender is Control { DataContext: DirectoryNavigationPane pane })
         {
             FireAndForget.Run(async () => { await pane.NavigateAsync(pane.InputPath); });
         }
@@ -112,14 +112,14 @@ public partial class UploadMappingDialog : Window
     }
     private void OnParent(object? sender, RoutedEventArgs e)
     {
-        if (CanBrowse && sender is Control { DataContext: UploadDirectoryPane pane })
+        if (CanBrowse && sender is Control { DataContext: DirectoryNavigationPane pane })
         {
             FireAndForget.Run(pane.GoUpAsync);
         }
     }
     private void OnRefresh(object? sender, RoutedEventArgs e)
     {
-        if (CanBrowse && sender is Control { DataContext: UploadDirectoryPane pane })
+        if (CanBrowse && sender is Control { DataContext: DirectoryNavigationPane pane })
         {
             FireAndForget.Run(async () => { await pane.NavigateAsync(pane.CurrentPath); });
         }
@@ -135,7 +135,7 @@ public partial class UploadMappingDialog : Window
     }
     private void EnterSelected(object? sender)
     {
-        if (CanBrowse && sender is ListBox { DataContext: UploadDirectoryPane pane, SelectedItem: UploadDirectoryItem item })
+        if (CanBrowse && sender is ListBox { DataContext: DirectoryNavigationPane pane, SelectedItem: DirectoryNavigationItem item })
         {
             FireAndForget.Run(async () => { await pane.NavigateAsync(item.FullPath); });
         }

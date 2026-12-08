@@ -1315,6 +1315,9 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// </summary>
     public Func<string, string, Task<string?>>? PromptForText { get; set; }
 
+    /// <summary>由视图设置:在当前连接中选择复制目标目录;参数是当前目录与面板生命周期。</summary>
+    public Func<string, CancellationToken, Task<string?>>? PickRemoteDirectory { get; set; }
+
     /// <summary>由视图设置:将文本写入系统剪贴板(复制路径 / 复制名称)。</summary>
     public Func<string, Task>? CopyToClipboard { get; set; }
 
@@ -4130,52 +4133,38 @@ public partial class FileBrowserViewModel : ReactiveObject
 
     private async Task CopyToAsync(RemoteFileInfoViewModel? file, CancellationToken ct = default)
     {
-        if (PromptForText is null)
+        if (PickRemoteDirectory is null)
         {
             return;
         }
-        List<RemoteFileInfoViewModel> targets = SelectionOrRow(file);
-        if (targets.Count == 0)
+        var targets = SelectionOrRow(file).Select(item => (item.Name, item.FullPath, item.IsDirectory)).ToArray();
+        if (targets.Length == 0)
         {
             return;
         }
-
-        List<PlannedFileTransfer> plan;
-        if (targets.Count == 1)
-        {
-            // 单个:提示完整目标路径(预填同目录同名,方便就地复制一份)。
-            RemoteFileInfoViewModel only = targets[0];
-            string suggested = RemotePath.Combine(RemotePath.Parent(only.FullPath), only.Name);
-            string? destination = await PromptForText(Strings.SftpCopyToPrompt, suggested);
-            if (string.IsNullOrWhiteSpace(destination) || destination.Trim() == only.FullPath)
-            {
-                return;
-            }
-            plan = [new(TransferType.Copy, only.FullPath, destination.Trim())];
-        }
-        else
-        {
-            // 多个:只问一次目标目录,各自按原名落进去。
-            string? directory = await PromptForText(Strings.Get("CopySelectedToPrompt"), CurrentPath);
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                return;
-            }
-            string destDir = directory.Trim();
-            plan =
-            [
-                .. targets
-                    .Select(item => new PlannedFileTransfer(TransferType.Copy, item.FullPath, RemotePath.Combine(destDir, item.Name)))
-                    .Where(item => item.RemotePath != item.LocalPath),
-            ];
-            if (plan.Count == 0)
-            {
-                return;
-            }
-        }
-
+        using LifetimeScope lifetime = LinkToLifetime(ct);
+        ct = lifetime.Token;
         try
         {
+            ct.ThrowIfCancellationRequested();
+            string? directory = await PickRemoteDirectory(CurrentPath, ct);
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(directory)) { return; }
+            string destDir = RemoteDirectoryBookmark.NormalizeRemotePath(directory);
+            if (targets.Any(item => item.IsDirectory && (destDir == RemoteDirectoryBookmark.NormalizeRemotePath(item.FullPath)
+                || destDir.StartsWith(RemoteDirectoryBookmark.NormalizeRemotePath(item.FullPath).TrimEnd('/') + "/", StringComparison.Ordinal))))
+            {
+                ErrorMessage = Strings.Get("Sftp_CopyDirectoryInsideSource");
+                return;
+            }
+            List<PlannedFileTransfer> plan = [.. targets
+                .Select(item => new PlannedFileTransfer(TransferType.Copy, item.FullPath, RemotePath.Combine(destDir, item.Name)))
+                .Where(item => RemoteDirectoryBookmark.NormalizeRemotePath(item.RemotePath) != RemoteDirectoryBookmark.NormalizeRemotePath(item.LocalPath))];
+            if (plan.Count == 0)
+            {
+                ErrorMessage = Strings.Get("Sftp_CopyDirectorySameSource");
+                return;
+            }
             ErrorMessage = null;
 
             // 走统一的传输管线:进度、取消、失败状态与浮窗生命周期都是现成的。

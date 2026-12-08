@@ -12,10 +12,12 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ReactiveUI.Primitives;
 using VelaShell.Controls.Controls;
 using VelaShell.Controls;
 using VelaShell.Core.Data;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
@@ -30,6 +32,10 @@ namespace VelaShell.Views;
 public partial class FileBrowserView : UserControl
 {
     private FileBrowserViewModel? _viewModel;
+    private static readonly ILogger Log = AppLog.For("FileBrowser");
+    private static readonly RemoteDirectoryPickerStateStore FallbackCopyDirectoryState = new(null);
+    private static RemoteDirectoryPickerStateStore CopyDirectoryState =>
+        (Application.Current as App)?.Services?.GetService<RemoteDirectoryPickerStateStore>() ?? FallbackCopyDirectoryState;
 
     /// <summary>
     /// 可拖拽列的列键,顺序同表头。末列“修改时间”吃 * 宽度、右侧没有拖拽条,故不在此列。
@@ -99,11 +105,15 @@ public partial class FileBrowserView : UserControl
             vm.PathEditActivated += OnPathEditActivated;
             vm.RevealRequested += OnRevealRequested;
             vm.RenameRequested += OnRenameRequested;
+            // 静态处理器不持有视图;面板换到别的视图后,会话拆除仍应清掉临时目录记忆。
+            vm.Detached -= OnCopyBrowserDetached;
+            vm.Detached += OnCopyBrowserDetached;
             vm.ShowRemoteSearch = root => ShowRemoteSearchAsync(vm, root);
             vm.PickUploadSelection = PickLocalPathsAsync;
             vm.PickSavePathForDownload = PickSavePathAsync;
             vm.PickFolderForDownload = PickDownloadFolderAsync;
             vm.PromptForText = PromptForTextAsync;
+            vm.PickRemoteDirectory = (initial, ct) => PickRemoteDirectoryAsync(vm, initial, ct);
             vm.CopyToClipboard = CopyToClipboardAsync;
             vm.ShowFileProperties = ShowFilePropertiesAsync;
             vm.ConfirmDelete = ConfirmAsync;
@@ -524,23 +534,7 @@ public partial class FileBrowserView : UserControl
         {
             return null;
         }
-        IServiceProvider? services = (Application.Current as App)?.Services;
-        Guid? profileId = null;
-        if (vm.QueueOrigin is { } origin && services?.GetService<ISessionRepository>() is { } repository)
-        {
-            try
-            {
-                // 最近连接重建的临时配置也有 Guid,只有库中存在的配置才是持久映射边界。
-                if (await repository.GetSessionAsync(origin.ProfileId) is not null)
-                {
-                    profileId = origin.ProfileId;
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // 查不到稳定连接标识时仍可上传,使用全局最近状态。
-            }
-        }
+        Guid? profileId = await GetSavedProfileIdAsync(vm);
         return await LocalPathPickerDialog.PickAsync(owner, vm.TransferOptions,
             new UploadPickerContext(profileId, destination, vm.ServerDisplayName),
             vm.UploadDirectoryService, vm.SessionId, vm.NavigateForUploadMappingAsync);
@@ -777,6 +771,42 @@ public partial class FileBrowserView : UserControl
             return null;
         }
         return await MessageDialog.PromptAsync(owner, title, initialValue);
+    }
+
+    private static void OnCopyBrowserDetached(object? sender, EventArgs e)
+    {
+        if (sender is FileBrowserViewModel vm)
+        {
+            FireAndForget.Run(() => CopyDirectoryState.ForgetSessionAsync(vm.SessionId));
+        }
+    }
+
+    private async Task<string?> PickRemoteDirectoryAsync(FileBrowserViewModel vm, string initialPath, CancellationToken ct)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) { return null; }
+        Guid? profileId = await GetSavedProfileIdAsync(vm);
+        ct.ThrowIfCancellationRequested();
+        return await RemoteDirectoryPickerDialog.PickAsync(owner, vm.UploadDirectoryService, vm.SessionId,
+            initialPath, profileId, CopyDirectoryState, ct);
+    }
+
+    private static async Task<Guid?> GetSavedProfileIdAsync(FileBrowserViewModel vm)
+    {
+        IServiceProvider? services = (Application.Current as App)?.Services;
+        if (vm.QueueOrigin is { } origin && services?.GetService<ISessionRepository>() is { } repository)
+        {
+            try
+            {
+                // 临时连接也有 Guid;只有连接库中存在的配置才允许跨会话保存目录。
+                SessionProfile? profile = await repository.GetSessionAsync(origin.ProfileId);
+                if (profile is not null) { return origin.ProfileId; }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Log.LogWarning(ex, "Resolve saved file-browser connection {ProfileId} failed", origin.ProfileId);
+            }
+        }
+        return null;
     }
 
     /// <summary>上传前预检:目标分区可能放不下时问一句。</summary>

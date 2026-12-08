@@ -1772,17 +1772,11 @@
   <data name="MoveSelectedToPrompt" xml:space="preserve">
     <value>選択項目の移動先(フォルダー)</value>
   </data>
-  <data name="CopySelectedToPrompt" xml:space="preserve">
-    <value>選択項目のコピー先(フォルダー)</value>
-  </data>
   <data name="BatchOpPartialFailure" xml:space="preserve">
     <value>{0} 件が失敗しました。最初のエラー: {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
     <value>コピー先</value>
-  </data>
-  <data name="SftpCopyToPrompt" xml:space="preserve">
-    <value>コピー先のパスを入力</value>
   </data>
   <data name="Msg_AuthFailed" xml:space="preserve">
     <value>認証に失敗しました: {0} のユーザー名、パスワードまたは鍵が正しくありません。</value>
@@ -10624,4 +10618,22 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Editor_RefreshedStatus" xml:space="preserve"><value>更新済み · {0}</value></data>
   <data name="Editor_RefreshFailed" xml:space="preserve"><value>自動更新を停止しました: {0}</value></data>
   <data name="Editor_RefreshSourceEnded" xml:space="preserve"><value>接続元の接続またはファイルパネルが閉じられたため、自動更新を停止しました。</value></data>
+  <data name="Sftp_CopyDirectoryTitle" xml:space="preserve">
+    <value>フォルダーにコピー</value>
+  </data>
+  <data name="Sftp_CopyDirectoryPath" xml:space="preserve">
+    <value>コピー先ディレクトリ</value>
+  </data>
+  <data name="Sftp_CopyDirectoryConfirm" xml:space="preserve">
+    <value>このフォルダーを選択</value>
+  </data>
+  <data name="Sftp_CopyDirectoryFallback" xml:space="preserve">
+    <value>{0} を開けません。代わりに {1} を表示しています。</value>
+  </data>
+  <data name="Sftp_CopyDirectoryInsideSource" xml:space="preserve">
+    <value>フォルダーをそのフォルダー自身またはサブフォルダー内にコピーすることはできません。</value>
+  </data>
+  <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
+    <value>選択したディレクトリはコピー元と同じです。コピーは行われませんでした。</value>
+  </data>
 </root>

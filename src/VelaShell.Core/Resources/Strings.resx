@@ -1259,17 +1259,11 @@
   <data name="MoveSelectedToPrompt" xml:space="preserve">
     <value>Move selected items to (destination folder)</value>
   </data>
-  <data name="CopySelectedToPrompt" xml:space="preserve">
-    <value>Copy selected items to (destination folder)</value>
-  </data>
   <data name="BatchOpPartialFailure" xml:space="preserve">
     <value>{0} item(s) failed. First error — {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
     <value>Copy To</value>
-  </data>
-  <data name="SftpCopyToPrompt" xml:space="preserve">
-    <value>Enter destination path for copy</value>
   </data>
   <data name="CopyCurrentFolderPath" xml:space="preserve">
     <value>Copy Current Folder Path</value>
@@ -10630,4 +10624,22 @@ Open About and check for an update?</value></data>
   <data name="Editor_RefreshedStatus" xml:space="preserve"><value>Refreshed at {0}</value></data>
   <data name="Editor_RefreshFailed" xml:space="preserve"><value>Auto refresh stopped: {0}</value></data>
   <data name="Editor_RefreshSourceEnded" xml:space="preserve"><value>Auto refresh stopped because the source connection or file pane has closed.</value></data>
+  <data name="Sftp_CopyDirectoryTitle" xml:space="preserve">
+    <value>Copy to folder</value>
+  </data>
+  <data name="Sftp_CopyDirectoryPath" xml:space="preserve">
+    <value>Destination directory</value>
+  </data>
+  <data name="Sftp_CopyDirectoryConfirm" xml:space="preserve">
+    <value>Select folder</value>
+  </data>
+  <data name="Sftp_CopyDirectoryFallback" xml:space="preserve">
+    <value>Cannot open {0}. Showing {1} instead.</value>
+  </data>
+  <data name="Sftp_CopyDirectoryInsideSource" xml:space="preserve">
+    <value>A folder cannot be copied into itself or one of its subfolders.</value>
+  </data>
+  <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
+    <value>The selected directory is the source directory. Nothing was copied.</value>
+  </data>
 </root>

@@ -1772,17 +1772,11 @@
   <data name="MoveSelectedToPrompt" xml:space="preserve">
     <value>선택 항목을 옮길 폴더</value>
   </data>
-  <data name="CopySelectedToPrompt" xml:space="preserve">
-    <value>선택 항목을 복사할 폴더</value>
-  </data>
   <data name="BatchOpPartialFailure" xml:space="preserve">
     <value>{0}개 실패. 첫 번째 오류: {1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
     <value>복사 대상</value>
-  </data>
-  <data name="SftpCopyToPrompt" xml:space="preserve">
-    <value>복사 대상 경로 입력</value>
   </data>
   <data name="Msg_AuthFailed" xml:space="preserve">
     <value>인증 실패: {0}의 사용자 이름, 비밀번호 또는 키가 올바르지 않습니다.</value>
@@ -10624,4 +10618,22 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Editor_RefreshedStatus" xml:space="preserve"><value>새로 고침 완료 · {0}</value></data>
   <data name="Editor_RefreshFailed" xml:space="preserve"><value>자동 새로 고침 중지: {0}</value></data>
   <data name="Editor_RefreshSourceEnded" xml:space="preserve"><value>원본 연결 또는 파일 패널이 닫혀 자동 새로 고침이 중지되었습니다.</value></data>
+  <data name="Sftp_CopyDirectoryTitle" xml:space="preserve">
+    <value>폴더로 복사</value>
+  </data>
+  <data name="Sftp_CopyDirectoryPath" xml:space="preserve">
+    <value>대상 디렉터리</value>
+  </data>
+  <data name="Sftp_CopyDirectoryConfirm" xml:space="preserve">
+    <value>이 폴더 선택</value>
+  </data>
+  <data name="Sftp_CopyDirectoryFallback" xml:space="preserve">
+    <value>{0}을(를) 열 수 없어 {1}을(를) 표시합니다.</value>
+  </data>
+  <data name="Sftp_CopyDirectoryInsideSource" xml:space="preserve">
+    <value>폴더를 자기 자신이나 하위 폴더로 복사할 수 없습니다.</value>
+  </data>
+  <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
+    <value>선택한 디렉터리가 원본 디렉터리와 같아 복사하지 않았습니다.</value>
+  </data>
 </root>

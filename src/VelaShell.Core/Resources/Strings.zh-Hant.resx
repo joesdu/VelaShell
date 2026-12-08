@@ -1323,17 +1323,11 @@
   <data name="MoveSelectedToPrompt" xml:space="preserve">
     <value>將選取項目移動到(目標資料夾)</value>
   </data>
-  <data name="CopySelectedToPrompt" xml:space="preserve">
-    <value>將選取項目複製到(目標資料夾)</value>
-  </data>
   <data name="BatchOpPartialFailure" xml:space="preserve">
     <value>{0} 項失敗,首個錯誤:{1}</value>
   </data>
   <data name="CopyTo" xml:space="preserve">
     <value>複製到</value>
-  </data>
-  <data name="SftpCopyToPrompt" xml:space="preserve">
-    <value>輸入複製目標路徑</value>
   </data>
   <data name="CopyCurrentFolderPath" xml:space="preserve">
     <value>複製目前資料夾路徑</value>
@@ -11109,4 +11103,22 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Editor_RefreshedStatus" xml:space="preserve"><value>已重新整理 · {0}</value></data>
   <data name="Editor_RefreshFailed" xml:space="preserve"><value>自動重新整理已停止：{0}</value></data>
   <data name="Editor_RefreshSourceEnded" xml:space="preserve"><value>來源連線或檔案面板已關閉，自動重新整理已停止。</value></data>
+  <data name="Sftp_CopyDirectoryTitle" xml:space="preserve">
+    <value>複製到目錄</value>
+  </data>
+  <data name="Sftp_CopyDirectoryPath" xml:space="preserve">
+    <value>目標目錄</value>
+  </data>
+  <data name="Sftp_CopyDirectoryConfirm" xml:space="preserve">
+    <value>選擇此目錄</value>
+  </data>
+  <data name="Sftp_CopyDirectoryFallback" xml:space="preserve">
+    <value>無法開啟 {0}，已顯示 {1}。</value>
+  </data>
+  <data name="Sftp_CopyDirectoryInsideSource" xml:space="preserve">
+    <value>不能將資料夾複製到自身或其子目錄中。</value>
+  </data>
+  <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
+    <value>所選目錄與來源目錄相同，未執行複製。</value>
+  </data>
 </root>
