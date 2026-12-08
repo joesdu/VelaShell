@@ -27,11 +27,7 @@ public sealed class SelectionMatchHighlightTests
     public void DoubleClick_HighlightsAllWords() =>
         Run("alpha alpha\r\nALPHA", (window, control) =>
         {
-            Point point = Cell(control, 0, 2);
-            window.MouseDown(point, MouseButton.Left);
-            window.MouseUp(point, MouseButton.Left);
-            window.MouseDown(point, MouseButton.Left);
-            window.MouseUp(point, MouseButton.Left);
+            HeadlessDoubleClick.DoubleClick(window, Cell(control, 0, 2));
             Paint(window);
             Assert.AreEqual("alpha", control.GetSelectedText());
             Assert.HasCount(3, control.SelectionMatchesForTest);
@@ -99,11 +95,7 @@ public sealed class SelectionMatchHighlightTests
             int cols = control.Columns;
             control.Feed(Encoding.UTF8.GetBytes($"{new string('x', cols - 3)} abcdef\r\nabcdef zz"));
             Paint(window);
-            Point point = Cell(control, 1, 1);
-            window.MouseDown(point, MouseButton.Left);
-            window.MouseUp(point, MouseButton.Left);
-            window.MouseDown(point, MouseButton.Left);
-            window.MouseUp(point, MouseButton.Left);
+            HeadlessDoubleClick.DoubleClick(window, Cell(control, 1, 1));
             Paint(window);
             Assert.AreEqual("abcdef", control.GetSelectedText());
             Assert.AreSequenceEqual(

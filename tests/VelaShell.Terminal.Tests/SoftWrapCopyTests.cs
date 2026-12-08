@@ -127,12 +127,7 @@ public sealed class SoftWrapCopyTests
                 string word = Base64(2 * control.Columns);
                 Feed(window, control, "id " + word + " tail");
 
-                Point point = CellPoint(control, 1, 5);
-                window.MouseDown(point, MouseButton.Left);
-                window.MouseUp(point, MouseButton.Left);
-                window.MouseDown(point, MouseButton.Left);
-                window.MouseUp(point, MouseButton.Left);
-                Dispatcher.UIThread.RunJobs();
+                HeadlessDoubleClick.DoubleClick(window, CellPoint(control, 1, 5));
 
                 Assert.AreEqual(word, control.GetSelectedText());
             }
