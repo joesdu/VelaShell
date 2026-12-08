@@ -185,7 +185,11 @@ public class ElevatedPtyProtocolTests
 
         if (ResolveTrustedShellPath("pwsh") is { } pwsh)
         {
-            Assert.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), pwsh, StringComparison.OrdinalIgnoreCase);
+            string package = Path.GetDirectoryName(pwsh)!;
+            Assert.IsTrue(
+                pwsh.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase)
+                || IsRelocatedWindowsAppsLayout(package, Path.GetFileName(package)),
+                pwsh);
         }
         Assert.IsNull(ResolveTrustedShellPath("wsl"));
         Assert.IsNull(ResolveTrustedShellPath("gitbash"));
@@ -212,8 +216,8 @@ public class ElevatedPtyProtocolTests
             File.WriteAllText(Path.Combine(root, "pwsh.exe"), "execution alias");
 
             string[] registered = [Path.GetFileName(oldPackage), Path.GetFileName(neutralPackage), Path.GetFileName(malformedPackage)];
-            Assert.AreEqual(Path.Combine(oldPackage, "pwsh.exe"), ResolveStorePowerShellPath(root, registered));
-            string? resolved = ResolveStorePowerShellPath(root, [.. registered, Path.GetFileName(newPackage)]);
+            Assert.AreEqual(Path.Combine(oldPackage, "pwsh.exe"), Resolve(root, registered));
+            string? resolved = Resolve(root, [.. registered, Path.GetFileName(newPackage)]);
 
             Assert.AreEqual(Path.Combine(newPackage, "pwsh.exe"), resolved);
         }
@@ -234,7 +238,8 @@ public class ElevatedPtyProtocolTests
             Directory.CreateDirectory(unrelated);
             File.WriteAllText(Path.Combine(unrelated, "pwsh.exe"), "not PowerShell package");
 
-            Assert.IsNull(ResolveStorePowerShellPath(root, [Path.GetFileName(unrelated)]));
+            Assert.IsNull(Resolve(root, [Path.GetFileName(unrelated)]));
+            Assert.IsNull(Resolve(root, [@"..\" + Path.GetFileName(unrelated)]));
         }
         finally
         {
@@ -242,6 +247,82 @@ public class ElevatedPtyProtocolTests
         }
     }
 
+    /// <summary>
+    /// 换另一个管理员账号过 UAC 时,包没有注册给宿主所在的账号:宿主自己列举出来的包名同样可用。
+    /// </summary>
+    [TestMethod]
+    public void StorePowerShellPath_AcceptsPackagesTheElevatedHostListedItself()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "VelaShell-StoreShell-" + Guid.NewGuid().ToString("N"));
+        string package = Path.Combine(root, "Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe");
+        Directory.CreateDirectory(package);
+        try
+        {
+            File.WriteAllText(Path.Combine(package, "pwsh.exe"), "staged");
+
+            string? resolved = ResolveStorePowerShellPath(LocateStorePowerShellPackages(
+                root, [], [Path.GetFileName(package)], _ => null, (_, _) => false));
+
+            Assert.AreEqual(Path.Combine(package, "pwsh.exe"), resolved);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// 装到其它盘的包只经系统接口查到安装目录,而且必须通过布局、来源与所有者核验才算数。
+    /// </summary>
+    [TestMethod]
+    public void StorePowerShellPath_UsesARelocatedPackageOnlyWhenItIsTrusted()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "VelaShell-StoreShell-" + Guid.NewGuid().ToString("N"));
+        string name = "Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe";
+        string relocated = Path.Combine(root, "other-volume", "WindowsApps", name);
+        Directory.CreateDirectory(relocated);
+        try
+        {
+            File.WriteAllText(Path.Combine(relocated, "pwsh.exe"), "relocated");
+            List<(string Name, string Directory)> asked = [];
+
+            string? trusted = ResolveStorePowerShellPath(LocateStorePowerShellPackages(
+                Path.Combine(root, "WindowsApps"), [name], [], _ => relocated + Path.DirectorySeparatorChar,
+                (fullName, directory) =>
+                {
+                    asked.Add((fullName, directory));
+                    return true;
+                }));
+            string? untrusted = ResolveStorePowerShellPath(LocateStorePowerShellPackages(
+                Path.Combine(root, "WindowsApps"), [name], [], _ => relocated, (_, _) => false));
+
+            Assert.AreEqual(Path.Combine(relocated, "pwsh.exe"), trusted);
+            Assert.IsNull(untrusted);
+            Assert.HasCount(1, asked);
+            Assert.AreEqual((name, relocated), asked[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void RelocatedWindowsAppsLayout_RequiresTheVolumeRootAndThePackageName()
+    {
+        const string name = "Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe";
+
+        Assert.IsTrue(IsRelocatedWindowsAppsLayout(@"D:\WindowsApps\" + name, name));
+        Assert.IsTrue(IsRelocatedWindowsAppsLayout(@"D:\WindowsApps\" + name + @"\", name));
+        Assert.IsFalse(IsRelocatedWindowsAppsLayout(@"D:\Users\x\WindowsApps\" + name, name));
+        Assert.IsFalse(IsRelocatedWindowsAppsLayout(@"D:\WindowsApps\Other_1.0.0.0_x64__8wekyb3d8bbwe", name));
+        Assert.IsFalse(IsRelocatedWindowsAppsLayout(@"\\server\share\WindowsApps\" + name, name));
+        Assert.IsFalse(IsRelocatedWindowsAppsLayout(@"WindowsApps\" + name, name));
+    }
+
+    private static string? Resolve(string root, IEnumerable<string> registered) =>
+        ResolveStorePowerShellPath(LocateStorePowerShellPackages(root, registered, [], _ => null, (_, _) => false));
     /// <summary>每次只吐一个字节的流:钉住「一帧可能分好几次读到」的处理。</summary>
     private sealed class OneByteStream(Stream inner) : Stream
     {

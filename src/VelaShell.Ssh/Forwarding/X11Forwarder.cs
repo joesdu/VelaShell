@@ -398,9 +398,11 @@ public sealed class X11Forwarder : IAsyncDisposable
 
         try
         {
+            // stdout 用不上:直接接到空设备(.NET 11 的 StandardOutputHandle),不必另起一个任务把它读空。
+            using Microsoft.Win32.SafeHandles.SafeFileHandle discardOutput = File.OpenNullHandle();
             ProcessStartInfo start = new(xauth)
             {
-                RedirectStandardOutput = true,
+                StandardOutputHandle = discardOutput,
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
@@ -518,9 +520,8 @@ public sealed class X11Forwarder : IAsyncDisposable
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(XAuthTimeout);
-            Task discard = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, limit.Token);
             Task<string> stderr = ReadTailAsync(process.StandardError, limit.Token);
-            var completed = Task.WhenAll(discard, stderr, process.WaitForExitAsync(limit.Token));
+            var completed = Task.WhenAll(stderr, process.WaitForExitAsync(limit.Token));
 
             try
             {

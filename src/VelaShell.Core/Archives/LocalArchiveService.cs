@@ -371,20 +371,24 @@ public sealed partial class LocalArchiveService : ILocalArchiveService
         {
             info.ArgumentList.Add(argument);
         }
-        using var process = new Process { StartInfo = info };
+        using Process process = Process.Start(info)
+            ?? throw new InvalidOperationException($"{fileName} did not start.");
         var output = new List<string>();
         var errors = new List<string>();
-        process.OutputDataReceived += (_, e) => Collect(output, e.Data);
-        process.ErrorDataReceived += (_, e) => Collect(errors, e.Data);
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
         try
         {
-            await process.WaitForExitAsync(ct);
+            // .NET 11 的 ReadAllLinesAsync 在一个循环里交替交出 stdout 与 stderr 的行,读到两边都 EOF 为止,
+            // 不必再挂两个 DataReceived 事件、也不必为回调线程加锁。
+            await foreach (ProcessOutputLine line in process.ReadAllLinesAsync(ct))
+            {
+                Collect(line.StandardError ? errors : output, line.Content);
+            }
+            ProcessExitStatus status = await process.WaitForExitStatusAsync(ct);
+            return new(status.ExitCode, output, errors);
         }
         catch (OperationCanceledException)
         {
+            // 取消时结束整棵进程树(Process.RunAsync 系列只结束直接子进程,所以这里不用它们)。
             try
             {
                 process.Kill(entireProcessTree: true);
@@ -396,31 +400,15 @@ public sealed partial class LocalArchiveService : ILocalArchiveService
             await process.WaitForExitAsync(CancellationToken.None);
             throw;
         }
-        // WaitForExitAsync 返回时输出流已读完(它会等 EOF)。
-        lock (output)
-        {
-            lock (errors)
-            {
-                return new(process.ExitCode, [.. output], [.. errors]);
-            }
-        }
     }
 
-    private static void Collect(List<string> lines, string? line)
+    private static void Collect(List<string> lines, string line)
     {
-        if (line is null)
+        if (lines.Count < MaxErrorLines && (line.Length > 0 || lines.Count > 0))
         {
-            return;
-        }
-        lock (lines)
-        {
-            if (lines.Count < MaxErrorLines && (line.Length > 0 || lines.Count > 0))
-            {
-                lines.Add(line);
-            }
+            lines.Add(line);
         }
     }
-
     private static void TryDelete(string path)
     {
         try

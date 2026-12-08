@@ -108,14 +108,16 @@ internal static class UpdateRunner
     /// <summary>等指定进程退出;已经不存在视为已退出。超时返回 false。</summary>
     private static bool WaitForProcessExit(int pid)
     {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return process.WaitForExit((int)ParentExitTimeout.TotalMilliseconds);
-        }
-        catch (ArgumentException)
+        if (!Process.TryGetProcessById(pid, out Process? process))
         {
             return true; // 进程已经没了。
+        }
+        try
+        {
+            using (process)
+            {
+                return process.WaitForExit((int)ParentExitTimeout.TotalMilliseconds);
+            }
         }
         catch (Exception ex)
         {

@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
+using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Services;
@@ -11,6 +13,7 @@ namespace VelaShell.ViewModels;
 /// <summary>SFTP 双栏文档本地侧的领域视图模型。</summary>
 public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For("VelaShell");
     private readonly TransferOptions _transferOptions;
     private readonly ILocalFileSystem _fileSystem;
     private readonly ILocalRootProvider _rootProvider;
@@ -51,7 +54,10 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         NewFolderCommand = ReactiveCommand.CreateFromTask(() => NewFolderAsync(_lifetime.Token));
         NewFileCommand = ReactiveCommand.CreateFromTask(() => NewFileAsync(_lifetime.Token));
         OpenItemCommand = ReactiveCommand.CreateFromTask<LocalFileEntry>(entry => OpenItemAsync(entry, _lifetime.Token));
-        OpenContainingDirectoryCommand = ReactiveCommand.CreateFromTask(() => OpenContainingDirectoryAsync(_lifetime.Token));
+        OpenContainingDirectoryCommand = ReactiveCommand.CreateFromTask(
+            () => OpenContainingDirectoryAsync(_lifetime.Token),
+            this.WhenAnyValue(x => x.CanOpenContainingDirectory));
+        SelectedEntries.CollectionChanged += (_, _) => this.RaisePropertyChanged(nameof(CanOpenContainingDirectory));
         SortCommand = ReactiveCommand.Create<string>(ToggleSort);
         BeginPathEditCommand = ReactiveCommand.Create(BeginPathEdit);
         CancelPathEditCommand = ReactiveCommand.Create(CancelPathEdit);
@@ -157,10 +163,25 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     /// <summary>用默认程序打开本地文件,或进入某个目录。</summary>
     public ReactiveCommand<LocalFileEntry, RxVoid> OpenItemCommand { get; }
 
-    /// <summary>由宿主提供、用于在系统文件管理器中打开并定位本地路径。</summary>
-    public Func<string, Task>? OpenLocalPath { get; set; }
+    /// <summary>
+    /// 由宿主提供、在系统文件管理器里定位一个本地路径(文件或文件夹都在其父目录中选中);
+    /// 打不开时抛出异常,由 <see cref="OpenContainingDirectoryCommand" /> 记日志并显示在错误条上。
+    /// </summary>
+    public Func<string, Task>? OpenLocalPath
+    {
+        get;
+        set
+        {
+            field = value;
+            this.RaisePropertyChanged(nameof(CanOpenContainingDirectory));
+        }
+    }
 
-    /// <summary>在系统文件管理器中打开所选文件所在的目录,或打开所选目录本身。</summary>
+    /// <summary>「打开所在位置」是否可用:宿主提供了定位回调,且恰好选中一个不是 <c>..</c> 的条目。</summary>
+    public bool CanOpenContainingDirectory =>
+        OpenLocalPath is not null && SelectedEntries is [{ IsParentEntry: false }];
+
+    /// <summary>在系统文件管理器里定位所选的单个文件或文件夹(见 <see cref="OpenLocalPath" />)。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenContainingDirectoryCommand { get; }
 
     /// <summary>由宿主提供、被 UploadSelectedCommand 调用的上传委托。</summary>
@@ -1198,24 +1219,28 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// 用 Avalonia 的文件启动器打开系统文件管理器。文件选中时打开其父目录,目录选中时打开目录本身;
-    /// 由平台启动器分别交给 Windows Explorer、macOS Finder 或 Linux 默认文件管理器处理。
+    /// 在系统文件管理器里定位所选条目:Windows 资源管理器与 macOS Finder 打开父目录并选中它,
+    /// Linux 优先经 <c>org.freedesktop.FileManager1</c> 选中,不支持时打开所在目录。
+    /// 失败不抛给命令(ReactiveCommand 未订阅的异常会在 UI 线程上重新抛出),记日志并显示在错误条上。
     /// </summary>
     private async Task OpenContainingDirectoryAsync(CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (SelectedEntries.Count != 1 || OpenLocalPath is null)
+        if (cancellationToken.IsCancellationRequested
+            || OpenLocalPath is not { } reveal
+            || SelectedEntries is not [{ IsParentEntry: false } entry])
         {
             return;
         }
 
-        LocalFileEntry entry = SelectedEntries[0];
-        if (entry.IsParentEntry)
+        try
         {
-            return;
+            await reveal(entry.FullPath);
         }
-
-        await OpenLocalPath(entry.FullPath);
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning("Reveal {Path} in file manager failed: {Error}", entry.FullPath, ex.Message);
+            ErrorMessage = Strings.Format("Local_OpenContainingDirectoryFailed", ex.Message);
+        }
     }
 }
 

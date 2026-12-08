@@ -5071,6 +5071,9 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Local_OpenContainingDirectory" xml:space="preserve">
     <value>開啟所在位置</value>
   </data>
+  <data name="Local_OpenContainingDirectoryFailed" xml:space="preserve">
+    <value>無法在檔案管理器中開啟所在位置：{0}</value>
+  </data>
   <data name="Sftp_OpenWithDefaultEditor" xml:space="preserve">
     <value>使用預設編輯器開啟</value>
   </data>

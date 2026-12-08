@@ -342,7 +342,7 @@ public static class DiagnosticLog
         }
         try
         {
-            Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true })?.Dispose();
             return true;
         }
         catch (Exception ex)

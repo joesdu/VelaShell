@@ -136,6 +136,14 @@ internal sealed record ProxyCommandDialer(string CommandTemplate) : ISshTranspor
             CreateNoWindow = true,
         };
 
+        // 本进程崩溃或被强杀时,ProxyCommand(nc、ssh -W、connect-proxy……)不该成为孤儿、继续占着到目标的连接。
+        // .NET 11 的 KillOnParentExit:Windows 上是随父进程关闭的作业对象(cmd 与它拉起的整棵树一起结束),
+        // Linux 上是父进程死亡信号(只作用于直接子进程,/bin/sh -c 对单条命令通常直接 exec)。macOS 不支持,维持原状。
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+        {
+            start.KillOnParentExit = true;
+        }
+
         if (OperatingSystem.IsWindows())
         {
             // /s + 外层引号：cmd 去掉最外层的一对引号，其余原样 —— 这是让命令里的引号

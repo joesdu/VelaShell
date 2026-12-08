@@ -74,7 +74,8 @@ public static class LocalShellCatalog
     /// </summary>
     /// <remarks>
     /// 只有 PowerShell 7 / Windows PowerShell / CMD,而且要求可执行文件在只有管理员写得了的位置
-    /// (System32、Program Files;判定与提权宿主是同一个函数,见 <see cref="ElevatedShellSupport.ResolveTrustedShellPath" />)——
+    /// (System32、Program Files、商店版 PowerShell 受保护的 WindowsApps 包目录;判定与提权宿主是同一个函数,
+    /// 见 <see cref="ElevatedShellSupport.ResolveTrustedShellPath" />)——
     /// 装在用户目录里的 pwsh 没有管理员入口,免得出现「入口在、点了宿主却拒绝启动」。
     /// 「此刻能不能用」(策略、是否已经是管理员、宿主在不在)不在这里判,由调用方按 <see cref="ElevatedShellSupport.GetAvailability" /> 决定要不要调用。
     /// </remarks>

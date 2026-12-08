@@ -291,8 +291,10 @@ internal static class ElevatedPtyProtocol
     /// </para>
     /// <para>
     /// Microsoft Store 版 PowerShell 的 WindowsApps 执行别名只是用户目录里的转发文件,不能作为提权目标;
-    /// 这里按固定的包身份目录名寻找包内真实的 <c>pwsh.exe</c>。主程序用同一个函数决定显示哪些提权入口,
-    /// 所以不会出现「入口在、点了却说找不到」。
+    /// 这里按包全名找包内真实的 <c>pwsh.exe</c>(规则见 <see cref="LocateStorePowerShellPackages" />)。
+    /// 主程序用同一个函数决定显示哪些提权入口;提权宿主另外还会列举系统盘的 WindowsApps(管理员一般列得动,
+    /// 列不了时与主程序一样只看注册信息),所以换另一个管理员账号过 UAC 时也能找到同一个包,
+    /// 不会出现「入口在、点了却说找不到」。
     /// </para>
     /// </remarks>
     /// <param name="shellId">白名单里的 shell 标识。</param>
@@ -335,7 +337,13 @@ internal static class ElevatedPtyProtocol
                     // install must not hide a valid Store installation.
                 }
 
-                return ResolveStorePowerShellPath(Path.Combine(programFiles, "WindowsApps"), RegisteredPowerShellPackages.GetNames());
+                string windowsApps = Path.Combine(programFiles, "WindowsApps");
+                return ResolveStorePowerShellPath(LocateStorePowerShellPackages(
+                    windowsApps,
+                    RegisteredPowerShellPackages.GetNames(),
+                    EnumerateStagedPowerShellPackages(windowsApps),
+                    RegisteredPowerShellPackages.GetInstallDirectory,
+                    IsTrustedRelocatedPackage));
             default:
                 return null;
         }
@@ -343,74 +351,187 @@ internal static class ElevatedPtyProtocol
         static string? ExistingOrNull(string path) => File.Exists(path) ? path : null;
     }
 
+    /// <summary>Microsoft.PowerShell 包的一个候选位置:包全名与它的安装目录。</summary>
+    internal readonly record struct StorePowerShellPackage(string FullName, string Directory);
+
+    private const string StorePackagePrefix = "Microsoft.PowerShell_";
+    private const string StorePackageSuffix = "__8wekyb3d8bbwe";
+
     /// <summary>
-    /// 从受保护的 WindowsApps 根目录解析 Microsoft Store 版 PowerShell 的真实可执行文件。
+    /// 列出 Microsoft.PowerShell 包可以信任的安装位置(还没检查 <c>pwsh.exe</c> 在不在)。
     /// </summary>
     /// <remarks>
-    /// 只接受固定包名、包发布者 family name、已识别的处理器架构和可解析的版本号;
-    /// 不接受 WindowsApps 下的执行别名,也不把 PATH 当成可信来源。单独抽出根目录参数便于测试，
-    /// 同时保证管理员宿主和主程序使用完全相同的目录筛选规则。
+    /// <para>
+    /// 信任来自目录权限,而不是包注册信息:<c>%ProgramFiles%\WindowsApps</c> 下的包目录只有部署服务写得进去,
+    /// 所以按包全名拼出来的路径可以直接用。注册信息只是让普通权限的进程知道该拼哪些名字 —— 它列举不了 WindowsApps。
+    /// </para>
+    /// <para>
+    /// <paramref name="stagedNames" /> 是提权宿主自己列举 WindowsApps 得到的包名(管理员一般列得动,列不了时为空):用另一个管理员账号
+    /// 过 UAC 时,宿主以那个账号运行,包未必注册给了它,只靠注册信息会出现「入口在、点了却说找不到」。
+    /// </para>
+    /// <para>
+    /// 装到其它盘(设置 → 存储 → 新内容的保存位置)的包在 <c>X:\WindowsApps\包全名</c>,只能经系统接口查到安装目录;
+    /// 这类位置由 <paramref name="isTrustedRelocated" /> 再核验一次(布局、包来源、所有者),见 <see cref="IsTrustedRelocatedPackage" />。
+    /// </para>
     /// </remarks>
-    internal static string? ResolveStorePowerShellPath(string windowsAppsRoot, IEnumerable<string> registeredNames)
+    internal static IEnumerable<StorePowerShellPackage> LocateStorePowerShellPackages(
+        string windowsAppsRoot,
+        IEnumerable<string> registeredNames,
+        IEnumerable<string> stagedNames,
+        Func<string, string?> installDirectory,
+        Func<string, string, bool> isTrustedRelocated)
     {
         ArgumentNullException.ThrowIfNull(windowsAppsRoot);
-        try
+        string[] registered = [.. registeredNames.Where(IsStorePackageName)];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in registered.Concat(stagedNames.Where(IsStorePackageName)))
         {
-            if (!Directory.Exists(windowsAppsRoot))
+            if (seen.Add(name))
+            {
+                yield return new(name, Path.Combine(windowsAppsRoot, name));
+            }
+        }
+
+        foreach (string name in registered)
+        {
+            string? directory = installDirectory(name);
+            if (directory is null)
+            {
+                continue;
+            }
+            directory = Path.TrimEndingDirectorySeparator(directory);
+            if (!string.Equals(directory, Path.Combine(windowsAppsRoot, name), StringComparison.OrdinalIgnoreCase)
+                && isTrustedRelocated(name, directory))
+            {
+                yield return new(name, directory);
+            }
+        }
+
+        static bool IsStorePackageName(string name) =>
+            name == Path.GetFileName(name)
+            && name.StartsWith(StorePackagePrefix, StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith(StorePackageSuffix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 从候选包里挑出 Microsoft Store 版 PowerShell 的真实可执行文件:与系统架构一致的优先,同架构里版本高的优先。
+    /// </summary>
+    /// <remarks>
+    /// 只接受固定包名、包发布者 family name、已识别的处理器架构和可解析的版本号,且目录名必须就是包全名;
+    /// 不接受 WindowsApps 下的执行别名,也不把 PATH 当成可信来源。
+    /// </remarks>
+    internal static string? ResolveStorePowerShellPath(IEnumerable<StorePowerShellPackage> packages)
+    {
+        string preferredArchitecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch
+        {
+            System.Runtime.InteropServices.Architecture.X64 => "x64",
+            System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+            System.Runtime.InteropServices.Architecture.X86 => "x86",
+            System.Runtime.InteropServices.Architecture.Arm => "arm",
+            _ => string.Empty,
+        };
+
+        var candidates = new List<(string Executable, bool Native, System.Version Version)>();
+        foreach (StorePowerShellPackage package in packages)
+        {
+            if (!string.Equals(Path.GetFileName(package.Directory), package.FullName, StringComparison.OrdinalIgnoreCase)
+                || ParseStorePackageName(package.FullName) is not { } parsed)
+            {
+                continue;
+            }
+            string executable = Path.Combine(package.Directory, "pwsh.exe");
+            try
+            {
+                if (File.Exists(executable))
+                {
+                    candidates.Add((executable,
+                        string.Equals(parsed.Architecture, preferredArchitecture, StringComparison.OrdinalIgnoreCase),
+                        parsed.Version));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 读不了的候选跳过,不影响别的候选。
+            }
+        }
+
+        return candidates
+            .OrderByDescending(candidate => candidate.Native)
+            .ThenByDescending(candidate => candidate.Version)
+            .Select(candidate => candidate.Executable)
+            .FirstOrDefault();
+
+        static (string Architecture, System.Version Version)? ParseStorePackageName(string name)
+        {
+            if (name.Length <= StorePackagePrefix.Length + StorePackageSuffix.Length
+                || !name.StartsWith(StorePackagePrefix, StringComparison.OrdinalIgnoreCase)
+                || !name.EndsWith(StorePackageSuffix, StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
-
-            const string prefix = "Microsoft.PowerShell_";
-            const string suffix = "__8wekyb3d8bbwe";
-            string preferredArchitecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
-            {
-                System.Runtime.InteropServices.Architecture.X64 => "x64",
-                System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
-                System.Runtime.InteropServices.Architecture.X86 => "x86",
-                System.Runtime.InteropServices.Architecture.Arm => "arm",
-                _ => string.Empty,
-            };
-
-            // Standard desktop processes can open a known package file, but cannot list WindowsApps.
-            var candidates = registeredNames.Where(name => name == Path.GetFileName(name))
-                .Select(name => (Path: Path.Combine(windowsAppsRoot, name), Name: name))
-                .Where(candidate => candidate.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    && candidate.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                .Select(candidate => ParseStorePackage(candidate.Path, candidate.Name, prefix, suffix))
-                .Where(candidate => candidate is not null)
-                .Select(candidate => candidate!.Value)
-                .Where(candidate => File.Exists(Path.Combine(candidate.Path, "pwsh.exe")))
-                .OrderByDescending(candidate => string.Equals(candidate.Architecture, preferredArchitecture, StringComparison.OrdinalIgnoreCase))
-                .ThenByDescending(candidate => candidate.Version)
-                .Select(candidate => Path.Combine(candidate.Path, "pwsh.exe"));
-
-            return candidates.FirstOrDefault();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-
-        static (string Path, string Architecture, System.Version Version)? ParseStorePackage(
-            string path, string name, string prefix, string suffix)
-        {
-            string package = name[prefix.Length..^suffix.Length];
+            string package = name[StorePackagePrefix.Length..^StorePackageSuffix.Length];
             int separator = package.LastIndexOf('_');
             if (separator <= 0 || separator == package.Length - 1
-                || !System.Version.TryParse(package[..separator], out System.Version? version)
-                || version is null)
+                || !System.Version.TryParse(package[..separator], out System.Version? version))
             {
                 return null;
             }
 
             string architecture = package[(separator + 1)..];
             return architecture is "x64" or "x86" or "arm64" or "arm"
-                ? (path, architecture, version)
+                ? (architecture, version)
                 : null;
         }
     }
 
+    /// <summary>
+    /// 装到其它盘的包目录是否形如 <c>X:\WindowsApps\包全名</c>:卷根下的 WindowsApps,目录名就是包全名。
+    /// 网络路径与更深的目录一律不认。
+    /// </summary>
+    internal static bool IsRelocatedWindowsAppsLayout(string directory, string fullName)
+    {
+        directory = Path.TrimEndingDirectorySeparator(directory);
+        if (!Path.IsPathFullyQualified(directory)
+            || !string.Equals(Path.GetFileName(directory), fullName, StringComparison.OrdinalIgnoreCase)
+            || Path.GetDirectoryName(directory) is not { } windowsApps
+            || !string.Equals(Path.GetFileName(windowsApps), "WindowsApps", StringComparison.OrdinalIgnoreCase)
+            || Path.GetDirectoryName(windowsApps) is not { } volume)
+        {
+            return false;
+        }
+        return volume.Length == 3 && char.IsAsciiLetter(volume[0]) && volume[1] == ':'
+            && string.Equals(volume, Path.GetPathRoot(directory), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 装到其它盘的 PowerShell 包能不能当提权目标:布局是 <c>X:\WindowsApps\包全名</c>;包来自商店、系统或签名的侧载
+    /// (开发者模式注册的松散目录不算,它可以指向任意位置);包目录与 <c>pwsh.exe</c> 的所有者是 SYSTEM、TrustedInstaller
+    /// 或 Administrators(普通用户建的目录所有者是他自己,也改不成这几个)。
+    /// </summary>
+    private static bool IsTrustedRelocatedPackage(string fullName, string directory) =>
+        IsRelocatedWindowsAppsLayout(directory, fullName)
+        && RegisteredPowerShellPackages.HasDeployedOrigin(fullName)
+        && RegisteredPowerShellPackages.IsOwnedByAdministrators(directory)
+        && RegisteredPowerShellPackages.IsOwnedByAdministrators(Path.Combine(directory, "pwsh.exe"));
+
+    /// <summary>提权宿主列举 WindowsApps 里的 Microsoft.PowerShell 包目录;普通权限的进程列举不了,直接返回空。</summary>
+    private static string[] EnumerateStagedPowerShellPackages(string windowsAppsRoot)
+    {
+        if (!Environment.IsPrivilegedProcess)
+        {
+            return [];
+        }
+        try
+        {
+            return [.. Directory.EnumerateDirectories(windowsAppsRoot, StorePackagePrefix + "*" + StorePackageSuffix)
+                .Select(Path.GetFileName)
+                .OfType<string>()];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
     private static async ValueTask<int> ReadAtMostAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)
     {
         int total = 0;

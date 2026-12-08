@@ -4560,3 +4560,35 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   - 路线图 F / G:无障碍(跨全部视图、诉求未评估)、插件互调、启动画面支持 macOS / Linux。
   - 路线图 H:整数倍放大(维护者 10-10 已定先等)、压感触摸手势、间接 GL 的其余、WSL 与 MIT-SHM 1.2、新功能各平台补齐、互操作靶场扩充。
 - 路线图的小节重新编号为 A 安全与合规 / B 性能与稳定 / C 生态与分发 / D 内置 X 服务端;「建议的下一步」第 2 条改成本机 Docker 已能用。
+
+## 402. #883 / #884 复审跟进:打开所在位置的定位与报错、商店版 PowerShell 的可信位置、子进程改用 .NET 11 的进程接口 (2026-12-07)
+
+维护者 2026-12-07 让复审 #883(商店版 PowerShell 的管理员入口)与 #884(本地栏「打开所在位置」),并核对启动子进程是不是用上了 .NET 11 的接口。查出来的问题一并改掉。
+
+- **打开所在位置(#884)**:
+  - Windows 改成 `%WINDIR%\explorer.exe /select,"路径"`:资源管理器按逗号拆开关,原来经 `ArgumentList` 传、只在含空格时才加引号,`C:\a,b\x.txt` 会被截断;
+    用绝对路径启动,不让 `CreateProcess` 先在应用目录与当前目录里找 `explorer.exe`(实测 `a,b\x y,z.txt` 被正确选中)。macOS 用 `/usr/bin/open -R`。两处都用 `Process.StartAndForget`(原来 `Process.Start` 的返回值没释放)。
+  - Linux 经 `dbus-send` 调 `org.freedesktop.FileManager1.ShowItems` 选中条目(URI 逐段百分号编码,逗号不会被 dbus-send 当数组分隔符),不支持时退回打开所在目录;`LaunchDirectoryInfoAsync` 返回 false 时报错,不再悄悄吞掉。
+    平台逻辑收在 `Services/FileManagerReveal`。
+  - 命令带 `canExecute`(`CanOpenContainingDirectory`:有宿主回调、且恰好选中一个不是 `..` 的条目),多选或选中 `..` 时菜单项置灰。
+  - 条目已被删除、启动失败时记日志并显示在本地栏错误条上(新文案 `Local_OpenContainingDirectoryFailed`,五份 resx)。原来异常直接从 ReactiveCommand 抛出,没人订阅 `ThrownExceptions`,会在 UI 线程上重新抛出。
+  - 注释改成实际行为:Windows / macOS 对文件夹同样是在父目录里选中它,不是打开它本身。
+- **商店版 PowerShell 的可信位置(#883)**:
+  - 装到其它盘的包(`X:\WindowsApps\包全名`)以前找不到。现在用 `GetPackagePathByFullName` 取安装目录,另须布局对得上、`GetStagedPackageOrigin` 是商店 / 系统 / 签名侧载(开发者模式注册的松散目录可以指向任意位置,不算),
+    且包目录与 `pwsh.exe` 归 SYSTEM / TrustedInstaller / Administrators 所有。`GetStagedPackageOrigin` 不在 kernel32 的导出里(实测 `EntryPointNotFoundException`),走 API 集 `api-ms-win-appmodel-runtime-l1-1-1`。
+  - 换另一个管理员账号过 UAC 时,宿主以那个账号运行,包未必注册给它:提权宿主(`Environment.IsPrivilegedProcess`)另外列举系统盘的 `WindowsApps`。
+  - 优先与系统架构(`OSArchitecture`)一致的包;ARM64 上以 x64 模拟运行的 VelaShell 不再优先选 x64 的 pwsh。
+  - 实测直接从 `WindowsApps` 包目录启动 `pwsh.exe`(不经执行别名、不带包身份)正常:`$PSHOME` 指向包目录,模块能列出。**UAC 提权这一步仍没有实机点过。**
+  - `LocalShellCatalog` 与 `VelaShell.ElevatedPty/README.md` 里的可信位置说明同步。
+- **子进程**(对照 .NET 11 `System.Diagnostics.Process` 的新接口逐处核对):
+  - `PseudoConsoleProcess` 仍自己调 `CreateProcessW`(要带伪控制台属性),但改用 `WindowsProcessStartArguments.Start` 把进程句柄直接包成 `Process`;原来关掉句柄后按 PID `GetProcessById`,shell 一启动就退出时会抛「进程不存在」,PID 被复用时还会拿到别的进程。
+  - `LocalArchiveService` 改用 `ReadAllLinesAsync` + `WaitForExitStatusAsync`;取消时照旧结束整棵进程树(实测 `Process.RunAsync` 取消时返回 `Canceled`、不抛异常,且只结束直接子进程,所以这里不用它)。
+  - `X11Forwarder` 的 xauth:stdout 接 `File.OpenNullHandle()`(`StandardOutputHandle`),不再另起任务读空。
+  - `ProxyCommandDialer`:Windows / Linux 设 `KillOnParentExit`,本进程崩溃时代理命令不再留成孤儿(Windows 上实测孙进程一起结束;Linux 上 .NET 用常驻线程 fork,规避 `PR_SET_PDEATHSIG` 跟线程走的坑)。macOS 不支持,维持原状。规格 09 §6 同步。
+  - 插件宿主**刻意不设** `KillOnParentExit`:Windows 上作业对象会连插件拉起的外部程序一起结束(实测孙进程被杀),源码里写明了原因;仍由插件宿主自己盯父进程。
+  - `Process.TryGetProcessById` 替换 `GetProcessById` + 捕获 `ArgumentException`(插件宿主盯父进程、外部更新器等旧进程、更新日志的属主判断);`DiagnosticLog.OpenLogsDirectory` 释放 `Process.Start` 的返回值。
+  - 实测 `StartAndForget` 与 `KillOnParentExit` 都不接受 `UseShellExecute`,远程编辑打开外部编辑器那里保留 `Process.Start(...)?.Dispose()` 是对的;`runas` 提权仍要 ShellExecute,没有异步版本。
+- 测试:`FileManagerRevealTests`(引号与绝对路径、URI 转义、dbus-send 参数);`LocalFilePaneViewModelTests` 改用 `CanExecute` 断言,新增无宿主回调时置灰、启动失败写错误条;
+  `ElevatedPtyProtocolTests` 新增宿主自己列举的包、其它盘的包只在核验通过时采用、其它盘布局判定。`dotnet build VelaShell.slnx` 0 警告 0 错误;`VelaShell.Tests` / `VelaShell.Infrastructure.Tests` / `VelaShell.Core.Tests` / `VelaShell.Ssh.Tests` 全部通过(伪控制台的真进程用例含「一启动就退出」)。
+  **没有实机验证**:Linux 的 FileManager1 定位、装到其它盘的商店版 PowerShell、换管理员账号过 UAC。
+- 手册中英两份更新 Linux 的定位方式与报错;velashell-docs 交互与界面规格、settings-audit、SSH 规格 09 §6 中英同步。
