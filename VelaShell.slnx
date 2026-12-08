@@ -15,6 +15,8 @@
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="AGENTS.md" />
+    <File Path="CONTRIBUTING.en.md" />
+    <File Path="CONTRIBUTING.md" />
     <File Path="DESIGN.md" />
     <File Path="Directory.Build.props" />
     <File Path="feature-plan.md" />
@@ -23,6 +25,7 @@
     <File Path="manual.en.md" />
     <File Path="manual.md" />
     <File Path="plan.md" />
+    <File Path="PRIVACY.md" />
     <File Path="README.en.md" />
     <File Path="README.md" />
     <File Path="Directory.Build.targets" />

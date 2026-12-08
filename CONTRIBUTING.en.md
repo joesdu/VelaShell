@@ -13,7 +13,7 @@ Thanks for taking the time to improve VelaShell. This document records the conve
 | Change any code | [`velashell-docs en/host/architecture.md`](https://github.com/VelaShell/velashell-docs/blob/main/en/host/architecture.md) — layering baseline and **dependency direction**, the hardest constraint in this repo |
 | Change UI / interaction | [`velashell-docs en/host/interaction-and-ui-specs.md`](https://github.com/VelaShell/velashell-docs/blob/main/en/host/interaction-and-ui-specs.md) |
 | Change the terminal engine | The Terminal Design Notes in `velashell-docs en/host/architecture.md`, plus [`velashell-docs en/host/terminal-input-ordering-analysis.md`](https://github.com/VelaShell/velashell-docs/blob/main/en/host/terminal-input-ordering-analysis.md) |
-| Change the plugin system | All 15 documents under [`velashell-docs zh/plugins/`](https://github.com/VelaShell/velashell-docs/tree/main/zh/plugins), especially [12-security-threat-model.md](https://github.com/VelaShell/velashell-docs/blob/main/en/plugins/12-security-threat-model.md) |
+| Change the plugin system | All 15 documents under [`velashell-docs en/plugins/`](https://github.com/VelaShell/velashell-docs/tree/main/en/plugins), especially [12-security-threat-model.md](https://github.com/VelaShell/velashell-docs/blob/main/en/plugins/12-security-threat-model.md) |
 | Write a third-party plugin | You do not need to change this repository — see the [plugin development guide](https://github.com/VelaShell/velashell-docs/blob/main/en/templates/dev-guide.md) |
 
 **Open an issue before you start coding.** Especially for anything touching architecture, new dependencies, the terminal engine or plugin contracts — the trade-offs there usually have history behind them (much of it written in code comments), and a short conversation saves both sides a lot of rework. Small fixes (typos, obvious bugs, docs) can go straight to a PR.
@@ -107,12 +107,24 @@ Start with a verb, state the outcome rather than the process, keep it to one lin
 
 ---
 
+## PR scope and quality baseline
+
+- **Keep one feature or one independent fix per PR.** Do not mix multiple features into a single PR; open separate PRs for separate features so each change can be reviewed, reverted and released independently.
+- **Do not cause a noticeable regression in overall performance.** Pay particular attention to an unresponsive UI, stutter when moving a window or performing other interactions, and work that unnecessarily occupies the UI thread. Performance-sensitive changes should include supporting validation.
+- **Do not damage user hardware or impose unnecessary hardware and I/O load.** Avoid excessive disk caching, unbounded logs or temporary files, and unnecessary repeated file copies or downloads. Repeated operations must have explicit deduplication, cleanup and failure-recovery behavior.
+- **Preserve cross-platform compatibility.** Every feature must support both Linux and macOS. If a platform genuinely cannot support it, explain why in the PR and provide platform-specific compatibility handling; the change must not cause exceptions or application crashes.
+- **When AI is used to generate or assist with code, require a high-capability model review.** Before opening the PR, use Opus 5.5 or GPT-6.2 Astra (or a model of equivalent or greater capability) to review the changes, then resolve the issues it finds.
+
 ## Pull requests
 
 > **The PR gate is [`ci.yml`](.github/workflows/ci.yml)**: a Debug build (`-warnaserror`) and the test suite on windows / ubuntu / macos, plus a second build on ubuntu with `runtime-async=off` that scans for spans live across `await` (CS4007, see [`AGENTS.md`](AGENTS.md)). It does **not** run the `DockerIntegration` / `CrossPlatform` / `Interop` categories (they need Docker, a real sshd or a publish environment) — if you touch those areas, correctness before merge still rests on what you ran locally. PRs that only change Markdown files and `changelogs/` do not trigger it (`paths-ignore`); a PR that mixes docs and code still runs the full suite.
 
 Before opening a PR, verify yourself:
 
+- [ ] This PR contains one feature or one independent fix; other features are in separate PRs
+- [ ] There is no noticeable performance regression, hardware/I/O burden or unnecessary repeated copying/downloading
+- [ ] Linux and macOS compatibility has been verified; unsupported platforms have a documented reason and compatibility handling
+- [ ] If AI was used to generate or assist with code, Opus 5.5 or GPT-6.2 Astra (or a model of equivalent or greater capability) reviewed it and all findings were resolved
 - [ ] `dotnet build VelaShell.slnx` — zero warnings, zero errors (the repo is currently clean; do not bring warnings in)
 - [ ] `dotnet test VelaShell.slnx` — all green
 - [ ] New or changed behaviour has tests
