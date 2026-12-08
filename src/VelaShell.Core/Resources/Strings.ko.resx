@@ -10336,15 +10336,6 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
     <value>이 데이터 디렉터리는 이미 사용 중입니다. 별도 창을 열려면 다른 --data-root를 지정하세요.</value>
   </data>
-  <data name="LocalShell_ElevatedName" xml:space="preserve">
-    <value>{0} (관리자)</value>
-  </data>
-  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
-    <value>관리자 권한으로 열기</value>
-  </data>
-  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
-    <value>관리자 승인을 받지 못해 {0}을(를) 시작하지 않았습니다</value>
-  </data>
   <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
     <value>관리자 승인 대기 중: {0}</value>
   </data>
@@ -10356,12 +10347,6 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="Terminal_ElevatedTip" xml:space="preserve">
     <value>관리자 권한으로 실행 중입니다. 이 탭은 동기화 입력에 참여하지 않으며 플러그인과 AI 도우미도 읽거나 쓸 수 없습니다.</value>
-  </data>
-  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
-    <value>관리자 권한으로 실행 항목 표시</value>
-  </data>
-  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
-    <value>▾ 메뉴와 명령 팔레트에 PowerShell / CMD의 관리자 버전을 표시합니다. 탭을 열 때마다 UAC 확인이 필요합니다</value>
   </data>
   <data name="Cmd_CommandHistory" xml:space="preserve">
     <value>명령 기록</value>

@@ -149,8 +149,10 @@ public sealed class LayoutTemplateLauncher
         switch (document.Kind)
         {
             case LayoutDocumentKind.LocalShell:
-                return document.ShellId is { Length: > 0 } shellId
-                       && (document.Elevated ? _opener.FindElevatedLocalShell(shellId) : _opener.FindLocalShell(shellId)) is { } shell
+                // 旧版内置管理员终端记下的(LayoutDocument.Elevated):宿主不再自己提权,报缺而不是降成普通权限。
+                return !document.Elevated
+                       && document.ShellId is { Length: > 0 } shellId
+                       && _opener.FindLocalShell(shellId) is { } shell
                            ? (new(LayoutDocumentKind.LocalShell, Shell: shell), default)
                            : (null, LayoutMissingReason.ShellUnavailable);
             case LayoutDocumentKind.Terminal or LayoutDocumentKind.Files or LayoutDocumentKind.Workspace:

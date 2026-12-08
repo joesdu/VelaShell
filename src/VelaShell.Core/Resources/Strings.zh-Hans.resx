@@ -10821,15 +10821,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
     <value>此数据目录已被使用。要打开单独窗口，请指定不同的 --data-root。</value>
   </data>
-  <data name="LocalShell_ElevatedName" xml:space="preserve">
-    <value>{0} (管理员)</value>
-  </data>
-  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
-    <value>以管理员身份打开</value>
-  </data>
-  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
-    <value>未获得管理员授权,{0} 没有启动</value>
-  </data>
   <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
     <value>等待管理员授权:{0}</value>
   </data>
@@ -10841,12 +10832,6 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="Terminal_ElevatedTip" xml:space="preserve">
     <value>以管理员身份运行。这个标签不加入同步输入,插件与 AI 助手也不能读写它。</value>
-  </data>
-  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
-    <value>提供「以管理员身份运行」入口</value>
-  </data>
-  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
-    <value>在 ▾ 菜单和命令面板里列出 PowerShell / CMD 的管理员版本;每开一个标签都要确认 UAC</value>
   </data>
   <data name="Cmd_CommandHistory" xml:space="preserve">
     <value>命令历史</value>

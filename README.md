@@ -290,8 +290,7 @@ VelaShell/
 │   ├── VelaShell.Infrastructure/  # 连接、持久化、加密、同步与插件管理
 │   ├── VelaShell.Ssh/             # SSH / SFTP / 转发库，MIT
 │   ├── VelaShell.XServer/         # X11 服务端库，MIT
-│   ├── VelaShell.PluginHost/      # 隔离插件宿主进程
-│   └── VelaShell.ElevatedPty/     # 管理员终端宿主进程(仅 Windows)
+│   └── VelaShell.PluginHost/      # 隔离插件宿主进程
 ├── plugins/VelaShell.Plugin.Ai/   # 随包发布的 AI 助手
 ├── tests/                         # 单元、UI、互操作测试与基准
 ├── build/                         # 平台打包脚本

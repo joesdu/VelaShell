@@ -290,8 +290,7 @@ VelaShell/
 │   ├── VelaShell.Infrastructure/  # Connections, persistence, encryption, sync and plugins
 │   ├── VelaShell.Ssh/             # SSH / SFTP / forwarding library, MIT
 │   ├── VelaShell.XServer/         # X11 server library, MIT
-│   ├── VelaShell.PluginHost/      # Isolated plugin host process
-│   └── VelaShell.ElevatedPty/     # Administrator terminal host (Windows only)
+│   └── VelaShell.PluginHost/      # Isolated plugin host process
 ├── plugins/VelaShell.Plugin.Ai/   # Bundled AI assistant
 ├── tests/                         # Unit, UI, interop tests and benchmarks
 ├── build/                         # Platform packaging scripts

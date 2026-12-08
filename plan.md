@@ -4630,3 +4630,20 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 便携版与 exe 安装版不受影响。
 - 手册中英两份在 7.1 与排障表补「商店版没有这项功能」;velashell-docs 交互与界面规格、设置项审计中英同步。
 - 后续:管理员终端改成插件(从插件市场装,不进商店包),见 `feature-plan.md`。
+
+## 406. 管理员终端改成插件:宿主删掉内置实现,隔离改认 `ProtocolFeatures.Elevated` (2026-12-08)
+
+§405 让商店版先过审;这一节把功能本身搬走。三个仓库一起改:
+
+- **SDK**(velashell-plugin-sdk):`ProtocolFeatures` 加 `Elevated = 1 << 8`,注释写明宿主对这种会话的义务。版本号没动,**需要发一版 SDK**,发完抬 `src/Directory.Packages.props` 与 `tests/Directory.Packages.props`;在那之前本分支编译不过(预期内)。
+- **插件**(velashell-plugins 的 `velashell.elevated-terminal`):进程内终端协议,`NoEndpoint | NoCredentials | Elevated`,主机栏是 shell 下拉(只列可信位置里的 pwsh / powershell / cmd),外加启动目录。提权宿主 `VelaShell.ElevatedTerminal.Host` 由 `VelaShell.ElevatedPty` 改名搬过去,按 win-x64 / win-arm64 发布成单文件、自包含、裁剪的 exe 放进插件的 `host/<架构>/`。宿主认人只核对管道服务端 PID == `--parent`(插件目录与安装目录不同,原来的同目录核验做不到;抢注管道名过不了 `FirstPipeInstance`)。组策略键 `DisableElevatedLocalShell` 不变。
+- **宿主**(本仓库):
+  - 删掉 `src/VelaShell.ElevatedPty/`、`Infrastructure/Pty/ElevatedShellStream.cs` / `ElevatedShellSupport.cs`、`Pty/Shared/` 下除 `PseudoConsoleProcess.cs` 以外的四个文件,以及 `ElevatedPtyProtocolTests`、`ElevatedShellStreamTests`、`ElevatedLocalShellTests`。
+  - 删掉入口:`LocalShellInfo.Elevated`、`LocalShellCatalog.ElevatedVariants`、「▾」菜单的「以管理员身份打开」一节、本地栏右键的管理员项、命令面板 `local.<id>.admin`、设置项 `TerminalBehavior.ShowElevatedLocalShells` 与设置页那一行。旧设置文件里的这个键读时忽略(反序列化不拒未知成员)。
+  - 隔离改认协议声明:`TerminalTabViewModel.IsElevatedSession`,由 `MarkElevatedSession()` 置上,只置不撤,置上时先退出所在的同步输入频道。`OpenPluginTerminalForProfileAsync` 在第一个 `await` 之前、`AttachPluginTerminalAsync`(重连也经过它)各查一次描述符的 `Elevated`。原有几道闸门照旧,只是换了判据:`SyncChannel` setter 拒绝加入、`ITerminalResolver` 解析不到、命令块不列也不执行插件动作、标签头的警示色盾牌(协议图标让位,免得两个图标)。新增:`automatic` 重连一律跳过提权会话(倒计时自动重连、断网恢复、睡眠唤醒都不替用户弹 UAC;改代理后的重试本来只挑 SSH 标签)。
+  - 布局还原:`LayoutOpenActions.Connect` 改走 `TryConnectProfileCoreAsync(deferElevatedSession: true)`,提权会话停在「需要管理员授权」(`MarkElevationPending`),按 Enter / 重新连接才调插件的 `ConnectAsync`。`LayoutDocument.Elevated` 只读不写:旧版记下的管理员本地终端按「shell 不可用」报缺,不降成普通权限打开。`ILayoutDocumentOpener.FindElevatedLocalShell` 删掉。
+  - 文案:五语删 `LocalShell_ElevatedName`、`Dock_ElevatedTerminalSection`、`Msg_ElevatedShellCanceled`、`SetTerm_ShowElevatedShells`(+`Desc`);覆盖层与盾牌提示的四个键留用。
+  - `Build-Msix.ps1` 的兜底改成递归查旧名与插件版宿主,任何一层出现都抛错。
+- **未验证**:商店版主进程不声明 `allowElevation`,能否 `runas` 拉起包外的插件 exe。要在开了开发者模式的机器上把商店包以松散布局注册、装插件实测。手册里写的是「还没有验证」。
+- 测试:`ElevatedSessionTests`(频道闸门、置上时退出频道、协议图标让位、待授权覆盖层、布局按配置记录)、`DockLayoutTemplateTests` 的旧标记报缺与可读。编译检查期间把 `ProtocolFeatures.Elevated` 临时换成 `NoEndpoint` 跑过,`dotnet build VelaShell.slnx` 0 警告 0 错误。
+- 手册中英两份:§7.1 改写成插件用法并加「从旧版升级」,功能速查、§15.3 设置表、§18.2 插件表、排障表同步;README 目录树去掉 `VelaShell.ElevatedPty`。velashell-docs 交互与界面规格、设置项审计、SDK 参考中英同步。

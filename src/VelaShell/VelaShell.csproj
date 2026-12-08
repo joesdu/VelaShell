@@ -213,10 +213,6 @@
     <ProjectReference Include="..\VelaShell.Infrastructure\VelaShell.Infrastructure.csproj" />
     <!-- 隔离插件的宿主进程:随应用分发(exe/deps/runtimeconfig 一并进输出目录)。 -->
     <ProjectReference Include="..\VelaShell.PluginHost\VelaShell.PluginHost.csproj" />
-    <!-- 以管理员身份运行的本地终端的宿主(#854,UAC 拉起,见 Infrastructure/Pty/ElevatedShellStream):
-         只有 Windows 用得上,Linux / macOS 的发行包里不放它。不带 RID 的构建(本机 F5、CI 的单测)照常带上 ——
-         它的代码处处有平台守卫,在别的系统上编得过、只是用不到。 -->
-    <ProjectReference Include="..\VelaShell.ElevatedPty\VelaShell.ElevatedPty.csproj" Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))" />
     <!-- 仓库内插件(plugins/,当前只有 AI):只建立构建顺序,不引用程序集 —— 保证 F5 时
          插件(含 plugin.json)总是重新构建并镜像进本项目输出的 plugins/ 目录。改了 manifest
          或插件代码不再需要手动先构建插件项目(踩过:输出里留着旧 isolated 清单,Tab 模式"失灵")。
