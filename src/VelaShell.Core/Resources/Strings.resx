@@ -10642,4 +10642,7 @@ Open About and check for an update?</value></data>
   <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
     <value>The selected directory is the source directory. Nothing was copied.</value>
   </data>
+  <data name="AppWindowTitleFormat" xml:space="preserve">
+    <value>{0} - {1}</value>
+  </data>
 </root>

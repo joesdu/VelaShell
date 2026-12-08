@@ -11121,4 +11121,7 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
     <value>所選目錄與來源目錄相同，未執行複製。</value>
   </data>
+  <data name="AppWindowTitleFormat" xml:space="preserve">
+    <value>{0} - {1}</value>
+  </data>
 </root>

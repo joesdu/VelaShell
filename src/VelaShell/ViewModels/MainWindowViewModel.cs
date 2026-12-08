@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Net.Sockets;
@@ -57,6 +58,15 @@ namespace VelaShell.ViewModels;
 /// </summary>
 public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITerminalResolver
 {
+    // Core 与产品同版本,不受 Debug 宿主的插件兼容占位版本影响。
+    private static readonly string ProductVersion = typeof(AppSettings).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+
+    /// <summary>主窗口标题与自绘标题栏共用的产品名、实际版本号。</summary>
+    public string WindowTitle { get; private set; } = BuildWindowTitle();
+
+    private static string BuildWindowTitle() => Strings.Format("AppWindowTitleFormat", Strings.AppName, ProductVersion);
+
     private static readonly ILogger ConnectLog = AppLog.For("Connect");
     private static readonly ILogger LocalShellLog = AppLog.For("LocalShell");
     private static readonly ILogger ReconnectLog = AppLog.For("Reconnect");
@@ -605,6 +615,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </summary>
     private void RefreshLocalizedText()
     {
+        WindowTitle = BuildWindowTitle();
+        this.RaisePropertyChanged(nameof(WindowTitle));
         // 按 id 重新注册即替换,顺序不变
         RegisterCommands();
         XServer.RefreshLocalizedText();

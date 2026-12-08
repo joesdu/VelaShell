@@ -4429,3 +4429,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **文档与本地化**：五份 resx 补齐目录选择和失败提示，并删除不再使用的复制路径输入提示。中英用户手册、中央中英交互规格／设置审计／差距分析同步；复制与移动在差距表中分别说明，6 份中央文档 130 条相对链接可达。
 - **定向验证**：使用官方 .NET 11.0.100 SDK，宿主及 VelaShell.Tests 的 Debug 构建 0 警告／0 错误。宿主定向 193 项、Core 本地化 29 项，共 222 项通过，0 失败／0 跳过、无 [SKIP] 环境早退。覆盖真实右键入口、鼠标选择、键盘／路径导航、单项／多项、源快照、取消／拆除、目录失效回退、按连接隔离、JSON 持久化跨服务实例恢复、写入顺序和存储失败。明暗主题在实际 headless RenderScaling 100%／150%／200% 下的 6 张 Skia 截图均已查看，控件布局正常。
 - **产物与范围**：证据保存在被忽略的 `TestResults/copy-directory-0.0.4-dev/`。核对 Debug 主程序和 Core 的 FileVersion 为 0.0.4、程序集版本为 0.0.4.0；Core 产品版本为 0.0.4-dev，Debug 宿主按既有插件兼容规则继续使用 999999999.999.999-dev 信息版本。沿用两个原始目录、feat/continuous-development 与 upload-review；不创建正式标签或 GitHub Release。本轮未执行全量回归、Release 构建、真实 SSH/SFTP 传输或物理显示器多 DPI 手工验收。
+
+## 主窗口标题显示实际版本号（2026-12-08）
+
+- 主窗口左上角自绘标题与 Window.Title 统一显示「VelaShell - <版本号>」，当前为「VelaShell - 0.0.4-dev」，连接符为带两侧空格的 ASCII 连字符。自绘标题直接绑定宿主 Window.Title，避免两处显示不一致。
+- 版本自动读取与产品同版本的 Core 程序集 InformationalVersion，保留开发／预发布后缀，去掉构建元数据；避开 Debug 宿主的插件兼容占位版本，不写死版本号。格式补齐五份 resx，切换语言后同步刷新标题。继续沿用 0.0.4-dev。
+- DESIGN.md、中英用户手册和中央中英交互规格同步标题格式；中央 2 份规格的 64 条相对链接可达。
+- 官方 .NET 11.0.100 SDK Debug 宿主／测试工程构建 0 警告／0 错误。现有标题栏、窗口外框、本地化与设计约束定向 24 项、Core 本地化 29 项，共 53 项通过，0 失败／0 跳过、无 [SKIP]。
+- 独立 headless 检查载入本次构建的真实 MainWindow 和 MainWindowViewModel，在明暗主题、实际 RenderScaling 150% 下确认 Window.Title 与可见标题均为「VelaShell - 0.0.4-dev」，两张 Skia 截图均已查看。证据保存在被忽略的 TestResults/window-title-version-0.0.4-dev/；未执行全量回归、Release 构建或物理显示器验收。

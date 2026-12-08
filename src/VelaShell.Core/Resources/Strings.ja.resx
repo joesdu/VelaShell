@@ -10636,4 +10636,7 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
     <value>選択したディレクトリはコピー元と同じです。コピーは行われませんでした。</value>
   </data>
+  <data name="AppWindowTitleFormat" xml:space="preserve">
+    <value>{0} - {1}</value>
+  </data>
 </root>

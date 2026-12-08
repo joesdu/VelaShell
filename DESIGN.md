@@ -10,6 +10,7 @@ VelaShell is a keyboard-first, high-density SSH/SFTP terminal client for ops and
 
 - **Platform**: .NET 11 + Avalonia 12.1, cross-platform desktop (Windows/Linux/macOS)
 - **Window**: Self-drawn frameless (`WindowDecorations="None"`), 28px custom title bar via `TitleBarView` (every window's title bar is 28px; see §4.2)
+- **Main-window title**: Use `VelaShell - <version>` in both the custom caption and the system title. Read the actual build version, retain prerelease suffixes, and exclude the internal Debug plugin-compatibility placeholder.
 - **Icon set**: Lucide (stroke weight 2, round caps, 24x24 viewBox scaled to 11-16px)
 - **Fonts**: Cascadia Mono (terminal, data, paths, keys) + Inter (UI chrome, buttons, settings); both interface faces follow Settings → Appearance → UI Font
 - **Theme switching**: Runtime dark/light/system, driven entirely by `DynamicResource` token swaps

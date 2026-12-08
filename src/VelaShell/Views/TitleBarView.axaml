@@ -81,7 +81,7 @@
                   Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False">
         <Panel Classes="traffic-light-spacer" />
         <Image Source="avares://VelaShell/Assets/velashell.png" Width="18" Height="18" />
-        <TextBlock Text="{loc:Localize AppName}"
+        <TextBlock Name="ApplicationTitleText" Text="{Binding $parent[Window].Title}"
                    FontFamily="{DynamicResource VelaUiFont}"
                    FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                    Foreground="{DynamicResource VelaTextSecondary}"

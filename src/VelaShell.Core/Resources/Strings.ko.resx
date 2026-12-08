@@ -10636,4 +10636,7 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sftp_CopyDirectorySameSource" xml:space="preserve">
     <value>선택한 디렉터리가 원본 디렉터리와 같아 복사하지 않았습니다.</value>
   </data>
+  <data name="AppWindowTitleFormat" xml:space="preserve">
+    <value>{0} - {1}</value>
+  </data>
 </root>
