@@ -157,6 +157,34 @@ public class SessionTreeGroupOperationsTests
     }
 
     [TestMethod]
+    public async Task ExportSession_FromTheConnectionMenu_CarriesOnlyThatConnection()
+    {
+        SessionTreeNodeViewModel session = Group("机房 10").Children.Single(static c => c.Name == "web-1");
+        _vm.SelectedNode = session;
+        SessionExportRequest? exported = null;
+        _vm.ExportRequested += request => exported = request;
+
+        await _vm.ExportSessionCommand.Execute().FirstAsync();
+
+        Assert.AreSequenceEqual([session.Id], [.. exported!.ProfileIds], "只导出这一条,同组的 web-2 不带");
+        Assert.AreEqual("web-1", exported.GroupName, "建议的文件名里用连接名");
+        Assert.IsNull(exported.GroupId, "不是整组导出:不带分组的其余连接");
+        Assert.IsFalse(exported.ExportAll);
+    }
+
+    [TestMethod]
+    public async Task ExportSession_IsDisabled_OnAGroupOrWithNothingSelected()
+    {
+        _vm.SelectedNode = Group("机房 10");
+        bool onGroup = await _vm.ExportSessionCommand.CanExecute.FirstAsync();
+        Assert.IsFalse(onGroup, "分组行用「导出此分组」");
+
+        _vm.SelectedNode = null;
+        bool onNothing = await _vm.ExportSessionCommand.CanExecute.FirstAsync();
+        Assert.IsFalse(onNothing);
+    }
+
+    [TestMethod]
     public async Task ExportAll_And_ImportFile_FromTheMoreMenu()
     {
         SessionExportRequest? exported = null;

@@ -9508,6 +9508,9 @@ Send anyway?</value>
   <data name="Tree_ExportSelected" xml:space="preserve">
     <value>Export selected</value>
   </data>
+  <data name="Tree_ExportSession" xml:space="preserve">
+    <value>Export connection</value>
+  </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>Open connections</value>
   </data>

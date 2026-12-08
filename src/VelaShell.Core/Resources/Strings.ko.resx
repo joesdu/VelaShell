@@ -9502,6 +9502,9 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Tree_ExportSelected" xml:space="preserve">
     <value>선택한 연결 내보내기</value>
   </data>
+  <data name="Tree_ExportSession" xml:space="preserve">
+    <value>이 연결 내보내기</value>
+  </data>
   <data name="Tree_OpenManyTitle" xml:space="preserve">
     <value>연결 열기</value>
   </data>

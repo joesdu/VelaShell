@@ -122,6 +122,7 @@ public sealed partial class SessionTreeViewModel : ReactiveObject
             RaiseOpenDualSftp,
             this.WhenAnyValue(x => x.CanOpenDualSelection)
         );
+        ExportSessionCommand = ReactiveCommand.Create(RaiseExportSession, hasSelectedSession);
 
         // 多选(#571):Ctrl / Shift 选中多条后右键弹的那份菜单。
         IObservable<bool> hasMultiSelection = this.WhenAnyValue(x => x.HasMultiSelection);
@@ -786,6 +787,12 @@ public sealed partial class SessionTreeViewModel : ReactiveObject
 
     /// <summary>多选菜单「导出所选」,触发 <see cref="ExportRequested" />。</summary>
     public ReactiveCommand<RxVoid, RxVoid> ExportSelectedCommand { get; }
+
+    /// <summary>
+    /// 连接行菜单「导出此连接」:只导出选中的这一条(经过的跳板机由导出服务自动带上),触发 <see cref="ExportRequested" />。
+    /// 把一台机器的连接分享给别人时用,不必导出全部再删。
+    /// </summary>
+    public ReactiveCommand<RxVoid, RxVoid> ExportSessionCommand { get; }
 
     /// <summary>分组菜单「打开全部连接」,触发 <see cref="OpenManyRequested" />。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenGroupCommand { get; }
@@ -1598,6 +1605,15 @@ public sealed partial class SessionTreeViewModel : ReactiveObject
         if (profiles.Count > 0)
         {
             ExportRequested?.Invoke(new SessionExportRequest([.. profiles.Select(static p => p.Id)], null));
+        }
+    }
+
+    /// <summary>导出选中的那一条连接;建议的文件名里用连接名。</summary>
+    private void RaiseExportSession()
+    {
+        if (SelectedNode is { IsGroup: false } node)
+        {
+            ExportRequested?.Invoke(new SessionExportRequest([node.Id], node.Name));
         }
     }
 
