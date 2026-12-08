@@ -46,8 +46,9 @@ internal static class FileManagerReveal
     }
 
     /// <summary>资源管理器的启动参数:绝对路径的 <c>explorer.exe</c>,路径整段加引号。</summary>
+    /// <remarks>固定用 <c>\</c> 拼接,不用 <see cref="Path.Combine(string, string)" />:后者按宿主分隔符拼,在 Linux/macOS 上跑测试会得到 <c>C:\Windows/explorer.exe</c>。</remarks>
     internal static ProcessStartInfo BuildWindowsStartInfo(string path, string windowsDirectory) =>
-        new(Path.Combine(windowsDirectory, "explorer.exe"))
+        new(windowsDirectory.TrimEnd('\\', '/') + @"\explorer.exe")
         {
             UseShellExecute = false,
             Arguments = $"/select,\"{path}\"",
