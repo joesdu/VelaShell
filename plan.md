@@ -4647,3 +4647,17 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **未验证**:商店版主进程不声明 `allowElevation`,能否 `runas` 拉起包外的插件 exe。要在开了开发者模式的机器上把商店包以松散布局注册、装插件实测。手册里写的是「还没有验证」。
 - 测试:`ElevatedSessionTests`(频道闸门、置上时退出频道、协议图标让位、待授权覆盖层、布局按配置记录)、`DockLayoutTemplateTests` 的旧标记报缺与可读。编译检查期间把 `ProtocolFeatures.Elevated` 临时换成 `NoEndpoint` 跑过,`dotnet build VelaShell.slnx` 0 警告 0 错误。
 - 手册中英两份:§7.1 改写成插件用法并加「从旧版升级」,功能速查、§15.3 设置表、§18.2 插件表、排障表同步;README 目录树去掉 `VelaShell.ElevatedPty`。velashell-docs 交互与界面规格、设置项审计、SDK 参考中英同步。
+
+## 407. 发布产物加构建来源证明 (2026-12-08)
+
+便携版与 exe 安装版没有代码签名。讨论过用自签名证书签名,结论是不做:证书链追溯不到受信任的根,UAC 照样显示「未知发布者」,SmartScreen 按未签名处理;谁都能造一张同名的自签名证书,属性页里的名字证明不了什么;让用户把它导入受信任的根证书,风险比不签还大。要让 UAC 显示发布者,只能用公共 CA 签发的证书(Azure Artifact Signing 的个人资格目前只开放美国 / 加拿大),以后另议。
+
+先做能做的:证明「这个文件出自本仓库的发布流水线」。
+
+- `.github/workflows/release.yml` 的 `attach-to-release`:生成 `SHA256SUMS.txt` 之后、上传之前,取校验表里除 `latest.json` 以外的每一行作主体,用 `actions/attest@v4` 签一份 SLSA build provenance(Sigstore 短期证书,记进公开透明日志,存到本仓库的 attestations)。作业级 `permissions` 加 `id-token: write`、`attestations: write`,并重写 `contents: write`(作业级会整个替换工作流级)。
+- 不签 `latest.json` 与 `SHA256SUMS.txt`:编辑 Release 时 `sync-release-notes` 会改写它们,旧证明随即对不上。
+- 签不出来就不上传:Release 上不出现没有证明的安装包。Sigstore 临时不可用时用 `workflow_dispatch` 重跑。手动重跑构建的是选中的分支(默认 main)而不是标签,证明如实记下那个提交。
+- 用户核对:`gh attestation verify <文件> --repo joesdu/VelaShell`,或看仓库的 Attestations 页面。
+- 不改 UAC / SmartScreen / Gatekeeper 的表现;商店版 msixbundle 不挂 Release,不签证明。
+- 手册中英两份 §2.1 加「核对下载」;velashell-docs 交互与界面规格 §14 的发布契约中英同步。
+- 第一次真跑要等下一次发版,本地没法验证 `actions/attest` 这一步。

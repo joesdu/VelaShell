@@ -48,6 +48,8 @@
 
 **步骤：** 解压便携包或按所选包格式安装，启动 VelaShell。便携版本应放在当前用户可写、不会被临时目录清理的位置。Windows exe 安装包需要管理员权限，安装目录可自选，默认是剩余空间最大的本地磁盘下的 `\VelaShell`；不能直接装到磁盘根目录，也不能装进别的软件的非空文件夹（卸载会删除整个安装目录）。`VelaShell-<版本>-win-x64-setup.exe` / `-win-arm64-setup.exe` 不需要联网；`VelaShell-<版本>-online-setup.exe` 只有几 MB，会按本机的 CPU 架构（ARM64 设备装原生 ARM64 版）从 GitHub 下载这一版并核对 SHA-256，装上的就是文件名里的那个版本。覆盖安装新版不会动你的数据；卸载只删安装目录，`%USERPROFILE%\.velashell` 里的连接、密钥和设置会保留。安装包没有代码签名，Windows 可能弹出 SmartScreen 提示。macOS 包未签名/未公证时可能被系统拦截，应先确认来源和下载文件，不要为不明来源程序整体关闭系统保护。Store 版按商店流程安装、更新。
 
+**核对下载：** 每个 Release 都附带 `SHA256SUMS.txt`，用 `sha256sum -c SHA256SUMS.txt --ignore-missing`（Windows 上用 `Get-FileHash <文件>` 与表里那一行对照）可以确认文件没有下坏；从镜像或别的渠道拿到的包，对照 GitHub Release 上的这份表还能发现被换过的。但能改 Release 附件的人也能一并改掉校验表。1.9.7 之后的版本另给每个安装包附了 GitHub 的**构建来源证明**：它由 GitHub 签发、记在公开的透明日志里，证明这个文件是 `joesdu/VelaShell` 仓库的发布流水线构建的、之后没被改过。装好 [GitHub CLI](https://cli.github.com/) 后运行 `gh attestation verify <下载的文件> --repo joesdu/VelaShell`，显示验证通过即可，输出里还写着构建用的是哪个提交；也可以在仓库的 [Attestations 页面](https://github.com/joesdu/VelaShell/attestations)查看。它不是代码签名：Windows 照样显示「未知发布者」，SmartScreen 和 macOS 的拦截也照旧，核对无误后再自行放行。`latest.json` 与 `SHA256SUMS.txt` 两份元数据在编辑发布说明时会重写，不带证明。
+
 **结果与原理：** 程序在本机保存连接、设置及加密凭据；便携并不等于所有资料都放在可执行文件旁。普通发行版默认使用用户主目录下的 `~/.velashell`，SSH 密钥文件还可能位于 `~/.ssh` 或连接中指定的其他路径。Store 版数据受系统重定向，与便携版不自动互通。
 
 **注意：** 更新前完成重要传输、保存远程编辑文件并结束危险命令；不要只复制程序目录就认为完成了个人数据备份。

@@ -39,6 +39,9 @@
 #   latest.json    — 应用内自更新清单(版本号/标签/各 RID 产物名+sha256+大小/发布日志);
 #                    应用经 releases/latest/download/latest.json 固定地址读取(stable 通道,
 #                    不占 API 配额),preview 通道经 API 定位 Release 后取同名清单。
+# 另给每个安装包签一份构建来源证明(SLSA provenance,actions/attest,见 attach-to-release):
+# 证明它出自本仓库哪个提交上的本工作流,用户用 `gh attestation verify <文件> --repo joesdu/VelaShell` 核对。
+# 它不是代码签名 —— UAC / SmartScreen / Gatekeeper 看不到它,安装包本身仍未签名。
 # 版本号取 Release 标签(去掉前缀 v),经 -p:Version 覆盖 Directory.Build.props,
 # 关于页显示与产物命名自动一致 —— 发新版只需打标签发 Release,无需改代码。
 #
@@ -508,6 +511,13 @@ jobs:
     needs: [prepare-release, build-windows, build-macos, build-linux]
     if: needs.prepare-release.outputs.published == 'true' && (github.event_name == 'release' && github.event.action == 'published' || github.event_name == 'workflow_dispatch' && !inputs.notes_only)
     runs-on: ubuntu-latest
+    # 作业级 permissions 整个替换工作流级的那份,所以上传附件要的 contents: write 得在这里再写一遍。
+    # id-token 用来换 Sigstore 的短期签名证书,attestations 用来把证明存进本仓库。
+    # (actions/attest 文档里的 artifact-metadata 只在 push-to-registry 写存储记录时用,而且只认组织仓库,这里不需要。)
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       # 只要 scripts/ci:latest.json 由 release-manifest.sh 生成,仅同步日志的任务重建清单时用同一份。
       # 先于下载产物检出 —— checkout 会清空不是仓库的工作目录。
@@ -547,6 +557,25 @@ jobs:
           find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + \
             | sed 's| \./| |' | sort -k2 > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # 构建来源证明的主体:SHA256SUMS.txt 里除 latest.json 以外的每一行,即全部安装包。
+      # 不签 latest.json 与 SHA256SUMS.txt 本身:编辑 Release 时 sync-release-notes 会改写这两份,旧证明随即对不上。
+      # 哈希直接取自上一步的校验表,两边不会各算各的。
+      - name: List packages for provenance
+        run: |
+          set -euo pipefail
+          awk '$2 != "latest.json" && $2 != "*latest.json"' dist/SHA256SUMS.txt > "$RUNNER_TEMP/provenance-subjects.txt"
+          if [[ ! -s "$RUNNER_TEMP/provenance-subjects.txt" ]]; then
+            echo '::error::没有可签构建来源证明的安装包'
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/provenance-subjects.txt"
+      # 放在上传之前:签不出来就不挂附件,Release 上不会出现没有证明的安装包。Sigstore 临时不可用时
+      # 用 workflow_dispatch 重跑(上传是 --clobber,幂等;同一文件多一份证明不影响核对)。
+      # 证明如实记下构建所用的提交与 ref:release 事件是标签,手动重跑是选中的分支(默认 main)。
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: ${{ runner.temp }}/provenance-subjects.txt
       - name: Upload assets to release
         run: |
           set -euo pipefail
