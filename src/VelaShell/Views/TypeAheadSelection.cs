@@ -19,6 +19,12 @@ namespace VelaShell.Views;
 /// </summary>
 internal sealed class TypeAheadSelection
 {
+    /// <summary>
+    /// 之后 <see cref="Attach" /> 上的列表用的计时来源。只有 UI 测试会换成停着的钟:
+    /// CI 机器慢时连敲的两个字符之间可能真隔了一秒多,攒下的前缀被当成过期,用例就随机挂掉。
+    /// </summary>
+    internal static TimeProvider Clock { get; set; } = TimeProvider.System;
+
     private readonly ListBox _list;
     private readonly Func<object, string?> _nameOf;
     private readonly TypeAheadSearch _search;
@@ -41,7 +47,7 @@ internal sealed class TypeAheadSelection
     /// <param name="nameOf">数据项的名字;返回 null 的项不参与匹配(用来排除合成的 ".." 行)。</param>
     public static void Attach(ListBox list, InputElement scope, Func<object, string?> nameOf)
     {
-        var typeAhead = new TypeAheadSelection(list, nameOf, new());
+        var typeAhead = new TypeAheadSelection(list, nameOf, new(Clock));
 
         // 只收没被处理过的键入:路径输入框、下拉框自己的键入搜索都会把事件标成已处理。
         scope.AddHandler(InputElement.TextInputEvent, typeAhead.OnTextInput);

@@ -32,7 +32,12 @@ public sealed class LocalPathPickerKeyboardUiTests
     {
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(LocalPathPickerKeyboardUiTests).Assembly);
         LocalizedStrings.Instance.Attach(new LocalizationService());
+        // 键入定位用的钟停着不走:慢机器上连敲的字符之间隔了一秒多也不会把前缀当成过期。
+        TypeAheadSelection.Clock = new ManualClock();
     }
+
+    [ClassCleanup]
+    public static void Cleanup() => TypeAheadSelection.Clock = TimeProvider.System;
 
     // ---- 键入定位 ----
 
