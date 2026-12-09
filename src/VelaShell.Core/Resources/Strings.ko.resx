@@ -4167,6 +4167,9 @@
   <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
     <value>PowerShell / CMD / Git Bash의 시작 위치. 절대 경로, ~, %환경 변수%를 지원합니다. 비워 두면 홈 폴더이며, 폴더가 없을 때도 홈으로 돌아갑니다</value>
   </data>
+  <data name="SetTerm_LocalShellStartupDirDescUnix" xml:space="preserve">
+    <value>로컬 셸의 시작 위치. 절대 경로, ~, 홈 폴더 기준 상대 경로를 지원합니다. 비워 두면 홈 폴더이며, 폴더가 없을 때도 홈으로 돌아갑니다</value>
+  </data>
   <data name="SetTerm_WslStartupDir" xml:space="preserve">
     <value>WSL 시작 디렉터리</value>
   </data>

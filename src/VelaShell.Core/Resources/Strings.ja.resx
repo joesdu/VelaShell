@@ -4167,6 +4167,9 @@
   <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
     <value>PowerShell / CMD / Git Bash の開始ディレクトリ。絶対パス、~、%環境変数% を使えます。空欄はホームフォルダー、存在しない場合もホームに戻ります</value>
   </data>
+  <data name="SetTerm_LocalShellStartupDirDescUnix" xml:space="preserve">
+    <value>ローカル シェルの開始ディレクトリ。絶対パス、~、ホームフォルダーからの相対パスを使えます。空欄はホームフォルダー、存在しない場合もホームに戻ります</value>
+  </data>
   <data name="SetTerm_WslStartupDir" xml:space="preserve">
     <value>WSL の起動ディレクトリ</value>
   </data>

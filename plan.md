@@ -4686,3 +4686,23 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **修复**:`ElevatedPtyProtocol.StorePowerShellPackage` 加 `Registered`。`LocateStorePowerShellPackages` 把注册信息里的名字(包括装到其它盘的)标为已注册,只靠宿主列举得到的标为未注册。`ResolveStorePowerShellPath` 的挑选顺序是先看是否已注册,再看架构,最后比版本。只暂存的包仍然保留作兜底,用于换另一个管理员账号过 UAC、包没有注册给那个账号的场景(这是列举 WindowsApps 的初衷)。
 - 测试:`ElevatedPtyProtocolTests` 加 `StorePowerShellPath_PrefersTheRegisteredPackageOverANewerStagedUpdate`(已注册 7.7.0、暂存 7.7.1,应选 7.7.0)。`src/VelaShell.ElevatedPty/README.md` 补上这条规则。
 - 验证:在管理员令牌下用反射调用新编译的 `VelaShell.ElevatedPty.dll` 的 `ResolveTrustedShellPath("pwsh")`,返回 7.7.0.0 包内的 `pwsh.exe`,并且实际启动成功。没有在完整界面里重新点一遍。
+
+## 410. 本地终端扩展到 Linux / macOS (2026-12-09)
+
+本地终端此前只接 Windows ConPTY,Linux / macOS 上整组入口(「+ ▾」、空工作区按钮、本地栏右键、命令面板)与「设置 → 终端 → 本地终端」都不出现。这一批在 Unix 上自己建伪终端,上层入口、设置页、恢复分屏与布局模板原样复用。不做「以 root 打开」:Unix 上提权发生在终端里面,`sudo` 本来就能用。
+
+- **PTY 层**(`src/VelaShell.Infrastructure/Pty/Unix/UnixPseudoTerminal.cs`):`open("/dev/ptmx", O_RDWR|O_NOCTTY|O_CLOEXEC)` → `grantpt` / `unlockpt` / `ptsname`(加锁,`ptsname` 不可重入)。进程用 .NET 11 的 `UnixProcessStartArguments.Start` 拿到解析好的 argv / envp,自己调 `posix_spawn`:`POSIX_SPAWN_SETSID` 开新会话;`SETSIGDEF` 把 1–31 号信号(KILL / STOP 除外)恢复默认、`SETSIGMASK` 清空屏蔽字 —— .NET 忽略 SIGPIPE,被忽略的信号会穿过 exec,不恢复的话 `yes | head` 报「Broken pipe」;macOS 加 `POSIX_SPAWN_CLOEXEC_DEFAULT`,glibc ≥ 2.34 加 `posix_spawn_file_actions_addclosefrom_np(3)`,不让宿主的其它句柄漏进 shell。
+- **控制终端**:`posix_spawn` 没有「设控制终端」这一步,于是先起一个 `/bin/sh -c` 跳板:作为会话首进程重新打开从端(Linux 与 XNU 上,会话首进程打开第一个终端即成为它的控制终端),`cd` 到起始目录,再 `exec` 真正的 shell。参数经 `"$@"` 原样传递,不再解释。
+- **读写**:读在专用线程上,Linux 用 `poll`、macOS 用 `select`(macOS 的 `poll` 对伪终端不可靠),250 ms 超时以便关闭时退出;读到的数据进有界 `Channel`,shell 狂刷输出时反压到内核缓冲,不在内存里无限堆积。`EIO` 当作 EOF(从端全部关闭)。写串行化、在线程池上做阻塞 `write`。`TIOCSWINSZ` 的 `ioctl` 是变参函数,Apple arm64 上变参一律走栈,所以那里用补齐到第 9 个参数的签名。
+- **结束**:关标签时给 shell 所在进程组与前台进程组(`tcgetpgrp`)发 SIGHUP + SIGCONT,2 秒没退出就 SIGKILL。shell 自己退出后,若还有它带出去的后台进程拿着从端、读端等不到 EOF,则在进程退出事件后稍等 300 ms 关闭会话,标签照常进入「已断开」。
+- **环境变量**:不往下传 `APPIMAGE` / `APPDIR` / `ARGV0` / `OWD`(AppImage 运行时),`COLUMNS` / `LINES` / `SHLVL` / `PWD` / `OLDPWD`,以及其它终端的会话标记(`TERM_SESSION_ID`、`VTE_VERSION`、`WT_SESSION`、`KITTY_WINDOW_ID` 等)。`UnixPtyShellStream`(`IShellStreamWrapper`)接在原来 ConPTY 的位置。
+- **shell 列表与启动计划**(`LocalShellCatalog`):登录 shell(`UnixUserShell.LoginShell`,`getpwuid_r`,不读 `$SHELL`)排第一,其后按 zsh、bash、fish、pwsh、nu 列装了的,先看 `/etc/shells` 再看 `/opt/homebrew/bin`、`/usr/local/bin`、`/usr/bin`、`/bin`、`/snap/bin`;nologin 一类不算;什么都没有时退回 `/bin/sh`。Id 取文件名,`pwsh` 与 Windows 同 Id。认得的 shell 带 `-l` 以登录 shell 启动(Finder 启动的程序 PATH 里没有 Homebrew);补 `TERM=xterm-256color`、`COLORTERM=truecolor`、`TERM_PROGRAM=VelaShell`,没有任何区域设置变量时补 `LANG`(macOS `en_US.UTF-8`,Linux `C.UTF-8`)。启动目录支持绝对路径、`~`、`~/…`、相对主目录,不存在时回退主目录并提示;看起来是 Windows 路径的值(云同步过来的)当作没配、不提示。
+- **界面**:`MainWindowViewModel` 去掉打开 / 重开本地终端的 Windows 判断,`AttachLocalShellAsync` 按平台选 `UnixPtyShellStream` / `ElevatedShellStream` / `ConPtyShellStream`。设置页「启动目录」的说明在 Unix 上换成 `SetTerm_LocalShellStartupDirDescUnix`(五份 resx);WSL 与管理员两行仍只在 Windows 上出现。
+- **测试**:`VelaShell.Tests` 加 `UnixLocalShellCatalogTests`(不依赖系统,全平台跑:列表顺序与去重、Homebrew 目录、nologin、sh 兜底、`-l`、环境变量、各种目录写法、Windows 路径忽略)。`VelaShell.Infrastructure.Tests` 加 `UnixPtyShellStreamTests`(只在 Linux / macOS 跑:控制终端、初始尺寸与 resize、起始目录、参数原样传递、SIGPIPE 恢复默认、环境变量清理、两万行输出不丢不乱、shell 退出后 EOF、后台作业拿着终端时照样结束、Dispose 带走 shell 与后台作业)。
+- **验证**:Windows 上 `UnixLocalShellCatalogTests` 与原有本地终端、本地化测试 48 项通过。`mcr.microsoft.com/dotnet/sdk:11.0.100` 容器(Linux x64)里 `UnixPtyShellStreamTests` 9 项连跑三轮全过。第一次跑时 SigIgn 断言失败,原因是 32、33 号(glibc 保留的线程取消 / setxid 信号)显示为忽略:程序改不了它们,新进程的 glibc 用到时会自己装处理函数,断言改为只看 1–31 号。macOS 没有实机,靠 PR #898 的 macos-latest CI 作业:新会话、控制终端(`/dev/ttys000`)、`select` 读循环、Apple arm64 的 `ioctl`、关标签带走后台作业第一次就过了;另外暴露三处,已修:
+  - **初始尺寸 0×0**:XNU(与其它 BSD)在终端第一次被打开时把窗口尺寸清零,而尺寸是在从端打开之前设的。改为本进程先以 `O_NOCTTY` 打开从端、再设尺寸,`posix_spawn` 返回(子进程已打开从端)后关掉。
+  - **吞吐**:macOS 上程序往 tty 一行写一次,读线程读到的一块常常只有一行;`ReadAsync` 一次只交一块的话,按块数计的队列(16 块)只缓冲得下百来字节。改为一次把队列里已到的块合并着填满调用方的缓冲区。
+  - **shell 退出后丢尾巴**(两个平台都有):退出 300 ms 后直接关会话,读线程立刻停下,内核里还没读走的输出被扔掉。改为 `CloseAfterDrain`:读到一次读不到为止,上限按字节(1 MiB)而不按时间 —— 消费方慢时读线程大半时间在等队列,按时间算会误判。新增 `OutputStillQueuedWhenTheShellExitsIsDelivered`(慢消费方),Linux 容器里旧代码失败、新代码通过。
+  - 另:XNU 开着 ONLCR 时,输出队列恰好在 CR 之后写满会再补一个 CR,行尾成了 `\r\r\n`(约每 3.5 KB 一次)。终端里显示一样,不是丢数据;测试按 `\r*\n` 切行。
+  - 完整界面没有在 Linux 桌面或 Mac 上点过。
+- 文档:`manual.md` / `manual.en.md` 的 §7.1、速查表、设置表、排障表与 §23.1;velashell-docs 的交互与界面规格(「▾」与本地栏右键的出现条件)和设置项审计第二十六批。

@@ -1836,7 +1836,7 @@ public partial class SettingsViewModel : ReactiveObject
 
     /// <summary>
     /// 「设置 → 终端 → 本地终端」的默认 Shell 下拉:首项「自动」(空 Id),其后是本机探测到的 shell。
-    /// 非 Windows 只有「自动」一项,整节由 <see cref="HasLocalShells" /> 隐藏。
+    /// 一个 shell 都没探测到时只有「自动」一项,整节由 <see cref="HasLocalShells" /> 隐藏。
     /// </summary>
     public IReadOnlyList<LocalShellChoice> AvailableLocalShells { get; } =
     [
@@ -1844,8 +1844,14 @@ public partial class SettingsViewModel : ReactiveObject
         .. LocalShellCatalog.DetectShells().Select(s => new LocalShellChoice(s.Id, s.Name)),
     ];
 
-    /// <summary>本机探测到至少一种本地 shell(即 Windows)时才显示「本地终端」分节。</summary>
+    /// <summary>本机探测到至少一种本地 shell 时才显示「本地终端」分节。</summary>
     public bool HasLocalShells => AvailableLocalShells.Count > 1;
+
+    /// <summary>
+    /// 「启动目录」的说明分两句:Windows 支持 <c>%环境变量%</c>、列的是 PowerShell / CMD / Git Bash;
+    /// Linux / macOS 没有 <c>%…%</c>,说的是所有本地 shell。两句各用 <c>loc:Localize</c> 绑定,切换界面语言时随之更新。
+    /// </summary>
+    public bool IsWindowsHost { get; } = OperatingSystem.IsWindows();
 
     /// <summary>本机装有 WSL 时才显示「WSL 启动目录」。</summary>
     public bool HasWsl => AvailableLocalShells.Any(c => c.Id == "wsl");

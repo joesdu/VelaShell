@@ -4528,6 +4528,9 @@
   <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
     <value>PowerShell / CMD / Git Bash 的起始目錄。支援絕對路徑、~ 與 %環境變數%;留空為使用者主目錄,目錄不存在時回退到主目錄</value>
   </data>
+  <data name="SetTerm_LocalShellStartupDirDescUnix" xml:space="preserve">
+    <value>本機 Shell 的起始目錄。支援絕對路徑、~ 與相對使用者主目錄的路徑;留空為使用者主目錄,目錄不存在時回退到主目錄</value>
+  </data>
   <data name="SetTerm_WslStartupDir" xml:space="preserve">
     <value>WSL 啟動目錄</value>
   </data>
