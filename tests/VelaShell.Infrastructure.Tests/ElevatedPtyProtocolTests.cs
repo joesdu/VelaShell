@@ -272,6 +272,38 @@ public class ElevatedPtyProtocolTests
     }
 
     /// <summary>
+    /// 商店把 7.7.1 暂存进 WindowsApps、要等 PowerShell 全部退出才注册:宿主列举得到它,版本也更高,
+    /// 但当前账号启动它会被拒绝(CreateProcess 报 5)。注册给当前账号的 7.7.0 必须优先。
+    /// </summary>
+    [TestMethod]
+    public void StorePowerShellPath_PrefersTheRegisteredPackageOverANewerStagedUpdate()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "VelaShell-StoreShell-" + Guid.NewGuid().ToString("N"));
+        string registered = Path.Combine(root, "Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe");
+        string staged = Path.Combine(root, "Microsoft.PowerShell_7.7.1.0_x64__8wekyb3d8bbwe");
+        Directory.CreateDirectory(registered);
+        Directory.CreateDirectory(staged);
+        try
+        {
+            File.WriteAllText(Path.Combine(registered, "pwsh.exe"), "registered");
+            File.WriteAllText(Path.Combine(staged, "pwsh.exe"), "staged update");
+
+            string? resolved = ResolveStorePowerShellPath(LocateStorePowerShellPackages(
+                root,
+                [Path.GetFileName(registered)],
+                [Path.GetFileName(registered), Path.GetFileName(staged)],
+                _ => null,
+                (_, _) => false));
+
+            Assert.AreEqual(Path.Combine(registered, "pwsh.exe"), resolved);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// 装到其它盘的包只经系统接口查到安装目录,而且必须通过布局、来源与所有者核验才算数。
     /// </summary>
     [TestMethod]

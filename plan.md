@@ -4677,3 +4677,12 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **插件**(velashell-plugins):删掉 `velashell.elevated-terminal` 与它的提权宿主、测试和 CI / Release 里的相应核对;已发的 2.2.5 包要从插件市场撤下。
 - **文档**(velashell-docs):交互与界面规格、设置项审计、SDK 参考中英回到内置管理员终端的写法,补商店版按包身份关闭与退役位。
 - **未验证**:商店包里入口确实不出现(需要以开发者模式注册商店包实测;单测只覆盖了可用性判断)。
+
+## 409. 管理员 pwsh 优先用注册给当前账号的商店包,不选只暂存的更新 (2026-12-09)
+
+§408 合入后,本机打开管理员 pwsh 失败,宿主日志报 `CreateProcess failed (5)`;同一天早上 1.9.8 插件版的管理员终端也是同样的错误。这不是迁回宿主造成的:两边的路径解析代码相同(都来自 `eeef6a37`),所以一起坏了。
+
+- **原因**:商店把 PowerShell 7.7.1 下载并暂存进 `C:\Program Files\WindowsApps`,要等所有 pwsh 退出后才注册给用户;在那之前注册给当前账号的仍是 7.7.0。`eeef6a37` 让提权宿主自己列举 WindowsApps,把列到的包和注册的包合在一起,只按架构与版本挑选,于是选中了更高的 7.7.1。实测管理员令牌下直接 CreateProcess 7.7.0 成功,CreateProcess 只暂存的 7.7.1 报拒绝访问 (5)。主程序以普通权限运行,只看注册信息,所以入口照常显示,点进去才失败。12-07 12:19 实测成功时,WindowsApps 里还只有 7.7.0。
+- **修复**:`ElevatedPtyProtocol.StorePowerShellPackage` 加 `Registered`。`LocateStorePowerShellPackages` 把注册信息里的名字(包括装到其它盘的)标为已注册,只靠宿主列举得到的标为未注册。`ResolveStorePowerShellPath` 的挑选顺序是先看是否已注册,再看架构,最后比版本。只暂存的包仍然保留作兜底,用于换另一个管理员账号过 UAC、包没有注册给那个账号的场景(这是列举 WindowsApps 的初衷)。
+- 测试:`ElevatedPtyProtocolTests` 加 `StorePowerShellPath_PrefersTheRegisteredPackageOverANewerStagedUpdate`(已注册 7.7.0、暂存 7.7.1,应选 7.7.0)。`src/VelaShell.ElevatedPty/README.md` 补上这条规则。
+- 验证:在管理员令牌下用反射调用新编译的 `VelaShell.ElevatedPty.dll` 的 `ResolveTrustedShellPath("pwsh")`,返回 7.7.0.0 包内的 `pwsh.exe`,并且实际启动成功。没有在完整界面里重新点一遍。
