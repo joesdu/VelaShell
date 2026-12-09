@@ -4661,3 +4661,19 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 不改 UAC / SmartScreen / Gatekeeper 的表现;商店版 msixbundle 不挂 Release,不签证明。
 - 手册中英两份 §2.1 加「核对下载」;velashell-docs 交互与界面规格 §14 的发布契约中英同步。
 - 第一次真跑要等下一次发版,本地没法验证 `actions/attest` 这一步。
+
+## 408. 管理员终端回到宿主内置,插件下架;商店版按包身份关闭 (2026-12-09)
+
+§406 的插件模式走不通,维护者 2026-12-09 定:管理员终端回到宿主内置,不再经插件发布;商店版照旧不带,但改成和自更新一样按运行时包身份关闭。四个仓库一起改。
+
+- **宿主**(本仓库):
+  - 从 `31d81f66`(§405 之后、§406 之前)取回 `fb134d88` 删掉的 `src/VelaShell.ElevatedPty/`、`Infrastructure/Pty/ElevatedShellStream.cs` / `ElevatedShellSupport.cs`、`Pty/Shared/` 下的四个文件与三份测试;反做 `12fb6056`:`LocalShellInfo.Elevated`、`ElevatedVariants`、「▾」菜单与本地栏右键的管理员项、命令面板 `local.<id>.admin`、设置项 `ShowElevatedLocalShells`、五语文案、`LayoutDocument.Elevated` 的还原全部回来。`TerminalTabViewModel`、`MainWindowViewModel`、标签头盾牌与命令块闸门取 `31d81f66` 的版本(这几个文件在那之后只被 `12fb6056` 改过),隔离判据回到 `IsElevatedLocalShell`;`ElevatedSessionTests` 随之删掉。依赖升级(`fb134d88` 的其余部分)不动。
+  - 商店版:`ElevatedShellAvailability` 加 `PackagedApp`,`ElevatedShellSupport.GetAvailability(bool isPackagedApp)` 在策略、权限、宿主是否在场之前先判它。包身份由主程序判(`AppPackaging.IsPackaged`,与 `UpdateService.IsStoreManaged` 同一个判据),Infrastructure 引用不到,所以作参数传入;主程序统一经 `LocalShellCatalog.ElevatedAvailability()` 取值(「▾」菜单、本地栏、命令面板、设置开关、布局还原都经 `ElevatedLocalShells` / `HasElevatedLocalShells` 走这里)。商店包里报 `HostMissing` 会误导排障,这是改成显式判断的另一个原因。
+  - `Build-Msix.ps1`:仍删掉包布局顶层的 `VelaShell.ElevatedPty.*`,再递归兜底,任何一层出现旧名或 1.9.8 插件版宿主 `VelaShell.ElevatedTerminal.Host*` 都抛错。`AppxManifest.template.xml` 照旧不声明 `allowElevation`。
+  - 退役位:SDK 删掉了 `ProtocolFeatures.Elevated`,宿主也不再为插件协议做提权隔离。装过 `velashell.elevated-terminal` 2.2.5 的机器上那个插件仍声明着 `1 << 8`,照常注册的话它开的管理员 shell 就成了普通标签(同步输入、插件与 AI 都能写)。`ProtocolsCapability.Validate` 按数值(`RetiredElevatedFeature`)拒绝这种注册,插件激活失败,而不是悄悄忽略这一位。隔离模式本来就不能注册协议,这一处覆盖全部路径。
+  - 测试:`ElevatedLocalShellTests` 加商店版可用性;`PluginProtocolTests` 加退役位拒绝注册。
+  - 手册中英两份 §7.1:商店版说明补「按包身份判断」,加「从 1.9.8 升级」(卸载插件、旧布局又能还原)。
+- **SDK**(velashell-plugin-sdk):删掉 `ProtocolFeatures.Elevated`。删除公开成员是破坏性变更,按 SDK 仓库的纪律把 `VelaPluginApi.Level` 改为 3(维护者 2026-12-09 选择彻底删除而不是标 `Obsolete`);版本号没动,**需要发一版 SDK(主版本随 apiLevel)**。宿主不引用这个成员,在抬包之前照样编译;抬到新 SDK 时 apiLevel 的兼容判定要跟着核对。
+- **插件**(velashell-plugins):删掉 `velashell.elevated-terminal` 与它的提权宿主、测试和 CI / Release 里的相应核对;已发的 2.2.5 包要从插件市场撤下。
+- **文档**(velashell-docs):交互与界面规格、设置项审计、SDK 参考中英回到内置管理员终端的写法,补商店版按包身份关闭与退役位。
+- **未验证**:商店包里入口确实不出现(需要以开发者模式注册商店包实测;单测只覆盖了可用性判断)。

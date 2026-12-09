@@ -13,7 +13,7 @@ namespace VelaShell.Infrastructure.Pty;
 /// <remarks>
 /// <para>
 /// <b>这份源码编进两个程序集</b>:<c>VelaShell.Infrastructure</c>(普通权限的本地终端,
-/// 由 <c>ConPtyShellStream</c> 包一层)。管理员终端插件(velashell-plugins,#854)的提权宿主带着一份同源的拷贝。
+/// 由 <c>ConPtyShellStream</c> 包一层)与 <c>VelaShell.ElevatedPty</c>(UAC 提权后的终端宿主,#854)。
 /// 后者经 <c>&lt;Compile Include&gt;</c> 链接这个文件,所以这里<b>只许用 BCL</b>:不写日志、不引用任何
 /// VelaShell.* 类型 —— 提权进程里多装一个程序集就多一份以管理员身份运行的代码,
 /// 而它若往 <c>~/.velashell/logs</c> 写文件,建出来的文件归 Administrators 所有,普通权限的主程序随后就写不动了。

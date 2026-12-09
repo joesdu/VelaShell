@@ -28,7 +28,7 @@ public partial class MainWindowViewModel
         {
             return;
         }
-        control.CommandBlockActions = () => terminalTab.IsElevatedSession ? [] : CommandBlockActions.Snapshot();
+        control.CommandBlockActions = () => terminalTab.IsElevatedLocalShell ? [] : CommandBlockActions.Snapshot();
         control.CommandBlockActionInvoked += (actionId, snapshot) => InvokeCommandBlockAction(terminalTab, actionId, snapshot);
     }
 
@@ -39,7 +39,7 @@ public partial class MainWindowViewModel
     /// </remarks>
     private void InvokeCommandBlockAction(TerminalTabViewModel terminalTab, string actionId, CommandBlockSnapshot snapshot)
     {
-        if (terminalTab.IsElevatedSession)
+        if (terminalTab.IsElevatedLocalShell)
         {
             return;
         }

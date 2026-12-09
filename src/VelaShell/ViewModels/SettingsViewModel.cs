@@ -19,6 +19,7 @@ using VelaShell.Core.Sync;
 using VelaShell.Core.XServer;
 using VelaShell.Infrastructure.Diagnostics;
 using VelaShell.Infrastructure.Persistence;
+using VelaShell.Infrastructure.Pty;
 using VelaShell.Infrastructure.Ssh;
 using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
@@ -1849,6 +1850,14 @@ public partial class SettingsViewModel : ReactiveObject
     /// <summary>本机装有 WSL 时才显示「WSL 启动目录」。</summary>
     public bool HasWsl => AvailableLocalShells.Any(c => c.Id == "wsl");
 
+    /// <summary>
+    /// 本机能以管理员身份打开本地终端时才显示那个开关(#854):商店版、策略禁用、VelaShell 本身已是管理员、
+    /// 宿主缺失、或者没有可信位置里的 PowerShell / CMD 时,开关没有意义,整行不出现。
+    /// </summary>
+    public bool HasElevatedLocalShells { get; } =
+        OperatingSystem.IsWindows()
+        && LocalShellCatalog.ElevatedAvailability() == ElevatedShellAvailability.Available
+        && LocalShellCatalog.ElevatedVariants(LocalShellCatalog.DetectShells()).Count > 0;
 
     /// <summary>默认本地 Shell 下拉选中项与 <see cref="TerminalBehaviorOptions.DefaultLocalShellId" /> 之间的映射。</summary>
     /// <remarks>配置里的 Id 本机没装(比如从别的机器同步来)时显示为「自动」,但不改写配置,换回那台机器仍然生效。</remarks>

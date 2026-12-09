@@ -240,12 +240,12 @@
               <TranslateTransform Y="-1" />
             </pc:LucideIcon.RenderTransform>
           </pc:LucideIcon>
-          <!-- 提权会话(管理员终端插件,#854):警示色盾牌,一眼分得出哪个标签里敲的命令带着管理员权限。
-               提权会话的 TabIcon 为 null(协议图标收掉),盾牌正好落在那个位置上。 -->
+          <!-- 以管理员身份运行的本地终端(#854):警示色盾牌,一眼分得出哪个标签里敲的命令带着管理员权限。
+               本地终端没有协议图标,盾牌正好落在那个位置上。 -->
           <pc:LucideIcon Width="12" Height="12" VerticalAlignment="Center"
                          Data="{DynamicResource Icon.shield}"
                          Foreground="{DynamicResource VelaWarning}"
-                         IsVisible="{Binding Terminal.IsElevatedSession}"
+                         IsVisible="{Binding Terminal.IsElevatedLocalShell}"
                          ToolTip.Tip="{loc:Localize Terminal_ElevatedTip}">
             <pc:LucideIcon.RenderTransform>
               <TranslateTransform Y="-1" />

@@ -287,9 +287,10 @@ foreach ($rid in $Runtimes) {
     Get-ChildItem $layout -Recurse -File -Filter '*.pdb' | Remove-Item -Force
 
     # 商店版不带管理员终端(#854):包清单不声明 allowElevation(商店不批),包里也就不该有
-    # 要靠 runas 拉起的提权宿主。宿主内置版已经删了(搬进插件 velashell.elevated-terminal,从插件市场装,
-    # 不随发行包预装);这里只是兜底,防它以任何形式回到包里 —— 旧名(VelaShell.ElevatedPty)或插件版宿主,
-    # 哪一层目录都算。
+    # 要靠 runas 拉起的提权宿主。主程序按包身份已经把这项功能整个关掉(ElevatedShellAvailability.PackagedApp,
+    # 与关闭自更新同一个判据);这里再把发布目录顶层的提权宿主删掉(exe / dll / deps.json / runtimeconfig.json),
+    # 然后兜底:任何一层目录里还有提权宿主 —— 内置的 VelaShell.ElevatedPty,或者 1.9.8 时的插件版宿主 —— 就报错。
+    Get-ChildItem $layout -File -Filter 'VelaShell.ElevatedPty.*' | Remove-Item -Force
     $elevatedHosts = Get-ChildItem $layout -Recurse -File |
         Where-Object { $_.Name -like 'VelaShell.ElevatedPty.*' -or $_.Name -like 'VelaShell.ElevatedTerminal.Host*' }
     if ($elevatedHosts) {

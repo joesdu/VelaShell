@@ -28,7 +28,8 @@
 | `Ssh/SshBackend.cs` | 关于页要展示的后端标识：名称、版本（程序集元数据）、许可与项目地址。 |
 | `Ssh/RemoteProcessService.cs` | `IRemoteProcessService` 实现：远端进程快照采集（相邻两次采样算瞬时 CPU）与信号发送。 |
 | `Pty/ConPtyShellStream.cs` | Windows ConPTY 本地终端流（本地 Shell 会话）。 |
-| `Pty/Shared/PseudoConsoleProcess.cs` | 伪控制台封装（CreatePseudoConsole + Job Object），`ConPtyShellStream` 用它。管理员终端插件（velashell-plugins 的 `velashell.elevated-terminal`，#854）的提权宿主带着一份同源拷贝。 |
+| `Pty/ElevatedShellStream.cs` / `Pty/ElevatedShellSupport.cs` | 管理员身份的本地终端（#854）：经 UAC 拉起 `VelaShell.ElevatedPty`，走命名管道收发；可用性判断与组策略开关。 |
+| `Pty/Shared/` | 与 `VelaShell.ElevatedPty` 共用的源码：伪控制台封装、帧协议、宿主参数、管道对端核验。只用 BCL。 |
 | `Ftp/` | FTP/FTPS 后端：`FtpFileService`（远程文件操作）、`FtpConnectionPool`（控制连接池）、`FluentFtpInterop`（FluentFTP 异常 → Core 中立异常的翻译）。 |
 | `Sftp/RoutingRemoteFileService.cs` | 远程文件操作的**协议路由**：按会话归属把调用分派给 FTP 后端或 SSH 上的 SFTP 实现。之所以能这么干，是因为 `ISftpService` 全部以 `sessionId` 为键、返回协议无关的 `RemoteFileInfo` —— 文件浏览器、传输管理器、限速、拖放对新增协议零改动。 |
 | `Import/` | 从其他工具导入会话：`WinScpImportService`（含 `WinScpCrypto`）、`XshellImportService`（`XshellCrypto` + `XshellIniParser` + `Rc4`）、`SshConfigImportService`（解析、`Include` 展开与 `Match` 判定都用 SSH 库的 `SshConfigFile`，路径展开用 `SshPathResolver`）、`SessionImportWriter`（去重后写入仓储，并把 `IdentityFile` / `ProxyJump` 落成私钥认证与跳板引用）；`SessionArchiveService`（连接文件的导入导出，#571：从仓储取数据交给 Core 的纯函数，再把算好的写入集按「凭据 → 分组 → 连接 → 隧道」写回）。 |
