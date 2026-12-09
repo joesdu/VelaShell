@@ -69,8 +69,12 @@ internal sealed unsafe partial class UnixPseudoTerminal
 
     private const int PollTimeoutMilliseconds = 250;
 
-    /// <summary><see cref="CloseAfterDrain" /> 之后最多再读多久:后台作业一直往终端里写时,不能因为「还有数据」永远关不掉。</summary>
-    private static readonly TimeSpan DrainLimit = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// <see cref="CloseAfterDrain" /> 之后最多再读多少字节:后台作业一直往终端里写时,不能因为「还有数据」永远关不掉。
+    /// 按字节而不按时间算 —— 消费方慢(界面忙)时读线程大半时间在等队列,按时间算会把还压在内核里的输出当成「读不完」扔掉。
+    /// 内核里压着的最多几十 KB(Linux 约 64 KB,macOS 更少),1 MiB 足够把真正积压的读完。
+    /// </summary>
+    private const long DrainByteLimit = 1 << 20;
     private const int ReadBufferSize = 16384;
 
     private static readonly Lock PtsNameGate = new();
@@ -85,7 +89,7 @@ internal sealed unsafe partial class UnixPseudoTerminal
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly Lock _closeGate = new();
     private volatile bool _closed;
-    private long _drainDeadline;
+    private volatile bool _draining;
     private bool _released;
     private ReadOnlyMemory<byte> _pending;
 
@@ -200,8 +204,16 @@ internal sealed unsafe partial class UnixPseudoTerminal
     /// <summary>
     /// 读子进程输出;会话结束(shell 退出后排空完毕、从端全部关闭、或被 <see cref="Close" />)时返回 0。
     /// </summary>
+    /// <remarks>
+    /// 一次尽量填满 <paramref name="buffer" />:把队列里已经到了的块一并交出去。macOS 上程序往 tty 一行写一次、读线程又快,
+    /// 一块常常只有一行;一次只交一块的话,按块数计的队列只缓冲得下百来字节,消费方每读一次也只拿到一行(CI 的 macOS 作业实测)。
+    /// </remarks>
     public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
+        if (buffer.IsEmpty)
+        {
+            return 0;
+        }
         if (_pending.IsEmpty)
         {
             if (!await _output.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)
@@ -211,10 +223,19 @@ internal sealed unsafe partial class UnixPseudoTerminal
             }
             _pending = chunk;
         }
-        int count = Math.Min(buffer.Length, _pending.Length);
-        _pending[..count].CopyTo(buffer);
-        _pending = _pending[count..];
-        return count;
+        int filled = 0;
+        while (true)
+        {
+            int count = Math.Min(buffer.Length - filled, _pending.Length);
+            _pending[..count].CopyTo(buffer[filled..]);
+            _pending = _pending[count..];
+            filled += count;
+            if (filled == buffer.Length || !_output.Reader.TryRead(out byte[]? next))
+            {
+                return filled;
+            }
+            _pending = next;
+        }
     }
 
     /// <summary>把字节写进主端(送到 shell 的输入);会话已关闭或从端已关闭时静默丢弃。</summary>
@@ -271,14 +292,14 @@ internal sealed unsafe partial class UnixPseudoTerminal
 
     /// <summary>
     /// shell 已经退出时的收场:把内核里已经写进来、还没读走的输出读完再关闭(幂等)。
-    /// 读线程不再等新数据 —— 一次读不到就关;一直有数据时最多再读 <see cref="DrainLimit" />。
+    /// 读线程不再等新数据 —— 一次读不到就关;一直有数据时最多再读 <see cref="DrainByteLimit" /> 字节。
     /// 直接 <see cref="Close" /> 会让读线程立刻停下,shell 最后那一屏还在内核缓冲里就被扔掉了。
     /// </summary>
     public void CloseAfterDrain()
     {
         if (!_closed)
         {
-            _ = Interlocked.CompareExchange(ref _drainDeadline, Environment.TickCount64 + (long)DrainLimit.TotalMilliseconds, 0);
+            _draining = true;
         }
     }
 
@@ -364,6 +385,7 @@ internal sealed unsafe partial class UnixPseudoTerminal
     private void ReadLoop()
     {
         byte[] buffer = new byte[ReadBufferSize];
+        long drained = 0;
         try
         {
             while (!_closed)
@@ -374,9 +396,8 @@ internal sealed unsafe partial class UnixPseudoTerminal
                 {
                     _master.DangerousAddRef(ref added);
                     int fd = (int)_master.DangerousGetHandle();
-                    long drainDeadline = Volatile.Read(ref _drainDeadline);
-                    bool draining = drainDeadline != 0;
-                    if (draining && Environment.TickCount64 >= drainDeadline)
+                    bool draining = _draining;
+                    if (draining && drained >= DrainByteLimit)
                     {
                         break;
                     }
@@ -413,6 +434,10 @@ internal sealed unsafe partial class UnixPseudoTerminal
                     if (count == 0)
                     {
                         break;
+                    }
+                    if (draining)
+                    {
+                        drained += count;
                     }
                 }
                 catch (ObjectDisposedException)

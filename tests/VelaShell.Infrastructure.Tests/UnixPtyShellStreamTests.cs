@@ -148,7 +148,9 @@ public sealed class UnixPtyShellStreamTests
 
         string output = await ReadUntilAsync(stream, "DONE");
 
-        string[] lines = output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        // 行尾可能是 "\r\r\n":XNU 开着 ONLCR 时,输出队列恰好在 CR 之后写满,重试那个 LF 会再补一个 CR
+        // (CI 的 macOS 作业里约每 3.5 KB 一次)。终端里显示与 "\r\n" 完全一样,不是丢数据。
+        string[] lines = [.. System.Text.RegularExpressions.Regex.Split(output, "\r*\n").Where(line => line.Length > 0)];
         string[] numbers = [.. lines.Where(line => line.All(char.IsAsciiDigit))];
         string[] expected = [.. Enumerable.Range(1, 20000).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))];
         if (!numbers.SequenceEqual(expected))
