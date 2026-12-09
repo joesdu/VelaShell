@@ -129,7 +129,7 @@ public sealed class UnixPtyShellStream : IShellStreamWrapper
                 pid, pty.SlavePath, Math.Clamp(columns, 2, 500), Math.Clamp(rows, 2, 500));
         }
 
-        // shell 退出(exit / 崩溃)→ 稍等排空再关闭会话 → 读端 EOF → 标签断开。
+        // shell 退出(exit / 崩溃)→ 稍等,把已经写进来的输出读完再关闭会话 → 读端 EOF → 标签断开。
         // 从端全部关闭时读线程自己也会读到头;等这一下是为了 shell 退出、而被它带走的后台进程还拿着从端的情形,
         // 标签不至于一直挂在「已连接」。
         process.EnableRaisingEvents = true;
@@ -141,7 +141,7 @@ public sealed class UnixPtyShellStream : IShellStreamWrapper
                     pid, UnixPseudoTerminal.DescribeExitCode(process), lifetime.ElapsedMilliseconds);
             }
             await Task.Delay(300).ConfigureAwait(false);
-            pty.Close();
+            pty.CloseAfterDrain();
         });
         return stream;
     }

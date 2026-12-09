@@ -68,6 +68,9 @@ internal sealed unsafe partial class UnixPseudoTerminal
     ];
 
     private const int PollTimeoutMilliseconds = 250;
+
+    /// <summary><see cref="CloseAfterDrain" /> 之后最多再读多久:后台作业一直往终端里写时,不能因为「还有数据」永远关不掉。</summary>
+    private static readonly TimeSpan DrainLimit = TimeSpan.FromSeconds(2);
     private const int ReadBufferSize = 16384;
 
     private static readonly Lock PtsNameGate = new();
@@ -82,6 +85,7 @@ internal sealed unsafe partial class UnixPseudoTerminal
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly Lock _closeGate = new();
     private volatile bool _closed;
+    private long _drainDeadline;
     private bool _released;
     private ReadOnlyMemory<byte> _pending;
 
@@ -145,6 +149,16 @@ internal sealed unsafe partial class UnixPseudoTerminal
                 throw new InvalidOperationException($"unlockpt failed ({Marshal.GetLastPInvokeError()}).");
             }
             string slavePath = GetSlavePath(fd);
+
+            // 尺寸要在从端已经打开之后才设:XNU(与其它 BSD)在终端「第一次被打开」时把窗口尺寸清零,
+            // 先设后开,shell 看到的就是 0×0(CI 的 macOS 作业实测)。所以本进程先拿一个从端句柄(O_NOCTTY,不抢控制终端),
+            // 设好尺寸,等 posix_spawn 返回 —— 那时子进程已经按文件动作打开了从端 —— 再关掉它,不让本进程拿着从端拖住 EOF。
+            int slaveFd = Native.Open(slavePath, Native.O_RDWR | Native.O_NOCTTY | Native.O_CLOEXEC);
+            if (slaveFd < 0)
+            {
+                throw new InvalidOperationException($"open({slavePath}) failed ({Marshal.GetLastPInvokeError()}).");
+            }
+            using var slave = new SafeFileHandle(slaveFd, ownsHandle: true);
             SetWindowSize(fd, columns, rows, 0, 0);
 
             var startInfo = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
@@ -256,6 +270,19 @@ internal sealed unsafe partial class UnixPseudoTerminal
     }
 
     /// <summary>
+    /// shell 已经退出时的收场:把内核里已经写进来、还没读走的输出读完再关闭(幂等)。
+    /// 读线程不再等新数据 —— 一次读不到就关;一直有数据时最多再读 <see cref="DrainLimit" />。
+    /// 直接 <see cref="Close" /> 会让读线程立刻停下,shell 最后那一屏还在内核缓冲里就被扔掉了。
+    /// </summary>
+    public void CloseAfterDrain()
+    {
+        if (!_closed)
+        {
+            _ = Interlocked.CompareExchange(ref _drainDeadline, Environment.TickCount64 + (long)DrainLimit.TotalMilliseconds, 0);
+        }
+    }
+
+    /// <summary>
     /// 结束 shell 与它的前台作业:先给两者的进程组发 SIGHUP(关终端窗口的标准语义,shell 收到后会转发给它的后台作业),
     /// 2 秒后 shell 还在就 SIGKILL。进程已自行退出时静默返回。
     /// </summary>
@@ -347,9 +374,19 @@ internal sealed unsafe partial class UnixPseudoTerminal
                 {
                     _master.DangerousAddRef(ref added);
                     int fd = (int)_master.DangerousGetHandle();
-                    int ready = WaitReadable(fd);
+                    long drainDeadline = Volatile.Read(ref _drainDeadline);
+                    bool draining = drainDeadline != 0;
+                    if (draining && Environment.TickCount64 >= drainDeadline)
+                    {
+                        break;
+                    }
+                    int ready = WaitReadable(fd, draining ? 0 : PollTimeoutMilliseconds);
                     if (ready == 0)
                     {
+                        if (draining)
+                        {
+                            break; // 排空了
+                        }
                         continue;
                     }
                     if (ready < 0)
@@ -412,8 +449,8 @@ internal sealed unsafe partial class UnixPseudoTerminal
         }
     }
 
-    /// <summary>等主端可读,最多 250 ms。返回 &gt;0 可读,0 超时,&lt;0 出错(errno 已设)。</summary>
-    private static int WaitReadable(int fd)
+    /// <summary>等主端可读,最多 <paramref name="timeoutMilliseconds" /> 毫秒(0 = 只看一眼)。返回 &gt;0 可读,0 超时,&lt;0 出错(errno 已设)。</summary>
+    private static int WaitReadable(int fd, int timeoutMilliseconds)
     {
         if (OperatingSystem.IsMacOS())
         {
@@ -426,11 +463,11 @@ internal sealed unsafe partial class UnixPseudoTerminal
             int* set = stackalloc int[Native.FdSetSize / 32];
             new Span<int>(set, Native.FdSetSize / 32).Clear();
             set[fd / 32] |= 1 << (fd % 32);
-            var timeout = new Native.TimeVal { Seconds = 0, Microseconds = PollTimeoutMilliseconds * 1000 };
+            var timeout = new Native.TimeVal { Seconds = 0, Microseconds = timeoutMilliseconds * 1000 };
             return Native.Select(fd + 1, set, null, null, &timeout);
         }
         var pollFd = new Native.PollFd { Fd = fd, Events = Native.POLLIN };
-        int result = Native.Poll(&pollFd, 1, PollTimeoutMilliseconds);
+        int result = Native.Poll(&pollFd, 1, timeoutMilliseconds);
         return result;
     }
 

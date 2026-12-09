@@ -148,10 +148,55 @@ public sealed class UnixPtyShellStreamTests
 
         string output = await ReadUntilAsync(stream, "DONE");
 
-        string[] numbers = [.. output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Where(line => line.All(char.IsAsciiDigit))];
-        Assert.HasCount(20000, numbers);
-        Assert.AreEqual("1", numbers[0]);
-        Assert.AreEqual("20000", numbers[^1]);
+        string[] lines = output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        string[] numbers = [.. lines.Where(line => line.All(char.IsAsciiDigit))];
+        string[] expected = [.. Enumerable.Range(1, 20000).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        if (!numbers.SequenceEqual(expected))
+        {
+            // 失败时把现场带出来:缺了哪些、多了哪些、有哪些不是纯数字的行(控制字符转义),以及第一处错位前后的原文。
+            var seen = numbers.ToHashSet();
+            string missing = string.Join(",", expected.Where(n => !seen.Contains(n)).Take(40));
+            string odd = string.Join(" | ", lines.Where(line => !line.All(char.IsAsciiDigit) && line != "DONE").Take(20).Select(Escape));
+            int firstMismatch = Enumerable.Range(0, Math.Min(numbers.Length, expected.Length)).FirstOrDefault(i => numbers[i] != expected[i], -1);
+            string around = firstMismatch < 0 ? string.Empty : Escape(Excerpt(output, expected[firstMismatch]));
+            Assert.Fail($"got {numbers.Length} numbers; missing: [{missing}]; non-numeric lines: [{odd}]; first mismatch at #{firstMismatch + 1}: {around}");
+        }
+
+        static string Escape(string text) =>
+            string.Concat(text.Select(c => c < ' ' || c == '\x7f' ? $"\\x{(int)c:x2}" : c.ToString()));
+
+        static string Excerpt(string text, string number)
+        {
+            int index = text.IndexOf("\n" + (int.Parse(number, System.Globalization.CultureInfo.InvariantCulture) - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r", StringComparison.Ordinal);
+            return index < 0 ? "(previous line not found)" : text.Substring(index, Math.Min(160, text.Length - index));
+        }
+    }
+
+    /// <summary>
+    /// shell 已经退出、消费方还没读完(界面忙着画、或者读得慢):剩下的输出照样送到,读完才 EOF。
+    /// 之前 shell 退出 300 ms 后直接关会话,读线程立刻停下,还在队列外面、内核缓冲里的那一截就丢了。
+    /// </summary>
+    [TestMethod]
+    public async Task OutputStillQueuedWhenTheShellExitsIsDelivered()
+    {
+        await using UnixPtyShellStream stream = StartSh("seq 1 30000; exit 0");
+
+        var text = new StringBuilder();
+        byte[] buffer = new byte[4096];
+        using var timeout = new CancellationTokenSource(Timeout);
+        while (true)
+        {
+            int count = await stream.ReadAsync(buffer, 0, buffer.Length, timeout.Token);
+            if (count == 0)
+            {
+                break;
+            }
+            text.Append(Encoding.ASCII.GetString(buffer, 0, count));
+            await Task.Delay(50); // 一次一块(Linux 上约 4 KB):shell 退出时队列里压着的 16 块要读近一秒,远超过去那 300 ms
+        }
+
+        string output = text.ToString();
+        StringAssert.EndsWith(output.TrimEnd(), "30000", $"got {output.Length} chars, ends with: {output[Math.Max(0, output.Length - 80)..]}");
     }
 
     /// <summary>shell 自己退出:读端在剩下的输出读完之后 EOF,标签据此显示「已断开」。</summary>
