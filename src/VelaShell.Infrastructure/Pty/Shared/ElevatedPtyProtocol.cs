@@ -351,8 +351,11 @@ internal static class ElevatedPtyProtocol
         static string? ExistingOrNull(string path) => File.Exists(path) ? path : null;
     }
 
-    /// <summary>Microsoft.PowerShell 包的一个候选位置:包全名与它的安装目录。</summary>
-    internal readonly record struct StorePowerShellPackage(string FullName, string Directory);
+    /// <summary>
+    /// Microsoft.PowerShell 包的一个候选位置:包全名、安装目录,以及它是否注册给了当前账号。
+    /// 只暂存(staged)、没有注册给当前账号的包,当前账号直接启动会被拒绝(<c>CreateProcess</c> 报 5)。
+    /// </summary>
+    internal readonly record struct StorePowerShellPackage(string FullName, string Directory, bool Registered);
 
     private const string StorePackagePrefix = "Microsoft.PowerShell_";
     private const string StorePackageSuffix = "__8wekyb3d8bbwe";
@@ -368,6 +371,8 @@ internal static class ElevatedPtyProtocol
     /// <para>
     /// <paramref name="stagedNames" /> 是提权宿主自己列举 WindowsApps 得到的包名(管理员一般列得动,列不了时为空):用另一个管理员账号
     /// 过 UAC 时,宿主以那个账号运行,包未必注册给了它,只靠注册信息会出现「入口在、点了却说找不到」。
+    /// 列举出来的包里还可能有商店下载好、等 PowerShell 全部退出才注册的新版本:它们标成未注册,
+    /// 只在没有已注册的候选时才用(见 <see cref="ResolveStorePowerShellPath" />)。
     /// </para>
     /// <para>
     /// 装到其它盘(设置 → 存储 → 新内容的保存位置)的包在 <c>X:\WindowsApps\包全名</c>,只能经系统接口查到安装目录;
@@ -384,11 +389,18 @@ internal static class ElevatedPtyProtocol
         ArgumentNullException.ThrowIfNull(windowsAppsRoot);
         string[] registered = [.. registeredNames.Where(IsStorePackageName)];
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in registered.Concat(stagedNames.Where(IsStorePackageName)))
+        foreach (string name in registered)
         {
             if (seen.Add(name))
             {
-                yield return new(name, Path.Combine(windowsAppsRoot, name));
+                yield return new(name, Path.Combine(windowsAppsRoot, name), Registered: true);
+            }
+        }
+        foreach (string name in stagedNames.Where(IsStorePackageName))
+        {
+            if (seen.Add(name))
+            {
+                yield return new(name, Path.Combine(windowsAppsRoot, name), Registered: false);
             }
         }
 
@@ -403,7 +415,7 @@ internal static class ElevatedPtyProtocol
             if (!string.Equals(directory, Path.Combine(windowsAppsRoot, name), StringComparison.OrdinalIgnoreCase)
                 && isTrustedRelocated(name, directory))
             {
-                yield return new(name, directory);
+                yield return new(name, directory, Registered: true);
             }
         }
 
@@ -414,11 +426,18 @@ internal static class ElevatedPtyProtocol
     }
 
     /// <summary>
-    /// 从候选包里挑出 Microsoft Store 版 PowerShell 的真实可执行文件:与系统架构一致的优先,同架构里版本高的优先。
+    /// 从候选包里挑出 Microsoft Store 版 PowerShell 的真实可执行文件:注册给当前账号的优先,
+    /// 其次与系统架构一致的优先,最后版本高的优先。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 只接受固定包名、包发布者 family name、已识别的处理器架构和可解析的版本号,且目录名必须就是包全名;
     /// 不接受 WindowsApps 下的执行别名,也不把 PATH 当成可信来源。
+    /// </para>
+    /// <para>
+    /// 注册与否必须排在版本前面:商店把新版本暂存进 WindowsApps 后,要等 PowerShell 全部退出才注册,
+    /// 这期间提权宿主列举得到它、版本又更高,按版本挑会选中一个当前账号启动不了的包(<c>CreateProcess</c> 报 5)。
+    /// </para>
     /// </remarks>
     internal static string? ResolveStorePowerShellPath(IEnumerable<StorePowerShellPackage> packages)
     {
@@ -431,7 +450,7 @@ internal static class ElevatedPtyProtocol
             _ => string.Empty,
         };
 
-        var candidates = new List<(string Executable, bool Native, Version Version)>();
+        var candidates = new List<(string Executable, bool Registered, bool Native, Version Version)>();
         foreach (StorePowerShellPackage package in packages)
         {
             if (!string.Equals(Path.GetFileName(package.Directory), package.FullName, StringComparison.OrdinalIgnoreCase)
@@ -445,6 +464,7 @@ internal static class ElevatedPtyProtocol
                 if (File.Exists(executable))
                 {
                     candidates.Add((executable,
+                        package.Registered,
                         string.Equals(parsed.Architecture, preferredArchitecture, StringComparison.OrdinalIgnoreCase),
                         parsed.Version));
                 }
@@ -456,7 +476,8 @@ internal static class ElevatedPtyProtocol
         }
 
         return candidates
-            .OrderByDescending(candidate => candidate.Native)
+            .OrderByDescending(candidate => candidate.Registered)
+            .ThenByDescending(candidate => candidate.Native)
             .ThenByDescending(candidate => candidate.Version)
             .Select(candidate => candidate.Executable)
             .FirstOrDefault();
