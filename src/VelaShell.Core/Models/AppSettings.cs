@@ -1109,6 +1109,16 @@ public class TerminalBehaviorOptions : ObservableOptions
         set => Set(ref field, value ?? string.Empty);
     } = string.Empty;
 
+    /// <summary>
+    /// 是否在「▾」菜单、命令面板与本地文件栏右键里列出「以管理员身份运行」的本地终端(#854,仅 Windows)。
+    /// 默认列出 —— 每开一个都要过 UAC,入口本身不放开任何权限;不想看到的人在设置里关掉。
+    /// 企业要整体禁用走策略(<c>HKLM\SOFTWARE\Policies\VelaShell</c> 的 <c>DisableElevatedLocalShell</c>),不靠这个开关。
+    /// </summary>
+    public bool ShowElevatedLocalShells
+    {
+        get;
+        set => Set(ref field, value);
+    } = true;
 
     /// <summary>
     /// 标签栏「+」主按钮的动作:<see cref="TabPlusActions.Connection" />(新建连接,默认)

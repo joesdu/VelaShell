@@ -111,9 +111,9 @@ public sealed class LayoutDocument
     public string? ShellId { get; set; }
 
     /// <summary>
-    /// 旧版内置管理员终端(#854)记下的标记,现在只读不写:管理员终端搬进了插件(velashell.elevated-terminal),
-    /// 它的标签是插件协议会话,按配置记成 <see cref="LayoutDocumentKind.Terminal" />。读到 true 的本地终端一律按
-    /// 「shell 不可用」报缺,不悄悄开一个同名的普通权限 shell —— 用户以为自己在管理员终端里,其实不是,比少一个标签更糟。
+    /// 本地终端是以管理员身份运行的(#854)。还原时<b>不会</b>自动弹 UAC:标签以「需要管理员授权」的待启动状态出现,
+    /// 用户按 Enter / 点「重新连接」才提权。为 false 时不写进 JSON,旧模板与旧版本读到的内容一字不变;
+    /// 旧版本读到 true 会忽略它、开一个普通权限的同名 shell(往安全的方向退)。
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Elevated { get; set; }

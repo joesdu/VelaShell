@@ -53,6 +53,12 @@ internal sealed class ProtocolsCapability(string pluginId, PluginProtocolRegistr
         }
     }
 
+    /// <summary>
+    /// SDK 2.2.3 的 <c>ProtocolFeatures.Elevated</c>(<c>1 &lt;&lt; 8</c>)的数值。SDK 已删掉这个成员,
+    /// 宿主按数值认它,好拒绝还声明着它的旧插件(见 <see cref="Validate" />)。
+    /// </summary>
+    internal const int RetiredElevatedFeature = 1 << 8;
+
     private void Validate(ProtocolDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -64,6 +70,16 @@ internal sealed class ProtocolsCapability(string pluginId, PluginProtocolRegistr
             throw new ArgumentException(
                 $"Protocol id '{descriptor.Id}' must be lowercase [a-z0-9.-], at most 128 chars, " +
                 $"and be '{pluginId}' or start with '{pluginId}.'.", nameof(descriptor));
+        }
+        // 退役的「提权会话」位(SDK 2.2.3 的 ProtocolFeatures.Elevated,#854):1.9.8 短暂把管理员终端做成插件,
+        // 宿主据此隔离那种标签;插件模式走不通,管理员终端已回到宿主内置,SDK 也删掉了这一位,宿主不再为它做隔离。
+        // 声明了它的协议(装过 velashell.elevated-terminal 2.2.5 的机器上还在)要是照常注册,开出来的管理员 shell
+        // 就成了普通标签 —— 同步输入、插件与 AI 都能往里写。所以直接拒绝注册,而不是悄悄忽略这一位。
+        if (((int)descriptor.Features & RetiredElevatedFeature) != 0)
+        {
+            throw new ArgumentException(
+                $"Protocol '{descriptor.Id}' declares the retired elevated-session feature (1 << 8). " +
+                "Elevated terminals are built into VelaShell; plugins can no longer register them.", nameof(descriptor));
         }
         if (descriptor.DefaultPort is < 1 or > 65535)
         {

@@ -10821,6 +10821,15 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Boot_NewWindowRequiresDataRoot" xml:space="preserve">
     <value>此資料目錄已在使用中。若要開啟獨立視窗，請指定不同的 --data-root。</value>
   </data>
+  <data name="LocalShell_ElevatedName" xml:space="preserve">
+    <value>{0} (系統管理員)</value>
+  </data>
+  <data name="Dock_ElevatedTerminalSection" xml:space="preserve">
+    <value>以系統管理員身分開啟</value>
+  </data>
+  <data name="Msg_ElevatedShellCanceled" xml:space="preserve">
+    <value>未取得系統管理員授權,{0} 沒有啟動</value>
+  </data>
   <data name="Msg_ElevatedShellWaitingTitle" xml:space="preserve">
     <value>等待系統管理員授權:{0}</value>
   </data>
@@ -10832,6 +10841,12 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   </data>
   <data name="Terminal_ElevatedTip" xml:space="preserve">
     <value>以系統管理員身分執行。這個分頁不加入同步輸入,外掛與 AI 助理也無法讀寫它。</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShells" xml:space="preserve">
+    <value>提供「以系統管理員身分執行」入口</value>
+  </data>
+  <data name="SetTerm_ShowElevatedShellsDesc" xml:space="preserve">
+    <value>在 ▾ 選單和命令面板中列出 PowerShell / CMD 的系統管理員版本;每開一個分頁都要確認 UAC</value>
   </data>
   <data name="Cmd_CommandHistory" xml:space="preserve">
     <value>命令歷史</value>

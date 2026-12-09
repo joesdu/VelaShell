@@ -183,6 +183,25 @@ public sealed class PluginProtocolTests
     }
 
     /// <summary>
+    /// 退役的提权会话位(SDK 2.2.3 的 ProtocolFeatures.Elevated,1 &lt;&lt; 8):宿主不再为它做隔离,
+    /// 照常注册就会把插件开的管理员 shell 当成普通标签,所以注册这一步就拒绝,注册表里什么都不留。
+    /// </summary>
+    [TestMethod]
+    public void ProtocolsCapability_RejectsTheRetiredElevatedFeature()
+    {
+        var registry = new PluginProtocolRegistry();
+        using var fileSystem = new FakeProtocolFileSystem();
+        using var capability = new ProtocolsCapability(PluginId, registry, new CollectingLogger());
+        var elevated = (ProtocolFeatures)ProtocolsCapability.RetiredElevatedFeature;
+
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            capability.Register(Descriptor() with { Features = elevated | ProtocolFeatures.NoCredentials }, fileSystem));
+        Assert.IsFalse(registry.TryGet(ProtocolId, out _));
+        using IDisposable ok = capability.Register(Descriptor() with { Features = ProtocolFeatures.NoCredentials }, fileSystem);
+        Assert.IsTrue(registry.TryGet(ProtocolId, out _), "其余功能位照常注册");
+    }
+
+    /// <summary>
     /// 指纹要写回的字段必须真实存在,否则用户点了"信任该证书"等于没点 ——
     /// 这类错配只在真机上暴露,代价是对着同一个弹窗点到重试上限。
     /// </summary>

@@ -105,6 +105,11 @@ public sealed class DockLayoutTemplateTests
         public LocalShellInfo? FindLocalShell(string shellId) =>
             Shells.Contains(shellId) ? new(shellId, shellId, shellId) : null;
 
+        /// <summary>本机有管理员版本的 shell(#854);默认一个都没有(策略禁用 / 已是管理员 / 不在可信位置)。</summary>
+        public HashSet<string> ElevatedShells { get; } = [];
+
+        public LocalShellInfo? FindElevatedLocalShell(string shellId) =>
+            ElevatedShells.Contains(shellId) ? new(shellId, shellId + " (admin)", shellId, Elevated: true) : null;
 
         public async Task OpenAsync(LayoutOpenRequest request)
         {
@@ -388,27 +393,32 @@ public sealed class DockLayoutTemplateTests
     }
 
     /// <summary>
-    /// 旧版内置管理员终端(#854)记下的本地终端:宿主不再自己提权(搬进了插件),一律按「shell 不可用」报缺,
+    /// 记成管理员的本地终端(#854)按管理员版本还原;本机没有管理员版本(策略禁用之类)时按「shell 不可用」报缺,
     /// 而不是悄悄开一个同名的普通权限 shell —— 用户以为自己在管理员终端里,其实不是,比少一个标签更糟。
     /// </summary>
     [TestMethod]
-    public async Task Open_LegacyElevatedShell_IsReportedMissing_NotDowngraded()
+    public async Task Open_ElevatedShell_RestoresTheElevatedVariant_OrReportsItMissing()
     {
         var workspace = new DockWorkspace();
         var opener = new FakeOpener(workspace);
         var elevated = new LayoutDocument { Kind = LayoutDocumentKind.LocalShell, ShellId = "pwsh", Elevated = true, Title = "pwsh (admin)" };
         var launcher = new LayoutTemplateLauncher(workspace, opener);
 
-        LayoutOpenResult result = await launcher.OpenAsync(Group(elevated));
+        LayoutOpenResult missing = await launcher.OpenAsync(Group(elevated));
 
-        Assert.AreEqual(0, result.Opened, "普通 pwsh 在,但不能拿它顶替管理员版本");
-        Assert.AreSequenceEqual([new LayoutMissingDocument("pwsh (admin)", LayoutMissingReason.ShellUnavailable)], [.. result.Missing]);
-        Assert.IsEmpty(opener.Requests);
+        Assert.AreEqual(0, missing.Opened, "普通 pwsh 在,但不能拿它顶替管理员版本");
+        Assert.AreSequenceEqual([new LayoutMissingDocument("pwsh (admin)", LayoutMissingReason.ShellUnavailable)], [.. missing.Missing]);
+
+        opener.ElevatedShells.Add("pwsh");
+        LayoutOpenResult restored = await launcher.OpenAsync(Group(elevated));
+
+        Assert.AreEqual(1, restored.Opened);
+        Assert.IsTrue(opener.Requests.Single().Shell is { Id: "pwsh", Elevated: true });
     }
 
-    /// <summary>旧版写下的管理员标记照样读得进来(上面那条靠它报缺);为 false 时不写进 JSON。</summary>
+    /// <summary>管理员标记为 false 时不写进 JSON:旧模板、旧版本读到的内容一字不变。</summary>
     [TestMethod]
-    public void LegacyElevatedFlag_IsOmittedWhenFalse_AndStillReadable()
+    public void ElevatedFlag_IsOmittedWhenFalse_AndRoundTripsWhenTrue()
     {
         var plain = new LayoutDocument { Kind = LayoutDocumentKind.LocalShell, ShellId = "cmd" };
         var elevated = new LayoutDocument { Kind = LayoutDocumentKind.LocalShell, ShellId = "cmd", Elevated = true };

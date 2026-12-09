@@ -241,6 +241,14 @@
         <TextBox Grid.Column="1" Width="180" VerticalAlignment="Center" PlaceholderText="~"
                  Text="{Binding TerminalBehavior.WslStartupDirectory}" />
       </Grid>
+      <!-- 以管理员身份运行的入口(#854):只在本机真能提权时出现;企业禁用走策略,不走这个开关。 -->
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasElevatedLocalShells}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_ShowElevatedShells}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_ShowElevatedShellsDesc}" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.ShowElevatedLocalShells}" VerticalAlignment="Center" />
+      </Grid>
       <Border Classes="sep" />
     </StackPanel>
 

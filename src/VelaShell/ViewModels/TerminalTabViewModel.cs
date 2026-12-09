@@ -194,16 +194,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     /// <summary>
     /// 标签页上的协议图标(SSH / 插件协议终端)。本地终端无配置,返回 null —— 标签不画图标,
-    /// 这本身就是「这不是一条远程会话」的信号。提权会话也返回 null:那个位置让给警示色的盾牌
-    /// (<see cref="IsElevatedSession" />),否则插件自己的图标与盾牌并排,一个标签两个图标。
+    /// 这本身就是「这不是一条远程会话」的信号。
     /// </summary>
-    public TabIcon? TabIcon => IsElevatedSession ? null : ConnectionIcon.ForSession(Profile, PluginTabIcon);
+    public TabIcon? TabIcon => ConnectionIcon.ForSession(Profile, PluginTabIcon);
 
     // ---- 同步输入频道(标签右键菜单 → 同步输入,对等转发见 SyncInputCoordinator) ----
 
     /// <summary>所属同步输入频道;null = 未加入。经 <see cref="JoinSyncChannel" /> / <see cref="LeaveSyncChannel" /> 变更。</summary>
     /// <remarks>
-    /// 提权会话(管理员终端插件,#854)永远不进频道:否则在任何一个普通标签里打的字都会被转发进管理员 shell。
+    /// 管理员身份的本地终端永远不进频道(#854):否则在任何一个普通标签里打的字都会被转发进管理员 shell。
     /// 闸门放在这个 setter 上,加入、管理窗口的「移动」、批量开会话进频道几条路一处管住。
     /// </remarks>
     public SyncInputChannel? SyncChannel
@@ -211,7 +210,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         get;
         private set
         {
-            if (value is not null && IsElevatedSession)
+            if (value is not null && IsElevatedLocalShell)
             {
                 return;
             }
@@ -511,41 +510,16 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     public LocalShellInfo? LocalShell { get; set; }
 
     /// <summary>
-    /// 提权会话(#854):插件协议声明了 <c>ProtocolFeatures.Elevated</c>(管理员终端插件)。这种标签:
-    /// 标签头带警示色盾牌、不进同步输入频道、不对插件与 AI 开放读写(<c>ITerminalResolver</c> 解析不到它)、
-    /// 命令块不列插件动作、从不自动重连(每次连接都可能弹 UAC)。经 <see cref="MarkElevatedSession" /> 置上,只置不撤。
+    /// 以管理员身份运行的本地终端(#854)。这种标签:标签头带盾牌、不进同步输入频道、
+    /// 不对插件与 AI 开放读写(<c>ITerminalResolver</c> 解析不到它),重开要再过一次 UAC。
     /// </summary>
-    public bool IsElevatedSession
-    {
-        get;
-        private set
-        {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(CanJoinSyncChannel));
-            this.RaisePropertyChanged(nameof(TabIcon));
-            this.RaisePropertyChanged(nameof(ConnectingOverlayTitle));
-        }
-    }
+    public bool IsElevatedLocalShell => LocalShell is { Elevated: true };
+
+    /// <summary>可以加入同步输入频道(标签右键菜单「同步输入」的可见性):管理员终端不行。</summary>
+    public bool CanJoinSyncChannel => !IsElevatedLocalShell;
 
     /// <summary>
-    /// 把标签标成提权会话。已经在同步输入频道里的(插件升级后才声明 Elevated)先退出频道 ——
-    /// 隔离不能只挡「以后加入」。
-    /// </summary>
-    public void MarkElevatedSession()
-    {
-        if (IsElevatedSession)
-        {
-            return;
-        }
-        LeaveSyncChannel();
-        IsElevatedSession = true;
-    }
-
-    /// <summary>可以加入同步输入频道(标签右键菜单「同步输入」的可见性):提权会话不行。</summary>
-    public bool CanJoinSyncChannel => !IsElevatedSession;
-
-    /// <summary>
-    /// 提权会话在等用户开口才连接(#854):布局还原出来的管理员标签不自动弹 UAC,
+    /// 管理员终端在等用户开口才提权(#854):布局还原出来的管理员标签不自动弹 UAC,
     /// 而是停在这个状态,覆盖层说明「按 Enter / 点重新连接后确认 UAC」。开始连接时自动清除。
     /// </summary>
     public bool ElevationPending
@@ -560,12 +534,12 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     }
 
     /// <summary>
-    /// 把一个还没连过的提权会话标签挂成「需要管理员授权」:断开态的覆盖层(带「重新连接」),
+    /// 把一个还没启动过的管理员终端标签挂成「需要管理员授权」:断开态的覆盖层(带「重新连接」),
     /// 但不打印「连接已断开」横幅 —— 它从来就没连上过。
     /// </summary>
     public void MarkElevationPending()
     {
-        if (_disposed || !IsElevatedSession)
+        if (_disposed || !IsElevatedLocalShell)
         {
             return;
         }
@@ -889,7 +863,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// 照实写「等待管理员授权」—— 关了安全桌面的机器上 UAC 可能只在任务栏闪,用户得知道该去点它。
     /// </summary>
     public string ConnectingOverlayTitle =>
-        IsElevatedSession
+        IsElevatedLocalShell
             ? Strings.Format("Msg_ElevatedShellWaitingTitle", OverlayHostLabel)
             : Strings.Format("Msg_ConnectingToTitle", OverlayHostLabel);
 
