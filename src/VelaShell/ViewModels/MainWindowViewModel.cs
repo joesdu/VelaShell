@@ -1548,7 +1548,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     }
 
     /// <summary>
-    /// 本机探测到的本地 shell(第一次用到时探测一次,只查文件是否存在;非 Windows 为空)。
+    /// 本机探测到的本地 shell(第一次用到时探测一次,只查文件是否存在;Windows / Linux / macOS 以外的系统为空)。
     /// 命令面板、标签栏「▾」菜单、空工作区按钮与本地文件栏右键共用这一份。
     /// </summary>
     public IReadOnlyList<LocalShellInfo> LocalShells => field ??= LocalShellCatalog.DetectShells();
@@ -1651,7 +1651,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
     /// <summary>
     /// 打开一个本地终端标签:走与 SSH 相同的 桥 → VT 引擎 → 自绘控件 管线,
-    /// 传输层换成 ConPTY(输出恒为 UTF-8,不套用设置里的远端编码)。
+    /// 传输层换成 ConPTY(Windows)或 Unix PTY(Linux / macOS);输出恒为 UTF-8,不套用设置里的远端编码。
     /// </summary>
     public Task OpenLocalTerminalAsync(LocalShellInfo shell) =>
         OpenLocalTerminalAsync(shell, workingDirectory: null);
@@ -1720,10 +1720,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                await AttachLocalShellAsync(terminalTab, shell, settings).ConfigureAwait(true);
-            }
+            await AttachLocalShellAsync(terminalTab, shell, settings).ConfigureAwait(true);
         }
         catch (ElevationCanceledException)
         {
@@ -1752,10 +1749,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         try
         {
             tab.TerminalEmulator.Feed(RisResetSequence);
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                await AttachLocalShellAsync(tab, shell, _latestSettings ?? new AppSettings()).ConfigureAwait(true);
-            }
+            await AttachLocalShellAsync(tab, shell, _latestSettings ?? new AppSettings()).ConfigureAwait(true);
             LastConnectionError = null;
         }
         catch (ElevationCanceledException)
@@ -1778,9 +1772,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     }
 
     /// <summary>
-    /// 拉起本地 shell 进程并挂上标签(打开与重开共用)。
+    /// 拉起本地 shell 进程并挂上标签(打开与重开共用)。传输层:Windows 是 ConPTY(管理员版本走提权宿主),
+    /// Linux / macOS 是 Unix PTY。
     /// </summary>
-    [SupportedOSPlatform(nameof(OSPlatform.Windows))]
     private async Task AttachLocalShellAsync(
         TerminalTabViewModel tab,
         LocalShellInfo shell,
@@ -1797,7 +1791,22 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             Toasts.Warning(Strings.Format("Msg_LocalShellMissingDirFallback", missingDir));
         }
         IShellStreamWrapper stream;
-        if (shell.Elevated)
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            stream = UnixPtyShellStream.Start(
+                plan.CommandLine,
+                plan.Arguments ?? [],
+                plan.WorkingDirectory,
+                tab.TerminalEmulator.Columns,
+                tab.TerminalEmulator.Rows,
+                plan.EnvironmentOverrides
+            );
+        }
+        else if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException();
+        }
+        else if (shell.Elevated)
         {
             // 管理员终端(#854):弹 UAC、拉起提权宿主、握手。这一段可能要等用户好一会儿(覆盖层写着「等待管理员授权」),
             // 期间用户可能已经把标签关了 —— 回来时标签不在了,就把刚连上的管理员 shell 立刻收掉,不留一个没人看的。

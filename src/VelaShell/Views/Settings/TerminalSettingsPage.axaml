@@ -201,7 +201,7 @@
 
     <Border Classes="sep" />
 
-    <!-- 本地终端:只在探测到本地 shell(Windows)时出现;WSL 启动目录只在装了 WSL 时出现。
+    <!-- 本地终端:只在探测到本地 shell 时出现;WSL 启动目录只在装了 WSL 时出现(只有 Windows)。
          Windows shell 与 WSL 分两行 —— 两边文件系统不同,WSL 默认进 Linux 家目录(ext4)比 /mnt/c 快得多。 -->
     <StackPanel Spacing="14" IsVisible="{Binding HasLocalShells}">
       <TextBlock Classes="section-title" Text="{loc:Localize SetTerm_LocalShellSection}" />
@@ -226,7 +226,8 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="2">
           <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_LocalShellStartupDir}" />
-          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_LocalShellStartupDirDesc}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_LocalShellStartupDirDesc}" IsVisible="{Binding IsWindowsHost}" />
+          <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_LocalShellStartupDirDescUnix}" IsVisible="{Binding !IsWindowsHost}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <TextBox x:Name="LocalShellStartupDirBox" Width="180" Text="{Binding TerminalBehavior.LocalShellStartupDirectory}" />

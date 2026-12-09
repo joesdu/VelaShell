@@ -4420,6 +4420,9 @@ Rerun anyway?</value>
   <data name="SetTerm_LocalShellStartupDirDesc" xml:space="preserve">
     <value>Where PowerShell, CMD and Git Bash start. Accepts absolute paths, ~ and %VARIABLES%; leave empty for your home folder. A missing folder falls back to home</value>
   </data>
+  <data name="SetTerm_LocalShellStartupDirDescUnix" xml:space="preserve">
+    <value>Where local shells start. Accepts absolute paths, ~ and paths relative to your home folder; leave empty for your home folder. A missing folder falls back to home</value>
+  </data>
   <data name="SetTerm_WslStartupDir" xml:space="preserve">
     <value>WSL startup directory</value>
   </data>

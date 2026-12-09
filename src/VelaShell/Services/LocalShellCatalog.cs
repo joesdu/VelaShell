@@ -5,19 +5,31 @@ using VelaShell.Infrastructure.Pty;
 
 namespace VelaShell.Services;
 
-/// <summary>本机可用的一种本地 shell(§12 P1-1)。CommandLine 含参数,直接交给 ConPTY 启动。</summary>
-/// <param name="Id">shell 标识(pwsh / powershell / cmd / wsl / gitbash);管理员版本与普通版本同一个 Id。</param>
+/// <summary>本机可用的一种本地 shell(§12 P1-1)。</summary>
+/// <param name="Id">
+/// shell 标识。Windows:pwsh / powershell / cmd / wsl / gitbash;Linux / macOS:可执行文件名(zsh / bash / fish / pwsh / nu …)。
+/// pwsh 在各平台上同名,从别的机器同步来的「默认本地 Shell」照样认得。管理员版本与普通版本同一个 Id。
+/// </param>
 /// <param name="Name">显示名;管理员版本带「(管理员)」后缀。</param>
-/// <param name="CommandLine">普通版本:交给 ConPTY 的完整命令行。管理员版本:提权宿主将要启动的可执行文件(仅供日志与诊断,宿主自己解析路径)。</param>
-/// <param name="Elevated">以管理员身份运行(#854):经 UAC 拉起提权宿主,由 <c>ElevatedShellStream</c> 接入,而不是直接走 ConPTY。</param>
+/// <param name="CommandLine">
+/// Windows 普通版本:交给 ConPTY 的完整命令行。Windows 管理员版本:提权宿主将要启动的可执行文件(仅供日志与诊断,宿主自己解析路径)。
+/// Linux / macOS:shell 可执行文件的绝对路径,不含参数(参数由 <see cref="LocalShellCatalog.BuildLaunchPlan" /> 给出)。
+/// </param>
+/// <param name="Elevated">以管理员身份运行(#854,仅 Windows):经 UAC 拉起提权宿主,由 <c>ElevatedShellStream</c> 接入,而不是直接走 ConPTY。</param>
 public sealed record LocalShellInfo(string Id, string Name, string CommandLine, bool Elevated = false);
 
-/// <summary>解析后的本地 shell 启动计划:最终命令行、Win32 工作目录、附加环境变量,以及因不存在而回退的原配置目录。</summary>
+/// <summary>解析后的本地 shell 启动计划:最终命令行、工作目录、附加环境变量,以及因不存在而回退的原配置目录。</summary>
+/// <param name="CommandLine">Windows:交给 ConPTY 的完整命令行。Linux / macOS:shell 可执行文件的绝对路径。</param>
+/// <param name="WorkingDirectory">起始目录(已核实存在,或者回退后的用户主目录)。</param>
+/// <param name="EnvironmentOverrides">在本进程环境之上追加/覆盖的变量;null = 原样继承。</param>
+/// <param name="MissingConfiguredDirectory">配置的目录不存在而回退时的原值;没回退为 null。</param>
+/// <param name="Arguments">Linux / macOS:shell 的参数(不含 argv[0]);Windows 为 null(参数已在命令行里)。</param>
 public sealed record LocalShellLaunchPlan(
     string CommandLine,
     string WorkingDirectory,
     IReadOnlyDictionary<string, string>? EnvironmentOverrides,
-    string? MissingConfiguredDirectory);
+    string? MissingConfiguredDirectory,
+    IReadOnlyList<string>? Arguments = null);
 
 /// <summary>设置页「默认本地 Shell」下拉的一项;Id 为空表示「自动(取首个探测到的)」。</summary>
 public sealed record LocalShellChoice(string Id, string Name)
@@ -27,14 +39,56 @@ public sealed record LocalShellChoice(string Id, string Name)
 }
 
 /// <summary>
-/// 探测本机安装的 shell:PowerShell 7 / Windows PowerShell / CMD / WSL / Git Bash。
-/// 只做文件存在性检查,构造命令注册表时同步调用足够便宜;非 Windows 返回空。
+/// 探测本机安装的 shell。Windows:PowerShell 7 / Windows PowerShell / CMD / WSL / Git Bash;
+/// Linux / macOS:用户的登录 shell 排第一,其后是装了的 zsh / bash / fish / PowerShell / Nushell。
+/// 只做文件存在性检查(外加一次用户数据库查询),构造命令注册表时同步调用足够便宜;其它系统返回空。
 /// </summary>
 public static class LocalShellCatalog
 {
-    /// <summary>探测本机已安装的 shell 并返回其列表;非 Windows 平台返回空列表。</summary>
+    /// <summary>Linux / macOS 上除登录 shell 之外列出的 shell,按菜单里的顺序:可执行文件名与显示名。</summary>
+    private static readonly (string Id, string Name)[] UnixShells =
+    [
+        ("zsh", "Zsh"),
+        ("bash", "Bash"),
+        ("fish", "Fish"),
+        ("pwsh", "PowerShell"),
+        ("nu", "Nushell"),
+    ];
+
+    /// <summary>
+    /// 登录 shell 是这些时显示名照样取下表;它们不在 <see cref="UnixShells" /> 里,只是登录 shell 恰好是它们时才列出来。
+    /// </summary>
+    private static readonly (string Id, string Name)[] OtherUnixShellNames =
+    [
+        ("sh", "sh"), ("dash", "Dash"), ("ksh", "Ksh"), ("mksh", "Mksh"), ("tcsh", "Tcsh"), ("csh", "Csh"),
+        ("xonsh", "Xonsh"), ("elvish", "Elvish"),
+    ];
+
+    /// <summary>认得 <c>-l</c>(登录 shell)这个参数的 shell。别的登录 shell 不带参数启动(交互但非登录)。</summary>
+    private static readonly HashSet<string> LoginFlagShells = new(StringComparer.Ordinal)
+    {
+        "zsh", "bash", "fish", "pwsh", "nu", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "xonsh", "elvish",
+    };
+
+    /// <summary>用户数据库里表示「不许登录」的 shell:这种账户不给登录 shell 那一项。</summary>
+    private static readonly HashSet<string> NonInteractiveShells = new(StringComparer.Ordinal)
+    {
+        "nologin", "false", "true", "git-shell", "sync", "shutdown", "halt",
+    };
+
+    /// <summary>
+    /// <c>/etc/shells</c> 里没登记时,再去这些目录找 <see cref="UnixShells" />:Homebrew(Apple 芯片 / Intel)、
+    /// 手动安装、发行版包、Snap。从 Finder 或桌面启动的程序 PATH 里没有前几个,不能靠 PATH 找。
+    /// </summary>
+    private static readonly string[] UnixShellDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/snap/bin"];
+
+    /// <summary>探测本机已安装的 shell 并返回其列表;不是 Windows / Linux / macOS 时返回空列表。</summary>
     public static IReadOnlyList<LocalShellInfo> DetectShells()
     {
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            return DetectUnixShells(UnixUserShell.LoginShell(), ReadEtcShells(), File.Exists);
+        }
         if (!OperatingSystem.IsWindows())
         {
             return [];
@@ -67,6 +121,85 @@ public static class LocalShellCatalog
             shells.Add(new("gitbash", "Git Bash", Quote(gitBash) + " --login -i"));
         }
         return shells;
+    }
+
+    /// <summary>
+    /// Linux / macOS 的 shell 列表:登录 shell 排第一(「自动」取的就是它,和系统终端打开的是同一个),
+    /// 其后按 <see cref="UnixShells" /> 的顺序列出装了的那几个,每种只列一次。
+    /// </summary>
+    /// <remarks>
+    /// 位置先认 <c>/etc/shells</c>(管理员登记过的才算正式 shell),没登记的再到 <see cref="UnixShellDirectories" /> 里找 ——
+    /// Homebrew 装的 fish、pwsh 一般不在 <c>/etc/shells</c> 里。sh / dash / csh 之类只在它就是登录 shell 时出现,免得菜单被一长串老 shell 占满。
+    /// 一个都没有时退回 <c>/bin/sh</c>,保证本地终端至少能开。
+    /// </remarks>
+    /// <param name="loginShell">用户数据库里的登录 shell(<see cref="UnixUserShell.LoginShell" />);查不到为 null。</param>
+    /// <param name="etcShells"><c>/etc/shells</c> 的内容行(注释、空行由这里过滤)。</param>
+    /// <param name="fileExists">文件存在性判断;测试替换。</param>
+    internal static IReadOnlyList<LocalShellInfo> DetectUnixShells(
+        string? loginShell,
+        IEnumerable<string> etcShells,
+        Func<string, bool> fileExists)
+    {
+        ArgumentNullException.ThrowIfNull(etcShells);
+        ArgumentNullException.ThrowIfNull(fileExists);
+        var shells = new List<LocalShellInfo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        if (loginShell?.Trim() is { Length: > 1 } login
+            && login.StartsWith('/')
+            && UnixShellId(login) is { Length: > 0 } loginId
+            && !NonInteractiveShells.Contains(loginId)
+            && fileExists(login))
+        {
+            shells.Add(new(loginId, UnixShellName(loginId), login));
+            seen.Add(loginId);
+        }
+
+        string[] listed =
+        [
+            .. etcShells
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith('/') && !line.Contains(' ', StringComparison.Ordinal)),
+        ];
+        foreach ((string id, string name) in UnixShells)
+        {
+            if (seen.Contains(id))
+            {
+                continue;
+            }
+            string? path = listed.FirstOrDefault(candidate => UnixShellId(candidate) == id && fileExists(candidate))
+                ?? UnixShellDirectories.Select(dir => dir + "/" + id).FirstOrDefault(fileExists);
+            if (path is not null)
+            {
+                shells.Add(new(id, name, path));
+                seen.Add(id);
+            }
+        }
+
+        if (shells.Count == 0 && fileExists("/bin/sh"))
+        {
+            shells.Add(new("sh", UnixShellName("sh"), "/bin/sh"));
+        }
+        return shells;
+    }
+
+    /// <summary>shell 的 Id:可执行文件名(<c>/usr/bin/zsh</c> → <c>zsh</c>)。</summary>
+    private static string UnixShellId(string path) => path[(path.LastIndexOf('/') + 1)..];
+
+    private static string UnixShellName(string id) =>
+        UnixShells.Concat(OtherUnixShellNames).FirstOrDefault(s => s.Id == id).Name ?? id;
+
+    /// <summary><c>/etc/shells</c> 的内容行;读不到(没有这个文件、没有权限)时为空。</summary>
+    private static string[] ReadEtcShells()
+    {
+        try
+        {
+            return File.ReadAllLines("/etc/shells");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -130,19 +263,36 @@ public static class LocalShellCatalog
     /// 结合设置与显式覆盖目录生成启动计划:
     /// Windows shell 解析到绝对目录(pwsh 同步追加 -WorkingDirectory,Git Bash 注入 CHERE_INVOKING=1);
     /// WSL 默认追加 <c>--cd ~</c> 进入 Linux 家目录,避免落入 /mnt/c 或 System32。
+    /// Linux / macOS 见 <see cref="BuildUnixLaunchPlan" />。
     /// 配置的本机目录不存在时自动回退到用户主目录,并通过 <see cref="LocalShellLaunchPlan.MissingConfiguredDirectory" /> 回报。
     /// </summary>
+    /// <param name="shell">要启动的 shell。</param>
+    /// <param name="behavior">终端设置(启动目录)。</param>
+    /// <param name="explicitWorkingDirectory">显式起始目录(「在此处打开本地终端」),压过设置。</param>
+    /// <param name="directoryExists">目录存在性判断;测试替换。</param>
+    /// <param name="homeDirectory">用户主目录;测试替换。</param>
+    /// <param name="unix">按 Linux / macOS 的规则生成;默认取当前系统。测试替换。</param>
+    /// <param name="environment">读本进程环境变量(决定要不要补 LANG);测试替换。</param>
     public static LocalShellLaunchPlan BuildLaunchPlan(
         LocalShellInfo shell,
         TerminalBehaviorOptions? behavior,
         string? explicitWorkingDirectory = null,
         Func<string, bool>? directoryExists = null,
-        string? homeDirectory = null)
+        string? homeDirectory = null,
+        bool? unix = null,
+        Func<string, string?>? environment = null)
     {
         ArgumentNullException.ThrowIfNull(shell);
+        Func<string, bool> exists = directoryExists ?? Directory.Exists;
+        if (unix ?? !OperatingSystem.IsWindows())
+        {
+            return BuildUnixLaunchPlan(shell, behavior, explicitWorkingDirectory, exists,
+                string.IsNullOrWhiteSpace(homeDirectory) ? UserPathResolver.Home : homeDirectory.Trim(),
+                environment ?? Environment.GetEnvironmentVariable,
+                macOS: OperatingSystem.IsMacOS());
+        }
         string home = Path.TrimEndingDirectorySeparator(
             string.IsNullOrWhiteSpace(homeDirectory) ? UserPathResolver.Home : homeDirectory.Trim());
-        Func<string, bool> exists = directoryExists ?? Directory.Exists;
 
         if (string.Equals(shell.Id, "wsl", StringComparison.OrdinalIgnoreCase))
         {
@@ -182,6 +332,87 @@ public static class LocalShellCatalog
         }
 
         return new(commandLine, workingDirectory, envOverrides, missingDir);
+    }
+
+    /// <summary>
+    /// Linux / macOS 的启动计划:shell 以登录 shell 启动(<c>-l</c>),起始目录交给 PTY 层切过去,并补上终端身份的环境变量。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>登录 shell</b>:从 Finder 或桌面启动器打开的程序拿到的 PATH 只有系统目录,Homebrew、<c>~/.local/bin</c> 这些
+    /// 要靠登录 shell 读 <c>/etc/zprofile</c>、<c>~/.profile</c> 之类才加进来 —— macOS 的「终端」默认也是登录 shell。
+    /// </para>
+    /// <para>
+    /// <b>起始目录</b>:绝对路径、<c>~</c>、<c>~/…</c>,其余按相对主目录处理。Windows 形式的路径(<c>D:\work</c>、<c>\\server\share</c>)
+    /// 是从另一台 Windows 机器同步来的设置,在这里没有意义,当作没配,也不提示 —— 否则每开一个本地终端都弹一次「目录不存在」。
+    /// </para>
+    /// <para>
+    /// <b>环境变量</b>:<c>TERM=xterm-256color</c>(与本地标签的终端类型一致)、<c>COLORTERM=truecolor</c>(VT 引擎支持 24 位色)、
+    /// <c>TERM_PROGRAM=VelaShell</c>。LANG / LC_ALL / LC_CTYPE 一个都没有时(从 Finder 启动的 macOS 程序就是这样)补一个 UTF-8 的 LANG,
+    /// 不然 shell 与程序按 C 区域设置把中文当成乱码字节:macOS 用 <c>en_US.UTF-8</c>,Linux 用 <c>C.UTF-8</c>(各自一定有的那个)。
+    /// </para>
+    /// </remarks>
+    private static LocalShellLaunchPlan BuildUnixLaunchPlan(
+        LocalShellInfo shell,
+        TerminalBehaviorOptions? behavior,
+        string? explicitWorkingDirectory,
+        Func<string, bool> exists,
+        string home,
+        Func<string, string?> environment,
+        bool macOS)
+    {
+        home = TrimUnixDirectory(home);
+        string raw = (explicitWorkingDirectory ?? behavior?.LocalShellStartupDirectory)?.Trim() ?? string.Empty;
+        string workingDirectory = home;
+        string? missingDir = null;
+        if (raw.Length > 0 && !IsWindowsStylePath(raw))
+        {
+            string resolved = raw switch
+            {
+                "~" => home,
+                _ when raw.StartsWith("~/", StringComparison.Ordinal) => home + "/" + raw[2..].TrimStart('/'),
+                _ when raw.StartsWith('/') => raw,
+                _ => home + "/" + raw,
+            };
+            resolved = TrimUnixDirectory(resolved);
+            if (exists(resolved))
+            {
+                workingDirectory = resolved;
+            }
+            else
+            {
+                missingDir = resolved;
+            }
+        }
+
+        string id = shell.Id;
+        IReadOnlyList<string> arguments = LoginFlagShells.Contains(id) ? ["-l"] : [];
+        var env = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TERM"] = "xterm-256color",
+            ["COLORTERM"] = "truecolor",
+            ["TERM_PROGRAM"] = "VelaShell",
+        };
+        if (string.IsNullOrEmpty(environment("LC_ALL"))
+            && string.IsNullOrEmpty(environment("LC_CTYPE"))
+            && string.IsNullOrEmpty(environment("LANG")))
+        {
+            env["LANG"] = macOS ? "en_US.UTF-8" : "C.UTF-8";
+        }
+        return new(shell.CommandLine, workingDirectory, env, missingDir, arguments);
+
+        // 去掉末尾的斜杠,根目录 "/" 保留。
+        static string TrimUnixDirectory(string path)
+        {
+            string trimmed = path.TrimEnd('/');
+            return trimmed.Length == 0 && path.Length > 0 ? "/" : trimmed;
+        }
+
+        // D:\work、D:/work、\\server\share、%USERPROFILE%\code
+        static bool IsWindowsStylePath(string path) =>
+            (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
+            || path.StartsWith(@"\\", StringComparison.Ordinal)
+            || path.StartsWith('%');
     }
 
     private static LocalShellLaunchPlan BuildWslLaunchPlan(
