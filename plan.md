@@ -4706,3 +4706,21 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   - 另:XNU 开着 ONLCR 时,输出队列恰好在 CR 之后写满会再补一个 CR,行尾成了 `\r\r\n`(约每 3.5 KB 一次)。终端里显示一样,不是丢数据;测试按 `\r*\n` 切行。
   - 完整界面没有在 Linux 桌面或 Mac 上点过。
 - 文档:`manual.md` / `manual.en.md` 的 §7.1、速查表、设置表、排障表与 §23.1;velashell-docs 的交互与界面规格(「▾」与本地栏右键的出现条件)和设置项审计第二十六批。
+
+## 411. 传输浮窗:取消当场结算、不再挂成「已暂停」,加宽加大字号,每项显示剩余时间 / 实际耗时 (2026-12-09 ~ 12-10)
+
+用户反馈:取消并清除传输之后,再打开浮窗仍显示「2 个文件」。
+
+- **原因一**(`FileBrowserViewModel.RunTransferAsync`):整批取消把流关掉时,底下冒出来的可能不是 `OperationCanceledException`,而是「通道已关闭」「连接被重置」这类临时失败。它落到通用分支后,记队列的批次按断线处理,整批挂成「N 个文件 · 继续 / 放弃」,队列账上也还留着,重启后又出现;不记队列的标红,「清除已结束」清不掉。修复:新增一个 catch,条件是批次令牌已取消且 `_lifetime` 未取消(不含 `RemoteRelayCommitException`),按取消落定、清理半截文件,再抛 `OperationCanceledException`。面板拆掉仍按断线处理。
+- **原因二**(`ExecuteResolvedBatchAsync`):并发传输时,在传的几项恰好在取消那一刻正常传完,工作任务看到取消后直接退出,整个过程不抛异常。这一批因此被当成「传完了」:没轮到的项留在队列里,还会弹完成通知。修复:收尾前检查到用户取消就抛 `OperationCanceledException`,走同一条删除队列的路径。
+- **放弃按钮**:改成与表头「取消」同一样式(透明底、无边框、`VelaError` 字、Medium),不再用 `VelaOutlineCompactButtonTheme`。
+- **尺寸与字号**:浮窗宽 280 → 400,传输行区最高 280 → 400,已暂停区最高 160 → 200。列表字号各加大一档:文件名 / 批次标题 10 → 12,右侧读数、「重试」「继续」「放弃」10 → 11,明细行 9 → 10。明细行放不下时以省略号收尾,悬停显示全文。
+- **剩余时间 / 耗时**(`TransferItemViewModel`):在传的明细行加「剩余 X」。后端报了 ETA 就用它;报 0 而速度与剩余字节都有时,按剩余字节 ÷ 速度现算;速度为 0 时不显示。传完的行把原来的「已完成」换成「用时 X」:从第一拍进度算到 `Completed`,不含排队等名额的时间;一拍进度都没有就完成的从建行算起;不足 1 秒写 `<1s`。时钟可注入 `TimeProvider`。新增键 `Transfer_TimeRemaining` / `Transfer_Elapsed`,删掉不再使用的 `Msg_Completed`(五份 resx)。
+- 测试:`TransferQueueTests` 加 `CancellingABatch_WhenTheCancelSurfacesAsAConnectionError_StillForgetsIt`、`CancellingAConcurrentBatch_ForgetsTheFilesThatNeverStarted`,两条在旧代码上都失败(前者挂出暂停行,后者队列最后一笔是 Upsert);`FileTransferViewModelTests` 加剩余时间与耗时 5 条;`FileTransferPanelUiTests` 的列表上限改为 400。
+- **原因三(2026-12-10 用户第二次反馈)**:并发上传 3 个文件到 `/root/test`(约 1.1 MB/s),点「取消」之后三行都显示「已取消」,表头却仍有「取消」、徽标仍为 3,关掉再打开也一样。传输日志里三个文件同一秒记了 `CANCELLED`,原因是收尾慢,而不是没有收尾。`VelaSftpClientWrapper.UploadAsync` 的取消分支会 `await` 关流;每个流最多有约 64 MiB 已发出未确认的写入,关流要等它们落地再发 CLOSE,两段各有 30 s 上限。`RunTransferAsync` 返回之前批次不结账,而行上的「已取消」是 `CancelAll` 当场设的,于是界面前后不一致。前两轮的测试都用下载、而且取消立即返回,所以没有发现。修复分两层:
+  - `FileTransferViewModel.CancelAll` 发出取消信号后清空 `_batches`、调 `NotifyTaskSettled`,浮窗当场结算;之后批次自己的 `EndBatch` / `NotifyBatchItemSettled` 都成了空操作。传输名额照旧由收尾中的传输占着。这一层对 FTP、插件协议同样有效。
+  - `VelaSftpClientWrapper` 取消分支的 `CloseQuietlyAsync` 改到后台执行,不再 await,取消立即返回;CLOSE 照发,句柄额度在应答回来后归还。代价是后台排空期间目标路径上还会落下几块写入:内容是源文件同一偏移处的同样字节,POSIX 服务端上已删除的半截不会因此复活;以前等满超时之后也是这样放手的。
+  - 测试:`TransferQueueTests.CancellingConcurrentUploads_EndsTheBatchAtOnce_EvenWhileTheTransfersAreStillWindingDown` 让收尾一直挂着,断言取消后浮窗立即结算,关掉再打开、清除已结束都是干净的,收尾结束后迟到的结账也不会把状态翻回来。去掉 `CancelAll` 的改动后这条失败,失败点正是「表头的取消还在」。
+  - 另:今天的 `transfer-*.log` 里混进了 04:49 测试跑出来的条目,说明有测试把传输日志写进了真实的日志目录。这个问题本轮没有处理。
+- 验证:宿主传输、队列、重试、并发、浮窗 UI、本地化与设计约束相关的 331 项通过,1 项跳过(原有的符号链接用例);`VelaShell.Core.Tests` 的 SSH / SFTP 部分 1004 项通过,51 项因缺环境早退跳过。没有在真实的慢链路上重新点过。没有在完整界面里实际点过。
+- 文档:`manual.md` / `manual.en.md` §9.3 的「结果与原理」「续传与取消」;velashell-docs 交互与界面规格 §9。

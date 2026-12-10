@@ -257,6 +257,183 @@ public sealed class TransferQueueTests
     });
 
     /// <summary>
+    /// 取消把流关掉时,底下冒出来的不是 OperationCanceledException,而是「连接被重置」这类临时失败:
+    /// 仍然是取消。以前它被当成断线 —— 刚点了取消,浮窗上冒出一行「2 个文件 · 继续 / 放弃」,
+    /// 「清除已结束」清不掉,队列里也还记着、重启之后又出现。
+    /// </summary>
+    [TestMethod]
+    public Task CancellingABatch_WhenTheCancelSurfacesAsAConnectionError_StillForgetsIt() => OnUi(async () =>
+    {
+        IAppDataStore store = Substitute.For<IAppDataStore>();
+        using var rig = new Rig(store: store);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Sftp.DownloadFileAsync(rig.First, "/srv/a.bin", Arg.Any<string>(), Arg.Any<IProgress<TransferProgress>?>(),
+                Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, call.ArgAt<CancellationToken>(5));
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new VelaSshConnectionException("channel closed");
+                }
+            });
+
+        Task download = rig.DownloadAsync("a", "b");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        rig.Sink.CancelAllCommand.Execute().Subscribe();
+        await download.WaitAsync(TimeSpan.FromSeconds(10));
+        await rig.Sink.Journal.FlushAsync();
+
+        Assert.IsEmpty(rig.Sink.PausedBatches, "用户取消的批次不能挂成「已暂停」");
+        Assert.AreEqual(TransferStatus.Cancelled, rig.Row("a.bin").Status);
+        Assert.DoesNotContain("/srv/b.bin", rig.Downloaded(rig.First));
+        Assert.IsFalse(rig.Sink.IsBatchActive);
+        AssertQueueForgotten(store);
+
+        rig.Sink.ClearCompletedCommand.Execute().Subscribe();
+        Assert.IsEmpty(rig.Sink.Transfers, "取消之后「清除已结束」要清得干干净净");
+        Assert.IsFalse(rig.Sink.IsPanelVisible);
+    });
+
+    /// <summary>
+    /// 并发传输时取消:在传的几项恰好在那一刻正常传完、工作任务看到取消悄悄退出 —— 都没有异常。
+    /// 以前这一批因此被当成「传完了」,还没轮到的 c 留在队列的账上,下次启动挂成「上次退出时没传完」。
+    /// </summary>
+    [TestMethod]
+    public Task CancellingAConcurrentBatch_ForgetsTheFilesThatNeverStarted() => OnUi(async () =>
+    {
+        IAppDataStore store = Substitute.For<IAppDataStore>();
+        using var rig = new Rig(store: store, concurrency: 2);
+        Task aStarted = FinishesWhenCancelled("/srv/a.bin");
+        Task bStarted = FinishesWhenCancelled("/srv/b.bin");
+
+        Task download = rig.DownloadAsync("a", "b", "c");
+        await Task.WhenAll(aStarted, bStarted).WaitAsync(TimeSpan.FromSeconds(10));
+        rig.Sink.CancelAllCommand.Execute().Subscribe();
+        await download.WaitAsync(TimeSpan.FromSeconds(10));
+        await rig.Sink.Journal.FlushAsync();
+
+        Assert.DoesNotContain("/srv/c.bin", rig.Downloaded(rig.First));
+        Assert.IsEmpty(rig.Sink.PausedBatches);
+        Assert.IsFalse(rig.Sink.IsBatchActive);
+        AssertQueueForgotten(store);
+
+        // 这个远端文件的下载一直挂着,取消令牌一触发就当作恰好传完、正常返回。
+        Task FinishesWhenCancelled(string remotePath)
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            rig.Sftp.DownloadFileAsync(rig.First, remotePath, Arg.Any<string>(), Arg.Any<IProgress<TransferProgress>?>(),
+                    Arg.Any<long>(), Arg.Any<CancellationToken>())
+                .Returns(async call =>
+                {
+                    started.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, call.ArgAt<CancellationToken>(5));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                });
+            return started.Task;
+        }
+    });
+
+    /// <summary>
+    /// 复现 2026-12-10 的截图:并发 3 个上传传到一半点表头「取消」,三行都成了「已取消」,
+    /// 表头却还留着「取消」、徽标还是 3,关掉再打开也一样。原因是取消之后底下还要收尾很久
+    /// (SFTP 上传要等最多约 64 MiB 在途写入落地才关流),批次一直等到那时才结账。
+    /// 这里让收尾一直挂着:浮窗必须当场结算,不等它。
+    /// </summary>
+    [TestMethod]
+    public Task CancellingConcurrentUploads_EndsTheBatchAtOnce_EvenWhileTheTransfersAreStillWindingDown() => OnUi(async () =>
+    {
+        using var rig = new Rig(concurrency: 3);
+        var running = new CountdownEvent(3);
+        var windDown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Sftp.ListDirectoryAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(new List<RemoteFileInfo>()));
+        rig.Sftp.UploadFileAsync(rig.First, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<TransferProgress>?>(),
+                Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                call.ArgAt<IProgress<TransferProgress>?>(3)?.Report(new()
+                {
+                    FileName = "x", BytesTransferred = 10, TotalBytes = 100, Percentage = 10,
+                    SpeedBytesPerSecond = 10, EstimatedTimeRemaining = TimeSpan.FromSeconds(9),
+                });
+                running.Signal();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, call.ArgAt<CancellationToken>(5));
+                }
+                catch (OperationCanceledException)
+                {
+                    // 关流排空在途写入:取消之后还要过一阵才真的返回。
+                    await windDown.Task;
+                    throw;
+                }
+            });
+        List<string> files = [.. new[] { "a", "b", "c" }.Select(n =>
+        {
+            string path = Path.Combine(rig.Directory, n + ".exe");
+            File.WriteAllBytes(path, new byte[100]);
+            return path;
+        })];
+        FileBrowserViewModel panel = rig.Panel(rig.First);
+
+        Task upload = panel.UploadLocalPathsAsync(files);
+        for (int i = 0; i < 500 && !running.IsSet; i++)
+        {
+            await Task.Delay(10);
+        }
+        Assert.IsTrue(running.IsSet, $"三个上传没有同时跑起来:{panel.ErrorMessage}");
+        Assert.AreEqual(3, rig.Sink.PendingCount);
+
+        rig.Sink.CancelAllCommand.Execute().Subscribe();
+        await Task.Delay(50);
+
+        Assert.IsFalse(upload.IsCompleted, "前提:收尾还挂着");
+        Assert.IsTrue(rig.Sink.Transfers.All(t => t.Status == TransferStatus.Cancelled));
+        Assert.IsFalse(rig.Sink.IsBatchActive, "已经取消了,表头的「取消」还在");
+        Assert.AreEqual(0, rig.Sink.PendingCount, "已经取消了,徽标还挂着 3");
+
+        // 关掉再打开(工具栏的「传输」):还是干净的。
+        rig.Sink.HidePanelCommand.Execute().Subscribe();
+        rig.Sink.ShowPanel();
+        Assert.AreEqual(0, rig.Sink.PendingCount);
+        rig.Sink.ClearCompletedCommand.Execute().Subscribe();
+        Assert.IsEmpty(rig.Sink.Transfers, "「清除已结束」要把三行清掉");
+
+        // 收尾完了,迟到的结账不能把任何东西翻回来。
+        windDown.SetResult();
+        await upload.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.IsFalse(rig.Sink.IsBatchActive);
+        Assert.AreEqual(0, rig.Sink.PendingCount);
+        Assert.IsEmpty(rig.Sink.Transfers);
+        Assert.IsEmpty(rig.Sink.PausedBatches);
+    });
+
+    /// <summary>传输队列在存储里的每一份文档,最后一笔都必须是删掉 —— 不然下次启动它又挂回来。</summary>
+    private static void AssertQueueForgotten(IAppDataStore store)
+    {
+        var lastWrite = new Dictionary<string, string>();
+        foreach (NSubstitute.Core.ICall call in store.ReceivedCalls())
+        {
+            object?[] args = call.GetArguments();
+            if (args.Length > 1 && Equals(args[0], TransferQueueJournal.Collection) && args[1] is string id)
+            {
+                lastWrite[id] = call.GetMethodInfo().Name;
+            }
+        }
+        Assert.IsTrue(lastWrite.Values.All(m => m == nameof(IAppDataStore.DeleteAsync)), string.Join(", ", lastWrite));
+    }
+
+    /// <summary>
     /// 浮窗那一行的 ×:只停这一项,这一批其余照传;停下的这一项从队列里摘掉 ——
     /// 之后这一批断线停下,「已暂停」那一行里只剩真正没传的,点「继续」也不会再传它。
     /// </summary>

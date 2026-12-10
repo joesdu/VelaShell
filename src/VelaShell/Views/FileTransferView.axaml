@@ -5,7 +5,7 @@
              xmlns:vm="using:VelaShell.ViewModels"
              xmlns:pc="using:VelaShell.Controls.Controls"
              xmlns:loc="using:VelaShell.Localization"
-             mc:Ignorable="d" d:DesignWidth="280" d:DesignHeight="160"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="160"
              x:Class="VelaShell.Views.FileTransferView"
              x:DataType="vm:FileTransferViewModel"
              ClipToBounds="False">
@@ -18,11 +18,12 @@
     <TranslateTransform X="{Binding PanelOffsetX}" Y="{Binding PanelOffsetY}" />
   </UserControl.RenderTransform>
 
-  <!-- 浮动传输提示(设计帧 9Ralg):宽 280px,bg-surface,圆角 6,
+  <!-- 浮动传输提示(设计帧 9Ralg):bg-surface,圆角 6,
        1px border-secondary,阴影 blur16 y+4。仅在有传输时存在;
-       全部完成后约 3s 自动淡出;x 收起而不取消(规范 §9)。 -->
+       全部完成后约 3s 自动淡出;x 收起而不取消(规范 §9)。
+       宽 400px(设计帧原为 280):列表字号加大一档(文件名 12、状态 11、明细 10)并加上「剩余 / 用时」之后,窄了明细行放不下。 -->
 
-  <Border Width="280"
+  <Border Width="400"
           Background="{DynamicResource VelaBgSurface}"
           BorderBrush="{DynamicResource VelaBorderSecondary}"
           BorderThickness="1"
@@ -108,7 +109,7 @@
       <ScrollViewer Name="PausedViewport"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled"
-                    MaxHeight="160"
+                    MaxHeight="200"
                     IsVisible="{Binding PausedBatches.Count}">
         <ItemsControl Name="PausedRows" ItemsSource="{Binding PausedBatches}">
           <ItemsControl.ItemTemplate>
@@ -122,7 +123,7 @@
                                Text="{Binding Title}"
                                Foreground="{DynamicResource VelaTextPrimary}"
                                FontFamily="{DynamicResource VelaUiMonoFont}"
-                               FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium"
+                               FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" />
                     <!-- 继续:找回(或重新打开)这条连接,剩下的接着传;半截文件从断点接着传。
                          正在连、或配置已删除时不显示(而不是灰掉):第二行的状态已经说明了为什么。 -->
@@ -133,23 +134,27 @@
                             ToolTip.Tip="{loc:Localize Transfer_ResumeTip}">
                       <TextBlock Text="{loc:Localize Transfer_Resume}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
-                                 FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium" />
+                                 FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" />
                     </Button>
-                    <!-- 放弃:剩下的不再传。已传完的不受影响,半截文件按「清理半截文件」的设置处理过,这里不动它们。 -->
-                    <Button Grid.Column="2" Theme="{StaticResource VelaOutlineCompactButtonTheme}"
+                    <!-- 放弃:剩下的不再传。已传完的不受影响,半截文件按「清理半截文件」的设置处理过,这里不动它们。
+                         样式与表头的「取消」一致(透明底、无边框、错误色文字):两者都是「这些不传了」。 -->
+                    <Button Grid.Column="2" Name="DiscardPausedButton"
+                            Background="Transparent" Padding="4,1" Cursor="Hand"
+                            VerticalAlignment="Center"
                             IsVisible="{Binding !IsResuming}"
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).DiscardPausedBatchCommand}"
                             CommandParameter="{Binding BatchId}"
                             ToolTip.Tip="{loc:Localize Transfer_DiscardTip}">
                       <TextBlock Text="{loc:Localize Transfer_Discard}"
+                                 Foreground="{DynamicResource VelaError}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
-                                 FontSize="{DynamicResource VelaFontSize10}" />
+                                 FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" />
                     </Button>
                   </Grid>
                   <TextBlock Text="{Binding Detail}"
                              Foreground="{DynamicResource VelaTextMuted}"
                              FontFamily="{DynamicResource VelaUiMonoFont}"
-                             FontSize="{DynamicResource VelaFontSize9}"
+                             FontSize="{DynamicResource VelaFontSize10}"
                              TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
@@ -158,7 +163,7 @@
         </ItemsControl>
       </ScrollViewer>
 
-      <!-- 传输行:限制面板高度(约 5 行)并对溢出内容滚动。
+      <!-- 传输行:限制面板高度(约 7 行)并对溢出内容滚动。
            这里刻意不做虚拟化(默认的 StackPanel 就是要的那个)。它本来就换不来什么:
            行数已在 FileTransferViewModel 里压到 100 以内,一次最多也就实现 100 行;
            而排查那次"下方一大片空白"时,虚拟化面板的实现窗口是最先被怀疑的一环,
@@ -167,7 +172,7 @@
       <ScrollViewer Name="TransferViewport"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled"
-                    MaxHeight="280">
+                    MaxHeight="400">
         <ItemsControl Name="TransferRows" ItemsSource="{Binding Transfers}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:TransferItemViewModel">
@@ -184,7 +189,7 @@
                                Text="{Binding FileName}"
                                Foreground="{DynamicResource VelaTextPrimary}"
                                FontFamily="{DynamicResource VelaUiMonoFont}"
-                               FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium"
+                               FontSize="{DynamicResource VelaFontSize12}" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" />
                     <!-- 失败且原会话仍在时可重试:重新探测续传起点后单文件重跑(断点续传收尾)。 -->
                     <Button Grid.Column="1" Background="Transparent" Padding="4,0" Margin="0,0,6,0" Cursor="Hand"
@@ -195,12 +200,12 @@
                       <TextBlock Text="{loc:Localize Transfer_Retry}"
                                  Foreground="{DynamicResource VelaAccent}"
                                  FontFamily="{DynamicResource VelaUiMonoFont}"
-                                 FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium" />
+                                 FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium" />
                     </Button>
                     <TextBlock Grid.Column="2"
                                Text="{Binding ProgressText}"
                                FontFamily="{DynamicResource VelaUiMonoFont}"
-                               FontSize="{DynamicResource VelaFontSize10}" FontWeight="Medium"
+                               FontSize="{DynamicResource VelaFontSize11}" FontWeight="Medium"
                                Classes.done="{Binding IsCompleted}"
                                Classes.failed="{Binding IsFailed}"
                                Classes.waiting="{Binding IsWaiting}"
@@ -231,7 +236,7 @@
                             Command="{Binding $parent[ItemsControl].((vm:FileTransferViewModel)DataContext).CancelTransferCommand}"
                             CommandParameter="{Binding Id}"
                             ToolTip.Tip="{loc:Localize Transfer_CancelItemTip}">
-                      <pc:LucideIcon Width="10" Height="10"
+                      <pc:LucideIcon Width="11" Height="11"
                                      Data="{StaticResource Icon.x}"
                                      Foreground="{DynamicResource VelaTextTertiary}" />
                     </Button>
@@ -245,11 +250,13 @@
                                Background="{DynamicResource VelaBorderPrimary}"
                                Foreground="{DynamicResource VelaAccent}" />
 
-                  <!-- 明细行 -->
+                  <!-- 明细行。放不下时以省略号收尾,而不是在右边被生生截断。 -->
                   <TextBlock Text="{Binding InfoLine}"
                              Foreground="{DynamicResource VelaTextMuted}"
                              FontFamily="{DynamicResource VelaUiMonoFont}"
-                             FontSize="{DynamicResource VelaFontSize9}" />
+                             FontSize="{DynamicResource VelaFontSize10}"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding InfoLine}" />
                 </StackPanel>
               </Border>
             </DataTemplate>

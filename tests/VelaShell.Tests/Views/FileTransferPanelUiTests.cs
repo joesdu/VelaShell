@@ -31,7 +31,7 @@ namespace VelaShell.Tests.Views;
 public sealed class FileTransferPanelUiTests
 {
     /// <summary>XAML 里给传输列表设的高度上限。</summary>
-    private const double ListMaxHeight = 280;
+    private const double ListMaxHeight = 400;
 
     private static HeadlessUnitTestSession _session = null!;
 

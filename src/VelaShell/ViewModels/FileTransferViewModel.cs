@@ -560,6 +560,19 @@ public class FileTransferViewModel : ReactiveObject, IDraggablePanel
         {
             item.Status = TransferStatus.Cancelled;
         }
+
+        // 批次在浮窗上当场结算,不等底下收尾。
+        // 收尾可能很久:SFTP 上传是流水线写,一个文件最多有约 64 MiB 已发出、未确认的写入,关流要等它们落地
+        // (每段最长 30 秒)。慢链路上这一等就是半分钟到一分钟 —— 期间行上早已写着「已取消」,表头却还留着
+        // 「取消」、徽标还挂着剩余数、面板不会自动隐藏,关掉再打开也还是那样(2026-12-10 的截图)。
+        // 取消信号已经发出去了,对用户来说这一批就是结束了;之后各批次自己的 EndBatch / NotifyBatchItemSettled
+        // 找不到它,都是空操作。传输名额仍由收尾中的传输占着,直到它们真的停下 —— 那是对的,链路这时还忙着。
+        if (_batches.Count > 0)
+        {
+            _batches.Clear();
+            this.RaisePropertyChanged(nameof(IsBatchActive));
+        }
+        NotifyTaskSettled();
     }
 
     /// <summary>
