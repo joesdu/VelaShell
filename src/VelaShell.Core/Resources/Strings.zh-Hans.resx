@@ -2395,9 +2395,6 @@
   <data name="Msg_CloudRevisionCount" xml:space="preserve">
     <value>云端共 {0} 个版本(最多显示 30 个)。</value>
   </data>
-  <data name="Msg_Completed" xml:space="preserve">
-    <value>已完成</value>
-  </data>
   <data name="Msg_ConnectFailed" xml:space="preserve">
     <value>连接失败：无法与 {0} 建立 SSH 会话。</value>
   </data>
@@ -6213,6 +6210,12 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="Transfer_ClearCompleted" xml:space="preserve">
     <value>清除已结束</value>
+  </data>
+  <data name="Transfer_TimeRemaining" xml:space="preserve">
+    <value>剩余 {0}</value>
+  </data>
+  <data name="Transfer_Elapsed" xml:space="preserve">
+    <value>用时 {0}</value>
   </data>
   <data name="Cmd_ProcessManager" xml:space="preserve">
     <value>任务管理器</value>

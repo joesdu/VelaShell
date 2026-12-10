@@ -8,7 +8,12 @@ namespace VelaShell.ViewModels;
 public class TransferItemViewModel : ReactiveObject
 {
     private readonly TransferTask _task;
+    private readonly TimeProvider _clock;
 
+    // 实际耗时的起止(TimeProvider 时间戳)。起点是第一拍进度 —— 字节真的开始流动的那一刻,
+    // 排队等名额(FTP 单连接对端上可能等很久)不算进去;一拍进度都没等到就落定的,退回到建行时刻。
+    private readonly long _createdAt;
+    private long? _startedAt;
     private int _progress;
     private string _speed = string.Empty;
     private TransferStatus _status;
@@ -18,9 +23,12 @@ public class TransferItemViewModel : ReactiveObject
 
     /// <summary>基于给定的传输任务初始化视图模型,并从任务的初始进度快照填充展示字段。</summary>
     /// <param name="task">要展示的底层传输任务。</param>
-    public TransferItemViewModel(TransferTask task)
+    /// <param name="clock">计算实际耗时用的时钟;null = 系统时钟(测试注入手动时钟)。</param>
+    public TransferItemViewModel(TransferTask task, TimeProvider? clock = null)
     {
         _task = task ?? throw new ArgumentNullException(nameof(task));
+        _clock = clock ?? TimeProvider.System;
+        _createdAt = _clock.GetTimestamp();
         _status = task.Status;
         if (task.Progress == null)
         {
@@ -30,7 +38,7 @@ public class TransferItemViewModel : ReactiveObject
         _transferredBytes = task.Progress.BytesTransferred;
         _progress = task.Progress.Percentage;
         _speed = FormatSpeed(task.Progress.SpeedBytesPerSecond);
-        _timeRemaining = FormatTimeRemaining(task.Progress.EstimatedTimeRemaining);
+        _timeRemaining = FormatTimeRemaining(EstimateRemaining(task.Progress));
     }
 
     /// <summary>传输任务的唯一标识。</summary>
@@ -100,12 +108,15 @@ public class TransferItemViewModel : ReactiveObject
         private set => this.RaiseAndSetIfChanged(ref _speed, value);
     }
 
-    /// <summary>预计剩余时间的格式化文本(如 "2m 30s")。</summary>
+    /// <summary>预计剩余时间的格式化文本(如 "2m 30s");还估不出来(速度为 0)或已落定时为空。</summary>
     public string TimeRemaining
     {
         get => _timeRemaining;
         private set => this.RaiseAndSetIfChanged(ref _timeRemaining, value);
     }
+
+    /// <summary>实际耗时:从第一拍进度到传完;还没传完时为 null。</summary>
+    public TimeSpan? Elapsed { get; private set; }
 
     /// <summary>传输任务的当前状态,设置时会同步回底层任务并刷新相关派生属性。</summary>
     public TransferStatus Status
@@ -113,6 +124,14 @@ public class TransferItemViewModel : ReactiveObject
         get => _status;
         set
         {
+            if (value == TransferStatus.Completed && _status != TransferStatus.Completed)
+            {
+                // 落定成功的那一刻收表;之后迟到的进度回调不再改它。
+                Elapsed = _clock.GetElapsedTime(_startedAt ?? _createdAt);
+                _timeRemaining = string.Empty;
+                this.RaisePropertyChanged(nameof(TimeRemaining));
+                this.RaisePropertyChanged(nameof(Elapsed));
+            }
             this.RaiseAndSetIfChanged(ref _status, value);
             _task.Status = value;
             this.RaisePropertyChanged(nameof(IsActive));
@@ -251,8 +270,15 @@ public class TransferItemViewModel : ReactiveObject
                     _ => Strings.Get("Msg_Failed"),
                 };
             }
-            return _status == TransferStatus.Completed
-                       ? $"{FormatBytes(_totalSize)}  •  {Strings.Get("Msg_Completed")}  •  {action}"
+            if (_status == TransferStatus.Completed)
+            {
+                // 传完了:剩余时间没有意义了,换成这一项实际用了多久。
+                string elapsed = Strings.Format("Transfer_Elapsed", FormatElapsed(Elapsed ?? TimeSpan.Zero));
+                return $"{FormatBytes(_totalSize)}  •  {elapsed}  •  {action}";
+            }
+            // 在传的行带上预计剩余时间;速度还是 0(刚开始、或卡住了)估不出来时不写,免得冒出一个假的「剩余 0s」。
+            return IsActive && _timeRemaining.Length > 0
+                       ? $"{FormatBytes(_transferredBytes)} / {FormatBytes(_totalSize)}  •  {_speed}  •  {Strings.Format("Transfer_TimeRemaining", _timeRemaining)}  •  {action}"
                        : $"{FormatBytes(_transferredBytes)} / {FormatBytes(_totalSize)}  •  {_speed}  •  {action}";
         }
     }
@@ -263,8 +289,14 @@ public class TransferItemViewModel : ReactiveObject
     {
         // 只有承载值真变了才广播派生属性:节流后的进度流里仍可能出现同值 tick
         // (小文件、暂停的连接),白发一次 InfoLine/ProgressText 就是白做一次字符串拼装与重绑。
+        // 实际耗时从第一拍进度算起(见 _startedAt)。已经落定的行收到迟到的回调,不再起表。
+        if (_startedAt is null && IsActive)
+        {
+            _startedAt = _clock.GetTimestamp();
+        }
         string speed = FormatSpeed(progress.SpeedBytesPerSecond);
-        string remaining = FormatTimeRemaining(progress.EstimatedTimeRemaining);
+        // 落定之后不再显示剩余时间(迟到的回调不该把它又写回来)。
+        string remaining = _status == TransferStatus.Completed ? string.Empty : FormatTimeRemaining(EstimateRemaining(progress));
         bool changed = _progress != progress.Percentage
                        || _transferredBytes != progress.BytesTransferred
                        || _totalSize != progress.TotalBytes
@@ -314,6 +346,32 @@ public class TransferItemViewModel : ReactiveObject
                    ? $"{(int)value} {units[0]}"
                    : $"{value:F1} {units[i]}";
     }
+
+    /// <summary>
+    /// 这一拍的预计剩余时间:后端报了就用它;没报(有的后端恒报 0)而速度与剩余字节都有,就按「剩余字节 ÷ 当前速度」现算 ——
+    /// 这样每一项都有剩余时间,不取决于它走的是哪个后端。
+    /// </summary>
+    private static TimeSpan EstimateRemaining(TransferProgress progress)
+    {
+        if (progress.EstimatedTimeRemaining > TimeSpan.Zero)
+        {
+            return progress.EstimatedTimeRemaining;
+        }
+        long remainingBytes = progress.TotalBytes - progress.BytesTransferred;
+        if (progress.SpeedBytesPerSecond <= 0 || remainingBytes <= 0)
+        {
+            return TimeSpan.Zero;
+        }
+        double seconds = remainingBytes / progress.SpeedBytesPerSecond;
+        // 速度极低时秒数会大到 TimeSpan 装不下:封顶,显示成很多小时就够了。
+        return seconds >= TimeSpan.MaxValue.TotalSeconds / 2 ? TimeSpan.FromDays(365) : TimeSpan.FromSeconds(seconds);
+    }
+
+    /// <summary>将实际耗时格式化为紧凑文本:不足 1 秒写 "&lt;1s",其余同 <see cref="FormatTimeRemaining" />。</summary>
+    /// <param name="elapsed">实际耗时。</param>
+    /// <returns>格式化后的耗时文本,如 "1m 5s" 或 "&lt;1s"。</returns>
+    public static string FormatElapsed(TimeSpan elapsed) =>
+        elapsed < TimeSpan.FromSeconds(1) ? "<1s" : FormatTimeRemaining(elapsed);
 
     /// <summary>将剩余时间跨度格式化为紧凑的可读文本(小时/分钟/秒)。</summary>
     /// <param name="remaining">预计剩余时间;小于等于零时返回空字符串。</param>

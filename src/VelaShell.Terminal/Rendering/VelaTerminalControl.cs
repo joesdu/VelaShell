@@ -3814,14 +3814,20 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         }
         IReadOnlyList<SemanticSpan> semantic = SemanticMatcher.Match(text);
         OutputHighlightSpan[] user = [];
+        bool complete = true;
         if (OutputRules.HasHighlights)
         {
             _userSpanScratch.Clear();
-            OutputRules.CollectHighlights(text, _userSpanScratch);
+            complete = OutputRules.CollectHighlights(text, _userSpanScratch);
             user = [.. _userSpanScratch];
         }
         LineHighlights matches = semantic.Count == 0 && user.Length == 0 ? LineHighlights.None : new(semantic, user);
-        _semanticSpanCache[new(text)] = matches;
+        // 超时的那一行不缓存:超时按墙钟算,GC 暂停或线程被抢走都会让一次本来很快的匹配超时;
+        // 缓存下来等于这一行的高亮永久消失(规则集不变就再也不会重算),下一帧重试通常就好了。
+        if (complete)
+        {
+            _semanticSpanCache[new(text)] = matches;
+        }
         HighlightMissCountForTest++;
         return matches;
     }

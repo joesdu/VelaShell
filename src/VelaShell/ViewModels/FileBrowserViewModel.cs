@@ -2843,6 +2843,13 @@ public partial class FileBrowserViewModel : ReactiveObject
                     }
                 }
             }
+            // 整批取消之后,在传的那几项也可能正常返回(恰好在那一刻传完),并发工作任务看到取消只是悄悄退出 ——
+            // 都不抛异常,于是这一批会被当成「传完了」:还没轮到的项留在队列的账上,下次启动挂成「上次退出时没传完」,
+            // 还会弹一次「传输完成」。取消就是取消,走下面同一条收尾。面板拆掉(_lifetime)不在此列。
+            if (cts.IsCancellationRequested && !_lifetime.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cts.Token);
+            }
             completed = Volatile.Read(ref paused) == 0;
             return completed;
         }
@@ -3408,6 +3415,23 @@ public partial class FileBrowserViewModel : ReactiveObject
                 await CleanupPartialTargetAsync(type, localPath, remotePath);
             }
             throw;
+        }
+        // 整批取消(表头的「取消」)把流关掉时,底下冒出来的同样可能不是 OperationCanceledException,
+        // 而是「通道已关闭」「连接被重置」之类 —— 那是取消的后果,不是这个文件失败,更不是断线。
+        // 以前它落到下面的通用分支:记队列的批次里被当成断线,整批挂成「N 个文件 · 继续 / 放弃」,
+        // 队列里也还记着(重启之后又冒出来);不记队列的标红成失败,「清除已结束」清不掉。
+        // 按取消落定、往上抛,与真正的取消走同一条收尾。面板拆掉(_lifetime)不算用户取消,照旧按断线处理。
+        catch (Exception ex) when (ex is not RemoteRelayCommitException
+                                   && ct.IsCancellationRequested
+                                   && !_lifetime.IsCancellationRequested)
+        {
+            item?.Status = TransferStatus.Cancelled;
+            finalStatus = TransferStatus.Cancelled;
+            if (targetTouched)
+            {
+                await CleanupPartialTargetAsync(type, localPath, remotePath);
+            }
+            throw new OperationCanceledException(ex.Message, ex, ct);
         }
         catch (Exception ex)
         {

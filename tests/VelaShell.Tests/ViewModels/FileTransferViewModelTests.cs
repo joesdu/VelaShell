@@ -3,6 +3,7 @@ using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
+using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 
 namespace VelaShell.Tests.ViewModels;
@@ -733,6 +734,94 @@ public class FileTransferViewModelTests
         Assert.AreEqual("50%", item.ProgressText);
         Assert.Contains(Strings.Get("Msg_Uploading"), item.InfoLine);
     }
+
+    /// <summary>在传的行把预计剩余时间写进明细行。</summary>
+    [TestMethod]
+    [TestCategory("FileTransfer")]
+    public void ActiveTransfer_ShowsTimeRemainingInTheInfoLine()
+    {
+        var item = new TransferItemViewModel(CreateTask(status: TransferStatus.InProgress));
+
+        item.UpdateProgress(Progress(transferred: 500_000, total: 1_000_000, speed: 100_000, eta: TimeSpan.FromSeconds(65)));
+
+        Assert.Contains(Strings.Format("Transfer_TimeRemaining", "1m 5s"), item.InfoLine);
+    }
+
+    /// <summary>后端没报剩余时间(恒报 0)时,按「剩余字节 ÷ 当前速度」现算 —— 每一项都要有剩余时间。</summary>
+    [TestMethod]
+    [TestCategory("FileTransfer")]
+    public void ActiveTransfer_WhenTheBackendReportsNoEta_EstimatesItFromSpeed()
+    {
+        var item = new TransferItemViewModel(CreateTask(status: TransferStatus.InProgress));
+
+        item.UpdateProgress(Progress(transferred: 400, total: 1_000, speed: 100, eta: TimeSpan.Zero));
+
+        Assert.AreEqual("6s", item.TimeRemaining);
+        Assert.Contains(Strings.Format("Transfer_TimeRemaining", "6s"), item.InfoLine);
+    }
+
+    /// <summary>速度还是 0 时估不出来:不写剩余时间,免得冒出一个假的「剩余 0s」。</summary>
+    [TestMethod]
+    [TestCategory("FileTransfer")]
+    public void ActiveTransfer_WithNoSpeedYet_OmitsTheTimeRemaining()
+    {
+        var item = new TransferItemViewModel(CreateTask(status: TransferStatus.InProgress));
+
+        item.UpdateProgress(Progress(transferred: 0, total: 1_000, speed: 0, eta: TimeSpan.Zero));
+
+        Assert.AreEqual(string.Empty, item.TimeRemaining);
+        Assert.DoesNotContain(Strings.Format("Transfer_TimeRemaining", string.Empty).Trim(), item.InfoLine);
+    }
+
+    /// <summary>
+    /// 传完的行把剩余时间换成实际耗时:从第一拍进度算到落定,排队等名额的那段不算;迟到的进度回调不改它。
+    /// </summary>
+    [TestMethod]
+    [TestCategory("FileTransfer")]
+    public void CompletedTransfer_ShowsTheActualElapsedTime_InsteadOfTheRemainingTime()
+    {
+        var clock = new ManualClock();
+        var item = new TransferItemViewModel(CreateTask(status: TransferStatus.Queued), clock);
+        clock.Advance(TimeSpan.FromSeconds(30)); // 排队等名额:不算进耗时
+        item.Status = TransferStatus.InProgress;
+        item.UpdateProgress(Progress(transferred: 100, total: 1_000, speed: 100, eta: TimeSpan.FromSeconds(9)));
+        clock.Advance(TimeSpan.FromSeconds(65));
+
+        item.Status = TransferStatus.Completed;
+        clock.Advance(TimeSpan.FromSeconds(10));
+        item.UpdateProgress(Progress(transferred: 1_000, total: 1_000, speed: 100, eta: TimeSpan.FromSeconds(3)));
+
+        Assert.AreEqual(TimeSpan.FromSeconds(65), item.Elapsed);
+        Assert.AreEqual(string.Empty, item.TimeRemaining);
+        Assert.Contains(Strings.Format("Transfer_Elapsed", "1m 5s"), item.InfoLine);
+        Assert.DoesNotContain(Strings.Format("Transfer_TimeRemaining", "3s"), item.InfoLine);
+        Assert.Contains(Strings.Get("Msg_Uploaded"), item.InfoLine);
+    }
+
+    /// <summary>一拍进度都没等到就传完的小文件:耗时从建行算起;不足一秒写「&lt;1s」。</summary>
+    [TestMethod]
+    [TestCategory("FileTransfer")]
+    public void CompletedTransfer_WithoutAnyProgress_TimesFromTheRowsCreation()
+    {
+        var clock = new ManualClock();
+        var item = new TransferItemViewModel(CreateTask(status: TransferStatus.Queued), clock);
+        clock.Advance(TimeSpan.FromMilliseconds(300));
+
+        item.Status = TransferStatus.Completed;
+
+        Assert.AreEqual(TimeSpan.FromMilliseconds(300), item.Elapsed);
+        Assert.Contains(Strings.Format("Transfer_Elapsed", "<1s"), item.InfoLine);
+    }
+
+    private static TransferProgress Progress(long transferred, long total, double speed, TimeSpan eta) => new()
+    {
+        FileName = "file.txt",
+        BytesTransferred = transferred,
+        TotalBytes = total,
+        Percentage = total > 0 ? (int)(transferred * 100 / total) : 0,
+        SpeedBytesPerSecond = speed,
+        EstimatedTimeRemaining = eta,
+    };
 
     /// <summary>存储读取失败不能把界面带崩 —— 位置记不住是小事,启动不了是大事。</summary>
     [TestMethod]

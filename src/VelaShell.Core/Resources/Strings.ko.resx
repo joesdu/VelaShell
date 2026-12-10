@@ -1931,9 +1931,6 @@
   <data name="Msg_CloudRevisionCount" xml:space="preserve">
     <value>클라우드에 버전 {0}개가 있습니다(최대 30개 표시).</value>
   </data>
-  <data name="Msg_Completed" xml:space="preserve">
-    <value>완료됨</value>
-  </data>
   <data name="Msg_ConnectFailed" xml:space="preserve">
     <value>연결 실패: {0}과(와) SSH 세션을 설정할 수 없습니다.</value>
   </data>
@@ -5948,6 +5945,12 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   </data>
   <data name="Transfer_ClearCompleted" xml:space="preserve">
     <value>완료 항목 지우기</value>
+  </data>
+  <data name="Transfer_TimeRemaining" xml:space="preserve">
+    <value>{0} 남음</value>
+  </data>
+  <data name="Transfer_Elapsed" xml:space="preserve">
+    <value>소요 {0}</value>
   </data>
   <data name="SetAppear_BackgroundImage" xml:space="preserve">
     <value>배경 이미지</value>
