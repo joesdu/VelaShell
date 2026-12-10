@@ -60,10 +60,13 @@ public sealed class OutputHighlightTests
             control.FeedRemote("warn: disk full now"u8);
 
             Assert.IsNull(control.UserHighlightAtForTest(0, 5));
-            OutputHighlightStyle style = control.UserHighlightAtForTest(0, 6)!.Value;
-            Assert.AreEqual(9, style.Foreground);
-            Assert.AreEqual(0, style.Background);
-            Assert.IsTrue(style.Bold);
+            OutputHighlightStyle? matched = control.UserHighlightAtForTest(0, 6);
+            Assert.IsNotNull(
+                matched,
+                $"第 6 列应命中 disk full;网格 {control.Columns}×{control.Rows},第 0 行是「{control.GetBufferLine(0)}」");
+            Assert.AreEqual(9, matched.Value.Foreground);
+            Assert.AreEqual(0, matched.Value.Background);
+            Assert.IsTrue(matched.Value.Bold);
             Assert.IsNotNull(control.UserHighlightAtForTest(0, 14));
             Assert.IsNull(control.UserHighlightAtForTest(0, 15));
         });

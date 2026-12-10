@@ -190,7 +190,15 @@ public sealed class VelaSftpClientWrapper(Func<CancellationToken, ValueTask<Sftp
                 // 关流若恰好也报了错(比如通道同时断了),照 await using 的写法让它往外冒会顶掉真正的原因 ——
                 // 用户按的是取消,看到的却是一条中断、还说能续传(续不续由上层的设置决定,双栏远程之间的中转
                 // 就根本不续)。关流照做(要发 CLOSE 还句柄),它的异常不再往外报。
-                await CloseQuietlyAsync(remote).ConfigureAwait(false);
+                //
+                // 关流在后台做,取消当场返回。在途的写入最多约 64 MiB(见上面 CopyAsync 那段说明),
+                // 慢链路上等它们落地、再等 CLOSE 的应答,两段各要等到 30 秒的上限 —— 以前取消要这么久才返回,
+                // 这期间批次结不了账、传输名额也一直占着(2026-12-10:1 MB/s 的链路上点了取消,三个上传各等了半分钟以上)。
+                // 调用方已经不要这个文件了,没有理由陪着等;句柄额度照样在 CLOSE 应答回来(或发不出去)之后归还。
+                // 后台排空期间这个路径上还会落下几块写入:写的都是源文件同一偏移处的同样字节,紧接着重传同一个文件
+                // 只是把相同内容再写一遍;清理半截文件时先删掉的,POSIX 服务端上落进已解除链接的文件,不会复活它。
+                // 以前等满 30 秒超时之后也是这样放手的,这里只是不再先干等那 30 秒。
+                _ = CloseQuietlyAsync(remote).AsTask();
                 throw new OperationCanceledException(ct);
             }
             catch (Exception primary)

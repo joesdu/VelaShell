@@ -2286,9 +2286,6 @@ Paste anyway?</value>
   <data name="Msg_CloudRevisionCount" xml:space="preserve">
     <value>{0} versions in the cloud (showing up to 30).</value>
   </data>
-  <data name="Msg_Completed" xml:space="preserve">
-    <value>Completed</value>
-  </data>
   <data name="Msg_ConnectFailed" xml:space="preserve">
     <value>Connection failed: could not establish an SSH session with {0}.</value>
   </data>
@@ -6077,6 +6074,12 @@ Overwrite it?</value>
   </data>
   <data name="Transfer_ClearCompleted" xml:space="preserve">
     <value>Clear finished</value>
+  </data>
+  <data name="Transfer_TimeRemaining" xml:space="preserve">
+    <value>{0} left</value>
+  </data>
+  <data name="Transfer_Elapsed" xml:space="preserve">
+    <value>took {0}</value>
   </data>
   <data name="Cmd_ProcessManager" xml:space="preserve">
     <value>Task Manager</value>

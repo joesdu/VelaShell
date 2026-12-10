@@ -1931,9 +1931,6 @@
   <data name="Msg_CloudRevisionCount" xml:space="preserve">
     <value>クラウドに {0} 個のバージョンがあります(最大 30 件表示)。</value>
   </data>
-  <data name="Msg_Completed" xml:space="preserve">
-    <value>完了済み</value>
-  </data>
   <data name="Msg_ConnectFailed" xml:space="preserve">
     <value>接続に失敗しました: {0} と SSH セッションを確立できません。</value>
   </data>
@@ -5948,6 +5945,12 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   </data>
   <data name="Transfer_ClearCompleted" xml:space="preserve">
     <value>完了分をクリア</value>
+  </data>
+  <data name="Transfer_TimeRemaining" xml:space="preserve">
+    <value>残り {0}</value>
+  </data>
+  <data name="Transfer_Elapsed" xml:space="preserve">
+    <value>所要 {0}</value>
   </data>
   <data name="SetAppear_BackgroundImage" xml:space="preserve">
     <value>背景画像</value>
