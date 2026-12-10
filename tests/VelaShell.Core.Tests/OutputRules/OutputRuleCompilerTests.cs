@@ -150,6 +150,19 @@ public sealed class OutputRuleCompilerTests
             [new OutputHighlightSpan(0, 4, 0), new OutputHighlightSpan(11, 4, 0), new OutputHighlightSpan(5, 4, 1)], spans);
     }
 
+    [TestMethod]
+    public void CollectHighlights_ReportsATimeout_SoTheCallerDoesNotCacheAnIncompleteLine()
+    {
+        // 终端按行文本缓存高亮结果。超时是按墙钟算的(一次 GC 暂停就够),若把它当成
+        // 「没命中」缓存下来,这一行的高亮就永久消失 —— 返回值要能让调用方区分两者。
+        var regex = new Regex("(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(1));
+        var set = new OutputRuleSet([new CompiledOutputRule(Highlight("(a+)+$"), regex)], [], "timeout");
+
+        List<OutputHighlightSpan> spans = [];
+        Assert.IsFalse(set.CollectHighlights(new string('a', 64) + "!", spans), "超时不能当成普通的没命中。");
+        Assert.IsTrue(OutputRuleCompiler.Build([Highlight("disk")], null, null).CollectHighlights("disk", spans), "跑完的规则要如实报 true。");
+    }
+
     // ———— 自动应答:不许碰口令 ————
 
     [TestMethod]

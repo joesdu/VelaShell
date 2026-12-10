@@ -208,7 +208,12 @@ public sealed class OutputRuleSet
     /// </summary>
     /// <param name="line">一行文本。</param>
     /// <param name="into">追加到这里。</param>
-    public void CollectHighlights(ReadOnlySpan<char> line, List<OutputHighlightSpan> into)
+    /// <returns>
+    /// 每条规则都跑完时为 true;有规则超时(结果不完整)时为 false。
+    /// 调用方不要缓存 false 对应的结果:超时是按墙钟算的,一次 GC 暂停或线程被抢走
+    /// 就能让本来微秒级的匹配超时,缓存下来等于这一行的高亮永久消失。
+    /// </returns>
+    public bool CollectHighlights(ReadOnlySpan<char> line, List<OutputHighlightSpan> into)
     {
         for (int i = 0; i < Highlights.Count; i++)
         {
@@ -224,9 +229,11 @@ public sealed class OutputRuleSet
             }
             catch (RegexMatchTimeoutException)
             {
-                // 渲染路径上不许抛:这一条这一行按没命中算。
+                // 渲染路径上不许抛:这一条这一行按没命中算,并告诉调用方这次结果不完整。
+                return false;
             }
         }
+        return true;
     }
 }
 
