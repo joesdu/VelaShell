@@ -2744,7 +2744,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             bool block = DrawCursorShape(
                 context,
                 CellRect(screen.CursorX + PreeditCaretColumnForTest, 1, y),
-                BrushFor(palette.CursorColor)
+                palette.CursorColor
             );
             if (!block)
             {
@@ -3544,6 +3544,12 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
                 (fg, bg) = (bg, fg);
             }
 
+            // SGR 2 降低文字与实际底色的对比,不改底色;选区和用户高亮仍可覆盖它。
+            if ((cell.Flags & CellFlags.Dim) != 0)
+            {
+                fg = Blend(fg, bg, 0.5);
+            }
+
             // 用户高亮压在单元格自身颜色之上(显式 SGR 也盖),只改规则设了的那几项;
             // 下面的选区 / 搜索底色再压在它上面。颜色只取调色板下标,跟着配色方案走。
             bool userForeground = false;
@@ -3632,13 +3638,27 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             AppendBackground(context, y, bg, col, width, palette.DefaultBackground);
 
             // 空白/空格/不可见单元不绘制字形;它只留出一段空隙由下一运行的
-            // 步进吸收。其余内容在主要字体能覆盖时批量并入 GlyphRun,
+            // 步进吸收。制表符与方块元素(U+2500–U+259F)直接按单元格像素边界几何绘制,
+            // 消除不同字体、行高与缩放下的接缝;其余内容在主要字体能覆盖时批量并入 GlyphRun,
             // 否则回退到逐单元 FormattedText 绘制(CJK、符号、组合字符)。
             if (cell.Rune != 0 && cell.Rune != ' ' && (cell.Flags & CellFlags.Invisible) == 0)
             {
                 bool italic = (cell.Flags & CellFlags.Italic) != 0;
                 int style = (bold ? 1 : 0) | (italic ? 2 : 0);
-                if (
+                if (cell.Combining is null && TerminalGeometryGlyphs.IsSupported(cell.Rune))
+                {
+                    FlushGlyphRun(context, y);
+                    FlushBackgroundRun(context, y);
+                    TerminalGeometryGlyphs.Draw(
+                        context,
+                        CellRect(col, width, y),
+                        _pixels,
+                        cell.Rune,
+                        fg,
+                        BrushFor
+                    );
+                }
+                else if (
                     !_glyphRunUnsupported
                     && cell.Combining is null
                     && cell.Rune <= 0xFFFF
@@ -3879,7 +3899,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         double y = screenRow * CellHeightForTest;
         // 光标块与格子背景共用吸附后的矩形,否则分数缩放下它会比背景带错开半个像素。
         Rect rect = CellRect(screen.CursorX, 1, y);
-        if (!DrawCursorShape(context, rect, BrushFor(palette.CursorColor)))
+        if (!DrawCursorShape(context, rect, palette.CursorColor))
         {
             return;
         }
@@ -3887,8 +3907,15 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         TerminalCell cell = screen.GetCell(screen.CursorX, screen.CursorY);
         if (cell.Rune != 0)
         {
-            FormattedText ft = GlyphFor(cell, palette.DefaultBackground, false, false);
-            context.DrawText(ft, new(x, y + _glyphYOffset));
+            if (cell.Combining is null && TerminalGeometryGlyphs.IsSupported(cell.Rune))
+            {
+                TerminalGeometryGlyphs.Draw(context, rect, _pixels, cell.Rune, palette.DefaultBackground, BrushFor);
+            }
+            else
+            {
+                FormattedText ft = GlyphFor(cell, palette.DefaultBackground, false, false);
+                context.DrawText(ft, new(x, y + _glyphYOffset));
+            }
         }
     }
 
@@ -3903,21 +3930,26 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     private bool DrawCursorShape(
         DrawingContext context,
         Rect rect,
-        ImmutableSolidColorBrush cursorBrush
+        Rgba cursorColor
     )
     {
-        if (!_hasFocus)
+        // 闪烁相位:"熄灭"的那半周期直接跳过绘制(仅聚焦时;未聚焦态从不闪烁)。
+        if (_hasFocus && (CursorBlink || Emulator.Modes.CursorBlink) && !_cursorBlinkVisible)
         {
-            // 未聚焦:无论何种风格都画空心轮廓,使光标位置保持可见。
-            context.DrawRectangle(new Pen(cursorBrush), rect);
             return false;
         }
 
-        // 闪烁相位:"熄灭"的那半周期直接跳过绘制(仅聚焦时;未聚焦轮廓从不闪烁)。
-        if ((CursorBlink || Emulator.Modes.CursorBlink) && !_cursorBlinkVisible)
+        if (!_hasFocus && CursorStyle is not ("bar" or "underline"))
         {
+            // 未聚焦的块状光标画空心轮廓,使光标位置保持可见且不遮挡文字。
+            context.DrawRectangle(PenFor(cursorColor), rect);
             return false;
         }
+
+        Rgba color = _hasFocus
+            ? cursorColor
+            : new((byte)((cursorColor.A * 115 + 127) / 255), cursorColor.R, cursorColor.G, cursorColor.B);
+        ImmutableSolidColorBrush cursorBrush = BrushFor(color);
         switch (CursorStyle)
         {
             case "bar":

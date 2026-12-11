@@ -386,7 +386,7 @@ public sealed class VtParser(IVtActions actions)
             // 此处以 BEL(0x07)结尾,或在 Consume 的全局 ESC 分支中以 ST(ESC \) 结尾——
             // ESC 永远不会到达本处理函数。
             case 0x07:
-                DispatchOsc();
+                DispatchOsc(terminatedByBell: true);
                 _state = State.Ground;
                 return;
             case >= 0x20:
@@ -423,10 +423,10 @@ public sealed class VtParser(IVtActions actions)
         return true;
     }
 
-    private void DispatchOsc()
+    private void DispatchOsc(bool terminatedByBell = false)
     {
         string[] parts = _oscOrDcs.ToString().Split(';');
-        actions.OscDispatch(parts);
+        actions.OscDispatch(parts, terminatedByBell);
         _oscOrDcs.Clear();
     }
 

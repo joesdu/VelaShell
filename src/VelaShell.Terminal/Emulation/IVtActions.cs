@@ -45,6 +45,9 @@ public interface IVtActions
     /// <summary>一个 OSC 序列。<paramref name="parameters" /> 为按 ';' 拆分后的载荷。</summary>
     void OscDispatch(IReadOnlyList<string> parameters);
 
+    /// <summary>带终结符的 OSC 分发：颜色查询使用与请求相同的 BEL 或 ST 回应。</summary>
+    void OscDispatch(IReadOnlyList<string> parameters, bool terminatedByBell) => OscDispatch(parameters);
+
     /// <summary>一个带有已收集字符串载荷的 DCS 序列。</summary>
     void DcsDispatch(char prefix, IReadOnlyList<int> parameters, string intermediates, char final, string data);
 }

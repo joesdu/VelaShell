@@ -31,6 +31,57 @@
     <PackageReference Include="BouncyCastle.Cryptography" />
     <!-- DPAPI(CurrentUser)包裹本地 AES 密钥文件;仅 Windows 运行时可用,其余平台已代码守卫。 -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <!-- Out-of-band ConPTY(MIT):禁用包自带的 build/*.targets(它依赖非 AnyCPU 的 PlatformTarget 且用 Always 拷贝),
+         下面按 RID / 宿主系统显式布放 OpenConsole.exe,与 runtimes/win-*/native/conpty.dll 配对。 -->
+    <PackageReference Include="Microsoft.Windows.Console.ConPTY" ExcludeAssets="build;buildTransitive" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!--
+    与 Microsoft.Windows.Console.ConPTY 里的 runtimes/win-*/native/conpty.dll 配对布放 OpenConsole.exe:
+      · 无 RID 构建(本机 F5、测试,仅限 Windows 宿主):放进 runtimes/win-{x64,arm64,x86}/native/OpenConsole.exe,
+        紧挨各自的 conpty.dll;Linux / macOS 上不拷贝任何文件。
+      · 带 Windows RID 发布(win-x64 / win-arm64 / win-x86):SDK 会把对应架构的 conpty.dll 摊平到根目录,
+        OpenConsole.exe 按 winconpty.cpp 的次级查找路径放进 {x64,arm64,x86}\OpenConsole.exe
+        (不在应用根目录多放一个 .exe,且在 ARM64 Windows 上跑 x64 包时不会误用错架构的 OpenConsole)。
+      · 带 Linux / macOS RID 发布:以下条件均不命中,不带任何 Windows 文件。
+  -->
+  <ItemGroup Condition="'$(PkgMicrosoft_Windows_Console_ConPTY)' != ''">
+    <Content Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x64\OpenConsole.exe"
+             Link="runtimes\win-x64\native\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\arm64\OpenConsole.exe"
+             Link="runtimes\win-arm64\native\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x86\OpenConsole.exe"
+             Link="runtimes\win-x86\native\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Condition="'$(RuntimeIdentifier)' == 'win-x64'"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x64\OpenConsole.exe"
+             Link="x64\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Condition="'$(RuntimeIdentifier)' == 'win-arm64'"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\arm64\OpenConsole.exe"
+             Link="arm64\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Condition="'$(RuntimeIdentifier)' == 'win-x86'"
+             Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x86\OpenConsole.exe"
+             Link="x86\OpenConsole.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <!-- 见 VelaShell.Terminal.csproj 同处注释:签名构建(Release)省略友元声明,非签名构建保留。

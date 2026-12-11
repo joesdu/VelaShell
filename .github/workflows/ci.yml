@@ -26,9 +26,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', '**.json', 'changelogs/**']
+    paths-ignore: ['**.md', '**.json', '**.png', '**.ico', '**.icns', 'changelogs/**']
   pull_request:
-    paths-ignore: ['**.md', '**.json', 'changelogs/**']
+    paths-ignore: ['**.md', '**.json', '**.png', '**.ico', '**.icns', 'changelogs/**']
   workflow_dispatch:
 
 # 同一分支上新推送会取消上一次还在跑的检查:PR 连推几次时不必把 runner 全占满。
