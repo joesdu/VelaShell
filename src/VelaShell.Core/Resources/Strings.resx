@@ -10821,10 +10821,10 @@ Open About and check for an update?</value></data>
     <value>Frequent</value>
   </data>
   <data name="Suggest_DirectoryHint" xml:space="preserve">
-    <value>{0} dirs · → accept · Alt+Enter select</value>
+    <value>{0} dirs · → accept · ↑↓ select</value>
   </data>
   <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
-    <value>{0}+ dirs · type to narrow · → accept · Alt+Enter select</value>
+    <value>{0}+ dirs · type to narrow · → accept · ↑↓ select</value>
   </data>
   <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
     <value>Directory suggestions after cd</value>

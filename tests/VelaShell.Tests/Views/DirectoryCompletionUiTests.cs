@@ -52,50 +52,79 @@ public sealed class DirectoryCompletionUiTests
     });
 
     /// <summary>
-    /// 被动预览态零抢键:↑ 仍交给 shell 调历史、Enter 仍执行已键入行、Tab 与 Esc 仍原样发往 shell。
+    /// 目录浮层键位契约与同行重输恢复:
+    /// 1) 初始预览态下按 ↓ / ↑ 直接在列表里选行,Enter 填入并退回未选行态衔接下一层;
+    /// 2) 未选行时直接按 Enter 执行用户已输入的行,不强塞候选;
+    /// 3) Tab 始终交给 shell 原生补全;
+    /// 4) Esc 仅收起列表(不打入未知态),且无论 Esc 还是按过 Tab 进未知态,在同行删掉 <c>cd </c> 重输都会立即重新弹出。
     /// </summary>
     [TestMethod]
-    public Task PassivePreview_DoesNotHijackUpEnterTabOrEsc() => Session.RunOnUiAsync(async () =>
+    public Task DirectoryPopup_SupportsArrowSelection_PreservesUnselectedEnterAndTab_AndReopensAfterDelete() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness(new Dictionary<string, string[]>
         {
             ["/srv"] = ["alpha", "beta"],
+            ["/srv/beta"] = ["sub1", "sub2"],
         });
 
-        // 1) ↑ 交给 shell
+        // 1) ↓ 直接在列表里选首项,再按 ↓ 选第二项,Enter 填入 "cd beta/"(不执行)并自动衔接到下一层
         h.Type("cd ");
         await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.View.SuggestPassivePreviewForTest);
-        h.Key(Key.Up);
-        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "↑ 必须原样交给 shell(进入未知态)");
-        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        h.Key(Key.Down);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsFalse(h.View.SuggestPassivePreviewForTest, "按 ↓ 应直接进入列表选择态");
+        Assert.AreEqual(0, h.List.SelectedIndex);
+        Assert.IsFalse(h.Control.HasGhost);
 
-        // 重置到新提示符
+        h.Key(Key.Down);
+        Dispatcher.UIThread.RunJobs();
+        Assert.AreEqual(1, h.List.SelectedIndex);
+
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+        h.Key(Key.Enter);
+        h.Control.Feed("beta/"u8.ToArray());
+        await WaitAsync(() => h.Control.CurrentGhostRemainder() == "sub1/");
+        Assert.AreEqual("cd beta/", h.Tab.InputTracker.CurrentInput);
+        Assert.AreEqual(0, submissions, "选中行后 Enter 只填入不提交");
+        Assert.IsTrue(h.View.SuggestPassivePreviewForTest, "填入后退回未选行态,再按 Enter 即可执行");
+
+        // 2) 未选行时 Enter 执行用户已输入的行
         h.ResetPrompt("/srv");
-
-        // 2) Enter 执行用户自己键入的 "cd a",不强塞 "cd alpha/"
         h.Type("cd a");
         await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Control.CurrentGhostRemainder() == "lpha/");
         string? submitted = null;
         h.Tab.InputTracker.CommandSubmitted += value => submitted = value;
         h.Key(Key.Enter);
-        Assert.AreEqual("cd a", submitted, "被动预览态下 Enter 必须执行用户已输入的内容");
+        Assert.AreEqual("cd a", submitted, "未按方向键选行时 Enter 必须执行用户已输入的内容");
         Assert.IsFalse(h.View.SuggestPopupOpenForTest);
 
-        // 3) Tab 交给 shell
-        h.ResetPrompt("/srv");
-        h.Type("cd ");
-        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
-        h.Key(Key.Tab);
-        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "Tab 必须始终交给 shell 原生补全");
-        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
-
-        // 4) Esc 交给 shell(vi 模式 / Emacs Esc 前缀不受影响)
+        // 3) Esc 仅收起弹层(不打入未知态),退格删除 "cd " 后在同行重输 "cd " 立即重新弹出
         h.ResetPrompt("/srv");
         h.Type("cd ");
         await WaitAsync(() => h.View.SuggestPopupOpenForTest);
         h.Key(Key.Escape);
-        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "被动预览态下 Esc 必须发给 shell");
+        Dispatcher.UIThread.RunJobs();
         Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.AreEqual("cd ", h.Tab.InputTracker.CurrentInput, "Esc 收起目录列表不应把输入跟踪器打进未知态");
+
+        h.Control.WriteInput([0x7f, 0x7f, 0x7f]);
+        h.Control.Feed("\b\x1b[K\b\x1b[K\b\x1b[K"u8.ToArray());
+        h.Type("cd ");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Control.CurrentGhostRemainder() == "alpha/");
+
+        // 4) Tab 始终交给 shell(进入未知态),随后在同行删空并重输 "cd " 仍能自动恢复弹出,无需另起一行
+        h.Key(Key.Tab);
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "Tab 必须始终交给 shell 原生补全");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        h.Control.WriteInput([0x7f, 0x7f, 0x7f]);
+        h.Control.Feed("\r\x1b[2K$ "u8.ToArray());
+        h.Type("cd ");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Control.CurrentGhostRemainder() == "alpha/");
+
+        // 5) 未知态下若光标前是其他命令(如 "echo foo cd "),绝不误弹目录列表
+        Assert.IsTrue(TerminalTabView.IsTentativeAtPromptStart("root@vps:~# cd ", "cd "));
+        Assert.IsFalse(TerminalTabView.IsTentativeAtPromptStart("root@vps:~# echo foo cd ", "cd "));
     });
 
     /// <summary>

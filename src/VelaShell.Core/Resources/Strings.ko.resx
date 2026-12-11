@@ -10815,10 +10815,10 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
     <value>자주 방문</value>
   </data>
   <data name="Suggest_DirectoryHint" xml:space="preserve">
-    <value>디렉터리 {0}개 · → 적용 · Alt+Enter 선택</value>
+    <value>디렉터리 {0}개 · → 적용 · ↑↓ 선택</value>
   </data>
   <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
-    <value>디렉터리 {0}+개 · 계속 입력해 좁히기 · → 적용 · Alt+Enter 선택</value>
+    <value>디렉터리 {0}+개 · 계속 입력해 좁히기 · → 적용 · ↑↓ 선택</value>
   </data>
   <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
     <value>cd 디렉터리 후보 제안</value>

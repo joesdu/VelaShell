@@ -10815,10 +10815,10 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
     <value>よく使う</value>
   </data>
   <data name="Suggest_DirectoryHint" xml:space="preserve">
-    <value>{0} 件のディレクトリ · → で確定 · Alt+Enter で選択</value>
+    <value>{0} 件のディレクトリ · → で確定 · ↑↓ で選択</value>
   </data>
   <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
-    <value>{0}+ 件のディレクトリ · 入力して絞り込み · → で確定 · Alt+Enter で選択</value>
+    <value>{0}+ 件のディレクトリ · 入力して絞り込み · → で確定 · ↑↓ で選択</value>
   </data>
   <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
     <value>cd 入力時のディレクトリ候補</value>

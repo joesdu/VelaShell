@@ -702,26 +702,27 @@ public partial class TerminalTabView : UserControl
             return;
         }
 
-        // cd 目录补全 0ms 同步热路径:仅在确定态下查内存(L0 主机历史 / 已开文件栏快照 / 会话 LRU),
-        // 命中即刻就地刷新被动预览列表与幽灵文本(零网络、零闪烁),未命中父目录时才进 90ms 防抖异步列举。
+        // cd 目录补全 0ms 同步热路径:优先确定态,未知态下若光标行确认试探段紧接提示符起点(例如按过 Tab/方向键后
+        // 删空整行重输 "cd "),同样恢复目录补全,无需另起一行。
         bool activeSelectionOpen = SuggestPopup.IsOpen && !_suggestPassivePreview;
-        if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
-            && _suggestVm.BuildDirectoryCompletionTarget(CurrentCursorLine(), input) is { } dirTarget
-            && dirService.TrySuggestSync(input, dirTarget, DirectoryDisplayLimit) is { } dirResult)
+        if (_suggestVm is { DirectoryCompletion: { } dirService }
+            && TryGetDirectoryInput(out string dirInput, out string? cursorLine)
+            && _suggestVm.BuildDirectoryCompletionTarget(cursorLine, dirInput) is { } dirTarget
+            && dirService.TrySuggestSync(dirInput, dirTarget, DirectoryDisplayLimit) is { } dirResult)
         {
             if (SuggestLog.IsEnabled(LogLevel.Debug))
             {
                 SuggestLog.LogDebug(
                     "[dir-sync] input=\"{Input}\" cwd=\"{Cwd}\" shell={Shell} fresh={Fresh} count={Count} fetch={Fetch}",
-                    input, dirTarget.CurrentWorkingDirectory ?? "<null>", dirTarget.Shell, dirTarget.IsDirectoryContextFresh,
+                    dirInput, dirTarget.CurrentWorkingDirectory ?? "<null>", dirTarget.Shell, dirTarget.IsDirectoryContextFresh,
                     dirResult.Suggestions.Count, dirResult.NeedsRemoteFetch);
             }
             if (dirResult.Suggestions.Count > 0)
             {
-                ApplyDirectorySuggestions(_suggestSeq, input, dirResult, openActivePanel: activeSelectionOpen, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
+                ApplyDirectorySuggestions(_suggestSeq, dirInput, dirResult, openActivePanel: activeSelectionOpen, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
                 if (dirResult.NeedsRemoteFetch)
                 {
-                    ScheduleDirectoryFetch(input, openActivePanel: activeSelectionOpen);
+                    ScheduleDirectoryFetch(dirInput, openActivePanel: activeSelectionOpen);
                 }
                 return;
             }
@@ -729,12 +730,12 @@ public partial class TerminalTabView : UserControl
             {
                 // 目标父目录尚未进缓存:保留当前合法或已开弹层等待防抖落地(避免先关后开闪烁),只清掉已失配的幽灵。
                 StringComparison ghostCmp = dirTarget.IsCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-                if (_ghostFull is not { } full || full.Length <= input.Length
-                    || !full.StartsWith(input, ghostCmp))
+                if (_ghostFull is not { } full || full.Length <= dirInput.Length
+                    || !full.StartsWith(dirInput, ghostCmp))
                 {
                     ClearGhost();
                 }
-                ScheduleDirectoryFetch(input, openActivePanel: activeSelectionOpen);
+                ScheduleDirectoryFetch(dirInput, openActivePanel: activeSelectionOpen);
                 return;
             }
             // 父目录已缓存但当前前缀无匹配子目录:收起目录预览,回退到常规历史补全。
@@ -744,10 +745,11 @@ public partial class TerminalTabView : UserControl
                 ClearGhost();
             }
         }
-        else if (_suggestPassivePreview)
+        else if (_suggestDirectoryMode)
         {
-            // 已离开 cd 目录语法(例如退格回到 "cd"):立即收起被动预览浮层。
+            // 已离开 cd 目录语法(例如退格回到 "cd"):立即收起目录浮层。
             CloseSuggestPopup(suppress: false);
+            activeSelectionOpen = false;
         }
 
         // 面板关着时幽灵候选按逻辑输入立即收窄,不等网络查询或防抖。绘制层在每帧按真实回显判断
@@ -812,6 +814,76 @@ public partial class TerminalTabView : UserControl
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// 提取可用于 <c>cd </c> 目录补全的输入串:确定态直接取 <c>InputTracker.CurrentInput</c>;
+    /// 未知态下若试探段以 <c>cd</c> + 空白开头且屏幕上紧贴在提示符结尾(如按过 Tab / 方向键后删空重输 <c>cd </c>),
+    /// 同样允许恢复目录补全,无需回车换到下一行。
+    /// </summary>
+    private bool TryGetDirectoryInput(out string input, out string? cursorLine)
+    {
+        cursorLine = CurrentCursorLine();
+        if (_suggestVm is null)
+        {
+            input = string.Empty;
+            return false;
+        }
+        if (_suggestVm.InputTracker.CurrentInput is { Length: > 0 } known)
+        {
+            input = known;
+            return true;
+        }
+        if (_suggestVm.InputTracker.CurrentInput is null
+            && _suggestVm.InputTracker.TentativeRun is { Length: >= 3 } tentative
+            && IsCdPrefixed(tentative)
+            && IsTentativeAtPromptStart(cursorLine, tentative))
+        {
+            input = tentative;
+            return true;
+        }
+        input = string.Empty;
+        return false;
+    }
+
+    private static bool IsCdPrefixed(string text)
+    {
+        ReadOnlySpan<char> trimmed = text.AsSpan().TrimStart();
+        return trimmed.Length >= 3
+            && (trimmed[0] is 'c' or 'C')
+            && (trimmed[1] is 'd' or 'D')
+            && char.IsWhiteSpace(trimmed[2]);
+    }
+
+    /// <summary>
+    /// 核对未知态下的试探段是否直接位于提示符之后(而不是跟在 <c>echo foo </c> 之类已召回文本后面)。
+    /// 容忍 PTY 回显滞后 1~N 个字符。
+    /// </summary>
+    internal static bool IsTentativeAtPromptStart(string? cursorLine, string tentative)
+    {
+        if (string.IsNullOrWhiteSpace(cursorLine) || string.IsNullOrWhiteSpace(tentative))
+        {
+            return false;
+        }
+        string line = cursorLine.TrimEnd();
+        string typed = tentative.TrimEnd();
+        // 从最长到最短剥掉行尾已回显的试探段前缀(容忍最后 1~N 字符尚未回显)
+        int matchedLen = 0;
+        for (int len = Math.Min(line.Length, typed.Length); len >= 1; len--)
+        {
+            if (line.AsSpan(line.Length - len, len).Equals(typed.AsSpan(0, len), StringComparison.OrdinalIgnoreCase))
+            {
+                matchedLen = len;
+                break;
+            }
+        }
+        ReadOnlySpan<char> before = line.AsSpan(0, line.Length - matchedLen).TrimEnd();
+        if (before.IsEmpty)
+        {
+            return false;
+        }
+        char promptTail = before[^1];
+        return promptTail is '$' or '#' or '>' or '%' or '❯' or '➜' or 'λ' or '»';
     }
 
     private async Task UpdateDirectorySuggestionsAsync(string prefix, bool openActivePanel)
@@ -1233,23 +1305,24 @@ public partial class TerminalTabView : UserControl
                 DismissSuggestions(suppress: false);
                 _suppressedInput = null;
                 string current = EffectiveInput();
-                if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
-                    && _suggestVm.BuildDirectoryCompletionTarget(CurrentCursorLine(), current) is { } dirTarget
-                    && dirService.TrySuggestSync(current, dirTarget, DirectoryDisplayLimit) is { } dirResult)
+                if (_suggestVm is { DirectoryCompletion: { } dirService }
+                    && TryGetDirectoryInput(out string dirInput, out string? cursorLine)
+                    && _suggestVm.BuildDirectoryCompletionTarget(cursorLine, dirInput) is { } dirTarget
+                    && dirService.TrySuggestSync(dirInput, dirTarget, DirectoryDisplayLimit) is { } dirResult)
                 {
                     if (dirResult.Suggestions.Count > 0)
                     {
-                        ApplyDirectorySuggestions(_suggestSeq, current, dirResult, openActivePanel: true, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
+                        ApplyDirectorySuggestions(_suggestSeq, dirInput, dirResult, openActivePanel: true, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
                         if (dirResult.NeedsRemoteFetch)
                         {
-                            _ = UpdateDirectorySuggestionsAsync(current, openActivePanel: true);
+                            _ = UpdateDirectorySuggestionsAsync(dirInput, openActivePanel: true);
                         }
                         e.Handled = true;
                         return true;
                     }
                     if (dirResult.NeedsRemoteFetch)
                     {
-                        _ = UpdateDirectorySuggestionsAsync(current, openActivePanel: true);
+                        _ = UpdateDirectorySuggestionsAsync(dirInput, openActivePanel: true);
                         e.Handled = true;
                         return true;
                     }
@@ -1285,19 +1358,52 @@ public partial class TerminalTabView : UserControl
             e.Handled = true;
             return true;
         }
-        // 面板未开,或仅处于不抢键的目录被动预览态:↑↓ / Enter / Tab / Esc 一律原样交给 shell,
-        // 不拦截任何原生按键(仅顺手收起预览浮层,避免旧预览挡视线)。
-        if (!SuggestPopup.IsOpen || _suggestPassivePreview)
+        // 弹层未开:不拦截任何按键(方向键、Enter、Tab、Esc 全部交给 shell)。
+        if (!SuggestPopup.IsOpen)
         {
             if (e.Key is Key.Enter or Key.Tab or Key.Up or Key.Down)
             {
                 DismissSuggestions(suppress: false);
             }
-            else if (e.Key == Key.Escape && _suggestPassivePreview)
-            {
-                CloseSuggestPopup(suppress: false);
-            }
             return false;
+        }
+        // 目录初始预览态(尚未按 ↑↓ 选行):
+        //   · ↓ / ↑ 直接进入选择态并高亮首项/末项,符合下拉列表的直觉;
+        //   · Esc 仅收起弹层(不向 shell 发 ESC,不打入未知态,删字重输照常弹出);
+        //   · Enter 仍原样执行当前已输入内容(不强塞目录);
+        //   · Tab 始终交给 shell 原生补全。
+        if (_suggestPassivePreview)
+        {
+            switch (e.Key)
+            {
+                case Key.Down when e.KeyModifiers == Avalonia.Input.KeyModifiers.None && _suggestions.Count > 0:
+                    _suggestPassivePreview = false;
+                    ClearGhost();
+                    SuggestList.SelectedIndex = 0;
+                    SuggestList.ScrollIntoView(0);
+                    e.Handled = true;
+                    return true;
+                case Key.Up when e.KeyModifiers == Avalonia.Input.KeyModifiers.None && _suggestions.Count > 0:
+                    _suggestPassivePreview = false;
+                    ClearGhost();
+                    int last = _suggestions.Count - 1;
+                    SuggestList.SelectedIndex = last;
+                    SuggestList.ScrollIntoView(last);
+                    e.Handled = true;
+                    return true;
+                case Key.Escape when e.KeyModifiers == Avalonia.Input.KeyModifiers.None:
+                    DismissSuggestions(suppress: true);
+                    e.Handled = true;
+                    return true;
+                case Key.Enter or Key.Tab:
+                    DismissSuggestions(suppress: false);
+                    return false;
+                case Key.C when e.KeyModifiers == Avalonia.Input.KeyModifiers.Control:
+                    DismissSuggestions(suppress: false);
+                    return false;
+                default:
+                    return false;
+            }
         }
         switch (e.Key)
         {
@@ -1368,13 +1474,36 @@ public partial class TerminalTabView : UserControl
         {
             return;
         }
-        DismissSuggestions(suppress: false);
+        bool isDirectory = _suggestDirectoryMode;
+        if (isDirectory)
+        {
+            // 目录项填入后退回未选行态(SelectedIndex = -1),不立即关弹层以防闪烁:
+            // WriteCompletion 触发新输入后会就地切入下一层子目录(无子目录时自动收起),
+            // 此时再按 Enter 可直接执行刚填入的 cd 路径。
+            InvalidateSuggestionQuery();
+            ClearGhost();
+            _suggestPassivePreview = true;
+            SuggestList.SelectedIndex = -1;
+        }
+        else
+        {
+            DismissSuggestions(suppress: false);
+        }
         if (TryAcceptWithVariables(suggestion))
         {
+            if (isDirectory)
+            {
+                CloseSuggestPopup(suppress: false);
+            }
             return;
         }
-        WriteCompletion(suggestion.Text);
-        FocusTerminal();
+        WriteCompletion(suggestion.Text, allowUnknownCaseReplace: isDirectory);
+        // 仅在焦点确实不在终端控件时才调用 FocusTerminal:终端已聚焦时再调会先 Focus() 到父视图、
+        // 触发 _termControl.LostFocus → DismissSuggestions,把刚排队的下一层目录补全杀掉。
+        if (_termControl is { IsFocused: false })
+        {
+            FocusTerminal();
+        }
     }
 
     /// <summary>
@@ -1386,7 +1515,8 @@ public partial class TerminalTabView : UserControl
     /// 只显示严格更长的候选——接受后若存在更长的延续(参数、子选项)就接力提示。
     /// </remarks>
     /// <param name="text">要落到命令行上的完整文本。</param>
-    private void WriteCompletion(string text)
+    /// <param name="allowUnknownCaseReplace">目录补全在未知态但试探段紧贴提示符时允许仅回删试探段本身。</param>
+    private void WriteCompletion(string text, bool allowUnknownCaseReplace = false)
     {
         if (_termControl is null)
         {
@@ -1395,15 +1525,16 @@ public partial class TerminalTabView : UserControl
         string current = EffectiveInput();
         bool lineKnown = _suggestVm?.InputTracker.CurrentInput is not null;
         // 未知态(按过 ↑ / Tab / Ctrl+W 等)下 current 只是光标前的试探段,整行是什么不知道:
-        // 只能续写试探段;回删试探段删不掉 shell 召回的那部分,写整条会拼到原行后面(↑ 召回 ls -la 再选 git status → ls -lagit status)。
-        if (!lineKnown && (current.Length == 0 || !text.StartsWith(current, StringComparison.Ordinal)))
+        // 只能续写试探段(或对已核实在提示符起点的目录试探段仅回删试探段本身);绝不回删未知前文。
+        StringComparison unknownCmp = allowUnknownCaseReplace ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!lineKnown && (current.Length == 0 || !text.StartsWith(current, unknownCmp)))
         {
             SuggestLog.LogDebug("[accept] line unknown, candidate does not extend the typed run -> skip");
             return;
         }
         string payload = text.StartsWith(current, StringComparison.Ordinal)
             ? text[current.Length..]
-            // 候选与已输入不同前缀:回删已键入的字符再写入完整候选(shell 每次 DEL 删一个字符)。
+            // 候选与已输入不同前缀(或大小写不同):回删已键入的字符再写入完整候选(shell 每次 DEL 删一个字符)。
             : new string('\x7f', current.Length) + text;
         if (payload.Length > 0)
         {

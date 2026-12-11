@@ -11300,10 +11300,10 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
     <value>常去</value>
   </data>
   <data name="Suggest_DirectoryHint" xml:space="preserve">
-    <value>共 {0} 个目录 · → 接受 · Alt+Enter 选择</value>
+    <value>共 {0} 个目录 · → 接受 · ↑↓ 选择</value>
   </data>
   <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
-    <value>{0}+ 个目录 · 继续输入收窄 · → 接受 · Alt+Enter 选择</value>
+    <value>{0}+ 个目录 · 继续输入收窄 · → 接受 · ↑↓ 选择</value>
   </data>
   <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
     <value>cd 目录候选建议</value>
