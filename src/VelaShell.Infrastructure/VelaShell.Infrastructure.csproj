@@ -38,6 +38,7 @@
   <ItemGroup Condition="'$(SignAssembly)' != 'true'">
     <InternalsVisibleTo Include="VelaShell.Core.Tests" />
     <InternalsVisibleTo Include="VelaShell.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="VelaShell.Plugin.Ai.Tests" />
   </ItemGroup>
 
 </Project>

@@ -184,6 +184,32 @@ public sealed class MasterPasswordDialogUiTests
     }
 
     [TestMethod]
+    public async Task SettingsRows_StaleRefreshFinishingLate_DoesNotOverwriteNewerState()
+    {
+        IMasterPasswordService service = Substitute.For<IMasterPasswordService>();
+        service.IsEnabled.Returns(true);
+        service.IsLocked.Returns(false);
+        service.QuickUnlockKind.Returns(QuickUnlockKind.TouchId);
+        var slow = new TaskCompletionSource<QuickUnlockAvailability>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.GetQuickUnlockAvailabilityAsync(Arg.Any<CancellationToken>())
+            .Returns(slow.Task, Task.FromResult(new QuickUnlockAvailability(QuickUnlockKind.TouchId, true)));
+        var rows = new MasterPasswordSettingsViewModel(service, () => null, SystemSessionLockProbes.ForCurrentPlatform());
+
+        Task stale = rows.RefreshAsync(); // 读到「解着」,卡在问 Touch ID 可用性
+        while (service.ReceivedCalls().All(c => c.GetMethodInfo().Name != nameof(IMasterPasswordService.GetQuickUnlockAvailabilityAsync)))
+        {
+            await Task.Delay(10);
+        }
+        service.IsLocked.Returns(true);
+        await rows.RefreshAsync();
+        Assert.IsTrue(rows.IsLocked);
+        slow.SetResult(new QuickUnlockAvailability(QuickUnlockKind.TouchId, true));
+        await stale;
+        Assert.IsTrue(rows.IsLocked, "晚到的旧刷新不许把「锁着」盖回「解着」");
+        Assert.IsFalse(rows.IsUnlocked);
+    }
+
+    [TestMethod]
     public Task TheDialog_FollowsTheDialogTitleBarSpec_AndUsesSecurePasswordBoxes() => _session.RunOnUiAsync(async () =>
     {
         (MasterPasswordService service, _) = await LockedServiceAsync();

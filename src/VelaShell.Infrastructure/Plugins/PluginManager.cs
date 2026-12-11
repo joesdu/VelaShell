@@ -1861,7 +1861,8 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     {
         try
         {
-            return Volatile.Read(ref runtime.RunningCommands) > 0
+            return runtime.Context?.Workers is PluginWorkers { HasRunningWorkers: true }
+                   || Volatile.Read(ref runtime.RunningCommands) > 0
                    || runtime.Context?.RemoteTunnel.ActiveTunnels > 0
                    || runtime.Context?.RemoteExec is RemoteExecCapability { ActiveStreams: > 0 }
                    || runtime.Context?.RemoteFs is RemoteFsCapability { ActiveTransfers: > 0 }
@@ -2450,6 +2451,10 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
             }
             PluginContext context = CreateContext(manifest, runtime);
             runtime.Context = context;
+            if (manifest.HostMode == PluginHostMode.InProcess)
+            {
+                context.Workers = CreateWorkers(runtime, manifest, entryPath, context);
+            }
 
             if (manifest.HostMode == PluginHostMode.Isolated)
             {
@@ -2504,6 +2509,38 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         cts.CancelAfter(Debugger.IsAttached ? DebugActivationTimeout : options.ActivationTimeout);
         // WaitAsync:即使插件无视取消令牌,宿主也不陪它挂着。
         await instance.ActivateAsync(context, cts.Token).WaitAsync(cts.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 进程内插件的 worker 集合。每个 worker 有自己的一份宿主侧能力实例(独立生命周期、事件订阅与传输资源),
+    /// KV、机密与日志沿用插件本体的那一份 —— 文件存储有内存缓存,两份实例会各自覆盖对方的写入。
+    /// worker 进程退出时只撤它自己的能力实例,不碰插件本体的。
+    /// </summary>
+    private PluginWorkers CreateWorkers(PluginRuntime runtime, PluginManifest manifest, string entryPath, PluginContext owner)
+    {
+        HostPluginLogger log = GetOrCreateLogger(runtime);
+        return new PluginWorkers(async (entryType, token) =>
+        {
+            var workerRuntime = new PluginRuntime { Descriptor = runtime.Descriptor, Logger = log };
+            PluginContext workerContext = CreateContext(manifest, workerRuntime, owner);
+            void CleanupWorker()
+            {
+                CancelLifetime(workerRuntime);
+                try
+                {
+                    workerContext.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Log($"Cleaning up a worker of plugin '{manifest.Id}' failed: {ex.Message}");
+                }
+                workerRuntime.Lifetime?.Dispose();
+            }
+            return await PluginProcessClient.StartAsync(manifest, entryPath, workerContext,
+                options.HostVersion, owner.DataDirectory, options.ActivationTimeout,
+                options.IsolatedStartupTimeout, token, processOutput: log.WriteProcessOutput,
+                workerType: entryType, workerCleanup: CleanupWorker).ConfigureAwait(false);
+        }, options.HeartbeatInterval, owner.Shutdown);
     }
 
     /// <summary>调试期的激活超时:够人看完一屏变量,又不至于真挂死时永远等下去。</summary>
@@ -2685,8 +2722,13 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         public void Dispose() => (inner as IDisposable)?.Dispose();
     }
 
-    private PluginContext CreateContext(PluginManifest manifest, PluginRuntime runtime)
+    /// <param name="manifest">插件清单。</param>
+    /// <param name="runtime">上下文归属的运行时(提供日志与停机令牌)。</param>
+    /// <param name="parent">非 null 时造的是该插件 worker 的上下文:停机令牌挂在插件本体之下,存储与机密共用,
+    /// 没有命令、界面、协议、工作台与终端视图。</param>
+    private PluginContext CreateContext(PluginManifest manifest, PluginRuntime runtime, PluginContext? parent = null)
     {
+        bool worker = parent is not null;
         string dataDirectory = Path.Combine(options.DataRootDirectory, manifest.Id);
         Directory.CreateDirectory(dataDirectory);
         HostPluginLogger log = GetOrCreateLogger(runtime);
@@ -2694,8 +2736,8 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         // 原先交出去的是宿主的总令牌,按契约监听它的后台循环只有退出应用才会停 ——
         // 禁用插件后它们照跑,还攥着插件自己的委托,把可收集 ALC 钉在内存里。
         runtime.Lifetime?.Dispose();
-        runtime.Lifetime = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
-        IPluginStorage storage = options.DataStore?.CreateStorage(manifest.Id) ?? new JsonFilePluginStorage(dataDirectory);
+        runtime.Lifetime = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, parent?.Shutdown ?? default);
+        IPluginStorage storage = parent?.Storage ?? options.DataStore?.CreateStorage(manifest.Id) ?? new JsonFilePluginStorage(dataDirectory);
         return new()
         {
             PluginId = manifest.Id,
@@ -2724,27 +2766,27 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
                 : new UnavailableRemoteTunnel(),
             // 出站 TCP 按宿主代理设置拨号;没有解析器(测试宿主)时直连。
             Network = new NetworkCapability(options.ProxyResolver),
-            Commands = GetOrCreateCommandsApi(runtime),
+            Commands = worker ? new NullCommandsApi(log) : GetOrCreateCommandsApi(runtime),
             Events = new PluginEventHub(log, options.Connections, options.Theme, options.Localization),
             // 主题能力挂在共享采集点上(每次换肤只采一份快照,全部插件共用)。
             // 没有主题服务的宿主(headless 测试)退化成一套固定的默认主题。
             Theme = options.Theme is null
                 ? new StaticHostTheme()
                 : new HostThemeCapability(log, _themeSource.Value),
-            Ui = CreateUi(manifest.Id, log),
+            Ui = worker ? new NullUiApi(log) : CreateUi(manifest.Id, log),
             // 主密码锁着时先等交互式解锁(取消报权限被拒,绝不交回 null —— 见 MasterPasswordGatedSecrets)。
-            Secrets = MasterPasswordGatedSecrets.Wrap(options.DataStore is { } dataStore
+            Secrets = parent?.Secrets ?? MasterPasswordGatedSecrets.Wrap(options.DataStore is { } dataStore
                 ? dataStore.CreateSecrets(manifest.Id)
                 : options.SecretProtector is { } protector
                     ? new ProtectedSecretsCapability(dataDirectory, protector)
                     : new UnavailableSecrets(), options.MasterPassword),
             Clipboard = options.Clipboard ?? new UnavailableClipboard(),
             Terminal = options.TerminalFactory?.Invoke(manifest.Id, log) ?? new UnavailableTerminal(),
-            TerminalView = options.TerminalView ?? new UnavailableTerminalView(),
-            Protocols = options.ProtocolRegistry is { } protocols
+            TerminalView = worker ? new UnavailableTerminalView() : options.TerminalView ?? new UnavailableTerminalView(),
+            Protocols = !worker && options.ProtocolRegistry is { } protocols
                 ? new ProtocolsCapability(manifest.Id, protocols, log)
                 : new UnavailableProtocols(),
-            Workspaces = options.ProtocolRegistry is { } workspaces
+            Workspaces = !worker && options.ProtocolRegistry is { } workspaces
                 ? new WorkspacesCapability(manifest.Id, workspaces, log)
                 : new UnavailableWorkspaces(),
             Shutdown = runtime.Lifetime.Token
@@ -2858,6 +2900,13 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     /// </summary>
     private async Task CleanupRuntimeAsync(PluginRuntime runtime)
     {
+        if (runtime.Context?.Workers is PluginWorkers workers)
+        {
+            // 先发停机信号:正在启动中的 worker 握着集合的闸,不取消就要等满启动预算。
+            // 崩溃与激活失败的路径不经 DeactivateAsync,这里是第一次触发。
+            CancelLifetime(runtime);
+            await workers.DisposeAsync().ConfigureAwait(false);
+        }
         Task disposeProcess = Task.CompletedTask;
         if (runtime.Process is { } process)
         {
@@ -2875,6 +2924,11 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     /// </summary>
     private void CleanupRuntime(PluginRuntime runtime)
     {
+        // worker 收尾自己吞异常,后台尽力而为;紧接着的 CancelLifetime 会打断进行中的启动。
+        if (runtime.Context?.Workers is PluginWorkers workers)
+        {
+            _ = workers.DisposeAsync().AsTask();
+        }
         if (runtime.Process is { } process)
         {
             runtime.Process = null;

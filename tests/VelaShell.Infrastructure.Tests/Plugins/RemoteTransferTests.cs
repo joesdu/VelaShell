@@ -129,7 +129,7 @@ public sealed partial class RemoteTransferTests
                 object runtime = Activator.CreateInstance(runtimeType, nonPublic: true)!;
                 runtimeType.GetProperty("Descriptor")!.SetValue(runtime, new PluginDescriptor { Directory = root });
                 PluginManifest manifest = JsonSerializer.Deserialize<PluginManifest>("""{"id":"test.manager","version":"1","displayName":"Test","entry":"Test.dll"}""")!;
-                using var context = (PluginContext)typeof(PluginManager).GetMethod("CreateContext", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(manager, [manifest, runtime])!;
+                using var context = (PluginContext)typeof(PluginManager).GetMethod("CreateContext", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(manager, [manifest, runtime, null])!;
                 var api = (RemoteFsCapability)context.RemoteFs;
                 RemoteTransferSnapshot start = await api.StartUploadAsync(_session.ToString(), file, "/target", new() { OperationId = "manager" });
                 Assert.AreEqual(RemoteTransferPhase.Approval, start.Phase, "回执就在等宿主确认");

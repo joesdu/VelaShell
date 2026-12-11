@@ -17,6 +17,7 @@ namespace VelaShell.ViewModels;
 public sealed class MasterPasswordSettingsViewModel : ReactiveObject
 {
     private readonly Func<GeneralOptions?> _general;
+    private int _refreshGeneration;
 
     /// <summary>构造。</summary>
     /// <param name="service">主密码服务;没有时整块不显示。</param>
@@ -124,10 +125,21 @@ public sealed class MasterPasswordSettingsViewModel : ReactiveObject
         {
             return;
         }
+        // 服务事件排进来的刷新与操作后的刷新会并发;慢的那次(Touch ID 要现问可用性)读到的是旧状态,
+        // 晚到时不许盖掉新的(否则「立即锁定」之后又显示成已解锁)。
+        int generation = Interlocked.Increment(ref _refreshGeneration);
         (bool enabled, bool locked, bool recovery, bool quick) = await Task.Run(() =>
                 (service.IsEnabled, service.IsLocked, service.HasRecoveryCode, service.HasQuickUnlock))
             .ConfigureAwait(true);
-        await RefreshQuickUnlockAsync(service, enabled, quick).ConfigureAwait(true);
+        QuickUnlockRow row = await ReadQuickUnlockAsync(service, enabled, quick).ConfigureAwait(true);
+        if (generation != Volatile.Read(ref _refreshGeneration))
+        {
+            return;
+        }
+        ShowsQuickUnlock = row.Shows;
+        CanEnableQuickUnlock = row.CanEnable;
+        CanDisableQuickUnlock = row.CanDisable;
+        QuickUnlockStatusText = row.StatusText;
         IsEnabled = enabled;
         IsLocked = enabled && locked;
         IsUnlocked = enabled && !locked;
@@ -142,30 +154,23 @@ public sealed class MasterPasswordSettingsViewModel : ReactiveObject
         }
     }
 
+    private readonly record struct QuickUnlockRow(bool Shows, bool CanEnable, bool CanDisable, string StatusText);
+
     /// <summary>快速解锁那一行:主密码开着、这台设备有这一项时才显示;没开时现问一遍此刻用不用得了(用不了就说明原因、不给开)。</summary>
-    private async Task RefreshQuickUnlockAsync(IMasterPasswordService service, bool enabled, bool quick)
+    private static async Task<QuickUnlockRow> ReadQuickUnlockAsync(IMasterPasswordService service, bool enabled, bool quick)
     {
-        ShowsQuickUnlock = enabled && service.QuickUnlockKind != QuickUnlockKind.None;
-        if (!ShowsQuickUnlock)
+        if (!enabled || service.QuickUnlockKind == QuickUnlockKind.None)
         {
-            CanEnableQuickUnlock = false;
-            CanDisableQuickUnlock = false;
-            QuickUnlockStatusText = string.Empty;
-            return;
+            return new(false, false, false, string.Empty);
         }
         if (quick)
         {
-            CanEnableQuickUnlock = false;
-            CanDisableQuickUnlock = true;
-            QuickUnlockStatusText = Strings.Get("SetGeneral_QuickUnlockStatusOn");
-            return;
+            return new(true, false, true, Strings.Get("SetGeneral_QuickUnlockStatusOn"));
         }
         QuickUnlockAvailability availability = await service.GetQuickUnlockAvailabilityAsync().ConfigureAwait(true);
-        CanDisableQuickUnlock = false;
-        CanEnableQuickUnlock = availability.IsAvailable;
-        QuickUnlockStatusText = availability.IsAvailable
+        return new(true, availability.IsAvailable, false, availability.IsAvailable
             ? Strings.Get("SetGeneral_QuickUnlockStatusOff")
-            : Strings.Format("SetGeneral_QuickUnlockStatusUnavailable", availability.Reason ?? string.Empty);
+            : Strings.Format("SetGeneral_QuickUnlockStatusUnavailable", availability.Reason ?? string.Empty));
     }
 
     /// <summary>关闭快速解锁(只减少进门的路,不要求主密码)。</summary>

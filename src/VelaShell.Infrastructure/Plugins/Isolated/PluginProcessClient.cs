@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
 using VelaShell.PluginSdk;
+using VelaShell.PluginSdk.Hosting;
 using VelaShell.PluginSdk.Rpc;
 
 namespace VelaShell.Infrastructure.Plugins.Isolated;
@@ -12,7 +13,7 @@ namespace VelaShell.Infrastructure.Plugins.Isolated;
 /// 拉起 VelaShell.PluginHost、完成握手、发起激活/停用,并观察进程意外退出。
 /// 凭据永不出主进程:插件进程只拿到管道名与令牌。
 /// </summary>
-internal sealed class PluginProcessClient : IAsyncDisposable
+internal sealed class PluginProcessClient : IPluginWorkerClient
 {
     private static readonly ILogger Log = AppLog.For("PluginManager");
 
@@ -21,16 +22,57 @@ internal sealed class PluginProcessClient : IAsyncDisposable
     private readonly PluginCapabilityRouter _router;
     private int _shuttingDown;
     private int _disposed;
+    private int _processDisposed;
+
+    /// <summary>worker 退出时撤宿主侧能力实例的回调(仅 worker 进程有,恰好执行一次)。</summary>
+    private Action? _workerCleanup;
+
+    /// <summary>进程仍在运行且句柄未释放。</summary>
+    public bool IsRunning => Volatile.Read(ref _disposed) == 0;
 
     private PluginProcessClient(Process process, RpcConnection connection, PluginCapabilityRouter router)
     {
         _process = process;
+        ProcessId = process.Id;
         _connection = connection;
         _router = router;
     }
 
     /// <summary>子进程 id(测试与诊断用)。</summary>
-    internal int ProcessId => _process.Id;
+    public int ProcessId { get; }
+
+    /// <summary>worker 调用在宿主侧最多等多久;超时与调用方取消一样终止整个 worker。</summary>
+    internal static readonly TimeSpan WorkerInvokeTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 调用 worker 的业务操作。只有<b>本侧</b>的取消与超时才终止进程:worker 业务代码自己抛出的
+    /// <see cref="TimeoutException" /> / <see cref="OperationCanceledException" /> 经 RPC 还原成同类型异常,
+    /// 不能据此杀掉一个健康的 worker,所以超时用本地令牌计时,而不交给 RPC 层的超时参数。
+    /// </summary>
+    public async Task<System.Text.Json.JsonElement> InvokeAsync(string method, System.Text.Json.JsonElement? payload = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(method);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        wait.CancelAfter(WorkerInvokeTimeout);
+        try
+        {
+            return await _connection.RequestAsync<System.Text.Json.JsonElement>(PluginRpc.WorkerInvoke,
+                new PluginWorkerInvocation(method, payload), Timeout.InfiniteTimeSpan, wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (wait.IsCancellationRequested)
+        {
+            // 请求可能已在 worker 里执行了一半:不能让它在调用方放弃之后继续产生副作用。
+            TryKill(_process);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            throw new TimeoutException(
+                $"Worker operation '{method}' did not finish within {WorkerInvokeTimeout.TotalSeconds:0}s; the worker was terminated.");
+        }
+    }
 
     /// <summary>进程在停用流程之外退出时触发一次(崩溃/被杀)。</summary>
     public event Action? Crashed;
@@ -125,7 +167,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         TimeSpan activationTimeout, TimeSpan startupTimeout, CancellationToken cancellationToken,
         Func<Task<IReadOnlyList<ThemeTokenDto>>>? themeTokens = null,
         IPluginEmbedHost? embedHost = null, bool waitForDebugger = false,
-        Action<bool, string>? processOutput = null)
+        Action<bool, string>? processOutput = null, string? workerType = null, Action? workerCleanup = null)
     {
         // 启动预算按阶段递减地花:连上占多少,握手就少多少。两段各给一个满额的常数,
         // 等于把上限悄悄翻了一倍,超时判定也就说不清自己在守什么。
@@ -139,7 +181,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         PluginCapabilityRouter? router = null;
         try
         {
-            process = Launch(manifest, entryPath, pipeName, token, dataDirectory, waitForDebugger, processOutput);
+            process = Launch(manifest, entryPath, pipeName, token, dataDirectory, waitForDebugger, processOutput, workerType);
 
             // 等连接与等进程夭折二选一:PluginHost 起不来(缺运行时/被杀软拦)时不干等满预算。
             using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -203,7 +245,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             await connection.RequestAsync<object>(PluginRpc.PluginActivate, new ActivateRequest("startup"),
                 activationTimeout, cancellationToken).ConfigureAwait(false);
 
-            var client = new PluginProcessClient(process, connection, router);
+            var client = new PluginProcessClient(process, connection, router) { _workerCleanup = workerCleanup };
             router.Activity += () => client.Activity?.Invoke();
             router.SurfacesChanged += count => client.SurfacesChanged?.Invoke(count);
             process.EnableRaisingEvents = true;
@@ -239,6 +281,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             {
                 TryKill(process);
                 process?.Dispose();
+                workerCleanup?.Invoke();
             }
             throw;
         }
@@ -254,7 +297,8 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             TaskScheduler.Default);
 
     private static Process Launch(PluginManifest manifest, string entryPath, string pipeName, string token,
-        string dataDirectory, bool waitForDebugger = false, Action<bool, string>? processOutput = null)
+        string dataDirectory, bool waitForDebugger = false, Action<bool, string>? processOutput = null,
+        string? workerType = null)
     {
         string baseDir = AppContext.BaseDirectory;
         string exeName = OperatingSystem.IsWindows() ? "VelaShell.PluginHost.exe" : "VelaShell.PluginHost";
@@ -276,6 +320,8 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         startInfo.Environment["VELA_PLUGIN_ENTRY"] = entryPath;
         startInfo.Environment["VELA_PLUGIN_DATA_DIR"] = dataDirectory;
         startInfo.Environment["VELA_PARENT_PID"] = Environment.ProcessId.ToString();
+        startInfo.Environment.Remove("VELA_PLUGIN_WORKER_TYPE");
+        if (workerType is not null) startInfo.Environment["VELA_PLUGIN_WORKER_TYPE"] = workerType;
         // 刻意不设 KillOnParentExit:Windows 上它是随本进程关闭的作业对象,会连插件经 Process.Start 拉起的
         // 外部程序(编辑器、浏览器)一起杀掉(实测孙进程同样被结束)。插件宿主靠 VELA_PARENT_PID 自己盯父进程退场。
         if (waitForDebugger)
@@ -337,6 +383,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
             // 既满足"ValueTask 只消费一次"(CA2012),也不留未观察任务异常。
             _ = DisposeConnectionAsync();
             _router.Dispose();
+            Interlocked.Exchange(ref _workerCleanup, null)?.Invoke();
             try
             {
                 Crashed?.Invoke();
@@ -361,6 +408,18 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// 释放进程句柄,恰好一次。崩溃路径(<see cref="OnExited" />)先占了 <c>_disposed</c>,
+    /// 之后的 <see cref="DisposeAsync" /> 只走这里 —— 不在 Exited 回调里释放,停用流程可能还在等它退出。
+    /// </summary>
+    private void DisposeProcessOnce()
+    {
+        if (Interlocked.Exchange(ref _processDisposed, 1) == 0)
+        {
+            _process.Dispose();
+        }
+    }
+
     /// <summary>请求插件停用并回收进程:限时等待干净退出,超时强杀。</summary>
     public async Task DeactivateAsync(TimeSpan timeout)
     {
@@ -378,7 +437,16 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         // 退出只能靠子进程自己那 100ms 定时器,一旦它没能按时收摊,这里就等满 2 秒再强杀
         // ——每次退出应用都多花 2 秒,并在调试器里留下一条 WaitForExitAsync 的取消异常。
         await _connection.DisposeAsync().ConfigureAwait(false);
-        if (!await WaitForExitAsync(_process, TimeSpan.FromSeconds(2)).ConfigureAwait(false))
+        bool exited;
+        try
+        {
+            exited = await WaitForExitAsync(_process, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            exited = true; // 并发的释放已经回收了句柄:进程早已退出
+        }
+        if (!exited)
         {
             TryKill(_process);
         }
@@ -433,6 +501,7 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         Interlocked.Exchange(ref _shuttingDown, 1);
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
+            DisposeProcessOnce(); // 崩溃路径只回收了管道与路由,句柄留到这里
             return;
         }
         try
@@ -451,7 +520,8 @@ internal sealed class PluginProcessClient : IAsyncDisposable
         {
             // 新增执行收尾失败也不能留下本宿主启动的孤儿进程。
             TryKill(_process);
-            _process.Dispose();
+            DisposeProcessOnce();
+            Interlocked.Exchange(ref _workerCleanup, null)?.Invoke();
         }
     }
 }

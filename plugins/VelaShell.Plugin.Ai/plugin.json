@@ -7,7 +7,7 @@
   "entry": "VelaShell.Plugin.Ai.dll",
   "apiLevel": 3,
   "minHostVersion": "1.9.9",
-  "minSdkVersion": "3.0.0",
+  "minSdkVersion": "3.1.0",
   "license": "MIT",
   "homepage": "https://github.com/joesdu/VelaShell",
   // 启动即激活。IM 桥接必须常驻 —— 飞书/钉钉那头的消息随时会来,不能等用户

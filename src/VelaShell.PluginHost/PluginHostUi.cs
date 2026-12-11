@@ -48,6 +48,11 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         ArgumentNullException.ThrowIfNull(contentFactory);
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
+        if (Program.IsWorker)
+        {
+            // worker 进程不建 Avalonia 派发循环:排进 UIThread 的工作永远等不到执行。
+            throw new NotSupportedException("Workers cannot show panels; keep plugin UI in the main process.");
+        }
 
         if (options.DisplayMode == PanelDisplayMode.Document)
         {

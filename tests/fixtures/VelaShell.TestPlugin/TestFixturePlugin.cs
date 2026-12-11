@@ -44,6 +44,13 @@ public sealed class TestFixturePlugin : IVelaPlugin
         context.Commands.Register(new(
             $"{context.PluginId}.noop", "Test Fixture: No-op", "Test Fixture",
             _ => Task.CompletedTask));
+        context.Commands.Register(new(
+            $"{context.PluginId}.start-worker", "Start worker", "Test Fixture", async token =>
+            {
+                var worker = await context.Workers.StartAsync(typeof(EchoWorker).FullName!, token);
+                var status = await worker.InvokeAsync("status", cancellationToken: token);
+                await context.Storage.SetAsync("worker-pid", status.GetProperty("ProcessId").GetInt32(), token);
+            }));
     }
 
     /// <inheritdoc />
