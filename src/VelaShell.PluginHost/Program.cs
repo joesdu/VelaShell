@@ -251,6 +251,9 @@ internal static class Program
             case PluginRpc.TerminalBlockActionInvoke when Deserialize<TerminalCommandBlockInvocation>(payload) is { } invocation:
                 context.TerminalProxy.OnBlockAction(invocation);
                 break;
+            case PluginRpc.UiStatusAction when Deserialize<UiStatusActionInvocation>(payload) is { } invocation:
+                context.UiLocal.OnStatusAction(invocation);
+                break;
             case PluginRpc.HostEvent when Deserialize<HostEventNotification>(payload) is { } hostEvent:
                 context.EventsHub.OnHostEvent(hostEvent);
                 break;

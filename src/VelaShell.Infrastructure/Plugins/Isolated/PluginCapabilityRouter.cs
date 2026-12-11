@@ -33,6 +33,8 @@ internal sealed class PluginCapabilityRouter : IDisposable
         + (_context.RemoteFs is Capabilities.RemoteFsCapability transfers ? transfers.ActiveTransfers : 0);
     private volatile bool _handshakeDone;
     private bool _disposed;
+    private readonly Lock _statusGate = new();
+    private long _statusRevision;
 
     private readonly Func<Task<IReadOnlyList<ThemeTokenDto>>>? _themeTokens;
     private readonly IPluginEmbedHost? _embedHost;
@@ -523,6 +525,28 @@ internal sealed class PluginCapabilityRouter : IDisposable
                         .ConfigureAwait(false);
                     return new UiNotifyResponse(outcome);
                 }
+            case PluginRpc.UiStatus:
+                {
+                    UiStatusRequest request = Get<UiStatusRequest>(payload);
+                    Task applied;
+                    // 每个请求各起一个任务,连着两次设置可能乱序到:比已生效的旧就丢掉。
+                    // 「比较 + 设置」在一把锁里 —— 界面能力在第一个 await 之前就生效,锁里只发起、不等落盘。
+                    lock (_statusGate)
+                    {
+                        if (request.Revision < _statusRevision)
+                        {
+                            return null;
+                        }
+                        _statusRevision = request.Revision;
+                        applied = _context.Ui.SetPluginStatusAsync(
+                            // 回调留在插件进程,这里的按钮只是把点击通知过去。
+                            request.ToStatus(_ => _rpc.NotifyAsync(PluginRpc.UiStatusAction,
+                                new UiStatusActionInvocation(request.Revision))),
+                            cancellationToken);
+                    }
+                    await applied.ConfigureAwait(false);
+                    return null;
+                }
             case PluginRpc.UiClosePanel:
                 {
                     if (_embeddedPanels.TryRemove(Get<UiPanelRef>(payload).PanelId, out PluginSdk.Ui.IPluginPanel? panel))
@@ -614,6 +638,7 @@ internal sealed class PluginCapabilityRouter : IDisposable
             // 条件撤回按实际能力宣告:插件进程据此决定发 fs/transfer/withdraw 还是在本地直接抛不支持。
             SupportsTransferWithdraw = _context.RemoteFs.SupportsTransferWithdraw,
             SupportsNotifications = _context.Ui.SupportsNotifications,
+            SupportsPluginStatus = _context.Ui.SupportsPluginStatus,
             // 命令块动作按终端能力的实际支持宣告;没宣告时插件进程不发 terminal/blockAction/register、本地直接抛不支持。
             SupportsCommandBlockActions = _context.Terminal.SupportsCommandBlockActions
         };

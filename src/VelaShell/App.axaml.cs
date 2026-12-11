@@ -101,7 +101,8 @@ public class App : Application
                 (pluginId, log) => new Services.Plugins.PluginUiApi(pluginId, log,
                     () => sp.GetService<MainWindowViewModel>(),
                     sp.GetService<IBackgroundActivityService>(),
-                    sp.GetService<Infrastructure.Plugins.PluginNotificationService>()))
+                    sp.GetService<Infrastructure.Plugins.PluginNotificationService>(),
+                    sp.GetService<Infrastructure.Plugins.PluginStatusService>()))
             // 进程内插件卸载前清掉 Avalonia 里按插件类型缓存的状态,否则插件的 ALC 停用后也回收不掉。
             .AddSingleton<Infrastructure.Plugins.IPluginSharedStateReleaser, Services.Plugins.AvaloniaPluginStateReleaser>()
             // 隔离插件的主题令牌快照:Vela* 资源按当前明暗变体解析后经 RPC 下发,
