@@ -829,10 +829,11 @@ public partial class TerminalTabView : UserControl
             input = string.Empty;
             return false;
         }
+        // 只有 cd 语法才进入目录补全:其余命令每键都不组装目标、不读进程状态(本地终端上那是一次进程快照)。
         if (_suggestVm.InputTracker.CurrentInput is { Length: > 0 } known)
         {
             input = known;
-            return true;
+            return IsCdPrefixed(known);
         }
         if (_suggestVm.InputTracker.CurrentInput is null
             && _suggestVm.InputTracker.TentativeRun is { Length: >= 3 } tentative
@@ -877,13 +878,21 @@ public partial class TerminalTabView : UserControl
                 break;
             }
         }
-        ReadOnlySpan<char> before = line.AsSpan(0, line.Length - matchedLen).TrimEnd();
+        ReadOnlySpan<char> untrimmed = line.AsSpan(0, line.Length - matchedLen);
+        ReadOnlySpan<char> before = untrimmed.TrimEnd();
         if (before.IsEmpty)
         {
             return false;
         }
         char promptTail = before[^1];
-        return promptTail is '$' or '#' or '>' or '%' or '❯' or '➜' or 'λ' or '»';
+        if (promptTail is not ('$' or '#' or '>' or '%' or '❯' or '➜' or 'λ' or '»'))
+        {
+            return false;
+        }
+        // 回显已到时,提示符与输入之间要有空白(PS1 惯例):挡住 "echo $" 之后紧接着敲的 "cd "。
+        // 回显未到(matchedLen == 0)时行尾空白已被裁掉,无从判断,先放行;下一键回显到达后会重新核对。
+        // CMD 的 "C:\>" 惯例上不留空格,故 '>' 例外。
+        return matchedLen == 0 || untrimmed.Length > before.Length || promptTail == '>';
     }
 
     private async Task UpdateDirectorySuggestionsAsync(string prefix, bool openActivePanel)

@@ -125,6 +125,8 @@ public sealed class DirectoryCompletionUiTests
         // 5) 未知态下若光标前是其他命令(如 "echo foo cd "),绝不误弹目录列表
         Assert.IsTrue(TerminalTabView.IsTentativeAtPromptStart("root@vps:~# cd ", "cd "));
         Assert.IsFalse(TerminalTabView.IsTentativeAtPromptStart("root@vps:~# echo foo cd ", "cd "));
+        Assert.IsFalse(TerminalTabView.IsTentativeAtPromptStart("root@vps:~# echo $cd ", "cd "), "召回行末尾的 $ 不是提示符");
+        Assert.IsTrue(TerminalTabView.IsTentativeAtPromptStart(@"C:\Work>cd ", "cd "), "CMD 提示符与输入之间惯例无空格");
     });
 
     /// <summary>
@@ -575,6 +577,24 @@ public sealed class DirectoryCompletionUiTests
 
             // 2) 收到一次 OSC 7 之后执行普通命令 ls(服务端不再重发 OSC 7):目录补全照常可用
             control.WriteInput([0x03]);
+            control.Feed("\r\n\x1b]7;file://vps-01/etc\aroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("ls");
+            control.Feed("ls"u8.ToArray());
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            control.Feed("\r\nroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == "nginx/");
+
+            // 2b) 只在目录变化时发 OSC 7 的 shell:cd /etc 之后来一次上报,再跑 ls(不上报),cd 相对补全仍然可用。
+            //     旧逻辑把 cd 后的那次上报当成「逐提示符重发」的证据,之后 ls 把新鲜度永久打成 false。
+            control.WriteInput([0x03]);
+            control.Feed("\r\nroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("cd /etc");
+            control.Feed("cd /etc"u8.ToArray());
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
             control.Feed("\r\n\x1b]7;file://vps-01/etc\aroot@vps:/etc# "u8.ToArray());
             control.WriteTextInput("ls");
             control.Feed("ls"u8.ToArray());

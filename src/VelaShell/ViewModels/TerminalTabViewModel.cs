@@ -395,6 +395,11 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     private void OnUserInputForTracker(byte[] data)
     {
         Interlocked.Increment(ref _userInputs);
+        // Enter / Ctrl+C / Ctrl+D / Ctrl+Z 都可能换掉前台进程:本地进程状态的节流缓存作废。
+        if (_lastLocalProcessContext is not null && Array.Exists(data, static b => b < 0x20))
+        {
+            _lastLocalProcessContext = null;
+        }
         // 跟在终端后面走:编码是状态栏上可以随时热切的,而跟踪器解的正是终端刚编出去的
         // 那串字节。在这里同步而不是在切换处推一把,是因为切换点有好几个
         // (状态栏热切、设置热更新、重连重建标签),漏掉任何一个都会静默解成乱码。
@@ -723,6 +728,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     private void NotifyCommandSubmittedForDirectoryCompletion(string? command)
     {
+        bool isDirectoryChange = false;
         if (!string.IsNullOrWhiteSpace(command))
         {
             if (TerminalWorkingDirectory is { } cwd
@@ -742,9 +748,8 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
                 IsDirectoryContextFresh = false;
                 return;
             }
-            if (trimmed.StartsWith("cd", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("pushd", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("popd", StringComparison.OrdinalIgnoreCase))
+            isDirectoryChange = IsDirectoryChangeCommand(trimmed);
+            if (isDirectoryChange)
             {
                 _hasSubmittedDirectoryChange = true;
             }
@@ -773,11 +778,25 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             {
                 IsDirectoryContextFresh = false;
             }
-            else if (_hasOscWorkingDirectory)
+            // 只用「紧接在一条不改目录的命令之后」的那次提示符来探测 shell 是否逐提示符重发 OSC 7:
+            // cd 之后的上报在「仅目录变化才发」的 shell 上也会出现,拿它当证据会误判,之后每条 ls 都把新鲜度打成 false。
+            // 每次提交都重新赋值,上一条 ls 没等来的等待不能留给后面的 cd。
+            else
             {
-                _waitingForOscAfterCommand = true;
+                _waitingForOscAfterCommand = _hasOscWorkingDirectory && !isDirectoryChange;
             }
         }
+        // 前台可能刚换了进程(ssh.exe / python),下次查询不吃节流缓存。
+        _lastLocalProcessContext = null;
+    }
+
+    private static bool IsDirectoryChangeCommand(string trimmed)
+    {
+        static bool Is(string text, string verb) =>
+            text.StartsWith(verb, StringComparison.OrdinalIgnoreCase)
+            && (text.Length == verb.Length || char.IsWhiteSpace(text[verb.Length]));
+        return Is(trimmed, "cd") || Is(trimmed, "pushd") || Is(trimmed, "popd")
+            || Is(trimmed, "Set-Location") || Is(trimmed, "sl") || Is(trimmed, "chdir");
     }
 
     private bool IsReportedHostCompatible(string? reportedHost)
@@ -854,7 +873,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             // 按需做一次轻量进程检查:若本地 shell 正在跑前台子进程(ssh.exe / wsl.exe / python / vim),立即跳过本地枚举;
             // 若无子进程,则确认已回到本地提示符(支持退出 ssh 后自动恢复),并在 Linux/macOS 上直接拿到内核真实 cwd。
-            if (ShellStream?.TryQueryLocalProcessContext() is { } localProc)
+            if (QueryLocalProcessContextThrottled() is { } localProc)
             {
                 if (localProc.HasForegroundChild)
                 {
@@ -929,6 +948,25 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             FileNameEncoding: isLocal ? null : Core.Sftp.RemoteFileNameEncoding.Resolve(EncodingName),
             TryReadOpenFileBrowser: isLocal ? null : TryGetOpenFileBrowserDirectories,
             HasSessionSwitched: _hasSessionSwitched);
+    }
+
+    private LocalProcessContext? _lastLocalProcessContext;
+    private long _lastLocalProcessQueryTicks;
+
+    /// <summary>
+    /// 本地进程状态最多每 250ms 实查一次:Windows 上那是一次全进程快照(Toolhelp32),
+    /// 连敲 cd 路径时每键都查一次会白白占用 UI 线程。
+    /// </summary>
+    private LocalProcessContext? QueryLocalProcessContextThrottled()
+    {
+        long now = Environment.TickCount64;
+        if (_lastLocalProcessContext is { } cached && now - _lastLocalProcessQueryTicks < 250)
+        {
+            return cached;
+        }
+        _lastLocalProcessContext = ShellStream?.TryQueryLocalProcessContext();
+        _lastLocalProcessQueryTicks = now;
+        return _lastLocalProcessContext;
     }
 
     private void UpdateLocalTrackedDirectory(string path, bool isWindowsFs)
