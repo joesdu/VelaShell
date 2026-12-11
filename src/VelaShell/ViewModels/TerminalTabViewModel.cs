@@ -381,6 +381,13 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // 那串字节。在这里同步而不是在切换处推一把,是因为切换点有好几个
         // (状态栏热切、设置热更新、重连重建标签),漏掉任何一个都会静默解成乱码。
         InputTracker.UseEncoding(TerminalEmulator.SessionEncoding);
+        // 回车之后前台可能换了人,目录作废到下一次上报;命令也可能刚建了 / 删了目录,列过的结果一并作废。
+        // 先于跟踪器:提交触发的补全刷新看到的已经是作废后的状态。
+        if (data.AsSpan().IndexOfAny((byte)'\r', (byte)'\n') >= 0)
+        {
+            _workingDirectoryStale = true;
+            DirectorySuggestions?.Invalidate();
+        }
         InputTracker.Process(data);
         // 每键路径:先查开关再拼实参,否则关着诊断每键也分配 3 个字符串。
         if (Log.IsEnabled(LogLevel.Debug))
@@ -611,14 +618,77 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>终端 shell 工作目录【变化】时触发(去重:同值不重复触发)。参数为绝对路径。</summary>
     public event Action<string>? WorkingDirectoryChanged;
 
+    /// <summary>终端里 <c>cd</c> 参数的目录候选(宿主注入;null = 不提供目录候选,只有命令历史)。</summary>
+    public DirectorySuggestionProvider? DirectorySuggestions { get; set; }
+
+    /// <summary>最近一次目录上报:路径与上报带的主机(见 <see cref="ITerminalEmulator.WorkingDirectoryHost" />),一并替换,不会读到半份。</summary>
+    private sealed record WorkingDirectoryReport(string Path, string? Host);
+
+    private volatile WorkingDirectoryReport? _lastReport;
+
+    /// <summary>SSH 会话里第一条带主机的上报的主机 —— 登录 shell 自己(连上时注入的钩子先报一次)。断线清掉,重连重新认。</summary>
+    private volatile string? _sessionHost;
+
+    /// <summary>回车之后、下一次上报之前为 true:前台可能已经换了人(ssh 进别的机器、REPL),上一次报的目录不能再当真。</summary>
+    private volatile bool _workingDirectoryStale = true;
+
+    /// <summary>
+    /// 目录补全可以依据的当前目录;不可依据时为 null。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 三道闸,对应 plan.md §396 里「会列错机器」那一条:
+    /// </para>
+    /// <list type="number">
+    /// <item><b>回车之后作废,等下一次上报。</b>注入的钩子每个提示符都报一次(fish 也一样),回到提示符时就有新的;
+    /// 在里面 <c>ssh</c> 进另一台、进 REPL、进容器,那边不会替它报,目录就一直作废着,补全退回命令历史。</item>
+    /// <item><b>SSH 会话只认登录 shell 的主机。</b>嵌套 <c>ssh</c> 进的对端自己也报 OSC 7(带它自己的主机名)时,
+    /// 主机对不上,不拿本会话的 SFTP 去列那台机器的路径。不带主机的上报(OSC 9;9 / 633 / 1337 单独出现)无从判断,也不用。</item>
+    /// <item><b>本地终端只认本机。</b>主机不是本机(终端里 <c>ssh</c> 出去的对端在报)时不用;路径本身的规则见 <see cref="DirectoryCompletionPaths" />。</item>
+    /// </list>
+    /// </remarks>
+    public string? DirectoryCompletionWorkingDirectory
+    {
+        get
+        {
+            if (_workingDirectoryStale || _lastReport is not { } report)
+            {
+                return null;
+            }
+            if (LocalShell is not null)
+            {
+                return DirectoryCompletionPaths.IsLocalHost(report.Host) ? report.Path : null;
+            }
+            return report.Host is { } host && _sessionHost is { } sessionHost && DirectoryCompletionPaths.SameHost(host, sessionHost)
+                ? report.Path
+                : null;
+        }
+    }
+
     private void OnEmulatorWorkingDirectoryChanged(string path)
     {
         // 去重之前先记一笔:嵌套 shell 的补注(NestedShellFollower)要知道的是"回车之后有没有上报",
         // 而不是"目录变没变" —— 装了钩子的 shell 在原地回车也会报。
         Interlocked.Increment(ref _workingDirectoryReports);
 
-        // bash/zsh/sh 那几段钩子挂在提示符上,每次回车都会发一遍(即使 cwd 没变;只有 fish 那段
-        // 是挂在 PWD 变量上、真变了才响)。这里只在真正变化时对外播报,避免把用户在文件浏览器里
+        if (!string.IsNullOrEmpty(path))
+        {
+            string? host = TerminalEmulator.WorkingDirectoryHost;
+            if (LocalShell is null && host is not null)
+            {
+                _sessionHost ??= host;
+            }
+            WorkingDirectoryReport? previous = _lastReport;
+            _lastReport = new(path, host);
+            _workingDirectoryStale = false;
+            // 同一路径换了主机(嵌套 ssh 进另一台的同名目录):列过的结果属于另一台机器。
+            if (previous is not null && !string.Equals(previous.Host, host, StringComparison.OrdinalIgnoreCase))
+            {
+                DirectorySuggestions?.Invalidate();
+            }
+        }
+
+        // 注入的几段钩子都挂在提示符上(fish 挂在 fish_prompt 事件上),每次回车都会发一遍(即使 cwd 没变)。这里只在真正变化时对外播报,避免把用户在文件浏览器里
         // 的手动切换在每次回车时都拽回终端目录(仅当终端 cd 到新目录才同步)。
         if (string.IsNullOrEmpty(path) || string.Equals(path, TerminalWorkingDirectory, StringComparison.Ordinal))
         {
@@ -985,6 +1055,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalEmulator.CommandFinished -= OnEmulatorCommandFinished;
         InputTracker.CommandSubmitted -= OnTrackedCommandSubmitted;
         InputTracker.UnknownLineSubmitted -= OnUnknownLineSubmitted;
+        DirectorySuggestions?.Dispose();
 
         // 即时、UI 安全的拆除,使标签立即关闭:这里只解绑模拟器的
         // Updated 事件处理,不涉及网络 I/O。
@@ -1529,6 +1600,11 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         }
         _disconnectedOverlayDismissed = false;
         ConnectionStatus = SessionStatus.Disconnected;
+        // 重连可能落到另一台机器(DNS 变了、负载均衡),登录 shell 的主机重新认。
+        _workingDirectoryStale = true;
+        _lastReport = null;
+        _sessionHost = null;
+        DirectorySuggestions?.Reset();
         FeedDisconnectNotice();
         Disconnected?.Invoke(this, EventArgs.Empty);
     }

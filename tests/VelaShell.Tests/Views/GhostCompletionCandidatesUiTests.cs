@@ -1,10 +1,12 @@
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using NSubstitute;
 using VelaShell.Core.Models;
+using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 using VelaShell.Services;
 using VelaShell.Terminal.Rendering;
@@ -50,10 +52,10 @@ public sealed class GhostCompletionCandidatesUiTests
     });
 
     /// <summary>
-    /// <c>cd </c> 不再列当前目录下的文件夹(目录候选已移除):只按历史给行内幽灵,不弹列表,也不读文件系统。
+    /// 没有目录来源(功能关着、标签不是本地 / SSH 终端)时,<c>cd </c> 只按历史给行内幽灵,不弹列表。
     /// </summary>
     [TestMethod]
-    public Task CdArgument_OnlyOffersHistoryInline_WithoutAnAutomaticList() => Session.RunOnUiAsync(async () =>
+    public Task CdArgument_WithoutADirectorySource_OnlyOffersHistoryInline() => Session.RunOnUiAsync(async () =>
     {
         await using var h = new Harness();
         h.History.Record("cd projects");
@@ -173,6 +175,166 @@ public sealed class GhostCompletionCandidatesUiTests
         Assert.IsNull(h.Tab.InputTracker.CurrentInput, "↑ 应发往 shell(调历史),而不是被列表拦下。");
     });
 
+    // ---- cd 目录候选(VS Code 终端补全的做法) ----
+
+    /// <summary>敲下 <c>cd </c> 就列出当前目录下的文件夹;Tab 填入高亮项(带分隔符),紧接着列出下一层。</summary>
+    [TestMethod]
+    public Task CdArgument_ListsFoldersAutomatically_TabFillsAndListsTheNextLevel() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["gamma", "alpha", "beta"], ["/work/alpha/"] = ["two", "one"] });
+        h.Report("/work");
+        h.Type("cd ");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length == 3);
+        Assert.AreSequenceEqual(["alpha/", "beta/", "gamma/"], [.. h.Items.Select(item => item.DisplayText)]);
+        Assert.AreEqual("alpha/", h.Control.CurrentGhostRemainder(), "高亮项同时画成行内幽灵");
+
+        h.Key(Key.Tab);
+        Assert.AreEqual("cd alpha/", h.Tab.InputTracker.CurrentInput, "Tab 只填入,带上分隔符");
+        h.Control.Feed("alpha/"u8.ToArray());
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length == 2);
+        Assert.AreSequenceEqual(["cd alpha/one/", "cd alpha/two/"], [.. h.Items.Select(item => item.Text)]);
+    });
+
+    /// <summary>同一目录里继续键入只在内存里收窄,列表原地刷新、不关不开(没有闪烁),也不重新列目录。</summary>
+    [TestMethod]
+    public Task TypingInTheSameFolder_NarrowsInPlace_WithoutRelisting() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["alpha", "banana", "beta"] });
+        h.Report("/work");
+        h.Type("cd ");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest && h.Items.Length == 3);
+        int closed = 0;
+        h.Popup.Closed += (_, _) => closed++;
+
+        h.Type("b");
+
+        Assert.IsTrue(h.View.SuggestPopupOpenForTest);
+        Assert.AreSequenceEqual(["cd banana/", "cd beta/"], [.. h.Items.Select(item => item.Text)]);
+        Assert.AreEqual(0, closed, "收窄时弹层不关");
+        Assert.AreEqual(1, h.Listings, "同一目录只列一次");
+    });
+
+    /// <summary>没在列表里选过时 ↑ 仍是 shell 的历史(VS Code 的 upArrowNavigatesHistory),列表收起。</summary>
+    [TestMethod]
+    public Task UpWithoutChoosing_GoesToTheShell() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["banana", "beta"] });
+        h.Report("/work");
+        h.Type("cd b");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+
+        h.Key(Key.Up);
+
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "↑ 发往 shell 调历史");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    /// <summary>没在列表里选过时 Enter 执行自己键入的行,不强制采用候选。</summary>
+    [TestMethod]
+    public Task EnterWithoutChoosing_RunsWhatWasTyped() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["banana", "beta"] });
+        h.Report("/work");
+        h.Type("cd b");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+        string? submitted = null;
+        h.Tab.InputTracker.CommandSubmitted += value => submitted = value;
+
+        h.Key(Key.Enter);
+
+        Assert.AreEqual("cd b", submitted);
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    /// <summary>↓ 选过之后 Enter 填入那一项(不执行),幽灵跟着高亮项走。</summary>
+    [TestMethod]
+    public Task DownThenEnter_FillsTheChosenFolderWithoutRunning() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["banana", "beta"] });
+        h.Report("/work");
+        h.Type("cd b");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+        int submissions = 0;
+        h.Tab.InputTracker.CommandSubmitted += _ => submissions++;
+
+        h.Key(Key.Down);
+        Assert.AreEqual("eta/", h.Control.CurrentGhostRemainder());
+        h.Key(Key.Enter);
+
+        Assert.AreEqual("cd beta/", h.Tab.InputTracker.CurrentInput);
+        Assert.AreEqual(0, submissions);
+    });
+
+    /// <summary>Esc 只收起列表,不发给 shell;同一输入上不再自己弹回来。</summary>
+    [TestMethod]
+    public Task Escape_ClosesTheList() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["banana", "beta"] });
+        h.Report("/work");
+        h.Type("cd b");
+        await WaitAsync(() => h.View.SuggestPopupOpenForTest);
+
+        h.Key(Key.Escape);
+
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.IsFalse(h.Control.HasGhost);
+        Assert.AreEqual("cd b", h.Tab.InputTracker.CurrentInput, "Esc 被列表收起用掉了,没有发往 shell");
+    });
+
+    /// <summary>只有一个候选时只画幽灵、不弹列表;Tab 照常交给 shell(shell 补出来的是同一个目录)。</summary>
+    [TestMethod]
+    public Task SingleCandidate_IsOnlyAGhost_AndTabStaysWithTheShell() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["alpha", "beta"] });
+        h.Report("/work");
+        h.Type("cd a");
+        await WaitAsync(() => h.Control.CurrentGhostRemainder() == "lpha/");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+
+        h.Key(Key.Tab);
+
+        Assert.IsNull(h.Tab.InputTracker.CurrentInput, "Tab 发往 shell");
+    });
+
+    /// <summary>当前目录里没有匹配的文件夹:退回命令历史的幽灵。</summary>
+    [TestMethod]
+    public Task NoMatchingFolder_FallsBackToHistory() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["alpha"] });
+        h.History.Record("cd zebra-place");
+        h.Report("/work");
+        h.Type("cd z");
+
+        await WaitAsync(() => h.Control.CurrentGhostRemainder() == "ebra-place");
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+    });
+
+    /// <summary>回车之后没有新的目录上报(ssh 进了别的机器、进了 REPL):不列目录,退回命令历史。</summary>
+    [TestMethod]
+    public Task AfterEnterWithoutANewReport_NoFoldersAreListed() => Session.RunOnUiAsync(async () =>
+    {
+        await using var h = new Harness();
+        h.UseDirectories(new() { ["/work/"] = ["alpha", "beta"] });
+        h.Report("/work");
+        h.Type("ssh db-01");
+        h.Key(Key.Enter);
+
+        h.Type("cd ");
+        await Task.Delay(200);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.IsFalse(h.View.SuggestPopupOpenForTest);
+        Assert.AreEqual(0, h.Listings);
+    });
+
     private static async Task WaitAsync(Func<bool> ready)
     {
         for (int i = 0; i < 300 && !ready(); i++)
@@ -191,6 +353,25 @@ public sealed class GhostCompletionCandidatesUiTests
         public TerminalTabViewModel Tab { get; }
         public TerminalTabView View { get; }
         public ListBox List => View.FindControl<ListBox>("SuggestList")!;
+        public Popup Popup => View.FindControl<Popup>("SuggestPopup")!;
+        public int Listings => Volatile.Read(ref _listings);
+        private int _listings;
+
+        /// <summary>给标签配上目录候选:按 shell 上报的目录(POSIX)从内存里的表列子目录,记下列了几次。</summary>
+        public void UseDirectories(Dictionary<string, string[]> directories) =>
+            Tab.DirectorySuggestions = new DirectorySuggestionProvider(
+                () => Tab.DirectoryCompletionWorkingDirectory is { } cwd
+                    ? new(cwd, DirectoryCompletionStyle.Posix, WindowsPaths: false, IgnoreCase: false)
+                    : null,
+                (parent, _, _) =>
+                {
+                    Interlocked.Increment(ref _listings);
+                    return Task.FromResult(new RemoteSubdirectoryNames(
+                        directories.TryGetValue(parent, out string[]? names) ? names : [], false));
+                });
+
+        /// <summary>登录 shell 报一次当前目录(OSC 7,主机 box)。</summary>
+        public void Report(string path) => Control.Feed(Encoding.UTF8.GetBytes($"\x1b]7;file://box{path}\a"));
         public CommandSuggestion[] Items => List.ItemsSource is IEnumerable<CommandSuggestion> items ? [.. items] : [];
 
         public Harness()

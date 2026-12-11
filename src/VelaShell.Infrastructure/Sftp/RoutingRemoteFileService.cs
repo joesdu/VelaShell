@@ -37,6 +37,10 @@ public sealed class RoutingRemoteFileService(
         Resolve(sessionId).ListDirectoryAsync(sessionId, path, cancellationToken);
 
     /// <inheritdoc />
+    public Task<RemoteSubdirectoryNames> ListSubdirectoryNamesAsync(Guid sessionId, string path, int maxEntries, CancellationToken cancellationToken = default) =>
+        Resolve(sessionId).ListSubdirectoryNamesAsync(sessionId, path, maxEntries, cancellationToken);
+
+    /// <inheritdoc />
     public Task UploadFileAsync(Guid sessionId, string localPath, string remotePath, IProgress<TransferProgress>? progress = null, long resumeOffset = 0, CancellationToken cancellationToken = default) =>
         Resolve(sessionId).UploadFileAsync(sessionId, localPath, remotePath, progress, resumeOffset, cancellationToken);
 

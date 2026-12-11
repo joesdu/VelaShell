@@ -114,6 +114,35 @@ public sealed class VelaSftpClientWrapper(Func<CancellationToken, ValueTask<Sftp
         }, ct);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 边读边数,到上限就离开循环:枚举器随之释放,关掉目录句柄,预取的下一批不再等。
+    /// 不映射成 <see cref="SftpEntry" />、不留属性,大目录也只占名字那点内存。
+    /// </remarks>
+    public Task<Core.Sftp.RemoteSubdirectoryNames> ListSubdirectoryNamesAsync(string path, int maxEntries, CancellationToken ct = default) =>
+        GuardedAsync(async () =>
+        {
+            var names = new List<string>();
+            int seen = 0;
+            await foreach (SftpDirectoryEntry entry in
+                EnsureConnected().EnumerateDirectoryAsync(path, ct).ConfigureAwait(false))
+            {
+                if (entry.Name is "." or "..")
+                {
+                    continue;
+                }
+                if (seen++ >= maxEntries)
+                {
+                    return new Core.Sftp.RemoteSubdirectoryNames(names, Truncated: true);
+                }
+                if (entry.IsDirectory)
+                {
+                    names.Add(entry.Name);
+                }
+            }
+            return new Core.Sftp.RemoteSubdirectoryNames(names, Truncated: false);
+        }, ct);
+
+    /// <inheritdoc />
     public Task UploadAsync(Stream input, string path, Action<ulong>? uploadCallback = null,
         CancellationToken ct = default) =>
         UploadAsync(input, path, 0, uploadCallback, ct);

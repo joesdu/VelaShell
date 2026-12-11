@@ -314,7 +314,7 @@
               <DataTemplate x:DataType="services:CommandSuggestion">
                 <Grid ColumnDefinitions="*,8,Auto">
                   <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding Text}"
+                    <TextBlock Text="{Binding DisplayText}"
                                FontFamily="{DynamicResource VelaUiMonoFont}"
                                FontSize="{DynamicResource VelaFontSize12}"
                                Foreground="{DynamicResource VelaTextPrimary}"

@@ -321,6 +321,13 @@
     </Grid>
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_DirectoryCompletion}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_DirectoryCompletionDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.DirectoryCompletion}" VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
         <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_ImeSupport}" />
         <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_ImeSupportDesc}" />
       </StackPanel>

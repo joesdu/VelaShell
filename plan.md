@@ -4754,3 +4754,32 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **不锁文件**:读进内存就关,升级、卸载照常换名 / 删目录。
 - **外观**:按比例放进 36×36 圆角块、不拉伸,有图标时去掉首字母方块的底色,没在运行的 0.5 不透明度。
 - **验证**:`PluginIconTests`(核对、解码尺寸、窗口布局与像素、回退与日志、文件没被锁、位图释放);深浅两种主题截图人工核对。
+
+## 414. 终端 `cd` 目录候选按 VS Code 终端补全的做法重做 (2026-12-12)
+
+维护者要「`cd` 之后直接列出目录候选,加上 Ghost Completion」,以 VS Code 的终端补全为准,兼顾卡顿与开销。§396 移除的是 #869 那一版,这一版按 §396 列出的原因逐条重新设计,没有恢复旧代码的写法。
+
+### 对 §396 每条原因的处理
+
+- **会列错机器** → 当前目录要过三道闸才用(`TerminalTabViewModel.DirectoryCompletionWorkingDirectory`):① 用户输入里出现回车 / 换行就作废,等回到提示符时的下一次上报;② SSH 会话只认登录 shell 的主机 —— 第一条带主机的 OSC 7 记成会话主机(断线清掉、重连重认),之后主机比第一段不分大小写,对不上(嵌套 `ssh` 的对端自己报 OSC 7)或不带主机就不用;③ 本地终端照旧只认本机上报的本机路径(`DirectoryCompletionPaths`,UNC / 设备路径拒绝,另外不枚举网络盘)。为了第 ① 条能对所有注入的 shell 成立,fish 的钩子在 `--on-variable PWD` 之外加挂 `--on-event fish_prompt`,与 bash / zsh / sh 一样每个提示符报一次(`NestedShellFollower` 的「回车后有没有上报」口径也随之一致)。终端模拟器恢复 `WorkingDirectoryHost`,并修了旧版的一个坑:我们的钩子先发 OSC 7 再发同一路径的 633,旧版让后到的 633 把主机清成 null;现在与上一条 OSC 7 同路径的 633 / 1337 / 9;9 视作同一次上报,路径不同才清主机。
+- **转义缺口** → 不再按 shell 逐种转义,改为白名单(`DirectoryCompletionSyntax`):参数与候选只由字母、数字(`Rune` 判定,含各国文字与组合附标)和 `._-+` 组成(POSIX 系另认 `@,:=%`),首字符只能是字母、数字、`_`、`.`,参数开头另认分隔符、`~/` 与盘符。这样的名称在 bash / zsh / fish / sh / PowerShell / cmd 里都按字面理解,写进去就是它本身。空格、引号、`$`、`%`(cmd)、`,` / `@`(PowerShell)、`[]`、通配符、`-` / `~` / `+` / `=` / `%` 开头、格式字符、emoji 一律不当候选;参数里出现引号、反斜杠、变量就不解析,退回历史。远端 shell 探测为 Unknown 时不提供(不知道该按哪套语法)。
+- **补全语义错误** → 引号整个不支持,`~` 只认 `~/`(cmd 不认),`C:`、`\x` 这类依赖当前盘的写法不解析;接受后带分隔符、立刻列下一层;隐藏目录键入 `.` 才列,Windows 跳过隐藏 / 系统目录;列表上限 200(虚拟化),不再是 20。
+- **性能与网络开销** → `DirectorySuggestionProvider`:一个目录列一次,名称在后台线程上按「不分大小写、再按序数」排好,每次按键二分查到前缀区间;同一目录里的键入同步完成、不经防抖、不分配整份列表。回车作废(命令可能刚建了目录),最长留 30 秒;每标签最多 4 个目录、每目录最多 5000 个名字(入缓存前按白名单筛掉);一个标签同时只有一次在途枚举,换目录就取消上一次。远端新增 `ISftpService.ListSubdirectoryNamesAsync` / `ISftpClientWrapper.ListSubdirectoryNamesAsync`:不走 `RemoteIdentityResolver`(不跑 getent),`VelaSftpClientWrapper` 边读边数,看到 20000 个条目就离开循环(枚举器释放即关句柄,预取的那一批不再等),不映射成 `SftpEntry`。符号链接的补 STAT 仍由库按批并发发出(spec 06 §八),一批一轮往返,不是每个链接一轮,没有为此改库。目录读不了只记住这一个;来源连着失败 3 次就停用到重连,不再每次 `cd ` 都开通道。本机枚举 `LocalDirectoryLister` 全应用同时只放一个、只等 2 秒,离线网络盘最多多堵一个线程。
+- **界面闪烁** → 收窄在完整的已排序列表上做,不会因为只留了 20 项而误判「没有匹配」;列表原地刷新,只有换目录时关一次再在新的名称起点打开。
+- **抢走 ↑↓** → 按 VS Code 的 `upArrowNavigatesHistory` 与 partial 选择模式:没在列表里按过 ↓ 时,↑ 交给 shell 调历史、Enter 交给 shell 执行键入的行,列表一并收起;按过 ↓ 之后 ↑ 在列表里移动、Enter 填入。Tab 只在列表开着时归列表(填入高亮项),只有一个候选时不弹列表、Tab 照常给 shell(shell 补出来的是同一个目录)。Esc 只在列表开着时收起列表。§397 删「Tab 优先」时的两条理由(看不到候选也抢 Tab、全屏程序里白吞 Tab)在这里都不成立:拦 Tab 的前提是弹层真的开着,而全屏程序、交互提示行、窗口失活时弹层不开。
+- **「这本来是 shell 的 Tab 补全能做好的事」** → 定位成 Tab 补全的预览:只给不需要转义的名称、只在确认是登录 shell 的提示符时给;其余照旧交给 shell。设置 → 终端 →「输入」→「cd 目录候选」(`TerminalBehavior.DirectoryCompletion`,默认开)可整体关掉,关掉后不读文件系统、不开 SFTP。
+
+### 改动清单
+
+- Terminal:`ITerminalEmulator.WorkingDirectoryHost`(默认 null)、`TerminalEmulator` 记 OSC 7 主机与同路径规则、`VelaTerminalControl` 透传。
+- Core:`RemoteSubdirectoryNames`(`Collect` 给默认实现用,文件也计入上限);`ISftpService` / `ISftpClientWrapper` 各加一个带默认实现的 `ListSubdirectoryNamesAsync`,`SftpService`、`SerializedSftpService`、`RoutingRemoteFileService`、`VelaSftpClientWrapper` 实现;`ShellIntegrationScript.Fish` 加 `--on-event fish_prompt`;`AppSettings.TerminalBehaviorOptions.DirectoryCompletion`。
+- 宿主:`Services/DirectoryCompletion.cs`(语法家族、上下文、解析与白名单)、`DirectorySuggestionProvider`、`DirectoryCompletionPaths`(恢复,加 `SameHost` 与 `LocalDirectoryLister`)、`MainWindowViewModel.Completion.cs`(按标签推断语法、选数据源);`TerminalTabViewModel` 的三道闸与回车作废;`TerminalTabView` 的目录模式(`TryShowDirectorySuggestions`、`HandleDirectoryListKey`,幽灵跟高亮项走,Alt+Enter 在 `cd` 参数上开目录列表);`CommandSuggestion.Label` / `DisplayText`(列表只显示目录名)。顺带修了接受候选后 `FocusTerminal()` 先把焦点给视图、再给终端,终端「失焦即收起」把紧接着弹出的下一层列表收掉的问题:焦点本来就在终端上时不再交还。
+- 设置页「输入」一节加开关;`ShortcutCatalog` 加 Tab / Enter 两条;五份 resx 加 6 个键。`feature-plan.md`「确认不做」删掉目录候选那一行。
+
+### 验证
+
+- 新增:`DirectoryCompletionSyntaxTests`(解析与白名单,三种语法家族)、`DirectorySuggestionProviderTests`(只列一次、作废重列、隐藏目录、大小写、筛掉不安全名称、5000 项里二分、读不了不停用、连着失败停用与 `Reset`、忙不缓存、换目录取消在途)、`DirectoryCompletionPathsTests`(恢复 + `SameHost`)、`TerminalTabDirectoryCompletionTests`(三道闸、断线重认、回车作废已列结果)、`GhostCompletionCandidatesUiTests` 9 条目录用例(自动列表 + Tab 进下一层、同目录收窄不关弹层不重列、↑ / Enter 没选过交给 shell、↓ + Enter 填入、Esc、单个候选只给幽灵、无匹配退回历史、回车后没有新上报不列)、`WorkingDirectoryHostTests`(恢复 + 同路径保留主机)、`SftpSubdirectoryNamesTests`(内存 SFTP 服务端:只列目录与指向目录的链接、到上限就停且句柄关掉)、`SftpServiceTests` 两条、`MainWindowSshFeatureTests` 加 fish 的 `fish_prompt`。
+- 「下一层列表被收掉」是写 UI 用例时撞出来的:改前 `CdArgument_ListsFoldersAutomatically_TabFillsAndListsTheNextLevel` 失败,改后通过。
+- 全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off` 另编一遍无 CS4007。宿主全量 3905 通过 / 54 跳过(环境早退)/ 1 失败,失败的是既有的 `WindowsProbe_ReadsThisUnlockedSession`(§385 记过:它读系统会话的锁屏状态,用例假定桌面没锁,与本次无关);Terminal 697 全过;Core 的 Sftp / ShellIntegration 565 通过 / 25 跳过;Infrastructure 的 Sftp / Routing 16 通过。
+- **没验证的**:真实终端里的手工验收(本地 pwsh / Git Bash、真 SSH 对端、嵌套 ssh、`su -`、Windows OpenSSH 对端);fish 的 `--on-event fish_prompt` 只按 fish 文档核对,本机没有 fish、Docker 没起,`ShellIntegrationScriptShellTests` 的 fish 用例记为 Inconclusive。
+- 文档:手册 §7.5 与快捷键表(中英);velashell-docs 中英的交互与界面规格 §5.2.4、快捷键参考、设置项审计。

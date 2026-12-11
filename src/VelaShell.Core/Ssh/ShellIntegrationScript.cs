@@ -144,12 +144,14 @@ public static class ShellIntegrationScript
         + "precmd_functions=(${precmd_functions:#" + FunctionName + "}); "
         + "precmd_functions+=(" + FunctionName + ")'";
 
-    /// <summary>fish:挂在 <c>PWD</c> 这个变量上,连提示符都不必碰。</summary>
+    /// <summary>fish:挂在 <c>PWD</c> 变量与 <c>fish_prompt</c> 事件上,不碰提示符本身。</summary>
     /// <remarks>
     /// <para>
-    /// <c>--on-variable PWD</c> 是四段里最干净的一个:它不进 <c>PS1</c>、不进任何提示符钩子链,
-    /// 只在目录<b>真的变了</b>的时候响一次 —— 连"每次回车都发一遍"的浪费都没有。
-    /// 也因此,注入之后必须<b>主动调一次</b>,否则文件浏览器要等到用户第一次 <c>cd</c> 才有 cwd
+    /// <c>--on-variable PWD</c> 与 <c>--on-event fish_prompt</c> 都不进 <c>PS1</c>、不进任何提示符钩子链。
+    /// 只挂 <c>PWD</c> 时只在目录<b>真的变了</b>才响,但「每个提示符都报一次」本身就是信号:
+    /// 终端里 <c>cd</c> 补全要靠它确认「回车之后回到提示符的仍是这个 shell」(嵌套 <c>ssh</c> 进去的对端不会替它报),
+    /// 嵌套 shell 补注(<c>NestedShellFollower</c>)也照「回车后有没有上报」判断前台,与另外三段口径一致。
+    /// 注入之后照样<b>主动调一次</b>,否则要等到第一个提示符才有 cwd
     /// (那一次由 <see cref="Build" /> 统一补上,四段一视同仁)。
     /// </para>
     /// <para>
@@ -167,7 +169,7 @@ public static class ShellIntegrationScript
     /// </remarks>
     public static string Fish { get; } =
         "functions -q " + FunctionName + "; and functions -e " + FunctionName + "; "
-        + "function " + FunctionName + " --on-variable PWD; "
+        + "function " + FunctionName + " --on-variable PWD --on-event fish_prompt; "
         + "printf '" + ReportFormat + "' \"$hostname\" \"$PWD\" \"$PWD\"; "
         + TmuxTailFish() + " end";
 

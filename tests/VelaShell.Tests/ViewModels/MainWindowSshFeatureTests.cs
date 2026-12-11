@@ -34,6 +34,7 @@ public sealed partial class MainWindowSshFeatureTests
     [DataRow(RemoteShellKind.Bash, "PROMPT_COMMAND")]
     [DataRow(RemoteShellKind.Zsh, "precmd_functions")]
     [DataRow(RemoteShellKind.Fish, "--on-variable PWD")]
+    [DataRow(RemoteShellKind.Fish, "--on-event fish_prompt")]
     [DataRow(RemoteShellKind.PosixSh, "PS1=")]
     public void WorkingDirectoryScript_PicksScriptForShellKind(RemoteShellKind kind, string hookMechanism)
     {

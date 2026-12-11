@@ -619,6 +619,18 @@ public partial class TerminalTabView : UserControl
     /// <summary>幽灵文本对应的那条候选(接受带变量的快捷命令时要问变量);与 <see cref="_ghostFull" /> 同生共灭。</summary>
     private CommandSuggestion? _ghostSuggestion;
 
+    /// <summary>当前的幽灵 / 列表来自 <c>cd</c> 目录候选(键位按 VS Code 终端补全的语义,见 <see cref="HandleDirectoryListKey" />)。</summary>
+    private bool _directoryMode;
+
+    /// <summary>目录列表里用 ↓ / ↑ 选过:选过之后 Enter 才填入、↑ 才在列表里移动(VS Code 的 partial 选择模式)。</summary>
+    private bool _suggestNavigated;
+
+    /// <summary>目录列表开着时依据的那个目录:换了目录(补进下一层、退回上一层)要把弹层挪到新的名称起点。</summary>
+    private string? _directoryListParent;
+
+    /// <summary>目录列表最多列几项。列表虚拟化,继续键入就能收窄,不必更多。</summary>
+    private const int MaxDirectoryItems = 200;
+
     private void HookSuggestions()
     {
         _suggestVm?.InputTracker.InputChanged -= OnTrackedInputChanged;
@@ -695,6 +707,10 @@ public partial class TerminalTabView : UserControl
             DismissSuggestions(suppress: false);
             return;
         }
+        if (TryShowDirectorySuggestions(input, forceList: false))
+        {
+            return;
+        }
 
         // 面板关着时幽灵候选按逻辑输入立即收窄,不等网络查询或防抖。绘制层在每帧按真实回显判断
         // 是否有空间显示,不能因为退格回显尚未擦掉旧字符就永久丢掉候选。
@@ -728,6 +744,134 @@ public partial class TerminalTabView : UserControl
             if (string.IsNullOrEmpty(current) || current == _suppressedInput) return;
             _ = UpdateSuggestionsAsync(current, 20, openPanel: SuggestPopup.IsOpen);
         }, TimeSpan.FromMilliseconds(SuggestDebounceMs));
+    }
+
+    /// <summary>
+    /// <c>cd</c> 参数的目录候选(VS Code 终端补全的做法):选中项画成行内幽灵,多于一个候选时在名称起点下方自动弹出列表。
+    /// 返回 false 表示这一行不归目录候选管(不是 <c>cd</c> 参数、目录不可依据、这个目录列不出来或没有匹配),由命令历史接手。
+    /// </summary>
+    /// <remarks>
+    /// 目录已经列过时同步完成,不经防抖:每次按键只在内存里收窄,列表原地刷新、不关不开,没有闪烁。
+    /// 第一次进某个目录(敲下 <c>cd </c>、补进下一层)才去列,列好再显示。
+    /// </remarks>
+    /// <param name="input">当前输入。</param>
+    /// <param name="forceList">只有一个候选也弹列表(Alt+Enter 主动召出)。</param>
+    private bool TryShowDirectorySuggestions(string input, bool forceList)
+    {
+        // 未知态(按过 ↑ / Tab)下不知道整行是什么,不解析参数。
+        if (_suggestVm is not { DirectorySuggestions: { } directories } vm
+            || vm.InputTracker.CurrentInput is null
+            || directories.Parse(input) is not { } query)
+        {
+            LeaveDirectoryMode();
+            return false;
+        }
+        _suggestNavigated = false;
+        if (directories.TryGetSuggestions(query, MaxDirectoryItems, out IReadOnlyList<CommandSuggestion>? items))
+        {
+            if (items is not { Count: > 0 })
+            {
+                LeaveDirectoryMode();
+                return false;
+            }
+            ShowDirectorySuggestions(query, items, forceList);
+            return true;
+        }
+        // 还在列(刚换到一个没列过的目录):屏上的候选不属于这个目录,先收起,列好再显示。
+        CloseSuggestPopup(suppress: false);
+        ClearGhost();
+        _ = ShowDirectorySuggestionsWhenListedAsync(directories, query, forceList);
+        return true;
+    }
+
+    private async Task ShowDirectorySuggestionsWhenListedAsync(DirectorySuggestionProvider directories, DirectoryQuery query, bool forceList)
+    {
+        int seq = _suggestSeq;
+        var cancellation = new CancellationTokenSource();
+        _suggestCancellation = cancellation;
+        try
+        {
+            IReadOnlyList<CommandSuggestion>? items = await directories.GetSuggestionsAsync(query, MaxDirectoryItems, cancellation.Token);
+            if (seq != _suggestSeq || query.Input != EffectiveInput())
+            {
+                return;
+            }
+            if (items is { Count: > 0 })
+            {
+                ShowDirectorySuggestions(query, items, forceList);
+                return;
+            }
+            // 这个目录列不出来或没有匹配:交给命令历史,与不归目录候选管的行一样。
+            _ = UpdateSuggestionsAsync(query.Input, 20, openPanel: forceList);
+        }
+        catch (OperationCanceledException)
+        {
+            // 被下一次按键顶掉。
+        }
+        finally
+        {
+            if (ReferenceEquals(_suggestCancellation, cancellation))
+            {
+                _suggestCancellation = null;
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    private void ShowDirectorySuggestions(DirectoryQuery query, IReadOnlyList<CommandSuggestion> items, bool forceList)
+    {
+        string input = query.Input;
+        if (input == _suppressedInput)
+        {
+            return;
+        }
+        // 与 ApplySuggestions 同一组闸:全屏程序、交互提示行、窗口失活、终端失焦时不开弹层,也不留幽灵。
+        if (_termControl is null || _termControl.IsAlternateScreenActive || IsInteractivePromptLine()
+            || _hostWindow is { IsActive: false } || !IsAttachedToVisualTree() || !_termControl.IsFocused)
+        {
+            CloseSuggestPopup(suppress: false);
+            ClearGhost();
+            return;
+        }
+        bool showList = forceList || items.Count > 1;
+        // 换了目录:弹层要挪到新的名称起点(开着的弹层改锚点不会重新定位,关了再开)。只在换目录时发生,同一目录里键入不关不开。
+        if (!showList || (SuggestPopup.IsOpen && (!_directoryMode || _directoryListParent != query.Parent)))
+        {
+            CloseSuggestPopup(suppress: false);
+        }
+        _directoryMode = true;
+        _suggestions = items;
+        if (showList)
+        {
+            // 每次键入都回到第一项、清掉「选过」(VS Code 同样如此):高亮的永远是 Tab 会填入的那一项,
+            // 不会出现「高亮着第三项、Enter 却执行了自己键入的行」。
+            SuggestList.ItemsSource = items;
+            SuggestList.SelectedIndex = 0;
+            SuggestList.ScrollIntoView(0);
+            if (!SuggestPopup.IsOpen)
+            {
+                SuggestPopup.PlacementTarget ??= TerminalHost;
+                SuggestPopup.PlacementRect = _termControl.GetCursorRect(query.Name.Length).Inflate(new Thickness(0, CursorPopupGap));
+                _directoryListParent = query.Parent;
+                SuggestPopup.IsOpen = true;
+            }
+        }
+        ApplyGhost(input, [items[0]]);
+        if (SuggestLog.IsEnabled(LogLevel.Debug))
+        {
+            SuggestLog.LogDebug("[dir] {Count} candidates, list={ShowList}", items.Count, showList);
+        }
+    }
+
+    /// <summary>离开目录候选:收起目录列表与它的幽灵,交还给命令历史。</summary>
+    private void LeaveDirectoryMode()
+    {
+        if (!_directoryMode)
+        {
+            return;
+        }
+        CloseSuggestPopup(suppress: false);
+        ClearGhost();
     }
 
     /// <summary>
@@ -967,6 +1111,9 @@ public partial class TerminalTabView : UserControl
             finally { _closingSuggestPopup = false; }
         }
         _suggestions = [];
+        _directoryMode = false;
+        _suggestNavigated = false;
+        _directoryListParent = null;
     }
 
     /// <summary>补全弹层键位;返回 true 表示按键已被弹层消费。</summary>
@@ -981,7 +1128,11 @@ public partial class TerminalTabView : UserControl
             {
                 DismissSuggestions(suppress: false);
                 _suppressedInput = null;
-                _ = UpdateSuggestionsAsync(EffectiveInput(), 20, openPanel: true);
+                // cd 参数上召出的是目录列表(只有一个候选也列);别的行照旧列历史与快捷命令。
+                if (!TryShowDirectorySuggestions(EffectiveInput(), forceList: true))
+                {
+                    _ = UpdateSuggestionsAsync(EffectiveInput(), 20, openPanel: true);
+                }
             }
             e.Handled = true;
             return true;
@@ -1001,6 +1152,10 @@ public partial class TerminalTabView : UserControl
             _termControl.WriteInput(_termControl.SessionEncoding.GetBytes(remainder));
             e.Handled = true;
             return true;
+        }
+        if (_directoryMode && SuggestPopup.IsOpen)
+        {
+            return HandleDirectoryListKey(e);
         }
         if (!SuggestPopup.IsOpen)
         {
@@ -1057,6 +1212,62 @@ public partial class TerminalTabView : UserControl
             % _suggestions.Count;
         SuggestList.SelectedIndex = next;
         SuggestList.ScrollIntoView(next);
+        // 目录列表的幽灵跟着高亮项走:屏上看到的就是 Tab / Enter 会填进去的。
+        if (_directoryMode && SuggestList.SelectedItem is CommandSuggestion selected)
+        {
+            ApplyGhost(EffectiveInput(), [selected]);
+        }
+    }
+
+    /// <summary>
+    /// 自动弹出的目录列表开着时的键位(VS Code 终端补全):
+    /// Tab 填入高亮项;↓ 进入列表选择,选过之后 ↑ 在列表里移动、Enter 填入;
+    /// 没选过时 ↑ 交给 shell 调历史、Enter 交给 shell 执行自己键入的行(列表一并收起);Esc 收起列表。
+    /// 填入只写进命令行,不执行;填入的目录名后面带分隔符,紧接着列出下一层。
+    /// </summary>
+    private bool HandleDirectoryListKey(KeyEventArgs e)
+    {
+        if (e.KeyModifiers != Avalonia.Input.KeyModifiers.None)
+        {
+            // Ctrl+C 取消当前行:列表一并收口,按键照常下发(#315)。
+            if (e is { Key: Key.C, KeyModifiers: Avalonia.Input.KeyModifiers.Control })
+            {
+                DismissSuggestions(suppress: false);
+            }
+            return false;
+        }
+        switch (e.Key)
+        {
+            case Key.Tab:
+                AcceptSuggestion();
+                e.Handled = true;
+                return true;
+            case Key.Down:
+                _suggestNavigated = true;
+                MoveSuggestion(+1);
+                e.Handled = true;
+                return true;
+            case Key.Up when _suggestNavigated:
+                MoveSuggestion(-1);
+                e.Handled = true;
+                return true;
+            case Key.Up:
+                DismissSuggestions(suppress: true);
+                return false;
+            case Key.Enter when _suggestNavigated:
+                AcceptSuggestion();
+                e.Handled = true;
+                return true;
+            case Key.Enter:
+                DismissSuggestions(suppress: false);
+                return false;
+            case Key.Escape:
+                DismissSuggestions(suppress: true);
+                e.Handled = true;
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void AcceptSuggestion()
@@ -1071,7 +1282,12 @@ public partial class TerminalTabView : UserControl
             return;
         }
         WriteCompletion(suggestion.Text);
-        FocusTerminal();
+        // 只在焦点真的离开了终端时才交还:FocusTerminal 会先把焦点给视图再给终端,终端的「失焦即收起」
+        // 会把接受之后紧接着弹出的下一层目录列表收掉。键盘接受(Tab / Enter)时焦点一直在终端上。
+        if (_termControl is { IsFocused: false })
+        {
+            FocusTerminal();
+        }
     }
 
     /// <summary>

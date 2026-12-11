@@ -11293,4 +11293,22 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>加入金鑰時附上目的地限制(ssh-add -h):agent 只允許這把金鑰以這個使用者登入剛連上的那台主機,依這次連線核對過的主機金鑰辨認。經 agent 轉送到遠端後用不了這把金鑰。需要 OpenSSH 8.9 起的 ssh-agent(Linux、macOS、WSL);Windows 內建的 OpenSSH agent 與 Pageant 不收這種金鑰,這時不加入(只記錄日誌,不影響連線)。</value>
   </data>
+  <data name="SetTerm_DirectoryCompletion" xml:space="preserve">
+    <value>cd 目錄候選</value>
+  </data>
+  <data name="SetTerm_DirectoryCompletionDesc" xml:space="preserve">
+    <value>// 鍵入 cd 參數時列出 shell 回報的目前目錄下的子目錄:行內幽靈,多個候選時彈出清單(Tab 填入)</value>
+  </data>
+  <data name="Svc_DirectorySuggestions" xml:space="preserve">
+    <value>目錄</value>
+  </data>
+  <data name="Sc_DirectoryAccept" xml:space="preserve">
+    <value>填入醒目顯示的目錄</value>
+  </data>
+  <data name="Sc_NoteDirectoryListOpen" xml:space="preserve">
+    <value>僅在 cd 目錄清單開啟時</value>
+  </data>
+  <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
+    <value>cd 目錄清單中以 ↓ 選過之後</value>
+  </data>
 </root>

@@ -283,6 +283,10 @@ public static class ShortcutCatalog
                     // 下发给终端,只是顺手收口面板(#315)。
                     Item("Sc_SuggestDismiss", [Ctrl, "C"], "Sc_NoteSuggestOpen"),
                     Item("Sc_SuggestDismiss", [K("Sc_KeyLeftClick")], "Sc_NoteSuggestOpen"),
+                    // cd 参数上自动弹出的目录列表(VS Code 终端补全):Tab 填入高亮项;
+                    // ↓ 选过之后 Enter 才填入,没选过时 ↑ / Enter 照常交给 shell。
+                    Item("Sc_DirectoryAccept", ["Tab"], "Sc_NoteDirectoryListOpen"),
+                    Item("Sc_DirectoryAccept", ["Enter"], "Sc_NoteDirectoryListPicked"),
                     Item("Sc_SuggestNative", ["Tab"]),
                     Item("Sc_GhostAccept", ["Right"]),
                     Item("Sc_GhostAccept", ["End"]),
