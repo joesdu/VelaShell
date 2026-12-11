@@ -326,6 +326,10 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
             await PurgePluginDataAsync(pluginId).ConfigureAwait(false);
             await RemoveInstallReceiptAsync(pluginId).ConfigureAwait(false);
             await ForgetNotificationsAsync(pluginId).ConfigureAwait(false);
+            if (options.Statuses is { } statuses)
+            {
+                await statuses.ForgetPluginAsync(pluginId).ConfigureAwait(false);
+            }
             lock (_gate)
             {
                 _plugins.Remove(runtime);
@@ -1976,6 +1980,10 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
             {
                 Log($"Uninstalled-plugin notification sweep failed: {ex.Message}");
             }
+        }
+        if (options.Statuses is { } statuses)
+        {
+            await statuses.SweepUninstalledAsync(installed).ConfigureAwait(false);
         }
         if (options.DataStore is { } dataStore)
         {

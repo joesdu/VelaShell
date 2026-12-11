@@ -15,18 +15,21 @@ namespace VelaShell.Services.Plugins;
 /// <see cref="PanelOptions.DisplayMode" /> 呈现为停靠文档或独立窗口;
 /// 实例释放(插件停用)时全部关闭 —— 插件离场,宿主 UI 不残留。
 /// 往消息中心发通知转给共用的 <see cref="Infrastructure.Plugins.PluginNotificationService" />(隔离插件的
-/// <c>ui/notify</c> 经插件上下文也落到这里),发送方就是构造时绑定的插件 id。
+/// <c>ui/notify</c> 经插件上下文也落到这里),发送方就是构造时绑定的插件 id;插件管理那一行上的状态同理,
+/// 按钮回调随本实例释放(插件停用)一起丢掉。
 /// </summary>
 internal sealed class PluginUiApi(
     string pluginId,
     IPluginLogger log,
     Func<MainWindowViewModel?> mainViewModel,
     IBackgroundActivityService? backgroundActivity = null,
-    Infrastructure.Plugins.PluginNotificationService? notifications = null)
+    Infrastructure.Plugins.PluginNotificationService? notifications = null,
+    Infrastructure.Plugins.PluginStatusService? statuses = null)
     : IUiApi, Infrastructure.Plugins.IPluginSurfaceSource, IDisposable
 {
     private readonly Lock _gate = new();
     private readonly List<PluginPanel> _panels = [];
+    private readonly Infrastructure.Plugins.PluginStatusSession? _status = statuses?.Open(pluginId, log);
     private bool _disposed;
 
     /// <inheritdoc />
@@ -113,6 +116,18 @@ internal sealed class PluginUiApi(
             : notifications.PostAsync(pluginId, notification, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public bool SupportsPluginStatus => _status is not null;
+
+    /// <inheritdoc />
+    public Task SetPluginStatusAsync(PluginStatus? status, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _status is null
+            ? throw new NotSupportedException("This host does not implement plugin status.")
+            : _status.SetAsync(status, cancellationToken);
+    }
+
     private void RaiseSurfacesChanged()
     {
         try
@@ -144,6 +159,7 @@ internal sealed class PluginUiApi(
         }
         // 插件在停用:它的状态本身就要变,不必再为面板数单独通知一次。
         SurfacesChanged = null;
+        _status?.Dispose();
         foreach (PluginPanel panel in panels)
         {
             _ = panel.CloseAsync();

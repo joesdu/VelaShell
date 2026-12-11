@@ -42,6 +42,8 @@ public static class PluginServiceCollectionExtensions
             ? new PluginNotificationService(center, sp.GetService<Core.Data.IAppDataStore>(),
                 pluginId => sp.GetService<PluginManager>()?.Plugins.FirstOrDefault(p => p.Id == pluginId)?.Manifest?.DisplayName)
             : null!);
+        // 插件在「插件管理」自己那一行上显示的状态:同样是两条路共用一个实例。
+        services.AddSingleton(sp => new PluginStatusService(sp.GetService<Core.Data.IAppDataStore>()));
         services.AddSingleton<PluginManager>(sp =>
         {
             VelaShellStoragePaths paths = sp.GetRequiredService<VelaShellStoragePaths>();
@@ -88,6 +90,7 @@ public static class PluginServiceCollectionExtensions
                 Sftp = sp.GetService<ISftpService>(),
                 UploadPermissions = sp.GetService<PluginPermissionGate>(),
                 Notifications = sp.GetService<PluginNotificationService>(),
+                Statuses = sp.GetService<PluginStatusService>(),
                 Theme = sp.GetService<IThemeService>(),
                 Localization = sp.GetService<ILocalizationService>(),
                 CommandsFactory = sp.GetService<Func<string, IPluginLogger, ICommandsApi>>(),

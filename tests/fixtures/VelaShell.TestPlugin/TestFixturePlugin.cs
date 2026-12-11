@@ -11,6 +11,7 @@ namespace VelaShell.TestPlugin;
 ///     磁盘证据,惰性激活用例正是靠它区分"发现了"与"装载并激活了"。</item>
 ///   <item>注册几条命令 —— 命令 id 进得了宿主的命令表,且
 ///     <c>onCommand:</c> 惰性激活触发得到。</item>
+///   <item>宿主支持时报一句带按钮的插件状态,点按钮换成另一句。</item>
 ///   <item>停用时把状态清干净 —— 隔离进程回收与启停用例会连着激活/停用好几轮。</item>
 /// </list>
 /// 刻意零第三方依赖(只引 SDK):用例大量使用"只复制入口 dll 到临时插件根"的铺法。
@@ -51,6 +52,16 @@ public sealed class TestFixturePlugin : IVelaPlugin
                 var status = await worker.InvokeAsync("status", cancellationToken: token);
                 await context.Storage.SetAsync("worker-pid", status.GetProperty("ProcessId").GetInt32(), token);
             }));
+
+        // 状态按钮的回调捕获着插件上下文:停用后宿主还攥着它的话,ALC 就回收不掉。
+        if (context.Ui.SupportsPluginStatus)
+        {
+            await context.Ui.SetPluginStatusAsync(new()
+            {
+                Text = "fixture ready",
+                Action = new("Refresh", token => context.Ui.SetPluginStatusAsync(new() { Text = "fixture refreshed" }, token))
+            }, cancellationToken);
+        }
     }
 
     /// <inheritdoc />

@@ -79,6 +79,43 @@ public class IsolatedPluginTests
         Assert.AreEqual(PluginState.Deactivated, manager.Plugins.Single().State);
     }
 
+    /// <summary>真子进程里的插件报状态:文字过线、点击送回那个进程跑回调;进程崩了之后那一句灰显、没有按钮。</summary>
+    [TestMethod]
+    public async Task IsolatedPlugin_StatusReachesTheHost_ClicksRunInTheChild_AndACrashDropsTheButton()
+    {
+        StageFixture("isolated");
+        var statuses = new PluginStatusService();
+        await using var manager = new PluginManager(new()
+        {
+            PluginRoots = [_root],
+            DataRootDirectory = _dataRoot,
+            HostVersion = "1.0.0",
+            ActivationTimeout = TimeSpan.FromSeconds(30),
+            IsolatedStartupTimeout = TimeSpan.FromSeconds(60),
+            DeactivationTimeout = TimeSpan.FromSeconds(10),
+            CrashRestartBackoff = [],
+            UiFactory = (id, log) => new PluginStatusTests.StatusUi(statuses.Open(id, log)),
+            Statuses = statuses
+        });
+        await manager.StartAsync();
+        Assert.AreEqual(PluginState.Active, manager.Plugins.Single().State, manager.Plugins.Single().Error);
+        PluginStatusSnapshot shown = statuses.Get(TestFixturePlugin.Id)!;
+        Assert.AreEqual("fixture ready", shown.Text);
+        Assert.AreEqual("Refresh", shown.ActionLabel);
+        Assert.IsTrue(shown.IsLive);
+
+        await statuses.RunActionAsync(TestFixturePlugin.Id, shown.Revision);
+        Assert.IsTrue(await PluginStatusTests.EventuallyAsync(() => statuses.Get(TestFixturePlugin.Id)?.Text == "fixture refreshed"));
+        Assert.IsTrue(statuses.Get(TestFixturePlugin.Id)!.IsLive);
+
+        using (var child = System.Diagnostics.Process.GetProcessById(manager.GetIsolatedProcessId(TestFixturePlugin.Id)!.Value))
+        {
+            child.Kill();
+        }
+        Assert.IsTrue(await PluginStatusTests.EventuallyAsync(() => statuses.Get(TestFixturePlugin.Id) is { IsLive: false }));
+        Assert.AreEqual("fixture refreshed", statuses.Get(TestFixturePlugin.Id)!.Text);
+    }
+
     /// <summary>
     /// 启动预算耗尽时,报出来的必须是"没连上",而不是激活超时。
     /// </summary>

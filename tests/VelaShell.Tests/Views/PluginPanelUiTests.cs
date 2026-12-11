@@ -219,6 +219,26 @@ public sealed class PluginPanelUiTests
         }, CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    /// <summary>进程内插件报状态走它自己那一份会话;插件停用(释放)后灰显、再报抛异常;没有状态服务的宿主如实说不支持。</summary>
+    [TestMethod]
+    public async Task UiApi_PluginStatus_LivesAsLongAsTheActivation()
+    {
+        var statuses = new VelaShell.Infrastructure.Plugins.PluginStatusService();
+        var api = new PluginUiApi("acme.demo", new NullLog(), () => null, statuses: statuses);
+        Assert.IsTrue(api.SupportsPluginStatus);
+
+        await api.SetPluginStatusAsync(new() { Text = "未登录", Action = new("登录", _ => Task.CompletedTask) });
+        Assert.AreEqual("登录", statuses.Get("acme.demo")!.ActionLabel);
+
+        api.Dispose();
+        Assert.IsFalse(statuses.Get("acme.demo")!.IsLive);
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => api.SetPluginStatusAsync(new() { Text = "又亮了" }));
+
+        using var bare = new PluginUiApi("acme.demo", new NullLog(), () => null);
+        Assert.IsFalse(bare.SupportsPluginStatus);
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => bare.SetPluginStatusAsync(null));
+    }
+
     // ---- 独立窗口形态 ----
 
     [TestMethod]

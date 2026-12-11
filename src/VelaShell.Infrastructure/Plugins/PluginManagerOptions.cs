@@ -25,6 +25,12 @@ public sealed class PluginManagerOptions
     /// </summary>
     public PluginNotificationService? Notifications { get; init; }
 
+    /// <summary>
+    /// 插件在「插件管理」那一行上的状态(与界面能力共用同一个实例);卸载插件时经它删掉存下的那一句。
+    /// 缺省时不清理(headless 测试路径)。
+    /// </summary>
+    public PluginStatusService? Statuses { get; init; }
+
     /// <summary>插件发现根目录(按序;同 id 先到先得)。不存在的目录自动跳过。</summary>
     public required IReadOnlyList<string> PluginRoots { get; init; }
 
