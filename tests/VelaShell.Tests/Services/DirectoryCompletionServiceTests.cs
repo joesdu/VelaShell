@@ -224,15 +224,31 @@ public sealed class DirectoryCompletionServiceTests
         DirectoryCompletionTarget mismatched = MakeSshTarget(Guid.NewGuid(), reportedHost: "web02", expectedHost: "web01");
         Assert.IsNull(service.TrySuggestSync("cd ", mismatched, 16));
 
-        // 2) 未确认新鲜度(刚提交过命令尚未回到提示符)
+        // 2) 未确认新鲜度(刚提交过命令尚未回到提示符):相对路径拒绝,但未切会话时绝对路径仍可用
         DirectoryCompletionTarget stale = MakeSshTarget(Guid.NewGuid(), fresh: false);
         Assert.IsNull(service.TrySuggestSync("cd ", stale, 16));
+        DirectoryCompletionResult? absWhileUnconfirmed = service.TrySuggestSync("cd /var/", stale, 16);
+        Assert.IsNotNull(absWhileUnconfirmed, "未切会话时显式绝对路径 cd /var/ 不应被未知 cwd 阻断");
 
-        // 3) 处于 su/sudo 嵌套用户 shell
-        DirectoryCompletionTarget nested = MakeSshTarget(Guid.NewGuid(), nested: true);
-        Assert.IsNull(service.TrySuggestSync("cd ", nested, 16));
+        // 3) 提交过跨会话命令(ssh/docker/python):连绝对路径也必须拦截
+        DirectoryCompletionTarget switched = MakeSshTarget(Guid.NewGuid(), fresh: false) with { HasSessionSwitched = true };
+        Assert.IsNull(service.TrySuggestSync("cd /var/", switched, 16));
 
-        // 4) 本地终端网络映射盘 Z:\ 不枚举
+        // 4) 同机 sudo -i / su - 嵌套用户 shell 仍在同一台机器上,可读目录照常提供候选
+        DirectoryCompletionTarget nestedSameHost = MakeSshTarget(
+            Guid.NewGuid(), cwd: "/etc", nested: true, fileBrowser: _ => ["nginx", "ssh"]);
+        DirectoryCompletionResult? nestedRes = service.TrySuggestSync("cd ", nestedSameHost, 16);
+        Assert.IsNotNull(nestedRes);
+        Assert.AreSequenceEqual(["cd nginx/", "cd ssh/"], nestedRes.Suggestions.Select(x => x.Text).ToArray());
+
+        // 5) 全隐藏目录(如全新 VPS 的 /root 只有 .ssh/.config):空前缀 "cd " 兜底展示隐藏目录
+        DirectoryCompletionTarget hiddenOnlyRoot = MakeSshTarget(
+            Guid.NewGuid(), cwd: "/root", fileBrowser: _ => [".cache", ".config", ".ssh"]);
+        DirectoryCompletionResult? rootRes = service.TrySuggestSync("cd ", hiddenOnlyRoot, 16);
+        Assert.IsNotNull(rootRes);
+        Assert.AreSequenceEqual(["cd .cache/", "cd .config/", "cd .ssh/"], rootRes.Suggestions.Select(x => x.Text).ToArray());
+
+        // 6) 本地终端网络映射盘 Z:\ 不枚举
         DirectoryCompletionTarget localNetDrive = new(
             SessionKey: Guid.NewGuid(),
             SshSessionId: Guid.Empty,

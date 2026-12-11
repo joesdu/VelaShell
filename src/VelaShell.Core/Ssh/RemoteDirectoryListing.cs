@@ -34,37 +34,31 @@ public static class RemoteDirectoryListing
 
     // 脚本正文不含单引号(外层由 QuoteFor 包进单引号)。
     // $1 = 目标目录(或 $4=1 时的相对 ~ 子路径,空串 = $HOME)
-    // $2 = 可选的 fnmatch 名字模式(如 "ng*";空串 = 不过滤)
-    // $3 = 回退循环的最大输出条数(maxEntries + 1)
+    // $2 = 可选的字面量前缀(如 "ng";空串 = 不过滤;直接用参数裁剪比对,无通配符转义坑)
+    // $3 = 最大输出条数(maxEntries + 1)
     // $4 = "1" 表示基于 $HOME 展开,"0" 表示绝对路径
+    // 零外部进程 fork:纯 POSIX sh 通配符 "*/" ".*/" 由 shell 自身只筛目录与指向目录的符号链接,
+    // 兼容 bash / dash / ash(BusyBox) / zsh / ksh / macOS sh,在远端通常 < 2ms 完成。
     private const string DecodeEncodedArgs =
         "LC_ALL=C; export LC_ALL; " +
         "a=$(printf \"$1_\"); b=$(printf \"$2_\"); " +
         "set -- \"${a%_}\" \"${b%_}\" \"$3\" \"$4\"; ";
 
     private const string Body =
-        "trap \"trap - TERM HUP INT; kill 0\" TERM HUP INT; " +
         "if [ \"$4\" = 1 ]; then " +
         "  d=${HOME:-}; [ -n \"$d\" ] || exit 2; " +
         "  if [ -n \"$1\" ]; then d=\"${d%/}/$1\"; fi; " +
         "else d=$1; fi; " +
         "[ -d \"$d\" ] || exit 2; " +
-        "if command -v find >/dev/null 2>&1 && find \"$d\" -maxdepth 0 -exec sh -c : vela-p {} + >/dev/null 2>&1; then " +
-        "  { if [ -n \"$2\" ]; then " +
-        "      find \"$d\" -mindepth 1 -maxdepth 1 \\( -type d -o -type l \\) -name \"$2\" " +
-        "        -exec sh -c \"for p in \\\"\\$@\\\"; do [ -d \\\"\\$p\\\" ] && printf \\\"%s\\\\000\\\" \\\"\\${p##*/}\\\"; done\" vela-cd {} +; " +
-        "    else " +
-        "      find \"$d\" -mindepth 1 -maxdepth 1 \\( -type d -o -type l \\) " +
-        "        -exec sh -c \"for p in \\\"\\$@\\\"; do [ -d \\\"\\$p\\\" ] && printf \\\"%s\\\\000\\\" \\\"\\${p##*/}\\\"; done\" vela-cd {} +; " +
-        "    fi; } & wait; " +
-        "else " +
-        "  ( cd -- \"$d\" 2>/dev/null || exit 2; n=0; " +
-        "    for p in * .*; do " +
-        "      case $p in .|..) continue;; esac; " +
-        "      [ -d \"$p\" ] || continue; " +
-        "      printf \"%s\\000\" \"$p\"; n=$((n+1)); [ \"$n\" -ge \"$3\" ] && break; " +
-        "    done ) & wait; " +
-        "fi";
+        "base=${d%/}; n=0; " +
+        "for p in \"$base\"/*/ \"$base\"/.*/; do " +
+        "  [ -d \"$p\" ] || continue; " +
+        "  b=${p%/}; b=${b##*/}; " +
+        "  case $b in .|..) continue;; esac; " +
+        "  if [ -n \"$2\" ] && [ \"${b#\"$2\"}\" = \"$b\" ]; then continue; fi; " +
+        "  printf \"%s\\000\" \"$b\"; " +
+        "  n=$((n+1)); [ \"$n\" -ge \"$3\" ] && break; " +
+        "done";
 
     /// <summary>
     /// 组装一条单次轻量列目录的 exec 命令。
@@ -101,35 +95,31 @@ public static class RemoteDirectoryListing
             dirArg = directory.TrimEnd('/');
         }
 
-        string patternArg = string.IsNullOrEmpty(namePrefix)
-            ? string.Empty
-            : EscapeFnmatchLiteral(namePrefix) + "*";
+        string prefixArg = namePrefix ?? string.Empty;
 
         bool encodeAsOctal = fileNameEncoding is not null
             || !IsWellFormed(dirArg)
-            || !IsWellFormed(patternArg);
+            || !IsWellFormed(prefixArg);
 
         string script = Body;
         string effectiveDir = dirArg;
-        string effectivePattern = patternArg;
+        string effectivePrefix = prefixArg;
 
         if (encodeAsOctal)
         {
             byte[]? dirBytes = dirArg.Length == 0 ? [] : RemoteFileNameEncoding.EncodeExact(dirArg, fileNameEncoding);
-            byte[]? patternBytes = string.IsNullOrEmpty(namePrefix)
-                ? []
-                : EncodeFnmatchPrefixBytes(namePrefix, fileNameEncoding);
-            if (dirBytes is not null && patternBytes is not null)
+            byte[]? prefixBytes = prefixArg.Length == 0 ? [] : RemoteFileNameEncoding.EncodeExact(prefixArg, fileNameEncoding);
+            if (dirBytes is not null && prefixBytes is not null)
             {
                 script = DecodeEncodedArgs + Body;
                 effectiveDir = Octal(dirBytes);
-                effectivePattern = Octal(patternBytes);
+                effectivePrefix = Octal(prefixBytes);
             }
         }
 
         return $"sh -c {RemoteSearch.QuoteFor(shell, script)} {ScriptName} " +
                $"{RemoteSearch.QuoteFor(shell, effectiveDir)} " +
-               $"{RemoteSearch.QuoteFor(shell, effectivePattern)} " +
+               $"{RemoteSearch.QuoteFor(shell, effectivePrefix)} " +
                $"{limit} {(tildeHome ? "1" : "0")}";
     }
 
@@ -155,40 +145,6 @@ public static class RemoteDirectoryListing
         }
         name = decoded;
         return true;
-    }
-
-    private static string EscapeFnmatchLiteral(string value)
-    {
-        var sb = new StringBuilder(value.Length + 4);
-        foreach (char c in value)
-        {
-            if (c is '\\' or '*' or '?' or '[' or ']')
-            {
-                sb.Append('\\');
-            }
-            sb.Append(c);
-        }
-        return sb.ToString();
-    }
-
-    private static byte[]? EncodeFnmatchPrefixBytes(string prefix, Encoding? encoding)
-    {
-        byte[]? raw = RemoteFileNameEncoding.EncodeExact(prefix, encoding);
-        if (raw is null)
-        {
-            return null;
-        }
-        var output = new List<byte>(raw.Length + 8);
-        foreach (byte b in raw)
-        {
-            if (b is (byte)'\\' or (byte)'*' or (byte)'?' or (byte)'[' or (byte)']')
-            {
-                output.Add((byte)'\\');
-            }
-            output.Add(b);
-        }
-        output.Add((byte)'*');
-        return [.. output];
     }
 
     private static string Octal(byte[] bytes)

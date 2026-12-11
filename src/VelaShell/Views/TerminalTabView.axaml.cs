@@ -709,6 +709,13 @@ public partial class TerminalTabView : UserControl
             && _suggestVm.BuildDirectoryCompletionTarget(CurrentCursorLine(), input) is { } dirTarget
             && dirService.TrySuggestSync(input, dirTarget, DirectoryDisplayLimit) is { } dirResult)
         {
+            if (SuggestLog.IsEnabled(LogLevel.Debug))
+            {
+                SuggestLog.LogDebug(
+                    "[dir-sync] input=\"{Input}\" cwd=\"{Cwd}\" shell={Shell} fresh={Fresh} count={Count} fetch={Fetch}",
+                    input, dirTarget.CurrentWorkingDirectory ?? "<null>", dirTarget.Shell, dirTarget.IsDirectoryContextFresh,
+                    dirResult.Suggestions.Count, dirResult.NeedsRemoteFetch);
+            }
             if (dirResult.Suggestions.Count > 0)
             {
                 ApplyDirectorySuggestions(_suggestSeq, input, dirResult, openActivePanel: activeSelectionOpen, ignoreCaseGhost: !dirTarget.IsCaseSensitive);

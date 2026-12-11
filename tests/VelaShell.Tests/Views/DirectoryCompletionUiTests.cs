@@ -489,6 +489,93 @@ public sealed class DirectoryCompletionUiTests
         }
     });
 
+    /// <summary>
+    /// SSH 实机容错回归:
+    /// 1) 刚连上未收到 OSC 7(或关了目录上报)时借用已打开 SFTP 面板的初始路径 0ms 列出目录;
+    /// 2) 仅发过一次 OSC 7 的 shell(如 bash 5.1 数组 PROMPT_COMMAND / starship / fish)执行普通命令 <c>ls</c> 后不失效;
+    /// 3) 执行 <c>ssh other</c> 这类跨会话命令后立即拦截,防止列错机器。
+    /// </summary>
+    [TestMethod]
+    public Task Ssh_BeforeOsc7_AfterOrdinaryLs_AndAfterNestedSsh_BehavesCorrectly() => Session.RunOnUiAsync(async () =>
+    {
+        Guid sessionId = Guid.NewGuid();
+        ISftpService sftp = Substitute.For<ISftpService>();
+        sftp.HasConnectedClient(sessionId).Returns(true);
+        sftp.TryListSubdirectoryNamesIfConnectedAsync(
+                sessionId, "/root", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<RemoteDirectoryListResult?>(new([".ssh", ".config"], false)));
+        sftp.TryListSubdirectoryNamesIfConnectedAsync(
+                sessionId, "/etc", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<RemoteDirectoryListResult?>(new(["nginx", "systemd"], false)));
+
+        using var control = new VelaTerminalControl();
+        IShellStreamWrapper shell = Substitute.For<IShellStreamWrapper>();
+        shell.CanRead.Returns(false);
+        shell.CanWrite.Returns(true);
+        shell.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await using var tab = new TerminalTabViewModel(control, shell)
+        {
+            SessionId = sessionId,
+            Profile = new SessionProfile { Name = "VPS", Host = "47.100.1.2", Port = 22, Username = "root" },
+            RemoteShellKind = RemoteShellKind.Bash,
+            ConnectionStatus = SessionStatus.Connected,
+            SuggestionProvider = new CommandSuggestionProvider(new CommandHistoryService(null), null),
+            DirectoryCompletion = new DirectoryCompletionService(null, sftp),
+            DirectorySuggestionsEnabled = true,
+            TryGetOpenFileBrowserCurrentPath = () => "/root",
+            TryGetOpenFileBrowserDirectories = path => path == "/root" ? [".ssh", ".config"] : null,
+        };
+
+        var main = new MainWindowViewModel();
+        typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ActiveTerminalTab))!.SetValue(main, tab);
+        var view = new TerminalTabView { DataContext = tab };
+        var window = new Window { Width = 800, Height = 480, DataContext = main, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        control.Focus();
+
+        try
+        {
+            // 1) 未收到任何 OSC 7,且 /root 只有隐藏目录(.ssh/.config):借用 SFTP 初始目录 0ms 列出并出幽灵
+            control.Feed("root@vps:~# "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == ".config/");
+
+            // 2) 收到一次 OSC 7 之后执行普通命令 ls(服务端不再重发 OSC 7):目录补全照常可用
+            control.WriteInput([0x03]);
+            control.Feed("\r\n\x1b]7;file://vps-01/etc\aroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("ls");
+            control.Feed("ls"u8.ToArray());
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            control.Feed("\r\nroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == "nginx/");
+
+            // 3) 执行 ssh other-host 后必须立即挂起(连绝对路径 cd /etc/ 也不给)
+            control.WriteInput([0x03]);
+            control.Feed("\r\nroot@vps:/etc# "u8.ToArray());
+            control.WriteTextInput("ssh other-host");
+            control.Feed("ssh other-host"u8.ToArray());
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            control.Feed("\r\nroot@other:~# "u8.ToArray());
+            control.WriteTextInput("cd /etc/");
+            control.Feed("cd /etc/"u8.ToArray());
+            await Task.Delay(160);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsFalse(view.SuggestPopupOpenForTest, "提交 ssh 跨会话命令后不得继续列外层主机目录");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static async Task WaitAsync(Func<bool> ready)
     {
         for (int i = 0; i < 300 && !ready(); i++)

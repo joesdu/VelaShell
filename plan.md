@@ -4769,5 +4769,11 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **实机反馈跟进修正（同日）**：
   - **本地终端无 OSC 7 / 9;9 时目录不生效**：`AttachLocalShellAsync` 启动时播种初始目录并置新鲜；新增 `IShellStreamWrapper.TryQueryLocalProcessContext` 与 `LocalShellProcessProbe`（Linux 读 `/proc/<pid>/cwd` 与 `tpgid`、macOS 走 `proc_pidinfo` + `tcgetpgrp`、Windows 走 `CreateToolhelp32Snapshot` 检查前台子进程并支持 Git Bash 包装进程一跳追踪）；Windows PowerShell / CMD 默认不发 OSC 且 PowerShell 不改 Win32 `CurrentDirectory`，按需从光标行提示符提取实时盘符路径（`TryExtractWindowsPromptDirectory`，兼容 ConPTY 回显滞后）并辅以本地 `cd` / 盘符切换跟踪；Git Bash 在 Windows 上统一使用 `/` 分隔符并支持 `/g/...` 盘符写法。
   - **Windows 小写输入幽灵消失与 ConPTY 尾随空格错位**：`VelaTerminalControl.SetGhostSuggestion` / `CurrentGhostRemainder` 为不区分大小写的目录补全增加 `ignoreCase` 匹配，并补齐 ConPTY 光标右移跳过空格单元格造成的 `col > line.Length` 缺口。
-  - **SSH 按 IP 地址连接误拒主机名**：SSH 不再拿远端 OS 主机名比对 `Profile.Host`（后者常为 IP 或域名别名），改为优先用探针带回的主机名、否则锁存本会话首次 OSC 7 主机名作基线，中途切换不同主机（嵌套 `ssh`）时照常拦截。
+  - **SSH 按 IP 地址连接误拒主机名与多类远端实机容错**：
+    - SSH 不再拿远端 OS 主机名比对 `Profile.Host`（后者常为 IP 或域名别名），改为优先取探针带回的主机名、否则锁存本会话首次 OSC 7 主机名作基线，中途切换不同主机（嵌套 `ssh`）时照常拦截；
+    - 仅在已确认对端 shell 逐提示符重发 OSC 7 后才对普通命令（`ls`/`pwd`）降新鲜度，避免 bash 5.1 数组 `PROMPT_COMMAND` / starship / oh-my-posh / fish 在普通命令后失效；跨会话命令（`ssh`/`docker`/`kubectl`/`python` 等）仍立即拦截；
+    - 同机 `sudo -i` / `su -`（`NestedShellFollower` 已确认同机非跨主机）不再硬拦截，可读目录照常补全；
+    - 未收到首条 OSC 7（或关了目录上报、Windows OpenSSH）且未切会话时，支持显式绝对路径（`cd /var/`、`cd ~/`）、Windows OpenSSH 提示符提取与已开 SFTP 面板初始家目录零开销回退；
+    - 当目录中仅有隐藏子目录（如全新 VPS 的 `/root` 只有 `.ssh`/`.config`）时，空前缀 `cd ` 兜底展示隐藏目录；
+    - `RemoteDirectoryListing.Body` 改为零外部进程 fork 的纯 POSIX `sh` `*/` `.*/` 通配符列举，`RemoteFetchTimeout` 放宽至 3s（连续超时 3 次再熔断）。
 - **验证**：全解决方案 Debug `-warnaserror` 与 `-p:Features=runtime-async=off`（CS4007 扫描）均 0 警告 0 错误；`VelaShell.Core.Tests`（含 `DirectoryCompletionParserTests` 及真 `sh` 运行 `RemoteDirectoryListing`）全部通过、`VelaShell.Ssh.Tests`（含 `ListSubdirectoryNamesFast_*` 零 STAT 风暴断言）190 通过、`VelaShell.Terminal.Tests` 694 通过、`VelaShell.Infrastructure.Tests` 真实 ConPTY `ConPty_TryQueryLocalProcessContext_DetectsIdleVsRunningChild` 通过、`VelaShell.Tests`（含真实 `cmd.exe` / `powershell.exe` ConPTY 端到端测试、Windows 小写幽灵与 SSH IP 基线测试，`CommandSuggest|i18n|Design|ShortcutCatalog`）99 通过 / 0 跳过 / 0 失败。文档同步 `manual.md` / `manual.en.md` §7.5、`feature-plan.md` 与 `velashell-docs` 交互规格 / 设置审计（zh / en）。

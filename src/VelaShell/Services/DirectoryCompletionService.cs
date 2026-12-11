@@ -27,7 +27,8 @@ public sealed record DirectoryCompletionTarget(
     bool IsDirectoryContextFresh,
     bool IsNestedUserShell,
     Encoding? FileNameEncoding,
-    Func<string, IReadOnlyList<string>?>? TryReadOpenFileBrowser);
+    Func<string, IReadOnlyList<string>?>? TryReadOpenFileBrowser,
+    bool HasSessionSwitched = false);
 
 /// <summary>目录补全查询的结果:展示切片 + 真实命中总数 + 截断标记 + 是否需要继续发后台枚举。</summary>
 public sealed record DirectoryCompletionResult(
@@ -49,7 +50,7 @@ public sealed class DirectoryCompletionService
     internal const int MaxScannedEntriesPerSftpDir = RemoteDirectoryListing.DefaultMaxScannedEntries;
     internal static readonly TimeSpan PositiveCacheTtl = TimeSpan.FromSeconds(45);
     internal static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromSeconds(30);
-    internal static readonly TimeSpan RemoteFetchTimeout = TimeSpan.FromMilliseconds(1000);
+    internal static readonly TimeSpan RemoteFetchTimeout = TimeSpan.FromMilliseconds(3000);
     private static readonly TimeSpan DriveTypeCacheTtl = TimeSpan.FromSeconds(60);
 
     private readonly ISshConnectionService? _sshConnections;
@@ -546,13 +547,25 @@ public sealed class DirectoryCompletionService
     private static bool TryPrepareQuery(string input, DirectoryCompletionTarget target, out DirectoryCompletionQuery query)
     {
         query = default;
-        if (!IsContextTrusted(target))
+        if (!IsContextTrusted(target, out bool allowAbsoluteOnly))
         {
+            if (Log.IsEnabled(LogLevel.Debug))
+            {
+                Log.LogDebug(
+                    "[dir-skip] untrusted local={IsLocal} fresh={Fresh} switched={Switched} host={Host} expected={Expected} cwd={Cwd}",
+                    target.IsLocal, target.IsDirectoryContextFresh, target.HasSessionSwitched,
+                    target.WorkingDirectoryHost ?? "<null>", target.ExpectedHostName ?? "<null>",
+                    target.CurrentWorkingDirectory ?? "<null>");
+            }
             return false;
         }
 
-        string? resolvedCwd = target.IsDirectoryContextFresh ? target.CurrentWorkingDirectory : null;
+        string? resolvedCwd = allowAbsoluteOnly ? null : target.CurrentWorkingDirectory;
         if (!DirectoryCompletionParser.TryParse(input, resolvedCwd, target.Shell, target.IsWindowsFileSystem, out query))
+        {
+            return false;
+        }
+        if (allowAbsoluteOnly && !query.IsAbsolutePath)
         {
             return false;
         }
@@ -573,9 +586,10 @@ public sealed class DirectoryCompletionService
         return true;
     }
 
-    private static bool IsContextTrusted(DirectoryCompletionTarget target)
+    private static bool IsContextTrusted(DirectoryCompletionTarget target, out bool allowAbsoluteOnly)
     {
-        if (target.IsNestedUserShell)
+        allowAbsoluteOnly = false;
+        if (target.HasSessionSwitched)
         {
             return false;
         }
@@ -589,7 +603,7 @@ public sealed class DirectoryCompletionService
             return target.IsDirectoryContextFresh;
         }
 
-        // SSH 会话:若 OSC 7 报回来的主机名与本连接主机不符(例如在 A 机里 ssh B),一律停用。
+        // SSH 会话:若 OSC 7 报回来的主机名与本连接基线主机不符(例如在 A 机里 ssh B),一律停用。
         if (!string.IsNullOrWhiteSpace(target.WorkingDirectoryHost)
             && !string.IsNullOrWhiteSpace(target.ExpectedHostName)
             && !HostsMatch(target.WorkingDirectoryHost, target.ExpectedHostName))
@@ -597,8 +611,15 @@ public sealed class DirectoryCompletionService
             return false;
         }
 
-        // 只要明确处于未确认态(提交过命令尚未回到本机提示符,或刚进入嵌套会话),宁可暂停也不猜错机器。
-        return target.IsDirectoryContextFresh;
+        if (target.IsDirectoryContextFresh)
+        {
+            return true;
+        }
+
+        // 尚未收到过 OSC 7(例如关闭了目录上报、或刚连上还在等 300ms 注入):
+        // 未执行过跨会话命令且未发现主机不匹配时,至少放行显式绝对路径(cd /var/、cd ~/)。
+        allowAbsoluteOnly = true;
+        return true;
     }
 
     /// <summary>比较两个主机名是否指向同一台机器(取首段、忽略大小写、忽略 localhost)。</summary>
@@ -772,32 +793,48 @@ public sealed class DirectoryCompletionService
         var regular = new List<CommandSuggestion>(Math.Min(max, sortedNames.Length));
         int totalMatched = 0;
 
-        for (int i = 0; i < sortedNames.Length; i++)
+        // 若目录中存在普通目录,未输入 '.' 前缀时隐藏 .cache/.git 等点目录;
+        // 但若当前目录下完全没有普通子目录(如全新 Linux 服务器的 /root 只有 .ssh/.config/.local),
+        // 空前缀 "cd " 兜底展示隐藏目录,避免用户看到空结果误以为目录补全失效。
+        for (int pass = 0; pass < 2; pass++)
         {
-            string name = sortedNames[i];
-            if (!showHidden && name.StartsWith('.'))
+            bool includeHidden = showHidden || pass == 1;
+            for (int i = 0; i < sortedNames.Length; i++)
             {
-                // sortedNames 已经把隐藏目录排在最后:未输入 '.' 前缀时遇到第一个隐藏项即可提前结束扫描。
+                string name = sortedNames[i];
+                bool isHidden = name.StartsWith('.');
+                if (!includeHidden && isHidden)
+                {
+                    // sortedNames 已经把隐藏目录排在最后:未输入 '.' 前缀时遇到第一个隐藏项即可提前结束扫描。
+                    break;
+                }
+                if (pass == 1 && !isHidden)
+                {
+                    continue;
+                }
+                if (query.Prefix.Length > 0 && !name.StartsWith(query.Prefix, comparison))
+                {
+                    continue;
+                }
+                string? text = DirectoryCompletionParser.BuildCandidateText(query, name, target.Shell);
+                if (text is null)
+                {
+                    continue;
+                }
+                totalMatched++;
+                if (frecencyBoost is not null && frecencyBoost.TryGetValue(name, out int score))
+                {
+                    boosted ??= [];
+                    boosted.Add((score, new CommandSuggestion(text, null, frequentSource)));
+                }
+                else if (regular.Count < max)
+                {
+                    regular.Add(new CommandSuggestion(text, null, dirSource));
+                }
+            }
+            if (totalMatched > 0 || showHidden || query.Prefix.Length > 0)
+            {
                 break;
-            }
-            if (query.Prefix.Length > 0 && !name.StartsWith(query.Prefix, comparison))
-            {
-                continue;
-            }
-            string? text = DirectoryCompletionParser.BuildCandidateText(query, name, target.Shell);
-            if (text is null)
-            {
-                continue;
-            }
-            totalMatched++;
-            if (frecencyBoost is not null && frecencyBoost.TryGetValue(name, out int score))
-            {
-                boosted ??= [];
-                boosted.Add((score, new CommandSuggestion(text, null, frequentSource)));
-            }
-            else if (regular.Count < max)
-            {
-                regular.Add(new CommandSuggestion(text, null, dirSource));
             }
         }
 
@@ -956,7 +993,7 @@ public sealed class DirectoryCompletionService
 
         public void RecordExecTimeout()
         {
-            if (Interlocked.Increment(ref _consecutiveExecTimeouts) >= 2)
+            if (Interlocked.Increment(ref _consecutiveExecTimeouts) >= 3)
             {
                 ExecDisabled = true;
             }

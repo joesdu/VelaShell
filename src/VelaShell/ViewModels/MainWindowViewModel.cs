@@ -3558,6 +3558,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             terminalTab.SessionId != Guid.Empty && _fileBrowserCache.TryGetValue(terminalTab.SessionId, out FileBrowserViewModel? browser)
                 ? browser.TryGetCachedSubdirectoryNames(path)
                 : null;
+        terminalTab.TryGetOpenFileBrowserCurrentPath = () =>
+            terminalTab.SessionId != Guid.Empty && _fileBrowserCache.TryGetValue(terminalTab.SessionId, out FileBrowserViewModel? browser)
+                ? browser.LoadedCurrentPath
+                : null;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;

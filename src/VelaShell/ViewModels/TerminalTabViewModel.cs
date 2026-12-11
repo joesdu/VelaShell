@@ -313,6 +313,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>尝试从本标签已打开的 SFTP 文件栏零开销读取当前目录的子目录名;不可用时返回 null。</summary>
     public Func<string, IReadOnlyList<string>?>? TryGetOpenFileBrowserDirectories { get; set; }
 
+    /// <summary>尝试从本标签已打开的 SFTP 文件栏零开销读取已加载的当前目录路径;不可用时返回 null。</summary>
+    public Func<string?>? TryGetOpenFileBrowserCurrentPath { get; set; }
+
     /// <summary>本标签专用的目录补全缓存键(本地终端无 SSH SessionId,用它做按标签缓存与关闭回收)。</summary>
     public Guid CompletionScopeId { get; } = Guid.NewGuid();
 
@@ -624,6 +627,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     private string? _sessionBaselineHost;
     private bool _hasOscWorkingDirectory;
+    private bool _hasSessionSwitched;
+    private bool _sawPromptOscAfterCommand;
+    private bool _waitingForOscAfterCommand;
+    private bool _hasSubmittedDirectoryChange;
 
     /// <summary>远端探针带回的主机名(用于核对 OSC 7 主机名,识别嵌套 <c>ssh</c> 切换机器)。</summary>
     public string? RemoteHostName
@@ -681,13 +688,26 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         TerminalWorkingDirectoryHost = reportedHost;
         bool hostCompatible = IsReportedHostCompatible(reportedHost);
         IsDirectoryContextFresh = hostCompatible;
-        if (hostCompatible && !string.IsNullOrEmpty(path))
+        if (hostCompatible)
         {
-            _hasOscWorkingDirectory = true;
-            DirectoryCompletion?.RecordVisit(
-                DirectoryCompletionScopeKey(),
-                path,
-                IsWindowsDirectoryFileSystem());
+            _hasSessionSwitched = false;
+            if (_waitingForOscAfterCommand)
+            {
+                _waitingForOscAfterCommand = false;
+                _sawPromptOscAfterCommand = true;
+            }
+            if (!string.IsNullOrEmpty(path))
+            {
+                _hasOscWorkingDirectory = true;
+                DirectoryCompletion?.RecordVisit(
+                    DirectoryCompletionScopeKey(),
+                    path,
+                    IsWindowsDirectoryFileSystem());
+            }
+        }
+        else
+        {
+            _hasSessionSwitched = true;
         }
 
         // bash/zsh/sh 那几段钩子挂在提示符上,每次回车都会发一遍(即使 cwd 没变;只有 fish 那段
@@ -718,8 +738,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             }
             if (DirectoryCompletionParser.IsSessionSwitchingCommand(command))
             {
+                _hasSessionSwitched = true;
                 IsDirectoryContextFresh = false;
                 return;
+            }
+            if (trimmed.StartsWith("cd", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("pushd", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("popd", StringComparison.OrdinalIgnoreCase))
+            {
+                _hasSubmittedDirectoryChange = true;
             }
             // 未发 OSC 7 / 9;9 的本地 shell(如自定义提示符的 PowerShell / CMD / Git Bash):
             // 提交普通 cd 或盘符切换时顺手推算并更新工作目录(只在本地目录存在时采纳;后续若有提示符路径或内核 cwd 会立即覆盖校正)。
@@ -737,11 +764,19 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
                 }
             }
         }
-        // bash / zsh / POSIX sh 的注入钩子每次画提示符都会重新发一次 OSC 7/633,
-        // 因此每次回车先置未确认,等回到原 shell 提示符再自动翻回 true(零额外探测即可拦住任意阻塞/嵌套程序)。
+        // 若已确认对端 shell 在普通命令返回提示符后确实会重发 OSC 7(如标准 bash/zsh/POSIX sh 钩子),
+        // 则每次回车都先置未确认再由下一个提示符自动翻回 true;若对端 shell 仅在目录变更时发 OSC(如 fish、starship、
+        // bash 5.1+ 数组 PROMPT_COMMAND 等),则普通命令(ls/pwd)不误杀新鲜度,仅靠上面的跨会话命令拦截。
         if (LocalShell is null && RemoteShellKind is RemoteShellKind.Bash or RemoteShellKind.Zsh or RemoteShellKind.PosixSh)
         {
-            IsDirectoryContextFresh = false;
+            if (_sawPromptOscAfterCommand)
+            {
+                IsDirectoryContextFresh = false;
+            }
+            else if (_hasOscWorkingDirectory)
+            {
+                _waitingForOscAfterCommand = true;
+            }
         }
     }
 
@@ -844,6 +879,29 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             }
         }
 
+        string? effectiveCwd = TerminalWorkingDirectory;
+        bool effectiveFresh = IsDirectoryContextFresh;
+
+        if (!isLocal && !_hasSessionSwitched && !_hasOscWorkingDirectory)
+        {
+            // Windows OpenSSH 默认不发 OSC 9;9:直接从光标行提示符(PS C:\...> / C:\...>)读取实时目录。
+            if (isWindowsFs
+                && DirectoryCompletionParser.TryExtractWindowsPromptDirectory(cursorLine, typedInput, out string remoteWinDir))
+            {
+                effectiveCwd = remoteWinDir;
+                effectiveFresh = true;
+            }
+            // 尚未收到首条 OSC 7(例如刚连上正在等 300ms 注入窗口,或用户关了目录上报)且尚未执行过 cd:
+            // 若 SFTP 文件浏览器已加载初始目录,零开销借用该初始目录作为起点。
+            else if (string.IsNullOrWhiteSpace(effectiveCwd)
+                && !_hasSubmittedDirectoryChange
+                && TryGetOpenFileBrowserCurrentPath?.Invoke() is { Length: > 0 } browserCwd)
+            {
+                effectiveCwd = browserCwd;
+                effectiveFresh = true;
+            }
+        }
+
         string? expectedHost = isLocal
             ? Environment.MachineName
             : _sessionBaselineHost;
@@ -863,13 +921,14 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             RemoteShellKind: RemoteShellKind,
             IsWindowsFileSystem: isWindowsFs,
             IsCaseSensitive: isCaseSensitive,
-            CurrentWorkingDirectory: TerminalWorkingDirectory,
+            CurrentWorkingDirectory: effectiveCwd,
             WorkingDirectoryHost: TerminalWorkingDirectoryHost,
             ExpectedHostName: expectedHost,
-            IsDirectoryContextFresh: IsDirectoryContextFresh,
+            IsDirectoryContextFresh: effectiveFresh,
             IsNestedUserShell: IsNestedUserShell,
             FileNameEncoding: isLocal ? null : Core.Sftp.RemoteFileNameEncoding.Resolve(EncodingName),
-            TryReadOpenFileBrowser: isLocal ? null : TryGetOpenFileBrowserDirectories);
+            TryReadOpenFileBrowser: isLocal ? null : TryGetOpenFileBrowserDirectories,
+            HasSessionSwitched: _hasSessionSwitched);
     }
 
     private void UpdateLocalTrackedDirectory(string path, bool isWindowsFs)
@@ -1241,6 +1300,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         IsNestedUserShell = false;
         _sessionBaselineHost = null;
         _hasOscWorkingDirectory = false;
+        _hasSessionSwitched = false;
+        _sawPromptOscAfterCommand = false;
+        _waitingForOscAfterCommand = false;
+        _hasSubmittedDirectoryChange = false;
         DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         TerminalEmulator.PtySizeChanged -= OnPtySizeChanged;
         TerminalEmulator.TypedInput -= OnUserInputForTracker;
@@ -1796,6 +1859,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         IsNestedUserShell = false;
         _sessionBaselineHost = null;
         _hasOscWorkingDirectory = false;
+        _hasSessionSwitched = false;
+        _sawPromptOscAfterCommand = false;
+        _waitingForOscAfterCommand = false;
+        _hasSubmittedDirectoryChange = false;
         DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         ConnectionStatus = SessionStatus.Disconnected;
         FeedDisconnectNotice();

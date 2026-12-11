@@ -64,6 +64,12 @@ public partial class FileBrowserViewModel : ReactiveObject
     private readonly List<RemoteFileInfoViewModel> _allFiles = [];
 
     /// <summary>
+    /// 面板当前可见且已加载条目时返回其所在目录路径(零网络开销);否则返回 <see langword="null" />。仅在 UI 线程调用。
+    /// </summary>
+    internal string? LoadedCurrentPath =>
+        _isVisible && _allFiles.Count > 0 && !string.IsNullOrEmpty(_currentPath) ? _currentPath : null;
+
+    /// <summary>
     /// 若本面板当前正好停在 <paramref name="path" /> 且已加载条目,直接返回其中的子目录名(零网络开销,供终端 <c>cd</c> 补全 L0 复用);
     /// 面板不可见、正在加载或路径不匹配时返回 <see langword="null" />。仅在 UI 线程调用。
     /// </summary>
