@@ -2,6 +2,7 @@ using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Clipboard;
 using VelaShell.PluginSdk.Commands;
 using VelaShell.PluginSdk.Events;
+using VelaShell.PluginSdk.Hosting;
 using VelaShell.PluginSdk.Logging;
 using VelaShell.PluginSdk.Protocols;
 using VelaShell.PluginSdk.RemoteExec;
@@ -21,6 +22,7 @@ namespace VelaShell.Infrastructure.Plugins;
 /// </summary>
 internal sealed class PluginContext : IPluginContext, IDisposable
 {
+    public IPluginWorkers Workers { get; set; } = UnsupportedPluginWorkers.Instance;
     public required string PluginId { get; init; }
     public required string PluginVersion { get; init; }
     public required string DataDirectory { get; init; }

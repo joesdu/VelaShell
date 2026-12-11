@@ -17,7 +17,7 @@
 9. **日志只走 `ILogger`**:不写 `Trace.WriteLine` / `Debug.WriteLine`,不在 `DiagnosticLog.cs` 以外引 `Serilog`。
 10. **`Span` / ref struct 不许跨 `await` 存活**(`runtime-async=on` 下编译器不报 CS4007);headless UI 测试用带返回值的 `Dispatch` 重载。
 11. **改 `src/VelaShell.Ssh/` 或 `src/VelaShell.XServer/` 之前先读各自的 AGENTS.md**(净室规程:不许打开其它 SSH / X 服务端实现的源码)。
-12. **SDK 一律走 NuGet 包**,不做工程引用,不造本地包,不自己定版本号。
+12. **SDK 一律走 NuGet 包**,不做工程引用,不造本地包,不自己定版本号。唯一例外是 `scripts/Test-PluginWorkers.ps1` 的隔离源码副本(见第三节「Worker 源码联调例外」)。
 13. **发 Release**:标题只写版本号,正文一次写完并先归档到 `changelogs/`,发布后不要反复编辑(每次编辑都会再触发一次流水线);正文模板见 `.github/release-changelog-template.md`。
 14. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
 
@@ -158,6 +158,10 @@ Docker 与 `docker-compose.test.yml`,`CrossPlatformPublishTests` 需 `VELASHELL_
 诊断包的脱敏规则认 `[SSH] 用户@主机:端口 closed`,别随手改。`Design/UnifiedLoggingTests` 拦着;设计见
 velashell-docs 的 [`host/architecture.md` §11](https://github.com/VelaShell/velashell-docs/blob/main/zh/host/architecture.md)。
 - 永远不要试图使用Python来执行脚本或者进行什么操作.可以使用PowerShell或C#的单文件脚本的方式来处理.可以参考文档: [https://learn.microsoft.com/zh-cn/dotnet/core/sdk/file-based-apps](https://learn.microsoft.com/zh-cn/dotnet/core/sdk/file-based-apps)
+
+### Worker 源码联调例外(2026-12-11 用户批准)
+
+正式依赖仍只用已发布 SDK。为验证未发布 worker 契约，可显式执行 `pwsh scripts/Test-PluginWorkers.ps1 -SdkSourceRoot ../velashell-plugin-sdk`，它只在 `artifacts/worker-source-tests/<随机目录>/` 的源码副本内替换 SDK/Testing 工程引用，不打包、不安装本地 SDK、不改正式版本或 NuGet 源。`-PrepareOnly` 仅准备副本，`-Filter` 选择回归测试；产物不可用于发布。普通构建未启用此例外，新契约仍需 SDK 发布后再更新正式包引用。测试使用 Debug，真实双进程测试在 Windows 本机执行，macOS/Linux 需另验。
 
 ### 相关仓库
 

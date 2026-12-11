@@ -52,8 +52,11 @@ internal sealed class RemotePluginContext : IPluginContext, IDisposable
         // 生效配色变了就把本进程的明暗基底也跟过去(Fluent 控件模板认的是 ThemeVariant,
         // 它不看 Vela* 令牌)。认 IsDark 而不是解析主题名 —— "tokyo-night" 里既没有 dark
         // 也没有 light,靠字符串匹配的老写法会把它判成"跟随系统"。
-        ThemeHub.Changed += info => PluginHostApp.ApplyHostTheme(info.IsDark);
-        PluginHostApp.ApplyHostTheme(ThemeHub.Current.IsDark);
+        if (!Program.IsWorker) // worker 进程没有 Avalonia
+        {
+            ThemeHub.Changed += info => PluginHostApp.ApplyHostTheme(info.IsDark);
+            PluginHostApp.ApplyHostTheme(ThemeHub.Current.IsDark);
+        }
 
         // 语言/主题事件顺带刷新 HostInfo 的实时值(粗粒度那一档,保留兼容)。
         EventsHub.LocaleChanged += locale => HostInfo.Locale = locale;

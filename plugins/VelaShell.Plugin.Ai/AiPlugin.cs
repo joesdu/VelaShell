@@ -35,7 +35,7 @@ public sealed class AiPlugin : IVelaPlugin
     public BridgeService? Bridge { get; private set; }
 
     /// <summary>对外的 MCP 服务端(设置页保存后调它的 <c>ReloadAsync</c>)。</summary>
-    public McpEndpoint? McpServer { get; private set; }
+    public AiMcpWorkerClient? McpServer { get; private set; }
 
     /// <inheritdoc />
     public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
@@ -61,7 +61,7 @@ public sealed class AiPlugin : IVelaPlugin
     private void StartServices(IPluginContext context, CancellationToken cancellationToken)
     {
         Bridge = new BridgeService(context, _store!);
-        McpServer = new McpEndpoint(context, new McpServerSettingsStore(context), _store);
+        McpServer = new AiMcpWorkerClient(context, _store);
         _ = Task.Run(async () =>
         {
             try

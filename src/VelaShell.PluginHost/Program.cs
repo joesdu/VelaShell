@@ -21,6 +21,15 @@ internal static class Program
 {
     private static readonly TaskCompletionSource<int> ExitCode = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>
+    /// worker 模式要装载的类型完整名(宿主经 <c>VELA_PLUGIN_WORKER_TYPE</c> 传入);普通隔离插件为 null。
+    /// worker 进程不建 Avalonia,也不按 <see cref="VelaPluginAttribute" /> 找入口。
+    /// </summary>
+    internal static string? WorkerType { get; } = Environment.GetEnvironmentVariable("VELA_PLUGIN_WORKER_TYPE");
+
+    /// <summary>本进程是否承载 worker。</summary>
+    internal static bool IsWorker => WorkerType is not null;
+
     [STAThread]
     private static int Main()
     {
@@ -50,6 +59,14 @@ internal static class Program
         // 仍旧排在 Avalonia 就绪之后(它们会在派发线程上开窗口,那要求 Avalonia 已经建好)。
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         Task connected = pipe.ConnectAsync(ConnectTimeoutMilliseconds);
+        if (IsWorker)
+        {
+            // worker 没有界面:不建 Avalonia,主线程直接跑 RPC 直到退出信号。
+            int workerExit = RunAsync(pipe, connected, token, pluginId, pluginVersion, entryPath, dataDirectory)
+                .GetAwaiter().GetResult();
+            Environment.Exit(workerExit);
+            return workerExit;
+        }
 
         // 内建 Avalonia:默认软件渲染 —— 插件面板是轻量界面,不值得每个插件进程
         // 各自映射一整套显卡驱动模块(GPU 后端单进程可多占 ~170MB 常驻)。
@@ -142,7 +159,7 @@ internal static class Program
                         // 装载与激活合并在此:失败以错误应答回宿主(那边标 Failed 并回收本进程)。
                         var loadContext = new PluginAssemblyLoadContext(pluginId, entryPath);
                         Assembly assembly = loadContext.LoadFromAssemblyPath(entryPath);
-                        plugin = (IVelaPlugin)Activator.CreateInstance(PluginEntryLocator.FindEntryType(assembly))!;
+                        plugin = (IVelaPlugin)Activator.CreateInstance(ResolveEntryType(assembly))!;
                         await plugin.ActivateAsync(ready, shutdownSource.Token).ConfigureAwait(false);
                         return null;
                     }
@@ -174,6 +191,16 @@ internal static class Program
                         }
                         return null;
                     }
+                case PluginRpc.WorkerInvoke:
+                    {
+                        if (plugin is not IPluginWorker worker)
+                        {
+                            throw new InvalidOperationException("No active worker.");
+                        }
+                        PluginWorkerInvocation request = Deserialize<PluginWorkerInvocation>(payload)
+                                                         ?? throw new ArgumentException("Missing worker invocation.");
+                        return await worker.InvokeAsync(request.Method, request.Payload, shutdownSource.Token).ConfigureAwait(false);
+                    }
                 case "ping":
                     return "pong";
                 default:
@@ -203,7 +230,10 @@ internal static class Program
         // 主题状态在激活流程前就会下发(宿主握手后立即推送),令牌那一半不依赖上下文。
         if (method == PluginRpc.ThemeTokens && Deserialize<ThemeTokensNotification>(payload) is { } theme)
         {
-            PluginHostThemeTokens.Apply(theme);
+            if (!IsWorker) // 令牌是给 Avalonia 资源的,worker 进程没有
+            {
+                PluginHostThemeTokens.Apply(theme);
+            }
             // 身份那一半要有上下文才有处安放;握手前那一发只有令牌有意义,
             // 身份的初值本来就在握手应答里。
             context?.ThemeHub.OnThemeState(theme);
@@ -234,6 +264,23 @@ internal static class Program
                 context.RemoteExecProxy.OnOutput(line);
                 break;
         }
+    }
+
+    /// <summary>
+    /// 本进程要实例化的入口类型。worker 只认入口程序集里公开、非抽象、实现 <see cref="IPluginWorker" /> 的类型
+    /// —— 类型名来自插件自己,但只能落在它自己的程序集里,不能借此实例化任意类型。
+    /// </summary>
+    private static Type ResolveEntryType(Assembly assembly)
+    {
+        if (WorkerType is not { } workerType)
+        {
+            return PluginEntryLocator.FindEntryType(assembly);
+        }
+        Type? entry = assembly.GetType(workerType, throwOnError: false);
+        return entry is { IsPublic: true, IsAbstract: false } && typeof(IPluginWorker).IsAssignableFrom(entry)
+            ? entry
+            : throw new InvalidOperationException(
+                $"Worker '{workerType}' must be a public, non-abstract IPluginWorker in the plugin entry assembly.");
     }
 
     private static T? Deserialize<T>(JsonElement? payload) where T : class

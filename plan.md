@@ -4724,3 +4724,19 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
   - 另:今天的 `transfer-*.log` 里混进了 04:49 测试跑出来的条目,说明有测试把传输日志写进了真实的日志目录。这个问题本轮没有处理。
 - 验证:宿主传输、队列、重试、并发、浮窗 UI、本地化与设计约束相关的 331 项通过,1 项跳过(原有的符号链接用例);`VelaShell.Core.Tests` 的 SSH / SFTP 部分 1004 项通过,51 项因缺环境早退跳过。没有在真实的慢链路上重新点过。没有在完整界面里实际点过。
 - 文档:`manual.md` / `manual.en.md` §9.3 的「结果与原理」「续传与取消」;velashell-docs 交互与界面规格 §9。
+
+## 412. 插件 worker:界面留在主进程、后台逻辑进独立进程;AI 的对外 MCP 服务端首个迁移 (2026-12-11)
+
+新增进程内 UI + 无 UI PluginHost worker 的混合运行路径，复用命名管道认证、心跳与父进程守望；worker 的能力生命周期单独管理，插件停用回收全部子进程，失败调用不重放。AI 的对外 MCP 监听与工具执行移至 worker，聊天 UI 与 IM 桥接仍在主进程。
+
+为避免先发布契约才能验证设计，新增显式的 `scripts/Test-PluginWorkers.ps1`：只在隔离源码副本中使用 SDK/Testing 工程引用，正式包版本和 NuGet 配置保持不变。契约已随 SDK 3.1.0 发布(VelaShell/velashell-plugin-sdk#69),宿主与 AI 插件的 SDK 引用、AI 插件的 `minSdkVersion` 同步抬到 3.1.0;运行边界与双语开发说明在 velashell-docs 的 `plugins/04-plugin-host.md`、`sdk/sdk-reference.md` 和 `templates/dev-guide.md`(VelaShell/velashell-docs#315)。
+
+审查后修正(同日):
+- worker 业务代码抛出的 `TimeoutException` / `OperationCanceledException` 经 RPC 还原成同类型异常,原实现据此把健康的 worker 杀掉;改为宿主本地计时,只有调用方取消或本地超时才终止进程。
+- 插件停用的清理路径先取消停机令牌再回收 worker(否则要等满启动预算),单个 worker 收尾失败不再中断其余清理。
+- worker 上下文与插件本体共用日志实例,不再拿到协议、工作台与终端视图能力;心跳间隔改用宿主设置;崩溃路径的进程句柄改为恰好释放一次,不在 Exited 回调里释放。
+- worker 里打开面板由「访问 `Ui` 即抛异常」改为 `ShowPanelAsync` 报不支持,消息中心通知照常可用。
+- 对外 MCP 服务端在宿主不支持 worker 时退回进程内运行;线协议方法名与载荷移入 SDK 的 `PluginRpc` / `PluginWorkerInvocation`;补齐公开契约的 XML 文档,全解决方案 0 警告。
+- 联调脚本:要求 PowerShell 7;对原本 `ExcludeAssets=runtime` 的引用设 `Private=false`,插件输出不再夹带 SDK 程序集。
+- `PluginWorkers` 构造参数调整为 `CancellationToken` 在最后(CA1068)。
+- 验证(正式 3.1.0 包):全解决方案 0 警告;`TestCategory=Plugins` 278 项通过、2 项跳过;AI 插件 2283 项通过,7 项 `LocalCommand_*` 失败 —— 本机测试进程启动 WindowsApps 下的 `pwsh.exe` 被拒绝访问,与本次改动无关。只在 Windows 上运行过。
