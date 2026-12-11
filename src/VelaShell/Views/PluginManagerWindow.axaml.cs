@@ -151,6 +151,14 @@ public partial class PluginManagerWindow : Window
         }
     }
 
+    private void PluginStatusAction_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: PluginRowViewModel row } && ViewModel is { } vm)
+        {
+            FireAndForget.Run(() => vm.RunPluginStatusActionAsync(row));
+        }
+    }
+
     private void Uninstall_Click(object? sender, RoutedEventArgs e) => RunPackageOperation(async vm =>
     {
         if (sender is not Control { DataContext: PluginRowViewModel row })

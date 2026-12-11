@@ -7,6 +7,7 @@ using VelaShell.Core.Logging;
 using VelaShell.Core.Resources;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
+using VelaShell.PluginSdk.Ui;
 using VelaShell.PluginSdk.Versioning;
 
 namespace VelaShell.ViewModels;
@@ -188,6 +189,56 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     public string NotificationsToggleTip => Strings.Get("PluginManager_MuteNotificationsTip");
 
     /// <summary>
+    /// 插件自己报的状态(一句文字,外加至多一个按钮);没报过为 <see langword="null" />。
+    /// 就地改、不换行对象:插件可以报得很勤(「索引 80%」「索引 81%」),整行重建会让按下去还没松开的按钮没了。
+    /// </summary>
+    public PluginStatusSnapshot? PluginStatus
+    {
+        get;
+        internal set
+        {
+            if (field == value)
+            {
+                return;
+            }
+            field = value;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(HasPluginStatus));
+            this.RaisePropertyChanged(nameof(PluginStatusText));
+            this.RaisePropertyChanged(nameof(IsPluginStatusWarning));
+            this.RaisePropertyChanged(nameof(IsPluginStatusError));
+            this.RaisePropertyChanged(nameof(IsPluginStatusStale));
+            this.RaisePropertyChanged(nameof(PluginStatusActionText));
+            this.RaisePropertyChanged(nameof(HasPluginStatusAction));
+            this.RaisePropertyChanged(nameof(CanRunPluginStatusAction));
+        }
+    }
+
+    /// <summary>是否有状态可显示。</summary>
+    public bool HasPluginStatus => PluginStatus is not null;
+
+    /// <summary>状态文字(插件自理本地化,按纯文本显示)。</summary>
+    public string PluginStatusText => PluginStatus?.Text ?? "";
+
+    /// <summary>着色:需要留意。</summary>
+    public bool IsPluginStatusWarning => PluginStatus is { IsLive: true, Level: PluginStatusLevel.Warning };
+
+    /// <summary>着色:出错。</summary>
+    public bool IsPluginStatusError => PluginStatus is { IsLive: true, Level: PluginStatusLevel.Error };
+
+    /// <summary>着色:上次留下的那句(插件没激活),灰显。</summary>
+    public bool IsPluginStatusStale => PluginStatus is { IsLive: false };
+
+    /// <summary>状态按钮的文字;没有按钮时为空。</summary>
+    public string PluginStatusActionText => PluginStatus?.ActionLabel ?? "";
+
+    /// <summary>状态旁边有没有按钮。</summary>
+    public bool HasPluginStatusAction => PluginStatus?.ActionLabel is not null;
+
+    /// <summary>状态按钮此刻点不点得动(上一次还没跑完时点不动)。</summary>
+    public bool CanRunPluginStatusAction => PluginStatus is { ActionLabel: not null, IsActionRunning: false };
+
+    /// <summary>
     /// 安装时钉住的发布者公钥指纹;<see langword="null" /> = 这一条没有可核对的身份
     /// (应用自带、命令行旁装、或者装的就是个未签名的包)。
     /// </summary>
@@ -269,6 +320,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     private readonly PluginPermissionGate? _gate;
     private readonly IPluginMarketClient? _market;
     private readonly PluginNotificationService? _notifications;
+    private readonly PluginStatusService? _statuses;
 
     /// <summary>上次问到的商店版本表(按插件 id)。每次刷新列表都拿它比对,不再重新外呼。</summary>
     private IReadOnlyDictionary<string, PluginMarketVersion> _latest =
@@ -277,6 +329,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// <summary>检查更新的重入闸。与界面无关,纯粹是"别把同一个请求发两遍"。</summary>
     private int _checking;
     private int _refreshingPermissions;
+    private int _statusRefreshQueued;
     private bool _disposed;
     private readonly Action _onChanged;
     private readonly Action<string, int> _onDebugAttach;
@@ -440,13 +493,16 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// 插件商店的只读客户端;缺席时整个更新检查不存在(headless 测试与离线部署走这条)。
     /// </param>
     /// <param name="notifications">插件通知(静音开关);缺席时不显示静音入口。</param>
+    /// <param name="statuses">插件自己报的状态;缺席时不显示那一行。</param>
     public PluginManagerViewModel(PluginManager manager, PluginPermissionGate? gate,
-        IPluginMarketClient? market = null, PluginNotificationService? notifications = null)
+        IPluginMarketClient? market = null, PluginNotificationService? notifications = null,
+        PluginStatusService? statuses = null)
     {
         _manager = manager;
         _gate = gate;
         _market = market;
         _notifications = notifications;
+        _statuses = statuses;
         Store = new(manager, market);
         Store.PropertyChanged += (_, e) =>
         {
@@ -459,6 +515,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             SetNotice(Strings.Format("PluginManager_WaitingForDebugger", pluginId, pid));
         _manager.Changed += _onChanged;
         _manager.DebugAttachRequested += _onDebugAttach;
+        _statuses?.Changed += OnPluginStatusChanged;
         _ = ReloadAsync();
         // 打开这个页面的人本来就是来管插件的,此刻问一次商店符合预期;
         // 其余任何时候都不外呼(见 PRIVACY.md 对每一条出站请求的逐条交代)。
@@ -551,6 +608,39 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         }
         await _notifications.SetMutedAsync(row.Id, !row.NotificationsMuted).ConfigureAwait(false);
         await ReloadAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>用户点了某一行状态旁边的按钮:跑插件的回调(后台线程,异常进插件日志)。</summary>
+    public Task RunPluginStatusActionAsync(PluginRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return _statuses is not null && row.PluginStatus is { } status
+            ? _statuses.RunActionAsync(row.Id, status.Revision)
+            : Task.CompletedTask;
+    }
+
+    /// <summary>插件状态变了(任意线程):攒成一次 UI 线程上的刷新,插件报得再勤也不会把派发队列塞满。</summary>
+    private void OnPluginStatusChanged(string pluginId)
+    {
+        if (Interlocked.Exchange(ref _statusRefreshQueued, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                Volatile.Write(ref _statusRefreshQueued, 0);
+                if (!_disposed)
+                {
+                    RefreshPluginStatuses();
+                }
+            });
+        }
+    }
+
+    private void RefreshPluginStatuses()
+    {
+        foreach (PluginRowViewModel row in _allRows)
+        {
+            row.PluginStatus = _statuses?.Get(row.Id);
+        }
     }
 
     /// <summary>卸载某插件(用户安装的)。调用方已确认。</summary>
@@ -695,6 +785,10 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     {
         IReadOnlyList<PluginDescriptor> descriptors = _manager.Plugins;
         var rows = new List<PluginRowViewModel>(descriptors.Count);
+        if (_statuses is not null)
+        {
+            await _statuses.LoadAsync().ConfigureAwait(false);
+        }
         foreach (PluginDescriptor descriptor in descriptors)
         {
             bool grant = _gate is not null && await _gate.HasGrantAsync(descriptor.Id).ConfigureAwait(false);
@@ -730,6 +824,8 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             Store.OnPluginsChanged();
             _allRows = [.. rows.OrderBy(r => r.CanUninstall ? 2 : r.IsDevelopment ? 1 : 0)
                 .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
+            // 在 UI 线程上才取:上面是异步攒的行,攒的那一会儿状态可能又变了。
+            RefreshPluginStatuses();
             IsEmpty = _allRows.Count == 0;
             int updates = _allRows.Count(p => p.CanUpdate);
             HasUpdates = updates > 0;
@@ -827,5 +923,6 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         Store.Dispose();
         _manager.Changed -= _onChanged;
         _manager.DebugAttachRequested -= _onDebugAttach;
+        _statuses?.Changed -= OnPluginStatusChanged;
     }
 }

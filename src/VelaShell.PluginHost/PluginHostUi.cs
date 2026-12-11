@@ -20,12 +20,17 @@ namespace VelaShell.PluginHost;
 /// <para>
 /// 往消息中心发通知走 <c>ui/notify</c>:宿主握手宣告了(<see cref="HandshakeResponse.SupportsNotifications" />)才支持;
 /// 先在本进程用 SDK 的同一套规则校验,不合格的不必过一趟进程边界。发送方由连接绑定,宿主那边不信消息里的任何身份。
+/// 插件管理里的状态同理走 <c>ui/status</c>;按钮的回调留在本进程,点击由 <c>ui/statusAction</c> 通知过来。
 /// </para>
 /// </remarks>
-internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnection rpc, bool supportsNotifications = false)
+internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnection rpc, bool supportsNotifications = false,
+    bool supportsPluginStatus = false, CancellationToken shutdown = default)
     : IUiApi, IDisposable
 {
     private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(30);
+    private readonly HashSet<string> _runningStatusActions = [with(StringComparer.Ordinal)];
+    private long _statusRevision;
+    private PluginStatusAction? _statusAction;
     private readonly Lock _gate = new();
     private readonly List<IPluginPanel> _panels = [];
     private bool _disposed;
@@ -96,6 +101,69 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         UiNotifyResponse? response = await rpc.RequestAsync<UiNotifyResponse>(PluginRpc.UiNotify,
             new UiNotifyRequest(notification), NotifyTimeout, cancellationToken).ConfigureAwait(false);
         return response?.Outcome ?? PluginNotificationOutcome.Unknown;
+    }
+
+    /// <inheritdoc />
+    public bool SupportsPluginStatus => supportsPluginStatus;
+
+    /// <inheritdoc />
+    public async Task SetPluginStatusAsync(PluginStatus? status, CancellationToken cancellationToken = default)
+    {
+        if (!supportsPluginStatus)
+        {
+            throw new NotSupportedException("This host does not implement plugin status.");
+        }
+        status = status?.Normalize();
+        cancellationToken.ThrowIfCancellationRequested();
+        long revision;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            revision = ++_statusRevision;
+            _statusAction = status?.Action;
+        }
+        await rpc.RequestAsync<object>(PluginRpc.UiStatus, UiStatusRequest.From(status, revision), NotifyTimeout,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 用户在宿主那边点了状态按钮:在后台线程跑回调,异常记日志。点的已经不是当前那一份、
+    /// 或同一个按钮的上一次还没跑完时忽略(宿主只发通知,不知道这边跑没跑完,所以防重入在这里)。
+    /// </summary>
+    internal void OnStatusAction(UiStatusActionInvocation invocation)
+    {
+        PluginStatusAction action;
+        lock (_gate)
+        {
+            if (_disposed || invocation.Revision != _statusRevision
+                || _statusAction is not { } current || !_runningStatusActions.Add(current.Label))
+            {
+                return;
+            }
+            action = current;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await action.ExecuteAsync(shutdown).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+            {
+                // 插件在停用。
+            }
+            catch (Exception ex)
+            {
+                log.Error($"Plugin status action '{action.Label}' threw.", ex);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _runningStatusActions.Remove(action.Label);
+                }
+            }
+        });
     }
 
     private static Control RequireControl(object content) =>

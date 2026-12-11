@@ -5,6 +5,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
+using VelaShell.PluginSdk.Logging;
+using VelaShell.PluginSdk.Ui;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
@@ -189,6 +191,114 @@ public sealed class PluginManagerWindowLayoutTests
             vm.FilterText = null;
             Assert.HasCount(4, vm.Plugins);
             Assert.AreEqual("vela.builtin", vm.Plugins[0].Id);
+        }
+        finally { window.Close(); }
+    });
+
+    private sealed class NullLog : IPluginLogger
+    {
+        public void Write(PluginLogLevel level, string message, Exception? exception = null) { }
+    }
+
+    /// <summary>
+    /// 插件自己报的状态:文字与按钮在卡片中段,长了省略、不挤右侧的常用操作;按级别上色;状态一变窗口跟着变,
+    /// 行对象与按钮不换(按下去还没松开的按钮不能没了);点按钮跑插件的回调,跑着时按钮不可用;停用后灰显、没有按钮。
+    /// </summary>
+    [TestMethod]
+    [DataRow(980)]
+    [DataRow(740)]
+    public Task InstalledTab_ShowsThePluginsOwnStatus_AndFollowsItsChanges(double width) => _session.RunOnUiAsync(async () =>
+    {
+        string user = Path.Combine(_root, "plugins");
+        DropPlugin(user, "acme.mail", "Mail", "inProcess");
+        DropPlugin(user, "acme.search", "Search", "inProcess");
+        DropPlugin(user, "acme.quiet", "Quiet", "inProcess");
+        await using PluginManager manager = new(new()
+        {
+            PluginRoots = [user],
+            DataRootDirectory = Path.Combine(_root, "data"),
+            UserPluginRoot = user,
+            HostVersion = "2.0.0"
+        });
+        await manager.StartAsync();
+        var statuses = new PluginStatusService();
+        using PluginStatusSession mail = statuses.Open("acme.mail", new NullLog());
+        using PluginStatusSession search = statuses.Open("acme.search", new NullLog());
+        int clicks = 0;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task SignIn(CancellationToken _)
+        {
+            Interlocked.Increment(ref clicks);
+            return gate.Task;
+        }
+        await mail.SetAsync(new() { Text = "还没登录", Level = PluginStatusLevel.Warning, Action = new("登录 _a", SignIn) });
+        using var vm = new PluginManagerViewModel(manager, null, statuses: statuses);
+        var window = new PluginManagerWindow { DataContext = vm, Width = width, Height = 640 };
+        window.Show();
+        try
+        {
+            async Task SettleAsync(Func<bool> until)
+            {
+                for (int i = 0; i < 100 && !until(); i++)
+                {
+                    await Task.Delay(20);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                window.UpdateLayout();
+            }
+            PluginRowViewModel Row(string id) => vm.Plugins.Single(p => p.Id == id);
+            TextBlock Line(string id) => window.GetVisualDescendants().OfType<TextBlock>()
+                .Single(t => t.Classes.Contains("plugin-status") && t.DataContext is PluginRowViewModel row && row.Id == id);
+            Button[] Buttons(string id) => [.. window.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.DataContext is PluginRowViewModel row && row.Id == id)];
+            Button? Action(string id) => Buttons(id).SingleOrDefault(b => Equals(Grid.GetColumn(b), 1)
+                && b.Parent is Grid grid && grid.Children.OfType<TextBlock>().Any(t => t.Classes.Contains("plugin-status")));
+            Rect BoundsOf(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+
+            await SettleAsync(() => vm.Plugins.Count == 3 && Row("acme.mail").HasPluginStatus);
+            Assert.IsFalse(Line("acme.quiet").IsEffectivelyVisible, "没报过状态的插件不多出一行");
+            PluginRowViewModel mailRow = Row("acme.mail");
+            Assert.AreEqual("还没登录", Line("acme.mail").Text);
+            Assert.Contains("warn", Line("acme.mail").Classes);
+            Button signIn = Action("acme.mail")!;
+            Assert.AreEqual("登录 _a", signIn.GetVisualDescendants().OfType<TextBlock>().Single().Text, "下划线不是访问键");
+            Assert.AreEqual("登录 _a", Avalonia.Automation.AutomationProperties.GetName(signIn));
+
+            signIn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await SettleAsync(() => Volatile.Read(ref clicks) == 1 && !signIn.IsEnabled);
+            Assert.AreEqual(1, clicks);
+            Assert.IsFalse(signIn.IsEnabled, "还没跑完,按钮不可用");
+            gate.SetResult();
+            await SettleAsync(() => signIn.IsEnabled);
+            Assert.IsTrue(signIn.IsEnabled);
+
+            // 从后台线程报(插件多半如此),长文字配长按钮。
+            string longText = new('状', PluginStatus.MaxTextLength);
+            await Task.Run(() => mail.SetAsync(new() { Text = longText, Level = PluginStatusLevel.Error, Action = new("登录 _a", SignIn) }));
+            await Task.Run(() => search.SetAsync(new() { Text = "索引 80%" }));
+            await SettleAsync(() => mailRow.PluginStatusText == longText && Row("acme.search").HasPluginStatus);
+            Assert.AreSame(mailRow, Row("acme.mail"), "状态变了不重建行");
+            Assert.AreSame(signIn, Action("acme.mail"), "按钮也还是那一个");
+            Assert.Contains("err", Line("acme.mail").Classes);
+            Assert.DoesNotContain("warn", Line("acme.mail").Classes);
+            Assert.AreEqual(longText, ToolTip.GetTip(Line("acme.mail")), "省略掉的悬停看全");
+            Assert.IsNull(Action("acme.search"));
+            Rect text = BoundsOf(Line("acme.mail")), button = BoundsOf(signIn);
+            Assert.IsGreaterThan(40d, text.Width, "文字被按钮挤没了");
+            Assert.IsLessThanOrEqualTo(button.X, text.Right);
+            double actions = Buttons("acme.mail").Where(b => b != signIn).Min(b => BoundsOf(b).X);
+            Assert.IsLessThanOrEqualTo(actions, button.Right, "状态按钮压住了右侧的常用操作");
+
+            mail.Dispose();
+            await SettleAsync(() => mailRow.IsPluginStatusStale);
+            Assert.AreEqual(longText, Line("acme.mail").Text);
+            Assert.Contains("stale", Line("acme.mail").Classes);
+            Assert.DoesNotContain("err", Line("acme.mail").Classes);
+            Assert.IsNull(Action("acme.mail"), "没激活就没有按钮");
+
+            await search.SetAsync(null);
+            await SettleAsync(() => !Row("acme.search").HasPluginStatus);
+            Assert.IsFalse(Line("acme.search").IsEffectivelyVisible);
         }
         finally { window.Close(); }
     });

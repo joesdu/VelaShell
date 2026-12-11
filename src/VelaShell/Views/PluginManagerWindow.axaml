@@ -55,6 +55,9 @@
     <Style Selector="TextBlock.status.err">
       <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
     </Style>
+    <Style Selector="TextBlock.status.stale">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+    </Style>
 
     <!-- 插件卡片:悬停时边框提亮一级,告诉用户这一整块是一个对象。 -->
     <Style Selector="Border.plugin-card">
@@ -292,6 +295,22 @@
                                 <TextBlock Text="{Binding AuthorText}" Classes="meta" IsVisible="{Binding HasAuthor}"
                                            TextTrimming="CharacterEllipsis" />
                               </WrapPanel>
+
+                              <!-- 插件自己报的状态:一句纯文本(放不下省略,悬停看全)加至多一个按钮。
+                                   插件没激活时是上次留下的那句:灰显、没有按钮。 -->
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" HorizontalAlignment="Left"
+                                    IsVisible="{Binding HasPluginStatus}">
+                                <TextBlock Text="{Binding PluginStatusText}" Classes="status plugin-status"
+                                           Classes.warn="{Binding IsPluginStatusWarning}" Classes.err="{Binding IsPluginStatusError}"
+                                           Classes.stale="{Binding IsPluginStatusStale}"
+                                           FontSize="{DynamicResource VelaFontSize11}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" ToolTip.Tip="{Binding PluginStatusText}" />
+                                <Button Grid.Column="1" Classes="row-action" IsVisible="{Binding HasPluginStatusAction}"
+                                        IsEnabled="{Binding CanRunPluginStatusAction}" Click="PluginStatusAction_Click"
+                                        AutomationProperties.Name="{Binding PluginStatusActionText}">
+                                  <TextBlock Text="{Binding PluginStatusActionText}" TextTrimming="CharacterEllipsis" MaxWidth="160" />
+                                </Button>
+                              </Grid>
 
                               <!-- 安装时钉住的发布者指纹。清单里的 author 是插件自己写的一行字,谁都能写;
                                    这一行是密码学身份 —— 后续版本换了签名者就装不上去,除非用户再点一次头。
