@@ -267,12 +267,14 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
         HttpListenerResponse response = http.Response;
         if (!IsAllowedHost(request) || !IsAllowedOrigin(request))
         {
+            await DrainBodyAsync(request, cancellationToken).ConfigureAwait(false);
             response.StatusCode = 403;
             await WriteAsync(response, """{"error":"forbidden origin or host"}""", cancellationToken).ConfigureAwait(false);
             return;
         }
         if (!Authorized(request))
         {
+            await DrainBodyAsync(request, cancellationToken).ConfigureAwait(false);
             response.StatusCode = 401;
             response.AddHeader("WWW-Authenticate", "Bearer");
             await WriteAsync(response, """{"error":"unauthorized"}""", cancellationToken).ConfigureAwait(false);
@@ -619,6 +621,33 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
             buffer.Write(chunk, 0, read);
         }
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    /// <summary>
+    /// 拒绝请求前先把正文读掉(最多 <see cref="MaxRequestBytes" />)。Linux/macOS 上的托管 HttpListener
+    /// 遇到没读完的正文会直接关连接,客户端还在发正文就会撞上 Broken pipe,拿不到 401/403。
+    /// </summary>
+    private static async Task DrainBodyAsync(HttpListenerRequest request, CancellationToken cancellationToken)
+    {
+        if (!request.HasEntityBody)
+        {
+            return;
+        }
+        byte[] chunk = new byte[16 * 1024];
+        long total = 0;
+        try
+        {
+            int read;
+            while (total <= MaxRequestBytes
+                   && (read = await request.InputStream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                total += read;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or HttpListenerException or ObjectDisposedException)
+        {
+            // 客户端先断了,照常回拒绝即可
+        }
     }
 
     private async Task EvictIdleSessionsAsync()
