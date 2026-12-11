@@ -148,6 +148,347 @@ public sealed class DirectoryCompletionUiTests
         Assert.IsFalse(h.View.SuggestPopupOpenForTest);
     });
 
+    /// <summary>
+    /// Windows 本地 PowerShell 默认不发 OSC 9;9:应靠初始化目录 + 提示符路径提取列出真实本机目录,
+    /// 支持小写输入(如 <c>cd de</c> → 幽灵 <c>sktop\</c>)、ConPTY 光标右移空格对齐,以及 <c>Alt+Enter</c> 列出真实目录而非纯历史;
+    /// 且当前台存在子进程(如 <c>ssh.exe</c>)时暂停本机目录枚举。
+    /// </summary>
+    [TestMethod]
+    public Task LocalPowerShell_WithoutOsc_ListsRealDirs_SupportsLowercaseGhostAndConPtySpace_AndPausesWithChild() => Session.RunOnUiAsync(async () =>
+    {
+        var tree = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Work"] = ["Desktop", "Documents", "VelaShell"],
+            [@"G:\velashell-labs"] = ["VelaShell", "velashell-docs"],
+        };
+        bool hasForegroundChild = false;
+        var directoryCompletion = new DirectoryCompletionService(
+            sshConnections: null,
+            sftpService: null,
+            localEnumeratorOverride: (path, _, _) => Task.FromResult<RemoteDirectoryListResult?>(
+                tree.TryGetValue(path, out string[]? dirs) ? new(dirs, false) : new([], false)),
+            isLocalDriveAllowedOverride: _ => true);
+
+        using var control = new VelaTerminalControl();
+        IShellStreamWrapper shell = Substitute.For<IShellStreamWrapper>();
+        shell.CanRead.Returns(false);
+        shell.CanWrite.Returns(true);
+        shell.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        shell.TryQueryLocalProcessContext().Returns(_ => new LocalProcessContext(null, hasForegroundChild));
+
+        var history = new CommandHistoryService(null);
+        history.Record("cd /some/old/history");
+
+        await using var tab = new TerminalTabViewModel(control, shell)
+        {
+            LocalShell = new LocalShellInfo("pwsh", "PowerShell", "pwsh.exe -NoLogo"),
+            ConnectionStatus = SessionStatus.Connected,
+            SuggestionProvider = new CommandSuggestionProvider(history, null),
+            DirectoryCompletion = directoryCompletion,
+            DirectorySuggestionsEnabled = true,
+        };
+        tab.InitializeLocalWorkingDirectory(@"C:\Work");
+
+        var main = new MainWindowViewModel();
+        typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ActiveTerminalTab))!.SetValue(main, tab);
+        var view = new TerminalTabView { DataContext = tab };
+        var window = new Window { Width = 800, Height = 480, DataContext = main, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        control.Focus();
+
+        try
+        {
+            // 1) ConPTY 风格回显:输入 "cd ",屏幕写出 "PS C:\Work> cd" 后用 CSI 1 C 右移 1 格跳过空格(单元格 Rune==0)
+            control.Feed(@"PS C:\Work> "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd\x1b[1C"u8.ToArray());
+            await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == @"Desktop\");
+            ListBox list = view.FindControl<ListBox>("SuggestList")!;
+            CommandSuggestion[] items = list.ItemsSource is IEnumerable<CommandSuggestion> src ? [.. src] : [];
+            Assert.AreSequenceEqual([@"cd Desktop\", @"cd Documents\", @"cd VelaShell\"], items.Select(x => x.Text).ToArray());
+
+            // 2) 小写前缀 "cd de" 在 Windows 下仍显示幽灵 "sktop\"
+            control.WriteTextInput("de");
+            control.Feed("de"u8.ToArray());
+            await WaitAsync(() => control.CurrentGhostRemainder() == @"sktop\");
+
+            // 3) Alt+Enter 应列出真实目录,而不是退回旧历史
+            window.KeyPress(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsFalse(view.SuggestPassivePreviewForTest);
+            CommandSuggestion[] activeItems = list.ItemsSource is IEnumerable<CommandSuggestion> activeSrc ? [.. activeSrc] : [];
+            Assert.AreSequenceEqual([@"cd Desktop\"], activeItems.Select(x => x.Text).ToArray());
+
+            // 4) 切目录后提示符变为 "PS G:\velashell-labs> "(无任何 OSC 9;9),直接从提示符提取实时目录
+            control.WriteInput([0x03]);
+            control.Feed("\r\nPS G:\\velashell-labs> "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await WaitAsync(() => control.CurrentGhostRemainder() == @"VelaShell\");
+
+            // 5) 前台跑起子进程(如 ssh.exe)时停止本机目录补全
+            hasForegroundChild = true;
+            control.WriteInput([0x03]);
+            control.Feed("\r\nroot@remote:~$ "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await Task.Delay(160);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsFalse(view.SuggestPopupOpenForTest, "本地终端跑着前台子进程(ssh/wsl)时不应弹出本机目录");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    /// SSH 按 IP 地址连接(如 192.168.1.50)而服务端 OS 主机名为 ubuntu-srv 时不得误拒目录候选;
+    /// 但会话中途 OSC 7 切换为另一台主机(nested ssh → other-box)时必须拦截。
+    /// </summary>
+    [TestMethod]
+    public Task SshConnectedByIp_AcceptsServerHostname_AndRejectsNestedDifferentHost() => Session.RunOnUiAsync(async () =>
+    {
+        Guid sessionId = Guid.NewGuid();
+        ISftpService sftp = Substitute.For<ISftpService>();
+        sftp.HasConnectedClient(sessionId).Returns(true);
+        sftp.TryListSubdirectoryNamesIfConnectedAsync(
+                sessionId, "/srv", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<RemoteDirectoryListResult?>(new(["nginx"], false)));
+
+        using var control = new VelaTerminalControl();
+        IShellStreamWrapper shell = Substitute.For<IShellStreamWrapper>();
+        shell.CanRead.Returns(false);
+        shell.CanWrite.Returns(true);
+        shell.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await using var tab = new TerminalTabViewModel(control, shell)
+        {
+            SessionId = sessionId,
+            Profile = new SessionProfile { Name = "Prod", Host = "192.168.1.50", Port = 22, Username = "root" },
+            RemoteShellKind = RemoteShellKind.Bash,
+            RemoteHostName = null, // 模拟探针未拿到主机名
+            ConnectionStatus = SessionStatus.Connected,
+            SuggestionProvider = new CommandSuggestionProvider(new CommandHistoryService(null), null),
+            DirectoryCompletion = new DirectoryCompletionService(null, sftp),
+            DirectorySuggestionsEnabled = true,
+        };
+
+        var main = new MainWindowViewModel();
+        typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ActiveTerminalTab))!.SetValue(main, tab);
+        var view = new TerminalTabView { DataContext = tab };
+        var window = new Window { Width = 800, Height = 480, DataContext = main, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        control.Focus();
+
+        try
+        {
+            // 服务端报自己的 OS 主机名 ubuntu-srv(与 Profile.Host 的 IP 不同):首次自动锁存为基线,正常工作
+            control.Feed("\x1b]7;file://ubuntu-srv/srv\a$ "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == "nginx/");
+
+            // 会话中途 ssh 进了另一台主机 other-box:与基线 ubuntu-srv 不符,立即拦截
+            control.WriteInput([0x03]);
+            control.Feed("\r\n\x1b]7;file://other-box/srv\a$ "u8.ToArray());
+            control.WriteTextInput("cd ");
+            control.Feed("cd "u8.ToArray());
+            await Task.Delay(160);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsFalse(view.SuggestPopupOpenForTest, "嵌套进入另一台主机后不应再列外层主机的目录");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    /// 真实 Windows ConPTY(cmd.exe) + 真实磁盘目录端到端验证:不靠模拟输出、不发 OSC 9;9,
+    /// 直接键入 <c>cd </c>、小写 <c>cd a</c> 与 <c>Alt+Enter</c> 均应呈现真实本机目录与幽灵补全。
+    /// </summary>
+    [TestMethod]
+    public Task RealConPtyCmd_ListsRealLocalDirectoriesAndGhost() => Session.RunOnUiAsync(async () =>
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("[SKIP] 仅 Windows ConPTY 运行。");
+            return;
+        }
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), "vela-cd-e2e-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "AlphaDir"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "BetaDir"));
+        try
+        {
+            using var control = new VelaTerminalControl();
+            await using var stream = Infrastructure.Pty.ConPtyShellStream.Start("cmd.exe", tempRoot, 100, 30);
+            var history = new CommandHistoryService(null);
+            history.Record("cd /fake/history/only");
+
+            await using var tab = new TerminalTabViewModel(control)
+            {
+                LocalShell = new LocalShellInfo("cmd", "CMD", "cmd.exe"),
+                SuggestionProvider = new CommandSuggestionProvider(history, null),
+                DirectoryCompletion = new DirectoryCompletionService(null, null),
+                DirectorySuggestionsEnabled = true,
+            };
+            await tab.AttachTransportAsync(stream);
+            tab.Start();
+            tab.ConnectionStatus = SessionStatus.Connected;
+            tab.InitializeLocalWorkingDirectory(tempRoot);
+
+            var main = new MainWindowViewModel();
+            typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ActiveTerminalTab))!.SetValue(main, tab);
+            var view = new TerminalTabView { DataContext = tab };
+            var window = new Window { Width = 800, Height = 480, DataContext = main, Content = view };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            control.Focus();
+
+            try
+            {
+                // 等待真实 cmd.exe 画出提示符(包含 tempRoot + ">")
+                await WaitAsync(() => control.GetBufferLine(control.CursorRow).Contains('>'));
+
+                control.WriteTextInput("cd ");
+                await WaitAsync(() => view.SuggestPopupOpenForTest && control.CurrentGhostRemainder() == @"AlphaDir\");
+
+                ListBox list = view.FindControl<ListBox>("SuggestList")!;
+                CommandSuggestion[] items = list.ItemsSource is IEnumerable<CommandSuggestion> src ? [.. src] : [];
+                Assert.AreSequenceEqual([@"cd AlphaDir\", @"cd BetaDir\"], items.Select(x => x.Text).ToArray());
+
+                // 键入小写 "a" → 幽灵续写 "lphaDir\"
+                control.WriteTextInput("a");
+                await WaitAsync(() => control.CurrentGhostRemainder() == @"lphaDir\");
+
+                // Alt+Enter 升格为主动选择态,仍列出真实本机目录而不是历史记录
+                window.KeyPress(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsFalse(view.SuggestPassivePreviewForTest);
+                CommandSuggestion[] active = list.ItemsSource is IEnumerable<CommandSuggestion> actSrc ? [.. actSrc] : [];
+                Assert.AreSequenceEqual([@"cd AlphaDir\"], active.Select(x => x.Text).ToArray());
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    });
+
+    /// <summary>
+    /// 真实 Windows ConPTY(PowerShell) + 真实磁盘目录端到端验证:验证 PSReadLine 回显与提示符提取。
+    /// </summary>
+    [TestMethod]
+    public Task RealConPtyPowerShell_ListsRealLocalDirectoriesAndGhost() => Session.RunOnUiAsync(async () =>
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("[SKIP] 仅 Windows ConPTY 运行。");
+            return;
+        }
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!File.Exists(powershell))
+        {
+            Assert.Inconclusive("[SKIP] 未找到 Windows PowerShell。");
+            return;
+        }
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), "vela-ps-e2e-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "AlphaDir"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "BetaDir"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "VelaUniqueFolder"));
+        try
+        {
+            using var control = new VelaTerminalControl();
+            await using var stream = Infrastructure.Pty.ConPtyShellStream.Start($"\"{powershell}\" -NoLogo -NoProfile", tempRoot, 120, 30);
+            var history = new CommandHistoryService(null);
+            history.Record("cd /fake/history/only");
+
+            await using var tab = new TerminalTabViewModel(control)
+            {
+                LocalShell = new LocalShellInfo("powershell", "Windows PowerShell", powershell),
+                SuggestionProvider = new CommandSuggestionProvider(history, null),
+                DirectoryCompletion = new DirectoryCompletionService(null, null),
+                DirectorySuggestionsEnabled = true,
+            };
+            await tab.AttachTransportAsync(stream);
+            tab.Start();
+            tab.ConnectionStatus = SessionStatus.Connected;
+            tab.InitializeLocalWorkingDirectory(tempRoot);
+
+            var main = new MainWindowViewModel();
+            typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ActiveTerminalTab))!.SetValue(main, tab);
+            var view = new TerminalTabView { DataContext = tab };
+            var window = new Window { Width = 800, Height = 480, DataContext = main, Content = view };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            control.Focus();
+
+            try
+            {
+                // 等待真实 PowerShell 画出 "PS <tempRoot>>" 提示符
+                await WaitAsync(() => control.GetBufferLine(control.CursorRow).Contains("PS ", StringComparison.Ordinal)
+                                   && control.GetBufferLine(control.CursorRow).Contains('>'));
+
+                // 1) 输入 "cd ":即使 PSReadLine 在光标右侧画了它自己的历史预测,被动预览浮层仍应列出真实本机目录
+                control.WriteTextInput("cd ");
+                await WaitAsync(() => view.SuggestPopupOpenForTest);
+
+                ListBox list = view.FindControl<ListBox>("SuggestList")!;
+                CommandSuggestion[] items = list.ItemsSource is IEnumerable<CommandSuggestion> src ? [.. src] : [];
+                Assert.AreSequenceEqual(
+                    [@"cd AlphaDir\", @"cd BetaDir\", @"cd VelaUniqueFolder\"],
+                    items.Select(x => x.Text).ToArray());
+
+                // 2) 输入小写 "velau"(不会撞本机 PSReadLine 历史):幽灵文本应准确显示 "niqueFolder\"
+                control.WriteTextInput("velau");
+                await WaitAsync(() => control.CurrentGhostRemainder() == @"niqueFolder\");
+
+                // 3) Alt+Enter 升格为主动选择态,仍列出真实本机目录而不是历史记录
+                window.KeyPress(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.Alt, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsFalse(view.SuggestPassivePreviewForTest);
+                CommandSuggestion[] active = list.ItemsSource is IEnumerable<CommandSuggestion> actSrc ? [.. actSrc] : [];
+                Assert.AreSequenceEqual([@"cd VelaUniqueFolder\"], active.Select(x => x.Text).ToArray());
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    });
+
     private static async Task WaitAsync(Func<bool> ready)
     {
         for (int i = 0; i < 300 && !ready(); i++)

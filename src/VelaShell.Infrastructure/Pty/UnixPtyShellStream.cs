@@ -81,6 +81,24 @@ public sealed class UnixPtyShellStream : IShellStreamWrapper
         _pty.Resize(size.Columns, size.Rows, size.PixelWidth, size.PixelHeight);
     }
 
+    /// <inheritdoc />
+    public LocalProcessContext? TryQueryLocalProcessContext()
+    {
+        if (_disposed || _pty.IsClosed)
+        {
+            return null;
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            return LocalShellProcessProbe.QueryLinux(_pty.Process.Id);
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            return LocalShellProcessProbe.QueryMacOS(_pty.Process.Id, _pty.TryGetForegroundProcessGroup());
+        }
+        return null;
+    }
+
     /// <summary>释放会话:SIGHUP 给 shell 与前台作业(2 秒不退再 SIGKILL),关闭会话与主端。</summary>
     /// <remarks>
     /// 与 <see cref="ConPtyShellStream" /> 一样,这一份释放本身是同步的(发信号、关句柄),

@@ -79,7 +79,18 @@ public interface IShellStreamWrapper : IAsyncDisposable
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>对端有没有执行;不支持、或者流已经断了时为 <see langword="false" />。</returns>
     Task<bool> SendBreakAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>
+    /// 本地终端进程此刻的实时状态(操作系统级读取,不向终端写入任何字符):工作目录与是否有前台子进程。
+    /// SSH 流与不支持查询的实现返回 <see langword="null" />。
+    /// </summary>
+    LocalProcessContext? TryQueryLocalProcessContext() => null;
 }
+
+/// <summary>本地 shell 进程的操作系统级快照。</summary>
+/// <param name="WorkingDirectory">内核报告的当前工作目录;该平台无法可靠直接读取时(如 Windows PowerShell)为 <see langword="null" />。</param>
+/// <param name="HasForegroundChild">当前是否正有前台子进程运行(如本地 shell 里跑了 <c>ssh</c> / <c>wsl</c> / <c>python</c>)。</param>
+public readonly record struct LocalProcessContext(string? WorkingDirectory, bool HasForegroundChild);
 
 /// <summary>打开 shell 流时附带的一条提示。</summary>
 /// <param name="Text">已本地化的提示文本。</param>

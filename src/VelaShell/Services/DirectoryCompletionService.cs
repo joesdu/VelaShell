@@ -497,7 +497,7 @@ public sealed class DirectoryCompletionService
         return new RemoteDirectoryListResult(names, truncated);
     }
 
-    private bool IsLocalDirectorySafeToEnumerate(string directory)
+    internal bool IsLocalDirectorySafeToEnumerate(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory))
         {

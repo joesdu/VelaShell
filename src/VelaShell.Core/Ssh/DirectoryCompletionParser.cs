@@ -329,13 +329,14 @@ public static class DirectoryCompletionParser
             return false;
         }
 
-        char preferredSeparator = DetermineSeparator(typedArg, isWindowsFileSystem);
+        char preferredSeparator = DetermineSeparator(typedArg, shell, isWindowsFileSystem);
 
         if (!TryResolveTargetDirectory(
                 parentDecoded,
                 currentWorkingDirectory,
                 usesTildeHome,
                 isWindowsFileSystem,
+                shell == DirectoryCompletionShell.Posix,
                 out string targetDirectory,
                 out bool isAbsolute))
         {
@@ -570,9 +571,171 @@ public static class DirectoryCompletionParser
     private static bool IsSeparator(char c, bool isWindows) =>
         isWindows ? c is '/' or '\\' : c == '/';
 
-    private static char DetermineSeparator(string typedArg, bool isWindows)
+    /// <summary>
+    /// 从 Windows 本地终端(PowerShell / CMD)光标所在行的提示符文本提取当前工作目录。
+    /// </summary>
+    /// <remarks>
+    /// Windows PowerShell 不调用 Win32 <c>SetCurrentDirectory</c>,默认也不发 OSC 9;9,
+    /// 但每次画提示符都会在光标前写出 <c>PS C:\路径&gt;</c>(CMD 为 <c>C:\路径&gt;</c>)。
+    /// 仅在本地 Windows 终端上使用,绝不用于 SSH;严格要求盘符路径并拒绝 UNC(<c>\\</c>)与控制字符。
+    /// </remarks>
+    public static bool TryExtractWindowsPromptDirectory(string? cursorLine, string? typedInput, out string directory)
     {
-        if (!isWindows)
+        directory = string.Empty;
+        if (string.IsNullOrWhiteSpace(cursorLine))
+        {
+            return false;
+        }
+
+        string line = cursorLine.TrimEnd();
+        // Windows 文件路径不允许出现 '>'，最后一个 '>' 之后应为空或已键入文本的前缀(容忍 ConPTY 回显滞后 1~N 字符)。
+        int gt = line.LastIndexOf('>');
+        if (gt < 3)
+        {
+            return false;
+        }
+        ReadOnlySpan<char> afterGt = line.AsSpan(gt + 1).Trim();
+        if (!afterGt.IsEmpty)
+        {
+            string typedTrimmed = (typedInput ?? string.Empty).Trim();
+            if (typedTrimmed.Length == 0 || !typedTrimmed.AsSpan().StartsWith(afterGt, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        // 剥掉末尾连续的 '>'(如 PowerShell 嵌套提示 "PS C:\foo>>")
+        int end = gt;
+        while (end > 0 && line[end - 1] == '>')
+        {
+            end--;
+        }
+        ReadOnlySpan<char> body = line.AsSpan(0, end).TrimEnd();
+        if (body.Length < 3)
+        {
+            return false;
+        }
+
+        // 常见形态:
+        //   "PS C:\Users\Joe" / "(venv) PS C:\Users\Joe"
+        //   "PS Microsoft.PowerShell.Core\FileSystem::C:\Users\Joe"
+        //   "C:\Users\Joe" / "(base) C:\Users\Joe"
+        int fsMarker = body.LastIndexOf("FileSystem::", StringComparison.OrdinalIgnoreCase);
+        if (fsMarker >= 0)
+        {
+            body = body[(fsMarker + "FileSystem::".Length)..];
+        }
+        else
+        {
+            int psIdx = body.LastIndexOf("PS ", StringComparison.Ordinal);
+            if (psIdx >= 0 && (psIdx == 0 || char.IsWhiteSpace(body[psIdx - 1])))
+            {
+                body = body[(psIdx + 3)..].TrimStart();
+            }
+            else if (body[0] == '(')
+            {
+                // conda / venv 前缀: "(base) C:\Users\Joe"
+                int closeParen = body.IndexOf(')');
+                if (closeParen > 0 && closeParen + 1 < body.Length)
+                {
+                    body = body[(closeParen + 1)..].TrimStart();
+                }
+            }
+        }
+
+        if (body.Length < 3
+            || !char.IsAsciiLetter(body[0])
+            || body[1] != ':'
+            || body[2] is not ('\\' or '/'))
+        {
+            return false;
+        }
+        foreach (char c in body)
+        {
+            if (c < 0x20 || c == 0x7F || c is '<' or '>' or '|' or '"' or '*' or '?')
+            {
+                return false;
+            }
+        }
+        string candidate = body.ToString();
+        if (candidate.StartsWith(@"\\", StringComparison.Ordinal) || candidate.StartsWith("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        directory = NormalizeWindowsPath(candidate);
+        return true;
+    }
+
+    /// <summary>
+    /// 在不发 OSC 7 / 9;9 且提示符不含路径的本地终端上,根据用户刚提交的 <c>cd</c> / 盘符切换命令推算目标目录。
+    /// 调用方应仅在本地非网络盘且目标目录确实存在时采纳。
+    /// </summary>
+    public static bool TryResolveLocalCdTarget(
+        string? commandLine,
+        string? currentWorkingDirectory,
+        DirectoryCompletionShell shell,
+        bool isWindowsFileSystem,
+        out string resolvedDirectory)
+    {
+        resolvedDirectory = string.Empty;
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return false;
+        }
+        string trimmed = commandLine.Trim();
+        // CMD / PowerShell 裸盘符切换(如 "G:" 或 "d:")
+        if (isWindowsFileSystem
+            && trimmed.Length == 2
+            && char.IsAsciiLetter(trimmed[0])
+            && trimmed[1] == ':')
+        {
+            resolvedDirectory = string.Concat(char.ToUpperInvariant(trimmed[0]).ToString(), @":\");
+            return true;
+        }
+
+        // 归一化 PowerShell 的 Set-Location / sl 到 cd 复用同一套解析
+        string normalizedInput = trimmed;
+        if (shell == DirectoryCompletionShell.PowerShell)
+        {
+            if (trimmed.StartsWith("Set-Location ", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedInput = "cd " + trimmed["Set-Location ".Length..];
+            }
+            else if (trimmed.StartsWith("sl ", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedInput = "cd " + trimmed[3..];
+            }
+        }
+
+        // 把整段参数视为「目录路径/」来解析最终落点
+        char sep = isWindowsFileSystem && shell != DirectoryCompletionShell.Posix ? '\\' : '/';
+        string withTrailingSep = normalizedInput.EndsWith('/') || (isWindowsFileSystem && normalizedInput.EndsWith('\\'))
+            ? normalizedInput
+            : normalizedInput + sep;
+        if (!TryParse(withTrailingSep, currentWorkingDirectory, shell, isWindowsFileSystem, out DirectoryCompletionQuery query))
+        {
+            return false;
+        }
+        if (query.UsesTildeHome)
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                return false;
+            }
+            string sub = query.TargetDirectory.Length > 2 ? query.TargetDirectory[2..] : string.Empty;
+            string combined = string.IsNullOrEmpty(sub) ? home : Path.Combine(home, sub);
+            resolvedDirectory = isWindowsFileSystem ? NormalizeWindowsPath(combined) : NormalizePosixPath(combined);
+            return true;
+        }
+        resolvedDirectory = query.TargetDirectory;
+        return true;
+    }
+
+    private static char DetermineSeparator(string typedArg, DirectoryCompletionShell shell, bool isWindows)
+    {
+        // Git Bash 等运行在 Windows 上的 POSIX shell 中 '\' 是转义符而非路径分隔符,必须始终用 '/'。
+        if (!isWindows || shell is DirectoryCompletionShell.Posix or DirectoryCompletionShell.Fish)
         {
             return '/';
         }
@@ -591,6 +754,7 @@ public static class DirectoryCompletionParser
         string? cwd,
         bool usesTildeHome,
         bool isWindowsFileSystem,
+        bool isMsysPosixOnWindows,
         out string targetDirectory,
         out bool isAbsolute)
     {
@@ -630,6 +794,17 @@ public static class DirectoryCompletionParser
             {
                 isAbsolute = true;
                 targetDirectory = NormalizeWindowsPath(parentDecoded[1..]);
+                return true;
+            }
+            // Git Bash (MSYS2) 盘符写法: /c/Users/... 或 /g/
+            if (isMsysPosixOnWindows
+                && parentDecoded.Length >= 3
+                && parentDecoded[0] == '/'
+                && char.IsAsciiLetter(parentDecoded[1])
+                && parentDecoded[2] == '/')
+            {
+                isAbsolute = true;
+                targetDirectory = NormalizeWindowsPath(string.Concat(parentDecoded.AsSpan(1, 1), ":", parentDecoded.AsSpan(2)));
                 return true;
             }
             // 裸 / 或 \ 相对当前盘符根

@@ -311,4 +311,32 @@ public class ConPtyShellStreamTests
         }
         return false;
     }
+
+    /// <summary>真实 ConPTY 下校验本地进程探针:空闲 cmd 提示符无前台子进程,启动子命令后能检出前台子进程。</summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ConPty_TryQueryLocalProcessContext_DetectsIdleVsRunningChild()
+    {
+        await using var stream = ConPtyShellStream.Start("cmd.exe", workingDirectory: null, columns: 80, rows: 25);
+        _ = await ReadUntilAsync(stream, s => s.Contains('>'), TimeSpan.FromSeconds(15));
+
+        Core.Ssh.LocalProcessContext? idle = stream.TryQueryLocalProcessContext();
+        Assert.IsNotNull(idle);
+        Assert.IsFalse(idle.Value.HasForegroundChild, "空闲 cmd.exe 提示符下不应误判有前台子进程");
+
+        // 启动一个持久几秒的子进程(ping 本机),期间应检出 HasForegroundChild == true
+        stream.WriteLine("ping -n 6 127.0.0.1");
+        bool sawChild = false;
+        for (int i = 0; i < 60; i++)
+        {
+            Core.Ssh.LocalProcessContext? running = stream.TryQueryLocalProcessContext();
+            if (running is { HasForegroundChild: true })
+            {
+                sawChild = true;
+                break;
+            }
+            await Task.Delay(50);
+        }
+        Assert.IsTrue(sawChild, "cmd.exe 运行子进程期间应检出 HasForegroundChild == true");
+    }
 }

@@ -622,10 +622,24 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// </remarks>
     public RemoteShellKind RemoteShellKind { get; set; }
 
-    /// <summary>远端探针带回的主机名(用于核对 OSC 7 主机名,识别嵌套 <c>ssh</c> 切换机器)。</summary>
-    public string? RemoteHostName { get; set; }
+    private string? _sessionBaselineHost;
+    private bool _hasOscWorkingDirectory;
 
-    /// <summary>该终端 shell 当前工作目录(经 OSC 7 / 633 / 1337 / 9;9 上报);未知/未上报时为 null。</summary>
+    /// <summary>远端探针带回的主机名(用于核对 OSC 7 主机名,识别嵌套 <c>ssh</c> 切换机器)。</summary>
+    public string? RemoteHostName
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                _sessionBaselineHost = value;
+            }
+        }
+    }
+
+    /// <summary>该终端 shell 当前工作目录(经 OSC 7 / 633 / 1337 / 9;9 上报,或本地终端实时探测/提示符同步);未知时为 null。</summary>
     public string? TerminalWorkingDirectory { get; private set; }
 
     /// <summary>最近一次工作目录上报所带的主机名(OSC 7);空主机或无主机方言为 null。</summary>
@@ -636,6 +650,23 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     /// <summary>当前前台是否处于 <c>su</c> / <c>sudo -i</c> 一类非登录嵌套用户 shell。</summary>
     public bool IsNestedUserShell { get; private set; }
+
+    /// <summary>
+    /// 本地终端启动后播种初始工作目录:Windows PowerShell / CMD / Git Bash 与未配 OSC 7 的本地 bash/zsh
+    /// 默认不发目录上报序列,先以启动目录为基线,随后结合内核进程探测与提示符文本保持实时同步。
+    /// </summary>
+    internal void InitializeLocalWorkingDirectory(string? workingDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            return;
+        }
+        TerminalWorkingDirectory = workingDirectory;
+        TerminalWorkingDirectoryHost = null;
+        _hasOscWorkingDirectory = false;
+        IsDirectoryContextFresh = true;
+        IsNestedUserShell = false;
+    }
 
     /// <summary>终端 shell 工作目录【变化】时触发(去重:同值不重复触发)。参数为绝对路径。</summary>
     public event Action<string>? WorkingDirectoryChanged;
@@ -652,6 +683,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         IsDirectoryContextFresh = hostCompatible;
         if (hostCompatible && !string.IsNullOrEmpty(path))
         {
+            _hasOscWorkingDirectory = true;
             DirectoryCompletion?.RecordVisit(
                 DirectoryCompletionScopeKey(),
                 path,
@@ -689,6 +721,21 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
                 IsDirectoryContextFresh = false;
                 return;
             }
+            // 未发 OSC 7 / 9;9 的本地 shell(如自定义提示符的 PowerShell / CMD / Git Bash):
+            // 提交普通 cd 或盘符切换时顺手推算并更新工作目录(只在本地目录存在时采纳;后续若有提示符路径或内核 cwd 会立即覆盖校正)。
+            if (LocalShell is not null && !_hasOscWorkingDirectory)
+            {
+                bool isWindowsFs = IsWindowsDirectoryFileSystem();
+                DirectoryCompletionShell localShellKind = DirectoryCompletionParser.FromLocalShellId(LocalShell.Id);
+                if (DirectoryCompletionParser.TryResolveLocalCdTarget(
+                        command, TerminalWorkingDirectory, localShellKind, isWindowsFs, out string nextDir)
+                    && DirectoryCompletion?.IsLocalDirectorySafeToEnumerate(nextDir) == true
+                    && Directory.Exists(nextDir))
+                {
+                    TerminalWorkingDirectory = nextDir;
+                    DirectoryCompletion.RecordVisit(DirectoryCompletionScopeKey(), nextDir, isWindowsFs);
+                }
+            }
         }
         // bash / zsh / POSIX sh 的注入钩子每次画提示符都会重新发一次 OSC 7/633,
         // 因此每次回车先置未确认,等回到原 shell 提示符再自动翻回 true(零额外探测即可拦住任意阻塞/嵌套程序)。
@@ -704,10 +751,19 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         {
             return DirectoryCompletionService.IsLocalHostName(reportedHost);
         }
-        string? expected = !string.IsNullOrWhiteSpace(RemoteHostName) ? RemoteHostName : Profile?.Host;
-        return string.IsNullOrWhiteSpace(reportedHost)
-            || string.IsNullOrWhiteSpace(expected)
-            || DirectoryCompletionService.HostsMatch(reportedHost, expected);
+        if (string.IsNullOrWhiteSpace(reportedHost))
+        {
+            return true;
+        }
+        // SSH 会话绝不能拿 OS 主机名去比对 Profile.Host(后者常为 IP 地址或域名别名):
+        // 若探针带回了主机名就用探针结论,否则锁存本会话首次收到的 OSC 7 主机名作为基线,
+        // 中途变为其他主机(ssh hostB)时即可准确识别并拦截。
+        if (string.IsNullOrWhiteSpace(_sessionBaselineHost))
+        {
+            _sessionBaselineHost = reportedHost;
+            return true;
+        }
+        return DirectoryCompletionService.HostsMatch(reportedHost, _sessionBaselineHost);
     }
 
     private bool IsWindowsDirectoryFileSystem()
@@ -738,7 +794,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     }
 
     /// <summary>为 <see cref="DirectoryCompletionService" /> 组装本标签此刻的目录补全目标上下文。</summary>
-    internal DirectoryCompletionTarget? BuildDirectoryCompletionTarget()
+    internal DirectoryCompletionTarget? BuildDirectoryCompletionTarget(string? cursorLine = null, string? typedInput = null)
     {
         if (!DirectorySuggestionsEnabled || DirectoryCompletion is null || !IsConnected)
         {
@@ -759,9 +815,38 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             ? OperatingSystem.IsLinux()
             : !isWindowsFs;
 
+        if (isLocal)
+        {
+            // 按需做一次轻量进程检查:若本地 shell 正在跑前台子进程(ssh.exe / wsl.exe / python / vim),立即跳过本地枚举;
+            // 若无子进程,则确认已回到本地提示符(支持退出 ssh 后自动恢复),并在 Linux/macOS 上直接拿到内核真实 cwd。
+            if (ShellStream?.TryQueryLocalProcessContext() is { } localProc)
+            {
+                if (localProc.HasForegroundChild)
+                {
+                    return null;
+                }
+                IsDirectoryContextFresh = true;
+                if (!string.IsNullOrWhiteSpace(localProc.WorkingDirectory))
+                {
+                    UpdateLocalTrackedDirectory(localProc.WorkingDirectory, isWindowsFs);
+                }
+            }
+
+            // Windows PowerShell / CMD 默认不发 OSC 9;9 且 PowerShell 不改 Win32 CurrentDirectory,
+            // 直接从光标行提示符(如 "PS G:\velashell-labs> " / "C:\Users\Joe>")读取实时目录。
+            if (isWindowsFs
+                && !_hasOscWorkingDirectory
+                && shell is DirectoryCompletionShell.PowerShell or DirectoryCompletionShell.Cmd
+                && DirectoryCompletionParser.TryExtractWindowsPromptDirectory(cursorLine, typedInput, out string promptDir))
+            {
+                IsDirectoryContextFresh = true;
+                UpdateLocalTrackedDirectory(promptDir, isWindowsFs: true);
+            }
+        }
+
         string? expectedHost = isLocal
             ? Environment.MachineName
-            : (!string.IsNullOrWhiteSpace(RemoteHostName) ? RemoteHostName : Profile?.Host);
+            : _sessionBaselineHost;
 
         string? hostDisplay = Profile is { } profile
             ? (string.IsNullOrWhiteSpace(profile.Username) ? profile.Host : $"{profile.Username}@{profile.Host}")
@@ -785,6 +870,16 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             IsNestedUserShell: IsNestedUserShell,
             FileNameEncoding: isLocal ? null : Core.Sftp.RemoteFileNameEncoding.Resolve(EncodingName),
             TryReadOpenFileBrowser: isLocal ? null : TryGetOpenFileBrowserDirectories);
+    }
+
+    private void UpdateLocalTrackedDirectory(string path, bool isWindowsFs)
+    {
+        StringComparison cmp = isWindowsFs ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!string.Equals(TerminalWorkingDirectory, path, cmp))
+        {
+            TerminalWorkingDirectory = path;
+            DirectoryCompletion?.RecordVisit(DirectoryCompletionScopeKey(), path, isWindowsFs);
+        }
     }
 
     /// <summary>
@@ -1144,6 +1239,8 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         IsConnected = false;
         IsDirectoryContextFresh = false;
         IsNestedUserShell = false;
+        _sessionBaselineHost = null;
+        _hasOscWorkingDirectory = false;
         DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         TerminalEmulator.PtySizeChanged -= OnPtySizeChanged;
         TerminalEmulator.TypedInput -= OnUserInputForTracker;
@@ -1697,6 +1794,8 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         _disconnectedOverlayDismissed = false;
         IsDirectoryContextFresh = false;
         IsNestedUserShell = false;
+        _sessionBaselineHost = null;
+        _hasOscWorkingDirectory = false;
         DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         ConnectionStatus = SessionStatus.Disconnected;
         FeedDisconnectNotice();

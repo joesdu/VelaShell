@@ -118,6 +118,12 @@ public sealed class ConPtyShellStream : IShellStreamWrapper
         _pty.Resize(size.Columns, size.Rows);
     }
 
+    /// <inheritdoc />
+    public LocalProcessContext? TryQueryLocalProcessContext() =>
+        _disposed || _pty.IsConsoleClosed
+            ? null
+            : LocalShellProcessProbe.QueryWindows(_pty.Process.Id);
+
     /// <summary>释放会话:优先经 Job Object 秒杀整棵进程树,关闭伪控制台与管道句柄。</summary>
     /// <remarks>
     /// 这一份释放**本来就是同步的** —— 全是内核句柄操作,没有一处要等的 I/O。

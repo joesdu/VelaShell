@@ -706,12 +706,12 @@ public partial class TerminalTabView : UserControl
         // 命中即刻就地刷新被动预览列表与幽灵文本(零网络、零闪烁),未命中父目录时才进 90ms 防抖异步列举。
         bool activeSelectionOpen = SuggestPopup.IsOpen && !_suggestPassivePreview;
         if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
-            && _suggestVm.BuildDirectoryCompletionTarget() is { } dirTarget
+            && _suggestVm.BuildDirectoryCompletionTarget(CurrentCursorLine(), input) is { } dirTarget
             && dirService.TrySuggestSync(input, dirTarget, DirectoryDisplayLimit) is { } dirResult)
         {
             if (dirResult.Suggestions.Count > 0)
             {
-                ApplyDirectorySuggestions(_suggestSeq, input, dirResult, openActivePanel: activeSelectionOpen);
+                ApplyDirectorySuggestions(_suggestSeq, input, dirResult, openActivePanel: activeSelectionOpen, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
                 if (dirResult.NeedsRemoteFetch)
                 {
                     ScheduleDirectoryFetch(input, openActivePanel: activeSelectionOpen);
@@ -721,8 +721,9 @@ public partial class TerminalTabView : UserControl
             if (dirResult.NeedsRemoteFetch)
             {
                 // 目标父目录尚未进缓存:保留当前合法或已开弹层等待防抖落地(避免先关后开闪烁),只清掉已失配的幽灵。
+                StringComparison ghostCmp = dirTarget.IsCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
                 if (_ghostFull is not { } full || full.Length <= input.Length
-                    || !full.StartsWith(input, StringComparison.Ordinal))
+                    || !full.StartsWith(input, ghostCmp))
                 {
                     ClearGhost();
                 }
@@ -790,10 +791,26 @@ public partial class TerminalTabView : UserControl
         }, TimeSpan.FromMilliseconds(SuggestDebounceMs));
     }
 
+    private string? CurrentCursorLine()
+    {
+        if (_termControl is null)
+        {
+            return null;
+        }
+        try
+        {
+            return _termControl.GetBufferLine(_termControl.CursorRow);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private async Task UpdateDirectorySuggestionsAsync(string prefix, bool openActivePanel)
     {
         if (_suggestVm is not { DirectoryCompletion: { } dirService } owner
-            || owner.BuildDirectoryCompletionTarget() is not { } target)
+            || owner.BuildDirectoryCompletionTarget(CurrentCursorLine(), prefix) is not { } target)
         {
             return;
         }
@@ -802,6 +819,7 @@ public partial class TerminalTabView : UserControl
         var queryCancellation = new CancellationTokenSource();
         _suggestCancellation = queryCancellation;
         CancellationToken token = queryCancellation.Token;
+        bool ignoreCaseGhost = !target.IsCaseSensitive;
         try
         {
             DirectoryCompletionResult? result = await dirService
@@ -815,7 +833,7 @@ public partial class TerminalTabView : UserControl
             {
                 if (result is { Suggestions.Count: > 0 })
                 {
-                    ApplyDirectorySuggestions(seq, prefix, result, openActivePanel);
+                    ApplyDirectorySuggestions(seq, prefix, result, openActivePanel, ignoreCaseGhost);
                     return;
                 }
                 if (seq != _suggestSeq || prefix != EffectiveInput())
@@ -860,7 +878,7 @@ public partial class TerminalTabView : UserControl
         }
     }
 
-    private void ApplyDirectorySuggestions(int seq, string prefix, DirectoryCompletionResult result, bool openActivePanel)
+    private void ApplyDirectorySuggestions(int seq, string prefix, DirectoryCompletionResult result, bool openActivePanel, bool ignoreCaseGhost)
     {
         if (seq != _suggestSeq || prefix != EffectiveInput())
         {
@@ -920,7 +938,7 @@ public partial class TerminalTabView : UserControl
             // 被动预览态:光标后照常画首项幽灵(→ / End 一键接受),列表在下方只做视觉预览与鼠标点选,
             // SelectedIndex 保持 -1,绝不抢占 shell 的 ↑↓ / Enter / Tab / Esc。
             _suggestPassivePreview = true;
-            ApplyGhost(prefix, items);
+            ApplyGhost(prefix, items, ignoreCase: ignoreCaseGhost);
             SuggestList.ItemsSource = items;
             SuggestList.SelectedIndex = -1;
         }
@@ -1111,28 +1129,29 @@ public partial class TerminalTabView : UserControl
     }
 
     /// <summary>
-    /// 幽灵文本模式:取首个与当前输入严格同前缀(区分大小写——剩余部分要原样写入
-    /// shell)且更长的候选,把剩余部分叠画在光标后;无合格候选则清除。
+    /// 幽灵文本模式:取首个与当前输入同前缀(常规命令区分大小写,Windows / macOS 目录补全允许忽略大小写)
+    /// 且更长的候选,把剩余部分叠画在光标后;无合格候选则清除。
     /// </summary>
-    private void ApplyGhost(string input, IReadOnlyList<CommandSuggestion> items)
+    private void ApplyGhost(string input, IReadOnlyList<CommandSuggestion> items, bool ignoreCase = false)
     {
         if (_termControl is null || input.Length == 0)
         {
             ClearGhost();
             return;
         }
+        StringComparison comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (CommandSuggestion item in items)
         {
             if (
                 item.Text.Length > input.Length
-                && item.Text.StartsWith(input, StringComparison.Ordinal)
+                && item.Text.StartsWith(input, comparison)
             )
             {
                 _ghostFull = item.Text;
                 _ghostSuggestion = item;
                 // 只交完整候选;剩余部分由控件每帧按屏上"光标左侧已回显文本"现算(见
                 // CurrentGhostRemainder),不再逐键回推,故键入/退格/空格均恒贴光标、不受回显延迟影响。
-                _termControl.SetGhostSuggestion(item.Text);
+                _termControl.SetGhostSuggestion(item.Text, ignoreCase);
                 if (SuggestLog.IsEnabled(LogLevel.Debug))
                 {
                     SuggestLog.LogDebug("[ghost] \"{Text}\" remainder {Value} chars", item.Text, item.Text.Length - input.Length);
@@ -1208,12 +1227,12 @@ public partial class TerminalTabView : UserControl
                 _suppressedInput = null;
                 string current = EffectiveInput();
                 if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
-                    && _suggestVm.BuildDirectoryCompletionTarget() is { } dirTarget
+                    && _suggestVm.BuildDirectoryCompletionTarget(CurrentCursorLine(), current) is { } dirTarget
                     && dirService.TrySuggestSync(current, dirTarget, DirectoryDisplayLimit) is { } dirResult)
                 {
                     if (dirResult.Suggestions.Count > 0)
                     {
-                        ApplyDirectorySuggestions(_suggestSeq, current, dirResult, openActivePanel: true);
+                        ApplyDirectorySuggestions(_suggestSeq, current, dirResult, openActivePanel: true, ignoreCaseGhost: !dirTarget.IsCaseSensitive);
                         if (dirResult.NeedsRemoteFetch)
                         {
                             _ = UpdateDirectorySuggestionsAsync(current, openActivePanel: true);

@@ -1639,18 +1639,25 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     // 光标原子刷新,本质相同的不变式:所见即缓冲)。
 
     private string? _ghostFull;
+    private bool _ghostIgnoreCase;
 
     /// <summary>当前是否有生效的幽灵候选。</summary>
     public bool HasGhost => _ghostFull is not null;
 
     /// <summary>设置完整补全候选(fish 语义:必为当前输入的严格更长同前缀候选)。</summary>
-    public void SetGhostSuggestion(string full)
+    /// <param name="full">完整候选文本。</param>
+    /// <param name="ignoreCase">
+    /// 是否忽略大小写比对已回显前缀(Windows / macOS 目录补全用:敲小写 <c>cd de</c> 时可续画出 <c>sktop\</c>)。
+    /// 常规命令补全默认为 <see langword="false" />(区分大小写)。
+    /// </param>
+    public void SetGhostSuggestion(string full, bool ignoreCase = false)
     {
-        if (_ghostFull == full)
+        if (_ghostFull == full && _ghostIgnoreCase == ignoreCase)
         {
             return;
         }
         _ghostFull = full;
+        _ghostIgnoreCase = ignoreCase;
         InvalidateTerminal();
     }
 
@@ -1662,6 +1669,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             return;
         }
         _ghostFull = null;
+        _ghostIgnoreCase = false;
         InvalidateTerminal();
     }
 
@@ -1695,15 +1703,24 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             return null;
         }
 
+        // Windows ConPTY / PSReadLine 输入尾随空格(如 "cd ")时常经光标右移跳过空格单元格,
+        // 留下的单元格 Rune==0 会被 GetText() 裁掉;把光标左侧缺失的空格补齐再求重叠,
+        // 避免把 "cd " 错匹配成 "cd" 而多吐出一个前导空格。
+        if (col > line.Length && col - line.Length <= 16)
+        {
+            line += new string(' ', col - line.Length);
+        }
+
         // 光标左侧已回显文本(1 单元格≈1 字符,与 HasTextRightOfCursor 等既有假设一致)。
         int before = Math.Min(col, line.Length);
         // 最长 k:line 的末 k 字符 == full 的前 k 字符。先求最长(含 k==full.Length),
         // 再判定:k==full.Length 表示候选已被完整键入 → 无剩余(返回 null),绝不回退到
         // 更短的偶合后缀(否则 "abcabc" 键满后会误显 "abc")。
+        StringComparison comparison = _ghostIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         int max = Math.Min(full.Length, before);
         for (int k = max; k >= 1; k--)
         {
-            if (string.CompareOrdinal(line, before - k, full, 0, k) == 0)
+            if (line.AsSpan(before - k, k).Equals(full.AsSpan(0, k), comparison))
             {
                 return k < full.Length ? full[k..] : null;
             }

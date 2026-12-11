@@ -690,6 +690,32 @@ internal sealed unsafe partial class UnixPseudoTerminal
         }
     }
 
+    /// <summary>查询控制终端此刻的前台进程组号;已关闭或失败返回 -1。</summary>
+    public int TryGetForegroundProcessGroup()
+    {
+        if (IsClosed || _master.IsInvalid || _master.IsClosed)
+        {
+            return -1;
+        }
+        bool addedRef = false;
+        try
+        {
+            _master.DangerousAddRef(ref addedRef);
+            return Native.TcGetPgrp((int)_master.DangerousGetHandle());
+        }
+        catch (ObjectDisposedException)
+        {
+            return -1;
+        }
+        finally
+        {
+            if (addedRef)
+            {
+                _master.DangerousRelease();
+            }
+        }
+    }
+
     /// <summary>libc 绑定与各平台常量。只覆盖 Linux(glibc / musl,x64 / arm64)与 macOS(x64 / arm64)。</summary>
     private static partial class Native
     {

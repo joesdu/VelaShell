@@ -220,6 +220,58 @@ public sealed class DirectoryCompletionParserTests
         }
     }
 
+    [TestMethod]
+    public void TryExtractWindowsPromptDirectory_ParsesPowerShellAndCmdPrompts_EvenWithEchoLag()
+    {
+        Assert.IsTrue(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"PS C:\Users\Joe> cd ", "cd ", out string ps1));
+        Assert.AreEqual(@"C:\Users\Joe", ps1);
+
+        // ConPTY 回显滞后:键入了 "cd ",屏幕上还只回显到 "c"
+        Assert.IsTrue(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"PS G:\velashell-labs> c", "cd ", out string psLag));
+        Assert.AreEqual(@"G:\velashell-labs", psLag);
+
+        Assert.IsTrue(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"(venv) PS Microsoft.PowerShell.Core\FileSystem::D:\Work>> cd a", "cd ab", out string psProvider));
+        Assert.AreEqual(@"D:\Work", psProvider);
+
+        Assert.IsTrue(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"C:\Windows\System32>cd ", "cd ", out string cmd));
+        Assert.AreEqual(@"C:\Windows\System32", cmd);
+
+        Assert.IsFalse(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            "root@ubuntu:~$ cd ", "cd ", out _));
+        Assert.IsFalse(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"PS \\server\share> cd ", "cd ", out _));
+        Assert.IsFalse(DirectoryCompletionParser.TryExtractWindowsPromptDirectory(
+            @"PS C:\Work> echo hi > out.txt", "cd ", out _));
+    }
+
+    [TestMethod]
+    public void TryResolveLocalCdTarget_AndGitBashSeparator_WorkOnWindows()
+    {
+        Assert.IsTrue(DirectoryCompletionParser.TryResolveLocalCdTarget(
+            "cd VelaShell", @"G:\velashell-labs", DirectoryCompletionShell.PowerShell, true, out string rel));
+        Assert.AreEqual(@"G:\velashell-labs\VelaShell", rel);
+
+        Assert.IsTrue(DirectoryCompletionParser.TryResolveLocalCdTarget(
+            "Set-Location ..", @"G:\velashell-labs\VelaShell", DirectoryCompletionShell.PowerShell, true, out string up));
+        Assert.AreEqual(@"G:\velashell-labs", up);
+
+        Assert.IsTrue(DirectoryCompletionParser.TryResolveLocalCdTarget(
+            "d:", @"C:\Users\Joe", DirectoryCompletionShell.Cmd, true, out string drive));
+        Assert.AreEqual(@"D:\", drive);
+
+        // Git Bash 在 Windows 上必须使用 '/' 分隔符,且认 MSYS /g/... 盘符写法
+        Assert.IsTrue(DirectoryCompletionParser.TryParse(
+            "cd /g/velashell-labs/v", @"C:\Users\Joe", DirectoryCompletionShell.Posix, isWindowsFileSystem: true, out DirectoryCompletionQuery gitBash));
+        Assert.AreEqual(@"G:\velashell-labs", gitBash.TargetDirectory);
+        Assert.AreEqual('/', gitBash.PathSeparator);
+        Assert.AreEqual("cd /g/velashell-labs/VelaShell/",
+            DirectoryCompletionParser.BuildCandidateText(gitBash, "VelaShell", DirectoryCompletionShell.Posix));
+    }
+
     private static List<string> SplitNulRecords(byte[] raw)
     {
         List<string> result = [];

@@ -1842,6 +1842,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         await tab.AttachTransportAsync(stream).ConfigureAwait(true);
         tab.Start();
         tab.ConnectionStatus = SessionStatus.Connected;
+        if (!string.Equals(shell.Id, "wsl", StringComparison.OrdinalIgnoreCase))
+        {
+            tab.InitializeLocalWorkingDirectory(plan.WorkingDirectory);
+        }
         tab.ResetReconnectAttempts();
         StartSessionLogging(tab, settings);
         UpdateStatusBarForActiveTab();
