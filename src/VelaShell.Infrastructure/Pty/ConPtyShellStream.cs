@@ -35,6 +35,9 @@ public sealed class ConPtyShellStream : IShellStreamWrapper
     /// <summary>流是否可写:未关闭且未释放时为 <c>true</c>。</summary>
     public bool CanWrite => !_pty.IsConsoleClosed && !_disposed;
 
+    /// <summary>是否运行在随包分发的 conpty.dll + OpenConsole.exe 上(false = 系统自带 conhost.exe)。</summary>
+    internal bool UsesBundledConPty => _pty.UsesBundledConPty;
+
     /// <summary>
     /// 读端走到头的原因。本地 shell 只有一种收场 —— 子进程自己退了(用户敲 <c>exit</c>、
     /// 或进程被杀),断管与句柄关闭说的都是同一件事。
@@ -158,8 +161,9 @@ public sealed class ConPtyShellStream : IShellStreamWrapper
         var lifetime = Stopwatch.StartNew();
         if (Log.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation("started pid={DwProcessId} size={Columns}x{Rows} job={Value}",
-                pid, Math.Clamp(columns, 2, 500), Math.Clamp(rows, 2, 500), pty.HasJob ? "yes" : "no");
+            Log.LogInformation("started pid={DwProcessId} size={Columns}x{Rows} job={Value} backend={Backend}",
+                pid, Math.Clamp(columns, 2, 500), Math.Clamp(rows, 2, 500), pty.HasJob ? "yes" : "no",
+                pty.UsesBundledConPty ? "openconsole" : "inbox");
         }
 
         // 子进程退出(exit / 崩溃)→ 关伪控制台,读端断管 → EOF → 标签断开。

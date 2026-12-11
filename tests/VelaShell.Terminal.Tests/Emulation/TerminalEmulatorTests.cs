@@ -8,8 +8,8 @@ namespace VelaShell.Terminal.Tests.Emulation;
 [TestCategory("Emulator")]
 public class TerminalEmulatorTests
 {
-    /// <summary>DA2 / DECRQSS / CPR 三条应答,其余探针不应答。</summary>
-    private static readonly string[] ExpectedProbeReplies = ["\x1b[>41;360;0c", "\x1bP1$r0 q\x1b\\", "\x1b[1;1R"];
+    /// <summary>DA2 / DECRQSS / OSC 11 / CPR 四条应答,其余探针不应答。</summary>
+    private static readonly string[] ExpectedProbeReplies = ["\x1b[>41;360;0c", "\x1bP1$r0 q\x1b\\", "\e]11;rgb:0808/0c0c/1212\e\\", "\x1b[1;1R"];
 
     private static TerminalEmulator New(int cols = 20, int rows = 6, TerminalType type = TerminalType.XtermColor256) => new(cols, rows, type);
 
@@ -542,10 +542,27 @@ public class TerminalEmulatorTests
         Feed(e, "\x1bP+q544e\x1b\\");    // XTGETTCAP:不应答
         Feed(e, "\x1b[?12$p");           // DECRQM 光标闪烁:不应答
         Feed(e, "\x1bP$q q\x1b\\");      // DECRQSS 光标形状
-        Feed(e, "\x1b]11;?\x1b\\");      // OSC 11 背景色:不应答
+        Feed(e, "\x1b]11;?\x1b\\");      // OSC 11:报告当前背景色
         Feed(e, "\x1bPzz\x1b\\\x1b[0%m"); // xterm 兼容性探针:不应答、不动光标
         Feed(e, "\x1b[6n");              // CPR
         Assert.AreSequenceEqual(ExpectedProbeReplies, replies);
+    }
+
+    [TestMethod]
+    public void OscColorQueries_ReportLivePalette_WithoutApplyingWrites()
+    {
+        var e = New();
+        List<string> replies = [];
+        e.Response += bytes => replies.Add(Encoding.ASCII.GetString(bytes));
+        e.Palette.DefaultForeground = Rgba.FromRgb(1, 128, 255);
+        e.Palette.DefaultBackground = Rgba.FromRgb(16, 32, 48);
+        Feed(e, "\e]10;#ffffff\a\e]11;#ffffff\a\e]10;?;?\a");
+        e.Palette.DefaultBackground = Rgba.FromRgb(0, 0, 1);
+        e.Palette.SetAnsi(1, Rgba.FromRgb(254, 220, 186));
+        Feed(e, "\e]11;?\e\\\e]4;1;#ffffff;256;?;-1;?;1;?;255;?\e\\");
+        Assert.AreSequenceEqual((string[])["\e]10;rgb:0101/8080/ffff\a", "\e]11;rgb:1010/2020/3030\a",
+            "\e]11;rgb:0000/0000/0101\e\\", "\e]4;1;rgb:fefe/dcdc/baba\e\\", "\e]4;255;rgb:eeee/eeee/eeee\e\\"], replies);
+        Assert.AreEqual("", Line(e, 0));
     }
 
     [TestMethod]

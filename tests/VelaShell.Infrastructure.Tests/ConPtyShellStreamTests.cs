@@ -110,6 +110,150 @@ public class ConPtyShellStreamTests
         Assert.IsFalse(stream.CanWrite);
     }
 
+    /// <summary>Windows 上应优先装载随包分发的 conpty.dll + OpenConsole.exe,而不是静默退回系统 conhost.exe。</summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ConPty_UsesBundledOpenConsole_OnWindows()
+    {
+        await using var stream = ConPtyShellStream.Start("cmd.exe /c exit", workingDirectory: null, columns: 80, rows: 25);
+
+        Assert.IsTrue(stream.UsesBundledConPty, "测试与发布输出目录均应带齐 conpty.dll 与匹配的 OpenConsole.exe。");
+        Assert.IsTrue(await ReadToEofAsync(stream, TimeSpan.FromSeconds(15)));
+    }
+
+    /// <summary>
+    /// 端到端验证 OSC 10 / 11 / 4 颜色查询与应答穿过 ConPTY(OpenConsole.exe)完整往返:
+    /// 系统自带的 conhost.exe 会吞掉 OSC 10/11 查询并在输入侧丢弃 OSC 4 应答,导致 Copilot CLI 等 TUI
+    /// 探测不到终端配色而退回基础样式。
+    /// </summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ConPty_OscColorQueries_RoundTripThroughOpenConsole()
+    {
+        const string fgReply = "\e]10;rgb:e0e0/e6e6/eded\e\\";
+        const string bgReply = "\e]11;rgb:0808/0c0c/1212\e\\";
+        const string paletteReply = "\e]4;0;rgb:1111/2222/3333\e\\";
+
+        // 不依赖 node/bun 或 DllImport:只用系统自带 Windows PowerShell 写查询并经 Console.ReadKey 读回 stdin。
+        const string childScript = """
+            $e = [char]27
+            [Console]::Out.Write("${e}]10;?${e}\${e}]11;?${e}\${e}]4;0;?${e}\")
+            [Console]::Out.Flush()
+            $sb = New-Object System.Text.StringBuilder
+            $deadline = [DateTime]::UtcNow.AddSeconds(5)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                if ([Console]::KeyAvailable) {
+                    $k = [Console]::ReadKey($true)
+                    if ($k.KeyChar -ne [char]0) { [void]$sb.Append($k.KeyChar) }
+                    $s = $sb.ToString()
+                    if ($s.Contains('e0e0/e6e6/eded') -and $s.Contains('0808/0c0c/1212') -and $s.Contains('1111/2222/3333')) { break }
+                } else {
+                    Start-Sleep -Milliseconds 20
+                }
+            }
+            $escaped = $sb.ToString().Replace([string][char]27, '<ESC>')
+            [Console]::Out.WriteLine("OSC_GOT=$escaped|END")
+            """;
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(childScript));
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
+
+        await using var stream = ConPtyShellStream.Start(
+            $"\"{powershell}\" -NoLogo -NoProfile -NonInteractive -EncodedCommand {encoded}",
+            workingDirectory: null,
+            columns: 120,
+            rows: 30);
+
+        Assert.IsTrue(stream.UsesBundledConPty);
+
+        bool replied10 = false, replied11 = false, replied4 = false;
+        var collected = new StringBuilder();
+        byte[] buffer = new byte[4096];
+        var sw = Stopwatch.StartNew();
+        TimeSpan timeout = TimeSpan.FromSeconds(20);
+
+        while (sw.Elapsed < timeout)
+        {
+            Task<int> read = stream.ReadAsync(buffer, 0, buffer.Length, CancellationToken.None);
+            using var timeoutCts = new CancellationTokenSource();
+            Task delay = Task.Delay(timeout - sw.Elapsed, timeoutCts.Token);
+            Task winner = await Task.WhenAny(read, delay);
+            await timeoutCts.CancelAsync();
+            if (winner != read)
+            {
+                break;
+            }
+            int n = await read;
+            if (n == 0)
+            {
+                break;
+            }
+            collected.Append(Encoding.UTF8.GetString(buffer, 0, n));
+            string soFar = collected.ToString();
+            if (!replied10 && soFar.Contains("\e]10;?", StringComparison.Ordinal))
+            {
+                replied10 = true;
+                byte[] replyBytes = Encoding.ASCII.GetBytes(fgReply);
+                await stream.WriteAsync(replyBytes, 0, replyBytes.Length, CancellationToken.None);
+            }
+            if (!replied11 && soFar.Contains("\e]11;?", StringComparison.Ordinal))
+            {
+                replied11 = true;
+                byte[] replyBytes = Encoding.ASCII.GetBytes(bgReply);
+                await stream.WriteAsync(replyBytes, 0, replyBytes.Length, CancellationToken.None);
+            }
+            if (!replied4 && soFar.Contains("\e]4;0;?", StringComparison.Ordinal))
+            {
+                replied4 = true;
+                byte[] replyBytes = Encoding.ASCII.GetBytes(paletteReply);
+                await stream.WriteAsync(replyBytes, 0, replyBytes.Length, CancellationToken.None);
+            }
+            if (soFar.Contains("|END", StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
+
+        string output = collected.ToString();
+        Assert.IsTrue(replied10, "OpenConsole 应将 OSC 10 查询透传给宿主。");
+        Assert.IsTrue(replied11, "OpenConsole 应将 OSC 11 查询透传给宿主。");
+        Assert.IsTrue(replied4, "OpenConsole 应将 OSC 4 查询透传给宿主。");
+        Assert.Contains("e0e0/e6e6/eded", output, "子进程应收到宿主返回的 OSC 10 前景色应答。");
+        Assert.Contains("0808/0c0c/1212", output, "子进程应收到宿主返回的 OSC 11 背景色应答。");
+        Assert.Contains("1111/2222/3333", output, "子进程应收到宿主返回的 OSC 4 调色板应答。");
+    }
+
+    [TestMethod]
+    public void ResolveBundledConPtyCandidate_RequiresMatchingOpenConsole()
+    {
+        string root = Directory.CreateTempSubdirectory("vela-conpty-layout-").FullName;
+        try
+        {
+            string dll = Path.Combine(root, "conpty.dll");
+            Assert.IsNull(PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "x64"), "缺 conpty.dll 时应返回 null。");
+
+            File.WriteAllBytes(dll, []);
+            Assert.IsNull(PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "x64"), "只有 conpty.dll 没有 OpenConsole.exe 时必须拒绝。");
+
+            string siblingHost = Path.Combine(root, "OpenConsole.exe");
+            File.WriteAllBytes(siblingHost, []);
+            Assert.AreEqual(dll, PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "x64"), "进程与系统原生架构一致时认可同目录 OpenConsole.exe。");
+            Assert.IsNull(PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "arm64"), "ARM64 系统跑 x64 进程时不得误用同目录的 x64 OpenConsole.exe。");
+
+            File.Delete(siblingHost);
+            string arm64Dir = Path.Combine(root, "arm64");
+            Directory.CreateDirectory(arm64Dir);
+            File.WriteAllBytes(Path.Combine(arm64Dir, "OpenConsole.exe"), []);
+            Assert.AreEqual(dll, PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "arm64"), "存在 {osArch}\\OpenConsole.exe 时应命中。");
+            Assert.IsNull(PseudoConsoleProcess.ResolveBundledConPtyCandidate(dll, "x64", "x64"), "只有 arm64 子目录时不应命中 x64 系统。");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>读到满足条件或超时为止;超时即让调用方的断言给出有意义的失败信息。</summary>
     private static async Task<string> ReadUntilAsync(ConPtyShellStream stream, Func<string, bool> satisfied, TimeSpan timeout)
     {

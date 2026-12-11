@@ -4740,3 +4740,7 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 联调脚本:要求 PowerShell 7;对原本 `ExcludeAssets=runtime` 的引用设 `Private=false`,插件输出不再夹带 SDK 程序集。
 - `PluginWorkers` 构造参数调整为 `CancellationToken` 在最后(CA1068)。
 - 验证(正式 3.1.0 包):全解决方案 0 警告;`TestCategory=Plugins` 278 项通过、2 项跳过;AI 插件 2283 项通过,7 项 `LocalCommand_*` 失败 —— 本机测试进程启动 WindowsApps 下的 `pwsh.exe` 被拒绝访问,与本次改动无关。只在 Windows 上运行过。
+
+### 终端文字淡化（2026-12-11）
+
+仿真器已记录 `SGR 2`，但绘制时忽略了它，终端程序用淡色区分的不可用项因而与普通文字一样亮。现在按格子的实际前景和背景绘制淡色；像素回归验证淡色只影响指定文字，`SGR 22` 后恢复。

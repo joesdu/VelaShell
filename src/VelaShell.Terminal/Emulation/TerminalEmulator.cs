@@ -579,7 +579,10 @@ public sealed class TerminalEmulator : IVtActions
     }
 
     /// <summary>分发 OSC 命令(窗口标题变更、OSC 52 剪贴板写入)。</summary>
-    public void OscDispatch(IReadOnlyList<string> p)
+    public void OscDispatch(IReadOnlyList<string> p) => OscDispatch(p, terminatedByBell: false);
+
+    /// <inheritdoc />
+    public void OscDispatch(IReadOnlyList<string> p, bool terminatedByBell)
     {
         if (p.Count == 0)
         {
@@ -596,6 +599,32 @@ public sealed class TerminalEmulator : IVtActions
                 if (p.Count > 1)
                 {
                     TitleChanged?.Invoke(p[1]);
+                }
+                break;
+            case 4:
+                // 每条最多查询整个 256 色表一次,避免畸形载荷触发大量小应答。
+                if (p.Count <= 513 && p.Count % 2 == 1)
+                {
+                    for (int i = 1; i + 1 < p.Count; i += 2)
+                    {
+                        if (p[i + 1] == "?" && byte.TryParse(p[i], System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out byte index))
+                        {
+                            SendColorReply($"4;{index}", Palette[index], terminatedByBell);
+                        }
+                    }
+                }
+                break;
+            case 10:
+            case 11:
+                // 连续参数对应连续的动态色槽：OSC 10;?;? 同时查询前景与背景。
+                for (int i = 1; i < p.Count && cmd + i - 1 <= 11; i++)
+                {
+                    if (p[i] == "?")
+                    {
+                        bool foreground = cmd + i - 1 == 10;
+                        SendColorReply(foreground ? "10" : "11", foreground ? Palette.DefaultForeground : Palette.DefaultBackground, terminatedByBell);
+                    }
                 }
                 break;
             case 52:
@@ -1723,6 +1752,12 @@ public sealed class TerminalEmulator : IVtActions
                 Send($"\e[{row};{col}R");
                 break;
         }
+    }
+
+    private void SendColorReply(string slot, Rgba color, bool terminatedByBell)
+    {
+        string terminator = terminatedByBell ? "\a" : "\e\\";
+        Send($"\e]{slot};rgb:{color.R * 257:x4}/{color.G * 257:x4}/{color.B * 257:x4}{terminator}");
     }
 
     private void Send(string ascii) => Response?.Invoke(Encoding.ASCII.GetBytes(ascii));

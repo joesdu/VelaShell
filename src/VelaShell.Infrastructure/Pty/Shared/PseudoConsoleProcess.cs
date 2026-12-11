@@ -27,15 +27,20 @@ namespace VelaShell.Infrastructure.Pty;
 [SupportedOSPlatform(nameof(OSPlatform.Windows))]
 internal sealed partial class PseudoConsoleProcess
 {
+    private static readonly Lazy<BundledConPty?> Bundled = new(BundledConPty.TryLoad, LazyThreadSafetyMode.ExecutionAndPublication);
+    private static volatile bool _bundledFailed;
+
     private readonly IntPtr _console;
     private readonly IntPtr _job;
+    private readonly BundledConPty? _bundled;
     private readonly Lock _consoleGate = new();
     private volatile bool _consoleClosed;
     private bool _released;
 
-    private PseudoConsoleProcess(IntPtr console, FileStream input, FileStream output, Process process, IntPtr job)
+    private PseudoConsoleProcess(IntPtr console, BundledConPty? bundled, FileStream input, FileStream output, Process process, IntPtr job)
     {
         _console = console;
+        _bundled = bundled;
         Input = input;
         Output = output;
         Process = process;
@@ -53,6 +58,13 @@ internal sealed partial class PseudoConsoleProcess
 
     /// <summary>子进程有没有收进 Job Object;收不进(极少数受限环境)时终止只能杀直接子进程。</summary>
     public bool HasJob => _job != IntPtr.Zero;
+
+    /// <summary>是否运行在随包分发的 conpty.dll + OpenConsole.exe 上(false = 系统自带 kernel32 / conhost.exe)。</summary>
+    public bool UsesBundledConPty => _bundled is not null;
+
+    /// <summary>按目录布局校验 <c>conpty.dll</c> 与匹配的 <c>OpenConsole.exe</c> 是否成对存在(供单元测试直接覆盖)。</summary>
+    internal static string? ResolveBundledConPtyCandidate(string dllPath, string? processArch, string osArch) =>
+        BundledConPty.ResolveCandidate(dllPath, processArch, osArch);
 
     /// <summary>伪控制台是否已经关闭(子进程退出或会话被拆)。</summary>
     public bool IsConsoleClosed => _consoleClosed;
@@ -92,8 +104,25 @@ internal sealed partial class PseudoConsoleProcess
             NativeMethods.CloseHandle(inputWrite);
             throw new InvalidOperationException($"CreatePipe(output) failed: {Marshal.GetLastWin32Error()}");
         }
-        int hr = NativeMethods.CreatePseudoConsole(new() { X = (short)columns, Y = (short)rows },
-            inputRead, outputWrite, 0, out IntPtr console);
+        NativeMethods.COORD size = new() { X = (short)columns, Y = (short)rows };
+        BundledConPty? bundled = _bundledFailed ? null : Bundled.Value;
+        int hr;
+        IntPtr console;
+        if (bundled is not null)
+        {
+            hr = bundled.Create(size, inputRead, outputWrite, 0, out console);
+            if (hr != 0)
+            {
+                // 随包 OpenConsole 启动失败(例如精简版 Server Core 缺少其静态导入 DLL):降级回系统 kernel32。
+                _bundledFailed = true;
+                bundled = null;
+                hr = NativeMethods.CreatePseudoConsole(size, inputRead, outputWrite, 0, out console);
+            }
+        }
+        else
+        {
+            hr = NativeMethods.CreatePseudoConsole(size, inputRead, outputWrite, 0, out console);
+        }
         // 伪控制台会复制管道端点(官方文档),我们这侧的子进程端句柄立即关闭;
         // 关掉 outputWrite 也是读端在 conhost 退出后能拿到 EOF 的前提。
         NativeMethods.CloseHandle(inputRead);
@@ -153,11 +182,11 @@ internal sealed partial class PseudoConsoleProcess
                 });
             var input = new FileStream(new(inputWrite, true), FileAccess.Write, 4096);
             var output = new FileStream(new(outputRead, true), FileAccess.Read, 16384);
-            return new(console, input, output, process, job);
+            return new(console, bundled, input, output, process, job);
         }
         catch
         {
-            NativeMethods.ClosePseudoConsole(console);
+            ClosePseudoConsoleHandle(bundled, console);
             NativeMethods.CloseHandle(inputWrite);
             NativeMethods.CloseHandle(outputRead);
             throw;
@@ -182,11 +211,14 @@ internal sealed partial class PseudoConsoleProcess
             {
                 return;
             }
-            _ = NativeMethods.ResizePseudoConsole(_console, new()
+            NativeMethods.COORD size = new()
             {
                 X = (short)Math.Clamp(columns, 2, 500),
                 Y = (short)Math.Clamp(rows, 2, 500)
-            });
+            };
+            _ = _bundled is not null
+                ? _bundled.Resize(_console, size)
+                : NativeMethods.ResizePseudoConsole(_console, size);
         }
     }
 
@@ -203,7 +235,7 @@ internal sealed partial class PseudoConsoleProcess
                 return false;
             }
             _consoleClosed = true;
-            NativeMethods.ClosePseudoConsole(_console);
+            ClosePseudoConsoleHandle(_bundled, _console);
             try
             {
                 Input.Dispose();
@@ -213,6 +245,18 @@ internal sealed partial class PseudoConsoleProcess
                 // 忽略
             }
             return true;
+        }
+    }
+
+    private static void ClosePseudoConsoleHandle(BundledConPty? bundled, IntPtr console)
+    {
+        if (bundled is not null)
+        {
+            bundled.Close(console);
+        }
+        else
+        {
+            NativeMethods.ClosePseudoConsole(console);
         }
     }
 
@@ -340,6 +384,110 @@ internal sealed partial class PseudoConsoleProcess
         return job;
     }
 
+    /// <summary>
+    /// 随应用分发的 <c>conpty.dll</c> + <c>OpenConsole.exe</c>(来自 <c>Microsoft.Windows.Console.ConPTY</c>)。
+    /// 只从 <see cref="AppContext.BaseDirectory" /> 下的绝对路径按 <c>LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32</c>
+    /// 装载,绝不搜当前目录或 PATH;且先确认同位置存在与当前系统原生架构匹配的 <c>OpenConsole.exe</c>,避免 <c>conpty.dll</c>
+    /// 静默退回系统 <c>conhost.exe</c>。
+    /// </summary>
+    private sealed unsafe class BundledConPty
+    {
+        private readonly delegate* unmanaged[Stdcall]<NativeMethods.COORD, IntPtr, IntPtr, uint, IntPtr*, int> _create;
+        private readonly delegate* unmanaged[Stdcall]<IntPtr, NativeMethods.COORD, int> _resize;
+        private readonly delegate* unmanaged[Stdcall]<IntPtr, void> _close;
+
+        private BundledConPty(IntPtr create, IntPtr resize, IntPtr close)
+        {
+            _create = (delegate* unmanaged[Stdcall]<NativeMethods.COORD, IntPtr, IntPtr, uint, IntPtr*, int>)create;
+            _resize = (delegate* unmanaged[Stdcall]<IntPtr, NativeMethods.COORD, int>)resize;
+            _close = (delegate* unmanaged[Stdcall]<IntPtr, void>)close;
+        }
+
+        public int Create(NativeMethods.COORD size, IntPtr inputRead, IntPtr outputWrite, uint flags, out IntPtr console)
+        {
+            IntPtr handle;
+            int hr = _create(size, inputRead, outputWrite, flags, &handle);
+            console = handle;
+            return hr;
+        }
+
+        public int Resize(IntPtr console, NativeMethods.COORD size) => _resize(console, size);
+
+        public void Close(IntPtr console) => _close(console);
+
+        public static BundledConPty? TryLoad()
+        {
+            string baseDir = AppContext.BaseDirectory;
+            if (string.IsNullOrEmpty(baseDir))
+            {
+                return null;
+            }
+            string? processArch = ArchFolder(RuntimeInformation.ProcessArchitecture);
+            string? osArch = ArchFolder(RuntimeInformation.OSArchitecture);
+            if (osArch is null)
+            {
+                return null;
+            }
+
+            // 发布布局:conpty.dll 在根目录,OpenConsole.exe 在 {osArch}\OpenConsole.exe(或根目录)。
+            // 无 RID 开发/测试布局:conpty.dll 与 OpenConsole.exe 并排在 runtimes\win-{processArch}\native\。
+            string? candidate = ResolveCandidate(Path.Combine(baseDir, "conpty.dll"), processArch, osArch);
+            if (candidate is null && processArch is not null)
+            {
+                candidate = ResolveCandidate(Path.Combine(baseDir, "runtimes", $"win-{processArch}", "native", "conpty.dll"), processArch, osArch);
+            }
+            if (candidate is null)
+            {
+                return null;
+            }
+
+            IntPtr module = NativeMethods.LoadLibraryExW(
+                candidate,
+                IntPtr.Zero,
+                NativeMethods.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | NativeMethods.LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if (module == IntPtr.Zero)
+            {
+                return null;
+            }
+            if (NativeLibrary.TryGetExport(module, "ConptyCreatePseudoConsole", out IntPtr create)
+                && NativeLibrary.TryGetExport(module, "ConptyResizePseudoConsole", out IntPtr resize)
+                && NativeLibrary.TryGetExport(module, "ConptyClosePseudoConsole", out IntPtr close))
+            {
+                return new(create, resize, close);
+            }
+            NativeLibrary.Free(module);
+            return null;
+        }
+
+        internal static string? ResolveCandidate(string dllPath, string? processArch, string osArch)
+        {
+            if (!File.Exists(dllPath))
+            {
+                return null;
+            }
+            string? dir = Path.GetDirectoryName(dllPath);
+            if (string.IsNullOrEmpty(dir))
+            {
+                return null;
+            }
+            // 与 winconpty.cpp 的查找次序对齐:先同目录 OpenConsole.exe(仅在进程架构等于系统原生架构时认可,
+            // 避免 ARM64 系统跑 x64 进程时误启 x64 OpenConsole),再查 {osArch}\OpenConsole.exe。
+            bool hasHost = (string.Equals(processArch, osArch, StringComparison.Ordinal)
+                            && File.Exists(Path.Combine(dir, "OpenConsole.exe")))
+                           || File.Exists(Path.Combine(dir, osArch, "OpenConsole.exe"));
+            return hasHost ? dllPath : null;
+        }
+
+        private static string? ArchFolder(Architecture architecture) =>
+            architecture switch
+            {
+                Architecture.X64 => "x64",
+                Architecture.Arm64 => "arm64",
+                Architecture.X86 => "x86",
+                _ => null
+            };
+    }
+
     private static partial class NativeMethods
     {
         public const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
@@ -348,6 +496,12 @@ internal sealed partial class PseudoConsoleProcess
         public const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
         public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
         public const int JobObjectExtendedLimitInformation = 9;
+        public const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x00000100;
+        public const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800;
+
+        [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryExW", SetLastError = true,
+            StringMarshalling = StringMarshalling.Utf16)]
+        public static partial IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
 
         [LibraryImport("kernel32.dll", SetLastError = true)]
         public static partial IntPtr CreateJobObjectW(IntPtr lpJobAttributes, IntPtr lpName);

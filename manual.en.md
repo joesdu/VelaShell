@@ -756,7 +756,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 - **Theme:** Named theme, whether accent follows theme, background image and image/content opacity.
 - **Rendering/fonts:** Hardware acceleration and UI font/size; terminal fonts are configured separately.
 - **Window:** Opacity, Explorer side, tab bar position (top / bottom, all panes at once), multiline tabs, initial window state, Windows splash screen. Restart when indicated.
-- **Terminal colors/ANSI palette:** Select the terminal scheme and base/ANSI colors used for remote color sequences.
+- **Terminal colors/ANSI palette:** Select the terminal scheme and base/ANSI colors used for remote color sequences. Text that an application marks as faint (`SGR 2`), such as an unavailable tab, fades toward the cell background. There is no separate gray to configure.
 
 **Mechanism and caution:** Appearance does not change remote file contents. Background images may disclose local pictures during screen sharing. Low contrast/excessive transparency impairs command readability. Tab bar position applies to horizontal tab strips only: a pane whose tabs were moved to the left / right from the tab context menu stays there and lands on the chosen edge once moved back to horizontal.
 

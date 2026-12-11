@@ -140,6 +140,28 @@ public class GlyphRenderingTests
     }
 
     [TestMethod]
+    public void FaintText_BlendsOnlyTheForeground_UntilNormalIntensity()
+    {
+        OnUi(() =>
+        {
+            const string colors = "\e[38;2;220;180;140;48;2;20;40;60m";
+            (VelaTerminalControl control, Window window) = ShowTerminal("\e[?25l" + colors + "Sessions \e[2mIssues\e[22m Gists");
+            try
+            {
+                uint[] actual = RenderFrame(window).Pixels;
+                // 同一位置显式给出两色中点作参照,不依赖字体、字宽或抗锯齿方式。
+                control.Feed(Encoding.UTF8.GetBytes("\r" + colors + "Sessions \e[38;2;120;110;100mIssues" + colors + " Gists"));
+                Assert.AreSequenceEqual(RenderFrame(window).Pixels, actual);
+            }
+            finally
+            {
+                window.Close();
+                control.Dispose();
+            }
+        });
+    }
+
+    [TestMethod]
     public void ManyStyledRuns_AllRasterize_SoBufferReuseDoesNotCorruptEarlierRuns()
     {
         OnUi(() =>
@@ -238,6 +260,222 @@ public class GlyphRenderingTests
             }
 
             window.Close();
+        });
+    }
+
+    [TestMethod]
+    public void CopilotInputBox_HalfBlocksAndHeavyRail_HaveNoVerticalSeams_EvenWithTallLineHeight()
+    {
+        OnUi(() =>
+        {
+            const string inputBox =
+                "\e[?25l" +
+                "\e[38;2;0;205;0m\u257B\e[38;2;31;34;38m\u2584\u2584\u2584\u2584\u2584\u2584\e[0m\r\n" +
+                "\e[38;2;0;205;0m\u2503\e[48;2;31;34;38m      \e[0m\r\n" +
+                "\e[38;2;0;205;0m\u2579\e[38;2;31;34;38m\u2580\u2580\u2580\u2580\u2580\u2580\e[0m";
+
+            var control = new VelaTerminalControl
+            {
+                ShowLineNumber = false,
+                ShowLineTimestamp = false,
+                ShowFoldMarker = false,
+                CursorBlink = false,
+                LineHeight = 1.4
+            };
+            control.Feed(Encoding.UTF8.GetBytes(inputBox));
+            var window = new Window { Width = 640, Height = 360, Content = control };
+            window.Show();
+            try
+            {
+                (uint[] pixels, int width, int height) = RenderFrame(window);
+                Rect railCell0 = control.CellRectForTest(0, 0);
+                Rect fillCell0 = control.CellRectForTest(2, 0);
+                int railX0 = (int)Math.Floor(railCell0.Left);
+                int railX1 = (int)Math.Ceiling(railCell0.Right);
+                int fillX = (int)((fillCell0.Left + fillCell0.Right) / 2);
+                int scanHeight = Math.Min(height, (int)Math.Ceiling(control.CellHeightForTest * 3));
+
+                // 从空白区与第 1 行实底采样目标像素值，避免不同平台 Skia 的 RGBA/BGRA 字节序差异。
+                uint bg = pixels[(height - 2) * width + (width - 2)];
+                int midRowY = (int)(control.CellHeightForTest * 1.5);
+                uint fill = pixels[midRowY * width + fillX];
+                Assert.AreNotEqual(bg, fill, "第 1 行背景色应与默认背景不同。");
+
+                uint green = bg;
+                for (int x = railX0; x < railX1 && x < width; x++)
+                {
+                    if (pixels[midRowY * width + x] != bg)
+                    {
+                        green = pixels[midRowY * width + x];
+                        break;
+                    }
+                }
+                Assert.AreNotEqual(bg, green, "第 1 行第 0 列的 ┃ 应绘出绿色像素。");
+                Assert.AreNotEqual(fill, green);
+
+                int greenFirstY = -1, greenLastY = -1;
+                int fillFirstY = -1, fillLastY = -1;
+                for (int y = 0; y < scanHeight; y++)
+                {
+                    bool rowHasGreen = false;
+                    for (int x = railX0; x < railX1 && x < width; x++)
+                    {
+                        if (pixels[y * width + x] == green)
+                        {
+                            rowHasGreen = true;
+                            break;
+                        }
+                    }
+                    if (rowHasGreen)
+                    {
+                        if (greenFirstY < 0)
+                        {
+                            greenFirstY = y;
+                        }
+                        greenLastY = y;
+                    }
+                    if (pixels[y * width + fillX] == fill)
+                    {
+                        if (fillFirstY < 0)
+                        {
+                            fillFirstY = y;
+                        }
+                        fillLastY = y;
+                    }
+                }
+
+                Assert.IsGreaterThan(0, greenFirstY, "第 0 行的 ╻ 应从单元格下半段开始绘制。");
+                Assert.AreEqual(fillFirstY, greenFirstY, "╻ 顶部应与同行 ▄ 顶部像素级平齐。");
+                Assert.AreEqual(fillLastY, greenLastY, "╹ 底部应与同行 ▀ 底部像素级平齐。");
+                Assert.IsGreaterThan((int)(control.CellHeightForTest * 1.5), fillLastY - fillFirstY, "输入框总高度应接近 2 行。");
+
+                // 从顶部到底部每一行像素都必须连续：竖条无断点、灰底无横缝。
+                for (int y = fillFirstY; y <= fillLastY; y++)
+                {
+                    bool rowHasGreen = false;
+                    for (int x = railX0; x < railX1 && x < width; x++)
+                    {
+                        if (pixels[y * width + x] == green)
+                        {
+                            rowHasGreen = true;
+                            break;
+                        }
+                    }
+                    Assert.IsTrue(rowHasGreen, $"左侧绿条 ╻┃╹ 在 y={y} 处出现断点。");
+                    Assert.AreEqual(fill, pixels[y * width + fillX], $"灰色输入框 ▄/背景/▀ 在 y={y} 处出现接缝。");
+                }
+            }
+            finally
+            {
+                window.Close();
+                control.Dispose();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void BoxDrawingAndBlockElements_AllCodePointsRasterizeCleanly()
+    {
+        OnUi(() =>
+        {
+            var sb = new StringBuilder("\e[?25l");
+            for (int cp = 0x2500; cp <= 0x259F; cp++)
+            {
+                sb.Append((char)cp);
+                if ((cp - 0x2500 + 1) % 32 == 0)
+                {
+                    sb.Append("\r\n");
+                }
+            }
+            (VelaTerminalControl control, Window window) = ShowTerminal(sb.ToString());
+            try
+            {
+                (uint[] pixels, _, _) = RenderFrame(window);
+                Assert.IsGreaterThan(2000, InkPixels(pixels), "全部 160 个制表符与方块字符应正常几何光栅化。");
+            }
+            finally
+            {
+                window.Close();
+                control.Dispose();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void UnfocusedCursor_PreservesBarAndUnderlineShapes_WhileBlockStaysHollow()
+    {
+        OnUi(() =>
+        {
+            static (uint[] Pixels, int Width, Rect Cell) CaptureUnfocused(string style)
+            {
+                var control = new VelaTerminalControl
+                {
+                    ShowLineNumber = false,
+                    ShowLineTimestamp = false,
+                    ShowFoldMarker = false,
+                    CursorBlink = false,
+                    CursorStyle = style
+                };
+                var window = new Window { Width = 320, Height = 160, Content = control };
+                window.Show();
+                try
+                {
+                    (uint[] pixels, int width, _) = RenderFrame(window);
+                    return (pixels, width, control.CellRectForTest(0, 0));
+                }
+                finally
+                {
+                    window.Close();
+                    control.Dispose();
+                }
+            }
+
+            static (int MinX, int MaxX, int MinY, int MaxY, int Count) InkBounds(uint[] pixels, int width, Rect cell)
+            {
+                uint bg = pixels[(int)cell.Bottom * width + (int)cell.Right + 10];
+                int minX = int.MaxValue, maxX = -1, minY = int.MaxValue, maxY = -1, count = 0;
+                int x0 = (int)Math.Floor(cell.Left);
+                int x1 = (int)Math.Ceiling(cell.Right);
+                int y0 = (int)Math.Floor(cell.Top);
+                int y1 = (int)Math.Ceiling(cell.Bottom);
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        if (pixels[y * width + x] != bg)
+                        {
+                            count++;
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                return (minX, maxX, minY, maxY, count);
+            }
+
+            (uint[] barPx, int barW, Rect barCell) = CaptureUnfocused("bar");
+            (int barMinX, int barMaxX, int barMinY, int barMaxY, int barCount) = InkBounds(barPx, barW, barCell);
+            Assert.IsGreaterThan(0, barCount, "失焦 bar 光标仍应可见。");
+            Assert.IsLessThan((int)(barCell.Width / 2), barMaxX - barMinX, "失焦 bar 光标应保持细竖线,不再变成整格方框。");
+            Assert.IsGreaterThan((int)(barCell.Height / 2), barMaxY - barMinY, "失焦 bar 光标应占满行高。");
+
+            (uint[] ulPx, int ulW, Rect ulCell) = CaptureUnfocused("underline");
+            (int ulMinX, int ulMaxX, int ulMinY, int ulMaxY, int ulCount) = InkBounds(ulPx, ulW, ulCell);
+            Assert.IsGreaterThan(0, ulCount, "失焦 underline 光标仍应可见。");
+            Assert.IsLessThan((int)(ulCell.Height / 2), ulMaxY - ulMinY, "失焦 underline 光标应保持底部横线。");
+            Assert.IsGreaterThan((int)(ulCell.Width / 2), ulMaxX - ulMinX, "失焦 underline 光标应占满格宽。");
+
+            (uint[] blkPx, int blkW, Rect blkCell) = CaptureUnfocused("block");
+            (int blkMinX, int blkMaxX, int blkMinY, int blkMaxY, int blkCount) = InkBounds(blkPx, blkW, blkCell);
+            Assert.IsGreaterThan(0, blkCount, "失焦 block 光标应画空心轮廓。");
+            Assert.IsGreaterThan((int)(blkCell.Width / 2), blkMaxX - blkMinX, "失焦 block 光标应跨越格宽。");
+            Assert.IsGreaterThan((int)(blkCell.Height / 2), blkMaxY - blkMinY, "失焦 block 光标应跨越格高。");
+            uint blkBg = blkPx[(int)blkCell.Bottom * blkW + (int)blkCell.Right + 10];
+            int cx = (int)((blkCell.Left + blkCell.Right) / 2);
+            int cy = (int)((blkCell.Top + blkCell.Bottom) / 2);
+            Assert.AreEqual(blkBg, blkPx[cy * blkW + cx], "失焦 block 光标内部应为空心。");
         });
     }
 }
