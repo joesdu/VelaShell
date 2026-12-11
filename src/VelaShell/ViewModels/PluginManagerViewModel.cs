@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
@@ -9,6 +10,7 @@ using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
 using VelaShell.PluginSdk.Ui;
 using VelaShell.PluginSdk.Versioning;
+using VelaShell.Services.Plugins;
 
 namespace VelaShell.ViewModels;
 
@@ -65,12 +67,30 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     /// <summary>是否显示宿主模式标签(清单读不出来时没有可显示的)。</summary>
     public bool HasHostMode => descriptor.Manifest is not null;
 
-    /// <summary>卡片左侧图标块里的字:显示名的第一个字母或汉字(大写)。</summary>
+    /// <summary>卡片左侧图标块里的字:显示名的第一个字母或汉字(大写);插件没带图标时显示。</summary>
     public string Initial => DisplayName.Length == 0
         ? "?"
         : char.IsSurrogate(DisplayName[0]) && DisplayName.Length > 1
             ? DisplayName[..2]
             : char.ToUpperInvariant(DisplayName[0]).ToString();
+
+    /// <summary>插件目录:图标从这里读(见 <see cref="PluginIconFile" />)。</summary>
+    internal string Directory => descriptor.Directory;
+
+    /// <summary>插件自带的图标;没带、读不出来或还没读到时为 <see langword="null" />,显示 <see cref="Initial" />。</summary>
+    /// <remarks>位图归 <see cref="PluginIconCache" />,这里只借来显示,不释放。</remarks>
+    public Bitmap? Icon
+    {
+        get;
+        internal set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HasIcon));
+        }
+    }
+
+    /// <summary>是否有图标可显示(在图标与首字母之间切换)。</summary>
+    public bool HasIcon => Icon is not null;
 
     /// <summary>
     /// 作者展示文案(如 <c>作者:Joe</c>)。清单的 <c>author</c> 缺省时退回 <c>publisher</c> ——
@@ -340,6 +360,9 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     /// <summary>筛选前的插件列表:内置在前,只有用户安装的插件按显示名排序。</summary>
     private List<PluginRowViewModel> _allRows = [];
 
+    /// <summary>插件图标,跨列表重建存着,窗口关时释放。</summary>
+    private readonly PluginIconCache _icons;
+
     /// <summary>列表过滤词:按显示名、id、作者做不区分大小写的包含匹配。</summary>
     public string? FilterText
     {
@@ -503,6 +526,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         _market = market;
         _notifications = notifications;
         _statuses = statuses;
+        _icons = new(OnIconChanged);
         Store = new(manager, market);
         Store.PropertyChanged += (_, e) =>
         {
@@ -826,6 +850,10 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
                 .ThenBy(r => r.CanUninstall ? r.DisplayName : null, StringComparer.CurrentCultureIgnoreCase)];
             // 在 UI 线程上才取:上面是异步攒的行,攒的那一会儿状态可能又变了。
             RefreshPluginStatuses();
+            foreach (PluginRowViewModel row in _allRows)
+            {
+                row.Icon = _icons.Get(row.Directory);
+            }
             IsEmpty = _allRows.Count == 0;
             int updates = _allRows.Count(p => p.CanUpdate);
             HasUpdates = updates > 0;
@@ -834,6 +862,8 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
                 ? Strings.Format("PluginManager_SummaryWithUpdates", _allRows.Count, running, updates)
                 : Strings.Format("PluginManager_Summary", _allRows.Count, running);
             ApplyFilter();
+            // 放在列表换完之后:已经不在的插件的图标会在这里释放,不能还有行显示着它。
+            _icons.Refresh(_allRows.Select(r => (r.Id, r.Directory)));
         }
         if (Dispatcher.UIThread.CheckAccess())
         {
@@ -842,6 +872,15 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         else
         {
             await Dispatcher.UIThread.InvokeAsync(Apply);
+        }
+    }
+
+    /// <summary>某个插件目录的图标读出来了、换了或没了(UI 线程)。</summary>
+    private void OnIconChanged(string directory, Bitmap? icon)
+    {
+        foreach (PluginRowViewModel row in _allRows.Where(r => r.Directory == directory))
+        {
+            row.Icon = icon;
         }
     }
 
@@ -920,6 +959,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _icons.Dispose();
         Store.Dispose();
         _manager.Changed -= _onChanged;
         _manager.DebugAttachRequested -= _onDebugAttach;

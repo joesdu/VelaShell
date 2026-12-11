@@ -72,11 +72,13 @@
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
     </Style>
 
-    <!-- 首字母图标块:没有插件图标可用,用显示名的首字给每一行一个能一眼认出的锚点。 -->
+    <!-- 图标块:插件包根目录带了 icon.png 就显示它,没带(或用不了)显示名称的首字 ——
+         每一行都要有一个能一眼认出的锚点。 -->
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="36" />
       <Setter Property="Height" Value="36" />
       <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
@@ -93,6 +95,16 @@
     </Style>
     <Style Selector="Border.avatar.idle TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+    </Style>
+    <!-- 有图标时不留首字母的底色:透明底的图标会露出一块方形色底。 -->
+    <Style Selector="Border.avatar.icon">
+      <Setter Property="Background" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Border.avatar Image">
+      <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="Border.avatar.idle Image">
+      <Setter Property="Opacity" Value="0.5" />
     </Style>
 
     <!-- 标签(DESIGN.md §5.2 StatusTag):CornerRadius 2、Padding [6,1]、9px Medium。 -->
@@ -249,8 +261,12 @@
                       <DataTemplate x:DataType="vm:PluginRowViewModel">
                         <Border Classes="plugin-card">
                           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-                            <Border Classes="avatar" Classes.idle="{Binding !IsOk}">
-                              <TextBlock Text="{Binding Initial}" />
+                            <Border Classes="avatar" Classes.idle="{Binding !IsOk}" Classes.icon="{Binding HasIcon}">
+                              <Panel>
+                                <TextBlock Text="{Binding Initial}" IsVisible="{Binding !HasIcon}" />
+                                <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}"
+                                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+                              </Panel>
                             </Border>
 
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">

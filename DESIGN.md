@@ -408,7 +408,9 @@ Guarded by `DialogButtonStyleTests`.
 - One installed plugin per card: `VelaBgInput` fill, 1px `VelaBorderPrimary`, `CornerRadius:6`, padding `[14,12]`, 8px
   between cards; the border steps up to `VelaBorderSecondary` on hover so the whole card reads as one object.
 - Left: a 36×36 initial tile (`CornerRadius:6`, the display name's first letter in 14px SemiBold). Active =
-  `VelaAccentDim` fill + `VelaAccent` letter; any other state = `VelaBgActive` + `VelaTextTertiary`.
+  `VelaAccentDim` fill + `VelaAccent` letter; any other state = `VelaBgActive` + `VelaTextTertiary`. A usable `icon.png`
+  in the plugin's root replaces the letter: scaled to fit the tile (never stretched), clipped to the same corners, no
+  tile fill behind it (a transparent icon sits on the card), 0.5 opacity in any state other than active.
 - Middle: name 13px SemiBold `VelaTextPrimary` + version mono 11px `VelaTextTertiary` + StatusTags (localized host mode,
   `DEV`, sensitive access); then the status line (7px dot + 11px text, coloured only for warning / error, `·`-separated
   id and author in `VelaTextTertiary`); then, if the plugin reports one, its own status: one 11px line with an ellipsis
