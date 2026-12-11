@@ -92,6 +92,26 @@ public class SftpService : ISftpService
         return [.. entries.Select(f => MapToRemoteFileInfo(f, identities))];
     }
 
+    /// <inheritdoc />
+    public bool HasConnectedClient(Guid sessionId) => TryGetUsableClient(sessionId, out _);
+
+    /// <inheritdoc />
+    public async Task<RemoteDirectoryListResult?> TryListSubdirectoryNamesIfConnectedAsync(
+        Guid sessionId,
+        string path,
+        int maxDirectories = RemoteDirectoryListing.DefaultMaxDirectories,
+        int maxScannedEntries = RemoteDirectoryListing.DefaultMaxScannedEntries,
+        CancellationToken cancellationToken = default)
+    {
+        // 只复用已经连着的 SFTP 通道,绝不为了目录补全偷偷新建一条常驻 SFTP 通道。
+        if (!TryGetUsableClient(sessionId, out ISftpClientWrapper? client))
+        {
+            return null;
+        }
+        return await client.TryListSubdirectoryNamesFastAsync(path, maxDirectories, maxScannedEntries, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>将本地文件上传到远端路径,可选限速与进度回报,支持取消。</summary>
     /// <summary>
     /// 上传的几种形状只差几个参数:要保留时间戳、要落盘或要指定新建权限位的,带着这些要求上传(关闭之前按同一个句柄做完);

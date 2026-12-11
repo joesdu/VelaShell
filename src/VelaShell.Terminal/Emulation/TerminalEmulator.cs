@@ -653,8 +653,11 @@ public sealed class TerminalEmulator : IVtActions
                 // (bash 走 PROMPT_COMMAND、zsh 走 precmd_functions、fish 走 --on-variable PWD、
                 // dash/ash/ksh 走 PS1,见 VelaShell.Core.Ssh.ShellIntegrationScript);
                 // 用户自己在 rc 里发的同样认。
-                if (p.Count > 1 && ParseOsc7Path(p[1]) is { Length: > 0 } dir)
+                if (p.Count > 1 && TryParseOsc7(p[1], out string? osc7Host, out string dir))
                 {
+                    _lastOsc7Host = osc7Host;
+                    _lastOsc7Path = dir;
+                    WorkingDirectoryHost = osc7Host;
                     WorkingDirectoryChanged?.Invoke(dir);
                 }
                 break;
@@ -663,17 +666,26 @@ public sealed class TerminalEmulator : IVtActions
                 // 裸的 OSC 9(iTerm2 的桌面通知)与目录无关,故必须先认第二个参数是不是 "9"。
                 if (p.Count > 2 && p[1] == "9" && ParsePlainPath(JoinFrom(p, 2)) is { Length: > 0 } cwd9)
                 {
+                    _lastOsc7Host = null;
+                    _lastOsc7Path = null;
+                    WorkingDirectoryHost = null;
                     WorkingDirectoryChanged?.Invoke(cwd9);
                 }
                 break;
             case 633:
                 // OSC 633:VS Code 的 shell 集成协议(electerm 等也在用)。我们自己注入的钩子
-                // 发的是通用的 OSC 7,这里认 633 是为了**白捡**已经为 VS Code 配过 rc 的用户:
-                // 他们什么都不用改,跟随就能工作。A/B/C/D 与 OSC 133 同义,直接并到同一套命令块标记上。
+                // 先发 OSC 7 再发同路径的 OSC 633:路径相同时沿用刚才 OSC 7 带的主机名,
+                // 其余独立 633 视为无主机名(防嵌套/伪造串用旧主机名)。A/B/C/D 与 OSC 133 同义。
                 SetPromptMark(p);
                 if (p.Count > 2 && p[1] == "P"
                     && ParseKeyedPath(JoinFrom(p, 2), "Cwd=") is { Length: > 0 } cwd633)
                 {
+                    if (!string.Equals(cwd633, _lastOsc7Path, StringComparison.Ordinal))
+                    {
+                        _lastOsc7Host = null;
+                        _lastOsc7Path = null;
+                        WorkingDirectoryHost = null;
+                    }
                     WorkingDirectoryChanged?.Invoke(cwd633);
                 }
                 break;
@@ -682,6 +694,9 @@ public sealed class TerminalEmulator : IVtActions
                 // 用户已有的配置(iTerm2 官方安装脚本会把它写进 rc)。
                 if (p.Count > 1 && ParseKeyedPath(JoinFrom(p, 1), "CurrentDir=") is { Length: > 0 } cwd1337)
                 {
+                    _lastOsc7Host = null;
+                    _lastOsc7Path = null;
+                    WorkingDirectoryHost = null;
                     WorkingDirectoryChanged?.Invoke(cwd1337);
                 }
                 break;
@@ -847,29 +862,44 @@ public sealed class TerminalEmulator : IVtActions
         return null;
     }
 
-    /// <summary>从 OSC 7 载荷 file://host/path 提取绝对路径(百分号编码按需解码);非法/非绝对路径返回 null。</summary>
-    private static string? ParseOsc7Path(string payload)
+    private string? _lastOsc7Host;
+    private string? _lastOsc7Path;
+
+    /// <summary>最近一次 OSC 7 上报的主机名(同路径紧随的 OSC 633 沿用);空主机或无主机方言时为 null。</summary>
+    public string? WorkingDirectoryHost { get; private set; }
+
+    /// <summary>从 OSC 7 载荷 file://host/path 提取主机名与绝对路径(百分号编码按需解码);非法/非绝对路径返回 false。</summary>
+    private static bool TryParseOsc7(string payload, out string? host, out string path)
     {
+        host = null;
+        path = string.Empty;
         const string scheme = "file://";
         if (!payload.StartsWith(scheme, StringComparison.Ordinal))
         {
-            return null;
+            return false;
         }
         int slash = payload.IndexOf('/', scheme.Length); // 跳过 host,定位路径起点(file:///abs 时即第三个斜杠)
         if (slash < 0)
         {
-            return null;
+            return false;
         }
-        string path = payload[slash..];
+        string rawHost = payload[scheme.Length..slash].Trim();
+        string rawPath = payload[slash..];
         try
         {
-            path = Uri.UnescapeDataString(path); // VTE 等会百分号编码;我们注入的脚本发原始路径,解码对纯 ASCII 无副作用
+            rawPath = Uri.UnescapeDataString(rawPath); // VTE 等会百分号编码;我们注入的脚本发原始路径,解码对纯 ASCII 无副作用
         }
         catch (Exception)
         {
             // 解码失败:用原始路径。
         }
-        return path.StartsWith('/') ? path : null;
+        if (!rawPath.StartsWith('/'))
+        {
+            return false;
+        }
+        host = rawHost.Length > 0 ? rawHost : null;
+        path = rawPath;
+        return true;
     }
 
     /// <summary>

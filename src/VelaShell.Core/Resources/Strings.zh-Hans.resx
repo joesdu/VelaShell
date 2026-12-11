@@ -11293,4 +11293,22 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>加钥时附上目的地约束(ssh-add -h):agent 只许这把钥以这个用户登录刚连上的那台主机,按这次连接核实过的主机钥认。经 agent 转发到远端后用不了这把钥。要 OpenSSH 8.9 起的 ssh-agent(Linux、macOS、WSL);Windows 自带的 OpenSSH agent 与 Pageant 不收这种钥,这时不加(只记日志,不影响连接)。</value>
   </data>
+  <data name="Svc_Directory" xml:space="preserve">
+    <value>目录</value>
+  </data>
+  <data name="Svc_FrequentDir" xml:space="preserve">
+    <value>常去</value>
+  </data>
+  <data name="Suggest_DirectoryHint" xml:space="preserve">
+    <value>共 {0} 个目录 · → 接受 · Alt+Enter 选择</value>
+  </data>
+  <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
+    <value>{0}+ 个目录 · 继续输入收窄 · → 接受 · Alt+Enter 选择</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
+    <value>cd 目录候选建议</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestionsDesc" xml:space="preserve">
+    <value>在输入 cd 后显示行内幽灵补全与非抢键目录预览(优先复用本主机访问记录与已有通道,不拦截 Tab / Esc / 方向键)</value>
+  </data>
 </root>

@@ -304,6 +304,21 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// <summary>补全建议提供器(宿主 MainWindowViewModel 注入;null = 补全不可用)。</summary>
     public CommandSuggestionProvider? SuggestionProvider { get; set; }
 
+    /// <summary>目录补全引擎(宿主 MainWindowViewModel 注入;null = 不启用 cd 目录候选)。</summary>
+    public DirectoryCompletionService? DirectoryCompletion { get; set; }
+
+    /// <summary>是否启用 <c>cd </c> 目录候选建议(跟随设置 <c>TerminalBehavior.DirectorySuggestions</c> 热更新)。</summary>
+    public bool DirectorySuggestionsEnabled { get; set; } = true;
+
+    /// <summary>尝试从本标签已打开的 SFTP 文件栏零开销读取当前目录的子目录名;不可用时返回 null。</summary>
+    public Func<string, IReadOnlyList<string>?>? TryGetOpenFileBrowserDirectories { get; set; }
+
+    /// <summary>本标签专用的目录补全缓存键(本地终端无 SSH SessionId,用它做按标签缓存与关闭回收)。</summary>
+    public Guid CompletionScopeId { get; } = Guid.NewGuid();
+
+    /// <summary>当前标签用于目录补全缓存的会话键:SSH 用 <see cref="SessionId" />,其余用 <see cref="CompletionScopeId" />。</summary>
+    internal Guid EffectiveCompletionSessionKey => SessionId != Guid.Empty ? SessionId : CompletionScopeId;
+
     /// <summary>
     /// 补全里选中一条带 <c>{{变量}}</c> 的快捷命令时,把它换成要写进命令行的正文:
     /// 弹与快捷命令区同一个询问框(预填上一次的值),取消返回 null(一个字节都不写)。
@@ -391,6 +406,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     private void OnTrackedCommandSubmitted(string command)
     {
+        NotifyCommandSubmittedForDirectoryCompletion(command);
         // 回显校验:所键入的文本应已被 shell 回显到屏上;密码提示符不回显 → 不记录,
         // 防止口令进历史。注意桥接层的输出是按帧合并 Feed 的——Enter 瞬间最后几个
         // 字符的回显可能还在队列里,同步校验失败时延迟 200ms 后在整个可视区做二次
@@ -428,6 +444,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         try
         {
             string? command = ExtractCommandAfterPrompt(control.GetBufferLine(control.CursorRow));
+            NotifyCommandSubmittedForDirectoryCompletion(command);
             if (!string.IsNullOrWhiteSpace(command))
             {
                 ReportCommandLine(command);
@@ -605,8 +622,20 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// </remarks>
     public RemoteShellKind RemoteShellKind { get; set; }
 
+    /// <summary>远端探针带回的主机名(用于核对 OSC 7 主机名,识别嵌套 <c>ssh</c> 切换机器)。</summary>
+    public string? RemoteHostName { get; set; }
+
     /// <summary>该终端 shell 当前工作目录(经 OSC 7 / 633 / 1337 / 9;9 上报);未知/未上报时为 null。</summary>
     public string? TerminalWorkingDirectory { get; private set; }
+
+    /// <summary>最近一次工作目录上报所带的主机名(OSC 7);空主机或无主机方言为 null。</summary>
+    public string? TerminalWorkingDirectoryHost { get; private set; }
+
+    /// <summary>当前工作目录是否已在最近一次提交之后由本会话 shell 重新确认(防嵌套 ssh/docker/REPL 下误列旧目录)。</summary>
+    public bool IsDirectoryContextFresh { get; private set; }
+
+    /// <summary>当前前台是否处于 <c>su</c> / <c>sudo -i</c> 一类非登录嵌套用户 shell。</summary>
+    public bool IsNestedUserShell { get; private set; }
 
     /// <summary>终端 shell 工作目录【变化】时触发(去重:同值不重复触发)。参数为绝对路径。</summary>
     public event Action<string>? WorkingDirectoryChanged;
@@ -617,6 +646,18 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // 而不是"目录变没变" —— 装了钩子的 shell 在原地回车也会报。
         Interlocked.Increment(ref _workingDirectoryReports);
 
+        string? reportedHost = TerminalEmulator.WorkingDirectoryHost;
+        TerminalWorkingDirectoryHost = reportedHost;
+        bool hostCompatible = IsReportedHostCompatible(reportedHost);
+        IsDirectoryContextFresh = hostCompatible;
+        if (hostCompatible && !string.IsNullOrEmpty(path))
+        {
+            DirectoryCompletion?.RecordVisit(
+                DirectoryCompletionScopeKey(),
+                path,
+                IsWindowsDirectoryFileSystem());
+        }
+
         // bash/zsh/sh 那几段钩子挂在提示符上,每次回车都会发一遍(即使 cwd 没变;只有 fish 那段
         // 是挂在 PWD 变量上、真变了才响)。这里只在真正变化时对外播报,避免把用户在文件浏览器里
         // 的手动切换在每次回车时都拽回终端目录(仅当终端 cd 到新目录才同步)。
@@ -626,6 +667,124 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         }
         TerminalWorkingDirectory = path;
         WorkingDirectoryChanged?.Invoke(path);
+    }
+
+    private void NotifyCommandSubmittedForDirectoryCompletion(string? command)
+    {
+        if (!string.IsNullOrWhiteSpace(command))
+        {
+            if (TerminalWorkingDirectory is { } cwd
+                && DirectoryCompletionParser.IsMutatingDirectoryCommand(command))
+            {
+                DirectoryCompletion?.InvalidateDirectory(EffectiveCompletionSessionKey, cwd);
+            }
+            string trimmed = command.Trim();
+            if (string.Equals(trimmed, "exit", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "logout", StringComparison.OrdinalIgnoreCase))
+            {
+                IsNestedUserShell = false;
+            }
+            if (DirectoryCompletionParser.IsSessionSwitchingCommand(command))
+            {
+                IsDirectoryContextFresh = false;
+                return;
+            }
+        }
+        // bash / zsh / POSIX sh 的注入钩子每次画提示符都会重新发一次 OSC 7/633,
+        // 因此每次回车先置未确认,等回到原 shell 提示符再自动翻回 true(零额外探测即可拦住任意阻塞/嵌套程序)。
+        if (LocalShell is null && RemoteShellKind is RemoteShellKind.Bash or RemoteShellKind.Zsh or RemoteShellKind.PosixSh)
+        {
+            IsDirectoryContextFresh = false;
+        }
+    }
+
+    private bool IsReportedHostCompatible(string? reportedHost)
+    {
+        if (LocalShell is not null)
+        {
+            return DirectoryCompletionService.IsLocalHostName(reportedHost);
+        }
+        string? expected = !string.IsNullOrWhiteSpace(RemoteHostName) ? RemoteHostName : Profile?.Host;
+        return string.IsNullOrWhiteSpace(reportedHost)
+            || string.IsNullOrWhiteSpace(expected)
+            || DirectoryCompletionService.HostsMatch(reportedHost, expected);
+    }
+
+    private bool IsWindowsDirectoryFileSystem()
+    {
+        if (LocalShell is not null)
+        {
+            return OperatingSystem.IsWindows()
+                && !string.Equals(LocalShell.Id, "wsl", StringComparison.OrdinalIgnoreCase);
+        }
+        return RemoteShellKind == RemoteShellKind.NonPosix;
+    }
+
+    private string DirectoryCompletionScopeKey()
+    {
+        if (LocalShell is not null)
+        {
+            return "local:" + LocalShell.Id;
+        }
+        if (Profile is { Id: var id } && id != Guid.Empty)
+        {
+            return "profile:" + id.ToString("N");
+        }
+        if (Profile is { } p && !string.IsNullOrWhiteSpace(p.Host))
+        {
+            return $"ssh:{p.Username}@{p.Host}:{p.Port}";
+        }
+        return "tab:" + CompletionScopeId.ToString("N");
+    }
+
+    /// <summary>为 <see cref="DirectoryCompletionService" /> 组装本标签此刻的目录补全目标上下文。</summary>
+    internal DirectoryCompletionTarget? BuildDirectoryCompletionTarget()
+    {
+        if (!DirectorySuggestionsEnabled || DirectoryCompletion is null || !IsConnected)
+        {
+            return null;
+        }
+        // WSL 本地标签的文件系统在 Linux 发行版内,不走 Windows 盘符枚举。
+        if (LocalShell is { Id: var localId } && string.Equals(localId, "wsl", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        bool isLocal = LocalShell is not null;
+        bool isWindowsFs = IsWindowsDirectoryFileSystem();
+        DirectoryCompletionShell shell = isLocal
+            ? DirectoryCompletionParser.FromLocalShellId(LocalShell!.Id)
+            : DirectoryCompletionParser.FromRemoteShell(RemoteShellKind);
+        bool isCaseSensitive = isLocal
+            ? OperatingSystem.IsLinux()
+            : !isWindowsFs;
+
+        string? expectedHost = isLocal
+            ? Environment.MachineName
+            : (!string.IsNullOrWhiteSpace(RemoteHostName) ? RemoteHostName : Profile?.Host);
+
+        string? hostDisplay = Profile is { } profile
+            ? (string.IsNullOrWhiteSpace(profile.Username) ? profile.Host : $"{profile.Username}@{profile.Host}")
+            : LocalShell?.Name;
+
+        return new DirectoryCompletionTarget(
+            SessionKey: EffectiveCompletionSessionKey,
+            SshSessionId: SessionId,
+            ScopeKey: DirectoryCompletionScopeKey(),
+            ProfileId: isLocal ? null : Profile?.Id,
+            HostDisplay: hostDisplay,
+            IsLocal: isLocal,
+            Shell: shell,
+            RemoteShellKind: RemoteShellKind,
+            IsWindowsFileSystem: isWindowsFs,
+            IsCaseSensitive: isCaseSensitive,
+            CurrentWorkingDirectory: TerminalWorkingDirectory,
+            WorkingDirectoryHost: TerminalWorkingDirectoryHost,
+            ExpectedHostName: expectedHost,
+            IsDirectoryContextFresh: IsDirectoryContextFresh,
+            IsNestedUserShell: IsNestedUserShell,
+            FileNameEncoding: isLocal ? null : Core.Sftp.RemoteFileNameEncoding.Resolve(EncodingName),
+            TryReadOpenFileBrowser: isLocal ? null : TryGetOpenFileBrowserDirectories);
     }
 
     /// <summary>
@@ -714,10 +873,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             return false;
         }
         System.Text.Encoding encoding = TerminalEmulator.SessionEncoding;
-        return bridge.TrySendInjection(
+        bool sent = bridge.TrySendInjection(
             encoding.GetBytes(injection.Sentinel),
             encoding.GetBytes(" " + injection.CommandLine + "\n"),
             expectedInputGeneration);
+        if (sent)
+        {
+            IsNestedUserShell = true;
+        }
+        return sent;
     }
 
     /// <summary>当前挂载的 shell 数据流;未连接或断开后为 null。</summary>
@@ -978,6 +1142,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         // 频道内其他标签的输入可能与本标签的关闭并发,不复位 IsConnected 的话,
         // 转发会向已释放的桥写入而与释放竞争。
         IsConnected = false;
+        IsDirectoryContextFresh = false;
+        IsNestedUserShell = false;
+        DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         TerminalEmulator.PtySizeChanged -= OnPtySizeChanged;
         TerminalEmulator.TypedInput -= OnUserInputForTracker;
         TerminalEmulator.WorkingDirectoryChanged -= OnEmulatorWorkingDirectoryChanged;
@@ -1528,6 +1695,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             return;
         }
         _disconnectedOverlayDismissed = false;
+        IsDirectoryContextFresh = false;
+        IsNestedUserShell = false;
+        DirectoryCompletion?.EvictSession(EffectiveCompletionSessionKey);
         ConnectionStatus = SessionStatus.Disconnected;
         FeedDisconnectNotice();
         Disconnected?.Invoke(this, EventArgs.Empty);

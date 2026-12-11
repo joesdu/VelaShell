@@ -11,8 +11,16 @@ using VelaShell.Ssh.Diagnostics;
 
 namespace VelaShell.Ssh.Sftp;
 
+/// <summary>轻量列举子目录名称的结果（仅含目录名与是否触及上限的截断标记）。</summary>
+/// <param name="Names">子目录名称列表。</param>
+/// <param name="IsTruncated">扫描条目或目录数量达到上限而提前关闭句柄时为 <see langword="true"/>。</param>
+public sealed record SftpSubdirectoryResult(IReadOnlyList<string> Names, bool IsTruncated);
+
 public sealed partial class SftpFileSystem
 {
+    /// <summary>轻量列举子目录时最多额外并发 STAT 多少个符号链接；超出即全部跳过，避免大目录触发链接风暴。</summary>
+    private const int MaxFastSymlinkProbes = 16;
+
     // ------------------------------------------------------------ 目录
 
     /// <summary>建目录。</summary>
@@ -150,6 +158,169 @@ public sealed partial class SftpFileSystem
 
     /// <summary>READDIR 连着回多少次空批就不再等（见 <see cref="EnumerateDirectoryAsync"/>）。</summary>
     internal const int MaxConsecutiveEmptyBatches = 16;
+
+    /// <summary>
+    /// 轻量列举指定目录下的子目录名称（只走 <c>OPENDIR</c> / <c>READDIR</c> / <c>CLOSE</c>，不做全量符号链接追查，到达上限即早停）。
+    /// </summary>
+    /// <remarks>
+    /// 面向终端目录补全一类低延迟、低开销的读取：常规目录条目直接看 <see cref="SftpFileAttributes.IsDirectory"/>；
+    /// 符号链接只有在数量不超过 <see cref="MaxFastSymlinkProbes"/> 时才并发补一次 <c>STAT</c> 确认是否指向目录，
+    /// 遇到成百上千链接的目录（如 <c>/usr/lib</c>）零额外 <c>STAT</c> 往返。
+    /// </remarks>
+    /// <param name="path">远端目录绝对路径。</param>
+    /// <param name="maxDirectories">最多返回的子目录数量。</param>
+    /// <param name="maxScannedEntries">最多扫描的原始目录条目总数。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async ValueTask<SftpSubdirectoryResult> ListSubdirectoryNamesFastAsync(
+        string path,
+        int maxDirectories = 256,
+        int maxScannedEntries = 2048,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePath(path);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDirectories, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxScannedEntries, 1);
+
+        await AcquireHandleSlotAsync(cancellationToken).ConfigureAwait(false);
+        byte[] handle;
+        try
+        {
+            handle = await OpenDirectoryHandleAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            ReleaseHandleSlot();
+            throw;
+        }
+
+        List<string> directories = [];
+        List<string>? symlinks = [];
+        bool truncated = false;
+        int scanned = 0;
+
+        Task<IReadOnlyList<SftpNameEntry>?> next = ReadDirectoryBatchAsync(handle, path, cancellationToken).AsTask();
+        try
+        {
+            int emptyBatches = 0;
+            while (true)
+            {
+                IReadOnlyList<SftpNameEntry>? batch = await next.ConfigureAwait(false);
+                if (batch is null)
+                {
+                    break;
+                }
+
+                if (batch.Count == 0)
+                {
+                    if (++emptyBatches >= MaxConsecutiveEmptyBatches)
+                    {
+                        throw new SshProtocolException(
+                            SshPhase.Open,
+                            $"列目录 {PeerText.Sanitize(path)} 时服务端连着 {emptyBatches} 次回了空的一批，既没有项也没有 EOF。");
+                    }
+                    next = ReadDirectoryBatchAsync(handle, path, cancellationToken).AsTask();
+                    continue;
+                }
+                emptyBatches = 0;
+
+                foreach (SftpNameEntry entry in batch)
+                {
+                    if (_options.IsFilteringDotEntries && entry.Name is "." or "..")
+                    {
+                        continue;
+                    }
+                    if (!IsPlainName(entry.Name))
+                    {
+                        Interlocked.Increment(ref _malformedEntriesSkipped);
+                        continue;
+                    }
+                    if (++scanned > maxScannedEntries)
+                    {
+                        truncated = true;
+                        break;
+                    }
+                    if (entry.Attributes.HasPermissions)
+                    {
+                        if (entry.Attributes.IsDirectory)
+                        {
+                            if (directories.Count >= maxDirectories)
+                            {
+                                truncated = true;
+                                break;
+                            }
+                            directories.Add(entry.Name);
+                        }
+                        else if (entry.Attributes.IsSymbolicLink && symlinks is not null)
+                        {
+                            if (symlinks.Count < MaxFastSymlinkProbes)
+                            {
+                                symlinks.Add(entry.Name);
+                            }
+                            else
+                            {
+                                // 链接太多（例如 /usr/lib 下的库文件链接）：直接放弃全部链接追查，保证零 STAT 风暴。
+                                symlinks = null;
+                            }
+                        }
+                    }
+                }
+
+                if (truncated)
+                {
+                    break;
+                }
+
+                next = ReadDirectoryBatchAsync(handle, path, cancellationToken).AsTask();
+            }
+        }
+        finally
+        {
+            if (!next.IsCompleted)
+            {
+                _ = next.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+            else if (next.IsFaulted)
+            {
+                _ = next.Exception;
+            }
+
+            await CloseHandleQuietlyAsync(handle).ConfigureAwait(false);
+            ReleaseHandleSlot();
+        }
+
+        // 仅当目录里符号链接极少（≤ MaxFastSymlinkProbes）且名额未满时，一轮并发 STAT 补出指向目录的链接。
+        if (!truncated && symlinks is { Count: > 0 } && directories.Count < maxDirectories)
+        {
+            Task<(string Name, SftpFileAttributes? Attrs)>[] probeTasks =
+            [
+                .. symlinks.Select(async linkName =>
+                {
+                    SftpFileAttributes? followed =
+                        await StatQuietlyAsync(CombinePath(path, linkName), cancellationToken).ConfigureAwait(false);
+                    return (linkName, followed);
+                }),
+            ];
+            (string Name, SftpFileAttributes? Attrs)[] results = await Task.WhenAll(probeTasks).ConfigureAwait(false);
+            foreach ((string linkName, SftpFileAttributes? attrs) in results)
+            {
+                if (attrs is { HasPermissions: true, IsDirectory: true })
+                {
+                    if (directories.Count >= maxDirectories)
+                    {
+                        truncated = true;
+                        break;
+                    }
+                    directories.Add(linkName);
+                }
+            }
+        }
+
+        return new SftpSubdirectoryResult(directories, truncated);
+    }
 
     private async ValueTask<byte[]> OpenDirectoryHandleAsync(string path, CancellationToken cancellationToken)
     {

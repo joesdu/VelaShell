@@ -501,7 +501,7 @@ public partial class TerminalTabView : UserControl
         SearchPrev.Click += (_, _) => MoveHit(-1);
         SearchClose.Click += (_, _) => CloseSearch();
         SearchBox.KeyDown += OnSearchBoxKeyDown;
-        SuggestList.Tapped += (_, _) => AcceptSuggestion();
+        SuggestList.Tapped += OnSuggestListTapped;
         // 列表项不可聚焦(点密码不得抢走终端焦点),选中哪一行就是这次点击的全部语义。
         PasswordList.SelectionChanged += OnPasswordSelectionChanged;
         PasswordList.AddHandler(PointerPressedEvent, OnPasswordListPointerPressed, RoutingStrategies.Tunnel);
@@ -607,6 +607,12 @@ public partial class TerminalTabView : UserControl
     private int _suggestSeq;
     private CancellationTokenSource? _suggestCancellation;
     private bool _closingSuggestPopup;
+    private bool _suggestPassivePreview;
+    private bool _suggestDirectoryMode;
+    private const int DirectoryDisplayLimit = 16;
+
+    /// <summary>测试用:弹层当前是否处于不抢键的被动预览态(仅目录候选使用)。</summary>
+    internal bool SuggestPassivePreviewForTest => _suggestPassivePreview;
 
     // 建议查询防抖:每个可打印字节都触发 InputChanged,连打时不该每键都对
     // 500 条历史全量过滤 + 排序 + 分配一轮(幽灵文本的本地即时消耗不受影响,手感不变)。
@@ -696,10 +702,50 @@ public partial class TerminalTabView : UserControl
             return;
         }
 
+        // cd 目录补全 0ms 同步热路径:仅在确定态下查内存(L0 主机历史 / 已开文件栏快照 / 会话 LRU),
+        // 命中即刻就地刷新被动预览列表与幽灵文本(零网络、零闪烁),未命中父目录时才进 90ms 防抖异步列举。
+        bool activeSelectionOpen = SuggestPopup.IsOpen && !_suggestPassivePreview;
+        if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
+            && _suggestVm.BuildDirectoryCompletionTarget() is { } dirTarget
+            && dirService.TrySuggestSync(input, dirTarget, DirectoryDisplayLimit) is { } dirResult)
+        {
+            if (dirResult.Suggestions.Count > 0)
+            {
+                ApplyDirectorySuggestions(_suggestSeq, input, dirResult, openActivePanel: activeSelectionOpen);
+                if (dirResult.NeedsRemoteFetch)
+                {
+                    ScheduleDirectoryFetch(input, openActivePanel: activeSelectionOpen);
+                }
+                return;
+            }
+            if (dirResult.NeedsRemoteFetch)
+            {
+                // 目标父目录尚未进缓存:保留当前合法或已开弹层等待防抖落地(避免先关后开闪烁),只清掉已失配的幽灵。
+                if (_ghostFull is not { } full || full.Length <= input.Length
+                    || !full.StartsWith(input, StringComparison.Ordinal))
+                {
+                    ClearGhost();
+                }
+                ScheduleDirectoryFetch(input, openActivePanel: activeSelectionOpen);
+                return;
+            }
+            // 父目录已缓存但当前前缀无匹配子目录:收起目录预览,回退到常规历史补全。
+            if (_suggestDirectoryMode)
+            {
+                CloseSuggestPopup(suppress: false);
+                ClearGhost();
+            }
+        }
+        else if (_suggestPassivePreview)
+        {
+            // 已离开 cd 目录语法(例如退格回到 "cd"):立即收起被动预览浮层。
+            CloseSuggestPopup(suppress: false);
+        }
+
         // 面板关着时幽灵候选按逻辑输入立即收窄,不等网络查询或防抖。绘制层在每帧按真实回显判断
         // 是否有空间显示,不能因为退格回显尚未擦掉旧字符就永久丢掉候选。
-        // 面板开着(Alt+Enter 召出)时列表由下面的防抖查询按新输入刷新。
-        if (!SuggestPopup.IsOpen)
+        // 面板处于主动选择态(Alt+Enter 召出)时列表由下面的防抖查询按新输入刷新。
+        if (!activeSelectionOpen)
         {
             if (_suggestions.Count > 0)
             {
@@ -726,8 +772,168 @@ public partial class TerminalTabView : UserControl
             _suggestDebounce = null;
             string current = EffectiveInput();
             if (string.IsNullOrEmpty(current) || current == _suppressedInput) return;
-            _ = UpdateSuggestionsAsync(current, 20, openPanel: SuggestPopup.IsOpen);
+            _ = UpdateSuggestionsAsync(current, 20, openPanel: SuggestPopup.IsOpen && !_suggestPassivePreview);
         }, TimeSpan.FromMilliseconds(SuggestDebounceMs));
+    }
+
+    private void ScheduleDirectoryFetch(string expectedInput, bool openActivePanel)
+    {
+        _suggestDebounce = DispatcherTimer.RunOnce(() =>
+        {
+            _suggestDebounce = null;
+            string current = EffectiveInput();
+            if (string.IsNullOrEmpty(current) || current != expectedInput || current == _suppressedInput)
+            {
+                return;
+            }
+            _ = UpdateDirectorySuggestionsAsync(current, openActivePanel);
+        }, TimeSpan.FromMilliseconds(SuggestDebounceMs));
+    }
+
+    private async Task UpdateDirectorySuggestionsAsync(string prefix, bool openActivePanel)
+    {
+        if (_suggestVm is not { DirectoryCompletion: { } dirService } owner
+            || owner.BuildDirectoryCompletionTarget() is not { } target)
+        {
+            return;
+        }
+        InvalidateSuggestionQuery();
+        int seq = _suggestSeq;
+        var queryCancellation = new CancellationTokenSource();
+        _suggestCancellation = queryCancellation;
+        CancellationToken token = queryCancellation.Token;
+        try
+        {
+            DirectoryCompletionResult? result = await dirService
+                .FetchAndSuggestAsync(prefix, target, DirectoryDisplayLimit, token)
+                .ConfigureAwait(false);
+            if (!ReferenceEquals(owner, _suggestVm) || token.IsCancellationRequested)
+            {
+                return;
+            }
+            void Deliver()
+            {
+                if (result is { Suggestions.Count: > 0 })
+                {
+                    ApplyDirectorySuggestions(seq, prefix, result, openActivePanel);
+                    return;
+                }
+                if (seq != _suggestSeq || prefix != EffectiveInput())
+                {
+                    return;
+                }
+                // 远端无匹配目录时收起目录浮层,并安静回退常规历史/快捷命令建议(例如历史里的 cd /xxx)。
+                if (_suggestDirectoryMode || _suggestPassivePreview)
+                {
+                    CloseSuggestPopup(suppress: false);
+                }
+                _ = UpdateSuggestionsAsync(prefix, 20, openPanel: openActivePanel);
+            }
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(Deliver);
+                return;
+            }
+            Deliver();
+        }
+        catch
+        {
+            if (seq == _suggestSeq)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (seq == _suggestSeq)
+                    {
+                        CloseSuggestPopup(suppress: false);
+                        ClearGhost();
+                    }
+                });
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_suggestCancellation, queryCancellation))
+            {
+                _suggestCancellation = null;
+                queryCancellation.Dispose();
+            }
+        }
+    }
+
+    private void ApplyDirectorySuggestions(int seq, string prefix, DirectoryCompletionResult result, bool openActivePanel)
+    {
+        if (seq != _suggestSeq || prefix != EffectiveInput())
+        {
+            return;
+        }
+        if (_termControl?.IsAlternateScreenActive == true || IsInteractivePromptLine())
+        {
+            CloseSuggestPopup(suppress: false);
+            ClearGhost();
+            return;
+        }
+        if (prefix == _suppressedInput)
+        {
+            return;
+        }
+        if (_hostWindow is { IsActive: false } || !IsAttachedToVisualTree() || _termControl is { IsFocused: false })
+        {
+            CloseSuggestPopup(suppress: false);
+            ClearGhost();
+            return;
+        }
+
+        IReadOnlyList<CommandSuggestion> items = result.Suggestions;
+        if (items.Count == 0)
+        {
+            CloseSuggestPopup(suppress: false);
+            ClearGhost();
+            return;
+        }
+
+        _suggestDirectoryMode = true;
+        _suggestions = items;
+        SuggestFooter.Text = result.IsTruncated
+            ? Strings.Format("Suggest_DirectoryHintTruncated", result.TotalMatchedCount)
+            : Strings.Format("Suggest_DirectoryHint", result.TotalMatchedCount);
+        SuggestFooterBorder.IsVisible = true;
+
+        if (openActivePanel)
+        {
+            _suggestPassivePreview = false;
+            ClearGhost();
+            string? selectedText = (SuggestList.SelectedItem as CommandSuggestion)?.Text;
+            SuggestList.ItemsSource = items;
+            int selectedIndex = 0;
+            for (int i = 0; selectedText is not null && i < items.Count; i++)
+            {
+                if (items[i].Text == selectedText)
+                {
+                    selectedIndex = i;
+                    break;
+                }
+            }
+            SuggestList.SelectedIndex = selectedIndex;
+        }
+        else
+        {
+            // 被动预览态:光标后照常画首项幽灵(→ / End 一键接受),列表在下方只做视觉预览与鼠标点选,
+            // SelectedIndex 保持 -1,绝不抢占 shell 的 ↑↓ / Enter / Tab / Esc。
+            _suggestPassivePreview = true;
+            ApplyGhost(prefix, items);
+            SuggestList.ItemsSource = items;
+            SuggestList.SelectedIndex = -1;
+        }
+
+        SuggestPopup.PlacementTarget ??= TerminalHost;
+        if (_termControl is not null)
+        {
+            SuggestPopup.PlacementRect = _termControl.GetCursorRect(prefix.Length).Inflate(new Thickness(0, CursorPopupGap));
+        }
+        if (!SuggestPopup.IsOpen)
+        {
+            SuggestPopup.IsOpen = true;
+        }
     }
 
     /// <summary>
@@ -872,6 +1078,9 @@ public partial class TerminalTabView : UserControl
             ApplyGhost(input, items);
             return;
         }
+        _suggestPassivePreview = false;
+        _suggestDirectoryMode = false;
+        SuggestFooterBorder.IsVisible = false;
         ClearGhost();
         _suggestions = items;
         string? selectedText = (SuggestList.SelectedItem as CommandSuggestion)?.Text;
@@ -891,7 +1100,10 @@ public partial class TerminalTabView : UserControl
             // 与光标行的缝照密码弹层的做法留在锚点矩形上(见 CursorPopupGap),底下放不下翻到上方时也不压进光标行。
             SuggestPopup.PlacementRect = _termControl.GetCursorRect(input.Length).Inflate(new Thickness(0, CursorPopupGap));
         }
-        SuggestPopup.IsOpen = true;
+        if (!SuggestPopup.IsOpen)
+        {
+            SuggestPopup.IsOpen = true;
+        }
         if (SuggestLog.IsEnabled(LogLevel.Debug))
         {
             SuggestLog.LogDebug("[apply] opened with {ItemsCount} items, isOpen={IsOpen}, target={Value}", items.Count, SuggestPopup.IsOpen, (SuggestPopup.PlacementTarget is null ? "null" : "ok"));
@@ -955,6 +1167,9 @@ public partial class TerminalTabView : UserControl
         {
             _suppressedInput = EffectiveInput();
         }
+        _suggestPassivePreview = false;
+        _suggestDirectoryMode = false;
+        SuggestFooterBorder.IsVisible = false;
         if (SuggestPopup.IsOpen)
         {
             // 只记真实的开→关转换,不记每键空转(诊断关闭时本行零开销)。
@@ -972,16 +1187,48 @@ public partial class TerminalTabView : UserControl
     /// <summary>补全弹层键位;返回 true 表示按键已被弹层消费。</summary>
     private bool HandleSuggestionKey(KeyEventArgs e)
     {
-        // Alt+Enter:主动弹出补全面板(空输入 = 快捷命令全量 + 最近历史)。
+        // Alt+Enter:主动弹出补全面板(空输入 = 快捷命令全量 + 最近历史);
+        // 若目录被动预览浮层正开着,直接一键切入主动选择态(无需重查),此后 ↑↓ / Enter 可挑任意目录。
         // 交互提示行(密码/是否确认/编号选单)与备用屏连主动召出也不给:把整条
         // 历史命令插进程序输入里有害无益。
         if (e is { Key: Key.Enter, KeyModifiers: Avalonia.Input.KeyModifiers.Alt })
         {
             if (!IsInteractivePromptLine() && _termControl?.IsAlternateScreenActive != true)
             {
+                if (SuggestPopup.IsOpen && _suggestPassivePreview && _suggestions.Count > 0)
+                {
+                    _suggestPassivePreview = false;
+                    ClearGhost();
+                    SuggestList.SelectedIndex = 0;
+                    SuggestList.ScrollIntoView(0);
+                    e.Handled = true;
+                    return true;
+                }
                 DismissSuggestions(suppress: false);
                 _suppressedInput = null;
-                _ = UpdateSuggestionsAsync(EffectiveInput(), 20, openPanel: true);
+                string current = EffectiveInput();
+                if (_suggestVm is { InputTracker.CurrentInput: not null, DirectoryCompletion: { } dirService }
+                    && _suggestVm.BuildDirectoryCompletionTarget() is { } dirTarget
+                    && dirService.TrySuggestSync(current, dirTarget, DirectoryDisplayLimit) is { } dirResult)
+                {
+                    if (dirResult.Suggestions.Count > 0)
+                    {
+                        ApplyDirectorySuggestions(_suggestSeq, current, dirResult, openActivePanel: true);
+                        if (dirResult.NeedsRemoteFetch)
+                        {
+                            _ = UpdateDirectorySuggestionsAsync(current, openActivePanel: true);
+                        }
+                        e.Handled = true;
+                        return true;
+                    }
+                    if (dirResult.NeedsRemoteFetch)
+                    {
+                        _ = UpdateDirectorySuggestionsAsync(current, openActivePanel: true);
+                        e.Handled = true;
+                        return true;
+                    }
+                }
+                _ = UpdateSuggestionsAsync(current, 20, openPanel: true);
             }
             e.Handled = true;
             return true;
@@ -992,9 +1239,19 @@ public partial class TerminalTabView : UserControl
             && _ghostFull is { } full && _termControl?.CurrentGhostRemainder() is { Length: > 0 } remainder)
         {
             CommandSuggestion? selected = _ghostSuggestion;
-            DismissSuggestions(suppress: false);
+            bool keepDirectoryPreviewOpen = _suggestPassivePreview && _suggestDirectoryMode;
+            if (keepDirectoryPreviewOpen)
+            {
+                InvalidateSuggestionQuery();
+                ClearGhost();
+            }
+            else
+            {
+                DismissSuggestions(suppress: false);
+            }
             if (selected is { HasVariables: true } && TryAcceptWithVariables(selected))
             {
+                CloseSuggestPopup(suppress: false);
                 e.Handled = true;
                 return true;
             }
@@ -1002,9 +1259,18 @@ public partial class TerminalTabView : UserControl
             e.Handled = true;
             return true;
         }
-        if (!SuggestPopup.IsOpen)
+        // 面板未开,或仅处于不抢键的目录被动预览态:↑↓ / Enter / Tab / Esc 一律原样交给 shell,
+        // 不拦截任何原生按键(仅顺手收起预览浮层,避免旧预览挡视线)。
+        if (!SuggestPopup.IsOpen || _suggestPassivePreview)
         {
-            if (e.Key is Key.Enter or Key.Tab) DismissSuggestions(suppress: false);
+            if (e.Key is Key.Enter or Key.Tab or Key.Up or Key.Down)
+            {
+                DismissSuggestions(suppress: false);
+            }
+            else if (e.Key == Key.Escape && _suggestPassivePreview)
+            {
+                CloseSuggestPopup(suppress: false);
+            }
             return false;
         }
         switch (e.Key)
@@ -1027,7 +1293,7 @@ public partial class TerminalTabView : UserControl
                 DismissSuggestions(suppress: false);
                 return false;
             case Key.Enter when e.KeyModifiers == Avalonia.Input.KeyModifiers.None:
-                // 面板只由 Alt+Enter 主动打开:Enter 填入当前选中项(VS 语义,不必先按方向键),
+                // 面板处于主动选择态(Alt+Enter 打开或升格):Enter 填入当前选中项(VS 语义,不必先按方向键),
                 // 填入本身不执行命令。选中项与已输入完全相同时直通 shell 执行,免去二次回车。
                 if (SuggestList.SelectedItem is CommandSuggestion selected
                     && selected.Text != EffectiveInput())
@@ -1046,6 +1312,16 @@ public partial class TerminalTabView : UserControl
         }
     }
 
+    private void OnSuggestListTapped(object? sender, TappedEventArgs e)
+    {
+        CommandSuggestion? clicked = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>()?.DataContext as CommandSuggestion
+            ?? SuggestList.SelectedItem as CommandSuggestion;
+        if (clicked is not null)
+        {
+            AcceptSuggestion(clicked);
+        }
+    }
+
     private void MoveSuggestion(int delta)
     {
         if (_suggestions.Count == 0)
@@ -1059,9 +1335,10 @@ public partial class TerminalTabView : UserControl
         SuggestList.ScrollIntoView(next);
     }
 
-    private void AcceptSuggestion()
+    private void AcceptSuggestion(CommandSuggestion? explicitSuggestion = null)
     {
-        if (_termControl is null || SuggestList.SelectedItem is not CommandSuggestion suggestion)
+        CommandSuggestion? suggestion = explicitSuggestion ?? SuggestList.SelectedItem as CommandSuggestion;
+        if (_termControl is null || suggestion is null)
         {
             return;
         }

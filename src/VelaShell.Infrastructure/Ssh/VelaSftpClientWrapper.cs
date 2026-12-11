@@ -114,6 +114,20 @@ public sealed class VelaSftpClientWrapper(Func<CancellationToken, ValueTask<Sftp
         }, ct);
 
     /// <inheritdoc />
+    public Task<RemoteDirectoryListResult?> TryListSubdirectoryNamesFastAsync(
+        string path,
+        int maxDirectories = RemoteDirectoryListing.DefaultMaxDirectories,
+        int maxScannedEntries = RemoteDirectoryListing.DefaultMaxScannedEntries,
+        CancellationToken ct = default) =>
+        GuardedAsync<RemoteDirectoryListResult?>(async () =>
+        {
+            SftpSubdirectoryResult result = await EnsureConnected()
+                .ListSubdirectoryNamesFastAsync(path, maxDirectories, maxScannedEntries, ct)
+                .ConfigureAwait(false);
+            return new RemoteDirectoryListResult(result.Names, result.IsTruncated);
+        }, ct);
+
+    /// <inheritdoc />
     public Task UploadAsync(Stream input, string path, Action<ulong>? uploadCallback = null,
         CancellationToken ct = default) =>
         UploadAsync(input, path, 0, uploadCallback, ct);

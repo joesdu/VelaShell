@@ -94,4 +94,30 @@ public class Osc7WorkingDirectoryTests
     /// <summary>相对路径一律不认:跳过去只会跳错地方,不如不动。</summary>
     [TestMethod]
     public void PlainPath_WhenRelative_DoesNotFire() => Assert.IsNull(CaptureCwd("\e]633;P;Cwd=srv/app\a"));
+
+    /// <summary>OSC 7 保留主机名,紧随其后的同路径 OSC 633 沿用该主机名;独立 633 / 9;9 / 1337 清除主机名。</summary>
+    [TestMethod]
+    public void WorkingDirectoryHost_TracksOsc7_PreservesPairedOsc633_AndClearsOnStandaloneDialects()
+    {
+        TerminalEmulator e = New();
+        e.Feed(Encoding.UTF8.GetBytes("\e]7;file://web01/var/log\a"));
+        Assert.AreEqual("web01", e.WorkingDirectoryHost);
+
+        // 我们注入的脚本紧跟着发同路径的 OSC 633:不能把刚拿到的主机名冲掉。
+        e.Feed(Encoding.UTF8.GetBytes("\e]633;P;Cwd=/var/log\a"));
+        Assert.AreEqual("web01", e.WorkingDirectoryHost);
+
+        // 换了路径的独立 OSC 633 不带主机名 → 必须清掉旧主机名。
+        e.Feed(Encoding.UTF8.GetBytes("\e]633;P;Cwd=/tmp\a"));
+        Assert.IsNull(e.WorkingDirectoryHost);
+
+        e.Feed(Encoding.UTF8.GetBytes("\e]7;file://web02/opt\a"));
+        Assert.AreEqual("web02", e.WorkingDirectoryHost);
+
+        e.Feed(Encoding.UTF8.GetBytes("\e]9;9;/srv\a"));
+        Assert.IsNull(e.WorkingDirectoryHost);
+
+        e.Feed(Encoding.UTF8.GetBytes("\e]7;file:///local/path\a"));
+        Assert.IsNull(e.WorkingDirectoryHost);
+    }
 }

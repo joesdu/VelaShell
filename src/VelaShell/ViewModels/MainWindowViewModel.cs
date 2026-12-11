@@ -179,6 +179,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>补全建议提供器(历史 ∪ 快捷命令),注入到每个终端标签。</summary>
     private readonly CommandSuggestionProvider _suggestionProvider;
 
+    /// <summary>终端 <c>cd </c> 目录补全引擎(L0 主机历史/文件栏快照 → L1 已有 SFTP 快路径 → L2 受限 exec / 本地枚举)。</summary>
+    private readonly DirectoryCompletionService _directoryCompletion;
+
     // SFTP/文件管理视图(源自设计稿)
     private FileBrowserViewModel _fileBrowser;
 
@@ -315,6 +318,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         CommandHistory = new(appDataStore);
         GlobalCommandHistory = new(appDataStore);
         _suggestionProvider = new(CommandHistory, quickCommandRepository);
+        _directoryCompletion = new(sshConnectionService, sftpService, GlobalCommandHistory);
         _connectionWorkflowService = connectionWorkflowService;
         _sshConnectionService = sshConnectionService;
         _remoteSearch = sshConnectionService is null ? null : new RemoteSearchService(sshConnectionService);
@@ -1691,6 +1695,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
+        terminalTab.DirectoryCompletion = _directoryCompletion;
+        terminalTab.DirectorySuggestionsEnabled = settings.TerminalBehavior.DirectorySuggestions;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
@@ -3540,8 +3546,14 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // 侧栏右键的插件命令块动作(OSC 133 命令块,如 AI 助手的「交给 AI 分析」)。
         WireCommandBlockActions(terminalTab);
 
-        // 命令补全:注入建议提供器;提交(已回显校验)的命令进全局历史。
+        // 命令补全:注入建议提供器与目录补全引擎;提交(已回显校验)的命令进全局历史。
         terminalTab.SuggestionProvider = _suggestionProvider;
+        terminalTab.DirectoryCompletion = _directoryCompletion;
+        terminalTab.DirectorySuggestionsEnabled = settings.TerminalBehavior.DirectorySuggestions;
+        terminalTab.TryGetOpenFileBrowserDirectories = path =>
+            terminalTab.SessionId != Guid.Empty && _fileBrowserCache.TryGetValue(terminalTab.SessionId, out FileBrowserViewModel? browser)
+                ? browser.TryGetCachedSubdirectoryNames(path)
+                : null;
         terminalTab.QuickCommandTextResolver = command =>
             ResolveQuickCommandTextAsync(command.Id, command.Name, command.CommandText, terminalTab);
         terminalTab.CommandLineSubmitted += CommandHistory.Record;
@@ -3649,9 +3661,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         ISshClientWrapper client =
             _sshConnectionService!.GetClient(session.SessionId)
             ?? throw new InvalidOperationException("SSH client was not created for the session.");
-        // 先问一句对端是**哪一种** shell,再决定注入哪一段目录上报脚本(#305)。
+        // 先问一句对端是**哪一种** shell,再决定注入哪一段目录上报脚本(#305);同时顺带拿到远端主机名(零额外往返)。
         // 独立 exec 通道,用完即关;每台主机只探一次,之后走缓存。
-        RemoteShellKind shellKind = await ProbeShellKindAsync(client, profile, settings, cancellationToken);
+        RemoteShellProbeResult shellProbe = await ProbeShellDetailsAsync(client, profile, settings, cancellationToken);
+        RemoteShellKind shellKind = shellProbe.Kind;
         // 通道打开是网络往返(pty-req + shell,2~3 个 RTT);真异步 API,UI 线程零阻塞。
         IShellStreamWrapper shellStream = await client.CreateShellStreamAsync(
             terminalType.ToTermName(), 120, 32, 0, 0, 4096,
@@ -3667,6 +3680,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // 探针结论先落到标签上:SendSilentCommand 靠它决定注入行接哪一段摘历史前缀
         // (zsh 有它自己的一段;bash 那段在 fish 里会让整行解析失败,见 ShellHistoryScrub.For)。
         terminalTab.RemoteShellKind = shellKind;
+        terminalTab.RemoteHostName = shellProbe.HostName;
         ArmNestedShellFollow(terminalTab, client, settings, shellKind);
         SendSessionInjections(terminalTab, settings, shellKind, profile);
 
@@ -3922,8 +3936,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 ?? throw new InvalidOperationException(
                     "SSH client was not created for the session."
                 );
-            // 同 RunHandshakeAsync:注入前先问出 shell 种类(#305)。首连已探过的主机命中缓存,不再发探针。
-            RemoteShellKind shellKind = await ProbeShellKindAsync(client, tab.Profile, settings, reconnectToken);
+            // 同 RunHandshakeAsync:注入前先问出 shell 种类与主机名(#305)。首连已探过的主机命中缓存,不再发探针。
+            RemoteShellProbeResult shellProbe = await ProbeShellDetailsAsync(client, tab.Profile, settings, reconnectToken);
+            RemoteShellKind shellKind = shellProbe.Kind;
             // 同 RunHandshakeAsync:通道打开走真异步 API,UI 线程零阻塞。
             IShellStreamWrapper shellStream = await client.CreateShellStreamAsync(
                 terminalType.ToTermName(), 120, 32, 0, 0, 4096,
@@ -3931,6 +3946,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             );
 
             bool hadSession = tab.SessionId != Guid.Empty;
+            if (hadSession)
+            {
+                _directoryCompletion.EvictSession(tab.SessionId);
+            }
             tab.SessionId = session.SessionId;
             await tab.AttachTransportAsync(shellStream).ConfigureAwait(true);
             if (hadSession)
@@ -3947,6 +3966,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             tab.ResetReconnectAttempts();
             StartSessionLogging(tab, settings);
             tab.RemoteShellKind = shellKind; // 同 RunHandshakeAsync:注入前先落结论
+            tab.RemoteHostName = shellProbe.HostName;
             ArmNestedShellFollow(tab, client, settings, shellKind);
             // 重连也要跑:配置里那条命令描述的是"每次登进这台机器要做什么"
             // (进 tmux、切目录、sudo),断线重连回来同样成立。
@@ -4078,6 +4098,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </summary>
     private void TeardownSshSession(Guid sessionId)
     {
+        _directoryCompletion.EvictSession(sessionId);
         if (sessionId == Guid.Empty || _connectionWorkflowService is null)
         {
             return;
@@ -4391,19 +4412,19 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 对 <c>MaxSessions 1</c> 的严苛服务端也只占一个通道名额;二是结论在注入前就已就绪,
     /// 注入仍然赶在 shell 画出提示符之前,bash 那段末尾的清行才落在该落的地方。
     /// </remarks>
-    private static Task<RemoteShellKind> ProbeShellKindAsync(
+    private static Task<RemoteShellProbeResult> ProbeShellDetailsAsync(
         ISshClientWrapper client,
         SessionProfile? profile,
         AppSettings settings,
         CancellationToken cancellationToken
     ) =>
         settings.TerminalBehavior.ReportWorkingDirectory || WantsInputMethodEnvironment(settings, profile) || WantsRendererEnvironment(profile)
-            ? RemoteShellProbe.DetectAsync(
+            ? RemoteShellProbe.DetectDetailsAsync(
                 client,
                 RemoteShellProbe.CacheKey(profile?.Host, profile?.Port ?? 22, profile?.Username),
                 cancellationToken
             )
-            : Task.FromResult(RemoteShellKind.Unknown);
+            : Task.FromResult(new RemoteShellProbeResult(RemoteShellKind.Unknown));
 
     /// <summary>
     /// 这次连接会注入目录上报钩子时,顺带挂上嵌套 shell 的补注(#637,见 <see cref="NestedShellFollower" />):
@@ -4498,7 +4519,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <param name="tab">已挂上传输的终端标签。</param>
     /// <param name="settings">当前设置。</param>
     /// <param name="shellKind">
-    /// <see cref="ProbeShellKindAsync" /> 的结论,决定发哪一段脚本;
+    /// <see cref="ProbeShellDetailsAsync" /> 的结论,决定发哪一段脚本;
     /// <see cref="RemoteShellKind.Unknown" />/<see cref="RemoteShellKind.NonPosix" /> 时一个字节都不发。
     /// 用户自己配的"连接后执行命令"不受它影响 —— 那是用户明确要求执行的东西,
     /// 对端是什么 shell 由用户自己负责。
@@ -7838,6 +7859,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     {
         foreach (TerminalTabViewModel tab in TerminalTabs)
         {
+            tab.DirectorySuggestionsEnabled = settings.TerminalBehavior.DirectorySuggestions;
             ApplyLiveTerminalSettings(tab.TerminalEmulator, settings, tab.LocalShell is not null, tab.Profile);
         }
     }

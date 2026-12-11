@@ -37,6 +37,23 @@ public interface ISftpService : IAsyncDisposable
     /// <summary>列举远端目录的条目。</summary>
     Task<List<RemoteFileInfo>> ListDirectoryAsync(Guid sessionId, string path, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 指示该会话当前是否<b>已经</b>存在可用的 SFTP 通道(纯内存状态检查,绝不新建通道)。
+    /// </summary>
+    bool HasConnectedClient(Guid sessionId) => false;
+
+    /// <summary>
+    /// 仅在会话<b>已经打开</b> SFTP 通道时轻量列举子目录名(绝不为此新建通道,不查属主、不批量追符号链接,达上限早停)。
+    /// 会话未打开 SFTP 通道或后端不支持时返回 <see langword="null" />。
+    /// </summary>
+    Task<Ssh.RemoteDirectoryListResult?> TryListSubdirectoryNamesIfConnectedAsync(
+        Guid sessionId,
+        string path,
+        int maxDirectories = Ssh.RemoteDirectoryListing.DefaultMaxDirectories,
+        int maxScannedEntries = Ssh.RemoteDirectoryListing.DefaultMaxScannedEntries,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<Ssh.RemoteDirectoryListResult?>(null);
+
     /// <summary>将本地文件上传到给定远端路径,并报告传输进度。</summary>
     Task UploadFileAsync(Guid sessionId, string localPath, string remotePath, IProgress<TransferProgress>? progress = null, long resumeOffset = 0, CancellationToken cancellationToken = default);
 

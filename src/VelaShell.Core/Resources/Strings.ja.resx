@@ -10808,4 +10808,22 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>キーに宛先制約(ssh-add -h)を付けて追加します。agent はこのキーを、今接続したホストにこのユーザーでログインする用途にだけ使わせます(この接続で確認したホストキーで識別)。agent 転送先のリモートでは使えません。OpenSSH 8.9 以降の ssh-agent(Linux、macOS、WSL)が必要です。Windows 標準の OpenSSH agent と Pageant はこの種のキーを拒否し、その場合は追加しません(ログに記録するだけで接続には影響しません)。</value>
   </data>
+  <data name="Svc_Directory" xml:space="preserve">
+    <value>ディレクトリ</value>
+  </data>
+  <data name="Svc_FrequentDir" xml:space="preserve">
+    <value>よく使う</value>
+  </data>
+  <data name="Suggest_DirectoryHint" xml:space="preserve">
+    <value>{0} 件のディレクトリ · → で確定 · Alt+Enter で選択</value>
+  </data>
+  <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
+    <value>{0}+ 件のディレクトリ · 入力して絞り込み · → で確定 · Alt+Enter で選択</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
+    <value>cd 入力時のディレクトリ候補</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestionsDesc" xml:space="preserve">
+    <value>cd の入力後にインラインのゴースト補完とキーを奪わないディレクトリプレビューを表示します(ホスト別の履歴と既存セッションを再利用し、Tab / Esc / 矢印キーは奪いません)</value>
+  </data>
 </root>

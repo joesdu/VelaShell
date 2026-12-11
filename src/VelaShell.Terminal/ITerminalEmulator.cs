@@ -91,6 +91,12 @@ public interface ITerminalEmulator : IDisposable
     PtySize CurrentPtySize { get; }
 
     /// <summary>
+    /// 最近一次 OSC 7 上报所带的主机名(例如 <c>file://web01/var/log</c> 中的 <c>web01</c>);
+    /// 主机段为空、未上报、或由不带主机名的独立 OSC 633 / 1337 / 9;9 覆盖时为 <see langword="null" />。
+    /// </summary>
+    string? WorkingDirectoryHost => null;
+
+    /// <summary>
     /// shell 上报当前工作目录时触发(绝对路径)。用于「文件浏览器跟随终端目录」。来自 feed 线程。
     /// <para>
     /// <b>发的只有 OSC 7,认的是一整族。</b>SSH 会话会按对端 shell 的种类自动注入一段

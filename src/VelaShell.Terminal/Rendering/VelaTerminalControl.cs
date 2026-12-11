@@ -1359,6 +1359,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         remove => Emulator.TitleChanged -= value;
     }
 
+    /// <inheritdoc />
+    public string? WorkingDirectoryHost => Emulator.WorkingDirectoryHost;
+
     /// <summary>OSC 7 当前工作目录变更(直通仿真器)。</summary>
     public event Action<string>? WorkingDirectoryChanged
     {

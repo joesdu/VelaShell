@@ -10814,4 +10814,22 @@ Open About and check for an update?</value></data>
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>Adds the key with a destination constraint (ssh-add -h): the agent only lets it sign in as this user to the host just connected, recognised by the host key verified on this connection. Forwarded agents on remote hosts cannot use it. Requires OpenSSH 8.9+ ssh-agent (Linux, macOS, WSL); the Windows OpenSSH agent and Pageant refuse such keys, in which case the key is not added (logged only, the connection is unaffected).</value>
   </data>
+  <data name="Svc_Directory" xml:space="preserve">
+    <value>Dir</value>
+  </data>
+  <data name="Svc_FrequentDir" xml:space="preserve">
+    <value>Frequent</value>
+  </data>
+  <data name="Suggest_DirectoryHint" xml:space="preserve">
+    <value>{0} dirs · → accept · Alt+Enter select</value>
+  </data>
+  <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
+    <value>{0}+ dirs · type to narrow · → accept · Alt+Enter select</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
+    <value>Directory suggestions after cd</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestionsDesc" xml:space="preserve">
+    <value>Show inline ghost completion and a non-intrusive directory preview after typing cd (reuses host visit history and existing sessions without hijacking Tab, Esc, or arrow keys)</value>
+  </data>
 </root>

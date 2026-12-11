@@ -2556,4 +2556,70 @@ public sealed class SftpTests
             }
         }
     }
+
+    /// <summary>
+    /// 轻量列举子目录：跳过普通文件、遇到少量链接（≤ 16）会识别指向目录的链接，
+    /// 达到目录上限时提前关闭句柄并置 <see cref="SftpSubdirectoryResult.IsTruncated"/>。
+    /// </summary>
+    [TestMethod]
+    public async Task ListSubdirectoryNamesFast_ReturnsDirectoriesAndSmallSymlinks_AndTruncatesEarly()
+    {
+        await using Harness harness = await Harness.StartAsync(
+            server =>
+            {
+                server.AddDirectory("/home/joe/alpha");
+                server.AddDirectory("/home/joe/beta");
+                server.AddDirectory("/home/joe/gamma");
+                server.AddFile("/home/joe/readme.txt", Text("x"));
+                server.AddSymbolicLink("/home/joe/link-dir", "/home/joe/alpha");
+                server.AddSymbolicLink("/home/joe/link-file", "/home/joe/readme.txt");
+            },
+            sftpOptions: new TestSftpOptions { ReadDirBatchSize = 2 });
+
+        SftpSubdirectoryResult full = await harness.Sftp.ListSubdirectoryNamesFastAsync(
+            "/home/joe", maxDirectories: 32, maxScannedEntries: 128, cancellationToken: harness.Token);
+        Assert.IsFalse(full.IsTruncated);
+        CollectionAssert.AreEquivalent(new[] { "alpha", "beta", "gamma", "link-dir" }, full.Names.ToArray());
+        Assert.AreEqual(0, harness.SftpServer.OpenHandleCount, "列完必须关闭目录句柄");
+
+        SftpSubdirectoryResult capped = await harness.Sftp.ListSubdirectoryNamesFastAsync(
+            "/home/joe", maxDirectories: 2, maxScannedEntries: 128, cancellationToken: harness.Token);
+        Assert.IsTrue(capped.IsTruncated);
+        Assert.HasCount(2, capped.Names);
+        Assert.AreEqual(0, harness.SftpServer.OpenHandleCount, "提前截断也必须关闭目录句柄");
+    }
+
+    /// <summary>
+    /// 面对海量符号链接目录（如 /usr/lib 下的 .so 链接）：超过阈值（16 个）后必须跳过全部链接 STAT，
+    /// 保证零 STAT 风暴。
+    /// </summary>
+    [TestMethod]
+    public async Task ListSubdirectoryNamesFast_ManySymlinks_SendsZeroStatRequests()
+    {
+        await using Harness harness = await Harness.StartAsync(
+            server =>
+            {
+                server.AddDirectory("/home/joe/real-dir");
+                server.AddFile("/home/joe/lib.so.1", Text("bin"));
+                for (int i = 0; i < 25; i++)
+                {
+                    server.AddSymbolicLink($"/home/joe/lib-{i:D2}.so", "/home/joe/lib.so.1");
+                }
+            },
+            sftpOptions: new TestSftpOptions { ReadDirBatchSize = 64 });
+
+        int statsBefore = harness.SftpServer.ReceivedTypes.Count(t => t == SftpMessageType.Stat);
+        int readLinksBefore = harness.SftpServer.ReceivedTypes.Count(t => t == SftpMessageType.ReadLink);
+
+        SftpSubdirectoryResult result = await harness.Sftp.ListSubdirectoryNamesFastAsync(
+            "/home/joe", maxDirectories: 64, maxScannedEntries: 256, cancellationToken: harness.Token);
+
+        int statsAfter = harness.SftpServer.ReceivedTypes.Count(t => t == SftpMessageType.Stat);
+        int readLinksAfter = harness.SftpServer.ReceivedTypes.Count(t => t == SftpMessageType.ReadLink);
+
+        Assert.AreSequenceEqual(["real-dir"], result.Names);
+        Assert.AreEqual(statsBefore, statsAfter, "超过 16 个符号链接时不应发出任何 STAT 往返");
+        Assert.AreEqual(readLinksBefore, readLinksAfter, "轻量目录列举不应发出任何 READLINK 往返");
+        Assert.AreEqual(0, harness.SftpServer.OpenHandleCount);
+    }
 }

@@ -37,6 +37,18 @@ public sealed class RoutingRemoteFileService(
         Resolve(sessionId).ListDirectoryAsync(sessionId, path, cancellationToken);
 
     /// <inheritdoc />
+    public bool HasConnectedClient(Guid sessionId) => Resolve(sessionId).HasConnectedClient(sessionId);
+
+    /// <inheritdoc />
+    public Task<Core.Ssh.RemoteDirectoryListResult?> TryListSubdirectoryNamesIfConnectedAsync(
+        Guid sessionId,
+        string path,
+        int maxDirectories = Core.Ssh.RemoteDirectoryListing.DefaultMaxDirectories,
+        int maxScannedEntries = Core.Ssh.RemoteDirectoryListing.DefaultMaxScannedEntries,
+        CancellationToken cancellationToken = default) =>
+        Resolve(sessionId).TryListSubdirectoryNamesIfConnectedAsync(sessionId, path, maxDirectories, maxScannedEntries, cancellationToken);
+
+    /// <inheritdoc />
     public Task UploadFileAsync(Guid sessionId, string localPath, string remotePath, IProgress<TransferProgress>? progress = null, long resumeOffset = 0, CancellationToken cancellationToken = default) =>
         Resolve(sessionId).UploadFileAsync(sessionId, localPath, remotePath, progress, resumeOffset, cancellationToken);
 

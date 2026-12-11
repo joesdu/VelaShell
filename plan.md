@@ -4754,3 +4754,16 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **不锁文件**:读进内存就关,升级、卸载照常换名 / 删目录。
 - **外观**:按比例放进 36×36 圆角块、不拉伸,有图标时去掉首字母方块的底色,没在运行的 0.5 不透明度。
 - **验证**:`PluginIconTests`(核对、解码尺寸、窗口布局与像素、回退与日志、文件没被锁、位图释放);深浅两种主题截图人工核对。
+
+## 414. 终端 `cd ` 目录候选与 Ghost Completion 联动：分级数据源、低内存缓存与零抢键被动预览 (2026-12-11)
+
+围绕「切服务器敲 `cd ` 省下十几次按键」重新设计并落地，系统性解决 §396 / §397 暴露的性能开销、列错机器、转义安全与抢键问题：
+
+- **三级分级数据源(`Services/DirectoryCompletionService.cs`、`Services/DirectoryFrecencyCache.cs`)**：
+  - **L0（0ms、0 网络）**：按主机/配置作用域严格隔离的内存目录访问 Frecency 索引（全应用封顶 64 作用域 × 128 条目，从 `GlobalCommandHistoryService` 按主机懒播种，绝不跨主机泄露）+ 复用当前标签已打开且停在同目录的 `FileBrowserViewModel.TryGetCachedSubdirectoryNames`。
+  - **L1（复用已有 SFTP 通道，零新建通道、零 STAT 风暴）**：`SftpFileSystem.ListSubdirectoryNamesFastAsync` 只走 `OPENDIR`/`READDIR`/`CLOSE`，不查 `RemoteIdentityResolver`，符号链接超过 16 个时跳过全部 `STAT`/`READLINK`，达到目录上限（256）或扫描上限（2048）立即关句柄早停；经 `ISftpService.HasConnectedClient` + `TryListSubdirectoryNamesIfConnectedAsync` 严格限定仅复用已连接通道。
+  - **L2（未开 SFTP 时按需受限流式 exec / 本地受保护枚举）**：`RemoteDirectoryListing` 沿用 `RemoteSearch` 的常量脚本 + 位置参数 + 会话编码口径，通过 `StreamCommandRecordsAsync` 以 NUL 分隔流式收目录名、满 256 条立即取消发 `TERM`、1 秒硬超时、失败/禁用按会话熔断；本地终端校验盘符、跳过 `DriveType.Network`/`CDRom` 防离线映射盘卡死、每会话单飞上限 1 并跳过 `FileAttributes.System`。
+- **缓存与低内存**：每会话 LRU 封顶 24 目录 × 256 项，后台一次性去重并预排序（普通目录在前、`.` 隐藏目录沉底，未输入 `.` 默认不显示）；TTL 45s（负缓存 30s），在 `mkdir`/`mv`/`rm`/`git clone` 等目录变更命令后精准失效，断连与关标签即时驱逐；在途请求单飞合并；大目录截断后输入 ≥ 2 字符本地无命中时按前缀精准补查一次。
+- **防列错机器与白名单安全(`Core/Ssh/DirectoryCompletionParser.cs`)**：`RemoteShellProbe.DetectDetailsAsync` 零额外往返顺带取回远端主机名；`TerminalEmulator.WorkingDirectoryHost` 追踪 OSC 7 主机（同路径紧随的 OSC 633 沿用、其余清除）；结合 `_workingDirectoryReports` 做目录新鲜度门控，`ssh`/`su`/`sudo`/`docker`/`kubectl` 或主机名不匹配或 `NestedShellFollower` 非登录嵌套 shell 时自动停用。目录名编码走按 shell 严格白名单（拒绝控制字符、Unicode `Cf` 双向格式字符、行/段分隔符、PowerShell 弯引号与 `[]`、cmd `%`/`!`、POSIX 双引号 `$`/`` ` ``/`!`、fish 单引号 `\`；`Unknown` 只放行纯安全字符；POSIX 无引号空格写成 `\ ` 兼顾回车直跑与多层钻取；支持闭合引号后 `/` 续补；引号内不展开 `~/`）。
+- **零抢键交互(`Views/TerminalTabView.axaml(.cs)`)**：敲 `cd ` 时行内叠画首项 Ghost（`→`/`End` 接受并带 `/` 连续钻取下一层），下方同步展示**被动预览态**目录列表（`SelectedIndex = -1`，就地刷新不关重开消闪烁），`↑↓`、`Enter`、`Tab`、`Esc` 一律原样交给 shell；按 `Alt+Enter` 瞬时切入主动选择态（`↑↓` 选择、`Enter` 填入不执行），或鼠标单击填入。新增 `TerminalBehavior.DirectorySuggestions`（默认开，设置页热更新、五份 resx 对齐）。
+- **验证**：全解决方案 Debug `-warnaserror` 与 `-p:Features=runtime-async=off`（CS4007 扫描）均 0 警告 0 错误；`VelaShell.Core.Tests`（含 `DirectoryCompletionParserTests` 及真 `sh` 运行 `RemoteDirectoryListing`）1842 通过 / 0 失败、`VelaShell.Ssh.Tests`（含 `ListSubdirectoryNamesFast_*` 零 STAT 风暴断言）190 通过 / 0 失败、`VelaShell.Terminal.Tests`（含 `WorkingDirectoryHost`）694 通过 / 0 失败、`VelaShell.Tests` 定向（`DirectoryCompletionServiceTests`、`DirectoryCompletionUiTests`、`GhostCompletion*`、`i18n`、`Design`、`ShortcutCatalog`、`Settings`）183 通过 / 0 失败。文档同步 `manual.md` / `manual.en.md` §7.5、`feature-plan.md` 与 `velashell-docs` 交互规格 / 设置审计（zh / en）。

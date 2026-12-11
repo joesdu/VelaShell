@@ -62,6 +62,33 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// <see cref="Files" /> 集合据此重建。
     /// </summary>
     private readonly List<RemoteFileInfoViewModel> _allFiles = [];
+
+    /// <summary>
+    /// 若本面板当前正好停在 <paramref name="path" /> 且已加载条目,直接返回其中的子目录名(零网络开销,供终端 <c>cd</c> 补全 L0 复用);
+    /// 面板不可见、正在加载或路径不匹配时返回 <see langword="null" />。仅在 UI 线程调用。
+    /// </summary>
+    internal string[]? TryGetCachedSubdirectoryNames(string path)
+    {
+        if (!_isVisible || _allFiles.Count == 0 || string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+        string normalizedCurrent = _currentPath.Length > 1 ? _currentPath.TrimEnd('/') : _currentPath;
+        string normalizedTarget = path.Length > 1 ? path.TrimEnd('/') : path;
+        if (!string.Equals(normalizedCurrent, normalizedTarget, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        List<string> dirs = [];
+        foreach (RemoteFileInfoViewModel item in _allFiles)
+        {
+            if (item.IsDirectory && !string.IsNullOrEmpty(item.Name) && item.Name is not "." and not "..")
+            {
+                dirs.Add(item.Name);
+            }
+        }
+        return [.. dirs];
+    }
     private readonly BatchObservableCollection<RemoteFileInfoViewModel> _files;
 
     private readonly Guid _sessionId;

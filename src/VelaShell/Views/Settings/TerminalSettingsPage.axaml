@@ -340,5 +340,12 @@
       </StackPanel>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.CtrlCCopiesWhenSelected}" VerticalAlignment="Center" />
     </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_DirectorySuggestions}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_DirectorySuggestionsDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.DirectorySuggestions}" VerticalAlignment="Center" />
+    </Grid>
   </StackPanel>
 </UserControl>

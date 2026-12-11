@@ -1037,6 +1037,16 @@ public class TerminalBehaviorOptions : ObservableOptions
     }
 
     /// <summary>
+    /// 终端输入 <c>cd </c> 时显示目录候选(行内幽灵文本 + 被动预览列表),默认开启。
+    /// 仅按需在当前目录查询,优先复用本主机访问历史与已有通道,不抢占 shell 的 Tab / Esc / ↑↓ / Enter。
+    /// </summary>
+    public bool DirectorySuggestions
+    {
+        get;
+        set => Set(ref field, value);
+    } = true;
+
+    /// <summary>
     /// 连接/重连成功后执行的用户初始化命令(空 = 不注入任何命令)。
     /// 静默注入远端 shell(回显被抑制,不在终端显示)。
     /// </summary>

@@ -4,6 +4,11 @@ using VelaShell.Core.Logging;
 
 namespace VelaShell.Core.Ssh;
 
+/// <summary>远端 shell 探测的完整结论:shell 种类与(探测命令顺带带回的)主机名。</summary>
+/// <param name="Kind">shell 种类。</param>
+/// <param name="HostName">远端主机名(bash 取 <c>$HOSTNAME</c>,zsh 取 <c>$HOST</c>,fish 取 <c>$hostname</c>);拿不到为 null。</param>
+public readonly record struct RemoteShellProbeResult(RemoteShellKind Kind, string? HostName = null);
+
 /// <summary>
 /// 远端默认 shell 的探针:回答「这台机器的交互式 shell 是<b>哪一种</b>」,
 /// 从而决定注入 <see cref="ShellIntegrationScript" /> 里的哪一段目录上报脚本,或者干脆不注入。
@@ -59,15 +64,14 @@ public static class RemoteShellProbe
     /// </list>
     /// </summary>
     /// <remarks>
-    /// 标记后面那两段是**种类**:<c>$BASH_VERSION</c> 与 <c>$ZSH_VERSION</c>,谁非空就是谁。
-    /// 两个都空 = dash / ash / ksh 之流,归 <see cref="RemoteShellKind.PosixSh" />。
+    /// 标记后面那三段依次是:<c>$BASH_VERSION</c>、<c>$ZSH_VERSION</c>、主机名(<c>$HOSTNAME</c>/<c>$HOST</c>)。
     /// 用版本变量而不是 <c>$0</c> 判种类,是因为 <c>$0</c> 在登录 shell 上常带个前导连字符
     /// (<c>-bash</c>)、在 <c>exec</c> 通道里又可能是脚本名,不如版本变量直截了当。
-    /// 分隔符用冒号:bash 的版本串长这样 <c>5.2.21(1)-release</c>,里面没有冒号。
+    /// 分隔符用冒号:bash 的版本串长这样 <c>5.2.21(1)-release</c>,里面没有冒号;主机名顺带带回,零额外往返。
     /// </remarks>
     public const string PosixProbeCommand =
         """
-        printf 'vela-posix-%s%s:%s:%s\n' "$((6*7))" "${vela_probe_ok:-ok}" "${BASH_VERSION:-}" "${ZSH_VERSION:-}"
+        printf 'vela-posix-%s%s:%s:%s:%s\n' "$((6*7))" "${vela_probe_ok:-ok}" "${BASH_VERSION:-}" "${ZSH_VERSION:-}" "${HOSTNAME:-${HOST:-}}"
         """;
 
     /// <summary>
@@ -76,15 +80,15 @@ public static class RemoteShellProbe
     /// <remarks>
     /// 通篇只用 <c>$变量</c>,fish 解析得动。三种"不是 fish"的回答各自都对不上号:
     /// <list type="bullet">
-    /// <item>cmd.exe:没有变量展开,原样打出 <c>vela-fish-$FISH_VERSION</c> —— 含 <c>$</c>,判否。</item>
-    /// <item>PowerShell:<c>$FISH_VERSION</c> 展开为空,打出 <c>vela-fish-</c> —— 版本为空,判否。</item>
+    /// <item>cmd.exe:没有变量展开,原样打出 <c>vela-fish-$FISH_VERSION:$hostname</c> —— 含 <c>$</c>,判否。</item>
+    /// <item>PowerShell:<c>$FISH_VERSION</c> 展开为空,打出 <c>vela-fish-:</c> —— 版本为空,判否。</item>
     /// <item>bash/zsh/dash:同样展开为空 —— 但它们在第一道就已经认出来了,走不到这里。</item>
     /// </list>
-    /// 也就是说:**必须打出一个既非空、又不含 <c>$</c> 的版本号**才算 fish。
+    /// 也就是说:**必须打出一个既非空、又不含 <c>$</c> 的版本号**才算 fish。冒号后顺带带回 <c>$hostname</c>。
     /// </remarks>
     public const string FishProbeCommand =
         """
-        echo vela-fish-$FISH_VERSION
+        echo vela-fish-$FISH_VERSION:$hostname
         """;
 
     /// <summary>第一道探针输出里必须原样出现的标记(两种展开都做对了才拼得出来)。</summary>
@@ -100,7 +104,7 @@ public static class RemoteShellProbe
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>主机 → 探测结论。同一台机器只问一次,重连与新标签直接取缓存。</summary>
-    private static readonly ConcurrentDictionary<string, RemoteShellKind> Results =
+    private static readonly ConcurrentDictionary<string, RemoteShellProbeResult> Results =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -128,11 +132,15 @@ public static class RemoteShellProbe
     /// 先判 bash 再判 zsh 只是个固定次序,现实里两者不会同时非空。
     /// 整行可能混在 MOTD 之类的噪声里,所以是**按行找**标记,而不是要求整段输出以它开头。
     /// </remarks>
-    public static RemoteShellKind ClassifyPosixProbe(RemoteCommandResult? result)
+    public static RemoteShellKind ClassifyPosixProbe(RemoteCommandResult? result) =>
+        ClassifyPosixProbeDetails(result).Kind;
+
+    /// <summary>把第一道探针的输出翻成 shell 种类与主机名(若有)。</summary>
+    public static RemoteShellProbeResult ClassifyPosixProbeDetails(RemoteCommandResult? result)
     {
         if (!IsPosixShell(result))
         {
-            return RemoteShellKind.Unknown;
+            return new(RemoteShellKind.Unknown);
         }
         foreach (string line in result!.StandardOutput.Split('\n'))
         {
@@ -142,21 +150,28 @@ public static class RemoteShellProbe
                 continue;
             }
             string[] fields = line[(marker + PosixMarker.Length)..].Trim().Split(':');
+            string? host = fields.Length > 3 && !string.IsNullOrWhiteSpace(fields[3]) ? fields[3].Trim() : null;
             if (fields.Length > 1 && fields[1].Length > 0)
             {
-                return RemoteShellKind.Bash;
+                return new(RemoteShellKind.Bash, host);
             }
-            return fields.Length > 2 && fields[2].Length > 0 ? RemoteShellKind.Zsh : RemoteShellKind.PosixSh;
+            RemoteShellKind kind = fields.Length > 2 && fields[2].Length > 0 ? RemoteShellKind.Zsh : RemoteShellKind.PosixSh;
+            return new(kind, host);
         }
-        return RemoteShellKind.PosixSh;
+        return new(RemoteShellKind.PosixSh);
     }
 
     /// <summary>
     /// 判定第二道探针的结果:是不是 fish。要求标记后面跟着一个<b>既非空、又不含 <c>$</c></b>
     /// 的版本号 —— 前者排掉 PowerShell(展开成空),后者排掉 cmd.exe(原样回显)。
     /// </summary>
-    public static bool IsFishShell(RemoteCommandResult? result)
+    public static bool IsFishShell(RemoteCommandResult? result) =>
+        TryParseFishProbe(result, out _);
+
+    /// <summary>解析第二道 fish 探针的输出,成功时顺带交回远端主机名(若有)。</summary>
+    public static bool TryParseFishProbe(RemoteCommandResult? result, out string? hostName)
     {
+        hostName = null;
         if (result is not { IsSuccess: true })
         {
             return false;
@@ -168,9 +183,19 @@ public static class RemoteShellProbe
             {
                 continue;
             }
-            string version = line[(marker + FishMarker.Length)..].Trim();
+            string tail = line[(marker + FishMarker.Length)..].Trim();
+            int colon = tail.IndexOf(':');
+            string version = colon >= 0 ? tail[..colon].Trim() : tail;
             if (version.Length > 0 && !version.Contains('$', StringComparison.Ordinal))
             {
+                if (colon >= 0)
+                {
+                    string host = tail[(colon + 1)..].Trim();
+                    if (host.Length > 0 && !host.Contains('$', StringComparison.Ordinal))
+                    {
+                        hostName = host;
+                    }
+                }
                 return true;
             }
         }
@@ -199,24 +224,34 @@ public static class RemoteShellProbe
         string cacheKey,
         CancellationToken cancellationToken = default)
     {
+        RemoteShellProbeResult result = await DetectDetailsAsync(client, cacheKey, cancellationToken).ConfigureAwait(false);
+        return result.Kind;
+    }
+
+    /// <summary>探测远端 shell 种类与主机名(同缓存,零额外往返)。</summary>
+    public static async Task<RemoteShellProbeResult> DetectDetailsAsync(
+        ISshClientWrapper client,
+        string cacheKey,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(client);
-        if (cacheKey.Length > 0 && Results.TryGetValue(cacheKey, out RemoteShellKind cached))
+        if (cacheKey.Length > 0 && Results.TryGetValue(cacheKey, out RemoteShellProbeResult cached))
         {
             return cached;
         }
-        RemoteShellKind kind = await RunProbesAsync(client, cancellationToken).ConfigureAwait(false);
-        if (cacheKey.Length > 0 && kind != RemoteShellKind.Unknown)
+        RemoteShellProbeResult result = await RunProbesAsync(client, cancellationToken).ConfigureAwait(false);
+        if (cacheKey.Length > 0 && result.Kind != RemoteShellKind.Unknown)
         {
-            Results[cacheKey] = kind;
+            Results[cacheKey] = result;
         }
-        return kind;
+        return result;
     }
 
     /// <summary>
     /// 依次跑两道探针。任何失败 —— exec 被禁、通道开不出来、超时、连接已断 ——
     /// 一律返回 <see cref="RemoteShellKind.Unknown" />(调用方据此不注入,且不缓存)。
     /// </summary>
-    private static async Task<RemoteShellKind> RunProbesAsync(
+    private static async Task<RemoteShellProbeResult> RunProbesAsync(
         ISshClientWrapper client,
         CancellationToken cancellationToken)
     {
@@ -224,8 +259,8 @@ public static class RemoteShellProbe
         {
             RemoteCommandResult? posixResult =
                 await RunAsync(client, PosixProbeCommand, cancellationToken).ConfigureAwait(false);
-            RemoteShellKind posix = ClassifyPosixProbe(posixResult);
-            if (posix != RemoteShellKind.Unknown)
+            RemoteShellProbeResult posix = ClassifyPosixProbeDetails(posixResult);
+            if (posix.Kind != RemoteShellKind.Unknown)
             {
                 return posix;
             }
@@ -234,9 +269,9 @@ public static class RemoteShellProbe
             // 问一句 fish —— 认出来就按 fish 注入。
             RemoteCommandResult? fishResult =
                 await RunAsync(client, FishProbeCommand, cancellationToken).ConfigureAwait(false);
-            if (IsFishShell(fishResult))
+            if (TryParseFishProbe(fishResult, out string? fishHost))
             {
-                return RemoteShellKind.Fish;
+                return new(RemoteShellKind.Fish, fishHost);
             }
 
             // **两道都连结果都没拿到 = 没人回答,不是"回答了但不对"。**
@@ -246,13 +281,13 @@ public static class RemoteShellProbe
             // (见 ShellHistoryScrub.SupportedBy),让一次网络抖动把这台机器的注入行
             // 永久留在了命令历史里。
             return posixResult is null && fishResult is null
-                ? RemoteShellKind.Unknown
-                : RemoteShellKind.NonPosix;
+                ? new(RemoteShellKind.Unknown)
+                : new(RemoteShellKind.NonPosix);
         }
         catch (Exception ex)
         {
             Log.LogWarning("Remote shell probe failed: {Error}", ex.Message);
-            return RemoteShellKind.Unknown;
+            return new(RemoteShellKind.Unknown);
         }
     }
 

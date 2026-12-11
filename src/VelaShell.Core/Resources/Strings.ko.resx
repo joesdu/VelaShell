@@ -10808,4 +10808,22 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>키에 목적지 제약(ssh-add -h)을 붙여 추가합니다. agent는 이 키를 방금 연결한 호스트에 이 사용자로 로그인하는 데만 쓰게 합니다(이 연결에서 확인한 호스트 키로 식별). agent 전달된 원격 호스트에서는 쓸 수 없습니다. OpenSSH 8.9 이상의 ssh-agent(Linux, macOS, WSL)가 필요합니다. Windows 기본 OpenSSH agent와 Pageant는 이런 키를 거부하며, 이때는 추가하지 않습니다(로그만 남기고 연결에는 영향 없음).</value>
   </data>
+  <data name="Svc_Directory" xml:space="preserve">
+    <value>디렉터리</value>
+  </data>
+  <data name="Svc_FrequentDir" xml:space="preserve">
+    <value>자주 방문</value>
+  </data>
+  <data name="Suggest_DirectoryHint" xml:space="preserve">
+    <value>디렉터리 {0}개 · → 적용 · Alt+Enter 선택</value>
+  </data>
+  <data name="Suggest_DirectoryHintTruncated" xml:space="preserve">
+    <value>디렉터리 {0}+개 · 계속 입력해 좁히기 · → 적용 · Alt+Enter 선택</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestions" xml:space="preserve">
+    <value>cd 디렉터리 후보 제안</value>
+  </data>
+  <data name="SetTerm_DirectorySuggestionsDesc" xml:space="preserve">
+    <value>cd 입력 후 인라인 고스트 자동 완성과 키를 가로채지 않는 디렉터리 미리 보기를 표시합니다(호스트별 방문 기록과 기존 채널을 재사용하며 Tab / Esc / 방향키는 가로채지 않습니다)</value>
+  </data>
 </root>

@@ -53,6 +53,17 @@ public interface ISftpClientWrapper : IAsyncDisposable
     Task<IEnumerable<SftpEntry>> ListDirectoryAsync(string path, CancellationToken cancellationToken);
 
     /// <summary>
+    /// 轻量列举远端目录下的子目录名称(不做全量符号链接追查、到达上限立即关闭句柄早停)。
+    /// 后端不支持时返回 <see langword="null" />。
+    /// </summary>
+    Task<RemoteDirectoryListResult?> TryListSubdirectoryNamesFastAsync(
+        string path,
+        int maxDirectories = RemoteDirectoryListing.DefaultMaxDirectories,
+        int maxScannedEntries = RemoteDirectoryListing.DefaultMaxScannedEntries,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<RemoteDirectoryListResult?>(null);
+
+    /// <summary>
     /// 异步将输入流的内容上传到指定远端路径,并可通过回调报告上传进度。
     /// 回调报告从文件开头连续收到服务端 WRITE 成功确认的字节数,不是本地缓冲/流水线已入队的字节数。
     /// 全部字节确认后仍可能等待时间戳、fsync 或 CLOSE;调用成功返回才表示上传任务成功。
