@@ -631,7 +631,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
                 {
                     RefreshPluginStatuses();
                 }
-            });
+            }, DispatcherPriority.Background); // 让输入先走:插件不停地报,也不会把窗口点不动。
         }
     }
 

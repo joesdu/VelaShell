@@ -101,15 +101,17 @@ public sealed class PluginStatusTests
         using PluginStatusSession session = service.Open(PluginId, new CollectingLogger());
         Assert.IsNull(service.Get(PluginId));
 
-        await session.SetAsync(Status("未登录", _ => Task.CompletedTask, level: PluginStatusLevel.Warning));
+        await session.SetAsync(Status("未登录", _ => Task.CompletedTask, label: "Sign in", level: PluginStatusLevel.Warning));
 
         PluginStatusSnapshot shown = service.Get(PluginId)!;
         Assert.AreEqual("未登录", shown.Text);
         Assert.AreEqual(PluginStatusLevel.Warning, shown.Level);
-        Assert.AreEqual("登录", shown.ActionLabel);
+        Assert.AreEqual("Sign in", shown.ActionLabel);
         Assert.IsTrue(shown.IsLive);
         Assert.IsFalse(shown.IsActionRunning);
-        Assert.DoesNotContain("登录\"", store.Json.Replace("未登录", "", StringComparison.Ordinal), "按钮不落盘");
+        // 按钮文字用 ASCII:JsonSerializer 把中文写成 \uXXXX,拿中文去找永远找不到。
+        Assert.Contains(PluginId, store.Json);
+        Assert.DoesNotContain("Sign in", store.Json, "按钮不落盘");
 
         var restarted = new PluginStatusService(store);
         Assert.IsNull(restarted.Get(PluginId), "还没读盘");
@@ -382,7 +384,7 @@ public sealed class PluginStatusTests
 
     /// <summary>
     /// 隔离插件经真实管道:握手宣告支持;设置、清除过线;点击以通知送回插件进程跑回调,不可重入;
-    /// 旧的一份的点击不跑;停用后不再跑。旧宿主(没宣告)直接 NotSupported,一条 RPC 都不发。
+    /// 旧宿主(没宣告)直接 NotSupported,一条 RPC 都不发。
     /// </summary>
     [TestMethod]
     public async Task IsolatedPlugin_StatusAndClicksTravelThroughThePipe()
@@ -431,8 +433,6 @@ public sealed class PluginStatusTests
         await Assert.ThrowsAsync<ArgumentException>(() => ui.SetPluginStatusAsync(Status(" ")));
         await ui.SetPluginStatusAsync(null);
         Assert.IsNull(service.Get(PluginId));
-        ui.OnStatusAction(new(1));
-        Assert.AreEqual(1, clicks, "那一份早就换掉了");
 
         int calls = 0;
         await using Pair legacy = await Pair.Open();
@@ -441,6 +441,45 @@ public sealed class PluginStatusTests
         Assert.IsFalse(old.SupportsPluginStatus);
         await Assert.ThrowsAsync<NotSupportedException>(() => old.SetPluginStatusAsync(Status("x")));
         Assert.AreEqual(0, calls);
+    }
+
+    /// <summary>
+    /// 插件进程里:点击在路上时插件换了按钮,那一下不许跑成新按钮的动作 —— 哪怕两个按钮写着一样的字。
+    /// </summary>
+    [TestMethod]
+    public async Task IsolatedPlugin_AClickOnAReplacedButton_DoesNotRunTheNewOne()
+    {
+        await using Pair pair = await Pair.Open();
+        pair._host.SetRequestHandler((_, _, _) => Task.FromResult<object?>(null));
+        var ui = new PluginHostUi(PluginId, new CollectingLogger(), pair._plugin, supportsPluginStatus: true);
+        int first = 0, second = 0;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var third = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await ui.SetPluginStatusAsync(Status("第一份", _ =>
+        {
+            Interlocked.Increment(ref first);
+            return Task.CompletedTask;
+        }));
+        await ui.SetPluginStatusAsync(Status("第二份", _ =>
+        {
+            Interlocked.Increment(ref second);
+            return gate.Task;
+        }));
+
+        ui.OnStatusAction(new(1));
+
+        // 回调在后台跑,立刻数次数什么都证明不了。第三份的按钮同名:上面那一下要是跑起来了(卡在 gate 上),
+        // 同名按钮就点不动,第三份的回调永远等不到 —— 等得到才说明它没跑。
+        await ui.SetPluginStatusAsync(Status("第三份", _ =>
+        {
+            third.SetResult();
+            return Task.CompletedTask;
+        }));
+        ui.OnStatusAction(new(3));
+        await third.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, first);
+        Assert.AreEqual(0, second);
+        gate.SetResult();
     }
 
     /// <summary>隔离模式的请求可能乱序到:比已生效的旧就丢掉,最后显示的总是插件最后一次设的那条。</summary>

@@ -122,8 +122,9 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             revision = ++_statusRevision;
             _statusAction = status?.Action;
         }
+        // 取消只放弃等结果,请求照发:本进程已经换成这一份,宿主没收到的话那边的旧按钮就点不动了。
         await rpc.RequestAsync<object>(PluginRpc.UiStatus, UiStatusRequest.From(status, revision), NotifyTimeout,
-            cancellationToken).ConfigureAwait(false);
+            CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
