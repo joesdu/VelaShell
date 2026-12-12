@@ -32,7 +32,7 @@ public enum RemoteShellKind
     /// <summary>zsh:走 <c>precmd_functions</c>。</summary>
     Zsh,
 
-    /// <summary>fish:走 <c>--on-variable PWD</c>(连提示符都不必碰)。</summary>
+    /// <summary>fish:走 <c>--on-variable PWD</c> 与 <c>--on-event fish_prompt</c>(不碰提示符本身)。</summary>
     Fish,
 
     /// <summary>

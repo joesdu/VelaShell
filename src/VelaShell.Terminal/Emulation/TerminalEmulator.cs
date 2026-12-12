@@ -650,11 +650,13 @@ public sealed class TerminalEmulator : IVtActions
             case 7:
                 // OSC 7:shell 上报当前工作目录(file://host/path)。用于「文件浏览器跟随终端目录」。
                 // 由对端 shell 发出 —— SSH 会话会按对端 shell 的种类自动安装对应的钩子
-                // (bash 走 PROMPT_COMMAND、zsh 走 precmd_functions、fish 走 --on-variable PWD、
+                // (bash 走 PROMPT_COMMAND、zsh 走 precmd_functions、fish 走 --on-variable PWD 与 fish_prompt 事件、
                 // dash/ash/ksh 走 PS1,见 VelaShell.Core.Ssh.ShellIntegrationScript);
                 // 用户自己在 rc 里发的同样认。
                 if (p.Count > 1 && ParseOsc7Path(p[1]) is { Length: > 0 } dir)
                 {
+                    WorkingDirectoryHost = ParseOsc7Host(p[1]);
+                    _osc7Path = dir;
                     WorkingDirectoryChanged?.Invoke(dir);
                 }
                 break;
@@ -663,6 +665,7 @@ public sealed class TerminalEmulator : IVtActions
                 // 裸的 OSC 9(iTerm2 的桌面通知)与目录无关,故必须先认第二个参数是不是 "9"。
                 if (p.Count > 2 && p[1] == "9" && ParsePlainPath(JoinFrom(p, 2)) is { Length: > 0 } cwd9)
                 {
+                    NoteHostlessReport(cwd9);
                     WorkingDirectoryChanged?.Invoke(cwd9);
                 }
                 break;
@@ -674,6 +677,7 @@ public sealed class TerminalEmulator : IVtActions
                 if (p.Count > 2 && p[1] == "P"
                     && ParseKeyedPath(JoinFrom(p, 2), "Cwd=") is { Length: > 0 } cwd633)
                 {
+                    NoteHostlessReport(cwd633);
                     WorkingDirectoryChanged?.Invoke(cwd633);
                 }
                 break;
@@ -682,6 +686,7 @@ public sealed class TerminalEmulator : IVtActions
                 // 用户已有的配置(iTerm2 官方安装脚本会把它写进 rc)。
                 if (p.Count > 1 && ParseKeyedPath(JoinFrom(p, 1), "CurrentDir=") is { Length: > 0 } cwd1337)
                 {
+                    NoteHostlessReport(cwd1337);
                     WorkingDirectoryChanged?.Invoke(cwd1337);
                 }
                 break;
@@ -847,6 +852,31 @@ public sealed class TerminalEmulator : IVtActions
         return null;
     }
 
+    /// <summary>OSC 7 载荷 <c>file://host/path</c> 里的主机段(<c>file:///path</c> 时为空串)。</summary>
+    private static string ParseOsc7Host(string payload)
+    {
+        const string scheme = "file://";
+        int slash = payload.IndexOf('/', scheme.Length);
+        return slash < 0 ? payload[scheme.Length..] : payload[scheme.Length..slash];
+    }
+
+    /// <summary>
+    /// 不带主机的上报(OSC 9;9 / 633 / 1337):与上一条 OSC 7 是同一路径时是同一次上报的另一种写法
+    /// (我们注入的钩子先发 OSC 7 再发 633),主机照旧;路径不同就是别的来源,主机作废。
+    /// </summary>
+    private void NoteHostlessReport(string path)
+    {
+        if (string.Equals(path, _osc7Path, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _osc7Path = null;
+        WorkingDirectoryHost = null;
+    }
+
+    /// <summary>最近一条 OSC 7 报的路径(只用来认出紧跟其后的同一路径的 633 / 1337 / 9;9)。</summary>
+    private string? _osc7Path;
+
     /// <summary>从 OSC 7 载荷 file://host/path 提取绝对路径(百分号编码按需解码);非法/非绝对路径返回 null。</summary>
     private static string? ParseOsc7Path(string payload)
     {
@@ -983,6 +1013,9 @@ public sealed class TerminalEmulator : IVtActions
 
     /// <summary>OSC 7 当前工作目录变更(绝对路径)。事件来自 feed 线程,消费者需自行编组到 UI 线程。</summary>
     public event Action<string>? WorkingDirectoryChanged;
+
+    /// <inheritdoc cref="ITerminalEmulator.WorkingDirectoryHost" />
+    public string? WorkingDirectoryHost { get; private set; }
 
     /// <summary>
     /// 对端 shell 报「命令开始执行」(<c>OSC 133 ; C</c>,633 同义)。事件来自 feed 线程,消费者需自行编组到 UI 线程。

@@ -1278,6 +1278,40 @@ public class SftpServiceTests
             Arg.Any<IReadOnlyList<int>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// 终端 <c>cd</c> 补全列子目录名:直接交给 SFTP 客户端(带条目上限),不为它在对端跑 getent、不查属主名。
+    /// </summary>
+    [TestMethod]
+    public async Task ListSubdirectoryNamesAsync_PassesTheLimit_WithoutIdentityLookup()
+    {
+        ISshClientWrapper sshClient = GivenIdentityLookupReturns(IdentityLookupOutput);
+        _sftpClient.ListSubdirectoryNamesAsync("/work", 100, Arg.Any<CancellationToken>())
+                   .Returns(Task.FromResult(new RemoteSubdirectoryNames(["src"], Truncated: false)));
+
+        RemoteSubdirectoryNames result = await _sftpService.ListSubdirectoryNamesAsync(_sessionId, "/work", 100);
+
+        Assert.AreSequenceEqual(["src"], [.. result.Names]);
+        await sshClient.DidNotReceive().RunCommandAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _sftpClient.DidNotReceive().LookupNamesAsync(
+            Arg.Any<IReadOnlyList<int>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>());
+        await _sftpClient.DidNotReceive().ListDirectoryAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>默认实现(别的后端)从完整列表里取:只留目录,跳过 <c>.</c> / <c>..</c>,文件也计入上限。</summary>
+    [TestMethod]
+    public void RemoteSubdirectoryNames_Collect_CountsEveryEntryTowardsTheLimit()
+    {
+        (string, bool)[] entries = [(".", true), ("..", true), ("a", true), ("f", false), ("b", true), ("c", true)];
+
+        RemoteSubdirectoryNames all = RemoteSubdirectoryNames.Collect(entries, 10);
+        RemoteSubdirectoryNames limited = RemoteSubdirectoryNames.Collect(entries, 3);
+
+        Assert.AreSequenceEqual(["a", "b", "c"], [.. all.Names]);
+        Assert.IsFalse(all.Truncated);
+        Assert.AreSequenceEqual(["a", "b"], [.. limited.Names]);
+        Assert.IsTrue(limited.Truncated);
+    }
+
     /// <summary>整表只查一次:切目录不该每次都往返一条 getent。</summary>
     [TestMethod]
     public async Task ListDirectoryAsync_QueriesIdentityDatabaseOncePerSession()

@@ -12,10 +12,14 @@ namespace VelaShell.Services;
 /// 正文与之相同的快捷命令;没有为 null。带 <c>{{变量}}</c> 时选中它要先问变量(§132),
 /// 而不是把占位原文插进命令行 —— 同一段正文从历史里冒出来(早先按原文接受过)也一样。
 /// </param>
-public sealed record CommandSuggestion(string Text, string? Detail, string Source, QuickCommand? Command = null)
+/// <param name="Label">列表里显示的文字;null 时显示 <paramref name="Text" />(目录候选只显示目录名,整行太长)。</param>
+public sealed record CommandSuggestion(string Text, string? Detail, string Source, QuickCommand? Command = null, string? Label = null)
 {
     /// <summary>选中它要先弹变量询问框:来自一条快捷命令,且正文里有 <c>{{变量}}</c> 占位。</summary>
     public bool HasVariables => Command is not null && QuickCommandTemplate.Parse(Text).HasVariables;
+
+    /// <summary>列表里显示的文字。</summary>
+    public string DisplayText => Label ?? Text;
 }
 
 /// <summary>合并本地命令历史与快捷命令的补全建议提供器。</summary>

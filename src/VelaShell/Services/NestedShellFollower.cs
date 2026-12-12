@@ -57,8 +57,8 @@ internal interface INestedShellSession
 /// <item>每个 shell 进程只补一次:补注失败了(比如那是个我们认错的 shell)也不会每回车重来一遍。</item>
 /// </list>
 /// <para>
-/// 代价是在没有上报的回车之后多一次 exec 往返:装了钩子的 bash / zsh / sh 每个提示符都上报,
-/// 平时根本走不到探针;走到的是 REPL、长命令,以及 fish(它的钩子只在目录变化时报)。
+/// 代价是在没有上报的回车之后多一次 exec 往返:装了钩子的 bash / zsh / fish / sh 每个提示符都上报,
+/// 平时根本走不到探针;走到的是 REPL 与长命令。
 /// 资源监视本就每秒一次 exec,这点量不算什么。
 /// </para>
 /// </remarks>

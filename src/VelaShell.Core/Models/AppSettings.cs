@@ -1019,6 +1019,16 @@ public class TerminalBehaviorOptions : ObservableOptions
         set => Set(ref field, value);
     } = true;
 
+    /// <summary>
+    /// 键入 <c>cd</c> 参数时按 shell 上报的当前目录列出子目录(行内幽灵 + 多个候选时自动弹出列表)。
+    /// 关掉后 <c>cd</c> 只按命令历史给幽灵,不读文件系统、不开 SFTP。
+    /// </summary>
+    public bool DirectoryCompletion
+    {
+        get;
+        set => Set(ref field, value);
+    } = true;
+
     /// <summary>是否启用输入法(IME)支持。</summary>
     public bool ImeSupport
     {

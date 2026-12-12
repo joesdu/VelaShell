@@ -46,6 +46,13 @@ public class OutputHighlightRenderTests
                 control.OutputRules = OutputRuleCompiler.Build(
                     [new OutputRule { Pattern = "HIT", Action = OutputRuleActions.Highlight, Background = 1 }], null, null);
                 control.FeedRemote(Encoding.ASCII.GetBytes("\e[41mR\e[0m HIT miss"));
+                // 规则的正则按墙钟限时(OutputRuleCompiler.MatchTimeout),超时的那一行不进缓存、下一帧重算。
+                // CI 机器忙时第一次匹配(含正则首次编译)可能超时,只采一帧就偶发看不到高亮(macOS 上撞到过):
+                // 先等这一行按渲染同一条路径算成、进了缓存,再采像素。
+                for (int i = 0; i < 100 && control.UserHighlightAtForTest(0, 2) is null; i++)
+                {
+                    Thread.Sleep(10);
+                }
 
                 uint reference = CellBackground(window, control, 0, 0);
                 uint plain = CellBackground(window, control, 0, 6);

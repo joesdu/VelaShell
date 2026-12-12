@@ -60,11 +60,21 @@ public class ImePreeditRenderTests
                 control.ImeClientForTest
                 ?? throw new AssertFailedException("终端没有提供 IME 客户端。");
 
-            uint[] before = RenderFrame(window);
+            // 「之前」要取稳定下来的那一帧:窗口刚显示时焦点、光标形状可能还在变(未聚焦画空心光标),
+            // 拿过渡中的一帧当基准,之后哪怕完全复原也会被判成「留了痕」(macOS 的 CI 上撞到过)。
+            bool focusedBefore = control.IsFocused;
+            uint[] before = RenderSettled(window);
             client.SetPreeditText("ni'hao", 6);
             uint[] composing = RenderFrame(window);
             client.SetPreeditText(null, null);
             uint[] after = RenderFrame(window);
+            // 复原允许晚一两拍再上屏;真留了痕的话怎么等都还在。
+            for (int i = 0; i < 20 && Changed(before, after) != 0; i++)
+            {
+                Thread.Sleep(10);
+                after = RenderFrame(window);
+            }
+            bool focusedAfter = control.IsFocused;
             window.Close();
 
             Assert.IsGreaterThan(
@@ -74,11 +84,29 @@ public class ImePreeditRenderTests
 
             // 组字结束后必须回到原样:叠加层是纯视觉的,不该在屏幕上留下任何残迹
             // (它一个字节也没进屏幕缓冲)。
+            int leftover = Changed(before, after);
             Assert.AreEqual(
                 0,
-                Changed(before, after),
-                "组字撤销后屏幕没有复原 —— 未提交的文本在屏幕上留了痕。");
+                leftover,
+                $"组字撤销后屏幕没有复原 —— 未提交的文本在屏幕上留了痕({leftover} 个像素不同;聚焦 {focusedBefore} → {focusedAfter})。");
         });
+    }
+
+    /// <summary>连着渲染,直到前后两帧一模一样(最多 20 帧),返回最后那一帧。</summary>
+    private static uint[] RenderSettled(Window window)
+    {
+        uint[] previous = RenderFrame(window);
+        for (int i = 0; i < 20; i++)
+        {
+            Thread.Sleep(10);
+            uint[] next = RenderFrame(window);
+            if (Changed(previous, next) == 0)
+            {
+                return next;
+            }
+            previous = next;
+        }
+        return previous;
     }
 
     /// <summary>两帧之间颜色不同的像素数。</summary>

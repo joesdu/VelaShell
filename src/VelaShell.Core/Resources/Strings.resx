@@ -10814,4 +10814,22 @@ Open About and check for an update?</value></data>
   <data name="SetKeys_AgentRestrictDestinationDesc" xml:space="preserve">
     <value>Adds the key with a destination constraint (ssh-add -h): the agent only lets it sign in as this user to the host just connected, recognised by the host key verified on this connection. Forwarded agents on remote hosts cannot use it. Requires OpenSSH 8.9+ ssh-agent (Linux, macOS, WSL); the Windows OpenSSH agent and Pageant refuse such keys, in which case the key is not added (logged only, the connection is unaffected).</value>
   </data>
+  <data name="SetTerm_DirectoryCompletion" xml:space="preserve">
+    <value>Directory suggestions for cd</value>
+  </data>
+  <data name="SetTerm_DirectoryCompletionDesc" xml:space="preserve">
+    <value>// List the subfolders of the directory the shell reports while you type a cd argument: an inline suggestion, and a list when there are several (Tab inserts)</value>
+  </data>
+  <data name="Svc_DirectorySuggestions" xml:space="preserve">
+    <value>Directory</value>
+  </data>
+  <data name="Sc_DirectoryAccept" xml:space="preserve">
+    <value>Insert the highlighted folder</value>
+  </data>
+  <data name="Sc_NoteDirectoryListOpen" xml:space="preserve">
+    <value>Only while the cd folder list is open</value>
+  </data>
+  <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
+    <value>In the cd folder list, after choosing with Down</value>
+  </data>
 </root>
