@@ -22,9 +22,8 @@ public interface IUpdateService
     bool CanSelfUpdate { get; }
 
     /// <summary>
-    /// 更新是否由 Microsoft Store 接管(即本进程以 MSIX 包身份运行)。为 true 时应用内的
-    /// 检查/下载/换版一律不做:安装目录只读,且商店政策要求包应用只能经商店更新。
-    /// 界面应据此把更新相关操作换成一句"更新由 Microsoft Store 管理"。
+    /// 更新是否由 Microsoft Store 接管(即本进程以 MSIX 包身份运行)。此时禁用本服务的
+    /// GitHub 检查/下载/换版,关于页单独调用商店接口。
     /// </summary>
     bool IsStoreManaged { get; }
 

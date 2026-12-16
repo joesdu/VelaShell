@@ -2617,7 +2617,31 @@ Paste anyway?</value>
     <value>Restart &amp; update</value>
   </data>
   <data name="SetAbout_StoreManagedUpdates" xml:space="preserve">
-    <value>Updates are managed by the Microsoft Store. Check for updates there.</value>
+    <value>Updates are managed by Microsoft Store.</value>
+  </data>
+  <data name="SetAbout_StoreInstall" xml:space="preserve">
+    <value>Download and install</value>
+  </data>
+  <data name="SetAbout_StoreWarning" xml:space="preserve">
+    <value>A Store update is available. Installing it may restart VelaShell and interrupt SSH sessions and file transfers. Save your work first.</value>
+  </data>
+  <data name="SetAbout_StoreCurrent" xml:space="preserve">
+    <value>Microsoft Store has no updates available.</value>
+  </data>
+  <data name="SetAbout_StoreLimited" xml:space="preserve">
+    <value>Store check limit reached. Check again after {0}.</value>
+  </data>
+  <data name="SetAbout_StoreInstalling" xml:space="preserve">
+    <value>Follow the Microsoft Store prompts…</value>
+  </data>
+  <data name="SetAbout_StoreCompleted" xml:space="preserve">
+    <value>Microsoft Store installed the update.</value>
+  </data>
+  <data name="SetAbout_StoreCanceled" xml:space="preserve">
+    <value>Store update canceled.</value>
+  </data>
+  <data name="SetAbout_StoreFailed" xml:space="preserve">
+    <value>Could not complete the update operation. Check your connection or try Microsoft Store directly.</value>
   </data>
   <data name="SetAbout_RepairUpdate" xml:space="preserve">
     <value>Repair update state</value>

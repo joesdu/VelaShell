@@ -3,11 +3,8 @@
     把 VelaShell 打成上架 Microsoft Store 用的 MSIX 包(双架构 .msixbundle)。
 
 .DESCRIPTION
-    商店版与便携版共用同一份源码和同一条发布命令,差异全在运行时判定(见 Services/AppPackaging.cs):
-    装成 MSIX 就自动关掉应用内自更新,改由商店接管。因此这里不需要任何特殊的编译配置。
-
-    发布命令与便携版已完全一致(2026-08-12 起主程序不再单文件发布,两边都是摊开的
-    self-contained 产物);差异只剩容器:这里打进 MSIX,那边压成 zip/tar.gz。
+    VelaStoreBuild 仅为商店版宿主启用 Windows SDK 投影,以便关于页调用 StoreContext。
+    运行时仍按包身份禁用便携版自更新(见 Services/AppPackaging.cs)。
     摊开发布对商店还有个额外好处:差量更新只传改动过的文件。
 
     产物不签名:提交到商店的 MSIX 由微软在认证通过后用商店证书签名,自己签反而会被替换掉。
@@ -277,10 +274,10 @@ foreach ($rid in $Runtimes) {
     Write-Host "`n=== 发布 $rid ==="
     if (Test-Path $layout) { Remove-Item -Recurse -Force $layout }
 
-    # 与便携版同一条命令(摊开的 self-contained 产物);makeappx 稍后递归打包整个 layout,
+    # 与便携版一样摊开发布 self-contained 产物;makeappx 稍后递归打包整个 layout,
     # 因此 plugins/ 与 VelaShell.PluginHost 会一并进包,无需在这里另作处理。
     & dotnet publish $projectPath -c Release -r $rid -o $layout `
-        -p:Version=$Version -p:SelfContained=true `
+        -p:Version=$Version -p:SelfContained=true -p:VelaStoreBuild=true `
         -p:DebugType=None --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败:$rid" }
 

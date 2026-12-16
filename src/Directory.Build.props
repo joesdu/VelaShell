@@ -1,6 +1,11 @@
 <Project>
     <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
+    <!-- 仅 MSIX 宿主需要 StoreContext 投影,最低版本与包清单一致。 -->
+    <PropertyGroup Condition="'$(VelaStoreBuild)' == 'true' and '$(MSBuildProjectName)' == 'VelaShell'">
+        <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    </PropertyGroup>
+
     <!-- SourceLink Configuration -->
     <PropertyGroup>
         <PublishRepositoryUrl>true</PublishRepositoryUrl>

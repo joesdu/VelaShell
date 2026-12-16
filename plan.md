@@ -4784,3 +4784,8 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - **没验证的**:真实终端里的手工验收(本地 pwsh / Git Bash、真 SSH 对端、嵌套 ssh、`su -`、Windows OpenSSH 对端);fish 的 `--on-event fish_prompt` 只按 fish 文档核对,本机没有 fish、Docker 没起,`ShellIntegrationScriptShellTests` 的 fish 用例记为 Inconclusive。
 - 文档:手册 §7.5 与快捷键表(中英);velashell-docs 中英的交互与界面规格 §5.2.4、快捷键参考、设置项审计。
 - **CI 跟进**:PR #911 的第一轮 CI 三个平台都挂在 `ShortcutCatalogTests.Doc_ListsEveryCatalogEntry`。原因不在代码:CI 按 PR 正文里的 `velashell-docs#N` 决定检出哪个文档分支,而建 PR 时正文里还是占位,检出的是文档 `main`,没有新加的两行快捷键;正文改好之后重跑也没用(重跑沿用当时的事件载荷),要再推一次提交。另有 macOS 上 `OutputHighlightRenderTests.RuleBackground_IsThePaletteColor_AndSelectionStaysOnTop` 偶发失败(此前 4 轮 macOS 都过,与本次改动无关):输出规则的正则按墙钟限时 100 ms,超时的那一行不进缓存、下一帧重算,CI 机器忙时用例只采的那一帧可能正好没高亮。用例改为先等 `UserHighlightAtForTest` 算成、进了缓存再采像素,只改测试。第二轮 macOS 又换成 `ImePreeditRenderTests.Composing_PaintsThePinyinOnScreen` 偶发失败(组字撤销后与基准帧不一致;此前各轮都过):基准帧取的是窗口刚显示后的第一帧,焦点与光标形状(未聚焦画空心光标)可能还在过渡。改为基准取连续两帧相同的稳定帧,撤销后允许晚几拍再比,失败信息带上不同的像素数与前后聚焦状态,同样只改测试。
+
+## 415. 商店版在关于页检查 Microsoft Store 更新 (2026-12-16)
+
+- MSIX 发布仅为宿主启用 Windows SDK 投影。按包身份禁用原地换版；关于页在 UI 线程绑定当前窗口，用户点「下载并安装」才交给商店确认，不做静默安装。
+- 查询前把时间写入 `~/.velashell/store-checks.json`，跨进程、跨数据根共用每 30 分钟一次、滚动 24 小时 10 次的额度。取消安装后在进程内复用商店返回的包。

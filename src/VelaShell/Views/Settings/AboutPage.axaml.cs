@@ -17,6 +17,18 @@ public partial class AboutPage : UserControl
     /// <summary>初始化关于页并加载 XAML 组件。</summary>
     public AboutPage() => InitializeComponent();
 
+    private void StoreCheck_Click(object? sender, RoutedEventArgs e) => RunStoreUpdate(false);
+    private void StoreInstall_Click(object? sender, RoutedEventArgs e) => RunStoreUpdate(true);
+
+    private void RunStoreUpdate(bool install)
+    {
+        if (DataContext is SettingsViewModel vm && StoreUpdateService.Current is { } store)
+        {
+            nint owner = TopLevel.GetTopLevel(this)?.TryGetPlatformHandle()?.Handle ?? 0;
+            FireAndForget.Run(() => vm.RunStoreUpdateAsync(store, owner, install));
+        }
+    }
+
     private bool _showingChangelog;
 
     private void Changelog_Click(object? sender, RoutedEventArgs e) => FireAndForget.Run(async () =>

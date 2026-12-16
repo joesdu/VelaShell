@@ -393,8 +393,7 @@ public static class NotificationSources
     /// 检查更新,有新版本就攒一条消息。
     /// </summary>
     /// <remarks>
-    /// 商店版直接跳过:安装目录只读、更新由 Microsoft Store 接管,推一条"去关于页更新"
-    /// 只会把用户送到一个什么也做不了的页面。
+    /// 商店版直接跳过:GitHub 版本不代表商店已上架,商店查询仅在关于页手动触发。
     /// </remarks>
     /// <param name="updateService">更新服务。</param>
     /// <returns>更新条目;无更新、离线或商店版时为 null。</returns>
