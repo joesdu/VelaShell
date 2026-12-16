@@ -546,7 +546,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
 
     [TestMethod]
     [TestCategory("Sftp")]
-    public async Task MainWindowClose_StandaloneSftpCountsAsConnectedForConfirmation()
+    public async Task MainWindowClose_StandaloneSftpTabPromptsBeforeCleanup()
     {
         IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
         ISftpService sftp = Substitute.For<ISftpService>();
@@ -554,7 +554,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
         SshSession session = CreateSession(profile.Id);
         ConfigureInitialLoad(sftp, session.SessionId);
 
-        await _session.RunOnUiAsync(() =>
+        await _session.RunOnUiAsync(async () =>
         {
             var vm = new MainWindowViewModel(workflow, sftpService: sftp);
             vm.Layout.AddDocument(new SftpDocument(
@@ -565,12 +565,27 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                     sftp,
                     new TransferOptions())));
             var window = new MainWindow { DataContext = vm };
-            MethodInfo hasConnected = typeof(MainWindow).GetMethod(
-                "HasConnectedSessions",
-                BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-            Assert.IsTrue((bool)hasConnected.Invoke(window, null)!);
-            return Task.CompletedTask;
+            window.ApplyStartupAppearance(new AppSettings());
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                window.Close();
+                MessageDialog confirmation = window.OwnedWindows.OfType<MessageDialog>().Single();
+                await sftp.DidNotReceive().CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
+                confirmation.Close(true);
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await sftp.Received(1).CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
+            }
+            finally
+            {
+                if (window.IsVisible)
+                {
+                    window.ForceClose();
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
         });
     }
 

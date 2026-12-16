@@ -154,6 +154,8 @@ At startup or during a refresh, the connection list in Explorer shows a “Loadi
 
 **Caution:** Cloning creates another profile/session; later edits do not automatically propagate. Authentication material is shared only through an explicit shared-credential reference. Changing a host while keeping an old password is particularly sensitive: verify that the new target should receive that password.
 
+**Renaming a connection:** In Explorer, right-click the connection, choose **Edit**, change its display name, and save. Tabs that still use the default title update immediately across all split panes without reconnecting. VelaShell matches tabs by saved profile ID, so custom titles and tabs for other profiles with the same name stay unchanged.
+
 ### 4.2 Groups, Multiple Selection, and Bulk Actions
 
 In the connection editor, enter `Projects > A > Production` in the group field. Saving creates any missing groups. Each project can have its own Production group. Right-click a group and choose **Rename** to change its name without moving any connections. Subgroup paths update automatically. The new name cannot be blank, contain `>`, or match a sibling's name (ignoring case). Moving the last connection out leaves the group available for reuse. Deleting a group in the explorer also deletes its subgroups and their connections after confirmation.
@@ -749,7 +751,9 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 | Behavior | Exit/tab-close confirmation, status refresh, follow active session, initially collapsed groups, disconnect sound, automatic reconnect attempts/interval | Attempts 1–20, maximum interval 1–300 seconds; dependent controls appear where applicable |
 | Privacy & Security | Master password (turn on / unlock / lock now / change / turn off), quick unlock (Windows Hello / Touch ID, shown while the master password is on), lock after idle (minutes, 0 = never), lock when the system locks (shown on Windows only), remember passwords, clear recent connections | The master password is off by default; what turning it on, locking and forgetting it mean is in 16.5. Quick unlock is off by default; see the end of 16.5. Both auto-lock options are off by default and only take effect with a master password. Clearing recent history asks confirmation; does not delete saved profiles or all logs |
 
-**Recommendation:** Understand tray behavior before relying on background IM/tunnels. Explicitly quit to stop all background capabilities. Disabling confirmations increases accidental production-session closure risk.
+**Closing the main window:** **Minimize to tray on close** takes priority. When enabled, closing the window only hides it, without asking you to confirm. Choose **Exit** from the tray menu to stop background IM and tunnels. Otherwise, with **Confirm before exit** enabled, closing the main window asks for confirmation if any pane has an open tab, even if only disconnected sessions or tool tabs remain. There is no prompt when all tabs are closed.
+
+**Closing an individual tab:** The separate **Confirm before closing a connected tab** setting prompts only when you close a terminal tab that is still connected.
 
 ### 15.2 Appearance
 

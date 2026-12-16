@@ -1066,7 +1066,7 @@ public partial class MainWindow : Window
                 base.OnClosing(e);
                 return;
             }
-            if (settings.General.ConfirmBeforeClose && HasConnectedSessions())
+            if (settings.General.ConfirmBeforeClose && HasOpenTabs())
             {
                 e.Cancel = true;
                 if (!_confirmationInProgress)
@@ -1135,12 +1135,8 @@ public partial class MainWindow : Window
 
     private static bool HasActiveTrayIcon(App app) => app.TrayIconActive;
 
-    private bool HasConnectedSessions() =>
-        DataContext is MainWindowViewModel vm
-        && (
-            vm.TerminalTabs.Any(t => t.IsConnected)
-            || vm.Layout.AllDocuments().OfType<SftpDocumentBase>().Any()
-        );
+    private bool HasOpenTabs() =>
+        DataContext is MainWindowViewModel vm && vm.Layout.AllDocuments().Any();
 
     private async Task ConfirmCloseAsync()
     {

@@ -263,6 +263,47 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public Task RefreshSessionTree_RenamesMatchingTabsAcrossGroupsWithoutChangingTheLiveConnection() =>
+        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(GetType().Assembly).RunOnUiAsync(async () =>
+        {
+            var repository = Substitute.For<ISessionRepository>();
+            var live = new SessionProfile { Name = "edge", Host = "original.example" };
+            var saved = new SessionProfile { Id = live.Id, Name = "gateway", Host = "replacement.example" };
+            var other = new SessionProfile { Name = "edge", Host = live.Host };
+            repository.GetAllSessionsAsync().Returns([saved, other]);
+            repository.GetAllGroupsAsync().Returns([]);
+            var host = new MainWindowViewModel(sessionRepository: repository);
+            TerminalDocument Add(SessionProfile profile, bool custom = false)
+            {
+                var tab = new TerminalTabViewModel(FakeTerminal.Emulator()) { Title = profile.Name, Profile = profile };
+                var document = new TerminalDocument(tab) { HasCustomTitle = custom };
+                host.Layout.AddDocument(document);
+                return document;
+            }
+            var first = Add(live);
+            first.Terminal.ConnectionStatus = SessionStatus.Connected;
+            var second = Add(live);
+            var custom = Add(live, true);
+            var unrelated = Add(other);
+            host.Layout.SplitDocument(second, DockOrientation.Horizontal);
+            var connecting = new ConnectingDocument(live, "SFTP");
+            host.Layout.AddDocument(connecting);
+            await host.RefreshSessionTreeAsync();
+            Assert.AreEqual("gateway", first.Title);
+            Assert.AreEqual("gateway", first.Terminal.Title);
+            Assert.AreEqual("gateway", second.Title);
+            Assert.AreEqual("gateway", connecting.DisplayName);
+            Assert.AreEqual("edge", custom.Title);
+            Assert.AreEqual("edge", unrelated.Title);
+            Assert.AreSame(live, first.Terminal.Profile);
+            Assert.IsTrue(first.Terminal.IsConnected);
+            saved.Name = "";
+            await host.RefreshSessionTreeAsync();
+            Assert.AreEqual(live.Host, first.Title);
+            Assert.AreEqual(live.Host, second.Terminal.Title);
+        });
+
+    [TestMethod]
     [TestCategory("SyncInput")]
     public Task ChannelManager_GroupSelectsMatchingOpenInstances_NotSavedProfilesOrHiddenTabs() =>
         Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(GetType().Assembly).RunOnUiAsync(() =>

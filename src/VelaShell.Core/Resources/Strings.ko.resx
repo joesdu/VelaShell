@@ -1706,7 +1706,7 @@
     <value>로컬 포트</value>
   </data>
   <data name="Main_CloseConfirmBody" xml:space="preserve">
-    <value>활성 세션이 있습니다. 창을 닫으면 모든 연결이 끊어집니다. 종료하시겠습니까?</value>
+    <value>VelaShell을 종료하면 열린 탭이 모두 닫히고 연결된 세션이 있으면 연결이 끊어집니다. 종료하시겠습니까?</value>
   </data>
   <data name="Main_CloseConfirmTitle" xml:space="preserve">
     <value>VelaShell 닫기</value>
@@ -3307,7 +3307,7 @@
     <value>종료 전 확인</value>
   </data>
   <data name="SetGeneral_ConfirmBeforeCloseDesc" xml:space="preserve">
-    <value>// 연결된 세션이 있을 때 창을 닫으면 확인합니다. "트레이로 최소화"가 켜져 있으면 닫기 버튼은 창만 숨기며 이 확인을 표시하지 않음</value>
+    <value>// 열린 탭이 하나라도 있으면 기본 창을 닫기 전에 확인합니다. "트레이로 최소화"가 켜져 있으면 닫기 버튼을 눌러도 확인 없이 창만 숨깁니다</value>
   </data>
   <data name="SetGeneral_ConnectionDefaultsSection" xml:space="preserve">
     <value>연결 기본값</value>
