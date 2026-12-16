@@ -4347,6 +4347,24 @@
   <data name="SetTerm_CtrlCCopyDesc" xml:space="preserve">
     <value>// 开:有选中文本时 Ctrl+C 复制选中内容、不发送中断(无选中仍中断);关:Ctrl+C 始终发送中断信号 ^C</value>
   </data>
+  <data name="SetTerm_MacOptionKey" xml:space="preserve">
+    <value>Option 键作 Meta 键</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyDesc" xml:space="preserve">
+    <value>// 选中的 Option 键按下时发 ESC + 字符(bash 里 Option+B / Option+F 按词移动);另一只照常打 ∫ « 这类字符</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyOff" xml:space="preserve">
+    <value>关(都打字符)</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyLeft" xml:space="preserve">
+    <value>左 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyRight" xml:space="preserve">
+    <value>右 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyBoth" xml:space="preserve">
+    <value>两只都是</value>
+  </data>
   <data name="SetTerm_CursorBar" xml:space="preserve">
     <value>竖线 (Bar)</value>
   </data>
@@ -7690,6 +7708,15 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   </data>
   <data name="Sc_NoteCtrlCCopies" xml:space="preserve">
     <value>开启选中时 Ctrl+C 复制且有选区时改为复制</value>
+  </data>
+  <data name="Sc_MetaChord" xml:space="preserve">
+    <value>作为 Meta 键发送(ESC 前缀)</value>
+  </data>
+  <data name="Sc_KeyCharacter" xml:space="preserve">
+    <value>字符键</value>
+  </data>
+  <data name="Sc_NoteMetaChord" xml:space="preserve">
+    <value>如 Alt+B / Alt+F 按词移动;macOS 见设置里的 Option 键</value>
   </data>
   <data name="Sc_NoteSearchOpen" xml:space="preserve">
     <value>仅在搜索栏打开时</value>

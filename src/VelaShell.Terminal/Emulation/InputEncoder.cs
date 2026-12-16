@@ -38,7 +38,24 @@ public static class InputEncoder
     /// 编码一次非文本按键。当该按键不产生直接序列时返回 null
     /// (此时控件应改由 TextInput 事件获取字符)。
     /// </summary>
-    public static byte[]? Encode(Key key, KeyModifiers mods, TerminalModes modes, TerminalType type)
+    /// <param name="key">按下的键。</param>
+    /// <param name="mods">修饰键。</param>
+    /// <param name="modes">终端模式。</param>
+    /// <param name="type">终端类型。</param>
+    /// <param name="text">平台随这次按下附带的文本;默认值 = 没有(按 <see cref="Key" /> 兜底)。</param>
+    /// <param name="altSendsEscape">
+    /// Alt 是否作 Meta 键(字符键前加 ESC)。只有 macOS 的 Option 可能为 false:那里 Option 用来打 ∫ ƒ « 这类字符,
+    /// 由用户在设置里选,见 <see cref="Input.MacOptionKey" />。
+    /// </param>
+    /// <param name="encoding">会话字符集,用于 Alt+非 ASCII 字符;null = UTF-8。</param>
+    public static byte[]? Encode(
+        Key key,
+        KeyModifiers mods,
+        TerminalModes modes,
+        TerminalType type,
+        KeyChordText text = default,
+        bool altSendsEscape = true,
+        Encoding? encoding = null)
     {
         bool ctrl = mods.HasFlag(KeyModifiers.Control);
         bool alt = mods.HasFlag(KeyModifiers.Alt);
@@ -88,9 +105,63 @@ public static class InputEncoder
             Key.F10 => Tilde(21, mod, alt),
             Key.F11 => Tilde(23, mod, alt),
             Key.F12 => Tilde(24, mod, alt),
+            _ when alt && altSendsEscape => AltChord(key, ctrl, shift, mods.HasFlag(KeyModifiers.Meta), text, encoding),
             _ => null
         };
     }
+
+    /// <summary>
+    /// Alt + 字符键 = Meta 组合,按 xterm 的 metaSendsEscape 约定发 ESC + 该键的字符(#917):
+    /// readline / zsh / emacs 的 <c>M-b</c> <c>M-f</c> <c>M-d</c> <c>M-.</c> 全靠它。Ctrl+Alt+字母发 ESC + C0 控制字符。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 不编码(返回 null,交回 TextInput 或快捷键)的几种:
+    /// 布局拿 Alt / Ctrl 出字 —— Windows 上 AltGr 就报成 Ctrl+Alt(德语 AltGr+Q = @、波兰语 AltGr+A = ą),
+    /// 编成 ESC 序列这些用户就打不出字了;带 Meta(Win / Cmd)的组合归快捷键;
+    /// Alt+Space 归系统窗口菜单;小键盘归 Windows 的 Alt+0169 输入法。
+    /// </para>
+    /// <para>
+    /// 字符优先取平台给的 <see cref="KeyChordText.AlternateKeyText" />(忽略 Ctrl / Alt、保留 Shift 与布局),
+    /// 没有时只认与布局无关的字母、数字 —— 快捷键页判断「绑上会不会抢走终端的键」走的就是这条兜底。
+    /// </para>
+    /// </remarks>
+    private static byte[]? AltChord(Key key, bool ctrl, bool shift, bool meta, KeyChordText text, Encoding? encoding)
+    {
+        if (meta || key is Key.Space || IsNumPad(key))
+        {
+            return null;
+        }
+        KeyModifiers consumed = text.ConsumedModifiers ?? KeyModifiers.None;
+        if (consumed.HasFlag(KeyModifiers.Alt))
+        {
+            return null;
+        }
+        if (ctrl)
+        {
+            // KeyText 是可打印字符 = AltGr 出了字;平台不报 ConsumedModifiers 时靠这一条兜底。
+            if (consumed.HasFlag(KeyModifiers.Control) || IsPrintable(text.KeyText))
+            {
+                return null;
+            }
+            return key is >= Key.A and <= Key.Z ? [0x1B, (byte)(key - Key.A + 1)] : null;
+        }
+        string? chars = text.AlternateKeyText ?? FallbackChars(key, shift);
+        return IsPrintable(chars) ? WithAlt((encoding ?? Encoding.UTF8).GetBytes(chars!), true) : null;
+    }
+
+    private static string? FallbackChars(Key key, bool shift) => key switch
+    {
+        >= Key.A and <= Key.Z => ((char)((shift ? 'A' : 'a') + (key - Key.A))).ToString(),
+        >= Key.D0 and <= Key.D9 when !shift => ((char)('0' + (key - Key.D0))).ToString(),
+        _ => null
+    };
+
+    private static bool IsNumPad(Key key) =>
+        key is >= Key.NumPad0 and <= Key.Divide;
+
+    private static bool IsPrintable(string? s) =>
+        !string.IsNullOrEmpty(s) && s.All(c => c >= 0x20 && c != 0x7F);
 
     private static byte[] Cursor(char final, bool app, bool vt52, int mod)
     {

@@ -637,6 +637,11 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// </summary>
     public bool CtrlCCopiesWhenSelected { get; set; }
 
+    /// <summary>
+    /// macOS 上哪只 Option 键作 Meta 键(设置 → 终端 → 输入)。Windows / Linux 上 Alt 一律作 Meta,本项不起作用。
+    /// </summary>
+    public MacOptionKeyMode MacOptionKeyMode { get; set; } = MacOptionKey.Default;
+
     /// <summary>打字时把视图拉回实时底部。</summary>
     public bool ScrollOnKeystroke { get; set; } = true;
 
@@ -4338,6 +4343,20 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         {
             UpdateLinkHoverOnCtrlDown();
         }
+        KeyChordText text = KeyChordText.From(e);
+        bool altSendsEscape = true;
+        if (OperatingSystem.IsMacOS())
+        {
+            altSendsEscape = MacOptionKey.SendsEscape(
+                MacOptionKeyMode,
+                e.PlatformKeyInfo is { Format: KnownPlatformKeyInfoFormats.MacOS } info ? info.Modifiers : null);
+            // macOS 只要 Option 改了字符就报它被布局用掉(Option+B = ∫),几乎每一按都是;
+            // 用户既然让这只 Option 作 Meta,布局对它的使用就不算数,否则 Meta 永远发不出去。
+            if (altSendsEscape)
+            {
+                text = text with { ConsumedModifiers = text.ConsumedModifiers & ~KeyModifiers.Alt };
+            }
+        }
         TerminalKeyAction action = TerminalKeyRouter.Classify(
             e.Key,
             e.KeyModifiers,
@@ -4345,7 +4364,10 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             Emulator.Type,
             canScrollHistory: Emulator.Screen.MaxScrollback > 0,
             ctrlCCopiesSelection: CtrlCCopiesWhenSelected && HasSelectionAnchor,
-            hasPromptMarks: Emulator.HasPromptMarks);
+            hasPromptMarks: Emulator.HasPromptMarks,
+            text: text,
+            altSendsEscape: altSendsEscape,
+            encoding: SessionEncoding);
         switch (action.Kind)
         {
             case TerminalKeyActionKind.ImePassthrough:

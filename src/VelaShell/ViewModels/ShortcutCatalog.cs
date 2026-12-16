@@ -261,6 +261,8 @@ public static class ShortcutCatalog
                     Item("Sc_JumpPrevPrompt", [Ctrl, Shift, "Up"], "Sc_NoteShellIntegration"),
                     Item("Sc_JumpNextPrompt", [Ctrl, Shift, "Down"], "Sc_NoteShellIntegration"),
                     Item("Sc_DeleteWord", [Ctrl, "Backspace"]),
+                    // Alt+字符键按 xterm 惯例发 ESC + 字符(#917),readline 的 M-b / M-f / M-d / M-. 靠它。
+                    Item("Sc_MetaChord", [Alt, K("Sc_KeyCharacter")], "Sc_NoteMetaChord"),
                     Item("Sc_LineStart", [Shift, "Home"]),
                     Item("Sc_LineEnd", [Shift, "End"]),
                     Item("Sc_Reconnect", ["Enter"], "Sc_NoteDisconnected"),

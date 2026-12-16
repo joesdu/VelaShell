@@ -4794,3 +4794,19 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 
 - 「退出应用前确认」按工作区是否有标签判断，不再要求会话在线。关闭到托盘优先，单标签关闭沿用原设置。
 - 资源管理器刷新后按配置 ID 更新各分屏的默认标题，保留显式标题和当前连接参数。文件标签从连接占位切到正式文档时继承最新标题。
+
+## 417. 终端 Alt 键作 Meta 键:Alt+B / Alt+F 等发 ESC + 字符 (#917, 2026-12-16)
+
+**来由**:#917 报 Windows 11 上连 Linux bash,`Alt+B` / `Alt+F` 按词移动没有任何反应。根因:`InputEncoder.Encode` 对 `Alt+字符键` 没有分支,返回 null 交回 TextInput;而 Windows 上 Alt 组合走 `WM_SYSKEYDOWN` / `WM_SYSCHAR`,Avalonia 不为它产生 TextInput(KeyDown 没被处理时把字符交还 `DefWindowProc` 当菜单键),于是一个字节都没发。Linux(X11)上同一按会经 TextInput 发出一个不带 ESC 的 `b`。readline / zsh / emacs 的全部 Meta 键位(`M-d` `M-.` `M-u` …)同样失效。
+
+**做法**(对齐 xterm 的 metaSendsEscape、Windows Terminal 与 WezTerm):
+- `InputEncoder.Encode` 新增 `KeyChordText`(Avalonia 12.2 `KeyEventArgs.KeyText` / `AlternateKeyText` / `ConsumedModifiers`)、`altSendsEscape` 与会话字符集三个可选参数;特殊键之外的 `Alt+键` 走 `AltChord`:发 ESC + `AlternateKeyText`(按当前布局、保留 Shift,非 ASCII 按会话字符集编码),平台没给字符时只认与布局无关的字母和数字;`Ctrl+Alt+字母` 发 ESC + C0。
+- 不编码的:布局用掉 Alt 或 Ctrl 出字(AltGr 在 Windows 上报成 Ctrl+Alt;`ConsumedModifiers` 缺席时以 `KeyText` 是可打印字符兜底)、`Alt+Space`(系统窗口菜单)、`Alt+小键盘`(Windows Alt 码)、带 Meta(Win / Cmd)的组合、`Ctrl+Alt+数字`(跳标签的出厂键位)。方向键、功能键、`Alt+Backspace`、`Alt+Enter` 序列不变。
+- 处理掉的 KeyDown 不会再产生 TextInput:Win32 不再派 `WM_SYSCHAR`,X11 `DispatchInput` 只在未处理时补发 TextInput,macOS `AvnView keyDown` 处理后不走 `interpretKeyEvents`(均按 Avalonia 12.2.1 源码核对),所以不会重复发送。
+- `TerminalKeyRouter.Classify` 透传上述参数;`VelaTerminalControl.OnKeyDown` 从 `KeyEventArgs` 取 `KeyChordText`,传会话字符集。
+- **macOS**:Option 同时是打字符的键,新增 `TerminalBehavior.MacOptionKey`(off / left / right / both,出厂 left,同 WezTerm),设置窗口「终端 → 输入」只在 macOS 显示;`MacOptionKey.SendsEscape` 按 `PlatformKeyInfo.Modifiers`(NSEventModifierFlags)的设备位 0x20 / 0x40 分左右,分不出时按 Meta 算;作 Meta 时忽略布局对 Option 的「消耗」(macOS 只要 Option 改了字符就报消耗)。五语 resx 新增 6 个设置键。
+- **防止同类问题再出现**:快捷键页的「抢键」判定(`ShortcutGestures.TerminalBytesLost`)直接问编码器,现在把 `Alt+字母` 绑成快捷键会出现终端冲突提示;快捷键目录新增「作为 Meta 键发送(ESC 前缀)`Alt+字符键`」一行(`Sc_MetaChord` / `Sc_KeyCharacter` / `Sc_NoteMetaChord` 五语)。
+
+**验证**:新增 `MetaKeyEncodingTests`(Terminal,26 行:字母 / 大写 / 数字 / 按布局的标点 / 非 ASCII 与 Latin-1 会话 / Ctrl+Alt+字母 / AltGr 两种判定 / 布局用 Alt 选层 / 保留组合 / Option 打字符 / 既有 Alt 序列不变 / Ctrl+Alt+数字 / macOS 左右 Option 矩阵与存储往返);`ShortcutKeymapTests.TerminalBytesLost_AsksTheEncoder` 补 `Alt+B`。变异:把 `AltChord` 分支关掉,KeyRouter 分类 10 条红。全解决方案 `-warnaserror` 0 警告;`-p:Features=runtime-async=off` 无 CS4007。全量:Terminal 723 全过,宿主 3915 通过 / 54 跳过(环境早退),Core 1819 通过 / 60 跳过;`ShortcutCatalogTests.Doc_ListsEveryCatalogEntry` 对并排检出的 velashell-docs 通过。
+- **没验证的**:真实键盘上的手工验收 —— Windows 上 AltGr 布局(德语 / 波兰语)与 Alt 码、Linux X11 / IME 下的 Alt 组合、macOS 左右 Option 的设备位,均只按 Avalonia 12.2.1 源码与 API 文档推断,没有在这三类环境上实按。
+- 文档:手册 §7.1 与快捷键表(中英);velashell-docs 中英的快捷键参考(新节「Alt 键作 Meta 键」+ 表格一行)、交互与界面规格快捷键表、设置项审计(输入一节 + 2026-12-16 批次)。

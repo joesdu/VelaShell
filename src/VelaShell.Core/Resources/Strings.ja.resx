@@ -3986,6 +3986,24 @@
   <data name="SetTerm_CtrlCCopyDesc" xml:space="preserve">
     <value>// オン:テキスト選択中は Ctrl+C でコピーし、割り込みを送信しません(未選択時は割り込み)。オフ:Ctrl+C は常に割り込み信号 ^C を送信</value>
   </data>
+  <data name="SetTerm_MacOptionKey" xml:space="preserve">
+    <value>Option キーを Meta キーとして使う</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyDesc" xml:space="preserve">
+    <value>// 選んだ Option キーは ESC + 文字を送信します(bash の Option+B / Option+F で単語単位の移動)。もう一方は従来どおり ∫ « などの文字を入力します</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyOff" xml:space="preserve">
+    <value>オフ(文字を入力)</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyLeft" xml:space="preserve">
+    <value>左 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyRight" xml:space="preserve">
+    <value>右 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyBoth" xml:space="preserve">
+    <value>両方</value>
+  </data>
   <data name="SetTerm_CursorBar" xml:space="preserve">
     <value>バー</value>
   </data>
@@ -7241,6 +7259,15 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sc_NoteMainScreen" xml:space="preserve"><value>メイン画面かつスクロールバックがある場合のみ</value></data>
   <data name="Sc_NoteAnyScreen" xml:space="preserve"><value>代替画面でも有効</value></data>
   <data name="Sc_NoteCtrlCCopies" xml:space="preserve"><value>選択時に Ctrl+C でコピーが有効かつ選択があればコピー</value></data>
+  <data name="Sc_MetaChord" xml:space="preserve">
+    <value>Meta キーとして送信(ESC プレフィックス)</value>
+  </data>
+  <data name="Sc_KeyCharacter" xml:space="preserve">
+    <value>文字キー</value>
+  </data>
+  <data name="Sc_NoteMetaChord" xml:space="preserve">
+    <value>例: Alt+B / Alt+F で単語単位の移動。macOS は設定の Option キーを参照</value>
+  </data>
   <data name="Sc_NoteSearchOpen" xml:space="preserve"><value>検索バーが開いている場合のみ</value></data>
   <data name="Sc_NoteSuggestOpen" xml:space="preserve"><value>候補ポップアップ表示中のみ</value></data>
   <data name="Sc_NotePasswordFillOpen" xml:space="preserve"><value>共有パスワード一覧の表示中のみ</value></data>

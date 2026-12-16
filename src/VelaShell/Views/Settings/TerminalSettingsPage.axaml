@@ -347,5 +347,17 @@
       </StackPanel>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding TerminalBehavior.CtrlCCopiesWhenSelected}" VerticalAlignment="Center" />
     </Grid>
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsMacOSHost}">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTerm_MacOptionKey}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTerm_MacOptionKeyDesc}" />
+      </StackPanel>
+      <ComboBox Grid.Column="1" Width="160" SelectedIndex="{Binding MacOptionKeyIndex}" VerticalAlignment="Center">
+        <ComboBoxItem Content="{loc:Localize SetTerm_MacOptionKeyOff}" />
+        <ComboBoxItem Content="{loc:Localize SetTerm_MacOptionKeyLeft}" />
+        <ComboBoxItem Content="{loc:Localize SetTerm_MacOptionKeyRight}" />
+        <ComboBoxItem Content="{loc:Localize SetTerm_MacOptionKeyBoth}" />
+      </ComboBox>
+    </Grid>
   </StackPanel>
 </UserControl>
