@@ -1,9 +1,9 @@
 # 商店版(MSIX)打包与上架
 
-便携版与商店版是**同一份源码、同一条发布命令**,差异只在运行时:
-`Services/AppPackaging.cs` 用 `GetCurrentPackageFullName` 探测包身份,装成 MSIX 就自动
-关掉应用内自更新、改由商店接管(见 `IUpdateService.IsStoreManaged`)。
-因此这里没有任何特殊的编译配置,也不存在"商店构建误发到 GitHub"的可能。
+`Build-Msix.ps1` 传入 `-p:VelaStoreBuild=true`,仅宿主目标为 `net11.0-windows10.0.19041.0`,
+由 Windows SDK 提供 `StoreContext`。`Services/AppPackaging.cs` 仍按运行时包身份禁用原地换版。
+「设置 → 关于」手动检查商店更新,确认后才请求系统下载安装。验证升级要用商店取得许可的旧包和
+已向该账号分发的新版(可用测试分发组);自签侧载只能验证入口和失败处理。
 
 ## 打包
 

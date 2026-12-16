@@ -105,7 +105,8 @@
 
     <!-- 按钮 -->
     <StackPanel Orientation="Horizontal" Spacing="8">
-      <!-- 商店版(MSIX)更新由 Microsoft Store 接管,更新操作隐藏;更新日志始终可读。 -->
+      <Button Classes="dlg-primary" Content="{loc:Localize SetAbout_CheckUpdates}" Click="StoreCheck_Click"
+              IsVisible="{Binding ShowStoreCheck}" IsEnabled="{Binding !IsUpdating}" />
       <Button Classes="dlg-primary" Content="{loc:Localize SetAbout_CheckUpdates}" Command="{Binding CheckUpdatesCommand}"
               IsVisible="{Binding ShowInAppUpdateControls}" />
       <!-- 更新下载完毕后出现:点击重启应用完成安装。 -->
@@ -132,6 +133,11 @@
 
     <!-- 更新状态独占一行:下载中的状态带「百分比 · 已下载/总量 · 速率」,甚至可能再带一段
          停滞提示,挤在按钮行里既会被截断,也会把按钮挤出可视区。 -->
+    <StackPanel Spacing="8" IsVisible="{Binding StoreUpdateAvailable}">
+      <TextBlock Classes="row-desc" Text="{loc:Localize SetAbout_StoreWarning}" TextWrapping="Wrap" />
+      <Button Classes="dlg-primary" HorizontalAlignment="Left" Content="{loc:Localize SetAbout_StoreInstall}"
+              Click="StoreInstall_Click" IsEnabled="{Binding !IsUpdating}" />
+    </StackPanel>
     <TextBlock Classes="row-desc" Text="{Binding UpdateStatus}" TextWrapping="Wrap"
                IsVisible="{Binding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 

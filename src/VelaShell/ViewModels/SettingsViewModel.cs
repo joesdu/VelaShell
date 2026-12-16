@@ -289,12 +289,12 @@ public partial class SettingsViewModel : ReactiveObject
         RepairUpdateCommand = ReactiveCommand.CreateFromTask(RepairUpdateStateAsync, canUpdate);
         OpenLogsDirectoryCommand = ReactiveCommand.Create(() => { DiagnosticLog.OpenLogsDirectory(); });
 
-        // 商店版(MSIX)装在只读的 WindowsApps 下,更新由 Microsoft Store 接管:
-        // 应用内的检查/下载/换版/修复一律无意义,整块换成一句说明,免得用户白点。
+        // 商店入口独立于便携版检查、换版和修复。
         UpdatesManagedByStore = _updateService?.IsStoreManaged ?? false;
         ShowInAppUpdateControls = !UpdatesManagedByStore;
         if (UpdatesManagedByStore)
         {
+            StoreUpdateAvailable = StoreUpdateService.Current?.HasOffer == true;
             UpdateStatus = Strings.Get("SetAbout_StoreManagedUpdates");
         }
         else if (ReadyUpdate is { } ready)
@@ -308,11 +308,59 @@ public partial class SettingsViewModel : ReactiveObject
         }
     }
 
-    /// <summary>更新由 Microsoft Store 接管(商店版 MSIX);为真时关于页只显示说明,不提供更新操作。</summary>
+    /// <summary>更新由 Microsoft Store 接管(商店版 MSIX)。</summary>
     public bool UpdatesManagedByStore { get; }
 
     /// <summary>是否展示应用内更新操作(检查更新 / 重启并更新 / 修复更新状态)。</summary>
     public bool ShowInAppUpdateControls { get; }
+
+    /// <summary>只有编入商店支持且实际拥有包身份时才提供手动检查。</summary>
+    public bool ShowStoreCheck => UpdatesManagedByStore && StoreUpdateService.Current is not null;
+
+    /// <summary>用户可单独确认安装,取消后保留商店返回的包。</summary>
+    public bool StoreUpdateAvailable
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    internal async Task RunStoreUpdateAsync(StoreUpdateService store, nint owner, bool install)
+    {
+        if (!UpdatesManagedByStore || IsUpdating || (install && !StoreUpdateAvailable))
+        {
+            return;
+        }
+        IsUpdating = true;
+        try
+        {
+            UpdateStatus = Strings.Get(install ? "SetAbout_StoreInstalling" : "SetAbout_Checking");
+            var result = await store.RunAsync(owner, install);
+            UpdateStatus = result switch
+            {
+                StoreUpdateResult.Available => string.Empty,
+                StoreUpdateResult.Current => Strings.Get("SetAbout_StoreCurrent"),
+                StoreUpdateResult.Limited => Strings.Format("SetAbout_StoreLimited", store.NextCheck.ToLocalTime().ToString("G")),
+                StoreUpdateResult.Completed => Strings.Get("SetAbout_StoreCompleted"),
+                StoreUpdateResult.Canceled => Strings.Get("SetAbout_StoreCanceled"),
+                StoreUpdateResult.Busy => Strings.Get("ReleaseNotes_UpdateConflict"),
+                _ => Strings.Get("SetAbout_StoreFailed")
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus = Strings.Get("SetAbout_StoreCanceled");
+        }
+        catch (Exception ex)
+        {
+            SettingsViewModelLog.LogWarning(ex, "Microsoft Store update failed (install: {Install})", install);
+            UpdateStatus = Strings.Get("SetAbout_StoreFailed");
+        }
+        finally
+        {
+            StoreUpdateAvailable = store.HasOffer;
+            IsUpdating = false;
+        }
+    }
 
     /// <summary>
     /// 强制重置更新状态:回滚没换完的换版、清掉暂存目录与遗留文件,让下一次检查更新从干净起点开始。

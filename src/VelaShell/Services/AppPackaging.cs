@@ -5,14 +5,9 @@ using VelaShell.Core.Logging;
 namespace VelaShell.Services;
 
 /// <summary>
-/// 判断本进程是否以 MSIX 包身份运行(即从 Microsoft Store 安装的版本)。
+/// 判断本进程是否以 MSIX 包身份运行。侧载也有包身份,不代表拥有商店许可证。
 /// <para>
-/// 便携版与商店版共用同一份源码、同一套二进制,两者的行为差异全部由这里的<b>运行时</b>判断驱动,
-/// 而不是编译期常量 —— 这样就不存在"商店构建误发到 GitHub Releases"或反过来的事故,
-/// CI 也不必维护两套编译配置:同样的发布产物,打进 MSIX 就是商店版,压成 zip 就是便携版。
-/// </para>
-/// <para>
-/// 目前唯一的差异是自更新:MSIX 装在 <c>C:\Program Files\WindowsApps</c>,该目录只读且 ACL 锁死,
+/// 不论是否编入 StoreContext 支持,都按运行时身份关闭原地换版。MSIX 装在 <c>C:\Program Files\WindowsApps</c>,
 /// 换版根本无从谈起;商店政策也要求包应用只能经商店更新。见 <see cref="IUpdateService.IsStoreManaged" />。
 /// </para>
 /// </summary>

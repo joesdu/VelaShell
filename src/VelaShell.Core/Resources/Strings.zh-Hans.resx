@@ -2726,7 +2726,31 @@
     <value>重启并更新</value>
   </data>
   <data name="SetAbout_StoreManagedUpdates" xml:space="preserve">
-    <value>更新由 Microsoft Store 管理,请在商店中检查更新。</value>
+    <value>更新由 Microsoft Store 管理。</value>
+  </data>
+  <data name="SetAbout_StoreInstall" xml:space="preserve">
+    <value>下载并安装</value>
+  </data>
+  <data name="SetAbout_StoreWarning" xml:space="preserve">
+    <value>商店有可用更新。安装可能重启 VelaShell，中断 SSH 会话和文件传输。请先保存工作。</value>
+  </data>
+  <data name="SetAbout_StoreCurrent" xml:space="preserve">
+    <value>Microsoft Store 暂无可用更新。</value>
+  </data>
+  <data name="SetAbout_StoreLimited" xml:space="preserve">
+    <value>已达到商店检查频率限制，请在 {0} 后再试。</value>
+  </data>
+  <data name="SetAbout_StoreInstalling" xml:space="preserve">
+    <value>请按 Microsoft Store 提示操作…</value>
+  </data>
+  <data name="SetAbout_StoreCompleted" xml:space="preserve">
+    <value>Microsoft Store 已安装更新。</value>
+  </data>
+  <data name="SetAbout_StoreCanceled" xml:space="preserve">
+    <value>已取消商店更新。</value>
+  </data>
+  <data name="SetAbout_StoreFailed" xml:space="preserve">
+    <value>未能完成更新操作。请检查网络或直接在 Microsoft Store 中更新。</value>
   </data>
   <data name="SetAbout_RepairUpdate" xml:space="preserve">
     <value>修复更新状态</value>

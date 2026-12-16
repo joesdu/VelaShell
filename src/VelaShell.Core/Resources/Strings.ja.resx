@@ -2262,7 +2262,31 @@
     <value>再起動して更新</value>
   </data>
   <data name="SetAbout_StoreManagedUpdates" xml:space="preserve">
-    <value>更新は Microsoft Store が管理します。ストアで更新を確認してください。</value>
+    <value>更新は Microsoft Store が管理します。</value>
+  </data>
+  <data name="SetAbout_StoreInstall" xml:space="preserve">
+    <value>ダウンロードしてインストール</value>
+  </data>
+  <data name="SetAbout_StoreWarning" xml:space="preserve">
+    <value>ストアに更新があります。インストール時に VelaShell が再起動し、SSH セッションやファイル転送が中断される場合があります。先に作業内容を保存してください。</value>
+  </data>
+  <data name="SetAbout_StoreCurrent" xml:space="preserve">
+    <value>Microsoft Store に利用可能な更新はありません。</value>
+  </data>
+  <data name="SetAbout_StoreLimited" xml:space="preserve">
+    <value>ストアの確認回数が上限に達しました。{0} 以降に再試行してください。</value>
+  </data>
+  <data name="SetAbout_StoreInstalling" xml:space="preserve">
+    <value>Microsoft Store の案内に従ってください…</value>
+  </data>
+  <data name="SetAbout_StoreCompleted" xml:space="preserve">
+    <value>Microsoft Store が更新をインストールしました。</value>
+  </data>
+  <data name="SetAbout_StoreCanceled" xml:space="preserve">
+    <value>ストアの更新をキャンセルしました。</value>
+  </data>
+  <data name="SetAbout_StoreFailed" xml:space="preserve">
+    <value>更新操作を完了できませんでした。接続を確認するか、Microsoft Store から直接更新してください。</value>
   </data>
   <data name="SetAbout_RepairUpdate" xml:space="preserve">
     <value>更新状態を修復</value>

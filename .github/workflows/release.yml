@@ -18,8 +18,8 @@
 # 联调/本机想要那几个插件时,自己把插件目录铺进 artifacts/plugins/ 即可(见
 # src/VelaShell/VelaShell.csproj 的 VelaPluginsStageDir),流水线不碰这个目录。
 # 另有 build-msix 任务产出商店版 .msixbundle,但它不附加到 Release —— 作为工作流
-# artifact(store-msix)留存,由人工下载后提交 Partner Center。便携版与商店版是同一份二进制,
-# 只是容器不同;应用内自更新在商店版会自动关闭(运行时判定包身份,见 Services/AppPackaging.cs)。
+# artifact(store-msix)留存,由人工下载后提交 Partner Center。商店宿主启用 StoreContext,
+# 运行时按包身份关闭原地换版(见 Services/AppPackaging.cs)。
 # macOS 双产物分工(动 latest.json 前先读这段):
 #   tar.gz — 应用内自更新器的资产,latest.json 只指向它。更新器是"原地换版"
 #            (zip/tar 按相对路径解进应用目录),不认识 dmg。
