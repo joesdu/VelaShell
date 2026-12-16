@@ -1047,6 +1047,17 @@ public class TerminalBehaviorOptions : ObservableOptions
     }
 
     /// <summary>
+    /// macOS 上哪只 Option 键作 Meta 键(按下时字符前加 ESC,bash 的 Option+B / Option+F 按词移动靠它,#917):
+    /// off(两只都打字符)/ left(默认:左 Option 作 Meta,右 Option 打字符)/ right / both。
+    /// Windows / Linux 上 Alt 一律作 Meta,本项不起作用。
+    /// </summary>
+    public string MacOptionKey
+    {
+        get;
+        set => Set(ref field, value);
+    } = "left";
+
+    /// <summary>
     /// 连接/重连成功后执行的用户初始化命令(空 = 不注入任何命令)。
     /// 静默注入远端 shell(回显被抑制,不在终端显示)。
     /// </summary>

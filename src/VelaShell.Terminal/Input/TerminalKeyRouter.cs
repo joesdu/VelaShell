@@ -1,3 +1,4 @@
+using System.Text;
 using Avalonia.Input;
 using VelaShell.Terminal.Emulation;
 
@@ -70,6 +71,9 @@ public static class TerminalKeyRouter
     /// 对端装了 shell 集成、缓冲区里有 OSC 133 标记。<b>false 时 Ctrl+Shift+↑/↓ 原样编码下发</b> ——
     /// 没有标记可跳时凭空吞掉一组按键,只会让远端程序的键位神秘失灵。
     /// </param>
+    /// <param name="text">平台随这次按下附带的文本(Alt 组合按布局编码、认出 AltGr 出字),见 <see cref="KeyChordText" />。</param>
+    /// <param name="altSendsEscape">Alt 是否作 Meta 键;只有 macOS 的 Option 按设置可能为 false,见 <see cref="MacOptionKey" />。</param>
+    /// <param name="encoding">会话字符集(Alt+非 ASCII 字符用);null = UTF-8。</param>
     public static TerminalKeyAction Classify(
         Key key,
         KeyModifiers modifiers,
@@ -77,7 +81,10 @@ public static class TerminalKeyRouter
         TerminalType type,
         bool canScrollHistory,
         bool ctrlCCopiesSelection,
-        bool hasPromptMarks = false)
+        bool hasPromptMarks = false,
+        KeyChordText text = default,
+        bool altSendsEscape = true,
+        Encoding? encoding = null)
     {
         // IME 组字消耗的按键(挑选中文候选等)绝不能编码:会把散逸的 ESC/方向键/Enter
         // 发往 PTY(历史事故:htop 的 F3 搜索里输入中文会杀死 htop,#14a)。
@@ -134,7 +141,7 @@ public static class TerminalKeyRouter
                 return new(TerminalKeyActionKind.CopySelection);
         }
 
-        byte[]? encoded = InputEncoder.Encode(key, effectiveModifiers, modes, type);
+        byte[]? encoded = InputEncoder.Encode(key, effectiveModifiers, modes, type, text, altSendsEscape, encoding);
         return encoded is { Length: > 0 }
             ? new(TerminalKeyActionKind.SendBytes, Bytes: encoded)
             : TerminalKeyAction.None;

@@ -3986,6 +3986,24 @@
   <data name="SetTerm_CtrlCCopyDesc" xml:space="preserve">
     <value>// 켜기: 텍스트 선택 중 Ctrl+C는 복사만 하고 인터럽트를 보내지 않음(선택이 없으면 인터럽트), 끄기: Ctrl+C는 항상 인터럽트 신호 ^C 전송</value>
   </data>
+  <data name="SetTerm_MacOptionKey" xml:space="preserve">
+    <value>Option 키를 Meta 키로 사용</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyDesc" xml:space="preserve">
+    <value>// 선택한 Option 키는 ESC + 문자를 보냅니다(bash에서 Option+B / Option+F로 단어 단위 이동). 다른 쪽은 그대로 ∫ « 같은 문자를 입력합니다</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyOff" xml:space="preserve">
+    <value>끄기(문자 입력)</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyLeft" xml:space="preserve">
+    <value>왼쪽 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyRight" xml:space="preserve">
+    <value>오른쪽 Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyBoth" xml:space="preserve">
+    <value>양쪽 모두</value>
+  </data>
   <data name="SetTerm_CursorBar" xml:space="preserve">
     <value>세로 막대</value>
   </data>
@@ -7241,6 +7259,15 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_NoteMainScreen" xml:space="preserve"><value>메인 화면이고 스크롤백이 있을 때만</value></data>
   <data name="Sc_NoteAnyScreen" xml:space="preserve"><value>대체 화면에서도 작동</value></data>
   <data name="Sc_NoteCtrlCCopies" xml:space="preserve"><value>선택 시 Ctrl+C 복사가 켜져 있고 선택이 있으면 복사</value></data>
+  <data name="Sc_MetaChord" xml:space="preserve">
+    <value>Meta 키로 전송(ESC 접두사)</value>
+  </data>
+  <data name="Sc_KeyCharacter" xml:space="preserve">
+    <value>문자 키</value>
+  </data>
+  <data name="Sc_NoteMetaChord" xml:space="preserve">
+    <value>예: Alt+B / Alt+F로 단어 단위 이동. macOS는 설정의 Option 키 참고</value>
+  </data>
   <data name="Sc_NoteSearchOpen" xml:space="preserve"><value>검색 창이 열려 있을 때만</value></data>
   <data name="Sc_NoteSuggestOpen" xml:space="preserve"><value>제안 팝업이 열려 있을 때만</value></data>
   <data name="Sc_NotePasswordFillOpen" xml:space="preserve"><value>공유 비밀번호 목록이 열려 있을 때만</value></data>

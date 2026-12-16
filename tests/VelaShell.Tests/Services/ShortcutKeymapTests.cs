@@ -263,6 +263,8 @@ public sealed class ShortcutKeymapTests
         Assert.IsNull(ShortcutGestures.TerminalBytesLost(G("Ctrl+Tab")));
         Assert.IsNull(ShortcutGestures.TerminalBytesLost(G("Ctrl+Shift+Tab")));
         Assert.IsNull(ShortcutGestures.TerminalBytesLost(G("Ctrl+Alt+D1")));
+        // Alt+字母是远端的 Meta 键(#917):绑成快捷键,bash 的 M-b 就没了,要提示。
+        Assert.AreSequenceEqual(new byte[] { 0x1B, (byte)'b' }, ShortcutGestures.TerminalBytesLost(G("Alt+B")));
         Assert.IsNull(ShortcutGestures.TerminalBytesLost(G("Ctrl+OemComma")));
     }
 

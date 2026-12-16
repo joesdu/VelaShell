@@ -346,6 +346,7 @@ HTTPS 代理（手动选「HTTPS 代理」，或系统返回的是 HTTPS 代理�
 
 **原理与注意：** VT 终端解释字符、控制序列、光标和颜色，shell 才解释命令。客户端不是 bash/PowerShell 的替代品；全屏编辑器、编码或按键不对时，应分别检查终端参数和服务器 shell。
 
+**Alt 键（Meta 键）：** 终端里 Alt+字符键 发 ESC 加这个字符，与 xterm、Windows Terminal 一致，远端行编辑器的 Meta 键位都靠它：bash 的 Alt+B / Alt+F 按词移动、Alt+D 删到词尾、Alt+. 取上一条命令的最后一个参数、Alt+U / Alt+L / Alt+C 改大小写，zsh、emacs 同理；Ctrl+Alt+字母 发 ESC 加对应的控制字符。字符按当前键盘布局取。AltGr 打出的字符（如德语键盘 AltGr+Q 的 @）照常输入；Alt+Space 仍打开系统窗口菜单，Alt+小键盘 仍是 Windows 的 Alt 码输入。macOS 上 Option 也用来打字符（Option+B 是 ∫），由「设置 → 终端 → 输入 → Option 键作 Meta 键」决定：出厂左 Option 作 Meta、右 Option 照常打字符，可改为关、右 Option 或两只都是。在设置里把 Alt+字母 绑成快捷键时会提示：绑定期间远端收不到那个 Meta 键。
 ### 7.2 字体、配色、编码与显示
 
 **入口：** 设置 → 外观/终端；个别主机在连接「终端」页覆盖。
@@ -1374,6 +1375,7 @@ VelaShell.exe -f "C:\Temp\session.xsh"
 | 回滚上下页（含备用屏） | Shift+PageUp / Shift+PageDown | 不等于远端程序内部翻页 |
 | 前/后提示符 | Ctrl+Shift+↑ / Ctrl+Shift+↓ | 对端 OSC 133 集成 |
 | 删除前词 | Ctrl+Backspace | 终端输入 |
+| Meta 键 | Alt+字符键 | 发 ESC+字符，如 Alt+B / Alt+F 按词移动；macOS 看 Option 键设置 |
 | 行首/行尾 | Shift+Home / Shift+End | 终端输入 |
 | 断线重连 | Enter / Ctrl+R | 仅断开态 |
 | 关断开标签 | Esc | 仅断开覆盖层显示时 |

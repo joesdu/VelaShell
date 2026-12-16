@@ -3,6 +3,7 @@ using VelaShell.Core.Models;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Resources;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Input;
 using VelaShell.Terminal.Rendering;
 
 namespace VelaShell.Services;
@@ -105,6 +106,7 @@ public static class TerminalSettingsApplier
         control.MultilinePasteConfirmation = multilinePasteConfirmation;
         control.CommandRerunConfirmation = commandRerunConfirmation;
         control.CtrlCCopiesWhenSelected = behavior.CtrlCCopiesWhenSelected;
+        control.MacOptionKeyMode = MacOptionKey.Parse(behavior.MacOptionKey);
         control.ImeEnabled = behavior.ImeSupport;
         control.LocalEchoEnabled = behavior.LocalEcho;
 

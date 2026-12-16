@@ -25,6 +25,7 @@ using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using VelaShell.Services.Update;
+using VelaShell.Terminal.Input;
 
 namespace VelaShell.ViewModels;
 
@@ -1883,6 +1884,24 @@ public partial class SettingsViewModel : ReactiveObject
     }
 
     /// <summary>
+    /// macOS「Option 键作 Meta 键」下拉与 <see cref="TerminalBehaviorOptions.MacOptionKey" /> 之间的索引映射,
+    /// 下拉项顺序与 <see cref="MacOptionKeyMode" /> 一致。
+    /// </summary>
+    public int MacOptionKeyIndex
+    {
+        get => (int)MacOptionKey.Parse(TerminalBehavior.MacOptionKey);
+        set
+        {
+            TerminalBehavior.MacOptionKey = MacOptionKey.ToStorage(
+                Enum.IsDefined((MacOptionKeyMode)value) ? (MacOptionKeyMode)value : MacOptionKey.Default);
+            this.RaisePropertyChanged();
+        }
+    }
+
+    /// <summary>只在 macOS 上显示「Option 键作 Meta 键」:别的平台 Alt 一律作 Meta。</summary>
+    public bool IsMacOSHost { get; } = OperatingSystem.IsMacOS();
+
+    /// <summary>
     /// 「设置 → 终端 → 本地终端」的默认 Shell 下拉:首项「自动」(空 Id),其后是本机探测到的 shell。
     /// 一个 shell 都没探测到时只有「自动」一项,整节由 <see cref="HasLocalShells" /> 隐藏。
     /// </summary>
@@ -2290,6 +2309,7 @@ public partial class SettingsViewModel : ReactiveObject
         this.RaisePropertyChanged(nameof(UpdateChannelIndex));
         this.RaisePropertyChanged(nameof(CursorStyleIndex));
         this.RaisePropertyChanged(nameof(BellModeIndex));
+        this.RaisePropertyChanged(nameof(MacOptionKeyIndex));
         this.RaisePropertyChanged(nameof(SelectedLocalShell));
         this.RaisePropertyChanged(nameof(TabPlusActionIndex));
         this.RaisePropertyChanged(nameof(ConflictPolicyIndex));

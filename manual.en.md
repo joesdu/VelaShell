@@ -346,6 +346,7 @@ Like `sudo`, an administrator terminal needs your UAC approval every time. Once 
 
 **How it works and cautions:** The VT terminal interprets text, control sequences, cursor movement, and colors; the shell interprets commands. The client is not a replacement for bash or PowerShell. Diagnose terminal parameters and remote-shell behavior separately for full-screen applications, encoding, and key problems.
 
+**Alt (Meta) key:** In the terminal, Alt+character key sends ESC followed by that character, like xterm and Windows Terminal, which is what the Meta bindings of remote line editors expect: in bash Alt+B / Alt+F move by word, Alt+D deletes to the end of the word, Alt+. inserts the last argument of the previous command and Alt+U / Alt+L / Alt+C change case; zsh and emacs work the same way. Ctrl+Alt+letter sends ESC followed by the control character. The character follows the current keyboard layout. Characters typed with AltGr (such as @ from AltGr+Q on a German keyboard) are typed as before; Alt+Space still opens the window menu and Alt+numpad is still Windows' Alt-code input. On macOS, Option also types characters (Option+B is ∫), so "Settings → Terminal → Input → Option key as Meta" decides: by default the left Option key is Meta and the right one still types characters; you can switch it off, or use the right key or both. Binding Alt+letter to a shortcut in Settings shows a warning: while it is bound the remote side never receives that Meta key.
 ### 7.2 Fonts, Colors, Encoding, and Display
 
 **Entry point:** **Settings → Appearance / Terminal**; supported per-host overrides are on the connection's Terminal page.
@@ -1373,6 +1374,7 @@ These are factory defaults; customized bindings in Settings take precedence. Glo
 | Scrollback including alternate screen | Shift+PageUp / Shift+PageDown | Not remote application page navigation |
 | Previous / next prompt | Ctrl+Shift+↑ / Ctrl+Shift+↓ | OSC 133 integration |
 | Delete previous word | Ctrl+Backspace | Terminal input |
+| Meta key | Alt+character key | Sends ESC+character, e.g. Alt+B / Alt+F move by word; on macOS see the Option key setting |
 | Line start / end | Shift+Home / Shift+End | Terminal input |
 | Reconnect | Enter / Ctrl+R | Disconnected only |
 | Close disconnected tab | Esc | Only while the disconnected overlay is visible |

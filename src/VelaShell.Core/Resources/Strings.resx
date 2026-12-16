@@ -4239,6 +4239,24 @@ Keep it somewhere only you control and delete it when you are done; do not put i
   <data name="SetTerm_CtrlCCopyDesc" xml:space="preserve">
     <value>// On: with text selected, Ctrl+C copies it instead of sending an interrupt (still interrupts when nothing is selected); Off: Ctrl+C always sends the interrupt signal ^C</value>
   </data>
+  <data name="SetTerm_MacOptionKey" xml:space="preserve">
+    <value>Option key as Meta</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyDesc" xml:space="preserve">
+    <value>// The Option key chosen here sends ESC plus the character (Option+B / Option+F move by word in bash); the other Option key still types characters such as ∫ and «</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyOff" xml:space="preserve">
+    <value>Off (types characters)</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyLeft" xml:space="preserve">
+    <value>Left Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyRight" xml:space="preserve">
+    <value>Right Option</value>
+  </data>
+  <data name="SetTerm_MacOptionKeyBoth" xml:space="preserve">
+    <value>Both</value>
+  </data>
   <data name="SetTerm_CursorBar" xml:space="preserve">
     <value>Bar</value>
   </data>
@@ -7247,6 +7265,15 @@ A routine key rotation and a hijacked publishing identity look exactly the same 
   <data name="Sc_NoteMainScreen" xml:space="preserve"><value>Main screen with scrollback only</value></data>
   <data name="Sc_NoteAnyScreen" xml:space="preserve"><value>Works on the alternate screen too</value></data>
   <data name="Sc_NoteCtrlCCopies" xml:space="preserve"><value>Copies instead when the selection-copy option is on and text is selected</value></data>
+  <data name="Sc_MetaChord" xml:space="preserve">
+    <value>Send as Meta key (ESC prefix)</value>
+  </data>
+  <data name="Sc_KeyCharacter" xml:space="preserve">
+    <value>Character key</value>
+  </data>
+  <data name="Sc_NoteMetaChord" xml:space="preserve">
+    <value>e.g. Alt+B / Alt+F move by word; on macOS see the Option key setting</value>
+  </data>
   <data name="Sc_NoteSearchOpen" xml:space="preserve"><value>Only while the search bar is open</value></data>
   <data name="Sc_NoteSuggestOpen" xml:space="preserve"><value>Only while the suggestion popup is open</value></data>
   <data name="Sc_NotePasswordFillOpen" xml:space="preserve"><value>Only while the shared password list is open</value></data>
