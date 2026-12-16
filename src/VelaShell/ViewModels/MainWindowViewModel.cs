@@ -3210,6 +3210,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 await tree.LoadCommand.Execute().FirstAsync();
                 _paletteGroupNames = tree.GroupNodes.Where(g => g.Id != Guid.Empty).ToDictionary(g => g.Id, g => g.Name);
                 _paletteProfiles = [.. tree.LoadedSessions.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+                RefreshSessionTabTitles(tree);
             }
             catch
             {
@@ -3221,6 +3222,54 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             await RefreshPaletteSessionsAsync();
         }
         RevealActiveSessionInSidebar();
+    }
+
+    private void RefreshSessionTabTitles(SessionTreeViewModel tree)
+    {
+        // 只同步名称,不替换已连接会话的主机、凭据或其他运行参数。
+        string? Name(SessionProfile profile) => tree.FindSessionName(profile.Id) is { } name
+            ? string.IsNullOrWhiteSpace(name) ? profile.Host : name
+            : null;
+
+        string? Pair(SessionProfile left, SessionProfile right)
+        {
+            string? first = Name(left);
+            string? second = Name(right);
+            return first is null && second is null ? null
+                : $"{first ?? ProfileDisplayName(left)} ⇄ {second ?? ProfileDisplayName(right)}";
+        }
+
+        foreach (DockDocument document in Layout.AllDocuments())
+        {
+            if (document.HasCustomTitle)
+            {
+                continue;
+            }
+            string? title = document switch
+            {
+                TerminalDocument { Terminal: { LocalShell: null, Profile: { } profile } } => Name(profile),
+                SftpDocument files => Name(files.ViewModel.Profile),
+                DualSftpDocument dual => Pair(dual.ViewModel.LeftProfile, dual.ViewModel.RightProfile),
+                PluginWorkspaceDocument workspace => Name(workspace.Profile),
+                ConnectingDocument { SecondaryProfile: { } right } pending => Pair(pending.Profile, right),
+                ConnectingDocument pending => Name(pending.Profile),
+                _ => null
+            };
+            if (title is null || title == document.Title)
+            {
+                continue;
+            }
+            if (document is ConnectingDocument connecting)
+            {
+                connecting.RefreshTitle(title);
+                continue;
+            }
+            document.Title = title;
+            if (document is TerminalDocument terminal)
+            {
+                terminal.Terminal.Title = title;
+            }
+        }
     }
 
     /// <summary>
@@ -3573,7 +3622,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 }
             };
         }
-        var document = new TerminalDocument(terminalTab);
+        var document = new TerminalDocument(terminalTab) { HasCustomTitle = tabTitle is not null };
         // 标签页内失败覆盖层(设计 yxjmg)的“关闭标签页”按钮:闭包捕获 document 以整体移除。
         terminalTab.CloseRequested += (_, _) => CloseTerminalTab(terminalTab);
         // Layout.AddDocument 自带激活(见 DockWorkspace),ActiveTerminalTab 由
@@ -5414,7 +5463,11 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(outer);
             if (reuse is null)
             {
-                Document = new(profile, typeLabel, displayName) { SecondaryProfile = secondary };
+                Document = new(profile, typeLabel, displayName)
+                {
+                    SecondaryProfile = secondary,
+                    HasCustomTitle = secondary is null && displayName is not null
+                };
                 _owner.Layout.AddDocument(Document);
             }
             else
@@ -5460,7 +5513,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         /// <summary>连上了:占位原位换成真文档(位置与激活状态一并交接)。</summary>
         /// <param name="real">连接成功后建好的真文档。</param>
-        public void HandOver(DockDocument real) => _owner.Layout.ReplaceDocument(Document, real);
+        public void HandOver(DockDocument real)
+        {
+            // 连接期间也可能已经改名,不能用连接开始时的快照覆盖新标题。
+            real.HasCustomTitle = Document.HasCustomTitle;
+            real.Title = Document.Title;
+            _owner.Layout.ReplaceDocument(Document, real);
+        }
 
         /// <summary>连不上了:占位留在原地换成失败卡片(重新连接 / 关闭标签页)。</summary>
         /// <param name="message">面向用户的失败原因。</param>
@@ -5559,10 +5618,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         SessionProfile terminalProfile = connection.Profile;
         WireOpenTerminalHere(sshViewModel.RemoteFiles, () => terminalProfile);
         var document = new SftpDocument(sshViewModel);
-        if (tabTitle is not null)
-        {
-            document.Title = tabTitle;
-        }
         ui.HandOver(document);
         ShowFileSessionNotice(connection);
         // 与 FTP 同理:连接续体可能落在后台线程上,树节点是绑定属性,必须回主线程再改。
@@ -5870,10 +5925,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             UpdateProfileBookmarksAsync);
         WireDocumentPanesToSettings(ftpViewModel);
         var document = new SftpDocument(ftpViewModel);
-        if (tabTitle is not null)
-        {
-            document.Title = tabTitle;
-        }
         ui.HandOver(document);
         TrackDocumentSession(connection.SessionId, profile.Id, SessionStatus.Connected);
         return document;

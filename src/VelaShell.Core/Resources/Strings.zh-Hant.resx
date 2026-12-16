@@ -2305,7 +2305,7 @@
     <value>缺少配對的公鑰 {0},而這把私鑰的加密格式不帶明文公鑰。請連同 .pub 一起匯入 —— 只有私鑰的金鑰不會出現在本清單中。</value>
   </data>
   <data name="Main_CloseConfirmBody" xml:space="preserve">
-    <value>仍有使用中的工作階段，關閉視窗將中斷所有連線。確定結束嗎?</value>
+    <value>結束 VelaShell 將關閉所有分頁，並中斷仍在使用的連線。確定要結束嗎？</value>
   </data>
   <data name="Main_CloseConfirmTitle" xml:space="preserve">
     <value>關閉 VelaShell</value>
@@ -3668,7 +3668,7 @@
     <value>結束應用程式前確認</value>
   </data>
   <data name="SetGeneral_ConfirmBeforeCloseDesc" xml:space="preserve">
-    <value>// 有已連線工作階段時關閉視窗需確認;開啟「最小化到系統匣」後按關閉按鈕只隱藏視窗,不觸發本確認</value>
+    <value>// 只要有開啟的分頁，關閉主視窗前就會詢問。開啟「最小化到系統匣」後，按下關閉按鈕只會隱藏視窗，不再詢問</value>
   </data>
   <data name="SetGeneral_ConnectionDefaultsSection" xml:space="preserve">
     <value>連線預設值</value>

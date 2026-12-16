@@ -1706,7 +1706,7 @@
     <value>ローカルポート</value>
   </data>
   <data name="Main_CloseConfirmBody" xml:space="preserve">
-    <value>アクティブなセッションがあります。ウィンドウを閉じるとすべて切断されます。終了しますか?</value>
+    <value>VelaShell を終了すると、すべてのタブが閉じ、接続中のセッションは切断されます。終了しますか？</value>
   </data>
   <data name="Main_CloseConfirmTitle" xml:space="preserve">
     <value>VelaShell を閉じる</value>
@@ -3307,7 +3307,7 @@
     <value>終了前に確認</value>
   </data>
   <data name="SetGeneral_ConfirmBeforeCloseDesc" xml:space="preserve">
-    <value>// 接続中のセッションがあるときにウィンドウを閉じる前に確認します。「トレイへ最小化」が有効な場合、閉じるボタンはウィンドウを隠すだけでこの確認は行いません</value>
+    <value>// タブが開いている場合は、メインウィンドウを閉じる前に確認します。「トレイへ最小化」が有効な場合、閉じるボタンを押すと確認せずにウィンドウを非表示にします</value>
   </data>
   <data name="SetGeneral_ConnectionDefaultsSection" xml:space="preserve">
     <value>接続の既定値</value>

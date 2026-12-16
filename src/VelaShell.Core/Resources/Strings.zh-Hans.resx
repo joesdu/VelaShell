@@ -2305,7 +2305,7 @@
     <value>缺少配对的公钥 {0},而这把私钥的加密格式不带明文公钥。请连同 .pub 一起导入 —— 只有私钥的密钥不会出现在本列表中。</value>
   </data>
   <data name="Main_CloseConfirmBody" xml:space="preserve">
-    <value>仍有活动的会话，关闭窗口将断开所有连接。确定退出吗?</value>
+    <value>退出 VelaShell 将关闭所有标签页，并断开仍在使用的连接。确定退出吗？</value>
   </data>
   <data name="Main_CloseConfirmTitle" xml:space="preserve">
     <value>关闭 VelaShell</value>
@@ -3668,7 +3668,7 @@
     <value>退出应用前确认</value>
   </data>
   <data name="SetGeneral_ConfirmBeforeCloseDesc" xml:space="preserve">
-    <value>// 有已连接会话时关闭窗口需确认;开启「最小化到托盘」后点关闭按钮只隐藏窗口,不触发本确认</value>
+    <value>// 只要有标签页打开，关闭主窗口前就会询问。开启「最小化到托盘」后，点击关闭按钮只隐藏窗口，不再询问</value>
   </data>
   <data name="SetGeneral_ConnectionDefaultsSection" xml:space="preserve">
     <value>连接默认值</value>

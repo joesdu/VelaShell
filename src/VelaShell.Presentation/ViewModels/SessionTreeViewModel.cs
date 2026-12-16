@@ -1384,6 +1384,9 @@ public sealed partial class SessionTreeViewModel : ReactiveObject
     /// <summary>供命令面板复用本次加载的会话,无需再次读库并解密。</summary>
     public IReadOnlyCollection<SessionProfile> LoadedSessions => _sessionCache.Values;
 
+    /// <summary>按配置标识取树上最新的名称。已删除或临时连接返回 null。</summary>
+    public string? FindSessionName(Guid id) => id == Guid.Empty ? null : _sessionCache.GetValueOrDefault(id)?.Name;
+
     private async Task LoadTreeAsync()
     {
         await _loadGate.WaitAsync();

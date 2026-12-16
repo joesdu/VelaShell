@@ -16,6 +16,9 @@ public abstract class DockDocument : DockElement
         set => SetField(ref field, value);
     } = string.Empty;
 
+    // 显式指定的标题即便恰好与原配置同名,也不跟随配置改名。
+    internal bool HasCustomTitle { get; set; }
+
     /// <summary>是否允许用户关闭该文档标签,默认允许。</summary>
     public bool CanClose { get; init; } = true;
 

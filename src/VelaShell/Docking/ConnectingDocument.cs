@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Avalonia.Media;
 using VelaShell.Core.Models;
@@ -35,11 +34,11 @@ public sealed class ConnectingDocument : DockDocument, IDockViewProvider
     {
         Profile = profile ?? throw new ArgumentNullException(nameof(profile));
         TypeLabel = typeLabel;
-        DisplayName = displayName;
+        HasCustomTitle = displayName is not null;
         // 占位标签的 Id 不能取会话 id —— 那玩意儿正是还没有的东西。用一个进程内唯一值,
         // 与真文档换手之后它就随占位一起消失了。
         Id = $"connecting-{Guid.NewGuid():N}";
-        Title = DisplayName;
+        Title = displayName ?? (string.IsNullOrWhiteSpace(profile.Name) ? profile.Host : profile.Name);
         IsSessionDocument = true;
     }
 
@@ -75,9 +74,15 @@ public sealed class ConnectingDocument : DockDocument, IDockViewProvider
     /// <summary>
     /// 标签与覆盖层里指代这条连接的名称:建标签时给了就用它,否则优先用配置的显示名,没起名才退回主机。
     /// </summary>
-    [AllowNull]
-    public string DisplayName =>
-        field ?? (string.IsNullOrWhiteSpace(Profile.Name) ? Profile.Host : Profile.Name);
+    public string DisplayName => Title;
+
+    internal void RefreshTitle(string title)
+    {
+        Title = title;
+        OnPropertyChanged(nameof(DisplayName));
+        OnPropertyChanged(nameof(OverlayTitle));
+        OnPropertyChanged(nameof(ConnectionTooltip));
+    }
 
     /// <summary>
     /// 标签上的状态圆点。与终端 / SFTP / 工作台标签共用一套 <see cref="SessionStatus" />,

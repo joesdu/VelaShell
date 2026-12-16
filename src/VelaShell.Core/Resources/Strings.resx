@@ -2196,7 +2196,7 @@ If this keeps happening, close any other VelaShell windows and try again.</value
     <value>The matching public key {0} is missing, and this private key is encrypted in a format that does not keep its public key in the clear. Import both files — a key without its .pub does not show up in this list.</value>
   </data>
   <data name="Main_CloseConfirmBody" xml:space="preserve">
-    <value>Active sessions are still running; closing the window will disconnect them all. Quit anyway?</value>
+    <value>Quitting VelaShell will close all open tabs and disconnect any active sessions. Quit now?</value>
   </data>
   <data name="Main_CloseConfirmTitle" xml:space="preserve">
     <value>Close VelaShell</value>
@@ -3560,7 +3560,7 @@ Paste anyway?</value>
     <value>Confirm before exit</value>
   </data>
   <data name="SetGeneral_ConfirmBeforeCloseDesc" xml:space="preserve">
-    <value>// Ask before closing the window when sessions are connected; with "Minimize to tray" on, the close button only hides the window and skips this confirmation</value>
+    <value>// Ask before closing the main window if any tabs are open. With "Minimize to tray" on, the close button hides the window without asking</value>
   </data>
   <data name="SetGeneral_ConnectionDefaultsSection" xml:space="preserve">
     <value>Connection Defaults</value>
