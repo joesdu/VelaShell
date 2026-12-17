@@ -179,6 +179,25 @@
 
     <Border Classes="sep" />
 
+    <!-- ZMODEM 终端内传输(仅 SSH 会话,默认关闭;适用于禁用 SFTP 的堡垒机场景) -->
+    <TextBlock Classes="section-title" Text="{loc:Localize SetTransfer_SectionZModem}" />
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTransfer_ZModemEnable}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTransfer_ZModemEnableDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Transfer.ZModemEnabled}" VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Transfer.ZModemEnabled}">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetTransfer_ZModemEscapeCtrl}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetTransfer_ZModemEscapeCtrlDesc}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Transfer.ZModemEscapeAllControl}" VerticalAlignment="Center" />
+    </Grid>
+
+    <Border Classes="sep" />
+
     <!-- 日志记录 -->
     <TextBlock Classes="section-title" Text="{loc:Localize SetTransfer_SectionLogging}" />
     <Grid ColumnDefinitions="*,Auto">

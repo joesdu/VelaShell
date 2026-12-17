@@ -31,6 +31,7 @@ using VelaShell.Core.Ssh;
 using VelaShell.Core.Sync;
 using VelaShell.Core.Tunnels;
 using VelaShell.Core.XServer;
+using VelaShell.Core.ZModem;
 using VelaShell.Docking;
 using VelaShell.Docking.Model;
 using VelaShell.Infrastructure.Diagnostics;
@@ -45,9 +46,11 @@ using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using VelaShell.Services.Layouts;
+using VelaShell.Services.ZModem;
 using VelaShell.Terminal;
 using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
+using VelaShell.Terminal.ZModem;
 
 namespace VelaShell.ViewModels;
 
@@ -766,6 +769,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>窗口注入的多行粘贴确认弹窗(设置 → 终端 → 粘贴时确认多行内容)。</summary>
     public Func<string, Task<bool>>? MultilinePasteConfirmer { get; set; }
 
+    /// <summary>窗口注入的 ZMODEM 下载保存目录选择框;返回本地绝对路径,取消返回 null。</summary>
+    public Func<ZModemFolderPromptRequest, CancellationToken, Task<string?>>? ZModemDownloadFolderPicker { get; set; }
+
+    /// <summary>窗口注入的 ZMODEM 上传文件多选框;返回本地绝对路径清单,取消返回空清单。</summary>
+    public Func<CancellationToken, Task<IReadOnlyList<string>>>? ZModemUploadFilePicker { get; set; }
+
     /// <summary>
     /// 窗口注入的快捷命令变量询问框:参数是命令名、解析好的模板与每一格的初值(上一次填的值,
     /// 没记过的是占位的默认值),确认时返回「变量名 → 值」,取消返回 null(整条不发)。
@@ -1259,6 +1268,44 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 Strings.Get("CmdCat_Session"),
                 () => _ = SendBreakToActiveSessionAsync(),
                 () => ActiveTerminalTab is { ConnectionStatus: SessionStatus.Connected, ShellStream.SupportsBreak: true }
+            )
+        );
+        // ZMODEM 终端内传输(仅 SSH 交互式会话启用后可用;自动检测之外提供手动启动与中止兜底)。
+        Commands.Register(
+            new(
+                "zmodem.receive",
+                Strings.Get("Cmd_ZModemReceive"),
+                Strings.Get("CmdCat_Session"),
+                () => StartManualZModemOnActiveTab(ZModemDirection.Receive),
+                () => ActiveTerminalTab is
+                {
+                    ConnectionStatus: SessionStatus.Connected,
+                    Bridge: { IsInZModemSession: false, ZModemRouter.Policy.Enabled: true }
+                },
+                Icon: "Icon.download"
+            )
+        );
+        Commands.Register(
+            new(
+                "zmodem.send",
+                Strings.Get("Cmd_ZModemSend"),
+                Strings.Get("CmdCat_Session"),
+                () => StartManualZModemOnActiveTab(ZModemDirection.Send),
+                () => ActiveTerminalTab is
+                {
+                    ConnectionStatus: SessionStatus.Connected,
+                    Bridge: { IsInZModemSession: false, ZModemRouter: { Policy.Enabled: true, CanSend: true } }
+                },
+                Icon: "Icon.upload"
+            )
+        );
+        Commands.Register(
+            new(
+                "zmodem.cancel",
+                Strings.Get("Cmd_ZModemCancel"),
+                Strings.Get("CmdCat_Session"),
+                CancelActiveZModemTransfer,
+                () => ActiveTerminalTab is { Bridge.IsInZModemSession: true }
             )
         );
 
@@ -3709,6 +3756,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             cancellationToken: cancellationToken
         );
         terminalTab.SessionId = session.SessionId;
+        ConfigureZModemForSshTab(terminalTab, settings);
         await terminalTab.AttachTransportAsync(shellStream).ConfigureAwait(true);
         terminalTab.Start();
         terminalTab.ConnectionStatus = SessionStatus.Connected;
@@ -3983,6 +4031,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
             bool hadSession = tab.SessionId != Guid.Empty;
             tab.SessionId = session.SessionId;
+            ConfigureZModemForSshTab(tab, settings);
             await tab.AttachTransportAsync(shellStream).ConfigureAwait(true);
             if (hadSession)
             {
@@ -7599,6 +7648,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             {
                 ApplyShellPreferences(settings);
                 ApplyLiveSettingsToOpenTabs(settings);
+                ApplyZModemPolicyToOpenTabs(settings);
                 // 采样间隔改了要当场生效,而不是等下次启动 —— 用户调它多半正是因为
                 // 现在这个频率让远端不好受。
                 StatusMetrics.ConfiguredIntervalSeconds = settings.General.StatusMetricsIntervalSeconds;
@@ -7894,6 +7944,58 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             ApplyLiveTerminalSettings(tab.TerminalEmulator, settings, tab.LocalShell is not null, tab.Profile);
         }
     }
+
+    /// <summary>把已保存的全局 ZMODEM 策略热更新到所有已打开的 SSH 终端标签(不走未保存预览路径)。</summary>
+    private void ApplyZModemPolicyToOpenTabs(AppSettings settings)
+    {
+        foreach (TerminalTabViewModel tab in TerminalTabs)
+        {
+            tab.UpdateZModemPolicy(ZModemSessionSettings.Resolve(settings, tab.Profile));
+        }
+    }
+
+    /// <summary>为 SSH 终端标签装配 ZMODEM 落地器、文件选择器、进度观察者与生效策略。</summary>
+    private void ConfigureZModemForSshTab(TerminalTabViewModel tab, AppSettings settings)
+    {
+        tab.ZModemPolicy = ZModemSessionSettings.Resolve(settings, tab.Profile);
+        tab.ZModemObserver = new ZModemTransferObserver(FileTransfer);
+        tab.ZModemSinkFactory = ZModemDownloadFolderPicker is { } folderPicker
+            ? () => new ZModemFolderSink(folderPicker, GetCurrentTransferSettingsAsync)
+            : null;
+        tab.ZModemSourceFactory = ZModemUploadFilePicker is { } filePicker
+            ? () => new ZModemPickedFilesSource(filePicker)
+            : null;
+    }
+
+    private Task<AppSettings> GetCurrentTransferSettingsAsync() =>
+        _settingsService is not null
+            ? _settingsService.GetSettingsAsync()
+            : Task.FromResult(_latestSettings ?? new AppSettings());
+
+    private void StartManualZModemOnActiveTab(ZModemDirection direction)
+    {
+        if (ActiveTerminalTab is not { ConnectionStatus: SessionStatus.Connected, Bridge.ZModemRouter: { } router } tab)
+        {
+            return;
+        }
+        if (!router.Policy.Enabled)
+        {
+            Toasts.Warning(Strings.Get("ZModem_DisabledNotice"));
+            return;
+        }
+        string hint = direction == ZModemDirection.Receive
+            ? Strings.Get("ZModem_WaitingRemoteReceive")
+            : Strings.Get("ZModem_WaitingRemoteSend");
+        // 走 Feed(不走 FeedRemote),防止宿主提示文字命中用户的输出触发器自动应答。
+        tab.TerminalEmulator.Feed(Encoding.UTF8.GetBytes($"\r\n\x1b[2m{hint}\x1b[0m\r\n"));
+        ZModemStartFailure failure = router.StartManualSession(direction);
+        if (failure == ZModemStartFailure.Disabled)
+        {
+            Toasts.Warning(Strings.Get("ZModem_DisabledNotice"));
+        }
+    }
+
+    private void CancelActiveZModemTransfer() => ActiveTerminalTab?.Bridge?.ZModemRouter?.CancelActiveSession();
 
     /// <summary>当前挂着选区计数的控件(切标签时要先摘掉旧的,否则事件会累加)。</summary>
     private VelaTerminalControl? _selectionCounterSource;

@@ -177,6 +177,18 @@ public sealed class SshSessionOptions
     /// </summary>
     public string? TlsCertificateFingerprint { get; set; }
 
+    /// <summary>
+    /// 连接级 ZMODEM 终端内传输开关(<c>rz</c>/<c>sz</c>):<see langword="null" /> = 跟随全局设置,
+    /// <see langword="true" /> = 启用,<see langword="false" /> = 禁用。仅对 SSH 交互式终端生效。
+    /// </summary>
+    public bool? ZModemEnabled { get; set; }
+
+    /// <summary>
+    /// 连接级 ZMODEM 全控制字符转义(<c>ESCCTL</c>,堡垒机兼容):<see langword="null" /> = 跟随全局设置,
+    /// <see langword="true" /> = 启用,<see langword="false" /> = 禁用。仅对 SSH 交互式终端生效。
+    /// </summary>
+    public bool? ZModemEscapeAllControl { get; set; }
+
     /// <summary>四个自定义清单是否至少写了一个。</summary>
     public bool HasCustomAlgorithms =>
         !string.IsNullOrWhiteSpace(KexAlgorithms) || !string.IsNullOrWhiteSpace(HostKeyAlgorithms)
@@ -187,7 +199,8 @@ public sealed class SshSessionOptions
                            && !ObscureKeystrokeTiming && !AgentForwarding && !X11Forwarding && !LegacyAlgorithms
                            && !HasCustomAlgorithms && Ssh.SshAgentEndpoints.IsDefault(AgentEndpoint)
                            && !KerberosDelegation && string.IsNullOrWhiteSpace(KerberosServiceHost)
-                           && !TlsTunnel && string.IsNullOrWhiteSpace(TlsServerName) && string.IsNullOrWhiteSpace(TlsCertificateFingerprint);
+                           && !TlsTunnel && string.IsNullOrWhiteSpace(TlsServerName) && string.IsNullOrWhiteSpace(TlsCertificateFingerprint)
+                           && ZModemEnabled is null && ZModemEscapeAllControl is null;
 
     /// <summary>返回本对象的副本。</summary>
     /// <returns>与本实例等值的新实例。</returns>
@@ -213,6 +226,8 @@ public sealed class SshSessionOptions
             KerberosServiceHost = KerberosServiceHost,
             TlsTunnel = TlsTunnel,
             TlsServerName = TlsServerName,
-            TlsCertificateFingerprint = TlsCertificateFingerprint
+            TlsCertificateFingerprint = TlsCertificateFingerprint,
+            ZModemEnabled = ZModemEnabled,
+            ZModemEscapeAllControl = ZModemEscapeAllControl
         };
 }

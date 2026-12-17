@@ -8,12 +8,14 @@ using VelaShell.Core.Net;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
+using VelaShell.Core.ZModem;
 using VelaShell.Infrastructure.Ssh;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using VelaShell.Terminal;
 using VelaShell.Terminal.Input;
 using VelaShell.Terminal.Rendering;
+using VelaShell.Terminal.ZModem;
 
 namespace VelaShell.ViewModels;
 
@@ -398,6 +400,9 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
 
     private void OnTrackedCommandSubmitted(string command)
     {
+        // 敲过 rz / sz 立即授予防误漏的短暂宽松窗(加分信号,不阻塞正常命令)。
+        Bridge?.ZModemRouter?.NoteCommandSubmitted(command);
+
         // 回显校验:所键入的文本应已被 shell 回显到屏上;密码提示符不回显 → 不记录,
         // 防止口令进历史。注意桥接层的输出是按帧合并 Feed 的——Enter 瞬间最后几个
         // 字符的回显可能还在队列里,同步校验失败时延迟 200ms 后在整个可视区做二次
@@ -437,6 +442,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             string? command = ExtractCommandAfterPrompt(control.GetBufferLine(control.CursorRow));
             if (!string.IsNullOrWhiteSpace(command))
             {
+                Bridge?.ZModemRouter?.NoteCommandSubmitted(command);
                 ReportCommandLine(command);
             }
         }
@@ -1385,6 +1391,25 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         AttachTransportCore(shellStream);
     }
 
+    /// <summary>挂载传输时装配 ZMODEM 接收落地能力的工厂(由宿主在 SSH 连接/重连前注入)。</summary>
+    public Func<IZModemSink>? ZModemSinkFactory { get; set; }
+
+    /// <summary>挂载传输时装配 ZMODEM 上传文件来源的工厂(由宿主在 SSH 连接/重连前注入)。</summary>
+    public Func<IZModemSource>? ZModemSourceFactory { get; set; }
+
+    /// <summary>ZMODEM 进度观察者(桥接到宿主文件传输面板)。</summary>
+    public IZModemObserver? ZModemObserver { get; set; }
+
+    /// <summary>本会话当前生效的 ZMODEM 策略(全局设置 + 本连接覆盖合成)。</summary>
+    public ZModemSessionPolicy ZModemPolicy { get; set; } = ZModemSessionPolicy.Disabled;
+
+    /// <summary>热更新本会话的 ZMODEM 策略(免重连生效,不打断进行中的传输)。</summary>
+    public void UpdateZModemPolicy(ZModemSessionPolicy policy)
+    {
+        ZModemPolicy = policy;
+        Bridge?.ZModemRouter?.UpdatePolicy(policy);
+    }
+
     /// <summary>挂上一条新传输。调用前必须确保没有旧桥。</summary>
     private void AttachTransportCore(IShellStreamWrapper shellStream)
     {
@@ -1397,6 +1422,17 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         bridge.Closed += OnBridgeClosed;
         bridge.LineSubmitted += OnBridgeLineSubmitted;
         ApplyAntiIdle(bridge);
+        if (shellStream.SupportsBinaryTransfer && ZModemSinkFactory is { } sinkFactory)
+        {
+            bridge.ZModemRouter = new ZModemTransferRouter(
+                bridge.WriteZModemAsync,
+                sinkFactory,
+                ZModemSourceFactory,
+                observer: ZModemObserver,
+                initialPolicy: ZModemPolicy,
+                encodingProvider: () => TerminalEmulator.SessionEncoding,
+                isAlternateScreenProvider: () => TerminalEmulator is VelaTerminalControl { IsAlternateScreenActive: true });
+        }
         Bridge = bridge;
         ConnectionGeneration++;
         _started = false;
