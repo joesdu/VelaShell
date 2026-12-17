@@ -10937,4 +10937,25 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="ZModem_DisabledNotice" xml:space="preserve">
     <value>このセッションでは ZMODEM が無効です。「設定 → ファイル転送」または接続の「SSH」オプションで有効にしてください。</value>
   </data>
+  <data name="Term_SearchMatchCase" xml:space="preserve">
+    <value>大文字と小文字を区別</value>
+  </data>
+  <data name="Term_SearchWholeWord" xml:space="preserve">
+    <value>単語単位で検索</value>
+  </data>
+  <data name="Term_SearchRegex" xml:space="preserve">
+    <value>正規表現を使用</value>
+  </data>
+  <data name="Term_SearchInvalidRegex" xml:space="preserve">
+    <value>無効な正規表現</value>
+  </data>
+  <data name="Term_SearchRegexTimeout" xml:space="preserve">
+    <value>正規表現がタイムアウト</value>
+  </data>
+  <data name="Term_SearchWrappedTop" xml:space="preserve">
+    <value>先頭から続行</value>
+  </data>
+  <data name="Term_SearchWrappedBottom" xml:space="preserve">
+    <value>末尾から続行</value>
+  </data>
 </root>

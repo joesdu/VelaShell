@@ -28,6 +28,7 @@
   <StreamGeometry x:Key="Icon.grip-vertical">M10 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z M10 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z M10 19a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z M16 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z M16 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z M16 19a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.chevron-left">M15 18l-6-6 6-6</StreamGeometry>
   <StreamGeometry x:Key="Icon.chevron-right">M9 18l6-6-6-6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.chevron-up">M18 15l-6-6-6 6</StreamGeometry>
   <StreamGeometry x:Key="Icon.chevron-down">M6 9l6 6 6-6</StreamGeometry>
   <StreamGeometry x:Key="Icon.x">M18 6 6 18 M6 6l12 12</StreamGeometry>
   <StreamGeometry x:Key="Icon.minus">M5 12h14</StreamGeometry>

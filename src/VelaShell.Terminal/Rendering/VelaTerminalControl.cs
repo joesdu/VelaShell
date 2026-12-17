@@ -1197,9 +1197,49 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// <summary>缓冲行总数(回滚区 + 可见屏幕)。</summary>
     public int TotalLines => Emulator.Screen.TotalRows;
 
-    /// <summary>当前显示在视口顶部的绝对缓冲行。</summary>
+    /// <summary>当前显示在视口顶部的绝对缓冲行(无折叠时的连续计算值)。</summary>
     public int ViewportRow =>
         Math.Max(0, Emulator.Screen.TotalRows - Emulator.Rows - _scrollOffset);
+
+    /// <summary>
+    /// 当前真正显示在视口第 0 行的绝对缓冲行(折叠感知,用于终端搜索锚定起点)。
+    /// </summary>
+    public int ViewportTopRow
+    {
+        get
+        {
+            (int first, _) = GetVisibleRowRange();
+            return first >= 0 ? first : ViewportRow;
+        }
+    }
+
+    /// <summary>回滚区头部累计淘汰的行数(供终端搜索在实时输出下对账行号偏移)。</summary>
+    public long EvictedScrollbackLines => Emulator.Screen.EvictedScrollbackCount;
+
+    /// <summary>返回当前视口中可见的最小与最大绝对缓冲行号(折叠感知;空视口返回 (-1, -1))。</summary>
+    public (int FirstRow, int LastRow) GetVisibleRowRange()
+    {
+        TerminalScreen screen = Emulator.Screen;
+        int rows = Math.Max(1, Emulator.Rows);
+        List<int>? visible = _foldModel.VisibleRowsOrNull(screen);
+        int offset = _scrollOffset;
+        int[] map = new int[rows];
+        GutterFoldModel.FillScreenRowMap(map, visible, screen.TotalRows, rows, ref offset);
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < map.Length; i++)
+        {
+            if (map[i] >= 0)
+            {
+                if (first < 0)
+                {
+                    first = map[i];
+                }
+                last = map[i];
+            }
+        }
+        return (first, last);
+    }
 
     /// <summary>解除模拟器事件订阅并停止光标闪烁计时器。</summary>
     public void Dispose()
@@ -4076,6 +4116,27 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     public IReadOnlyList<BufferSearchHit> SearchBuffer(string query) =>
         BufferSearch.FindAll(Emulator.Screen, query);
 
+    /// <summary>按逻辑行(支持自动换行跨行、大小写、整词与正则)搜索整个缓冲区。</summary>
+    public BufferSearchResult SearchBuffer(string query, BufferSearchOptions options) =>
+        BufferSearch.FindMatches(Emulator.Screen, query, options);
+
+    /// <summary>
+    /// 提取当前终端选区用于 Ctrl+F 搜索框预填:仅当存在非空单行选区(不含硬换行且 ≤256 字符)时返回。
+    /// </summary>
+    public string? GetSingleLineSelectionForSearch()
+    {
+        string selected = GetSelectedText();
+        if (string.IsNullOrWhiteSpace(selected) || selected.Length > 256)
+        {
+            return null;
+        }
+        if (selected.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
+            return null;
+        }
+        return selected;
+    }
+
     /// <summary>
     /// 导出整个缓冲区(scrollback + 当前屏幕)为纯文本:逐逻辑行去尾空格,
     /// 末尾的空白行不输出(“保存输出到文件”,§12.4)。
@@ -4143,6 +4204,33 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         InvalidateTerminal();
     }
 
+    /// <summary>
+    /// 把所有逻辑搜索命中(琥珀色)绘制出来,当前命中项(含跨折行的全部段)用强调色。
+    /// </summary>
+    public void SetSearchMatchHighlights(IReadOnlyList<BufferSearchMatch> matches, int currentIndex)
+    {
+        if (matches.Count == 0)
+        {
+            ClearSearchHighlights();
+            return;
+        }
+        var map = new Dictionary<int, List<(int, int, bool)>>();
+        for (int i = 0; i < matches.Count; i++)
+        {
+            bool isCurrent = i == currentIndex;
+            foreach (BufferSearchHit hit in matches[i].Segments)
+            {
+                if (!map.TryGetValue(hit.Row, out List<(int, int, bool)>? spans))
+                {
+                    map[hit.Row] = spans = [];
+                }
+                spans.Add((hit.StartCol, hit.StartCol + hit.Length, isCurrent));
+            }
+        }
+        _searchHighlights = map;
+        InvalidateTerminal();
+    }
+
     /// <summary>移除所有搜索命中高亮并重新绘制。</summary>
     public void ClearSearchHighlights()
     {
@@ -4158,18 +4246,66 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// 将搜索命中滚动到可见区域(大致居中)并选中它,
     /// 使既有选区高亮标记出匹配位置。
     /// </summary>
-    public void ShowHit(BufferSearchHit hit)
+    public void ShowHit(BufferSearchHit hit) =>
+        ShowMatch(new BufferSearchMatch([hit]), scrollIfVisible: true);
+
+    /// <summary>
+    /// 显示一处逻辑搜索命中:若命中藏在已折叠块内自动展开;
+    /// 命中已完整落在当前视口内且 <paramref name="scrollIfVisible" /> 为 <see langword="false" /> 时保持视口稳定不乱滚,
+    /// 否则滚动至大致居中并跨段选中该命中。
+    /// </summary>
+    public void ShowMatch(BufferSearchMatch match, bool scrollIfVisible = false)
     {
+        ArgumentNullException.ThrowIfNull(match);
+        TerminalScreen screen = Emulator.Screen;
+
+        // 若命中的任意一段落在已折叠隐藏行内,先自动展开对应折叠块,避免跳到看不见的行。
+        bool unfolded = false;
+        foreach (BufferSearchHit seg in match.Segments)
+        {
+            if (_foldModel.UnfoldContaining(screen, seg.Row))
+            {
+                unfolded = true;
+            }
+        }
+        if (unfolded)
+        {
+            AfterFoldChange();
+        }
+
         ClearSelectionMatches();
-        _extraSelections.Clear(); // 命中高亮是"整个选区换成这一处",不与既有多段并存
-        _selectionAnchor = (hit.Row, hit.StartCol);
-        _selectionCaret = (hit.Row, hit.StartCol + hit.Length);
+        _extraSelections.Clear();
+        BufferSearchHit first = match.Primary;
+        BufferSearchHit last = match.Last;
+        _selectionAnchor = (first.Row, first.StartCol);
+        _selectionCaret = (last.Row, last.StartCol + last.Length);
         _blockSelection = false;
-        int totalRows = Emulator.Screen.TotalRows;
-        int rows = Emulator.Rows;
-        int desiredTop = Math.Max(0, hit.Row - rows / 2);
-        int maxTop = Math.Max(0, totalRows - rows);
-        ScrollOffset = maxTop - Math.Min(desiredTop, maxTop);
+
+        int rows = Math.Max(1, Emulator.Rows);
+        List<int>? visible = _foldModel.VisibleRowsOrNull(screen);
+        int totalVisible = visible?.Count ?? screen.TotalRows;
+        int maxTop = Math.Max(0, totalVisible - rows);
+
+        int firstVisIdx = visible is null ? first.Row : visible.BinarySearch(first.Row);
+        int lastVisIdx = visible is null ? last.Row : visible.BinarySearch(last.Row);
+        if (firstVisIdx < 0)
+        {
+            firstVisIdx = Math.Clamp(first.Row, 0, Math.Max(0, totalVisible - 1));
+        }
+        if (lastVisIdx < 0)
+        {
+            lastVisIdx = firstVisIdx;
+        }
+
+        int currentTop = Math.Max(0, totalVisible - rows - _scrollOffset);
+        int currentBottom = currentTop + rows - 1;
+        bool alreadyVisible = firstVisIdx >= currentTop && lastVisIdx <= currentBottom;
+
+        if (scrollIfVisible || !alreadyVisible)
+        {
+            int desiredTop = Math.Max(0, firstVisIdx - rows / 2);
+            ScrollOffset = maxTop - Math.Min(desiredTop, maxTop);
+        }
         InvalidateTerminal();
     }
 

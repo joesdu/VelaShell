@@ -76,6 +76,12 @@ public sealed class TerminalScreen
     /// <summary>视口可用的总行数(回滚 + 活动屏幕)。</summary>
     public int TotalRows => ScrollbackCount + Rows;
 
+    /// <summary>
+    /// 自屏幕创建以来从回滚区头部被淘汰(或清空)的累计行数。
+    /// 终端搜索借此精确换算旧命中行号与锚点行的偏移,避免长会话满回滚后高亮错位。
+    /// </summary>
+    public long EvictedScrollbackCount { get; private set; }
+
     private static TerminalRow[] NewLines(int rows, int cols)
     {
         var lines = new TerminalRow[rows];
@@ -115,6 +121,7 @@ public sealed class TerminalScreen
         {
             _scrollback[_scrollbackStart] = null!;
             _scrollbackStart++;
+            EvictedScrollbackCount++;
         }
         if (_scrollbackStart >= ScrollbackTrimChunk)
         {
@@ -408,6 +415,7 @@ public sealed class TerminalScreen
                 }
                 break;
             case 3:
+                EvictedScrollbackCount += ScrollbackCount;
                 _scrollback.Clear();
                 _scrollbackStart = 0;
                 break;
@@ -502,6 +510,7 @@ public sealed class TerminalScreen
     /// <summary>丢弃全部回滚历史。</summary>
     public void ClearScrollback()
     {
+        EvictedScrollbackCount += ScrollbackCount;
         _scrollback.Clear();
         _scrollbackStart = 0;
     }
@@ -794,7 +803,9 @@ public sealed class TerminalScreen
         }
         if (_scrollback.Count > MaxScrollback)
         {
-            _scrollback.RemoveRange(0, _scrollback.Count - MaxScrollback);
+            int trimmed = _scrollback.Count - MaxScrollback;
+            _scrollback.RemoveRange(0, trimmed);
+            EvictedScrollbackCount += trimmed;
         }
         var lines = new TerminalRow[newRows];
         int idx = 0;

@@ -10943,4 +10943,25 @@ Open About and check for an update?</value></data>
   <data name="ZModem_DisabledNotice" xml:space="preserve">
     <value>ZMODEM is disabled for this session. Enable it in Settings → File Transfer or this connection's SSH options.</value>
   </data>
+  <data name="Term_SearchMatchCase" xml:space="preserve">
+    <value>Match case</value>
+  </data>
+  <data name="Term_SearchWholeWord" xml:space="preserve">
+    <value>Match whole word</value>
+  </data>
+  <data name="Term_SearchRegex" xml:space="preserve">
+    <value>Use regular expression</value>
+  </data>
+  <data name="Term_SearchInvalidRegex" xml:space="preserve">
+    <value>Invalid regex</value>
+  </data>
+  <data name="Term_SearchRegexTimeout" xml:space="preserve">
+    <value>Regex timed out</value>
+  </data>
+  <data name="Term_SearchWrappedTop" xml:space="preserve">
+    <value>Wrapped to top</value>
+  </data>
+  <data name="Term_SearchWrappedBottom" xml:space="preserve">
+    <value>Wrapped to bottom</value>
+  </data>
 </root>

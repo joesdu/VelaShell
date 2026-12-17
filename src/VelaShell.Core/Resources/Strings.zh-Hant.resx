@@ -11422,4 +11422,25 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="ZModem_DisabledNotice" xml:space="preserve">
     <value>目前工作階段未啟用 ZMODEM。可在「設定 → 檔案傳輸」或此連線的「SSH」選項中開啟。</value>
   </data>
+  <data name="Term_SearchMatchCase" xml:space="preserve">
+    <value>區分大小寫</value>
+  </data>
+  <data name="Term_SearchWholeWord" xml:space="preserve">
+    <value>全字比對</value>
+  </data>
+  <data name="Term_SearchRegex" xml:space="preserve">
+    <value>使用正規表示式</value>
+  </data>
+  <data name="Term_SearchInvalidRegex" xml:space="preserve">
+    <value>正規無效</value>
+  </data>
+  <data name="Term_SearchRegexTimeout" xml:space="preserve">
+    <value>正規逾時</value>
+  </data>
+  <data name="Term_SearchWrappedTop" xml:space="preserve">
+    <value>已從開頭繼續</value>
+  </data>
+  <data name="Term_SearchWrappedBottom" xml:space="preserve">
+    <value>已從結尾繼續</value>
+  </data>
 </root>

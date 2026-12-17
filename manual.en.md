@@ -369,7 +369,7 @@ Like `sudo`, an administrator terminal needs your UAC approval every time. Once 
 
 ### 7.4 Scrollback, Search, Clear, and Buffer Export
 
-**Entry point and operation:** `Ctrl+F` opens search; Enter finds next, Shift+Enter previous, and Esc closes it. PageUp/PageDown scroll primary-screen history; Shift+PageUp/PageDown also scroll the alternate screen. Alt+wheel accelerates scrolling. Settings control scrolling on output/keypress, alternate-screen wheel behavior, and scrollback size (100–200000 lines). `Ctrl+Shift+K` clears the terminal display.
+**Entry point and operation:** `Ctrl+F` opens search (auto-prefilling a single-line terminal selection if present). Search starts downward from the current viewport top row and wraps to the top when no match remains below (with a brief wrap indicator), without scrolling the viewport if the hit is already visible. The bar supports match case (`Aa`), whole word (`ab`), regular expressions (`.*`, with timeout protection), and matches spanning soft-wrapped lines. `Enter` / `F3` finds next, `Shift+Enter` / `Shift+F3` finds previous, and `Esc` closes it; jumping to a match hidden inside a folded block automatically unfolds it. PageUp/PageDown scroll primary-screen history; Shift+PageUp/PageDown also scroll the alternate screen. Alt+wheel accelerates scrolling. Settings control scrolling on output/keypress, alternate-screen wheel behavior, and scrollback size (100–200000 lines). `Ctrl+Shift+K` clears the terminal display.
 
 **Result and how it works:** Search covers content retained in the current terminal, not remote disk logs. Output discarded beyond the scrollback limit cannot be recovered by searching. The Command Palette can export the selection or current buffer as plain text: this is a snapshot, not continuous logging or a timed recording. Clearing the screen neither deletes remote files nor erases local logs or audits.
 
@@ -1370,7 +1370,7 @@ These are factory defaults; customized bindings in Settings take precedence. Glo
 | Classic paste | Shift+Insert | Verify content too |
 | Interrupt ^C | Ctrl+C | Copies instead with selection-copy option and selection |
 | Search | Ctrl+F | Terminal-tab focus |
-| Next / previous / close search | Enter / Shift+Enter / Esc | Search open |
+| Next / previous / close search | Enter / F3, Shift+Enter / Shift+F3, Esc | Search open |
 | Scrollback pages | PageUp / PageDown | Primary screen with history |
 | Scrollback including alternate screen | Shift+PageUp / Shift+PageDown | Not remote application page navigation |
 | Previous / next prompt | Ctrl+Shift+↑ / Ctrl+Shift+↓ | OSC 133 integration |
