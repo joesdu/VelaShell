@@ -363,8 +363,12 @@ public sealed class TransferQueueTests
             {
                 call.ArgAt<IProgress<TransferProgress>?>(3)?.Report(new()
                 {
-                    FileName = "x", BytesTransferred = 10, TotalBytes = 100, Percentage = 10,
-                    SpeedBytesPerSecond = 10, EstimatedTimeRemaining = TimeSpan.FromSeconds(9),
+                    FileName = "x",
+                    BytesTransferred = 10,
+                    TotalBytes = 100,
+                    Percentage = 10,
+                    SpeedBytesPerSecond = 10,
+                    EstimatedTimeRemaining = TimeSpan.FromSeconds(9),
                 });
                 running.Signal();
                 try
