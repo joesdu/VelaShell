@@ -1830,10 +1830,10 @@ public partial class MainWindow : Window
         }
         var dialog = new SettingsView { DataContext = settingsViewModel };
         // 共享凭据页的「试连」:设置窗口开着时才接,关了就摘掉(设置视图模型是单例,不摘会越挂越多)。
-        Action<IReadOnlyList<SessionProfile>> testLogins = profiles =>
+        void TestLogins(IReadOnlyList<SessionProfile> profiles) =>
             Dispatcher.UIThread.Post(() => FireAndForget.Run(() => OpenHealthCheckAsync(profiles, verifyLogin: true)));
-        settingsViewModel.SharedCredentials.LoginTestRequested += testLogins;
-        dialog.Closed += (_, _) => settingsViewModel.SharedCredentials.LoginTestRequested -= testLogins;
+        settingsViewModel.SharedCredentials.LoginTestRequested += TestLogins;
+        dialog.Closed += (_, _) => settingsViewModel.SharedCredentials.LoginTestRequested -= TestLogins;
         if (checkForUpdates)
         {
             dialog.Opened += (_, _) => FireAndForget.Run(async () =>
