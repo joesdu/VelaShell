@@ -1377,6 +1377,29 @@
                     </CheckBox>
                     <TextBlock Classes="check-desc" Text="{loc:Localize Profile_SshObscureKeystrokeTimingHint}" />
                   </StackPanel>
+                  <!-- ZMODEM 终端内传输(仅 SSH 交互式 shell):适合堡垒机禁用 SFTP 的场景,支持按连接单独启停与全控转义。 -->
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="field-label" Text="{loc:Localize Profile_SshZModem}" />
+                    <ComboBox Width="200" HorizontalAlignment="Left"
+                              SelectedIndex="{Binding SshZModemEnabledIndex}"
+                              AutomationProperties.Name="{loc:Localize Profile_SshZModem}">
+                      <ComboBoxItem Content="{loc:Localize Profile_FollowGlobal}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_OverrideEnable}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_OverrideDisable}" />
+                    </ComboBox>
+                    <TextBlock Classes="field-hint" Text="{loc:Localize Profile_SshZModemHint}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4" IsVisible="{Binding ShowSshZModemEscapeOption}">
+                    <TextBlock Classes="field-label" Text="{loc:Localize Profile_SshZModemEscapeCtrl}" />
+                    <ComboBox Width="200" HorizontalAlignment="Left"
+                              SelectedIndex="{Binding SshZModemEscapeAllControlIndex}"
+                              AutomationProperties.Name="{loc:Localize Profile_SshZModemEscapeCtrl}">
+                      <ComboBoxItem Content="{loc:Localize Profile_FollowGlobal}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_OverrideEnable}" />
+                      <ComboBoxItem Content="{loc:Localize Profile_OverrideDisable}" />
+                    </ComboBox>
+                    <TextBlock Classes="field-hint" Text="{loc:Localize Profile_SshZModemEscapeCtrlHint}" />
+                  </StackPanel>
                 </StackPanel>
 
                 <StackPanel Spacing="14">

@@ -11362,4 +11362,64 @@ Windows 填 exe 完整路径或命令名(如 notepad);Linux 填命令名(如 ged
   <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
     <value>cd 目录列表里用 ↓ 选过之后</value>
   </data>
+  <data name="SetTransfer_SectionZModem" xml:space="preserve">
+    <value>ZMODEM（终端内传输）</value>
+  </data>
+  <data name="SetTransfer_ZModemEnable" xml:space="preserve">
+    <value>启用 ZMODEM（rz / sz）</value>
+  </data>
+  <data name="SetTransfer_ZModemEnableDesc" xml:space="preserve">
+    <value>// 仅对 SSH 终端生效，用于禁用 SFTP 的堡垒机场景；默认关闭以避免误触发，也可在单条 SSH 连接中单独开启</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrl" xml:space="preserve">
+    <value>转义全部控制字符</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrlDesc" xml:space="preserve">
+    <value>// 开启 ZMODEM 的 ESCCTL 全控制字符转义（相当于 rz -e / sz -e），改善堡垒机或敏感链路下的传输稳定性</value>
+  </data>
+  <data name="Profile_OverrideEnable" xml:space="preserve">
+    <value>启用</value>
+  </data>
+  <data name="Profile_OverrideDisable" xml:space="preserve">
+    <value>禁用</value>
+  </data>
+  <data name="Profile_SshZModem" xml:space="preserve">
+    <value>ZMODEM 终端内传输（rz / sz）</value>
+  </data>
+  <data name="Profile_SshZModemHint" xml:space="preserve">
+    <value>覆盖全局 ZMODEM 开关，仅对本条 SSH 交互终端生效。适合禁用了 SFTP 的堡垒机；非受信主机建议保持关闭，避免远端输出被动触发文件框。</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrl" xml:space="preserve">
+    <value>ZMODEM 转义全部控制字符</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrlHint" xml:space="preserve">
+    <value>传输时转义全部控制字符（ESCCTL）。经过堡垒机审计代理或会拦截控制字节的链路时建议启用。</value>
+  </data>
+  <data name="Cmd_ZModemReceive" xml:space="preserve">
+    <value>ZMODEM：手动接收文件…</value>
+  </data>
+  <data name="Cmd_ZModemSend" xml:space="preserve">
+    <value>ZMODEM：手动发送文件…</value>
+  </data>
+  <data name="Cmd_ZModemCancel" xml:space="preserve">
+    <value>ZMODEM：取消当前传输</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolder" xml:space="preserve">
+    <value>选择 ZMODEM 文件保存目录</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolderFor" xml:space="preserve">
+    <value>选择「{0}」的保存目录</value>
+  </data>
+  <data name="ZModem_ChooseUploadFiles" xml:space="preserve">
+    <value>选择要通过 ZMODEM 发送的文件</value>
+  </data>
+  <data name="ZModem_WaitingRemoteReceive" xml:space="preserve">
+    <value>[ZMODEM] 正在等待远端 sz 发送… 按 Ctrl+C 或 Ctrl+X 可取消。</value>
+  </data>
+  <data name="ZModem_WaitingRemoteSend" xml:space="preserve">
+    <value>[ZMODEM] 正在等待远端 rz 就绪… 按 Ctrl+C 或 Ctrl+X 可取消。</value>
+  </data>
+  <data name="ZModem_DisabledNotice" xml:space="preserve">
+    <value>当前会话未启用 ZMODEM。可在「设置 → 文件传输」或本连接的「SSH」选项中开启。</value>
+  </data>
 </root>

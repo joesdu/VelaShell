@@ -17,7 +17,8 @@ public class SshTerminalBridge : IAsyncDisposable
     /// </summary>
     /// <param name="Buffer">承载字节的数组。<b>可能比实际数据长</b>(池租的数组只保证 ≥ 请求长度)。</param>
     /// <param name="Length">有效字节数 —— 一律以它为准,绝不能用 <c>Buffer.Length</c>。</param>
-    private readonly record struct PendingChunk(byte[] Buffer, int Length);
+    /// <param name="Pooled">是否为 <see cref="ArrayPool{T}" /> 租借的数组(ZMODEM 慢路径产出独立数组,不归还池)。</param>
+    private readonly record struct PendingChunk(byte[] Buffer, int Length, bool Pooled);
 
     private readonly List<PendingChunk> _pending = [];
 
@@ -109,6 +110,11 @@ public class SshTerminalBridge : IAsyncDisposable
         }
         _disposed = true;
         _terminal.UserInput -= OnUserInput;
+        if (ZModemRouter is { } activeRouter)
+        {
+            activeRouter.SessionEnded -= OnZModemSessionEnded;
+            activeRouter.CancelActiveSession();
+        }
 
         // 防空闲的闹钟第一个停:它在线程池上跑,晚一步就可能往正在拆的流上再送一发。
         _antiIdle.Dispose();
@@ -242,6 +248,108 @@ public class SshTerminalBridge : IAsyncDisposable
 
     /// <summary>最后一次收到远端输出的时刻(UTC)。</summary>
     public DateTime LastOutputUtc => new(Interlocked.Read(ref _lastOutputTicks), DateTimeKind.Utc);
+
+    // 仅在「进入 ZMODEM 前在主屏、结束时被杂散字节异常切入备用屏」时用于自愈,
+    // 绝不无条件发出,以免把原本就在 tmux/screen 备用屏里的用户踢回主屏。
+    private static readonly byte[] AltScreenExit = "\x1b[?1049l"u8.ToArray();
+
+    /// <summary>
+    /// 可选的 ZMODEM 路由器(仅对 <see cref="IShellStreamWrapper.SupportsBinaryTransfer" /> 为 true 的 SSH 流装配)。
+    /// </summary>
+    public ZModem.ZModemTransferRouter? ZModemRouter
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value))
+            {
+                return;
+            }
+            if (field is not null)
+            {
+                field.SessionEnded -= OnZModemSessionEnded;
+            }
+            field = value;
+            if (field is not null)
+            {
+                field.SessionEnded += OnZModemSessionEnded;
+            }
+        }
+    }
+
+    /// <summary>当前是否正处于 ZMODEM 传输会话中。</summary>
+    public bool IsInZModemSession => ZModemRouter is { IsInSession: true };
+
+    /// <summary>
+    /// 专供 ZMODEM 协议引擎使用的出站写入口:经桥唯一的 <see cref="_writeQueue" /> 单写者循环写出,
+    /// 并等待该段真正落到底层流(提供背压且彻底满足 <c>VelaShell.Ssh</c> <c>PipeWriter</c> 的单写者约束)。
+    /// 不触发 <see cref="LineSubmitted" /> / <see cref="InputQueued" />,同时刷新防空闲活动计时。
+    /// </summary>
+    public async ValueTask WriteZModemAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        if (data.IsEmpty || _disposed || !_shellStream.CanWrite)
+        {
+            return;
+        }
+        byte[] payload = data.ToArray();
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_outboundGate)
+        {
+            if (_disposed || !_shellStream.CanWrite)
+            {
+                return;
+            }
+            _antiIdle.NoteActivity();
+            if (!_writeQueue.Writer.TryWrite(payload) || !_writeQueue.Writer.TryWrite(written))
+            {
+                return;
+            }
+        }
+        await written.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private void OnZModemSessionEnded(ZModem.ZModemSessionEndedEventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        byte[] tail = ZModemRouter?.TakeRecoveredBytes() ?? [];
+        if (tail.Length > 0 && DataReceived is { } tap)
+        {
+            try
+            {
+                tap(tail);
+            }
+            catch
+            {
+                // 日志订阅者异常不允许打断收尾。
+            }
+        }
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            try
+            {
+                if (!args.StartedInAlternateScreen
+                    && _terminal is Rendering.VelaTerminalControl { IsAlternateScreenActive: true })
+                {
+                    _terminal.Feed(AltScreenExit);
+                }
+                if (tail.Length > 0)
+                {
+                    FeedTerminal(tail, tail.Length);
+                }
+            }
+            catch (Exception ex)
+            {
+                Error?.Invoke(ex);
+            }
+        });
+    }
 
     /// <summary>
     /// 在输出流上剥除即将注入的命令回显(见 <see cref="EchoSuppressor" />)。
@@ -458,7 +566,7 @@ public class SshTerminalBridge : IAsyncDisposable
     /// </summary>
     public void SendRaw(byte[] data)
     {
-        if (_disposed || !_shellStream.CanWrite)
+        if (_disposed || !_shellStream.CanWrite || IsInZModemSession)
         {
             return;
         }
@@ -470,7 +578,7 @@ public class SshTerminalBridge : IAsyncDisposable
     {
         lock (_outboundGate)
         {
-            if (_disposed || !_shellStream.CanWrite || _inputGeneration != expectedInputGeneration)
+            if (_disposed || !_shellStream.CanWrite || IsInZModemSession || _inputGeneration != expectedInputGeneration)
             {
                 return false;
             }
@@ -499,7 +607,7 @@ public class SshTerminalBridge : IAsyncDisposable
     {
         lock (_outboundGate)
         {
-            if (_disposed || !_shellStream.CanWrite || _inputGeneration != expectedInputGeneration)
+            if (_disposed || !_shellStream.CanWrite || IsInZModemSession || _inputGeneration != expectedInputGeneration)
             {
                 return false;
             }
@@ -539,8 +647,8 @@ public class SshTerminalBridge : IAsyncDisposable
         set => _antiIdle.Interval = value;
     }
 
-    /// <summary>此刻能不能注入防空闲字节。</summary>
-    private bool CanInjectAntiIdle() => !_disposed && _shellStream.CanWrite;
+    /// <summary>此刻能不能注入防空闲字节(ZMODEM 传输期间一律禁止,防止 NUL 字节破坏协议帧)。</summary>
+    private bool CanInjectAntiIdle() => !_disposed && _shellStream.CanWrite && !IsInZModemSession;
 
     /// <summary>测试探针:同步跑一次防空闲的定时器回调。</summary>
     internal void AntiIdleTickForTest() => _antiIdle.TickForTest();
@@ -595,37 +703,26 @@ public class SshTerminalBridge : IAsyncDisposable
                     break;
                 }
 
-                // 每块仍要一份自己的副本(读缓冲下一轮就被覆写,而 UI 线程晚一点才排空),
-                // 但副本租自池:这里原先是 `new byte[bytesRead]`,cat 一个大文件时它就是
-                // 整条输出链路上最大的一笔分配(每秒上千块、每块至多 16KB)。
-                // 归还发生在 FlushPending 把它喂完之后,见 PendingChunk.Pooled。
-                byte[] data = ArrayPool<byte>.Shared.Rent(bytesRead);
-                buffer.AsSpan(0, bytesRead).CopyTo(data);
-
-                // 记录/回放拿到的流与屏幕一致:注入的初始化脚本回显在此剥除。
-                // 无论有无订阅者都要跑,否则抑制器的跨块状态会与实际流脱节。
-                // 整块被剥光(或被扣下等下一块续判)时无事可记。
-                // 抑制器与订阅者的签名都是精确长度的 byte[],故此处才物化 —— 两者都是
-                // 冷路径(抑制器只活在连接后的最初几秒,日志/录制默认关闭),稳态不经过。
-                if (_tapEchoSuppressor is not null || DataReceived is not null)
+                // ZMODEM 路由必须前置到 DataReceived(会话日志 / 录制)与终端喂入之前:
+                // 传输期间的原始二进制绝不写入会话日志与录制回放。
+                // 未启用或常态无引导迹象时走零拷贝快路径,与无路由等价。
+                ZModem.ZModemTransferRouter? router = ZModemRouter;
+                if (router is null || router.CanPassThrough(buffer.AsSpan(0, bytesRead)))
                 {
-                    byte[] logged = SuppressTapEcho(data.AsSpan(0, bytesRead).ToArray());
-                    if (logged.Length > 0)
+                    byte[] data = ArrayPool<byte>.Shared.Rent(bytesRead);
+                    buffer.AsSpan(0, bytesRead).CopyTo(data);
+                    DispatchDataReceived(data.AsSpan(0, bytesRead));
+                    EnqueueForFeed(new(data, bytesRead, Pooled: true));
+                }
+                else
+                {
+                    ZModem.ZModemRouteResult route = router.ProcessIncoming(buffer.AsMemory(0, bytesRead));
+                    if (route.TerminalBytes.Length > 0)
                     {
-                        try
-                        {
-                            DataReceived?.Invoke(logged);
-                        }
-                        catch
-                        {
-                            // 日志订阅者异常不允许打断读循环。
-                        }
+                        DispatchDataReceived(route.TerminalBytes);
+                        EnqueueForFeed(new(route.TerminalBytes, route.TerminalBytes.Length, Pooled: false));
                     }
                 }
-
-                // 不要为每次读取都 await 一次 UI 跳转。把分块入队并合并;读线程
-                // 跟得上网络节奏,而 UI 以帧率排空。原始块零拷贝进合批队列(所有权移交队列)。
-                EnqueueForFeed(new(data, bytesRead));
 
                 // 入队之后再看积压:UI 排不过来就在这里等一等,让 SSH 流控把压力回传给远端。
                 // 放在循环末尾而不是开头,是为了让本轮读到的数据先落进队列 —— 否则
@@ -664,6 +761,26 @@ public class SshTerminalBridge : IAsyncDisposable
         if (remoteClosed && !_disposed)
         {
             Closed?.Invoke(closeReason);
+        }
+    }
+
+    private void DispatchDataReceived(ReadOnlySpan<byte> raw)
+    {
+        if (_tapEchoSuppressor is null && DataReceived is null)
+        {
+            return;
+        }
+        byte[] logged = SuppressTapEcho(raw.ToArray());
+        if (logged.Length > 0)
+        {
+            try
+            {
+                DataReceived?.Invoke(logged);
+            }
+            catch
+            {
+                // 日志订阅者异常不允许打断读循环。
+            }
         }
     }
 
@@ -872,7 +989,7 @@ public class SshTerminalBridge : IAsyncDisposable
             int length;
             if (_draining.Count == 1)
             {
-                (buffer, length) = _draining[0];
+                (buffer, length, _) = _draining[0];
             }
             else
             {
@@ -932,7 +1049,11 @@ public class SshTerminalBridge : IAsyncDisposable
             }
             for (int i = 0; i < _draining.Count; i++)
             {
-                ArrayPool<byte>.Shared.Return(_draining[i].Buffer);
+                PendingChunk chunk = _draining[i];
+                if (chunk.Pooled)
+                {
+                    ArrayPool<byte>.Shared.Return(chunk.Buffer);
+                }
             }
             _draining.Clear();
         }
@@ -963,6 +1084,16 @@ public class SshTerminalBridge : IAsyncDisposable
     {
         if (_disposed || !_shellStream.CanWrite)
         {
+            return;
+        }
+
+        // ZMODEM 会话期间禁止普通击键混入协议帧:只认 Ctrl+X(CAN) 与 Ctrl+C 作为用户取消意图。
+        if (ZModemRouter is { IsInSession: true } router)
+        {
+            if (Array.IndexOf(data, (byte)0x18) >= 0 || Array.IndexOf(data, (byte)0x03) >= 0)
+            {
+                router.CancelActiveSession();
+            }
             return;
         }
 

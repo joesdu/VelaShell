@@ -221,6 +221,9 @@ public sealed class ShellStreamWrapper(SshShell shell, IReadOnlyList<ShellStream
     public bool SupportsBreak => !_disposed && !_channelClosed;
 
     /// <inheritdoc />
+    public bool SupportsBinaryTransfer => true;
+
+    /// <inheritdoc />
     /// <remarks>服务端没执行(回 FAILURE)、通道已经没了都是 <see langword="false" />:按了「发送 Break」不该弹异常。</remarks>
     public async Task<bool> SendBreakAsync(CancellationToken cancellationToken)
     {

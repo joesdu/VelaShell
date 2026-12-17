@@ -1421,6 +1421,27 @@ public class TransferOptions : ObservableOptions
         get;
         set => Set(ref field, value);
     } = "system";
+
+    /// <summary>
+    /// 终端内 ZMODEM 文件传输(<c>rz</c>/<c>sz</c>,仅对 SSH 交互式会话生效)。
+    /// 出厂默认关闭:避免不可信输出被动触发文件框,且正常走 SFTP 时零热路径开销;
+    /// 堡垒机禁用 SFTP 时可全局打开,或在单条 SSH 连接的「SSH」页签按连接单独开启。
+    /// </summary>
+    public bool ZModemEnabled
+    {
+        get;
+        set => Set(ref field, value);
+    }
+
+    /// <summary>
+    /// ZMODEM 传输时默认转义全部控制字符(<c>ESCCTL</c>,对应 <c>rz -e</c>/<c>sz -e</c>)。
+    /// 堡垒机审计代理或对控制字符敏感的链路打开此项可显著降低乱码与断传概率;默认关闭。
+    /// </summary>
+    public bool ZModemEscapeAllControl
+    {
+        get;
+        set => Set(ref field, value);
+    }
 }
 
 /// <summary>设置 - 安全审计(设计 glqQE;策略项持久化,审计数据在 SonnetDB audit_log)。</summary>

@@ -663,7 +663,12 @@ public sealed class SharedCredentialUiTests
     {
         var before = new SharedCredential
         {
-            Name = "switches", Username = "admin", Password = "old", PrivateKeyPath = "/k", CertificatePath = "/c", Notes = "n"
+            Name = "switches",
+            Username = "admin",
+            Password = "old",
+            PrivateKeyPath = "/k",
+            CertificatePath = "/c",
+            Notes = "n"
         };
         SharedCredential Edit(Action<SharedCredential> change)
         {

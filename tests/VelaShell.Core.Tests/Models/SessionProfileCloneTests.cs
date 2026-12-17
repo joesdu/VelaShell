@@ -98,7 +98,9 @@ public sealed class SessionProfileCloneTests
                 KexAlgorithms = "curve25519-sha256",
                 HostKeyAlgorithms = "ssh-ed25519",
                 Ciphers = "aes256-gcm@openssh.com",
-                Macs = "hmac-sha2-256"
+                Macs = "hmac-sha2-256",
+                ZModemEnabled = true,
+                ZModemEscapeAllControl = true
             },
             AutoStartTunnelIds = [Guid.NewGuid(), Guid.NewGuid()],
             DirectoryBookmarks =

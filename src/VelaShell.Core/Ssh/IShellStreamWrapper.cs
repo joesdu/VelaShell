@@ -79,6 +79,16 @@ public interface IShellStreamWrapper : IAsyncDisposable
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>对端有没有执行;不支持、或者流已经断了时为 <see langword="false" />。</returns>
     Task<bool> SendBreakAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>
+    /// 这条流是否提供 8-bit 透明且无本地回显/行规程改写的原始字节通道,可安全承载 ZMODEM。
+    /// </summary>
+    /// <remarks>
+    /// 只有 SSH 交互式 shell 通道(<c>ShellStreamWrapper</c>)返回 <see langword="true" />。
+    /// Windows ConPTY 会经控制台缓冲区重绘 UTF-8 VT 序列,Telnet/串口插件可能改写换行或注入本地回显,
+    /// 它们保持默认 <see langword="false" />,不挂 ZMODEM 路由。
+    /// </remarks>
+    bool SupportsBinaryTransfer => false;
 }
 
 /// <summary>打开 shell 流时附带的一条提示。</summary>

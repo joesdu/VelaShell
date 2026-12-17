@@ -4810,3 +4810,21 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 **验证**:新增 `MetaKeyEncodingTests`(Terminal,26 行:字母 / 大写 / 数字 / 按布局的标点 / 非 ASCII 与 Latin-1 会话 / Ctrl+Alt+字母 / AltGr 两种判定 / 布局用 Alt 选层 / 保留组合 / Option 打字符 / 既有 Alt 序列不变 / Ctrl+Alt+数字 / macOS 左右 Option 矩阵与存储往返);`ShortcutKeymapTests.TerminalBytesLost_AsksTheEncoder` 补 `Alt+B`。变异:把 `AltChord` 分支关掉,KeyRouter 分类 10 条红。全解决方案 `-warnaserror` 0 警告;`-p:Features=runtime-async=off` 无 CS4007。全量:Terminal 723 全过,宿主 3915 通过 / 54 跳过(环境早退),Core 1819 通过 / 60 跳过;`ShortcutCatalogTests.Doc_ListsEveryCatalogEntry` 对并排检出的 velashell-docs 通过。
 - **没验证的**:真实键盘上的手工验收 —— Windows 上 AltGr 布局(德语 / 波兰语)与 Alt 码、Linux X11 / IME 下的 Alt 组合、macOS 左右 Option 的设备位,均只按 Avalonia 12.2.1 源码与 API 文档推断,没有在这三类环境上实按。
 - 文档:手册 §7.1 与快捷键表(中英);velashell-docs 中英的快捷键参考(新节「Alt 键作 Meta 键」+ 表格一行)、交互与界面规格快捷键表、设置项审计(输入一节 + 2026-12-16 批次)。
+
+
+## 418. 恢复 SSH 终端内 ZMODEM 文件传输 (#920, 2026-12-17)
+
+**来由**:#920 反馈在禁用 SFTP 的堡垒机场景下依赖 `rz`/`sz` 传输文件。2026-09-14(`0f425c5d`)曾因真机乱码与维护成本移除了 X/Y/ZMODEM;复盘旧实现确认其存在 6 处具体协议缺陷(`ReadCrcBytesAsync` / `ReadBinaryHeaderAsync` 拒绝 `ZRUB0` 0x7F / `ZRUB1` 0xFF 导致误判 EOF 吐乱码、二进制帧头未透传 `escapeAllControl`、`ZdleCodec` 漏转 `0x7F`/`0xFF`/`@+CR`、未过滤线上裸 `XON`/`XOFF`、`ZModemReceiver` 不核对 `ZDATA` 偏移且 `ConsumeOverAndOutAsync` 漏跳 `0x8A`、发送端写死 8KB 子包且无视对端窗口/`CANFDX`),且移除后底层已切换到 `VelaShell.Ssh`(单写者 `PipeWriter`),终端新增嵌套 shell 补注、输出触发器与会话字符集。
+
+**做法**(仅恢复 ZMODEM,不带回 X/YMODEM):
+- **能力范围与默认安全态**:`IShellStreamWrapper.SupportsBinaryTransfer` 默认 `false`,仅 SSH 的 `ShellStreamWrapper` 返回 `true`,天然排除 Windows ConPTY 与 Telnet/串口插件。全局开关 `Transfer.ZModemEnabled` 与 `Transfer.ZModemEscapeAllControl` 默认关闭;连接级三态覆盖落在 `SshSessionOptions.ZModemEnabled` / `ZModemEscapeAllControl`(仅 SSH 交互终端显示与保存,`null` 跟随全局),由 `ZModemSessionSettings.Resolve` 统一合成。保存设置后对已打开的 SSH 标签免重连热更新。
+- **核心协议(`src/VelaShell.Core/ZModem/`)**:全新整理 `ZdleCodec`、`ZModemFrameWriter`、`ZModemFrameReader`、`ZModemSubpacket`、`ZModemFileInfoCodec`、`ZModemReceiver`、`ZModemSender`,一次性修复上述 6 处真机缺陷(默认 1024B 子包、遵守对端 `ZRINIT` 窗口 `ZCRCQ`/`ZACK` 与半双工 `ZCRCW`、按需发 `ZSINIT`、选框返回后排空并检测对端超时 `CAN`、支持会话字符集编解码文件名、4 GiB 偏移防护),诊断日志统一走 `AppLog.For("ZModem")`(`ILogger`)。
+- **桥接与路由(`src/VelaShell.Terminal/ZModem/` + `SshTerminalBridge`)**:`ZModemDetector` 保持零扣留并增加 18 字节十六进制帧头 CRC16 校验;协议路由前置在 `DataReceived` 之前,传输期间的二进制绝不落入会话日志与录制;出站经 `SshTerminalBridge.WriteZModemAsync` 走桥唯一 `_writeQueue` 单写者通道,会话期间冻结 `SendRaw`/`TrySendRaw`/`TrySendInjection`/`AntiIdle` 与非取消击键(仅保留 `Ctrl+X`/`Ctrl+C`);收尾仅在进入前处于主屏且被异常切到备用屏时补发 `DECRST 1049`,不再误伤 `tmux`/`screen`。
+- **宿主服务与界面(`src/VelaShell/`)**:`ZModemFolderSink` 补齐 Windows 保留设备名(`CON`/`NUL`/`COM1`…)、尾随点/空格与同名目录碰撞防护,先写 `.velashell.part` 临时文件,收齐 `ZEOF` 后原子改名并按配置恢复时间戳,失败/取消清理临时文件;`ZModemPickedFilesSource` 与 `ZModemTransferObserver`(100ms 节流对接传输悬浮面板);设置页「文件传输」与连接配置页「SSH」页签补齐控件与五语 `resx`(20 个键);命令面板新增手动接收/发送与取消三条兜底入口。
+
+**验证**:
+- 新增回归:`ZModemProtocolTests`(Core,8 条:含 `0x7F`/`0xFF` CRC32 回归、二进制头 `escapeAllControl` 透传、裸 `XON`/`XOFF` 过滤、全 256 字节收发闭环、`ZDATA` 错位 `ZRPOS` 恢复 + `CR 0x8A OO` 收尾、1024 窗口 `ZCRCQ`/`ZACK` 流控、不重复发 `ZRINIT`、GBK 文件名与策略解析矩阵)、`ZModemBridgeRouterTests`(Terminal,5 条:CRC16 拒伪头、跨片零扣留、命令解析、策略翻转清状态、单写者互斥 + 全部旁路冻结 + `DataReceived` 日志隔离 + 备用屏标记保留)、`ZModemFolderSinkTests`(App,5 条:保留设备名/穿越防护、`.part` 原子提交与失败清理、同名目录碰撞、取消一次即停、连接配置页三态往返与 SFTP 不落盘),同步更新 `SessionProfileCloneTests` 与 `SshSessionFeaturesTests`。
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off` 全方案构建 0 警告 0 错误(无 CS4007)。
+- 测试结果:`VelaShell.Core.Tests` 全量 1827 通过 + 修正 `SshSessionFeaturesTests` 后定向 39/39 通过(60 条为外部 SSH/Docker 环境早退跳过);`VelaShell.Terminal.Tests` 全量 728/728 通过;`VelaShell.Infrastructure.Tests` 全量 1566 通过 / 43 跳过(Unix/环境早退);`VelaShell.Tests` 定向(ZMODEM + Design 全组 + LocalizedKey / UnusedLocalizedKey + ConnectionProfileViewModel + SettingsBindingError + SettingsViewUi + ShortcutCatalog)170/170 通过。
+- **没验证的**:本机 WSL 未安装 `lrzsz`(`rz`/`sz`),未在真实 Linux 服务器或商业堡垒机上做端到端手工联调。
+- **文档**:仓库内 `feature-plan.md`、`README.md` / `README.en.md`、`manual.md` / `manual.en.md` §15.7 与 §23.1;velashell-docs 中英 `host/architecture.md`(§1、§2、§4)与 `host/settings-audit.md`(文件传输表 + §10 条件展示规则)。

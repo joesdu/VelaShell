@@ -31,6 +31,7 @@ using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Security;
 using VelaShell.Services;
+using VelaShell.Services.ZModem;
 using VelaShell.ViewModels;
 
 namespace VelaShell.Views;
@@ -541,6 +542,8 @@ public partial class MainWindow : Window
                 proposalRegistry.ConnectionProposalHandler = ProposeConnectionAsync;
             }
             vm.MultilinePasteConfirmer = ConfirmMultilinePasteAsync;
+            vm.ZModemDownloadFolderPicker = PromptForZModemDownloadFolderAsync;
+            vm.ZModemUploadFilePicker = PromptForZModemUploadFilesAsync;
             vm.QuickCommandVariablePrompt = (name, template, initial) => QuickCommandVariablesPrompt.ShowAsync(this, name, template, initial);
             vm.QuickCommandMultilineConfirmer = ConfirmQuickCommandMultilineAsync;
             vm.CommandRerunConfirmer = ConfirmCommandRerunMultilineAsync;
@@ -2186,6 +2189,77 @@ public partial class MainWindow : Window
                 MessageDialogKind.Error
             );
         }
+    }
+
+    /// <summary>
+    /// ZMODEM 下载保存目录选择(视图层):后台接收线程调用时编组到 UI 线程弹出原生文件夹选择框。
+    /// </summary>
+    private Task<string?> PromptForZModemDownloadFolderAsync(
+        ZModemFolderPromptRequest request,
+        CancellationToken cancellationToken)
+    {
+        _ = cancellationToken;
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            TopLevel? top = GetTopLevel(this);
+            if (top?.StorageProvider is not { } storage)
+            {
+                return null;
+            }
+            IStorageFolder? start = null;
+            try
+            {
+                if (Directory.Exists(request.SuggestedDirectory))
+                {
+                    start = await storage.TryGetFolderFromPathAsync(request.SuggestedDirectory);
+                }
+            }
+            catch
+            {
+                // 起始目录解析失败无关紧要。
+            }
+            string title = string.IsNullOrEmpty(request.FirstFileName)
+                ? Strings.Get("ZModem_ChooseDownloadFolder")
+                : Strings.Format("ZModem_ChooseDownloadFolderFor", request.FirstFileName);
+            IReadOnlyList<IStorageFolder> folders = await storage.OpenFolderPickerAsync(new()
+            {
+                Title = title,
+                AllowMultiple = false,
+                SuggestedStartLocation = start
+            });
+            return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        });
+    }
+
+    /// <summary>
+    /// ZMODEM 上传文件选择(视图层):远端运行 <c>rz</c> 时编组到 UI 线程弹出原生多选文件框。
+    /// </summary>
+    private Task<IReadOnlyList<string>> PromptForZModemUploadFilesAsync(CancellationToken cancellationToken)
+    {
+        _ = cancellationToken;
+        return Dispatcher.UIThread.InvokeAsync<IReadOnlyList<string>>(async () =>
+        {
+            TopLevel? top = GetTopLevel(this);
+            if (top?.StorageProvider is not { } storage)
+            {
+                return [];
+            }
+            IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new()
+            {
+                Title = Strings.Get("ZModem_ChooseUploadFiles"),
+                AllowMultiple = true,
+                SuggestedStartLocation = await StorageDefaults.DownloadsAsync(top)
+            });
+            var paths = new List<string>(files.Count);
+            foreach (IStorageFile file in files)
+            {
+                if (file.TryGetLocalPath() is { Length: > 0 } local)
+                {
+                    paths.Add(local);
+                }
+            }
+            return paths;
+        });
     }
 
     /// <summary>

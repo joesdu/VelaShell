@@ -171,6 +171,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     private bool _sshTlsTunnel;
     private string? _sshTlsServerName;
     private string? _sshTlsCertificateFingerprint;
+    private bool? _sshZModemEnabled;
+    private bool? _sshZModemEscapeAllControl;
 
     // ---- 插件协议 ----
     private readonly PluginProtocolRegistry? _protocolRegistry;
@@ -317,9 +319,11 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 _sshMacs = ssh.Macs;
                 _kerberosDelegation = ssh.KerberosDelegation;
                 _kerberosServiceHost = ssh.KerberosServiceHost;
-            _sshTlsTunnel = ssh.TlsTunnel;
-            _sshTlsServerName = ssh.TlsServerName;
-            _sshTlsCertificateFingerprint = ssh.TlsCertificateFingerprint;
+                _sshTlsTunnel = ssh.TlsTunnel;
+                _sshTlsServerName = ssh.TlsServerName;
+                _sshTlsCertificateFingerprint = ssh.TlsCertificateFingerprint;
+                _sshZModemEnabled = ssh.ZModemEnabled;
+                _sshZModemEscapeAllControl = ssh.ZModemEscapeAllControl;
             }
         }
         else
@@ -1553,7 +1557,9 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
 
     /// <summary>「SSH 选项」页是否有非默认值。</summary>
     public bool IsSshOptionsSectionModified =>
-        (SupportsPostAuthCommand && (_terminalCompression != SshTerminalCompressionMode.Off || _sshObscureKeystrokeTiming)) || _sshLegacyAlgorithms || _sshCustomAlgorithms
+        (SupportsPostAuthCommand && (_terminalCompression != SshTerminalCompressionMode.Off || _sshObscureKeystrokeTiming
+                                     || _sshZModemEnabled is not null || _sshZModemEscapeAllControl is not null))
+        || _sshLegacyAlgorithms || _sshCustomAlgorithms
         || !SshAgentEndpoints.IsDefault(_sshAgentEndpoint) || _sshTlsTunnel;
 
     /// <summary>「转发」页是否有非默认值。</summary>
@@ -1657,7 +1663,12 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> SshOptionsSectionInputs =
-        new[] { nameof(TerminalCompressionIndex), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms), nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint), nameof(SshTlsTunnel) }
+        new[]
+        {
+            nameof(TerminalCompressionIndex), nameof(SshObscureKeystrokeTiming), nameof(SshLegacyAlgorithms),
+            nameof(SshCustomAlgorithms), nameof(SshAgentEndpoint), nameof(SshTlsTunnel),
+            nameof(SshZModemEnabledIndex), nameof(SshZModemEscapeAllControlIndex)
+        }
             .ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> ForwardingSectionInputs =
@@ -1973,6 +1984,62 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         get => _sshObscureKeystrokeTiming;
         set => this.RaiseAndSetIfChanged(ref _sshObscureKeystrokeTiming, value);
     }
+
+    /// <summary>连接级 ZMODEM 开关下拉索引:0 = 跟随全局,1 = 启用,2 = 禁用。</summary>
+    public int SshZModemEnabledIndex
+    {
+        get => NullableBoolToTriStateIndex(_sshZModemEnabled);
+        set
+        {
+            bool? next = TriStateIndexToNullableBool(value);
+            if (_sshZModemEnabled == next)
+            {
+                return;
+            }
+            _sshZModemEnabled = next;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(ShowSshZModemEscapeOption));
+            // 连接明确禁用 ZMODEM 时,把从属的转义覆盖一并复位为「跟随全局」,避免留下看不见的旧覆盖。
+            if (_sshZModemEnabled == false && _sshZModemEscapeAllControl is not null)
+            {
+                _sshZModemEscapeAllControl = null;
+                this.RaisePropertyChanged(nameof(SshZModemEscapeAllControlIndex));
+            }
+        }
+    }
+
+    /// <summary>连接级「转义全部控制字符」只在未显式禁用 ZMODEM 时展示。</summary>
+    public bool ShowSshZModemEscapeOption => _sshZModemEnabled != false;
+
+    /// <summary>连接级 ZMODEM 全控制字符转义下拉索引:0 = 跟随全局,1 = 启用,2 = 禁用。</summary>
+    public int SshZModemEscapeAllControlIndex
+    {
+        get => NullableBoolToTriStateIndex(_sshZModemEscapeAllControl);
+        set
+        {
+            bool? next = TriStateIndexToNullableBool(value);
+            if (_sshZModemEscapeAllControl == next)
+            {
+                return;
+            }
+            _sshZModemEscapeAllControl = next;
+            this.RaisePropertyChanged();
+        }
+    }
+
+    private static int NullableBoolToTriStateIndex(bool? value) => value switch
+    {
+        true => 1,
+        false => 2,
+        null => 0
+    };
+
+    private static bool? TriStateIndexToNullableBool(int index) => index switch
+    {
+        1 => true,
+        2 => false,
+        _ => null
+    };
 
     // ---- 算法清单(连老设备)----
     //
@@ -2969,7 +3036,10 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
             TlsServerName = _sshTlsTunnel ? TrimToNull(_sshTlsServerName) : null,
             TlsCertificateFingerprint = _sshTlsTunnel && TlsCertificatePin.TryParse(_sshTlsCertificateFingerprint, out byte[] pin)
                 ? TlsCertificatePin.Format(pin)
-                : null
+                : null,
+            // ZMODEM 仅对 SSH 交互式 shell 生效;禁用时不存从属的转义覆盖。
+            ZModemEnabled = shell ? _sshZModemEnabled : null,
+            ZModemEscapeAllControl = shell && _sshZModemEnabled != false ? _sshZModemEscapeAllControl : null
         };
         return options.IsEmpty ? null : options;
     }
