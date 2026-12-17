@@ -1,5 +1,6 @@
 using System.Text;
 using VelaShell.Terminal.Emulation;
+using VelaShell.Terminal.Rendering;
 
 namespace VelaShell.Terminal.Tests;
 
@@ -238,5 +239,147 @@ public class BufferSearchTests
         Assert.AreEqual(0, hits[0].StartCol);
         // "needle"(6) + " "(1) + 六个宽字符(12) + " "(1) = 20 列。
         Assert.AreEqual(20, hits[1].StartCol);
+    }
+
+    [TestMethod]
+    public void FindMatches_JoinsSoftWrappedLinesAsSingleLogicalMatch()
+    {
+        var e = new TerminalEmulator(8, 4);
+        // "xxxxx ab" 占第 0 行(Wrapped=true),"cdef" 折到第 1 行;第 2 行是不折行的 "abcdef"。
+        e.Feed(Encoding.UTF8.GetBytes("xxxxx abcdef\r\nabcdef"));
+        Assert.IsTrue(e.Screen.ViewLine(0).Wrapped);
+
+        BufferSearchResult res = BufferSearch.FindMatches(e.Screen, "abcdef");
+        Assert.IsFalse(res.RegexError);
+        Assert.HasCount(2, res.Matches);
+
+        // 第一处逻辑命中跨 0、1 两行,但只计为 1 次命中!
+        BufferSearchMatch wrapped = res.Matches[0];
+        Assert.AreEqual(0, wrapped.FirstRow);
+        Assert.AreEqual(1, wrapped.LastRow);
+        Assert.AreSequenceEqual(
+            [new BufferSearchHit(0, 6, 2), new BufferSearchHit(1, 0, 4)],
+            [.. wrapped.Segments]);
+
+        // 第二处位于第 2 行单段
+        BufferSearchMatch plain = res.Matches[1];
+        Assert.AreEqual(2, plain.FirstRow);
+        Assert.AreSequenceEqual([new BufferSearchHit(2, 0, 6)], [.. plain.Segments]);
+    }
+
+    [TestMethod]
+    public void FindMatches_SupportsMatchCase_WholeWord_AndRegex()
+    {
+        TerminalEmulator e = Feed("error ERROR error_code err 404 500");
+
+        // 区分大小写
+        BufferSearchResult caseSensitive = BufferSearch.FindMatches(e.Screen, "ERROR", new BufferSearchOptions(MatchCase: true));
+        Assert.HasCount(1, caseSensitive.Matches);
+        Assert.AreEqual(6, caseSensitive.Matches[0].Primary.StartCol);
+
+        // 全字匹配:命中 "error" 与 "ERROR",跳过 "error_code" 里的 "error"
+        BufferSearchResult wholeWord = BufferSearch.FindMatches(e.Screen, "error", new BufferSearchOptions(WholeWord: true));
+        Assert.HasCount(2, wholeWord.Matches);
+        Assert.AreSequenceEqual([0, 6], [.. wholeWord.Matches.Select(m => m.Primary.StartCol)]);
+
+        // 正则匹配数字状态码
+        BufferSearchResult regexRes = BufferSearch.FindMatches(e.Screen, @"\b[45]\d{2}\b", new BufferSearchOptions(UseRegex: true));
+        Assert.IsFalse(regexRes.RegexError);
+        Assert.HasCount(2, regexRes.Matches);
+
+        // 非法正则不抛异常,返回 RegexError=true
+        BufferSearchResult badRegex = BufferSearch.FindMatches(e.Screen, "[unclosed", new BufferSearchOptions(UseRegex: true));
+        Assert.IsTrue(badRegex.RegexError);
+        Assert.IsEmpty(badRegex.Matches);
+    }
+
+    [TestMethod]
+    public void Navigator_SelectInitialIndex_StartsFromViewportAnchorAndWrapsToTop()
+    {
+        BufferSearchMatch[] matches =
+        [
+            new([new BufferSearchHit(2, 0, 3)]),
+            new([new BufferSearchHit(10, 0, 3)]),
+            new([new BufferSearchHit(25, 0, 3)]),
+            new([new BufferSearchHit(40, 0, 3)])
+        ];
+
+        Assert.AreEqual(0, BufferSearchNavigator.SelectInitialIndex(matches, anchorRow: 0));
+        Assert.AreEqual(1, BufferSearchNavigator.SelectInitialIndex(matches, anchorRow: 10));
+        Assert.AreEqual(2, BufferSearchNavigator.SelectInitialIndex(matches, anchorRow: 11));
+        Assert.AreEqual(3, BufferSearchNavigator.SelectInitialIndex(matches, anchorRow: 30));
+        // 锚点下方已无命中 → 自动回绕到第 0 条
+        Assert.AreEqual(0, BufferSearchNavigator.SelectInitialIndex(matches, anchorRow: 41));
+        Assert.AreEqual(-1, BufferSearchNavigator.SelectInitialIndex([], anchorRow: 10));
+    }
+
+    [TestMethod]
+    public void Navigator_Step_ReportsWrapAroundAtBothEnds()
+    {
+        Assert.AreEqual(new BufferSearchNavigator.StepResult(1, false), BufferSearchNavigator.Step(0, 3, +1));
+        Assert.AreEqual(new BufferSearchNavigator.StepResult(0, true), BufferSearchNavigator.Step(2, 3, +1));
+        Assert.AreEqual(new BufferSearchNavigator.StepResult(2, true), BufferSearchNavigator.Step(0, 3, -1));
+        // 只有 1 处命中不算跨项回绕
+        Assert.AreEqual(new BufferSearchNavigator.StepResult(0, false), BufferSearchNavigator.Step(0, 1, +1));
+    }
+
+    [TestMethod]
+    public void Navigator_ReconcileIndexAfterBufferUpdate_TracksSameHitAcrossScrollbackEviction()
+    {
+        var oldMatches = new BufferSearchMatch[]
+        {
+            new([new BufferSearchHit(5, 0, 4)]),
+            new([new BufferSearchHit(50, 12, 4)]),
+            new([new BufferSearchHit(80, 0, 4)])
+        };
+        // 回滚区淘汰了 10 行:原第 50 行前移到第 40 行,且末尾新增第 95 行命中。
+        var newMatches = new BufferSearchMatch[]
+        {
+            new([new BufferSearchHit(40, 12, 4)]),
+            new([new BufferSearchHit(70, 0, 4)]),
+            new([new BufferSearchHit(95, 0, 4)])
+        };
+
+        int reconciled = BufferSearchNavigator.ReconcileIndexAfterBufferUpdate(
+            oldMatches,
+            oldIndex: 1,
+            newMatches,
+            anchorRow: 45,
+            evictedDelta: 10);
+        Assert.AreEqual(0, reconciled, "原第 50 行列 12 的命中前移 10 行后应仍对准新集合中的第 40 行列 12");
+    }
+
+    [TestMethod]
+    public void TerminalScreen_EvictedScrollbackCount_TracksHeadEvictions()
+    {
+        var e = new TerminalEmulator(40, 3);
+        e.Screen.MaxScrollback = 5;
+        for (int i = 0; i < 12; i++)
+        {
+            e.Feed(Encoding.UTF8.GetBytes($"line {i}\r\n"));
+        }
+        Assert.IsGreaterThan(0L, e.Screen.EvictedScrollbackCount);
+        long beforeClear = e.Screen.EvictedScrollbackCount;
+        int held = e.Screen.ScrollbackCount;
+        e.Screen.ClearScrollback();
+        Assert.AreEqual(beforeClear + held, e.Screen.EvictedScrollbackCount);
+    }
+
+    [TestMethod]
+    public void GutterFoldModel_UnfoldContaining_ExpandsRegionHidingTargetRow()
+    {
+        TerminalEmulator e = Feed("cmd 1", "out 1", "out 2", "cmd 2", "out 3");
+        var fold = new GutterFoldModel();
+        Assert.IsTrue(fold.FoldRegion(e.Screen, anchorAbs: 0, firstAbs: 0, lastAbs: 2));
+        Assert.AreEqual(1, fold.Count);
+
+        // 折叠头自身(0)可见,不展开;未折叠行(4)不展开
+        Assert.IsFalse(fold.UnfoldContaining(e.Screen, 0));
+        Assert.IsFalse(fold.UnfoldContaining(e.Screen, 4));
+        Assert.AreEqual(1, fold.Count);
+
+        // 藏在折叠块内的第 1 行必须触发自动展开
+        Assert.IsTrue(fold.UnfoldContaining(e.Screen, 1));
+        Assert.AreEqual(0, fold.Count);
     }
 }

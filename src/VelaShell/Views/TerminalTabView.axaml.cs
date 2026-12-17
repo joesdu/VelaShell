@@ -447,9 +447,11 @@ public partial class TerminalTabView : UserControl
 
     // ---- 终端内搜索(spec §5.3) ------------------------------------
 
-    private IReadOnlyList<BufferSearchHit> _searchHits = [];
-
+    private IReadOnlyList<BufferSearchMatch> _searchMatches = [];
     private int _searchIndex = -1;
+    private int _searchAnchorRow;
+    private long _searchEvictedBaseline;
+    private bool _navigatingSearchHit;
     private bool _syncingScrollBar;
     private VelaTerminalControl? _termControl;
 
@@ -497,6 +499,9 @@ public partial class TerminalTabView : UserControl
             }
         };
         SearchBox.TextChanged += (_, _) => ScheduleSearch();
+        SearchCaseToggle.IsCheckedChanged += (_, _) => RunSearch(jumpToHit: true);
+        SearchWholeWordToggle.IsCheckedChanged += (_, _) => RunSearch(jumpToHit: true);
+        SearchRegexToggle.IsCheckedChanged += (_, _) => RunSearch(jumpToHit: true);
         SearchNext.Click += (_, _) => MoveHit(+1);
         SearchPrev.Click += (_, _) => MoveHit(-1);
         SearchClose.Click += (_, _) => CloseSearch();
@@ -557,6 +562,14 @@ public partial class TerminalTabView : UserControl
         if ((ShortcutKeymapService.Resolve()?.Current ?? ShortcutKeymap.Default).Matches("search.terminal", e))
         {
             OpenSearch();
+            e.Handled = true;
+            return;
+        }
+        if (SearchBar.IsVisible
+            && e.Key == Key.F3
+            && e.KeyModifiers is Avalonia.Input.KeyModifiers.None or Avalonia.Input.KeyModifiers.Shift)
+        {
+            MoveHit(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? -1 : +1);
             e.Handled = true;
             return;
         }
@@ -1376,18 +1389,31 @@ public partial class TerminalTabView : UserControl
 
     internal void OpenSearch()
     {
+        // 若终端当前有非空单行选区,Ctrl+F 自动预填到搜索框(避免手工复制再粘贴)。
+        if (_termControl is not null)
+        {
+            _searchAnchorRow = _termControl.ViewportTopRow;
+            _searchEvictedBaseline = _termControl.EvictedScrollbackLines;
+            if (_termControl.GetSingleLineSelectionForSearch() is { } selected)
+            {
+                SearchBox.Text = selected;
+            }
+        }
+        HideSearchWrapNotice();
         SearchBar.IsVisible = true;
         SearchBox.Focus();
         SearchBox.SelectAll();
-        RunSearch();
+        RunSearch(jumpToHit: true);
     }
 
     private void CloseSearch()
     {
         // DispatcherTimer 被调度器强引用,不停表会让关掉的搜索栏继续按时唤醒本视图。
         _searchDebounce?.Stop();
+        _searchOutputRefreshDebounce?.Stop();
+        HideSearchWrapNotice();
         SearchBar.IsVisible = false;
-        _searchHits = [];
+        _searchMatches = [];
         _searchIndex = -1;
         _termControl?.ClearSearchHighlights();
         FocusTerminal();
@@ -1400,20 +1426,58 @@ public partial class TerminalTabView : UserControl
     /// </summary>
     private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(150);
 
+    /// <summary>搜索栏打开期间终端有新输出时的后台防抖刷新间隔。</summary>
+    private static readonly TimeSpan SearchOutputRefreshDebounce = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>首尾回绕提示的停留时长。</summary>
+    private static readonly TimeSpan SearchWrapNoticeDuration = TimeSpan.FromMilliseconds(1800);
+
     private DispatcherTimer? _searchDebounce;
+    private DispatcherTimer? _searchOutputRefreshDebounce;
+    private DispatcherTimer? _searchWrapNoticeTimer;
+
+    private BufferSearchOptions CurrentSearchOptions => new(
+        MatchCase: SearchCaseToggle.IsChecked == true,
+        WholeWord: SearchWholeWordToggle.IsChecked == true,
+        UseRegex: SearchRegexToggle.IsChecked == true);
 
     /// <summary>把一次搜索排进防抖窗口;窗口内的后续击键只是把它往后推。</summary>
     private void ScheduleSearch()
     {
         if (_searchDebounce is null)
         {
-            _searchDebounce = new(SearchDebounce, DispatcherPriority.Input, (_, _) => RunSearch());
+            _searchDebounce = new(SearchDebounce, DispatcherPriority.Input, (_, _) => RunSearch(jumpToHit: true));
         }
         else
         {
             _searchDebounce.Stop(); // 重启计时 = 推迟到最后一次击键之后。
         }
         _searchDebounce.Start();
+    }
+
+    /// <summary>搜索栏打开时收到终端新输出:以较低优先级防抖刷新命中,避免高亮因回滚驱逐漂移。</summary>
+    private void OnSearchOutputUpdated()
+    {
+        if (!SearchBar.IsVisible || string.IsNullOrEmpty(SearchBox.Text))
+        {
+            return;
+        }
+        if (_searchOutputRefreshDebounce is null)
+        {
+            _searchOutputRefreshDebounce = new(
+                SearchOutputRefreshDebounce,
+                DispatcherPriority.Background,
+                (_, _) =>
+                {
+                    _searchOutputRefreshDebounce?.Stop();
+                    RunSearch(jumpToHit: false);
+                });
+        }
+        else if (_searchOutputRefreshDebounce.IsEnabled)
+        {
+            return; // 已经排过一次刷新,搭它的便车即可。
+        }
+        _searchOutputRefreshDebounce.Start();
     }
 
     /// <summary>
@@ -1425,55 +1489,158 @@ public partial class TerminalTabView : UserControl
         if (_searchDebounce is { IsEnabled: true })
         {
             _searchDebounce.Stop();
-            RunSearch();
+            RunSearch(jumpToHit: true);
         }
     }
 
-    private void RunSearch()
+    internal void RunSearchForTest(bool jumpToHit = true) => RunSearch(jumpToHit);
+
+    internal void MoveHitForTest(int delta) => MoveHit(delta);
+
+    private void RunSearch(bool jumpToHit)
     {
-        _searchDebounce?.Stop(); // 直接调用(打开搜索栏)时也要吃掉待处理的那一次。
+        _searchDebounce?.Stop(); // 直接调用(打开搜索栏/切换选项)时也要吃掉待处理的那一次。
+        _searchOutputRefreshDebounce?.Stop();
         if (_termControl is null || !SearchBar.IsVisible)
         {
             return;
         }
+
         string query = SearchBox.Text ?? string.Empty;
-        _searchHits = _termControl.SearchBuffer(query);
-        _searchIndex = _searchHits.Count > 0 ? 0 : -1;
-        ShowCurrentHit();
+        long evictedNow = _termControl.EvictedScrollbackLines;
+        long evictedDelta = Math.Max(0, evictedNow - _searchEvictedBaseline);
+        _searchEvictedBaseline = evictedNow;
+        if (evictedDelta > 0)
+        {
+            _searchAnchorRow = (int)Math.Max(0, _searchAnchorRow - evictedDelta);
+        }
+
+        IReadOnlyList<BufferSearchMatch> previousMatches = _searchMatches;
+        int previousIndex = _searchIndex;
+
+        BufferSearchResult result = _termControl.SearchBuffer(query, CurrentSearchOptions);
+        if (result.RegexError)
+        {
+            _searchMatches = [];
+            _searchIndex = -1;
+            HideSearchWrapNotice();
+            SearchCount.Classes.Set("error", true);
+            SearchCount.Text = Strings.Get("Term_SearchInvalidRegex");
+            _termControl.ClearSearchHighlights();
+            return;
+        }
+
+        _searchMatches = result.Matches;
+        if (jumpToHit)
+        {
+            _searchIndex = BufferSearchNavigator.SelectInitialIndex(_searchMatches, _searchAnchorRow);
+            HideSearchWrapNotice();
+        }
+        else
+        {
+            _searchIndex = BufferSearchNavigator.ReconcileIndexAfterBufferUpdate(
+                previousMatches,
+                previousIndex,
+                _searchMatches,
+                _searchAnchorRow,
+                evictedDelta);
+        }
+
+        ShowCurrentHit(scrollToHit: jumpToHit, timedOut: result.RegexTimedOut);
     }
 
     private void MoveHit(int delta)
     {
         FlushPendingSearch(); // 导航必须基于当前输入的命中集,不能用防抖窗口前的旧结果。
-        if (_searchHits.Count == 0)
+        if (_searchMatches.Count == 0)
         {
             return;
         }
-        _searchIndex =
-            (((_searchIndex + delta) % _searchHits.Count) + _searchHits.Count) % _searchHits.Count;
-        ShowCurrentHit();
+        BufferSearchNavigator.StepResult step = BufferSearchNavigator.Step(_searchIndex, _searchMatches.Count, delta);
+        _searchIndex = step.Index;
+        if (step.Wrapped)
+        {
+            ShowSearchWrapNotice(delta >= 0
+                ? Strings.Get("Term_SearchWrappedTop")
+                : Strings.Get("Term_SearchWrappedBottom"));
+        }
+        else
+        {
+            HideSearchWrapNotice();
+        }
+        ShowCurrentHit(scrollToHit: true, timedOut: false);
+        // 显式导航到某处命中后,以该命中行更新锚点:继续微调关键词时从当前阅读位置接着找。
+        if (_searchIndex >= 0 && _searchIndex < _searchMatches.Count)
+        {
+            _searchAnchorRow = _searchMatches[_searchIndex].FirstRow;
+            if (_termControl is not null)
+            {
+                _searchEvictedBaseline = _termControl.EvictedScrollbackLines;
+            }
+        }
     }
 
-    private void ShowCurrentHit()
+    private void ShowCurrentHit(bool scrollToHit, bool timedOut)
     {
-        SearchCount.Text =
-            _searchHits.Count == 0
+        SearchCount.Classes.Set("error", timedOut);
+        SearchCount.Text = timedOut && _searchMatches.Count == 0
+            ? Strings.Get("Term_SearchRegexTimeout")
+            : _searchMatches.Count == 0
                 ? string.IsNullOrEmpty(SearchBox.Text)
                     ? ""
                     : Strings.Get("Term_NoMatches")
-                : $"{_searchIndex + 1}/{_searchHits.Count}";
+                : $"{_searchIndex + 1}/{_searchMatches.Count}";
 
         // 所有命中项均保持高亮;当前项以 accent 着色(§5.3)。
-        _termControl?.SetSearchHighlights(_searchHits, _searchIndex);
-        if (_searchIndex >= 0 && _termControl is not null)
+        _termControl?.SetSearchMatchHighlights(_searchMatches, _searchIndex);
+        if (scrollToHit && _searchIndex >= 0 && _searchIndex < _searchMatches.Count && _termControl is not null)
         {
-            _termControl.ShowHit(_searchHits[_searchIndex]);
+            _navigatingSearchHit = true;
+            try
+            {
+                _termControl.ShowMatch(_searchMatches[_searchIndex], scrollIfVisible: false);
+            }
+            finally
+            {
+                _navigatingSearchHit = false;
+            }
+        }
+    }
+
+    private void ShowSearchWrapNotice(string message)
+    {
+        SearchWrapNotice.Text = message;
+        SearchWrapNotice.IsVisible = true;
+        if (_searchWrapNoticeTimer is null)
+        {
+            _searchWrapNoticeTimer = new(SearchWrapNoticeDuration, DispatcherPriority.Background, (_, _) => HideSearchWrapNotice());
+        }
+        else
+        {
+            _searchWrapNoticeTimer.Stop();
+        }
+        _searchWrapNoticeTimer.Start();
+    }
+
+    private void HideSearchWrapNotice()
+    {
+        _searchWrapNoticeTimer?.Stop();
+        if (SearchWrapNotice is not null)
+        {
+            SearchWrapNotice.IsVisible = false;
+            SearchWrapNotice.Text = string.Empty;
         }
     }
 
     private void OnSearchBoxKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
+        {
+            MoveHit(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? -1 : +1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F3
+                 && e.KeyModifiers is Avalonia.Input.KeyModifiers.None or Avalonia.Input.KeyModifiers.Shift)
         {
             MoveHit(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? -1 : +1);
             e.Handled = true;
@@ -1579,6 +1746,9 @@ public partial class TerminalTabView : UserControl
     private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
         ClosePasswordPopup();
+        _searchDebounce?.Stop();
+        _searchOutputRefreshDebounce?.Stop();
+        _searchWrapNoticeTimer?.Stop();
         _suggestDebounce?.Dispose();
         _suggestDebounce = null;
         DismissSuggestions(suppress: false);
@@ -1593,6 +1763,7 @@ public partial class TerminalTabView : UserControl
         if (_termControl is not null)
         {
             _termControl.OutputUpdated -= OnPasswordOutputUpdated;
+            _termControl.OutputUpdated -= OnSearchOutputUpdated;
             _termControl.ScrollChanged -= OnTerminalScrollChanged;
             _termControl.LostFocus -= OnTerminalLostFocus;
             _termControl.LayoutPaddingChanged -= OnTerminalPaddingChanged;
@@ -1633,6 +1804,7 @@ public partial class TerminalTabView : UserControl
         if (_termControl is not null)
         {
             _termControl.OutputUpdated -= OnPasswordOutputUpdated;
+            _termControl.OutputUpdated -= OnSearchOutputUpdated;
             _termControl.ScrollChanged -= OnTerminalScrollChanged;
             _termControl.LostFocus -= OnTerminalLostFocus;
             _termControl.LayoutPaddingChanged -= OnTerminalPaddingChanged;
@@ -1646,6 +1818,7 @@ public partial class TerminalTabView : UserControl
         if (_termControl is not null)
         {
             _termControl.OutputUpdated += OnPasswordOutputUpdated;
+            _termControl.OutputUpdated += OnSearchOutputUpdated;
             _termControl.ScrollChanged += OnTerminalScrollChanged;
             _termControl.LostFocus += OnTerminalLostFocus;
             _termControl.LayoutPaddingChanged += OnTerminalPaddingChanged;
@@ -1676,6 +1849,12 @@ public partial class TerminalTabView : UserControl
     {
         ClosePasswordPopup();
         SyncScrollBar();
+        // 用户在搜索栏开着期间手动滚到了别处:把搜索锚点刷新到新视口顶行,下次改词从新视口起搜。
+        if (SearchBar.IsVisible && !_navigatingSearchHit && _termControl is not null)
+        {
+            _searchAnchorRow = _termControl.ViewportTopRow;
+            _searchEvictedBaseline = _termControl.EvictedScrollbackLines;
+        }
     }
 
     private void SyncScrollBar()

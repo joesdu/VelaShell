@@ -207,6 +207,39 @@ public sealed class GutterFoldModel
         }
     }
 
+    /// <summary>
+    /// 若绝对行 <paramref name="abs" /> 被某个折叠区域隐藏(属于区域内非折叠头行),展开包含它的区域。
+    /// 用于终端搜索跳转到折叠块内的命中时自动展开,避免跳到不可见行。
+    /// </summary>
+    /// <returns>是否确实展开了至少一个折叠区域。</returns>
+    public bool UnfoldContaining(TerminalScreen screen, int abs)
+    {
+        if (_regions.Count == 0 || abs < 0 || abs >= screen.TotalRows)
+        {
+            return false;
+        }
+        TerminalRow target = screen.ViewLine(abs);
+        bool unfolded = false;
+        for (int i = _regions.Count - 1; i >= 0; i--)
+        {
+            Region reg = _regions[i];
+            if (ReferenceEquals(reg.Anchor, target))
+            {
+                continue; // 折叠头自身本来就可见,无需展开。
+            }
+            foreach (TerminalRow row in reg.Rows)
+            {
+                if (ReferenceEquals(row, target))
+                {
+                    _regions.RemoveAt(i);
+                    unfolded = true;
+                    break;
+                }
+            }
+        }
+        return unfolded;
+    }
+
     /// <summary>折叠头行已被 scrollback 淘汰(不在当前缓冲区)则折叠失效,清除之。</summary>
     public void PruneStale(TerminalScreen screen)
     {

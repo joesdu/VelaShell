@@ -4810,3 +4810,26 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 **验证**:新增 `MetaKeyEncodingTests`(Terminal,26 行:字母 / 大写 / 数字 / 按布局的标点 / 非 ASCII 与 Latin-1 会话 / Ctrl+Alt+字母 / AltGr 两种判定 / 布局用 Alt 选层 / 保留组合 / Option 打字符 / 既有 Alt 序列不变 / Ctrl+Alt+数字 / macOS 左右 Option 矩阵与存储往返);`ShortcutKeymapTests.TerminalBytesLost_AsksTheEncoder` 补 `Alt+B`。变异:把 `AltChord` 分支关掉,KeyRouter 分类 10 条红。全解决方案 `-warnaserror` 0 警告;`-p:Features=runtime-async=off` 无 CS4007。全量:Terminal 723 全过,宿主 3915 通过 / 54 跳过(环境早退),Core 1819 通过 / 60 跳过;`ShortcutCatalogTests.Doc_ListsEveryCatalogEntry` 对并排检出的 velashell-docs 通过。
 - **没验证的**:真实键盘上的手工验收 —— Windows 上 AltGr 布局(德语 / 波兰语)与 Alt 码、Linux X11 / IME 下的 Alt 组合、macOS 左右 Option 的设备位,均只按 Avalonia 12.2.1 源码与 API 文档推断,没有在这三类环境上实按。
 - 文档:手册 §7.1 与快捷键表(中英);velashell-docs 中英的快捷键参考(新节「Alt 键作 Meta 键」+ 表格一行)、交互与界面规格快捷键表、设置项审计(输入一节 + 2026-12-16 批次)。
+
+
+## 419. 终端内搜索从当前视口起搜与体验优化 (#921, 2026-12-17)
+
+**来由**:#921 反馈终端搜索(`Ctrl+F`)每次都从回滚区第 0 行开始匹配并跳回开头,在历史较长时频繁来回拉滚动条。同时排查发现现有搜索不支持跨自动换行匹配、无大小写/全字/正则切换、`ShowHit` 无论命中是否已在屏内都强行重滚、跳进已折叠块不会自动展开、长会话回滚驱逐后高亮坐标漂移、且缺少 `F3`/`Shift+F3` 与选区自动预填。
+
+**做法**:
+- **搜索引擎与导航(`src/VelaShell.Terminal/BufferSearch.cs` + `TerminalScreen.cs` + `GutterFoldModel.cs`)**:
+  - `TerminalScreen` 新增单调计数 `EvictedScrollbackCount`,在回滚淘汰、清空与重排截断时精确累加;
+  - 新增 `BufferSearchOptions`(区分大小写 / 全字匹配 / 正则,200ms 防回溯超时)、`BufferSearchMatch`(将跨越 `Wrapped` 自动换行的多段物理行归并为 1 处逻辑命中)、`BufferSearchResult` 与 `BufferSearch.FindMatches`,既有 `FindAll` / `FindVisible` 保持完全兼容;
+  - 新增纯逻辑 `BufferSearchNavigator`(`SelectInitialIndex` 按视口锚点二分定位首个 `FirstRow >= anchorRow`,无则回绕至 `0`;`Step` 报告首尾回绕;`ReconcileIndexAfterBufferUpdate` 按回滚驱逐偏移在实时输出下尽量锚定同一处命中);
+  - `GutterFoldModel.UnfoldContaining` 在搜索命中藏于折叠块内时自动展开对应区域。
+- **终端控件(`VelaTerminalControl.cs`)**:新增折叠感知的 `ViewportTopRow` / `GetVisibleRowRange`、`EvictedScrollbackLines`、`GetSingleLineSelectionForSearch`、`SearchBuffer(query, options)`、`SetSearchMatchHighlights` 与 `ShowMatch(match, scrollIfVisible: false)`(自动展开折叠、命中已完整在视口内时不强行滚屏、跨折行选区与折叠感知居中滚动)。
+- **搜索栏 UI 与快捷键(`VelaShell.Controls` + `VelaShell`)**:
+  - `Icons.axaml` 补齐 `Icon.chevron-up`;`TerminalTabView.axaml` 将上一处/下一处切换为上下箭头,新增 `Aa` / `ab` / `.*` 三个主题令牌切换钮与短暂回绕提示;
+  - `TerminalTabView.axaml.cs` 实现搜索锚点防漂移(打开或手动滚动时更新锚点,增量改词不因中途回绕漂走)、`Ctrl+F` 自动预填单行选区、监听 `OutputUpdated` 后台防抖刷新命中且不强行滚屏,支持 `F3` / `Shift+F3` 导航(仅搜索栏打开时生效);
+  - `ShortcutCatalog.cs` 登记 `F3` / `Shift+F3`,五份 `Strings*.resx` 补齐 7 个键。
+
+**验证**:
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off` 全方案扫描 0 警告 0 错误(无 CS4007)。
+- 测试:`BufferSearchTests` 新增 7 条引擎/导航/折叠/回滚驱逐测试,`VelaShell.Terminal.Tests` 全量 **730/730** 通过;`VelaShell.Terminal.RenderTests` 全量 **14/14** 通过;新增 `TerminalSearchUiTests`(5 条无头 UI 用例)与全部 Design / 五语 / `ShortcutCatalogTests`(含对并排 `velashell-docs` 的 `Doc_ListsEveryCatalogEntry`)/ `ShortcutKeymapTests` 合计 **97/97** 通过。
+- **没验证的**:真实桌面交互下的手工视觉核对(深浅 12 套主题下的紧凑搜索条窄分屏布局与连续 `tail -f` 手感)。
+- **文档**:仓库内 `manual.md` / `manual.en.md`;velashell-docs 中英 `host/交互与界面规格.md`(§5.3)与 `host/快捷键参考.md`(`F3` / `Shift+F3`)。

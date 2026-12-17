@@ -10877,4 +10877,25 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
     <value>cd 폴더 목록에서 ↓ 로 고른 뒤</value>
   </data>
+  <data name="Term_SearchMatchCase" xml:space="preserve">
+    <value>대/소문자 구분</value>
+  </data>
+  <data name="Term_SearchWholeWord" xml:space="preserve">
+    <value>단어 단위로 일치</value>
+  </data>
+  <data name="Term_SearchRegex" xml:space="preserve">
+    <value>정규식 사용</value>
+  </data>
+  <data name="Term_SearchInvalidRegex" xml:space="preserve">
+    <value>잘못된 정규식</value>
+  </data>
+  <data name="Term_SearchRegexTimeout" xml:space="preserve">
+    <value>정규식 시간 초과</value>
+  </data>
+  <data name="Term_SearchWrappedTop" xml:space="preserve">
+    <value>처음부터 계속</value>
+  </data>
+  <data name="Term_SearchWrappedBottom" xml:space="preserve">
+    <value>끝에서 계속</value>
+  </data>
 </root>

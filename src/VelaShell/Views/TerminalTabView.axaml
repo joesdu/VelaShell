@@ -16,6 +16,33 @@
     <Style Selector="Button.sync-banner">
       <Setter Property="Theme" Value="{StaticResource VelaOutlineCompactButtonTheme}" />
     </Style>
+    <!-- 终端搜索条的匹配选项切换按钮(Aa / 整词 / 正则):不抢主色底,勾选态只抬底色与描边。 -->
+    <Style Selector="ToggleButton.search-opt">
+      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+      <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize10}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.search-opt:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    </Style>
+    <Style Selector="ToggleButton.search-opt:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="TextBlock.search-count-error">
+      <Setter Property="Foreground" Value="{DynamicResource VelaWarning}" />
+    </Style>
 
   </UserControl.Styles>
 
@@ -94,8 +121,12 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="8" />
             <!-- 搜索输入:弹性加长(窄分屏可收缩,最宽 520,原为固定 240)。 -->
-            <ColumnDefinition Width="*" MinWidth="160" MaxWidth="520" />
+            <ColumnDefinition Width="*" MinWidth="140" MaxWidth="520" />
+            <ColumnDefinition Width="6" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="8" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="6" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="4" />
             <ColumnDefinition Width="Auto" />
@@ -115,25 +146,45 @@
                    Foreground="{DynamicResource VelaTextPrimary}"
                    BorderBrush="{DynamicResource VelaBorderPrimary}"
                    PlaceholderText="{loc:Localize Term_SearchPlaceholder}" />
-          <TextBlock x:Name="SearchCount" Grid.Column="4"
+          <!-- 匹配模式选项:区分大小写(Aa) / 整词(ab) / 正则(.*) -->
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <ToggleButton x:Name="SearchCaseToggle" Classes="search-opt"
+                          Content="Aa"
+                          ToolTip.Tip="{loc:Localize Term_SearchMatchCase}"
+                          AutomationProperties.Name="{loc:Localize Term_SearchMatchCase}" />
+            <ToggleButton x:Name="SearchWholeWordToggle" Classes="search-opt"
+                          Content="ab"
+                          ToolTip.Tip="{loc:Localize Term_SearchWholeWord}"
+                          AutomationProperties.Name="{loc:Localize Term_SearchWholeWord}" />
+            <ToggleButton x:Name="SearchRegexToggle" Classes="search-opt"
+                          Content=".*"
+                          ToolTip.Tip="{loc:Localize Term_SearchRegex}"
+                          AutomationProperties.Name="{loc:Localize Term_SearchRegex}" />
+          </StackPanel>
+          <TextBlock x:Name="SearchCount" Grid.Column="6"
                      Foreground="{DynamicResource VelaTextMuted}"
                      FontFamily="{DynamicResource VelaUiMonoFont}" FontSize="{DynamicResource VelaFontSize10}"
                      VerticalAlignment="Center" />
-          <Button x:Name="SearchPrev" Grid.Column="6"
+          <TextBlock x:Name="SearchWrapNotice" Grid.Column="8"
+                     IsVisible="False"
+                     Foreground="{DynamicResource VelaAccent}"
+                     FontSize="{DynamicResource VelaFontSize10}"
+                     VerticalAlignment="Center" />
+          <Button x:Name="SearchPrev" Grid.Column="10"
                   Width="22" Height="22" Padding="0" Background="Transparent" CornerRadius="3"
                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                   ToolTip.Tip="{loc:Localize Term_SearchPrev}">
-            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.chevron-left}"
+            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.chevron-up}"
                            Foreground="{DynamicResource VelaTextTertiary}" />
           </Button>
-          <Button x:Name="SearchNext" Grid.Column="8"
+          <Button x:Name="SearchNext" Grid.Column="12"
                   Width="22" Height="22" Padding="0" Background="Transparent" CornerRadius="3"
                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                   ToolTip.Tip="{loc:Localize Term_SearchNext}">
-            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.chevron-right}"
+            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.chevron-down}"
                            Foreground="{DynamicResource VelaTextTertiary}" />
           </Button>
-          <Button x:Name="SearchClose" Grid.Column="10"
+          <Button x:Name="SearchClose" Grid.Column="14"
                   Width="22" Height="22" Padding="0" Background="Transparent" CornerRadius="3"
                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                   ToolTip.Tip="{loc:Localize Term_SearchClose}">
