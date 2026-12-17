@@ -10877,6 +10877,66 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
     <value>cd のフォルダー一覧で ↓ で選んだ後</value>
   </data>
+  <data name="SetTransfer_SectionZModem" xml:space="preserve">
+    <value>ZMODEM（ターミナル内転送）</value>
+  </data>
+  <data name="SetTransfer_ZModemEnable" xml:space="preserve">
+    <value>ZMODEM（rz / sz）を有効にする</value>
+  </data>
+  <data name="SetTransfer_ZModemEnableDesc" xml:space="preserve">
+    <value>// SFTP が無効な踏み台ホスト向けに SSH ターミナルで rz/sz を検出します。誤検知を防ぐため既定ではオフ、接続ごとの上書きも可能です</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrl" xml:space="preserve">
+    <value>すべての制御文字をエスケープ</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrlDesc" xml:space="preserve">
+    <value>// ZMODEM の ESCCTL エスケープ（rz -e / sz -e 相当）を有効にし、踏み台プロキシや制御文字に敏感な回線での安定性を高めます</value>
+  </data>
+  <data name="Profile_OverrideEnable" xml:space="preserve">
+    <value>有効</value>
+  </data>
+  <data name="Profile_OverrideDisable" xml:space="preserve">
+    <value>無効</value>
+  </data>
+  <data name="Profile_SshZModem" xml:space="preserve">
+    <value>ZMODEM ターミナル内転送（rz / sz）</value>
+  </data>
+  <data name="Profile_SshZModemHint" xml:space="preserve">
+    <value>この SSH 接続に対してグローバルな ZMODEM 設定を上書きします。SFTP が使えない踏み台ホストに有用です。信頼できないホストでは意図しないファイルダイアログを防ぐため無効を推奨します。</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrl" xml:space="preserve">
+    <value>ZMODEM 制御文字をすべてエスケープ</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrlHint" xml:space="preserve">
+    <value>ZMODEM 転送時にすべての制御文字をエスケープ（ESCCTL）します。監査プロキシや制御バイトを破棄する回線を経由する場合に推奨します。</value>
+  </data>
+  <data name="Cmd_ZModemReceive" xml:space="preserve">
+    <value>ZMODEM: ファイルを手動で受信…</value>
+  </data>
+  <data name="Cmd_ZModemSend" xml:space="preserve">
+    <value>ZMODEM: ファイルを手動で送信…</value>
+  </data>
+  <data name="Cmd_ZModemCancel" xml:space="preserve">
+    <value>ZMODEM: 進行中の転送をキャンセル</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolder" xml:space="preserve">
+    <value>ZMODEM ファイルの保存先フォルダーを選択</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolderFor" xml:space="preserve">
+    <value>「{0}」の保存先フォルダーを選択</value>
+  </data>
+  <data name="ZModem_ChooseUploadFiles" xml:space="preserve">
+    <value>ZMODEM で送信するファイルを選択</value>
+  </data>
+  <data name="ZModem_WaitingRemoteReceive" xml:space="preserve">
+    <value>[ZMODEM] リモートの sz を待機中… Ctrl+C または Ctrl+X でキャンセルできます。</value>
+  </data>
+  <data name="ZModem_WaitingRemoteSend" xml:space="preserve">
+    <value>[ZMODEM] リモートの rz を待機中… Ctrl+C または Ctrl+X でキャンセルできます。</value>
+  </data>
+  <data name="ZModem_DisabledNotice" xml:space="preserve">
+    <value>このセッションでは ZMODEM が無効です。「設定 → ファイル転送」または接続の「SSH」オプションで有効にしてください。</value>
+  </data>
   <data name="Term_SearchMatchCase" xml:space="preserve">
     <value>大文字と小文字を区別</value>
   </data>

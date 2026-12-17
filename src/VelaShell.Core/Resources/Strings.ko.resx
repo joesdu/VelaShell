@@ -10877,6 +10877,66 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
     <value>cd 폴더 목록에서 ↓ 로 고른 뒤</value>
   </data>
+  <data name="SetTransfer_SectionZModem" xml:space="preserve">
+    <value>ZMODEM (터미널 내 전송)</value>
+  </data>
+  <data name="SetTransfer_ZModemEnable" xml:space="preserve">
+    <value>ZMODEM(rz / sz) 사용</value>
+  </data>
+  <data name="SetTransfer_ZModemEnableDesc" xml:space="preserve">
+    <value>// SFTP가 차단된 배스천 호스트를 위해 SSH 터미널에서 rz/sz를 감지합니다. 오작동 방지를 위해 기본값은 꺼짐이며 SSH 연결별로 개별 설정할 수 있습니다</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrl" xml:space="preserve">
+    <value>모든 제어 문자 이스케이프</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrlDesc" xml:space="preserve">
+    <value>// ZMODEM ESCCTL 전체 제어 문자 이스케이프(rz -e / sz -e 상당)를 활성화하여 배스천 프록시나 제어 바이트에 민감한 회선의 안정성을 높입니다</value>
+  </data>
+  <data name="Profile_OverrideEnable" xml:space="preserve">
+    <value>사용</value>
+  </data>
+  <data name="Profile_OverrideDisable" xml:space="preserve">
+    <value>사용 안 함</value>
+  </data>
+  <data name="Profile_SshZModem" xml:space="preserve">
+    <value>ZMODEM 터미널 내 전송 (rz / sz)</value>
+  </data>
+  <data name="Profile_SshZModemHint" xml:space="preserve">
+    <value>이 SSH 연결에 대해 전역 ZMODEM 설정을 재정의합니다. SFTP가 비활성화된 배스천 호스트에 유용하며, 신뢰할 수 없는 호스트에서는 의도치 않은 파일 대화 상자를 막기 위해 끄는 것이 좋습니다.</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrl" xml:space="preserve">
+    <value>ZMODEM 모든 제어 문자 이스케이프</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrlHint" xml:space="preserve">
+    <value>ZMODEM 전송 시 모든 제어 문자를 이스케이프(ESCCTL)합니다. 배스천 감사 프록시나 제어 바이트를 차단하는 회선을 거칠 때 권장합니다.</value>
+  </data>
+  <data name="Cmd_ZModemReceive" xml:space="preserve">
+    <value>ZMODEM: 수동으로 파일 수신…</value>
+  </data>
+  <data name="Cmd_ZModemSend" xml:space="preserve">
+    <value>ZMODEM: 수동으로 파일 전송…</value>
+  </data>
+  <data name="Cmd_ZModemCancel" xml:space="preserve">
+    <value>ZMODEM: 진행 중인 전송 취소</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolder" xml:space="preserve">
+    <value>ZMODEM 파일을 저장할 폴더 선택</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolderFor" xml:space="preserve">
+    <value>"{0}"을(를) 저장할 폴더 선택</value>
+  </data>
+  <data name="ZModem_ChooseUploadFiles" xml:space="preserve">
+    <value>ZMODEM으로 전송할 파일 선택</value>
+  </data>
+  <data name="ZModem_WaitingRemoteReceive" xml:space="preserve">
+    <value>[ZMODEM] 원격 sz 전송 대기 중… Ctrl+C 또는 Ctrl+X로 취소할 수 있습니다.</value>
+  </data>
+  <data name="ZModem_WaitingRemoteSend" xml:space="preserve">
+    <value>[ZMODEM] 원격 rz 준비 대기 중… Ctrl+C 또는 Ctrl+X로 취소할 수 있습니다.</value>
+  </data>
+  <data name="ZModem_DisabledNotice" xml:space="preserve">
+    <value>이 세션에서는 ZMODEM이 비활성화되어 있습니다. 설정 → 파일 전송 또는 이 연결의 SSH 옵션에서 활성화하세요.</value>
+  </data>
   <data name="Term_SearchMatchCase" xml:space="preserve">
     <value>대/소문자 구분</value>
   </data>

@@ -4812,6 +4812,23 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 文档:手册 §7.1 与快捷键表(中英);velashell-docs 中英的快捷键参考(新节「Alt 键作 Meta 键」+ 表格一行)、交互与界面规格快捷键表、设置项审计(输入一节 + 2026-12-16 批次)。
 
 
+## 418. 恢复 SSH 终端内 ZMODEM 文件传输 (#920, 2026-12-17)
+
+**来由**:#920 反馈在禁用 SFTP 的堡垒机场景下依赖 `rz`/`sz` 传输文件。2026-09-14(`0f425c5d`)曾因真机乱码与维护成本移除了 X/Y/ZMODEM;复盘旧实现确认其存在 6 处具体协议缺陷(`ReadCrcBytesAsync` / `ReadBinaryHeaderAsync` 拒绝 `ZRUB0` 0x7F / `ZRUB1` 0xFF 导致误判 EOF 吐乱码、二进制帧头未透传 `escapeAllControl`、`ZdleCodec` 漏转 `0x7F`/`0xFF`/`@+CR`、未过滤线上裸 `XON`/`XOFF`、`ZModemReceiver` 不核对 `ZDATA` 偏移且 `ConsumeOverAndOutAsync` 漏跳 `0x8A`、发送端写死 8KB 子包且无视对端窗口/`CANFDX`),且移除后底层已切换到 `VelaShell.Ssh`(单写者 `PipeWriter`),终端新增嵌套 shell 补注、输出触发器与会话字符集。
+
+**做法**(仅恢复 ZMODEM,不带回 X/YMODEM):
+- **能力范围与默认安全态**:`IShellStreamWrapper.SupportsBinaryTransfer` 默认 `false`,仅 SSH 的 `ShellStreamWrapper` 返回 `true`,天然排除 Windows ConPTY 与 Telnet/串口插件。全局开关 `Transfer.ZModemEnabled` 与 `Transfer.ZModemEscapeAllControl` 默认关闭;连接级三态覆盖落在 `SshSessionOptions.ZModemEnabled` / `ZModemEscapeAllControl`(仅 SSH 交互终端显示与保存,`null` 跟随全局),由 `ZModemSessionSettings.Resolve` 统一合成。保存设置后对已打开的 SSH 标签免重连热更新。
+- **核心协议(`src/VelaShell.Core/ZModem/`)**:全新整理 `ZdleCodec`、`ZModemFrameWriter`、`ZModemFrameReader`、`ZModemSubpacket`、`ZModemFileInfoCodec`、`ZModemReceiver`、`ZModemSender`,一次性修复上述 6 处真机缺陷(默认 1024B 子包、遵守对端 `ZRINIT` 窗口 `ZCRCQ`/`ZACK` 与半双工 `ZCRCW`、按需发 `ZSINIT`、选框返回后排空并检测对端超时 `CAN`、支持会话字符集编解码文件名、4 GiB 偏移防护),诊断日志统一走 `AppLog.For("ZModem")`(`ILogger`)。
+- **桥接与路由(`src/VelaShell.Terminal/ZModem/` + `SshTerminalBridge`)**:`ZModemDetector` 保持零扣留并增加 18 字节十六进制帧头 CRC16 校验;协议路由前置在 `DataReceived` 之前,传输期间的二进制绝不落入会话日志与录制;出站经 `SshTerminalBridge.WriteZModemAsync` 走桥唯一 `_writeQueue` 单写者通道,会话期间冻结 `SendRaw`/`TrySendRaw`/`TrySendInjection`/`AntiIdle` 与非取消击键(仅保留 `Ctrl+X`/`Ctrl+C`);收尾仅在进入前处于主屏且被异常切到备用屏时补发 `DECRST 1049`,不再误伤 `tmux`/`screen`。
+- **宿主服务与界面(`src/VelaShell/`)**:`ZModemFolderSink` 补齐 Windows 保留设备名(`CON`/`NUL`/`COM1`…)、尾随点/空格与同名目录碰撞防护,先写 `.velashell.part` 临时文件,收齐 `ZEOF` 后原子改名并按配置恢复时间戳,失败/取消清理临时文件;`ZModemPickedFilesSource` 与 `ZModemTransferObserver`(100ms 节流对接传输悬浮面板);设置页「文件传输」与连接配置页「SSH」页签补齐控件与五语 `resx`(20 个键);命令面板新增手动接收/发送与取消三条兜底入口。
+
+**验证**:
+- 新增回归:`ZModemProtocolTests`(Core,8 条:含 `0x7F`/`0xFF` CRC32 回归、二进制头 `escapeAllControl` 透传、裸 `XON`/`XOFF` 过滤、全 256 字节收发闭环、`ZDATA` 错位 `ZRPOS` 恢复 + `CR 0x8A OO` 收尾、1024 窗口 `ZCRCQ`/`ZACK` 流控、不重复发 `ZRINIT`、GBK 文件名与策略解析矩阵)、`ZModemBridgeRouterTests`(Terminal,5 条:CRC16 拒伪头、跨片零扣留、命令解析、策略翻转清状态、单写者互斥 + 全部旁路冻结 + `DataReceived` 日志隔离 + 备用屏标记保留)、`ZModemFolderSinkTests`(App,5 条:保留设备名/穿越防护、`.part` 原子提交与失败清理、同名目录碰撞、取消一次即停、连接配置页三态往返与 SFTP 不落盘),同步更新 `SessionProfileCloneTests` 与 `SshSessionFeaturesTests`。
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off` 全方案构建 0 警告 0 错误(无 CS4007)。
+- 测试结果:`VelaShell.Core.Tests` 全量 1827 通过 + 修正 `SshSessionFeaturesTests` 后定向 39/39 通过(60 条为外部 SSH/Docker 环境早退跳过);`VelaShell.Terminal.Tests` 全量 728/728 通过;`VelaShell.Infrastructure.Tests` 全量 1566 通过 / 43 跳过(Unix/环境早退);`VelaShell.Tests` 定向(ZMODEM + Design 全组 + LocalizedKey / UnusedLocalizedKey + ConnectionProfileViewModel + SettingsBindingError + SettingsViewUi + ShortcutCatalog)170/170 通过。
+- **没验证的**:本机 WSL 未安装 `lrzsz`(`rz`/`sz`),未在真实 Linux 服务器或商业堡垒机上做端到端手工联调。
+- **文档**:仓库内 `feature-plan.md`、`README.md` / `README.en.md`、`manual.md` / `manual.en.md` §15.7 与 §23.1;velashell-docs 中英 `host/architecture.md`(§1、§2、§4)与 `host/settings-audit.md`(文件传输表 + §10 条件展示规则)。
+
 ## 419. 终端内搜索从当前视口起搜与体验优化 (#921, 2026-12-17)
 
 **来由**:#921 反馈终端搜索(`Ctrl+F`)每次都从回滚区第 0 行开始匹配并跳回开头,在历史较长时频繁来回拉滚动条。同时排查发现现有搜索不支持跨自动换行匹配、无大小写/全字/正则切换、`ShowHit` 无论命中是否已在屏内都强行重滚、跳进已折叠块不会自动展开、长会话回滚驱逐后高亮坐标漂移、且缺少 `F3`/`Shift+F3` 与选区自动预填。

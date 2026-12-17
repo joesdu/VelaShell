@@ -10883,6 +10883,66 @@ Open About and check for an update?</value></data>
   <data name="Sc_NoteDirectoryListPicked" xml:space="preserve">
     <value>In the cd folder list, after choosing with Down</value>
   </data>
+  <data name="SetTransfer_SectionZModem" xml:space="preserve">
+    <value>ZMODEM (In-Terminal)</value>
+  </data>
+  <data name="SetTransfer_ZModemEnable" xml:space="preserve">
+    <value>Enable ZMODEM (rz / sz)</value>
+  </data>
+  <data name="SetTransfer_ZModemEnableDesc" xml:space="preserve">
+    <value>// Detect rz/sz in SSH terminals for bastion hosts where SFTP is disabled; off by default to avoid accidental triggers, and can be overridden per SSH connection</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrl" xml:space="preserve">
+    <value>Escape all control characters</value>
+  </data>
+  <data name="SetTransfer_ZModemEscapeCtrlDesc" xml:space="preserve">
+    <value>// Enable ZMODEM ESCCTL escaping (equivalent to rz -e / sz -e) for bastion proxies or links sensitive to control bytes</value>
+  </data>
+  <data name="Profile_OverrideEnable" xml:space="preserve">
+    <value>Enable</value>
+  </data>
+  <data name="Profile_OverrideDisable" xml:space="preserve">
+    <value>Disable</value>
+  </data>
+  <data name="Profile_SshZModem" xml:space="preserve">
+    <value>ZMODEM in-terminal transfer (rz / sz)</value>
+  </data>
+  <data name="Profile_SshZModemHint" xml:space="preserve">
+    <value>Overrides the global ZMODEM setting for this SSH connection. Useful on bastion hosts that block SFTP; keep off on untrusted hosts to avoid unsolicited file prompts.</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrl" xml:space="preserve">
+    <value>ZMODEM escape all control characters</value>
+  </data>
+  <data name="Profile_SshZModemEscapeCtrlHint" xml:space="preserve">
+    <value>Escapes all control characters (ESCCTL) during ZMODEM transfers. Recommended when passing through bastion audit proxies or links that drop control bytes.</value>
+  </data>
+  <data name="Cmd_ZModemReceive" xml:space="preserve">
+    <value>ZMODEM: Receive Files Manually…</value>
+  </data>
+  <data name="Cmd_ZModemSend" xml:space="preserve">
+    <value>ZMODEM: Send Files Manually…</value>
+  </data>
+  <data name="Cmd_ZModemCancel" xml:space="preserve">
+    <value>ZMODEM: Cancel Active Transfer</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolder" xml:space="preserve">
+    <value>Choose folder to save ZMODEM files</value>
+  </data>
+  <data name="ZModem_ChooseDownloadFolderFor" xml:space="preserve">
+    <value>Choose folder to save "{0}"</value>
+  </data>
+  <data name="ZModem_ChooseUploadFiles" xml:space="preserve">
+    <value>Choose files to send via ZMODEM</value>
+  </data>
+  <data name="ZModem_WaitingRemoteReceive" xml:space="preserve">
+    <value>[ZMODEM] Waiting for remote sz… Press Ctrl+C or Ctrl+X to cancel.</value>
+  </data>
+  <data name="ZModem_WaitingRemoteSend" xml:space="preserve">
+    <value>[ZMODEM] Waiting for remote rz… Press Ctrl+C or Ctrl+X to cancel.</value>
+  </data>
+  <data name="ZModem_DisabledNotice" xml:space="preserve">
+    <value>ZMODEM is disabled for this session. Enable it in Settings → File Transfer or this connection's SSH options.</value>
+  </data>
   <data name="Term_SearchMatchCase" xml:space="preserve">
     <value>Match case</value>
   </data>

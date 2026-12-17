@@ -99,7 +99,7 @@ See [installation and first connection](manual.en.md#start) for the full walkthr
 
 ### Files and workspace
 
-- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation; SFTP tabs show the server's login banner.
+- **Transfers and sync**: SFTP and FTP / FTPS share the dual-pane browser and transfer queue; symbolic links, SHA-256-first directory comparison and remote synchronisation; SFTP tabs show the server's login banner; SSH terminals support opt-in ZMODEM (`rz` / `sz`, off by default with per-connection overrides and `ESCCTL` escaping for bastion hosts where SFTP is disabled).
 - **Remote editing**: the built-in editor highlights the current line, shows line and column in the status bar, and has a word-wrap toggle in the title bar.
 - **Bulk management**: JSON connection import / export with optional encrypted passwords, CSV editing, and imports from WinSCP / Xshell / OpenSSH configuration.
 - **Personalisation**: linked UI and terminal palettes, with 7 dark and 5 light UI themes; the interface follows the system language and falls back to English.
