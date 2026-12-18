@@ -6,6 +6,11 @@ namespace VelaShell.Docking.Model;
 /// </summary>
 public abstract class DockDocument : DockElement
 {
+    private string _baseTitle = string.Empty;
+    private int? _instanceNumber;
+    private string? _customTitle;
+    private bool _hasCustomTitle;
+
     /// <summary>文档的唯一标识,用于在工作区内定位与去重。</summary>
     public string Id { get; init; } = string.Empty;
 
@@ -13,11 +18,116 @@ public abstract class DockDocument : DockElement
     public string Title
     {
         get;
-        set => SetField(ref field, value);
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                OnTitleChanged();
+            }
+        }
     } = string.Empty;
 
+    /// <summary>该标签页是否允许用户在本次连接期间就地重命名(仅会话标签支持,工具面板与占位卡不支持)。</summary>
+    public virtual bool CanRename => false;
+
+    /// <summary>来源默认标题(如连接名、主机名或本地 Shell 名),不含自动序号与自定义标题。</summary>
+    internal string BaseTitle
+    {
+        get => _baseTitle.Length > 0 ? _baseTitle : Title;
+        set => _baseTitle = value ?? string.Empty;
+    }
+
+    /// <summary>同一连接多开时自动分配的稳定序号(首个标签为 null,第二个起为 2、3…;关闭不重排)。</summary>
+    internal int? InstanceNumber
+    {
+        get => _instanceNumber;
+        set => _instanceNumber = value is > 1 ? value : null;
+    }
+
+    /// <summary>用户本次连接期间显式指定的自定义标题;null 表示使用默认标题与序号。</summary>
+    internal string? CustomTitle => _customTitle;
+
     // 显式指定的标题即便恰好与原配置同名,也不跟随配置改名。
-    internal bool HasCustomTitle { get; set; }
+    /// <summary>是否拥有显式指定的自定义标题(手动重命名或外部 <c>-newtab</c> 传入)。</summary>
+    public bool HasCustomTitle
+    {
+        get => _hasCustomTitle;
+        internal set
+        {
+            if (SetField(ref _hasCustomTitle, value) && !value)
+            {
+                _customTitle = null;
+            }
+        }
+    }
+
+    /// <summary>一次性初始化三层标题状态并刷新显示 <see cref="Title" />。</summary>
+    internal void SetTitleState(string baseTitle, int? instanceNumber, string? customTitle)
+    {
+        _baseTitle = baseTitle ?? string.Empty;
+        _instanceNumber = instanceNumber is > 1 ? instanceNumber : null;
+        if (customTitle is { Length: > 0 })
+        {
+            _customTitle = customTitle;
+            SetField(ref _hasCustomTitle, true, nameof(HasCustomTitle));
+            Title = customTitle;
+        }
+        else
+        {
+            _customTitle = null;
+            SetField(ref _hasCustomTitle, false, nameof(HasCustomTitle));
+            Title = FormatDefaultTitle();
+        }
+    }
+
+    /// <summary>更新来源默认标题:已自定义标题时只记下新默认名(清空自定义后恢复到它),否则同步刷新显示标题。</summary>
+    internal void UpdateBaseTitle(string baseTitle)
+    {
+        _baseTitle = baseTitle ?? string.Empty;
+        if (!HasCustomTitle)
+        {
+            Title = FormatDefaultTitle();
+        }
+    }
+
+    /// <summary>设置或清除本次连接有效的自定义标题(传入 null / 空串恢复默认标题与序号)。</summary>
+    internal void SetCustomTitle(string? customTitle)
+    {
+        if (_baseTitle.Length == 0)
+        {
+            _baseTitle = Title;
+        }
+        if (customTitle is { Length: > 0 })
+        {
+            _customTitle = customTitle;
+            SetField(ref _hasCustomTitle, true, nameof(HasCustomTitle));
+            Title = customTitle;
+        }
+        else
+        {
+            _customTitle = null;
+            SetField(ref _hasCustomTitle, false, nameof(HasCustomTitle));
+            Title = FormatDefaultTitle();
+        }
+    }
+
+    /// <summary>在占位文档交接给真实文档时完整搬运三层标题状态。</summary>
+    internal void CopyTitleStateFrom(DockDocument source)
+    {
+        _baseTitle = source._baseTitle;
+        _instanceNumber = source._instanceNumber;
+        _customTitle = source._customTitle;
+        SetField(ref _hasCustomTitle, source._hasCustomTitle, nameof(HasCustomTitle));
+        Title = source.Title;
+    }
+
+    /// <summary><see cref="Title" /> 变更时的子类扩展钩子(例如刷新依赖标题的提示文本)。</summary>
+    protected virtual void OnTitleChanged()
+    {
+    }
+
+    private string FormatDefaultTitle() =>
+        _instanceNumber is > 1 ? $"{_baseTitle} #{_instanceNumber}" : _baseTitle;
 
     /// <summary>是否允许用户关闭该文档标签,默认允许。</summary>
     public bool CanClose { get; init; } = true;

@@ -1503,6 +1503,9 @@
   <data name="Cmd_CloneSession" xml:space="preserve">
     <value>複製工作階段</value>
   </data>
+  <data name="Cmd_RenameTab" xml:space="preserve">
+    <value>重新命名分頁</value>
+  </data>
   <data name="Cmd_CloseCurrentSession" xml:space="preserve">
     <value>關閉目前工作階段</value>
   </data>
@@ -2198,6 +2201,12 @@
   </data>
   <data name="Dock_PinTab" xml:space="preserve">
     <value>固定分頁</value>
+  </data>
+  <data name="Dock_RenameTab" xml:space="preserve">
+    <value>重新命名…</value>
+  </data>
+  <data name="Dock_ResetTabTitle" xml:space="preserve">
+    <value>還原預設名稱</value>
   </data>
   <data name="Dock_UnpinTab" xml:space="preserve">
     <value>取消固定分頁</value>

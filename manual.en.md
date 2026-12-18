@@ -1352,6 +1352,7 @@ These are factory defaults; customized bindings in Settings take precedence. Glo
 | Clone current session | Ctrl+Shift+N | Cloneable session |
 | Settings / Command Palette | Ctrl+, / Ctrl+P | Ctrl+K is not the palette binding |
 | Close current / all tabs | Ctrl+W / Ctrl+Shift+W | Confirmations/pinning apply |
+| Rename tab | Ctrl+Shift+R | Session tabs only, for the current connection; submit empty or right-click "Reset Tab Name" to restore |
 | Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab | Current tab group |
 | Tab 1–8 / last tab | Ctrl+Alt+1…8 / Ctrl+Alt+9 | Current strip, not global split numbering |
 | Horizontal / vertical split | Ctrl+Shift+D / Ctrl+Shift+S | Docking workspace |

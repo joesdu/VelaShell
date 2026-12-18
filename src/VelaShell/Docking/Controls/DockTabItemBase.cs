@@ -3,9 +3,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Core.Resources;
 using VelaShell.Docking.Model;
+using VelaShell.Views;
 
 namespace VelaShell.Docking.Controls;
 
@@ -27,9 +29,19 @@ public abstract class DockTabItemBase : UserControl
     /// 横排停在顶部还是底部由设置「标签栏位置」定,这一项的文字跟着它在「顶部」「底部」之间换。
     /// </summary>
     internal const string HorizontalTabsMenuItemName = "HorizontalTabsMenuItem";
+    internal const string TitleTextName = "TitleText";
+    internal const string TitleEditorName = "TitleEditor";
 
     private DockGroupControl? _owner;
+    private DockWorkspace? _hookedWorkspace;
     private ContextMenu? _hookedMenu;
+    private TextBlock? _titleText;
+    private TextBox? _titleEditor;
+    private bool _isEditingTitle;
+    private bool _editorGotFocus;
+
+    /// <summary>该标签页当前是否处于标题就地编辑态(#927)。</summary>
+    public bool IsEditingTitle => _isEditingTitle;
 
     /// <summary>经数据上下文绑定到本标签的文档。</summary>
     protected DockDocument? Document => DataContext as DockDocument;
@@ -38,7 +50,7 @@ public abstract class DockTabItemBase : UserControl
     /// <summary>包含本标签的停靠组。</summary>
     protected DockGroup? Group => _owner?.Group;
 
-    /// <summary>定位所属组控件,并订阅激活文档变更。</summary>
+    /// <summary>定位所属组控件,并订阅激活文档变更与重命名请求。</summary>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -47,8 +59,18 @@ public abstract class DockTabItemBase : UserControl
         {
             group.PropertyChanged += OnGroupPropertyChanged;
         }
+        _hookedWorkspace = Workspace;
+        _hookedWorkspace?.RenameRequested += OnWorkspaceRenameRequested;
         _hookedMenu = ContextMenu;
         _hookedMenu?.Opening += OnContextMenuOpening;
+        _titleText = this.FindControl<TextBlock>(TitleTextName);
+        _titleEditor = this.FindControl<TextBox>(TitleEditorName);
+        if (_titleEditor is not null)
+        {
+            _titleEditor.AddHandler(KeyDownEvent, OnTitleEditorKeyDown, RoutingStrategies.Tunnel);
+            _titleEditor.GotFocus += OnTitleEditorGotFocus;
+            _titleEditor.LostFocus += OnTitleEditorLostFocus;
+        }
         UpdateSelected();
     }
 
@@ -56,10 +78,24 @@ public abstract class DockTabItemBase : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        if (_isEditingTitle)
+        {
+            FinishRename(restoreFocus: false);
+        }
+        if (_titleEditor is not null)
+        {
+            _titleEditor.RemoveHandler(KeyDownEvent, OnTitleEditorKeyDown);
+            _titleEditor.GotFocus -= OnTitleEditorGotFocus;
+            _titleEditor.LostFocus -= OnTitleEditorLostFocus;
+            _titleEditor = null;
+        }
+        _titleText = null;
         if (_owner?.Group is { } group)
         {
             group.PropertyChanged -= OnGroupPropertyChanged;
         }
+        _hookedWorkspace?.RenameRequested -= OnWorkspaceRenameRequested;
+        _hookedWorkspace = null;
         _hookedMenu?.Opening -= OnContextMenuOpening;
         _hookedMenu = null;
         _owner = null;
@@ -108,10 +144,14 @@ public abstract class DockTabItemBase : UserControl
         return null;
     }
 
-    /// <summary>左键单击激活文档,按下时发起拖拽。</summary>
+    /// <summary>左键单击激活文档,按下时发起拖拽;处于就地重命名态时放行给输入框,不触发拖拽与中键关闭。</summary>
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (_isEditingTitle)
+        {
+            return;
+        }
         if (Document is not { } document || Workspace is not { } workspace)
         {
             return;
@@ -168,6 +208,128 @@ public abstract class DockTabItemBase : UserControl
     protected void PinTab_Click(object? sender, RoutedEventArgs e) => Workspace?.SetPinned(Document!, pinned: true);
     /// <summary>取消固定当前标签(右键菜单,或固定标签上替代 × 的那枚图钉)。</summary>
     protected void UnpinTab_Click(object? sender, RoutedEventArgs e) => Workspace?.SetPinned(Document!, pinned: false);
+    /// <summary>启动当前会话标签的就地重命名(#927)。</summary>
+    protected void RenameTab_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Document is { CanRename: true } document)
+        {
+            Workspace?.RequestRename(document);
+        }
+    }
+    /// <summary>清除当前会话标签的自定义标题,恢复为默认名与既有序号(#927)。</summary>
+    protected void ResetTabTitle_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Document is { CanRename: true } document)
+        {
+            Workspace?.ResetTitle(document);
+        }
+    }
+
+    /// <summary>进入标签头就地重命名态:藏起标题文本与工具提示,展开单行输入框并全选当前标题。</summary>
+    public void BeginRename()
+    {
+        if (Document is not { CanRename: true } document
+            || _titleText is null
+            || _titleEditor is null
+            || _isEditingTitle)
+        {
+            return;
+        }
+        _isEditingTitle = true;
+        _editorGotFocus = false;
+        (_hookedWorkspace ?? Workspace)?.SetRenamingTab(this, renaming: true);
+        _titleEditor.Text = document.HasCustomTitle ? (document.CustomTitle ?? document.Title) : document.Title;
+        _titleText.IsVisible = false;
+        _titleEditor.IsVisible = true;
+        // 右键菜单关闭后会把焦点还给先前的控件;延后到 Input 优先级再聚焦,避免菜单收起时误触发 LostFocus。
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_isEditingTitle || _titleEditor is null || !_titleEditor.IsVisible)
+            {
+                return;
+            }
+            _titleEditor.Focus();
+            _titleEditor.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    /// <summary>提交当前输入框中的标题(留空即恢复默认)并退出就地重命名态。</summary>
+    public void CommitRename()
+    {
+        if (!_isEditingTitle || Document is not { } document || _titleEditor is null)
+        {
+            return;
+        }
+        string? text = _titleEditor.Text;
+        DockWorkspace? workspace = _hookedWorkspace ?? Workspace;
+        FinishRename(restoreFocus: true);
+        workspace?.CommitRename(document, text);
+    }
+
+    /// <summary>取消就地重命名,保持原标题不变。</summary>
+    public void CancelRename()
+    {
+        if (!_isEditingTitle)
+        {
+            return;
+        }
+        FinishRename(restoreFocus: true);
+    }
+
+    private void OnWorkspaceRenameRequested(DockDocument target)
+    {
+        if (ReferenceEquals(target, Document))
+        {
+            BeginRename();
+        }
+    }
+
+    private void OnTitleEditorGotFocus(object? sender, FocusChangedEventArgs e) => _editorGotFocus = true;
+
+    private void OnTitleEditorLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_isEditingTitle && _editorGotFocus)
+        {
+            CommitRename();
+        }
+    }
+
+    private void OnTitleEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!_isEditingTitle)
+        {
+            return;
+        }
+        if (e.Key == Key.Enter)
+        {
+            CommitRename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CancelRename();
+            e.Handled = true;
+        }
+    }
+
+    private void FinishRename(bool restoreFocus)
+    {
+        _isEditingTitle = false;
+        _editorGotFocus = false;
+        if (_titleEditor is not null)
+        {
+            _titleEditor.IsVisible = false;
+        }
+        if (_titleText is not null)
+        {
+            _titleText.IsVisible = true;
+        }
+        (_hookedWorkspace ?? Workspace)?.SetRenamingTab(this, renaming: false);
+        if (restoreFocus && TopLevel.GetTopLevel(this) is MainWindow main)
+        {
+            main.RestoreFocusAfterTabRename();
+        }
+    }
 
     /// <summary>切换「多行显示标签页」:整个工作区一起变,宿主负责写回设置。</summary>
     protected void ToggleMultiRowTabs_Click(object? sender, RoutedEventArgs e)

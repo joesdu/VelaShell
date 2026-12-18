@@ -36,7 +36,14 @@ public class ResourceMonitorViewModel(ISessionMetricsService metricsService, Gui
     public Guid SessionId { get; } = sessionId;
 
     /// <summary>会话主机名,显示在面板标题处。</summary>
-    public string HostName { get; } = hostName;
+    public string HostName
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = hostName;
+
+    /// <summary>标签标题变更(配置改名或手动重命名)时同步刷新悬停卡片标题。</summary>
+    internal void UpdateHostName(string hostName) => HostName = hostName;
 
     /// <summary>为 false 时显示 "数据不可用" 占位符(已断开连接 / 非 Linux 主机)。</summary>
     public bool IsAvailable

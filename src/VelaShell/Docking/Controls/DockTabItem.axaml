@@ -132,6 +132,15 @@
       <MenuItem Header="{loc:Localize Dock_CloseLeft}" Click="CloseLeft_Click" />
       <MenuItem Header="{loc:Localize Dock_CloseRight}" Click="CloseRight_Click" />
       <Separator />
+      <!-- 就地重命名标签页(#927):本次连接有效;清空提交或点「恢复默认名称」还原来源名与序号。 -->
+      <MenuItem Header="{loc:Localize Dock_RenameTab}" Click="RenameTab_Click">
+        <MenuItem.Icon>
+          <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.pencil}"
+                         Foreground="{DynamicResource VelaTextTertiary}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem Header="{loc:Localize Dock_ResetTabTitle}" Click="ResetTabTitle_Click"
+                IsVisible="{Binding HasCustomTitle}" />
       <!-- 固定 / 取消固定(#521):两项按状态二选一显示,与 Visual Studio 的「固定选项卡」同一口径。 -->
       <MenuItem Header="{loc:Localize Dock_PinTab}" Click="PinTab_Click" IsVisible="{Binding !IsPinned}">
         <MenuItem.Icon>
@@ -258,19 +267,26 @@
            Tip 绑定 VM 而非直接内嵌视图:直接内嵌会在每个标签创建时就 eager 实例化
            整个 ResourceMonitorView(磁盘列表 + 进度条 + 十余条活绑定),N 个标签
            N 份常驻;改为 DataTemplate 后视图只在首次悬停弹出时才构造。 -->
-      <TextBlock Grid.Column="1"
-                 Text="{Binding Title}"
-                 TextTrimming="CharacterEllipsis"
-                 VerticalAlignment="Center"
-                 ToolTip.ShowDelay="400"
-                 ToolTip.Placement="Pointer"
-                 ToolTip.Tip="{Binding Terminal.ResourceMonitor}">
-        <TextBlock.DataTemplates>
-          <DataTemplate DataType="vm:ResourceMonitorViewModel">
-            <views:ResourceMonitorView />
-          </DataTemplate>
-        </TextBlock.DataTemplates>
-      </TextBlock>
+      <Panel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock x:Name="TitleText"
+                   Text="{Binding Title}"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center"
+                   ToolTip.ShowDelay="400"
+                   ToolTip.Placement="Pointer"
+                   ToolTip.Tip="{Binding Terminal.ResourceMonitor}">
+          <TextBlock.DataTemplates>
+            <DataTemplate DataType="vm:ResourceMonitorViewModel">
+              <views:ResourceMonitorView />
+            </DataTemplate>
+          </TextBlock.DataTemplates>
+        </TextBlock>
+        <TextBox x:Name="TitleEditor"
+                 Classes="tab-title-editor"
+                 IsVisible="False"
+                 MaxLength="64"
+                 AutomationProperties.Name="{loc:Localize Dock_RenameTab}" />
+      </Panel>
 
       <!-- 关闭 x:11px lucide,与 11px 标题安静并排。固定的标签换成一枚图钉,点它取消固定 ——
            中键与批量关闭都绕开固定标签,这里若还留着 ×,图钉就只剩个装饰。 -->

@@ -126,6 +126,64 @@ public sealed class DockWorkspace : DockElement
     /// </remarks>
     public event Action<DockDocument, DockDocument>? DocumentReplaced;
 
+    private readonly HashSet<object> _activeRenamers = [];
+
+    /// <summary>请求对某个支持重命名的标签进入就地编辑态(#927)。</summary>
+    public event Action<DockDocument>? RenameRequested;
+
+    /// <summary>用户在标签头就地编辑框里提交新名称(或清空恢复默认)时触发。</summary>
+    public event Action<DockDocument, string?>? RenameCommitted;
+
+    /// <summary>用户通过右键菜单请求恢复标签默认名称时触发。</summary>
+    public event Action<DockDocument>? RenameResetRequested;
+
+    /// <summary>是否有任意标签正在进行就地重命名;用于暂挂主窗口 <c>KeyBindings</c>,避免编辑时误触快捷键。</summary>
+    public bool IsRenamingTab => _activeRenamers.Count > 0;
+
+    /// <summary><see cref="IsRenamingTab" /> 切换时触发。</summary>
+    public event Action<bool>? IsRenamingTabChanged;
+
+    /// <summary>请求对指定会话标签启动就地重命名(先激活该标签再通知标签控件切入编辑态)。</summary>
+    public void RequestRename(DockDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!document.CanRename)
+        {
+            return;
+        }
+        ActivateDocument(document);
+        RenameRequested?.Invoke(document);
+    }
+
+    internal void CommitRename(DockDocument document, string? rawTitle)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        RenameCommitted?.Invoke(document, rawTitle);
+    }
+
+    internal void ResetTitle(DockDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        RenameResetRequested?.Invoke(document);
+    }
+
+    internal void SetRenamingTab(object owner, bool renaming)
+    {
+        bool before = IsRenamingTab;
+        if (renaming)
+        {
+            _activeRenamers.Add(owner);
+        }
+        else
+        {
+            _activeRenamers.Remove(owner);
+        }
+        if (before != IsRenamingTab)
+        {
+            IsRenamingTabChanged?.Invoke(IsRenamingTab);
+        }
+    }
+
     /// <summary>
     /// 新文档落点的外部裁决:返回 null 时按默认规则(见 <see cref="TargetGroupForNewDocument" />)。
     /// </summary>
