@@ -6,10 +6,10 @@
     <!-- Avalonia UI。plugins/ 下的插件只在编译期引用 Avalonia / Avalonia.AvaloniaEdit
          (运行时回落到宿主这份),那两个版本号必须与这里逐字一致 —— 改这里就得同步改
          plugins/VelaShell.Plugin.Ai/VelaShell.Plugin.Ai.csproj。 -->
-    <PackageVersion Include="Avalonia" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
     <!--<PackageVersion Include="Avalonia.Wayland" Version="12.1.3" />-->
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
@@ -19,16 +19,16 @@
     <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),
          Serilog 只在 VelaShell.Infrastructure 装配落盘管道。 -->
     <PackageVersion Include="ReactiveUI.Binding.Avalonia" Version="12.2.0" />
-    <PackageVersion Include="Serilog" Version="4.4.3-dev-02523" />
-    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.2-dev-02523" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.1-dev-02523" />
+    <PackageVersion Include="Serilog" Version="4.4.3-dev-02525" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.2-dev-02525" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.1-dev-02525" />
     <!-- 其它 -->
     <PackageVersion Include="ReactiveUI" Version="28.1.0" />
-    <PackageVersion Include="LiveMarkdown.Avalonia" Version="3.1.0" />
+    <PackageVersion Include="LiveMarkdown.Avalonia" Version="3.2.0" />
     <!-- MMDB 读取器(Apache 2.0)。只是格式读取库,不绑定 MaxMind 的数据 ——
          我们配的是 DB-IP Lite City(CC BY 4.0),同一格式。 -->
     <PackageVersion Include="MaxMind.Db" Version="5.3.0" />
-    <PackageVersion Include="SonnetDB.Core" Version="5.2.0" />
+    <PackageVersion Include="SonnetDB.Core" Version="5.3.0" />
     <!-- BouncyCastle(MIT 改写版许可,与商业授权不冲突)。两个使用者:
          ①VelaShell.Ssh:BCL 缺失的密码学原语(raw ChaCha20、Poly1305、Ed25519、X25519、sntrup761、Argon2id…),
          是那个库唯一的运行时依赖。宿主的密钥生成(SshKeyService)曾经直接拿它现造 Ed25519,
