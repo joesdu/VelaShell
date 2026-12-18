@@ -237,8 +237,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 替它转述一遍只是把同一件事写两处。
     /// </remarks>
     public StatusMetricsPoller StatusMetrics { get; }
-    private DispatcherTimer? _fontSizePersistDebounce;
-    private int _pendingFontSize;
 
     /// <summary>
     /// 用可选注入的各项服务构造主窗口视图模型:装配命令补全、停靠工作区、侧边栏/标签栏/状态栏、
@@ -1309,8 +1307,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             )
         );
 
-        // 字号缩放:与 Ctrl+滚轮同源(都走 VelaTerminalControl.AdjustFontSize → FontSizeChanged),
-        // 因此缩放结果会跟着现有那条链路持久化,不需要第二套。
+        // 字号缩放:与 Ctrl+滚轮同源(都走 VelaTerminalControl.AdjustFontSize),
+        // 仅作用于当前标签的运行期临时缩放,不覆写 AppSettings.TerminalFontSize ——
+        // 否则设置里的基准字号会被缩放结果覆盖,Ctrl+0 / 重置字号无从恢复(#926)。
         Commands.Register(
             new(
                 "view.zoom.in",
@@ -1334,7 +1333,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 "view.zoom.reset",
                 Strings.Get("Cmd_ZoomReset"),
                 Strings.Get("CmdCat_Edit"),
-                () => ActiveTerminalControl?.ResetFontSize(_latestSettings?.TerminalFontSize ?? 14),
+                () =>
+                {
+                    if (ActiveTerminalControl is { } control)
+                    {
+                        control.ResetFontSize(_latestSettings?.TerminalFontSize ?? control.BaseFontSize);
+                    }
+                },
                 () => ActiveTerminalControl is not null
             )
         );
@@ -7490,62 +7495,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             // 侧栏右键菜单改动 → 持久化(-= 再 += 保证单次订阅,即使本方法重入)。
             control.GutterOptionsChanged -= OnGutterOptionsChanged;
             control.GutterOptionsChanged += OnGutterOptionsChanged;
-            // Ctrl+滚轮缩放字号 → 持久化(同上,单次订阅)。
-            control.FontSizeChanged -= OnTerminalFontSizeChanged;
-            control.FontSizeChanged += OnTerminalFontSizeChanged;
         }
         ApplyLiveTerminalSettings(emulator, settings, forceUtf8, profile);
-    }
-
-    /// <summary>
-    /// Ctrl+滚轮缩放字号后写回设置(400ms 尾沿合并:连续滚动只保存一次);
-    /// SaveSettingsAsync 会广播到所有已打开标签,使各标签字号保持一致。
-    /// </summary>
-    private void OnTerminalFontSizeChanged(double size)
-    {
-        if (_settingsService is null)
-        {
-            return;
-        }
-        _pendingFontSize = (int)Math.Round(size);
-        if (_fontSizePersistDebounce is null)
-        {
-            _fontSizePersistDebounce = new() { Interval = TimeSpan.FromMilliseconds(400) };
-            _fontSizePersistDebounce.Tick += (_, _) =>
-            {
-                _fontSizePersistDebounce.Stop();
-                PersistTerminalFontSize(_pendingFontSize);
-            };
-        }
-        _fontSizePersistDebounce.Stop();
-        _fontSizePersistDebounce.Start();
-    }
-
-    private void PersistTerminalFontSize(int size)
-    {
-        if (_settingsService is null)
-        {
-            return;
-        }
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                AppSettings settings = await _settingsService
-                    .GetSettingsAsync()
-                    .ConfigureAwait(false);
-                if (settings.TerminalFontSize == size)
-                {
-                    return;
-                }
-                settings.TerminalFontSize = size;
-                await _settingsService.SaveSettingsAsync(settings).ConfigureAwait(false);
-            }
-            catch
-            {
-                // 写回失败只影响下次启动的初始值,不打断当前会话。
-            }
-        });
     }
 
     /// <summary>侧栏右键菜单切换部件后写回设置;SaveSettingsAsync 会广播到所有已打开标签,保持一致。</summary>

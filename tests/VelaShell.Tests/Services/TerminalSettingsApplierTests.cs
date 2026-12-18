@@ -198,4 +198,52 @@ public sealed class TerminalSettingsApplierTests
 
             Assert.AreEqual(applied, control.FontFamily);
         });
+
+    [TestMethod]
+    public void ReapplyingSettingsWithUnchangedFontSize_PreservesTemporaryZoom() =>
+        OnUi(() =>
+        {
+            // 临时缩放(Ctrl+=/Ctrl+-/Ctrl+滚轮)只改当前显示字号,不动基准字号;
+            // 此后保存其他设置(例如开行号、换主题)重新刷设置时,不能把临时缩放冲回基准(#926)。
+            using var control = new VelaTerminalControl();
+            TerminalSettingsApplier.Apply(control, new() { TerminalFontSize = 15 }, Theme());
+            Assert.AreEqual(15, control.BaseFontSize);
+            Assert.AreEqual(15, control.FontSize);
+
+            control.AdjustFontSize(3);
+            Assert.AreEqual(18, control.FontSize);
+            Assert.AreEqual(15, control.BaseFontSize);
+
+            TerminalSettingsApplier.Apply(
+                control,
+                new() { TerminalFontSize = 15, TerminalBehavior = new() { ShowLineNumber = true } },
+                Theme());
+
+            Assert.IsTrue(control.ShowLineNumber);
+            Assert.AreEqual(18, control.FontSize, "设置字号未变时应保留临时缩放");
+
+            control.ResetFontSize();
+            Assert.AreEqual(15, control.FontSize, "重置字号应回到基准字号");
+        });
+
+    [TestMethod]
+    public void ChangingFontSizeInSettings_UpdatesBaseAndEffectiveFontSize() =>
+        OnUi(() =>
+        {
+            using var control = new VelaTerminalControl();
+            TerminalSettingsApplier.Apply(control, new() { TerminalFontSize = 15 }, Theme());
+            control.AdjustFontSize(3);
+            Assert.AreEqual(18, control.FontSize);
+
+            TerminalSettingsApplier.Apply(control, new() { TerminalFontSize = 17 }, Theme());
+
+            Assert.AreEqual(17, control.BaseFontSize);
+            Assert.AreEqual(17, control.FontSize, "设置页显式修改字号时应立刻应用新字号");
+
+            control.AdjustFontSize(-2);
+            Assert.AreEqual(15, control.FontSize);
+
+            control.ResetFontSize();
+            Assert.AreEqual(17, control.FontSize, "此后重置应回到新的设置字号");
+        });
 }
