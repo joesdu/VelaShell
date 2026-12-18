@@ -1832,6 +1832,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// <summary>当前组字串(输入法未提交的文本),未在组字时为 null。</summary>
     internal string? PreeditTextForTest { get; private set; }
 
+    /// <summary>输入法当前是否处于组字(存在未提交预编辑文本)状态。</summary>
+    public bool IsImeComposing => PreeditTextForTest is { Length: > 0 };
+
     /// <summary>组字串内插入点所在的列偏移(自光标列起算)。</summary>
     internal int PreeditCaretColumnForTest { get; private set; }
 

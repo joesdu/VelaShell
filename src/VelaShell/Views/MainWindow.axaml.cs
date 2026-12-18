@@ -248,6 +248,7 @@ public partial class MainWindow : Window
         // 后者由 KeyboardDevice 在路由事件分发之前无条件匹配,一旦登记就永远从终端手里抢走 ——
         // 而 Alt+方向在 zsh(向前/向后一个词)与 fish 里都是有人绑的。这里只在确实分屏时吃掉。
         AddHandler(KeyDownEvent, OnPaneNavigationKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnZoomImeFallbackKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         HookFocusThrottling();
         // 主题(暗/亮)切换时,按新主题色重建背景令牌覆盖画刷。否则之前设的覆盖仍持旧主题色、
         // 一直 shadow 掉换主题后的令牌值,导致终端/SFTP/侧栏等背景停在旧色,须再动一次滑杆才同步。
@@ -2377,5 +2378,28 @@ public partial class MainWindow : Window
         }
         vm.RunCommand.Execute(commandId).Subscribe();
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// 中文输入法(非组字状态)把 <c>Ctrl+0</c> / <c>Ctrl+=</c> / <c>Ctrl+-</c> 报成
+    /// <see cref="Avalonia.Input.Key.ImeProcessed" /> 时,按物理键回退匹配当前生效的缩放/重置键位。
+    /// 锁屏、正在组字或焦点在文本输入框内时一律让路。
+    /// </summary>
+    private void OnZoomImeFallbackKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key != Avalonia.Input.Key.ImeProcessed
+            || DataContext is not MainWindowViewModel vm
+            || vm.IsLockScreenVisible
+            || vm.IsActiveTerminalImeComposing
+            || FilePaneKeys.IsInTextBox(e.Source))
+        {
+            return;
+        }
+        ShortcutKeymap keymap = _keymapService?.Current ?? ShortcutKeymap.Default;
+        if (ShortcutKeyBindings.ResolveZoomCommandForImeFallback(keymap, e) is { } commandId
+            && vm.ExecuteShortcut(commandId))
+        {
+            e.Handled = true;
+        }
     }
 }

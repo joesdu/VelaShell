@@ -690,6 +690,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     private VelaTerminalControl? ActiveTerminalControl =>
         ActiveTerminalTab?.TerminalEmulator.Control as VelaTerminalControl;
 
+    /// <summary>当前活动终端是否正处于输入法组字状态。</summary>
+    internal bool IsActiveTerminalImeComposing => ActiveTerminalControl?.IsImeComposing == true;
+
     /// <summary>Ctrl+P 命令面板浮层。</summary>
     public CommandPaletteViewModel CommandPalette { get; }
 

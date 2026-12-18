@@ -1,4 +1,7 @@
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.TextInput;
 using Avalonia.Threading;
 using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
@@ -143,6 +146,64 @@ public sealed class TerminalFontZoomTests
             Assert.AreEqual(15, second.FontSize);
             Assert.AreEqual(15, first.FontSize);
         });
+
+    [TestMethod]
+    public Task WindowKeyBindings_ZoomAndResetViaMainRowAndNumpadKeys() =>
+        _session.RunOnUiAsync(async () =>
+        {
+            var settingsService = new MemorySettingsService(new AppSettings { TerminalFontSize = 16 });
+            using var control = new VelaTerminalControl();
+            var vm = new MainWindowViewModel(
+                terminalEmulatorFactory: () => control,
+                settingsService: settingsService);
+            await vm.InitializeAsync();
+            await vm.OpenLocalTerminalAsync(DeferredShell(), workingDirectory: null, deferElevation: true);
+
+            var window = new Window { Content = control };
+            ShortcutKeyBindings.Apply(window.KeyBindings, ShortcutKeymap.Default, vm.ShortcutCommand);
+            window.Show();
+            control.Focus();
+            try
+            {
+                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control);
+                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control | RawInputModifiers.Shift);
+                Press(window, Key.Add, PhysicalKey.NumPadAdd, RawInputModifiers.Control);
+                Assert.AreEqual(19, control.FontSize);
+
+                Press(window, Key.NumPad0, PhysicalKey.NumPad0, RawInputModifiers.Control);
+                Assert.AreEqual(16, control.FontSize, "小键盘 Ctrl+0 应重置到设置字号");
+
+                Press(window, Key.Subtract, PhysicalKey.NumPadSubtract, RawInputModifiers.Control);
+                Press(window, Key.OemMinus, PhysicalKey.Minus, RawInputModifiers.Control);
+                Assert.AreEqual(14, control.FontSize);
+
+                Press(window, Key.D0, PhysicalKey.Digit0, RawInputModifiers.Control);
+                Assert.AreEqual(16, control.FontSize, "主键盘 Ctrl+0 应重置到设置字号");
+
+                Assert.IsFalse(control.IsImeComposing);
+                TextInputMethodClientRequestedEventArgs imeReq = new()
+                {
+                    RoutedEvent = InputElement.TextInputMethodClientRequestedEvent,
+                };
+                control.RaiseEvent(imeReq);
+                Assert.IsNotNull(imeReq.Client);
+                imeReq.Client.SetPreeditText("ni");
+                Assert.IsTrue(control.IsImeComposing, "组字期间应识别为正在组字以避让 IME 兜底");
+                imeReq.Client.SetPreeditText(null);
+                Assert.IsFalse(control.IsImeComposing);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    private static void Press(Window window, Key key, PhysicalKey physical, RawInputModifiers modifiers)
+    {
+        window.KeyPress(key, modifiers, physical, null);
+        window.KeyRelease(key, modifiers, physical, null);
+        Dispatcher.UIThread.RunJobs();
+    }
 
     private static async Task WaitForUiConditionAsync(Func<bool> condition)
     {
