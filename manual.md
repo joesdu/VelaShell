@@ -1381,7 +1381,7 @@ VelaShell.exe -f "C:\Temp\session.xsh"
 | 断线重连 | Enter / Ctrl+R | 仅断开态 |
 | 关断开标签 | Esc | 仅断开覆盖层显示时 |
 | 清屏 | Ctrl+Shift+K | 不是填共享密码 |
-| 放大/缩小/重置 | Ctrl+= / Ctrl+- / Ctrl+0 | Ctrl+- 占 ^_，可用 Ctrl+Shift+- 送该控制字符 |
+| 放大/缩小/重置 | Ctrl+= / Ctrl+- / Ctrl+0 | 兼容主键盘 Ctrl++ 与小键盘 Ctrl++ / Ctrl+- / Ctrl+0；Ctrl+- 占 ^_，可用 Ctrl+Shift+- 送该控制字符 |
 | 打开建议 | Alt+Enter | 命令建议 |
 | 选择/采用建议 | ↑↓ / Enter | 建议弹层已开 |
 | 收起建议 | Esc、Ctrl+C、点击正文 | 后两者同时继续正常输入/点击 |

@@ -129,6 +129,102 @@ public sealed class ShortcutKeyBindingsUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>
+    /// 字号缩放伴随键位(#926):主键盘与小键盘的 <c>Ctrl+0</c> / <c>Ctrl+=</c> / <c>Ctrl++</c> / <c>Ctrl+-</c>
+    /// 全部生效;<c>Ctrl+Shift+-</c> 仍透传给终端发 <c>^_</c>;解绑或被别的命令占走时伴随键位一并让路。
+    /// </summary>
+    [TestMethod]
+    public void ZoomShortcuts_SupportNumpadAndShiftedPlus_AndRespectUnbindAndRebind()
+    {
+        _session.Dispatch(() =>
+        {
+            var executed = new List<string>();
+            var probe = new KeyProbe();
+            var window = new Window { Content = probe };
+            ShortcutKeyBindings.Apply(window.KeyBindings, ShortcutKeymap.Default, new RecordingCommand(executed));
+            window.Show();
+            probe.Focus();
+            try
+            {
+                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control);
+                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control | RawInputModifiers.Shift);
+                Press(window, Key.Add, PhysicalKey.NumPadAdd, RawInputModifiers.Control);
+                Press(window, Key.OemMinus, PhysicalKey.Minus, RawInputModifiers.Control);
+                Press(window, Key.Subtract, PhysicalKey.NumPadSubtract, RawInputModifiers.Control);
+                Press(window, Key.D0, PhysicalKey.Digit0, RawInputModifiers.Control);
+                Press(window, Key.NumPad0, PhysicalKey.NumPad0, RawInputModifiers.Control);
+                Press(window, Key.OemMinus, PhysicalKey.Minus, RawInputModifiers.Control | RawInputModifiers.Shift);
+
+                Assert.AreSequenceEqual(
+                    [
+                        "view.zoom.in",
+                        "view.zoom.in",
+                        "view.zoom.in",
+                        "view.zoom.out",
+                        "view.zoom.out",
+                        "view.zoom.reset",
+                        "view.zoom.reset",
+                    ],
+                    executed);
+                Assert.AreSequenceEqual([Key.OemMinus], probe.Received, "Ctrl+Shift+- 必须保留给终端发送 ^_");
+
+                // 解绑 view.zoom.reset:主键盘与小键盘 Ctrl+0 都应原样落回终端。
+                executed.Clear();
+                probe.Received.Clear();
+                var unbound = new ShortcutKeymap(new Dictionary<string, string> { ["view.zoom.reset"] = "" }, isMacOS: false);
+                ShortcutKeyBindings.Apply(window.KeyBindings, unbound, new RecordingCommand(executed));
+
+                Press(window, Key.D0, PhysicalKey.Digit0, RawInputModifiers.Control);
+                Press(window, Key.NumPad0, PhysicalKey.NumPad0, RawInputModifiers.Control);
+
+                Assert.IsEmpty(executed, "解绑后主键盘与小键盘 Ctrl+0 都不应再触发重置");
+                Assert.AreSequenceEqual([Key.D0, Key.NumPad0], probe.Received);
+
+                // 别的命令显式绑到 Ctrl+NumPad0 时,伴随绑定必须让路。
+                executed.Clear();
+                probe.Received.Clear();
+                var claimed = new ShortcutKeymap(new Dictionary<string, string> { ["session.close"] = "Ctrl+NumPad0" }, isMacOS: false);
+                ShortcutKeyBindings.Apply(window.KeyBindings, claimed, new RecordingCommand(executed));
+
+                Press(window, Key.NumPad0, PhysicalKey.NumPad0, RawInputModifiers.Control);
+                Press(window, Key.D0, PhysicalKey.Digit0, RawInputModifiers.Control);
+
+                Assert.AreSequenceEqual(["session.close", "view.zoom.reset"], executed);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// <summary>中文输入法将缩放快捷键报成 <see cref="Key.ImeProcessed" /> 时,按物理键兜底还原且遵守当前键位表。</summary>
+    [TestMethod]
+    public void ZoomImeFallback_ResolvesPhysicalKeyWhenImeProcessed_AndRespectsOverrides()
+    {
+        static KeyEventArgs Ime(PhysicalKey physical, KeyModifiers mods) =>
+            new() { Key = Key.ImeProcessed, PhysicalKey = physical, KeyModifiers = mods };
+
+        ShortcutKeymap defaults = ShortcutKeymap.Default;
+        Assert.AreEqual("view.zoom.reset", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.Digit0, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.reset", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.NumPad0, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.in", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.Equal, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.in", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.Equal, KeyModifiers.Control | KeyModifiers.Shift)));
+        Assert.AreEqual("view.zoom.in", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.NumPadAdd, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.out", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.Minus, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.out", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.NumPadSubtract, KeyModifiers.Control)));
+        Assert.IsNull(ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, Ime(PhysicalKey.Minus, KeyModifiers.Control | KeyModifiers.Shift)));
+        Assert.IsNull(ShortcutKeyBindings.ResolveZoomCommandForImeFallback(defaults, new KeyEventArgs { Key = Key.D0, PhysicalKey = PhysicalKey.Digit0, KeyModifiers = KeyModifiers.Control }));
+
+        var unbound = new ShortcutKeymap(new Dictionary<string, string> { ["view.zoom.reset"] = "" }, isMacOS: false);
+        Assert.IsNull(ShortcutKeyBindings.ResolveZoomCommandForImeFallback(unbound, Ime(PhysicalKey.Digit0, KeyModifiers.Control)));
+        Assert.IsNull(ShortcutKeyBindings.ResolveZoomCommandForImeFallback(unbound, Ime(PhysicalKey.NumPad0, KeyModifiers.Control)));
+
+        var claimed = new ShortcutKeymap(new Dictionary<string, string> { ["session.close"] = "Ctrl+NumPad0" }, isMacOS: false);
+        Assert.IsNull(ShortcutKeyBindings.ResolveZoomCommandForImeFallback(claimed, Ime(PhysicalKey.NumPad0, KeyModifiers.Control)));
+        Assert.AreEqual("view.zoom.reset", ShortcutKeyBindings.ResolveZoomCommandForImeFallback(claimed, Ime(PhysicalKey.Digit0, KeyModifiers.Control)));
+    }
+
     /// <summary>代替终端的焦点控件:记下到达它的每一个按键。</summary>
     private sealed class KeyProbe : Control
     {

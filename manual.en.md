@@ -1380,7 +1380,7 @@ These are factory defaults; customized bindings in Settings take precedence. Glo
 | Reconnect | Enter / Ctrl+R | Disconnected only |
 | Close disconnected tab | Esc | Only while the disconnected overlay is visible |
 | Clear terminal | Ctrl+Shift+K | Not shared-password filling |
-| Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 | Ctrl+- occupies ^_; Ctrl+Shift+- sends that control character |
+| Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 | Also accepts main-row Ctrl++ and numpad Ctrl++ / Ctrl+- / Ctrl+0; Ctrl+- occupies ^_, and Ctrl+Shift+- sends that control character |
 | Open suggestions | Alt+Enter | Command suggestions |
 | Select / adopt suggestion | ↑↓ / Enter | Popup open |
 | Dismiss suggestions | Esc, Ctrl+C, click terminal | Last two also continue normal input/click |

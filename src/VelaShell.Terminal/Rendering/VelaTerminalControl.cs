@@ -934,6 +934,28 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         }
     } = new("fonts:VelaShell#Cascadia Mono, Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI, monospace");
 
+    private bool _hasBaseFontSize;
+
+    /// <summary>设置页配置的基准字号(磅);临时缩放不改它,<see cref="ResetFontSize()" /> 回到这里。</summary>
+    public double BaseFontSize { get; private set; } = 14;
+
+    /// <summary>
+    /// 下发来自设置的基准字号:首次设置或基准字号确实变化时同步更新 <see cref="FontSize" />;
+    /// 基准字号未变时保留当前标签的临时缩放,避免保存其他设置(主题、侧栏开关等)把缩放冲回基准(#926)。
+    /// </summary>
+    /// <param name="size">设置中的终端字号。</param>
+    public void SetBaseFontSize(double size)
+    {
+        double next = Math.Clamp(size, MinFontSize, MaxFontSize);
+        if (_hasBaseFontSize && Math.Abs(next - BaseFontSize) < 0.001)
+        {
+            return;
+        }
+        _hasBaseFontSize = true;
+        BaseFontSize = next;
+        FontSize = next;
+    }
+
     /// <summary>终端字号(磅);修改后重算单元格度量、重排网格并重绘。</summary>
     public double FontSize
     {
@@ -1809,6 +1831,9 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
 
     /// <summary>当前组字串(输入法未提交的文本),未在组字时为 null。</summary>
     internal string? PreeditTextForTest { get; private set; }
+
+    /// <summary>输入法当前是否处于组字(存在未提交预编辑文本)状态。</summary>
+    public bool IsImeComposing => PreeditTextForTest is { Length: > 0 };
 
     /// <summary>组字串内插入点所在的列偏移(自光标列起算)。</summary>
     internal int PreeditCaretColumnForTest { get; private set; }
@@ -5035,7 +5060,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         }
     }
 
-    /// <summary>字体大小经 Ctrl+滚轮缩放改变时触发,便于宿主持久化。</summary>
+    /// <summary>字体大小经临时缩放或重置改变时触发。</summary>
     public event Action<double>? FontSizeChanged;
 
     /// <summary>
@@ -5064,15 +5089,17 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     public const double MaxFontSize = 40;
 
     /// <summary>
-    /// 按步长调整字号并触发 <see cref="FontSizeChanged" />(Ctrl+滚轮与 Ctrl+加/减 共用)。
+    /// 按步长临时调整字号并触发 <see cref="FontSizeChanged" />(Ctrl+滚轮与 Ctrl+加/减 共用,不改 <see cref="BaseFontSize" />)。
     /// </summary>
     /// <remarks>
     /// 改变 FontSize 会重算单元格度量、reflow 网格并调整 PTY 尺寸,所以夹在
-    /// [<see cref="MinFontSize" />, <see cref="MaxFontSize" />] 内;夹住不动时不发事件,
-    /// 避免在边界上反复触发持久化写盘。
+    /// [<see cref="MinFontSize" />, <see cref="MaxFontSize" />] 内;夹住不动时不发事件。
     /// </remarks>
     /// <param name="delta">步长(正数放大)。</param>
     public void AdjustFontSize(int delta) => ApplyFontSize(FontSize + delta);
+
+    /// <summary>把字号重置到 <see cref="BaseFontSize" />(Ctrl+0:回到设置里的字号)。</summary>
+    public void ResetFontSize() => ApplyFontSize(BaseFontSize);
 
     /// <summary>把字号重置到给定值(Ctrl+0:回到设置里的字号)。</summary>
     /// <param name="size">目标字号。</param>

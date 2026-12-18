@@ -518,12 +518,96 @@ public static class ShortcutKeyBindings
     /// 用键位表里窗口级的绑定整表替换 <paramref name="target" />:每条执行
     /// <paramref name="command" />,参数是该绑定的命令 id。解绑的那几条不登记,按键原样交给终端。
     /// </summary>
+    /// <remarks>
+    /// Avalonia 的 <see cref="KeyGesture.Matches(KeyEventArgs)" /> 会自动把小键盘
+    /// <see cref="Key.Add" /> / <see cref="Key.Subtract" /> 折到 <see cref="Key.OemPlus" /> /
+    /// <see cref="Key.OemMinus" />,但不会把 <see cref="Key.NumPad0" /> 折到 <see cref="Key.D0" />,
+    /// 也不会把带 Shift 的 <c>Ctrl+Shift+=</c>(主键盘 <c>Ctrl++</c>) 折到 <c>Ctrl+OemPlus</c>。
+    /// 这里在主绑定仍生效、且伴随手势既未被别的快捷键占用也未撞上固定键位时补一条等价绑定:
+    /// 用户解绑或改键时伴随绑定随之消失,仍完整遵守 #551 的改键与解绑契约。
+    /// </remarks>
     public static void Apply(IList<KeyBinding> target, ShortcutKeymap keymap, ICommand command)
     {
         target.Clear();
-        foreach ((ShortcutBinding binding, KeyGesture gesture) in keymap.Bound(ShortcutScope.Window))
+        foreach ((ShortcutBinding binding, KeyGesture gesture) in EffectiveWindowBindings(keymap))
         {
             target.Add(new() { Gesture = gesture, Command = command, CommandParameter = binding.CommandId });
+        }
+    }
+
+    /// <summary>
+    /// Windows 中文输入法(如微软拼音)在中文态下按 <c>Ctrl+0</c> / <c>Ctrl+=</c> / <c>Ctrl+-</c>
+    /// 时可能把键码包成 <see cref="Key.ImeProcessed" />,导致 <c>Window.KeyBindings</c> 匹配不到。
+    /// 在确认未处于组字状态且焦点不在输入框时,按 <see cref="KeyEventArgs.PhysicalKey" /> 还原后
+    /// 仅对照当前生效键位表里的字号缩放/重置绑定(含伴随绑定)做一次兜底匹配;用户解绑或改键后不生效。
+    /// </summary>
+    public static string? ResolveZoomCommandForImeFallback(ShortcutKeymap keymap, KeyEventArgs e)
+    {
+        if (e.Key != Key.ImeProcessed)
+        {
+            return null;
+        }
+        Key? resolved = e.PhysicalKey switch
+        {
+            PhysicalKey.Digit0 => Key.D0,
+            PhysicalKey.NumPad0 => Key.NumPad0,
+            PhysicalKey.Equal => Key.OemPlus,
+            PhysicalKey.NumPadAdd => Key.Add,
+            PhysicalKey.Minus => Key.OemMinus,
+            PhysicalKey.NumPadSubtract => Key.Subtract,
+            _ => null,
+        };
+        if (resolved is not { } key)
+        {
+            return null;
+        }
+        KeyEventArgs synthetic = new() { Key = key, KeyModifiers = e.KeyModifiers };
+        foreach ((ShortcutBinding binding, KeyGesture gesture) in EffectiveWindowBindings(keymap))
+        {
+            if (binding.Id is "view.zoom.in" or "view.zoom.out" or "view.zoom.reset"
+                && gesture.Matches(synthetic))
+            {
+                return binding.CommandId;
+            }
+        }
+        return null;
+    }
+
+    private static IEnumerable<(ShortcutBinding Binding, KeyGesture Gesture)> EffectiveWindowBindings(ShortcutKeymap keymap)
+    {
+        foreach ((ShortcutBinding binding, KeyGesture gesture) in keymap.Bound(ShortcutScope.Window))
+        {
+            yield return (binding, gesture);
+            foreach (KeyGesture companion in CompanionGestures(binding, gesture))
+            {
+                if (keymap.Owner(companion) is null
+                    && ShortcutGestures.Check(companion, keymap.IsMacOS).Rejection == ShortcutRejection.None)
+                {
+                    yield return (binding, companion);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 为字号缩放键位补齐等价的物理按键形态(仅覆盖 Avalonia 未自动折合且不抢终端字节的组合):
+    /// <list type="bullet">
+    /// <item><c>view.zoom.reset</c> 绑在 <see cref="Key.D0" /> 时补同修饰键的 <see cref="Key.NumPad0" />(小键盘 <c>Ctrl+0</c>)。</item>
+    /// <item><c>view.zoom.in</c> 绑在不含 Shift 的 <see cref="Key.OemPlus" /> 时补带 Shift 的 <see cref="Key.OemPlus" />(主键盘 <c>Ctrl++</c>);
+    /// <c>view.zoom.out</c> 故意不补 Shift,保留 <c>Ctrl+Shift+-</c> 向终端发送 <c>^_</c>。</item>
+    /// </list>
+    /// </summary>
+    private static IEnumerable<KeyGesture> CompanionGestures(ShortcutBinding binding, KeyGesture gesture)
+    {
+        if (binding.Id == "view.zoom.reset" && gesture.Key == Key.D0)
+        {
+            yield return new(Key.NumPad0, gesture.KeyModifiers);
+        }
+        else if (binding.Id == "view.zoom.in"
+            && gesture.Key == Key.OemPlus
+            && (gesture.KeyModifiers & InputModifiers.Shift) == 0)
+        {
+            yield return new(Key.OemPlus, gesture.KeyModifiers | InputModifiers.Shift);
         }
     }
 }

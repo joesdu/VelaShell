@@ -66,7 +66,9 @@ public static class TerminalSettingsApplier
         }
         if (settings.TerminalFontSize > 0)
         {
-            control.FontSize = settings.TerminalFontSize;
+            // 按基准字号下发而非直接覆写 FontSize:基准没变时保留该标签的临时缩放(Ctrl+=/Ctrl+-/Ctrl+滚轮),
+            // 避免切换主题、右键改侧栏开关或保存其他设置时把临时字号冲回基准(#926)。
+            control.SetBaseFontSize(settings.TerminalFontSize);
         }
         // 背景图开启时,终端控件自绘填充置全透明(不画背景),终端 tint 改由 TerminalHost 边框单层承担
         // (VelaBgTerminal 令牌半透明,MainWindow 负责)。若这里仍按不透明度上色,会与该边框两层叠加、
