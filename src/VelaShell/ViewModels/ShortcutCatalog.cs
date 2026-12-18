@@ -226,6 +226,7 @@ public static class ShortcutCatalog
                 [
                     Bound(keymap, "session.close"),
                     Bound(keymap, "session.close.all"),
+                    Bound(keymap, "tab.rename"),
                     Bound(keymap, "tab.next"),
                     Bound(keymap, "tab.prev"),
                     // 数的是**当前标签条**上的第几个,分屏后按组算。

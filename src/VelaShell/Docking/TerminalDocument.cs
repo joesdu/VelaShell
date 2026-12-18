@@ -26,6 +26,9 @@ public sealed class TerminalDocument : DockDocument, IDockViewProvider
     /// <summary>本文档所承载的终端标签视图模型。</summary>
     public TerminalTabViewModel Terminal { get; }
 
+    /// <inheritdoc />
+    public override bool CanRename => true;
+
     /// <summary>每个文档只被 DockWorkspaceControl 调用一次,视图随后全程复用。</summary>
     public Control CreateView() => new TerminalTabView { DataContext = Terminal };
 }

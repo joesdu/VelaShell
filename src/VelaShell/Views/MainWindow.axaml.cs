@@ -233,6 +233,7 @@ public partial class MainWindow : Window
             UpdateAiRegionSize();
             ApplyKeymap(_keymapService?.Current ?? ShortcutKeymap.Default);
             HookLockScreen();
+            HookTabRename();
         };
         ContentAreaGrid.SizeChanged += (_, _) => UpdateAiRegionSize();
         SidebarHost.SizeChanged += (_, _) => UpdateAiRegionSize();
@@ -2323,6 +2324,30 @@ public partial class MainWindow : Window
 
     /// <summary>生效中的键位表;取不到(测试、设计器)时按出厂键位登记。</summary>
     private readonly ShortcutKeymapService? _keymapService;
+    private Docking.Model.DockWorkspace? _tabRenameHooked;
+
+    private void HookTabRename()
+    {
+        Docking.Model.DockWorkspace? next = (DataContext as MainWindowViewModel)?.Layout;
+        if (ReferenceEquals(next, _tabRenameHooked))
+        {
+            return;
+        }
+        _tabRenameHooked?.IsRenamingTabChanged -= OnTabRenameEditingChanged;
+        _tabRenameHooked = next;
+        _tabRenameHooked?.IsRenamingTabChanged += OnTabRenameEditingChanged;
+    }
+
+    private void OnTabRenameEditingChanged(bool _) =>
+        RunOnUiThread(() => ApplyKeymap(_keymapService?.Current ?? ShortcutKeymap.Default));
+
+    internal void RestoreFocusAfterTabRename()
+    {
+        if (DataContext is MainWindowViewModel { IsLockScreenVisible: false } vm)
+        {
+            FocusActiveTerminal(vm);
+        }
+    }
 
     /// <summary>
     /// 把键位表里窗口级的绑定登记进 <c>Window.KeyBindings</c>(整表替换)。解绑的那几条不登记,
@@ -2330,9 +2355,10 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyKeymap(ShortcutKeymap keymap)
     {
-        if (DataContext is MainWindowViewModel { IsLockScreenVisible: true })
+        if (DataContext is MainWindowViewModel { IsLockScreenVisible: true }
+            || DataContext is MainWindowViewModel { Layout.IsRenamingTab: true })
         {
-            KeyBindings.Clear(); // 锁屏期间一条都不登记:按键全交给锁屏上的输入框,解锁后按当前键位表重建
+            KeyBindings.Clear(); // 锁屏或标签就地重命名期间一条都不登记:按键全交给输入框,结束后按当前键位表重建
             return;
         }
         if (DataContext is MainWindowViewModel vm)

@@ -316,6 +316,9 @@
   <data name="Cmd_CloneSession" xml:space="preserve">
     <value>세션 복제</value>
   </data>
+  <data name="Cmd_RenameTab" xml:space="preserve">
+    <value>탭 이름 바꾸기</value>
+  </data>
   <data name="Cmd_CloseCurrentSession" xml:space="preserve">
     <value>현재 세션 닫기</value>
   </data>
@@ -1071,6 +1074,12 @@
   </data>
   <data name="Dock_PinTab" xml:space="preserve">
     <value>탭 고정</value>
+  </data>
+  <data name="Dock_RenameTab" xml:space="preserve">
+    <value>이름 바꾸기…</value>
+  </data>
+  <data name="Dock_ResetTabTitle" xml:space="preserve">
+    <value>기본 이름으로 복원</value>
   </data>
   <data name="Dock_UnpinTab" xml:space="preserve">
     <value>탭 고정 해제</value>

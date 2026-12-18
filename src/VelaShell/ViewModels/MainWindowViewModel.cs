@@ -399,6 +399,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         // 两份集合各自变化,谁先谁后取决于调用顺序,漏同步一次就留下悬挂的订阅。
         Layout.DocumentAdded += _ => SyncTabSubscriptions();
         Layout.DocumentRemoved += _ => SyncTabSubscriptions();
+        Layout.RenameCommitted += (doc, text) => RenameTab(doc, text);
+        Layout.RenameResetRequested += doc => ResetTabTitle(doc);
         // 关闭已连接会话前的确认闸。装在工作区这一层,六个关闭入口(标签 ×、Ctrl+W、
         // 命令面板、右键的 关闭其他/全部/左侧/右侧)一处管住。
         Layout.CloseInterceptor = ConfirmCloseDocumentsAsync;
@@ -1390,6 +1392,22 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         );
         Commands.Register(
             new(
+                "tab.rename",
+                Strings.Get("Cmd_RenameTab"),
+                Strings.Get("CmdCat_Session"),
+                () =>
+                {
+                    if (Layout.ActiveDocument is { CanRename: true } active)
+                    {
+                        Layout.RequestRename(active);
+                    }
+                },
+                () => Layout.ActiveDocument is { CanRename: true },
+                Icon: "Icon.pencil"
+            )
+        );
+        Commands.Register(
+            new(
                 "terminal.linegutter",
                 Strings.Get("Cmd_ToggleLineGutter"),
                 Strings.Get("CmdCat_Edit"),
@@ -1765,6 +1783,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             };
         }
         var document = new TerminalDocument(terminalTab);
+        PrepareNewSessionDocumentTitle(document, shell.Name);
         // Layout.AddDocument 自带激活(见 DockWorkspace),ActiveTerminalTab 由
         // ActiveDocumentChanged 派生 —— 不必也不该在这里再手工设一遍。
         Layout.AddDocument(document);
@@ -3296,10 +3315,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         foreach (DockDocument document in Layout.AllDocuments())
         {
-            if (document.HasCustomTitle)
-            {
-                continue;
-            }
             string? title = document switch
             {
                 TerminalDocument { Terminal: { LocalShell: null, Profile: { } profile } } => Name(profile),
@@ -3310,20 +3325,82 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 ConnectingDocument pending => Name(pending.Profile),
                 _ => null
             };
-            if (title is null || title == document.Title)
+            if (title is null)
             {
                 continue;
             }
-            if (document is ConnectingDocument connecting)
-            {
-                connecting.RefreshTitle(title);
-                continue;
-            }
-            document.Title = title;
-            if (document is TerminalDocument terminal)
-            {
-                terminal.Terminal.Title = title;
-            }
+            UpdateDocumentBaseTitle(document, title);
+        }
+    }
+
+    /// <summary>
+    /// 为当前会话标签设置本次连接有效的自定义标题(#927);传入空白即清除自定义名、恢复为默认标题与序号。
+    /// 若标签原本未自定义且提交文本与当前显示标题相同,保持未自定义态(避免打开重命名框直接失焦就误标为自定义)。
+    /// </summary>
+    public bool RenameTab(DockDocument? document, string? rawTitle)
+    {
+        if (document is not { CanRename: true })
+        {
+            return false;
+        }
+        string? normalized = SessionTabTitles.NormalizeCustomTitle(rawTitle);
+        if (normalized is null)
+        {
+            return ResetTabTitle(document);
+        }
+        if (!document.HasCustomTitle && string.Equals(normalized, document.Title, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        document.SetCustomTitle(normalized);
+        SyncDocumentTitleToContent(document);
+        return true;
+    }
+
+    /// <summary>清除会话标签的自定义标题,恢复为来源默认名与既有的自动序号(#927)。</summary>
+    public bool ResetTabTitle(DockDocument? document)
+    {
+        if (document is not { CanRename: true })
+        {
+            return false;
+        }
+        document.SetCustomTitle(null);
+        SyncDocumentTitleToContent(document);
+        return true;
+    }
+
+    private void PrepareNewSessionDocumentTitle(DockDocument document, string baseTitle, string? customTitle = null)
+    {
+        int? instanceNumber = SessionTabTitles.NextInstanceNumber(Layout.AllDocuments(), document);
+        document.SetTitleState(baseTitle, instanceNumber, SessionTabTitles.NormalizeCustomTitle(customTitle));
+        SyncDocumentTitleToContent(document);
+    }
+
+    private void UpdateDocumentBaseTitle(DockDocument document, string baseTitle)
+    {
+        string previousTitle = document.Title;
+        document.UpdateBaseTitle(baseTitle);
+        if (!string.Equals(document.Title, previousTitle, StringComparison.Ordinal))
+        {
+            SyncDocumentTitleToContent(document);
+        }
+    }
+
+    private void SyncDocumentTitleToContent(DockDocument document)
+    {
+        switch (document)
+        {
+            case TerminalDocument terminal:
+                terminal.Terminal.Title = document.Title;
+                terminal.Terminal.ResourceMonitor?.UpdateHostName(document.Title);
+                if (ReferenceEquals(ActiveTerminalTab, terminal.Terminal))
+                {
+                    UpdateStatusBarForActiveTab();
+                }
+                break;
+            case ConnectingDocument connecting:
+                connecting.RefreshTitle(document.Title);
+                break;
         }
     }
 
@@ -3677,7 +3754,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 }
             };
         }
-        var document = new TerminalDocument(terminalTab) { HasCustomTitle = tabTitle is not null };
+        var document = new TerminalDocument(terminalTab);
+        PrepareNewSessionDocumentTitle(document, displayName, tabTitle);
         // 标签页内失败覆盖层(设计 yxjmg)的“关闭标签页”按钮:闭包捕获 document 以整体移除。
         terminalTab.CloseRequested += (_, _) => CloseTerminalTab(terminalTab);
         // Layout.AddDocument 自带激活(见 DockWorkspace),ActiveTerminalTab 由
@@ -5506,6 +5584,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         /// <param name="retry">失败卡片上「重新连接」要跑的流程。</param>
         /// <param name="displayName">占位标签上的名称;不给则取配置的显示名(见 <see cref="ConnectingDocument" />)。</param>
         /// <param name="secondary">双栏远程文档的右栏配置(见 <see cref="ConnectingDocument.SecondaryProfile" />)。</param>
+        /// <param name="connectionGroupKind">同连接多开自动序号的归组种类(<c>files</c> 或 <c>workspace</c>)。</param>
         public DocumentConnectUi(
             MainWindowViewModel owner,
             SessionProfile profile,
@@ -5514,17 +5593,22 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             Func<ConnectingDocument, Task> retry,
             CancellationToken outer,
             string? displayName = null,
-            SessionProfile? secondary = null)
+            SessionProfile? secondary = null,
+            string connectionGroupKind = "files")
         {
             _owner = owner;
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(outer);
             if (reuse is null)
             {
+                string defaultName = string.IsNullOrWhiteSpace(profile.Name) ? profile.Host : profile.Name;
+                string baseTitle = secondary is not null && displayName is not null ? displayName : defaultName;
+                string? customTitle = secondary is null ? displayName : null;
                 Document = new(profile, typeLabel, displayName)
                 {
                     SecondaryProfile = secondary,
-                    HasCustomTitle = secondary is null && displayName is not null
+                    ConnectionGroupKind = connectionGroupKind,
                 };
+                _owner.PrepareNewSessionDocumentTitle(Document, baseTitle, customTitle);
                 _owner.Layout.AddDocument(Document);
             }
             else
@@ -5572,9 +5656,9 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         /// <param name="real">连接成功后建好的真文档。</param>
         public void HandOver(DockDocument real)
         {
-            // 连接期间也可能已经改名,不能用连接开始时的快照覆盖新标题。
-            real.HasCustomTitle = Document.HasCustomTitle;
-            real.Title = Document.Title;
+            // 连接期间也可能已经改名,不能用连接开始时的快照覆盖新标题(同时完整保留自动序号与自定义标题)。
+            real.CopyTitleStateFrom(Document);
+            _owner.SyncDocumentTitleToContent(real);
             _owner.Layout.ReplaceDocument(Document, real);
         }
 
@@ -6639,7 +6723,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         using var ui = new DocumentConnectUi(
             this, profile, profile.PluginProtocolId ?? string.Empty, reuse,
             document => OpenWorkspaceDocumentForProfileAsync(latest, document, CancellationToken.None),
-            cancellationToken);
+            cancellationToken,
+            connectionGroupKind: "workspace");
         ui.BeginAttempt();
 
         bool allowsAnonymous = false;

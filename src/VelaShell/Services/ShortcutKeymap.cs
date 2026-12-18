@@ -72,6 +72,8 @@ public static class ShortcutBindings
         new("app.palette", "app.palette", "Ctrl+P", "Cmd_CommandPalette"),
         new("session.close", "session.close", "Ctrl+W", "CloseTab"),
         new("session.close.all", "session.close.all", "Ctrl+Shift+W", "Cmd_CloseAllTabs"),
+        // R = Rename。占的是 Ctrl+Shift+R:它与 Ctrl+R 发同一个 ^R,后者还在,终端不丢键(同 Ctrl+Shift+K / Ctrl+Shift+H)。
+        new("tab.rename", "tab.rename", "Ctrl+Shift+R", "Cmd_RenameTab"),
         new("tab.next", "tab.next", "Ctrl+Tab", "Sc_NextTab"),
         new("tab.prev", "tab.prev", "Ctrl+Shift+Tab", "Sc_PrevTab"),
         // 跳标签用 Ctrl+Alt+数字:Ctrl+数字会吃掉 ^@ ^[ ^\ ^] ^^ ^_ 六个控制字符(Windows Terminal 同样如此)。

@@ -316,6 +316,9 @@
   <data name="Cmd_CloneSession" xml:space="preserve">
     <value>セッションを複製</value>
   </data>
+  <data name="Cmd_RenameTab" xml:space="preserve">
+    <value>タブの名前を変更</value>
+  </data>
   <data name="Cmd_CloseCurrentSession" xml:space="preserve">
     <value>現在のセッションを閉じる</value>
   </data>
@@ -1071,6 +1074,12 @@
   </data>
   <data name="Dock_PinTab" xml:space="preserve">
     <value>タブを固定</value>
+  </data>
+  <data name="Dock_RenameTab" xml:space="preserve">
+    <value>名前を変更…</value>
+  </data>
+  <data name="Dock_ResetTabTitle" xml:space="preserve">
+    <value>既定の名前に戻す</value>
   </data>
   <data name="Dock_UnpinTab" xml:space="preserve">
     <value>タブの固定を解除</value>

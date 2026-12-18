@@ -1442,6 +1442,9 @@ If this keeps happening, close any other VelaShell windows and try again.</value
   <data name="Cmd_CloneSession" xml:space="preserve">
     <value>Clone Session</value>
   </data>
+  <data name="Cmd_RenameTab" xml:space="preserve">
+    <value>Rename Tab</value>
+  </data>
   <data name="Cmd_CloseCurrentSession" xml:space="preserve">
     <value>Close Current Session</value>
   </data>
@@ -2089,6 +2092,12 @@ If this keeps happening, close any other VelaShell windows and try again.</value
   </data>
   <data name="Dock_PinTab" xml:space="preserve">
     <value>Pin Tab</value>
+  </data>
+  <data name="Dock_RenameTab" xml:space="preserve">
+    <value>Rename…</value>
+  </data>
+  <data name="Dock_ResetTabTitle" xml:space="preserve">
+    <value>Reset Tab Name</value>
   </data>
   <data name="Dock_UnpinTab" xml:space="preserve">
     <value>Unpin Tab</value>

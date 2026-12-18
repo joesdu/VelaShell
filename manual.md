@@ -1353,6 +1353,7 @@ VelaShell.exe -f "C:\Temp\session.xsh"
 | 克隆当前会话 | Ctrl+Shift+N | 当前可克隆会话 |
 | 设置/命令面板 | Ctrl+, / Ctrl+P | Ctrl+K 不绑定命令面板 |
 | 关当前/全部标签 | Ctrl+W / Ctrl+Shift+W | 注意确认与固定标签 |
+| 重命名标签页 | Ctrl+Shift+R | 仅会话标签，本次连接有效；清空提交或右键「恢复默认名称」还原 |
 | 下一/上一标签 | Ctrl+Tab / Ctrl+Shift+Tab | 当前标签组 |
 | 第 1–8 个/最后标签 | Ctrl+Alt+1…8 / Ctrl+Alt+9 | 当前标签条，非所有分屏统一编号 |
 | 水平/垂直拆分 | Ctrl+Shift+D / Ctrl+Shift+S | 停靠工作区 |

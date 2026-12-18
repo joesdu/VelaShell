@@ -260,4 +260,33 @@
         <Setter Property="RenderTransform" Value="scale(0.65)" />
     </Style>
 
+    <!-- 标签头就地重命名输入框(#927):贴合 32px 标签高度(Height 与 MinHeight 同设 22,满足 InputMinHeightTests),
+         颜色全部走 DynamicResource 令牌。 -->
+    <Style Selector="TextBox.tab-title-editor">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="22" />
+        <Setter Property="MinWidth" Value="96" />
+        <Setter Property="MaxWidth" Value="220" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+        <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+        <Setter Property="FontFamily" Value="{DynamicResource VelaUiMonoFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.tab-title-editor:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBox.tab-title-editor:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource VelaBgInput}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
 </Styles>

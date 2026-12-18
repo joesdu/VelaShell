@@ -112,6 +112,12 @@ public sealed class PluginWorkspaceDocument : DockDocument, IDockViewProvider
     /// <summary>显示连接详情的提示文本。</summary>
     public string ConnectionTooltip => $"{Title} · {TypeName} · {HostAddress.FormatEndPoint(Profile.Host, Profile.Port)}";
 
+    /// <inheritdoc />
+    public override bool CanRename => true;
+
+    /// <inheritdoc />
+    protected override void OnTitleChanged() => OnPropertyChanged(nameof(ConnectionTooltip));
+
     /// <summary>
     /// 创建停靠内容:向插件索取控件。
     /// <para>

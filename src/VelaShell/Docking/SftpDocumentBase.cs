@@ -17,6 +17,9 @@ namespace VelaShell.Docking;
 /// </remarks>
 public abstract class SftpDocumentBase : DockDocument, IDockViewProvider
 {
+    /// <inheritdoc />
+    public override bool CanRename => true;
+
     /// <summary>标签页与关闭流程共用的那一面视图模型。</summary>
     public abstract ISftpDocumentContent Content { get; }
 

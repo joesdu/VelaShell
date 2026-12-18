@@ -53,6 +53,14 @@
       <MenuItem Header="{loc:Localize Dock_CloseLeft}" Click="CloseLeft_Click" />
       <MenuItem Header="{loc:Localize Dock_CloseRight}" Click="CloseRight_Click" />
       <Separator />
+      <MenuItem Header="{loc:Localize Dock_RenameTab}" Click="RenameTab_Click">
+        <MenuItem.Icon>
+          <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.pencil}"
+                         Foreground="{DynamicResource VelaTextTertiary}" />
+        </MenuItem.Icon>
+      </MenuItem>
+      <MenuItem Header="{loc:Localize Dock_ResetTabTitle}" Click="ResetTabTitle_Click"
+                IsVisible="{Binding HasCustomTitle}" />
       <MenuItem Header="{loc:Localize Dock_PinTab}" Click="PinTab_Click" IsVisible="{Binding !IsPinned}" />
       <MenuItem Header="{loc:Localize Dock_UnpinTab}" Click="UnpinTab_Click" IsVisible="{Binding IsPinned}" />
       <Separator />
@@ -93,9 +101,13 @@
                        IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                        Foreground="{Binding $parent[local:SftpDockTabItem].((docking:SftpDocumentBase)DataContext).ConnectionAccentBrush}" />
       </StackPanel>
-      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
-                 VerticalAlignment="Center" ToolTip.ShowDelay="250"
-                 ToolTip.Placement="Pointer" ToolTip.Tip="{Binding ConnectionTooltip}" />
+      <Panel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock x:Name="TitleText" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" ToolTip.ShowDelay="250"
+                   ToolTip.Placement="Pointer" ToolTip.Tip="{Binding ConnectionTooltip}" />
+        <TextBox x:Name="TitleEditor" Classes="tab-title-editor" IsVisible="False" MaxLength="64"
+                 AutomationProperties.Name="{loc:Localize Dock_RenameTab}" />
+      </Panel>
       <Panel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
         <Button Classes="tab-end" Click="CloseTab_Click" IsVisible="{Binding !IsPinned}">
           <pc:LucideIcon Width="11" Height="11" Data="{DynamicResource Icon.x}"

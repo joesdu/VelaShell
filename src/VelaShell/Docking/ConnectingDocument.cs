@@ -45,6 +45,9 @@ public sealed class ConnectingDocument : DockDocument, IDockViewProvider
     /// <summary>正在连接的配置。</summary>
     public SessionProfile Profile { get; }
 
+    /// <summary>连接归组种类(如 <c>files</c> / <c>workspace</c>),用于同连接多开自动序号归组。</summary>
+    internal string ConnectionGroupKind { get; init; } = "files";
+
     /// <summary>
     /// 「远程 + 远程」双栏一次连两台:右栏那条配置(<see cref="Profile" /> 是左栏);其余连接为 null。
     /// </summary>

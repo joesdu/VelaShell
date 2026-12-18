@@ -40,6 +40,9 @@ public sealed class SftpDocument : SftpDocumentBase
     public override string ConnectionTooltip =>
         $"{Title} · SFTP · {HostAddress.FormatTarget(ViewModel.Profile.Username, ViewModel.Profile.Host, ViewModel.Profile.Port)}";
 
+    /// <inheritdoc />
+    protected override void OnTitleChanged() => OnPropertyChanged(nameof(ConnectionTooltip));
+
     /// <summary>创建用于停靠的 SFTP 文档视图。</summary>
     public override Control CreateView() => new SftpDocumentView { DataContext = ViewModel };
 }
