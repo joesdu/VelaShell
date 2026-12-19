@@ -3389,7 +3389,7 @@
     <value>本軟體永久免費;唯一官方通路為 GitHub Releases,任何「收費版」皆為盜版</value>
   </data>
   <data name="SetAbout_InDevelopment" xml:space="preserve">
-    <value>開發中</value>
+    <value>維護中</value>
   </data>
   <data name="SetAbout_LicenseNotice" xml:space="preserve">
     <value>雙授權發佈:AGPL-3.0 開源授權 / 商業授權(見儲存庫 LICENSE-COMMERCIAL.md)</value>

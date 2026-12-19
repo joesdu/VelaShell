@@ -847,7 +847,7 @@ Long recordings export to `.cast` files one chunk at a time, avoiding an additio
 
 ### 15.13 About
 
-**Operation and result:** View version, contributors, and project entry points; check updates, restart to finish, or repair according to state. Open logs or export a local diagnostic zip (transfer, plugin and a few other logs can be ticked as well; unticked by default). Linux requires manual installation. On the Microsoft Store edition, check here manually and use the separate install button if an update is available (see §2.4). Contributor avatars are requested from GitHub. Diagnostics are not uploaded automatically; inspect before sending.
+**Operation and result:** View version, contributors, and project entry points; the status badge beside the version currently reads “Maintained”; check updates, restart to finish, or repair according to state. Open logs or export a local diagnostic zip (transfer, plugin and a few other logs can be ticked as well; unticked by default). Linux requires manual installation. On the Microsoft Store edition, check here manually and use the separate install button if an update is available (see §2.4). Contributor avatars are requested from GitHub. Diagnostics are not uploaded automatically; inspect before sending.
 
 ### 15.14 Support & Donate
 

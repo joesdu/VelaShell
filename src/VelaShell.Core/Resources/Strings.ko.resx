@@ -3052,7 +3052,7 @@
     <value>이 소프트웨어는 영구 무료입니다. 유일한 공식 채널은 GitHub Releases이며, 어떤 "유료 버전"도 불법 복제품입니다</value>
   </data>
   <data name="SetAbout_InDevelopment" xml:space="preserve">
-    <value>개발 중</value>
+    <value>유지보수 중</value>
   </data>
   <data name="SetAbout_LicenseNotice" xml:space="preserve">
     <value>이중 라이선스: AGPL-3.0 오픈 소스 라이선스 / 상용 라이선스 (저장소의 LICENSE-COMMERCIAL.md 참조)</value>

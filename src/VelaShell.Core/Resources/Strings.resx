@@ -3281,7 +3281,7 @@ Paste anyway?</value>
     <value>This software is free forever; the only official channel is GitHub Releases — any "paid version" is pirated</value>
   </data>
   <data name="SetAbout_InDevelopment" xml:space="preserve">
-    <value>In Development</value>
+    <value>Maintained</value>
   </data>
   <data name="SetAbout_LicenseNotice" xml:space="preserve">
     <value>Dual-licensed: AGPL-3.0 open source / commercial license (see LICENSE-COMMERCIAL.md in the repository)</value>
