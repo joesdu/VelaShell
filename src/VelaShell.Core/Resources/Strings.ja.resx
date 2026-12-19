@@ -3052,7 +3052,7 @@
     <value>本ソフトウェアは永久無料です。唯一の公式配布元は GitHub Releases であり、いかなる「有料版」も海賊版です</value>
   </data>
   <data name="SetAbout_InDevelopment" xml:space="preserve">
-    <value>開発中</value>
+    <value>メンテナンス中</value>
   </data>
   <data name="SetAbout_LicenseNotice" xml:space="preserve">
     <value>デュアルライセンス:AGPL-3.0 オープンソースライセンス / 商用ライセンス(リポジトリの LICENSE-COMMERCIAL.md を参照)</value>
