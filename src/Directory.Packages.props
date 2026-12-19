@@ -52,7 +52,7 @@
     <!-- Out-of-band ConPTY(MIT,conpty.dll + OpenConsole.exe):Windows 系统自带的 kernel32 / conhost.exe
          会吞掉 OSC 10/11 查询与 OSC 4 应答等现代 VT 往返;随 Windows 包分发微软官方包内的 OpenConsole,
          缺失或装载失败时自动退回系统 kernel32.dll。 -->
-    <PackageVersion Include="Microsoft.Windows.Console.ConPTY" Version="1.26.261109003-preview" />
+    <PackageVersion Include="Microsoft.Windows.Console.ConPTY" Version="1.26.261218002-preview" />
     <!-- 构建期工具:SourceLink(见 src/Directory.Build.props) -->
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
