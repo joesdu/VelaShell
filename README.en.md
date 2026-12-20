@@ -423,6 +423,7 @@ Listed newest first; donors who left no name are shown as “Anonymous”.
 
 | Donor ID | Amount | Channel |
 | :---: | :---: | :---: |
+| ＊伟 | ¥100 | Ali Pay |
 | *清 | ￥50 | WeChat Pay |
 | 天真i | ￥50 | QQ Pay |
 | s*y | ￥10 | WeChat Pay |
