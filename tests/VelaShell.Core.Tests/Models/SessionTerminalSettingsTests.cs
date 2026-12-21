@@ -25,7 +25,7 @@ public sealed class SessionTerminalSettingsTests
         Assert.AreEqual("xterm-256color", SessionTerminalSettings.TerminalType(profile, settings));
         Assert.AreEqual("UTF-8", SessionTerminalSettings.Encoding(profile, settings));
         Assert.AreEqual(settings.General.KeepAliveSeconds, SessionTerminalSettings.KeepAliveSeconds(profile, settings));
-        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(profile), "防空闲没有全局值可跟随,没设就是关。");
+        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(profile, settings), "出厂全局防空闲默认为 0(关闭)。");
         Assert.IsNull(SessionTerminalSettings.TabColor(profile));
         Assert.IsNull(SessionTerminalSettings.StartupDirectory(profile));
     }
@@ -102,29 +102,46 @@ public sealed class SessionTerminalSettingsTests
         Assert.IsTrue(new TerminalOverrides { Encoding = "  ", TabColor = "" }.IsEmpty);
         Assert.IsFalse(new TerminalOverrides { KeepAliveSeconds = 0 }.IsEmpty,
             "显式设成 0(关闭保活)是一次真实的覆盖,不是「没设」。");
+        Assert.IsFalse(new TerminalOverrides { AntiIdleSeconds = 0 }.IsEmpty,
+            "显式设成 0(关闭防空闲以覆盖全局)是一次真实的覆盖,不是「没设」。");
         Assert.IsFalse(new TerminalOverrides { AntiIdleSeconds = 90 }.IsEmpty);
     }
 
     /// <summary>
-    /// 防空闲是<b>只按会话</b>的一项:没有全局值可回落,所以"没设"与"设成 0"都等于关。
+    /// 防空闲支持全局默认值(出厂 0 = 关闭)与单连接三态覆写(null 跟随全局 / 0 强制关闭 / 正值自定义,#935);
+    /// 本地终端(无会话配置)恒为 0,且配置了保活不代表开启防空闲。
     /// </summary>
-    /// <remarks>
-    /// 它与保活极易被当成同一件事,于是"配了保活还是被踢"成了查不明白的抱怨:保活是协议层
-    /// 心跳,防的是 NAT 收连接;防空闲要真的往 tty 里写字节,因为踢人的 <c>TMOUT</c>
-    /// 与堡垒机超时只认输入。两条路各走各的,这条用例钉住的是"各走各的"。
-    /// </remarks>
     [TestMethod]
-    public void AntiIdleIsSessionOnlyAndOffUntilItIsSet()
+    public void AntiIdleFollowsGlobalDefaultForRemoteSessionsAndRespectsPerSessionOverrides()
     {
-        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(null), "本地终端没有会话配置,不能因此抛。");
-        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(new SessionProfile()));
+        AppSettings globalOn = new() { General = new() { AntiIdleSeconds = 60 } };
+
+        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(null, globalOn), "本地终端没有会话配置,即便全局开启也绝不注入。");
+        Assert.AreEqual(60, SessionTerminalSettings.AntiIdleSeconds(new SessionProfile(), globalOn),
+            "未单独覆写的远端会话(含临时会话)跟随全局防空闲。");
+
+        SessionProfile explicitlyOff = new() { Terminal = new() { AntiIdleSeconds = 0 } };
+        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(explicitlyOff, globalOn),
+            "单连接显式设成 0 可覆盖全局,把对 NUL 敏感的主机排除在外。");
 
         SessionProfile configured = new() { Terminal = new() { AntiIdleSeconds = 90 } };
-        Assert.AreEqual(90, SessionTerminalSettings.AntiIdleSeconds(configured));
+        Assert.AreEqual(90, SessionTerminalSettings.AntiIdleSeconds(configured, globalOn));
 
         SessionProfile keepAliveOnly = new() { Terminal = new() { KeepAliveSeconds = 30 } };
-        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(keepAliveOnly),
+        Assert.AreEqual(0, SessionTerminalSettings.AntiIdleSeconds(keepAliveOnly, Global()),
             "配了保活不等于配了防空闲 —— 它俩防的不是同一件事,不能互相代劳。");
+    }
+
+    [TestMethod]
+    public void GlobalAntiIdleIsClampedByAppSettingsNormalize()
+    {
+        AppSettings settings = new() { General = new() { AntiIdleSeconds = 99_999 } };
+        settings.Normalize();
+        Assert.AreEqual(TerminalOverrides.MaxAntiIdleSeconds, settings.General.AntiIdleSeconds);
+
+        settings.General.AntiIdleSeconds = -10;
+        settings.Normalize();
+        Assert.AreEqual(0, settings.General.AntiIdleSeconds);
     }
 
     [TestMethod]

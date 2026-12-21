@@ -144,7 +144,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     private string? _overrideTabColor;
     private string? _overrideStartupDirectory;
     private int _overrideKeepAliveSeconds = -1;
-    private int _antiIdleSeconds;
+    private int _antiIdleSeconds = -1;
 
     // ---- SSH 协议层可选能力(agent 转发 / X11 转发);默认全关 ----
     private SshTerminalCompressionMode _terminalCompression;
@@ -296,7 +296,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 _tabIcon = SessionTabIcons.Normalize(overrides.TabIcon);
                 _overrideStartupDirectory = overrides.StartupDirectory;
                 _overrideKeepAliveSeconds = overrides.KeepAliveSeconds ?? -1;
-                _antiIdleSeconds = overrides.AntiIdleSeconds ?? 0;
+                _antiIdleSeconds = overrides.AntiIdleSeconds ?? -1;
             }
             if (existing.Ssh is { } ssh)
             {
@@ -1553,7 +1553,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         || !string.IsNullOrWhiteSpace(_overrideTabColor)
         || !string.IsNullOrWhiteSpace(_overrideStartupDirectory)
         || _overrideKeepAliveSeconds >= 0
-        || _antiIdleSeconds > 0;
+        || _antiIdleSeconds >= 0;
 
     /// <summary>「SSH 选项」页是否有非默认值。</summary>
     public bool IsSshOptionsSectionModified =>
@@ -2485,20 +2485,24 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     public int MaxKeepAliveSeconds => TerminalOverrides.MaxKeepAliveSeconds;
 
     /// <summary>
-    /// 本会话的防空闲注入间隔(秒);<c>0</c> = 关闭。
+    /// 本会话的防空闲注入间隔(秒);<c>-1</c> = 跟随全局,<c>0</c> = 本连接强制关闭,<c>&gt; 0</c> = 自定义间隔(#935)。
     /// </summary>
     /// <remarks>
-    /// 这一项没有「跟随全局」可选,因此 0 就是关闭,不必像保活那样借一个 <c>-1</c> 当哨兵:
-    /// 会按空闲踢人的只是特定那几台机器,一个全局开关反而会把注入撒到不需要它的会话上。
-    /// 它与上面的保活是两件事——保活防的是链路被回收,这一项防的是服务端 shell 嫌你闲。
+    /// 与左侧保活间隔采用完全一致的三态语义(<c>-1 / 0 / &gt; 0</c>):存盘时 <c>-1</c> 归一为 <c>null</c>(跟随全局),
+    /// <c>0</c> 原样存成 <c>0</c>(即使全局开了防空闲,也能把对 NUL 敏感的特定主机排除在外)。
     /// </remarks>
     public int AntiIdleSeconds
     {
         get => _antiIdleSeconds;
         set => this.RaiseAndSetIfChanged(
             ref _antiIdleSeconds,
-            Math.Clamp(value, 0, TerminalOverrides.MaxAntiIdleSeconds));
+            Math.Clamp(value, FollowGlobalAntiIdle, TerminalOverrides.MaxAntiIdleSeconds));
     }
+
+    /// <summary>防空闲输入框里代表「跟随全局」的哨兵值。</summary>
+    /// <remarks>同 <see cref="FollowGlobalKeepAlive" />:编译绑定只解析实例成员。</remarks>
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML 绑定只解析实例成员。")]
+    public int FollowGlobalAntiIdle => -1;
 
     /// <summary>防空闲输入框的上限,供界面绑定。</summary>
     /// <remarks>同上,不能写成 static。</remarks>
@@ -3058,9 +3062,8 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
                 ? null
                 : _overrideStartupDirectory.Trim(),
             KeepAliveSeconds = _overrideKeepAliveSeconds < 0 ? null : _overrideKeepAliveSeconds,
-            // 0 存回 null 而不是 0:两者对运行时是一回事(都不注入),但存 null 才不会给
-            // 每条从没碰过这一项的配置留下一段"我设过、设的是关"的假痕迹。
-            AntiIdleSeconds = _antiIdleSeconds <= 0 ? null : _antiIdleSeconds
+            // -1 存回 null(跟随全局),0 原样存成 0(显式关闭覆盖全局),与保活间隔同一口径(#935)。
+            AntiIdleSeconds = _antiIdleSeconds < 0 ? null : _antiIdleSeconds
         };
         return overrides.IsEmpty ? null : overrides;
     }

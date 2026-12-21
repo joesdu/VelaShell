@@ -3071,7 +3071,7 @@ Paste anyway?</value>
     <value>Anti-idle (s)</value>
   </data>
   <data name="Profile_AntiIdleHint" xml:space="preserve">
-    <value>0 = off. Sends an invisible byte (NUL) at this interval so the server does not drop the session as idle. Complements keep-alive, which only guards the protocol link.</value>
+    <value>-1 = follow global; 0 = off. Sends an invisible byte (NUL) at this interval so the server does not drop the session as idle. Complements keep-alive, which only guards the protocol link.</value>
   </data>
   <data name="Profile_PostAuthCommandPlaceholder" xml:space="preserve">
     <value>e.g. sudo su - / tmux attach</value>
@@ -3657,6 +3657,12 @@ Paste anyway?</value>
   </data>
   <data name="SetGeneral_KeepAliveInterval" xml:space="preserve">
     <value>Keep-alive interval (s)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleInterval" xml:space="preserve">
+    <value>Anti-idle interval (s)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleIntervalDesc" xml:space="preserve">
+    <value>// 0 = off (default). Sends an invisible byte (NUL) to idle remote sessions (including temporary ones) to prevent server or bastion idle disconnects; applies immediately to open remote sessions not overridden per connection. Local terminals are unaffected.</value>
   </data>
   <data name="SetGeneral_LanguageSection" xml:space="preserve">
     <value>Language &amp; Region</value>

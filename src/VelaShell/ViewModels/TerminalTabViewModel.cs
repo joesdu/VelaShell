@@ -1410,6 +1410,22 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         Bridge?.ZModemRouter?.UpdatePolicy(policy);
     }
 
+    private int _globalAntiIdleSeconds;
+
+    /// <summary>
+    /// 更新本会话所跟随的全局防空闲间隔(免重连热生效,#935):
+    /// 本地终端恒为 0;远端会话按「连接级覆写优先,否则跟随全局」解析并立即写入活桥。
+    /// </summary>
+    public void ApplyAntiIdleSettings(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _globalAntiIdleSeconds = Math.Clamp(settings.General.AntiIdleSeconds, 0, TerminalOverrides.MaxAntiIdleSeconds);
+        if (Bridge is { } bridge)
+        {
+            ApplyAntiIdle(bridge);
+        }
+    }
+
     /// <summary>
     /// 判定远端「干净退出」属于用户主动退出(<c>exit</c> / <c>logout</c> / <c>Ctrl+D</c>)的交互静默上限。
     /// 远端在长时间无任何交互输入后关闭通道(如堡垒机 5 分钟空闲踢出或远端 <c>TMOUT</c> 自动注销),
@@ -1456,16 +1472,24 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     }
 
     /// <summary>
-    /// 按本会话的高级设置打开/关闭防空闲注入(没有配置的标签 —— 本地终端 —— 恒为关闭)。
+    /// 按本会话配置与全局默认值打开/关闭防空闲注入(本地终端或无配置的标签恒为关闭)。
     /// </summary>
     /// <remarks>
-    /// 挂在挂载传输这一步,首连与重连就都覆盖到了:重连会新建一条桥,设置得跟着走过去,
-    /// 否则"断线重连之后又开始被踢"这种事没人查得出来。改了配置要等下次连接才生效 ——
-    /// 与同一栏里的保活间隔一个口径。
+    /// 挂在挂载传输与设置保存两处:首连、重连与保存全局设置热更新均走同一条口径;
+    /// 仅当目标间隔确实变化时写入 <see cref="SshTerminalBridge.AntiIdleInterval" />,避免保存无关设置时重置正在计时的闹钟。
     /// </remarks>
-    /// <param name="bridge">刚建好、尚未启动的桥。</param>
-    private void ApplyAntiIdle(SshTerminalBridge bridge) =>
-        bridge.AntiIdleInterval = TimeSpan.FromSeconds(SessionTerminalSettings.AntiIdleSeconds(Profile));
+    /// <param name="bridge">当前活动的终端桥。</param>
+    private void ApplyAntiIdle(SshTerminalBridge bridge)
+    {
+        int seconds = LocalShell is not null || Profile is null
+            ? 0
+            : Math.Clamp(Profile.Terminal?.AntiIdleSeconds ?? _globalAntiIdleSeconds, 0, TerminalOverrides.MaxAntiIdleSeconds);
+        TimeSpan target = TimeSpan.FromSeconds(seconds);
+        if (bridge.AntiIdleInterval != target)
+        {
+            bridge.AntiIdleInterval = target;
+        }
+    }
 
     /// <summary>
     /// 把模拟器当前的网格尺寸重新发送到实时 shell 流,使远程 PTY 的

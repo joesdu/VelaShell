@@ -8,6 +8,7 @@ using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
+using VelaShell.Core.Ssh;
 using VelaShell.Core.Sync;
 using VelaShell.Core.Tunnels;
 using VelaShell.Docking;
@@ -541,6 +542,49 @@ public class MainWindowViewModelTests
 
         vm.ApplyTabBarPosition(new AppearanceOptions { TabBarPosition = "Left" });
         Assert.AreEqual(DockTabsPosition.Top, vm.Layout.DefaultTabsPosition, "与设置页下拉同一口径:只认小写枚举值,别的值按顶部");
+    }
+
+    /// <summary>
+    /// 保存全局防空闲设置后,已打开的未覆写远端终端标签(含临时会话)立即热更新,
+    /// 单连接覆写(0 或自定义值)与本地终端不受影响(#935)。
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Settings")]
+    public async Task SettingsSaved_HotAppliesGlobalAntiIdleToOpenRemoteTabs()
+    {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.GetStateAsync().Returns(Task.FromResult(new AppState()));
+        var vm = new MainWindowViewModel(settingsService: settingsService);
+
+        var temporaryTab = new TerminalTabViewModel(FakeTerminal.Emulator())
+        {
+            Profile = new SessionProfile { Name = "temp-bastion" }
+        };
+        var excludedTab = new TerminalTabViewModel(FakeTerminal.Emulator())
+        {
+            Profile = new SessionProfile { Name = "no-anti-idle", Terminal = new() { AntiIdleSeconds = 0 } }
+        };
+        var localTab = new TerminalTabViewModel(FakeTerminal.Emulator())
+        {
+            LocalShell = new LocalShellInfo("pwsh", "PowerShell", "pwsh.exe")
+        };
+        await temporaryTab.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        await excludedTab.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        await localTab.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        vm.Layout.AddDocument(new TerminalDocument(temporaryTab));
+        vm.Layout.AddDocument(new TerminalDocument(excludedTab));
+        vm.Layout.AddDocument(new TerminalDocument(localTab));
+
+        settingsService.SettingsSaved += Raise.Event<Action<AppSettings>>(
+            new AppSettings { General = new() { AntiIdleSeconds = 45 } }
+        );
+
+        bool applied = SpinWait.SpinUntil(
+            () => temporaryTab.Bridge!.AntiIdleInterval == TimeSpan.FromSeconds(45),
+            TimeSpan.FromSeconds(5));
+        Assert.IsTrue(applied, "保存设置后已打开的远端会话应立即热更新全局防空闲间隔");
+        Assert.AreEqual(TimeSpan.Zero, excludedTab.Bridge!.AntiIdleInterval, "显式设为 0 的连接保持关闭");
+        Assert.AreEqual(TimeSpan.Zero, localTab.Bridge!.AntiIdleInterval, "本地终端保持关闭");
     }
 
     /// <summary>

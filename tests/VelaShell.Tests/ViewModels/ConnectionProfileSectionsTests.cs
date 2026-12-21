@@ -131,7 +131,10 @@ public sealed class ConnectionProfileSectionsTests
         Assert.Contains(nameof(ConnectionProfileViewModel.IsTerminalSectionModified), raised);
 
         vm.AntiIdleSeconds = 0;
-        Assert.IsFalse(vm.IsTerminalSectionModified);
+        Assert.IsTrue(vm.IsTerminalSectionModified, "显式设成 0 是对全局防空闲的覆写,圆点保持点亮");
+
+        vm.AntiIdleSeconds = -1;
+        Assert.IsFalse(vm.IsTerminalSectionModified, "回到 -1(跟随全局)才恢复默认状态");
 
         vm.SshAgentForwarding = true;
         Assert.IsTrue(vm.IsForwardingSectionModified);

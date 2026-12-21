@@ -59,14 +59,25 @@ public static class SessionTerminalSettings
     /// 生效的防空闲注入间隔(秒);0 = 关闭。
     /// </summary>
     /// <remarks>
-    /// 与其它几项不同,这一项<b>只按会话走</b>,没有全局值可回落 —— 理由见
-    /// <see cref="TerminalOverrides.AntiIdleSeconds" />:注入的字节是打进对端 tty 的,
-    /// 该不该冒这个风险,答案在"这台机器会不会踢人",而不在一个全局开关上。
+    /// <paramref name="profile" /> 为 null(本地终端等)时恒返回 0 —— 本地 shell 绝不注入字节。
+    /// 远端会话(含已保存配置与快速连接 / 外部拉起等临时会话)优先取本连接覆写(<c>0</c> 可显式关闭),
+    /// 未覆写(<c>null</c>)时跟随全局 <see cref="GeneralOptions.AntiIdleSeconds" />(#935)。
     /// </remarks>
     /// <param name="profile">会话配置;null 表示没有配置(本地终端等)。</param>
-    /// <returns>会话设定值,或 0(关闭)。</returns>
-    public static int AntiIdleSeconds(SessionProfile? profile) =>
-        Math.Max(0, profile?.Terminal?.AntiIdleSeconds ?? 0);
+    /// <param name="settings">全局设置。</param>
+    /// <returns>会话覆盖值或全局值(均已钳至合法范围),无配置时为 0。</returns>
+    public static int AntiIdleSeconds(SessionProfile? profile, AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (profile is null)
+        {
+            return 0;
+        }
+        return Math.Clamp(
+            profile.Terminal?.AntiIdleSeconds ?? settings.General.AntiIdleSeconds,
+            0,
+            TerminalOverrides.MaxAntiIdleSeconds);
+    }
 
     /// <summary>
     /// 用户指定的标签强调色(<c>#RRGGBB</c>);null = 按配置 id 自动配色。

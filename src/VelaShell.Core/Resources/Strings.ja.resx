@@ -2766,7 +2766,7 @@
     <value>アイドル防止(秒)</value>
   </data>
   <data name="Profile_AntiIdleHint" xml:space="preserve">
-    <value>0 = 無効。この間隔で不可視バイト(NUL)を送り、サーバーがアイドルとみなしてセッションを切断するのを防ぎます。キープアライブは接続経路だけを守るため、両者は補完関係です。</value>
+    <value>-1 = グローバルに従う、0 = 無効。この間隔で不可視バイト(NUL)を送り、サーバーがアイドルとみなしてセッションを切断するのを防ぎます。キープアライブは接続経路だけを守るため、両者は補完関係です。</value>
   </data>
   <data name="Profile_PostAuthCommandPlaceholder" xml:space="preserve">
     <value>例: sudo su - / tmux attach</value>
@@ -3404,6 +3404,12 @@
   </data>
   <data name="SetGeneral_KeepAliveInterval" xml:space="preserve">
     <value>キープアライブ間隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleInterval" xml:space="preserve">
+    <value>アイドル防止間隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleIntervalDesc" xml:space="preserve">
+    <value>// 0 = 無効(既定)。アイドル状態のリモートセッション(一時セッションを含む)へ不可視バイト(NUL)を送り、サーバーや踏み台によるアイドル切断を防ぎます。接続ごとに上書きしていない開いているリモートセッションへ即時反映され、ローカル端末には影響しません。</value>
   </data>
   <data name="SetGeneral_LanguageSection" xml:space="preserve">
     <value>言語と地域</value>

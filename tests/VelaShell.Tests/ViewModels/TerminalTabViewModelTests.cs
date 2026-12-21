@@ -223,16 +223,68 @@ public class TerminalTabViewModelTests
         Assert.AreEqual(TimeSpan.FromSeconds(90), vm.Bridge!.AntiIdleInterval);
     }
 
-    /// <summary>没有会话配置的标签(本地终端)恒为关闭:那条 shell 里根本没有谁会来踢人。</summary>
+    /// <summary>没有会话配置的标签(本地终端)恒为关闭:即使全局防空闲已开启也绝不注入字节。</summary>
     [TestMethod]
     [TestCategory("TerminalTab")]
     public async Task AttachTransport_WithoutAProfile_LeavesAntiIdleOff()
     {
         var vm = new TerminalTabViewModel(_terminalEmulator);
+        vm.ApplyAntiIdleSettings(new AppSettings { General = new() { AntiIdleSeconds = 60 } });
 
         await vm.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
 
         Assert.AreEqual(TimeSpan.Zero, vm.Bridge!.AntiIdleInterval);
+    }
+
+    /// <summary>
+    /// 全局防空闲对未单独覆写的远端会话(含临时会话)生效且保存设置时免重连热更新;
+    /// 单连接显式设成 0 或自定义秒数不受全局变更覆盖,本地终端恒为关闭(#935)。
+    /// </summary>
+    [TestMethod]
+    [TestCategory("TerminalTab")]
+    public async Task ApplyAntiIdleSettings_HotAppliesToUnoverriddenRemoteTabs_AndRespectsOverrides()
+    {
+        var temporary = new TerminalTabViewModel(_terminalEmulator) { Profile = new SessionProfile { Name = "temp" } };
+        var forcedOff = new TerminalTabViewModel(_terminalEmulator)
+        {
+            Profile = new SessionProfile { Name = "strict", Terminal = new() { AntiIdleSeconds = 0 } }
+        };
+        var custom = new TerminalTabViewModel(_terminalEmulator)
+        {
+            Profile = new SessionProfile { Name = "custom", Terminal = new() { AntiIdleSeconds = 120 } }
+        };
+        var local = new TerminalTabViewModel(_terminalEmulator)
+        {
+            LocalShell = new LocalShellInfo("pwsh", "PowerShell", "pwsh.exe"),
+        };
+
+        await temporary.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        await forcedOff.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        await custom.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        await local.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+
+        Assert.AreEqual(TimeSpan.Zero, temporary.Bridge!.AntiIdleInterval);
+        Assert.AreEqual(TimeSpan.Zero, forcedOff.Bridge!.AntiIdleInterval);
+        Assert.AreEqual(TimeSpan.FromSeconds(120), custom.Bridge!.AntiIdleInterval);
+        Assert.AreEqual(TimeSpan.Zero, local.Bridge!.AntiIdleInterval);
+
+        AppSettings enabled = new() { General = new() { AntiIdleSeconds = 60 } };
+        temporary.ApplyAntiIdleSettings(enabled);
+        forcedOff.ApplyAntiIdleSettings(enabled);
+        custom.ApplyAntiIdleSettings(enabled);
+        local.ApplyAntiIdleSettings(enabled);
+
+        Assert.AreEqual(TimeSpan.FromSeconds(60), temporary.Bridge.AntiIdleInterval, "未覆写的远端会话应立即热更新为全局值");
+        Assert.AreEqual(TimeSpan.Zero, forcedOff.Bridge.AntiIdleInterval, "单连接显式设 0 不受全局开启影响");
+        Assert.AreEqual(TimeSpan.FromSeconds(120), custom.Bridge.AntiIdleInterval, "单连接自定义值不受全局变更覆盖");
+        Assert.AreEqual(TimeSpan.Zero, local.Bridge.AntiIdleInterval, "本地终端不受全局防空闲影响");
+
+        // 重连后仍保持最新全局值;再次把全局调回 0 也立即热关闭。
+        await temporary.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
+        Assert.AreEqual(TimeSpan.FromSeconds(60), temporary.Bridge.AntiIdleInterval);
+
+        temporary.ApplyAntiIdleSettings(new AppSettings { General = new() { AntiIdleSeconds = 0 } });
+        Assert.AreEqual(TimeSpan.Zero, temporary.Bridge.AntiIdleInterval);
     }
 
     [TestMethod]
