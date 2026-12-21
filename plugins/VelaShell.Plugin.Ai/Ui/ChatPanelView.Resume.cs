@@ -33,10 +33,10 @@ public partial class ChatPanelView
             Text = _loc.F("ResumeDetail", checkpoint.UpdatedAt.ToLocalTime().ToString("MM-dd HH:mm"), checkpoint.ToolCalls)
                    + (checkpoint.ProgressSummary.Length > 0 ? " · " + _loc["ResumeHasSummary"] : "")
         });
-        var resume = new Button { Content = _loc["ResumeContinue"], Height = 24, Padding = new Thickness(12, 0) };
-        var dismiss = new Button { Content = _loc["ResumeDismiss"], Height = 24, Padding = new Thickness(12, 0) };
-        TextActionStyle.Apply(resume, TextActionRole.Primary);
-        TextActionStyle.Apply(dismiss, TextActionRole.Secondary);
+        var resume = new Button { Content = _loc["ResumeContinue"] };
+        var dismiss = new Button { Content = _loc["ResumeDismiss"] };
+        TextActionStyle.Apply(resume, TextActionRole.Primary, compact: true);
+        TextActionStyle.Apply(dismiss, TextActionRole.Secondary, compact: true);
         ToolTip.SetTip(resume, _loc["ResumeContinueTip"]);
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
         buttons.Children.Add(resume);

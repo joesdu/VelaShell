@@ -97,7 +97,7 @@ public sealed class ToastHostViewUiTests
         using ToastHostViewModel host = new((_, _) => new NoTimer());
         host.Info("Upload complete — 文件上传完成");
         host.Warning("Retrying connection — 正在重新连接");
-        host.Error("Connection failed — 连接失败\nCheck the server address and try again.");
+        host.Error("Connection failed — 连接失败\nCheck the server address and try again.", "立即重连", () => { });
         var view = new ToastHostView { DataContext = host };
         var background = new Grid
         {
@@ -159,6 +159,17 @@ public sealed class ToastHostViewUiTests
             Assert.IsTrue(text.IsEffectivelyVisible);
             Assert.IsTrue(card.GetVisualAncestors().Prepend(card).All(v => v.Opacity == 1),
                 "消息卡片不能继承内容区的透明度。");
+            Button dismiss = card.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Command is not null && !ReferenceEquals(b.Content, ((ToastViewModel)card.DataContext!).ActionLabel));
+            Assert.AreEqual(new Size(22, 22), dismiss.Bounds.Size, "关闭按钮应为 22×22 的紧凑无边框图标钮。");
+            if (((ToastViewModel)card.DataContext!).HasAction)
+            {
+                Button action = card.GetVisualDescendants().OfType<Button>()
+                    .Single(b => Equals(b.Content, ((ToastViewModel)card.DataContext!).ActionLabel));
+                Assert.AreEqual(24d, action.Bounds.Height, "浮层操作按钮应走 24 高紧凑描边主题。");
+                Assert.AreEqual(Color.Parse(theme.Palette.BorderSecondary), ((ISolidColorBrush)action.BorderBrush!).Color,
+                    "描边按钮常态应使用柔和的次级边框色。");
+            }
         }
     }
 

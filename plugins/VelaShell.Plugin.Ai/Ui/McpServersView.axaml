@@ -80,10 +80,10 @@
             <TextBlock x:Name="McpRuntimeText" TextWrapping="Wrap" />
             <TextBlock x:Name="McpLastErrorText" Foreground="{DynamicResource VelaError}" TextWrapping="Wrap" />
             <WrapPanel>
-              <Button x:Name="McpStartButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Margin="0,0,6,4" />
-              <Button x:Name="McpStopButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Margin="0,0,6,4" />
-              <Button x:Name="McpRestartButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Margin="0,0,6,4" />
-              <Button x:Name="McpRefreshButton" Theme="{DynamicResource VelaOutlineButtonTheme}" Margin="0,0,6,4" />
+              <Button x:Name="McpStartButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}" Margin="0,0,6,4" />
+              <Button x:Name="McpStopButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}" Margin="0,0,6,4" />
+              <Button x:Name="McpRestartButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}" Margin="0,0,6,4" />
+              <Button x:Name="McpRefreshButton" Theme="{DynamicResource VelaOutlineCompactButtonTheme}" Margin="0,0,6,4" />
             </WrapPanel>
             <CheckBox x:Name="McpAutoStartCheck" Theme="{StaticResource AiCheckBoxTheme}" />
             <CheckBox x:Name="McpKeepAliveCheck" Theme="{StaticResource AiCheckBoxTheme}" />

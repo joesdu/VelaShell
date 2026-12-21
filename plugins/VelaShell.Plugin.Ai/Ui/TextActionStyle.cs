@@ -9,11 +9,18 @@ internal enum TextActionRole { Secondary, Primary, Danger }
 
 internal static class TextActionStyle
 {
-    internal static void Apply(Button button, TextActionRole role)
+    internal static void Apply(Button button, TextActionRole role, bool compact = false)
     {
-        button[!StyledElement.ThemeProperty] = new DynamicResourceExtension(
-            role == TextActionRole.Primary ? "VelaAccentPillButtonTheme" : "VelaOutlineButtonTheme");
-        if (role == TextActionRole.Danger) MarkDanger(button);
+        string key = (role, compact) switch
+        {
+            (TextActionRole.Primary, true) => "VelaAccentPillCompactButtonTheme",
+            (TextActionRole.Primary, false) => "VelaAccentPillButtonTheme",
+            (TextActionRole.Danger, true) => "VelaDangerCompactButtonTheme",
+            (TextActionRole.Danger, false) => "VelaDangerButtonTheme",
+            (_, true) => "VelaOutlineCompactButtonTheme",
+            _ => "VelaOutlineButtonTheme"
+        };
+        button[!StyledElement.ThemeProperty] = new DynamicResourceExtension(key);
     }
 
     internal static void MarkDanger(Button button)

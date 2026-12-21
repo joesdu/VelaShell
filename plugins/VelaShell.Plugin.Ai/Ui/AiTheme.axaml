@@ -295,6 +295,66 @@
     </Style>
   </ControlTheme>
 
+  <!-- 输入区发送 / 停止图标按钮(22×22):静息发送态为半透明强调底 + 强调色箭头,无常驻边框;
+       忙态(.busy)切到半透明危险底 VelaErrorSurface + 危险色实心停止块,避免红色停止图标叠在强调色底/框上。
+       焦点环仅在 :focus-visible(键盘)出现,鼠标点击后不留外框。 -->
+  <ControlTheme x:Key="AiSendButtonTheme" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="PART_Root"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Border#PART_Root">
+      <Setter Property="Opacity" Value="0.8" />
+    </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^.busy">
+      <Setter Property="Background" Value="{DynamicResource VelaErrorSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^.busy:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^.busy:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="Cursor" Value="Arrow" />
+    </Style>
+  </ControlTheme>
+
   <!-- 紧凑勾选框(顶栏"自动批准"/设置页"启用"):Fluent 默认模板按 32 高设计,
        勾选图形顶对齐 + 固定边距,压到 26 高时方块与文字内部错位;
        自带模板让方块(15×15)与文字共用同一垂直中线,彻底与行高解耦。

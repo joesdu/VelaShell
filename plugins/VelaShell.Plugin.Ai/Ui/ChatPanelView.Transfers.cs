@@ -84,8 +84,12 @@ public sealed partial class ChatPanelView
             _text = new TextBlock { Text = _owner._loc["TransferStarting"], TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             _text[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
             _text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("VelaTextSecondary");
-            _cancel = new Button { Content = _owner._loc["TransferCancel"] };
-            _cancel[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+            _cancel = new Button
+            {
+                Content = _owner._loc["TransferCancel"],
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left
+            };
+            TextActionStyle.Apply(_cancel, TextActionRole.Secondary, compact: true);
             _cancel.Click += async (_, _) =>
             {
                 // 与按钮可见性同一条规则:停止未确认的 Unknown/TimedOut 终态也得真的发取消
@@ -168,7 +172,7 @@ public sealed partial class ChatPanelView
             _resumeHint[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
             _resumeHint[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("VelaTextSecondary");
             _cancelTransfer = new Button { Content = _owner._loc["TransferCancel"], HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
-            _cancelTransfer[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+            TextActionStyle.Apply(_cancelTransfer, TextActionRole.Secondary, compact: true);
             _cancelTransfer.Click += async (_, _) =>
             {
                 if (_transferSnapshot is not { } current || !CanCancel(current) || _transferScope is null) return;

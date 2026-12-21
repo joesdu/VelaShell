@@ -1103,12 +1103,10 @@ internal sealed class FileDiffDocumentView : DockPanel
         {
             Name = name,
             Content = text,
-            Height = 24,
-            Padding = new Thickness(10, 0),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center
         };
-        TextActionStyle.Apply(button, role);
+        TextActionStyle.Apply(button, role, compact: true);
         button[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();

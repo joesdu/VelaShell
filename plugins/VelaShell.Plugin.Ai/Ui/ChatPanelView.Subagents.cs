@@ -94,12 +94,10 @@ public partial class ChatPanelView
             {
                 Name = "SubagentCancel",
                 Content = owner._loc["Cancel"],
-                Height = 22,
-                Padding = new Thickness(8, 0),
                 VerticalAlignment = VerticalAlignment.Top,
                 IsVisible = false
             };
-            _cancel[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+            TextActionStyle.Apply(_cancel, TextActionRole.Secondary, compact: true);
             ToolTip.SetTip(_cancel, owner._loc["SubagentCancel"]);
             _cancel.Click += (_, e) =>
             {

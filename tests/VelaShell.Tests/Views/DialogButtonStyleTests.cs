@@ -1,11 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VelaShell.Core.Models;
+using VelaShell.Services;
 using VelaShell.ViewModels;
 using VelaShell.Views;
 
@@ -161,6 +164,92 @@ public class DialogButtonStyleTests
                 Assert.AreEqual(Theme("VelaOutlineButtonTheme"), deny.Theme);
                 Assert.AreEqual(Theme("VelaOutlineButtonTheme"), session.Theme);
                 Assert.AreEqual(once.Bounds.Height, deny.Bounds.Height, "同一条动作条上的按钮要等高");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void SharedButtonThemes_UseRestrainedBordersCompactHeightsAndGhostChrome()
+    {
+        OnUi(() =>
+        {
+            var outline = new Button { Content = "取消", Theme = Theme("VelaOutlineButtonTheme") };
+            var compactOutline = new Button { Content = "立即重连", Theme = Theme("VelaOutlineCompactButtonTheme") };
+            var compactDanger = new Button { Content = "停止", Theme = Theme("VelaDangerCompactButtonTheme") };
+            var compactPrimary = new Button { Content = "批准", Theme = Theme("VelaAccentPillCompactButtonTheme") };
+            var ghost = new Button { Content = "×", Theme = Theme("VelaGhostIconButtonTheme") };
+
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Thickness(16),
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { compactPrimary, compactOutline, compactDanger, outline, ghost }
+            };
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(12, 10),
+                Child = panel
+            };
+            card[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("VelaBgSurface");
+            card[!Border.BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("VelaBorderSecondary");
+
+            var window = new Window { Width = 420, Height = 120, Content = card };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                Assert.AreEqual(Brushes.Transparent, compactPrimary.BorderBrush,
+                    "主操作药丸常态不画多余外框,仅键盘焦点显露强调描边");
+                Assert.AreEqual(Brush("VelaBorderSecondary"), outline.BorderBrush,
+                    "描边按钮常态应使用柔和的次级边框色而非正文弱化色");
+                Assert.AreEqual(28d, outline.Bounds.Height);
+                Assert.AreEqual(24d, compactPrimary.Bounds.Height);
+                Assert.AreEqual(24d, compactOutline.Bounds.Height);
+                Assert.AreEqual(24d, compactDanger.Bounds.Height);
+                Assert.AreEqual(Brush("VelaError"), compactDanger.Foreground);
+                Assert.AreEqual(Brush("VelaBorderSecondary"), compactDanger.BorderBrush,
+                    "危险按钮常态保持柔和描边,悬停时再亮起红底与红框");
+                Assert.AreEqual(new Size(22, 22), ghost.Bounds.Size);
+                Assert.AreEqual(Brushes.Transparent, ghost.Background);
+                Assert.AreEqual(Brushes.Transparent, ghost.BorderBrush);
+
+                string? qaDir = Environment.GetEnvironmentVariable("VELASHELL_VISUAL_QA_DIR");
+                if (!string.IsNullOrWhiteSpace(qaDir))
+                {
+                    Directory.CreateDirectory(qaDir);
+                    Application app = Application.Current!;
+                    ThemeVariant? saved = app.RequestedThemeVariant;
+                    try
+                    {
+                        foreach (string id in new[] { "dark", "light" })
+                        {
+                            UiTheme theme = UiThemeCatalog.Get(id);
+                            app.RequestedThemeVariant = theme.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
+                            ThemeTokenApplier.Apply(app, theme);
+                            Dispatcher.UIThread.RunJobs();
+                            window.UpdateLayout();
+                            using WriteableBitmap? frame = window.CaptureRenderedFrame();
+                            if (frame is not null)
+                            {
+                                using FileStream fs = File.Create(Path.Combine(qaDir, $"button-gallery-{id}.png"));
+                                frame.Save(fs, PngBitmapEncoderOptions.Default);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        app.RequestedThemeVariant = saved;
+                        ThemeTokenApplier.Apply(app, UiThemeCatalog.DefaultDark);
+                    }
+                }
             }
             finally
             {

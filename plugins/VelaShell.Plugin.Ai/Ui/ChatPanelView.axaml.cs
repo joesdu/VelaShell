@@ -1581,6 +1581,7 @@ public partial class ChatPanelView : UserControl
     {
         Avalonia.Automation.AutomationProperties.SetName(SendButton, _loc[Busy ? "Stop" : "Send"]);
         ToolTip.SetTip(SendButton, _loc[Busy ? "Stop" : "Send"]);
+        SendButton.Classes.Set("busy", Busy);
         SendIcon.IsVisible = !Busy;
         StopIcon.IsVisible = Busy;
         InputPlaceholder.Text = _loc[Busy ? "InputPlaceholderBusy" : "InputPlaceholder"];
@@ -3677,11 +3678,11 @@ public partial class ChatPanelView : UserControl
                 }
                 : new SelectableTextBlock { Classes = { "mono" }, Text = Truncate(request.Summary, request.Kind == "team_run" ? 2000 : 600) }
         });
-        // 主/次操作对齐宿主按钮方案:批准 = 强调药丸,拒绝 = 描边换危险色
-        var approveButton = new Button { Content = _loc["Approve"], Height = 24, Padding = new Thickness(12, 0) };
-        var denyButton = new Button { Content = _loc["Deny"], Height = 24, Padding = new Thickness(12, 0) };
-        TextActionStyle.Apply(approveButton, TextActionRole.Primary);
-        TextActionStyle.Apply(denyButton, TextActionRole.Danger);
+        // 主/次操作对齐宿主紧凑按钮方案:批准 = 强调药丸,拒绝 = 危险描边
+        var approveButton = new Button { Content = _loc["Approve"] };
+        var denyButton = new Button { Content = _loc["Deny"] };
+        TextActionStyle.Apply(approveButton, TextActionRole.Primary, compact: true);
+        TextActionStyle.Apply(denyButton, TextActionRole.Danger, compact: true);
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
         buttons.Children.Add(approveButton);
 
@@ -3695,11 +3696,9 @@ public partial class ChatPanelView : UserControl
             // 以为是功能坏了。把键摆到脸上,歧义就没了。
             alwaysButton = new Button
             {
-                Content = _loc.F("ApproveAlwaysKey", RepeatKeyLabel(repeatKey)),
-                Height = 24,
-                Padding = new Thickness(12, 0)
+                Content = _loc.F("ApproveAlwaysKey", RepeatKeyLabel(repeatKey))
             };
-            TextActionStyle.Apply(alwaysButton, TextActionRole.Secondary);
+            TextActionStyle.Apply(alwaysButton, TextActionRole.Secondary, compact: true);
             ToolTip.SetTip(alwaysButton, _loc.F("ApproveAlwaysTip", repeatKey));
             buttons.Children.Add(alwaysButton);
         }
