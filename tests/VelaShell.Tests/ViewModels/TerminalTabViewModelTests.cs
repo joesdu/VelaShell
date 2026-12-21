@@ -3,6 +3,7 @@ using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
+using VelaShell.Services;
 using VelaShell.Terminal;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
@@ -296,6 +297,109 @@ public class TerminalTabViewModelTests
 
         await vm.AttachTransportAsync(Substitute.For<IShellStreamWrapper>());
         Assert.IsFalse(vm.RemoteShellExited);
+    }
+
+    /// <summary>
+    /// 长时间无交互输入后对端以退出码关闭通道(堡垒机 5 分钟空闲踢出或远端 <c>TMOUT</c> 自动注销):
+    /// 不应判为用户主动 <c>exit</c>,自动重连必须介入(#934);即便期间发过防空闲 NUL 也一样。
+    /// </summary>
+    [TestMethod]
+    [TestCategory("TerminalTab")]
+    public async Task AnIdleRemoteExit_IsNotMistakenForAUserExit()
+    {
+        var clock = new SteppingTimeProvider();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IShellStreamWrapper stream = Substitute.For<IShellStreamWrapper>();
+        stream.CanRead.Returns(true);
+        stream.CanWrite.Returns(true);
+        stream.CloseReason.Returns(ShellCloseReason.RemoteExited);
+        stream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => release.Task);
+
+        var vm = new TerminalTabViewModel(_terminalEmulator) { TimeProvider = clock };
+        await vm.AttachTransportAsync(stream);
+        // 挂在 AttachTransportAsync 之后:按多播委托顺序,OnBridgeClosed 先写完 RemoteShellExited,随后这里才置位。
+        vm.Bridge!.Closed += _ => closed.TrySetResult();
+        vm.Start();
+
+        // 模拟静置 5 分钟(无交互输入;防空闲 NUL 不刷新计时已在 TerminalBridgeTests 覆盖)。
+        clock.Advance(TimeSpan.FromMinutes(5));
+
+        release.SetResult(0);
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsFalse(vm.RemoteShellExited, "长时间空闲后对端退出属于空闲超时踢出,不该拦住自动重连");
+    }
+
+    /// <summary>
+    /// 静置 5 分钟后用户回到终端敲下 <c>exit</c>:交互输入刷新了计时,仍识别为用户主动退出(#383)。
+    /// </summary>
+    [TestMethod]
+    [TestCategory("TerminalTab")]
+    public async Task AUserExitAfterLongIdle_IsStillRememberedAsRemoteExit()
+    {
+        var clock = new SteppingTimeProvider();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IShellStreamWrapper stream = Substitute.For<IShellStreamWrapper>();
+        stream.CanRead.Returns(true);
+        stream.CanWrite.Returns(true);
+        stream.CloseReason.Returns(ShellCloseReason.RemoteExited);
+        stream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => release.Task);
+
+        var vm = new TerminalTabViewModel(_terminalEmulator) { TimeProvider = clock };
+        await vm.AttachTransportAsync(stream);
+        vm.Bridge!.Closed += _ => closed.TrySetResult();
+        vm.Start();
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        _terminalEmulator.UserInput += Raise.Event<Action<byte[]>>("exit\r"u8.ToArray());
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        release.SetResult(0);
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(vm.RemoteShellExited, "刚敲完 exit 的远端退出不能被自动重连拉回来");
+    }
+
+    /// <summary>本地终端即便静置很久才退出,也绝不触发自动重开。</summary>
+    [TestMethod]
+    [TestCategory("TerminalTab")]
+    public async Task AnIdleLocalShellExit_IsStillMarkedAsRemoteExited()
+    {
+        var clock = new SteppingTimeProvider();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IShellStreamWrapper stream = Substitute.For<IShellStreamWrapper>();
+        stream.CanRead.Returns(true);
+        stream.CloseReason.Returns(ShellCloseReason.RemoteExited);
+        stream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => release.Task);
+
+        var vm = new TerminalTabViewModel(_terminalEmulator)
+        {
+            TimeProvider = clock,
+            LocalShell = new LocalShellInfo("pwsh", "PowerShell", "pwsh.exe"),
+        };
+        await vm.AttachTransportAsync(stream);
+        vm.Bridge!.Closed += _ => closed.TrySetResult();
+        vm.Start();
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        release.SetResult(0);
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(vm.RemoteShellExited);
+    }
+
+    private sealed class SteppingTimeProvider : TimeProvider
+    {
+        private long _ticks = TimeSpan.FromHours(1).Ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
     }
 
     /// <summary>

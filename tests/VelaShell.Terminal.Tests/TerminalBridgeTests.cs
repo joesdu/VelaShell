@@ -672,4 +672,55 @@ public class TerminalBridgeTests
         Assert.AreEqual(generation + 1, bridge.InputGeneration);
         Assert.AreEqual(0, lines);
     }
+
+    /// <summary>
+    /// 防空闲 NUL 与后台补注不能刷新 <see cref="SshTerminalBridge.IdleSinceLastInteractiveInput" />,
+    /// 只有真正的交互式输入(击键 / SendRaw / TrySendRaw)才重置静默时长(#934)。
+    /// </summary>
+    [TestMethod]
+    public async Task IdleSinceLastInteractiveInput_IgnoresAntiIdleAndInjections_ResetsOnUserInput()
+    {
+        _shellStream.CanRead.Returns(false);
+        _shellStream.CanWrite.Returns(true);
+        _shellStream.WriteAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        var clock = new SteppingTimeProvider();
+        await using var bridge = new SshTerminalBridge(_terminal, _shellStream, clock);
+        bridge.AntiIdleInterval = TimeSpan.FromSeconds(60);
+
+        clock.Advance(TimeSpan.FromMinutes(3));
+        bridge.AntiIdleTickForTest();
+        Assert.AreEqual(TimeSpan.FromMinutes(3), bridge.IdleSinceLastInteractiveInput, "防空闲 NUL 不算用户交互输入");
+
+        long generation = bridge.InputGeneration;
+        bool injected = await Task.Run(() => bridge.TrySendInjection(
+            "\e]633;P;VelaShell=0badc0de\a"u8.ToArray(), " hook\n"u8.ToArray(), generation));
+        Assert.IsTrue(injected);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.AreEqual(TimeSpan.FromMinutes(5), bridge.IdleSinceLastInteractiveInput, "后台补注不算用户交互输入");
+
+        _terminal.UserInput += Raise.Event<Action<byte[]>>("ls\r"u8.ToArray());
+        Assert.AreEqual(TimeSpan.Zero, bridge.IdleSinceLastInteractiveInput, "键盘输入应重置交互静默时长");
+
+        clock.Advance(TimeSpan.FromSeconds(45));
+        bridge.SendRaw("pwd\r"u8.ToArray());
+        Assert.AreEqual(TimeSpan.Zero, bridge.IdleSinceLastInteractiveInput, "快捷命令 / 同步输入应重置交互静默时长");
+
+        clock.Advance(TimeSpan.FromSeconds(45));
+        Assert.IsTrue(bridge.TrySendRaw("secret\r"u8.ToArray(), bridge.InputGeneration));
+        Assert.AreEqual(TimeSpan.Zero, bridge.IdleSinceLastInteractiveInput, "TrySendRaw 敏感输入应重置交互静默时长");
+
+        await bridge.DrainWritesAsync();
+    }
+
+    private sealed class SteppingTimeProvider : TimeProvider
+    {
+        private long _ticks = TimeSpan.FromHours(1).Ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
+    }
 }

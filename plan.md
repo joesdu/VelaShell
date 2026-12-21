@@ -4873,3 +4873,24 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`VelaShell.Core.Tests` 布局与设置筛选 **73/73** 通过;`VelaShell.Tests` 停靠 / 无头 UI / 菜单字形 / 布局模板 / 设置与主窗口 ViewModel / Design 全组 / 五语资源校验合计 **350 通过 / 0 失败 / 5 跳过**(4 条 Linux 专属更新测试 + 1 条环境跳过);无头截图核对过底部、左侧、右侧与纵排溢出帧。
 - **没验证的**:真实主窗口里在多主题与深浅色下的手工交互体验核对。
 - **文档**:仓库内 `DESIGN.md`(§4.2)、`manual.md` / `manual.en.md`(§15.2);velashell-docs 中英 `host/settings-audit.md`、`host/dock-replacement-plan.md` 与 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§4B、§4C、§14)。
+
+## 421. 修复 SSH 会话断开后自动重连被误判为远端 `exit` 而跳过 (#934, 2026-12-21)
+
+**来由**:#934 反馈在 2.0.5 上开启自动重连后,SSH 会话在连接约 5 分钟后断开却未自动重连,日志仅记录 `[SSH] ... closed: closed locally` 与 1ms 后的 `[SshConnectionService] ... disconnected`,覆盖层停在「连接已断开」(无报错)。排查定位三层叠加根因:
+1. `SshChannel.OnEof()` 收到 `CHANNEL_EOF` 即完成 `StandardOutput` 管道,`ShellStreamWrapper.ReadAsync` 立刻读取尚未落定的 `_shell.Channel.CloseReason`(`Unknown`),而 `FromChannel` 把 `Unknown` 映射为 `RemoteExited`,导致后续紧邻到达的 `SSH_MSG_DISCONNECT` / TCP 断链或 `exit-signal` 来不及参与判定,`OnTabDisconnected` 随之调 `TeardownSshSession` 在本地关掉底层连接(留下 `closed locally`)并跳过自动重连。
+2. `FromChannel` 未检查 `SshExitStatus` 与底层 `SshConnection.CloseReason`:被信号杀死(`exit-signal`)、堡垒机/代理未报 `exit-status` 直接关通道、以及 `CHANNEL_CLOSE` 后紧跟会话断链都被归成了 `RemoteExited`。
+3. 堡垒机空闲超时或远端 shell `TMOUT` 注销即使发回正常 `exit-status(0)` 与 `CHANNEL_CLOSE`,也发生在长时间无任何交互输入之后,此前 `TerminalTabViewModel.OnBridgeClosed` 无条件将其当作用户主动 `exit`(#383)从而禁用自动重连。
+
+**做法**:
+- **`ShellStreamWrapper.cs` + `VelaSshClientWrapper.cs`**:
+  - `ShellStreamWrapper` 接收底层 `SshConnection`,在 `StandardOutput` 完成(`CHANNEL_EOF`)后经 `ResolveCloseReasonAsync` 最多宽限 500ms 等待 `_shell.WaitAsync` 收齐退出状态与通道关闭事件;
+  - `ClassifyClose` 仅在「底层连接未故障 + 对端正常关闭通道(`ClosedByPeer`) + 给出明确退出码(`ExitCode != null`)且非信号杀死(`ExitSignalName == null`)」时返回 `ShellCloseReason.RemoteExited`,其余(`SessionClosed`、底层已故障、`Unknown`、无退出码、`exit-signal`)一律返回 `ShellCloseReason.ConnectionLost`。
+- **`SshTerminalBridge.cs` + `TerminalTabViewModel.cs`**:
+  - `SshTerminalBridge` 基于可注入 `TimeProvider` 维护单调时间戳,暴露 `IdleSinceLastInteractiveInput`(仅由键盘输入、`SendRaw`、`TrySendRaw` 与 ZMODEM 写入刷新;防空闲 NUL 与 `TrySendInjection` 后台补注不刷新);
+  - `TerminalTabViewModel.OnBridgeClosed` 对非本地终端增加 `UserExitInputWindow`(30 秒):若距离最近一次交互输入已满 30 秒才收到 `RemoteExited`,视为服务端/堡垒机空闲超时踢出,`RemoteShellExited` 保持 `false` 以触发自动重连;用户刚敲 `exit` / `logout` / `Ctrl+D` 以及本地终端仍保持原语义(#383)。
+
+**验证**:
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
+- 测试:`ShellStreamWrapperCloseReasonTests` 扩充至 5 条(四类 `ClassifyClose` 矩阵 + EOF 后宽限等待 `SessionClosed` / 干净退出 / 超时 / 取消),`VelaShell.Infrastructure.Tests` SSH 组 **144/144** 通过;`TerminalBridgeTests` 新增交互静默计时测试,`VelaShell.Terminal.Tests` 全量 **736/736** 通过;`TerminalTabViewModelTests` 新增空闲踢出、静置后手敲 `exit` 与本地终端 3 条回归,`VelaShell.Tests` 重连 / 终端 / SSH 特性 / 主密码重连 / Design / 五语资源合计 **190/190** 通过(独立运行 `TerminalTabViewModelTests` **46/46** 通过)。
+- **没验证的**:未在真实公司堡垒机或带 `TMOUT=300` 的线上 Linux 服务器做端到端手工长连复测。
+- **文档**:仓库内 `manual.md` / `manual.en.md`(§6.4);velashell-docs 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§7 断开连接状态)。

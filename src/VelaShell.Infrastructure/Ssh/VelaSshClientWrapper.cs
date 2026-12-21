@@ -215,7 +215,7 @@ public sealed class VelaSshClientWrapper : ISshClientWrapper
                     ? new(Strings.Get("Ssh_ObscureKeystrokeOn"), false)
                     : new(Strings.Get("Ssh_ObscureKeystrokeNoPing"), true));
             }
-            return new ShellStreamWrapper(shell, notices);
+            return new ShellStreamWrapper(shell, notices, connection);
         }
         catch (Exception ex) when (SshInterop.Translate(ex, cancellationToken) is { } translated)
         {

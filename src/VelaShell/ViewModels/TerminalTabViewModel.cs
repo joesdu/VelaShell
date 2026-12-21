@@ -1410,6 +1410,16 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         Bridge?.ZModemRouter?.UpdatePolicy(policy);
     }
 
+    /// <summary>
+    /// 判定远端「干净退出」属于用户主动退出(<c>exit</c> / <c>logout</c> / <c>Ctrl+D</c>)的交互静默上限。
+    /// 远端在长时间无任何交互输入后关闭通道(如堡垒机 5 分钟空闲踢出或远端 <c>TMOUT</c> 自动注销),
+    /// 即使照常发回退出码,也不视为用户主动退出,交由自动重连恢复(#934)。
+    /// </summary>
+    internal static readonly TimeSpan UserExitInputWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>用于计算交互静默时长的时钟(测试可替换)。</summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
     /// <summary>挂上一条新传输。调用前必须确保没有旧桥。</summary>
     private void AttachTransportCore(IShellStreamWrapper shellStream)
     {
@@ -1418,7 +1428,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         HostKeyRejected = false;
         AuthenticationRequiresUserAction = false;
         ShellStream = shellStream;
-        var bridge = new SshTerminalBridge(TerminalEmulator, shellStream);
+        var bridge = new SshTerminalBridge(TerminalEmulator, shellStream, TimeProvider);
         bridge.Closed += OnBridgeClosed;
         bridge.LineSubmitted += OnBridgeLineSubmitted;
         ApplyAntiIdle(bridge);
@@ -1500,9 +1510,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     private void OnBridgeClosed(ShellCloseReason reason)
     {
         // 远端 shell 自己退了 = 用户意图,与点断开按钮同等对待:自动重连不再介入(#383)。
+        // 但若会话已长时间没有任何交互输入(不含防空闲 NUL 与后台补注),远端仍以干净退出码关通道
+        // (典型如堡垒机空闲超时或 TMOUT 自动注销),则不是用户主动退出,允许自动重连(#934)。
         // 必须赶在 MarkDisconnected 之前置位 —— 它同步触发 Disconnected,
         // 宿主就在那个事件里当场决定要不要排一次重连。
-        RemoteShellExited = reason == ShellCloseReason.RemoteExited;
+        bool idleTimeoutExit = reason == ShellCloseReason.RemoteExited
+            && LocalShell is null
+            && Bridge is { } bridge
+            && bridge.IdleSinceLastInteractiveInput >= UserExitInputWindow;
+        RemoteShellExited = reason == ShellCloseReason.RemoteExited && !idleTimeoutExit;
 
         // 在读线程上触发;将响应式状态变更封送到 UI 线程。
         if (Dispatcher.UIThread.CheckAccess())

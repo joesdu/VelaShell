@@ -59,6 +59,8 @@ public class SshTerminalBridge : IAsyncDisposable
     private readonly Lock _pendingLock = new();
     private readonly IShellStreamWrapper _shellStream;
     private readonly ITerminalEmulator _terminal;
+    private readonly TimeProvider _timeProvider;
+    private long _lastInteractiveInputTimestamp;
     private volatile bool _disposed;
 
     // 连接初始化命令的回显抑制器(静默执行);仅在 UI 线程读写(Arm 与 FlushPending 同线程)。
@@ -83,15 +85,30 @@ public class SshTerminalBridge : IAsyncDisposable
     private readonly AntiIdleKeeper _antiIdle;
 
     /// <summary>绑定终端模拟器与 Shell 流,并订阅终端的用户输入事件。</summary>
-    public SshTerminalBridge(ITerminalEmulator terminal, IShellStreamWrapper shellStream)
+    public SshTerminalBridge(
+        ITerminalEmulator terminal,
+        IShellStreamWrapper shellStream,
+        TimeProvider? timeProvider = null)
     {
         _terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
         _shellStream = shellStream ?? throw new ArgumentNullException(nameof(shellStream));
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _lastInteractiveInputTimestamp = _timeProvider.GetTimestamp();
         _cts = new();
-        _antiIdle = new(EnqueueOutbound, CanInjectAntiIdle);
+        _antiIdle = new(data => EnqueueOutbound(data, interactive: false), CanInjectAntiIdle);
         _terminal.UserInput += OnUserInput;
         _writeTask = Task.Run(WriteLoopAsync);
     }
+
+    /// <summary>
+    /// 距离上一次交互式输入(键盘、粘贴、快捷命令、同步输入等;不含防空闲 NUL 与后台补注)已经过的时间。
+    /// 用于区分「用户刚敲完 <c>exit</c> 退出」与「长时间空闲后被堡垒机 / <c>TMOUT</c> 踢出」(#934)。
+    /// </summary>
+    public TimeSpan IdleSinceLastInteractiveInput =>
+        _timeProvider.GetElapsedTime(Interlocked.Read(ref _lastInteractiveInputTimestamp));
+
+    private void NoteInteractiveInput() =>
+        Interlocked.Exchange(ref _lastInteractiveInputTimestamp, _timeProvider.GetTimestamp());
 
     /// <summary>停止读循环、退订输入事件并释放 Shell 流与取消源(可安全重复调用)。</summary>
     /// <remarks>
@@ -300,6 +317,7 @@ public class SshTerminalBridge : IAsyncDisposable
                 return;
             }
             _antiIdle.NoteActivity();
+            NoteInteractiveInput();
             if (!_writeQueue.Writer.TryWrite(payload) || !_writeQueue.Writer.TryWrite(written))
             {
                 return;
@@ -570,7 +588,7 @@ public class SshTerminalBridge : IAsyncDisposable
         {
             return;
         }
-        EnqueueOutbound(data);
+        EnqueueOutbound(data, interactive: true);
     }
 
     /// <summary>仅当此前没有其他输入入队时提交敏感输入;检查与入队在同一锁内完成。</summary>
@@ -583,6 +601,7 @@ public class SshTerminalBridge : IAsyncDisposable
                 return false;
             }
             _antiIdle.NoteActivity();
+            NoteInteractiveInput();
             if (!_writeQueue.Writer.TryWrite(data))
             {
                 return false;
@@ -678,6 +697,7 @@ public class SshTerminalBridge : IAsyncDisposable
         // 只启动读取,不要用换行符预热 shell —— 服务器在连接时本就会发送标语和提示符,
         // 多余的 '\n' 会制造出重复的提示符行。令牌在此处快照,因为 Dispose 会在 2 秒宽限后
         // 释放 _cts —— 仍在排空的循环此后不得再触碰 CTS 属性(令牌读取仍有效)。
+        NoteInteractiveInput();
         CancellationToken token = _cts.Token;
         _readTask = Task.Run(() => ReadLoopAsync(token));
     }
@@ -1099,7 +1119,7 @@ public class SshTerminalBridge : IAsyncDisposable
 
         // 只入队不直写:击键与 SendRaw 都在 UI 线程触发,TryWrite 保序;真正的发送
         // 由唯一的写循环按序完成,杜绝对底层通道的并发 WriteAsync(见 _writeQueue 注释)。
-        EnqueueOutbound(data);
+        EnqueueOutbound(data, interactive: true);
     }
 
     /// <summary>
@@ -1110,11 +1130,15 @@ public class SshTerminalBridge : IAsyncDisposable
     /// 漏掉击键这一路,防空闲就会在用户正打字的时候插字节;漏掉注入这一路,它又会在
     /// 刚发过一发之后立刻再发一发。
     /// </remarks>
-    private void EnqueueOutbound(byte[] data)
+    private void EnqueueOutbound(byte[] data, bool interactive)
     {
         lock (_outboundGate)
         {
             _antiIdle.NoteActivity();
+            if (interactive)
+            {
+                NoteInteractiveInput();
+            }
             if (!_writeQueue.Writer.TryWrite(data))
             {
                 return;
