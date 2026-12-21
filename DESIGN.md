@@ -291,16 +291,17 @@ Upload button was an accent pill).
 
 | Role | Theme | Appearance |
 |---|---|---|
-| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, a persistent 1px `VelaAccent` outline, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
-| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaTextTertiary` outline (2px for keyboard focus, as on primary actions), `VelaTextSecondary` foreground, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
-| Destructive action | `VelaDangerButtonTheme` | `VelaOutlineButtonTheme` with `VelaError` foreground/border (kept on hover/press/focus). Never a solid red fill |
+| Primary action — upload, create, confirm | `VelaAccentPillButtonTheme` | `VelaAccentDim` fill (translucent), `VelaAccent` foreground for icon *and* label, `Transparent` resting border (keeps 1px slot so 2px `VelaAccent` keyboard focus never shifts layout), `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Secondary action — cancel, close, browse | `VelaOutlineButtonTheme` | `Transparent` fill, 1px `VelaBorderSecondary` outline (brightens to `VelaTextTertiary` on hover/press; 2px `VelaAccent` for keyboard focus), `VelaTextSecondary` foreground, `CornerRadius:3`, `Height:28`, `Padding:[10,0]` |
+| Destructive action | `VelaDangerButtonTheme` | `VelaOutlineButtonTheme` with `VelaError` foreground and calm `VelaBorderSecondary` resting outline; hover/press steps to translucent `VelaErrorSurface` fill and `VelaError` outline (focus stays `VelaError`). Never a solid red fill |
+| Ghost icon action — toast dismiss, inline close | `VelaGhostIconButtonTheme` | `Transparent` fill, `22×22`, `CornerRadius:3`, `VelaTextTertiary` foreground (`VelaBgHover` + `VelaTextPrimary` on hover, 1px `VelaAccent` border on `:focus-visible`) |
 
 Sizes are part of the theme too — views do not set `Height`, `Padding` or `FontSize` on these buttons:
 
 | Size | Themes | Geometry |
 |---|---|---|
 | Default — dialog footers, form actions | `VelaAccentPillButtonTheme` / `VelaOutlineButtonTheme` / `VelaDangerButtonTheme` | `Height:28`, `Padding:[10,0]`, `FontSize:11` Medium |
-| Compact — toolbars, list rows | `VelaAccentPillCompactButtonTheme` / `VelaOutlineCompactButtonTheme` / `VelaDangerCompactButtonTheme` | `Height:24`, `Padding:[6,0]` |
+| Compact — toolbars, toasts, cards, list rows | `VelaAccentPillCompactButtonTheme` / `VelaOutlineCompactButtonTheme` / `VelaDangerCompactButtonTheme` | `Height:24`, `Padding:[8,0]` |
 | Field — next to a 32px input (Browse, New, Unlock) | `VelaOutlineFieldButtonTheme` | `Height:32` |
 
 Dialogs and settings pages may use the global classes `dlg-primary` / `dlg-outline` / `dlg-danger`

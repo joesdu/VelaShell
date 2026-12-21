@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Ui;
@@ -140,6 +143,77 @@ public sealed partial class ChatPanelViewUiTests
             Assert.IsTrue(final.IsTerminal);
             Assert.IsTrue(final.CancellationRequested);
             Assert.IsTrue(card.IsFailed, "被停掉的不算成功");
+        }
+        finally { panel.Detach(); window.Close(); }
+    });
+
+    [TestMethod]
+    public Task BackgroundCommandCard_StopButton_UsesCompactDangerTheme() => HeadlessUi.RunOnUiAsync(_session, async () =>
+    {
+        using var context = new TestPluginContext();
+        (Window window, ChatPanelView panel) = await ShowAsync(context);
+        var dangerCompact = new ControlTheme(typeof(Button));
+        var outline = new ControlTheme(typeof(Button));
+        window.Resources["VelaDangerCompactButtonTheme"] = dangerCompact;
+        window.Resources["VelaOutlineButtonTheme"] = outline;
+        var exec = new ScriptedExec(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new ExecStreamResult(0, 0);
+        });
+        await using var registry = new CommandJobRegistry(exec);
+        await using CommandJobRunScope scope = registry.BeginRun("owner", "run");
+        try
+        {
+            string id = registry.Start(scope, "s", "tail -f app.log");
+            CommandJobSnapshot running = await registry.WaitAsync(scope, id, TimeSpan.Zero);
+            registry.MarkBackground(scope, id);
+            var card = new ChatPanelView.ToolCard(panel, "run_command", "{}") { CommandRun = scope };
+            window.Content = card.Root;
+            card.Complete(AgentToolbox.FormatJob(running));
+            await PumpAsync(3);
+
+            Button stop = card.Root.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ToolCommandStop");
+            Assert.AreSame(dangerCompact, stop.Theme, "后台命令卡片里的停止按钮应走紧凑危险按钮主题");
+        }
+        finally { panel.Detach(); window.Close(); }
+    });
+
+    [TestMethod]
+    public Task SendButton_SwitchesToBusyStopStyle_WithoutPointerFocusBorder() => HeadlessUi.RunOnUiAsync(_session, async () =>
+    {
+        using var context = new TestPluginContext();
+        (Window window, ChatPanelView panel) = await ShowAsync(context);
+        try
+        {
+            Button send = Find<Button>(panel, "SendButton");
+            Viewbox sendIcon = Find<Viewbox>(panel, "SendIcon");
+            Viewbox stopIcon = Find<Viewbox>(panel, "StopIcon");
+
+            Assert.IsTrue(panel.TryFindResource("AiSendButtonTheme", out object? themeResource));
+            Assert.AreSame(themeResource, send.Theme, "发送/停止按钮应使用独立的 AiSendButtonTheme");
+            Assert.IsFalse(send.Classes.Contains("busy"));
+            Assert.IsTrue(sendIcon.IsVisible);
+            Assert.IsFalse(stopIcon.IsVisible);
+            Assert.AreEqual(Brushes.Transparent, send.BorderBrush, "静息态不应画出多余外框");
+
+            typeof(ChatPanelView).GetMethod("SetBusy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(panel, [true]);
+            send.Focus(NavigationMethod.Pointer);
+            await PumpAsync(3);
+
+            Assert.IsTrue(send.Classes.Contains("busy"), "忙态应切换到 .busy 停止样式");
+            Assert.IsFalse(sendIcon.IsVisible);
+            Assert.IsTrue(stopIcon.IsVisible);
+            Assert.AreEqual(Brushes.Transparent, send.BorderBrush, "鼠标点击获得焦点后不应残留外框");
+
+            typeof(ChatPanelView).GetMethod("SetBusy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(panel, [false]);
+            await PumpAsync(3);
+
+            Assert.IsFalse(send.Classes.Contains("busy"));
+            Assert.IsTrue(sendIcon.IsVisible);
+            Assert.IsFalse(stopIcon.IsVisible);
         }
         finally { panel.Detach(); window.Close(); }
     });

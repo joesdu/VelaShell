@@ -76,8 +76,8 @@ public partial class ChatPanelView
 
     private Button ReviewButton(string name, string label, TextActionRole role, Action click)
     {
-        var button = new Button { Name = name, Content = _loc[label], Height = 24, Padding = new Thickness(6, 0), VerticalAlignment = VerticalAlignment.Center };
-        TextActionStyle.Apply(button, role);
+        var button = new Button { Name = name, Content = _loc[label], VerticalAlignment = VerticalAlignment.Center };
+        TextActionStyle.Apply(button, role, compact: true);
         button[!TextBlock.FontSizeProperty] = new DynamicResourceExtension("VelaFontSize11");
         AutomationProperties.SetName(button, _loc[label]);
         button.Click += (_, e) => { e.Handled = true; click(); };

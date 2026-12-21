@@ -17,13 +17,14 @@
        对话框里也可以只写 Classes="dlg-primary / dlg-outline / dlg-danger",映射在 ButtonStyles.axaml。
        详见 DESIGN.md §5.1 Action Buttons。 -->
 
-  <!-- 强调色「药丸」按钮(SFTP 上传、隧道创建等主操作):半透明强调底 VelaAccentDim + 强调色描边/图标/文字。
+  <!-- 强调色「药丸」按钮(SFTP 上传、隧道创建等主操作):半透明强调底 VelaAccentDim + 强调色图标/文字,
+       常态透明描边(不画多余的高饱和外框,保持旧版柔和观感;保留 1px 占位以便键盘焦点现框不抖动)。
        比实心 VelaAccent 更柔和;且 VelaAccentDim 为半透明,能与背景图自然融合,不突兀。
        前景默认就是 VelaAccent,内容里的图标/文字不写 Foreground 也能拿到正确颜色。 -->
   <ControlTheme x:Key="VelaAccentPillButtonTheme" TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
     <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="3" />
     <Setter Property="Padding" Value="10,0" />
@@ -57,6 +58,9 @@
     <Style Selector="^:pressed /template/ Border#PART_PillRoot">
       <Setter Property="Opacity" Value="0.8" />
     </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
     <Style Selector="^:focus-visible /template/ Border#PART_PillRoot">
       <Setter Property="BorderThickness" Value="2" />
     </Style>
@@ -67,12 +71,13 @@
     </Style>
   </ControlTheme>
 
-  <!-- 描边按钮(取消/关闭/浏览等次操作):透明底 + 1px 边框,与强调药丸配对出现。
-       透明底同样是为了背景图能透上来 —— 与药丸一致,一排按钮不会一个融进背景一个糊着实底。 -->
+  <!-- 描边按钮(取消/关闭/浏览等次操作):透明底 + 1px 柔和描边(VelaBorderSecondary),与强调药丸配对出现。
+       透明底同样是为了背景图能透上来 —— 与药丸一致,一排按钮不会一个融进背景一个糊着实底;
+       常态用次级边框色而非正文弱化色,避免在卡片/提示浮层里显得框线过重,悬停时再提亮描边。 -->
   <ControlTheme x:Key="VelaOutlineButtonTheme" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource VelaTextSecondary}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource VelaTextTertiary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderSecondary}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="3" />
     <Setter Property="Padding" Value="10,0" />
@@ -102,10 +107,12 @@
     </Setter>
     <Style Selector="^:pointerover">
       <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
     <Style Selector="^:pressed">
       <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaTextTertiary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
     </Style>
     <Style Selector="^:focus-visible /template/ Border#PART_OutlineRoot">
@@ -121,37 +128,96 @@
     </Style>
   </ControlTheme>
 
-  <!-- 危险操作(删除、拒绝、停用…):描边按钮换成 VelaError 前景/描边,悬停/按下/焦点时仍保持红色。 -->
+  <!-- 危险操作(删除、拒绝、停止…):常态沿用柔和描边 + VelaError 前景,不抢主操作重心;
+       悬停/按下时浮出半透明 VelaErrorSurface 底与 VelaError 描边。 -->
   <ControlTheme x:Key="VelaDangerButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaOutlineButtonTheme}">
     <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
     <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{DynamicResource VelaErrorSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
     </Style>
     <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{DynamicResource VelaErrorSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaError}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Border#PART_OutlineRoot">
+      <Setter Property="Opacity" Value="0.85" />
     </Style>
     <Style Selector="^:focus-visible">
       <Setter Property="BorderBrush" Value="{DynamicResource VelaError}" />
     </Style>
     <Style Selector="^:disabled">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource VelaBorderPrimary}" />
       <Setter Property="Foreground" Value="{DynamicResource VelaTextMuted}" />
     </Style>
   </ControlTheme>
 
-  <!-- 紧凑尺寸:工具条、列表行里的文字按钮。 -->
+  <!-- 紧凑尺寸:工具条、浮层提示、卡片/列表行里的文字按钮。 -->
   <ControlTheme x:Key="VelaAccentPillCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaAccentPillButtonTheme}">
     <Setter Property="Height" Value="24" />
-    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Padding" Value="8,0" />
   </ControlTheme>
   <ControlTheme x:Key="VelaOutlineCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaOutlineButtonTheme}">
     <Setter Property="Height" Value="24" />
-    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Padding" Value="8,0" />
   </ControlTheme>
   <ControlTheme x:Key="VelaDangerCompactButtonTheme" TargetType="Button" BasedOn="{StaticResource VelaDangerButtonTheme}">
     <Setter Property="Height" Value="24" />
-    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Padding" Value="8,0" />
+  </ControlTheme>
+
+  <!-- 无边框图标按钮(浮层关闭键等次要图标动作):静息态透明无框,悬停浮出 VelaBgHover 并提亮图标,
+       不吃 Fluent 默认按钮的灰底与外框。 -->
+  <ControlTheme x:Key="VelaGhostIconButtonTheme" TargetType="Button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="PART_GhostRoot"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextPrimary}" />
+    </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource VelaAccent}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="Cursor" Value="Arrow" />
+    </Style>
   </ControlTheme>
 
   <!-- 与 32px 输入框并排的按钮(浏览、新建凭据、解锁…):与输入框等高。 -->

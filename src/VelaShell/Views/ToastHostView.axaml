@@ -61,22 +61,22 @@
                        TextWrapping="Wrap" VerticalAlignment="Center" />
 
             <!-- 操作按钮(如断线的「立即重连」):这是用户看到这条消息时唯一想做的事,
-                 让他去别处找入口等于把提示又变成了纯文字。 -->
-            <Button Grid.Column="3" Theme="{StaticResource VelaOutlineButtonTheme}"
-                    Margin="10,0,0,0"
+                 让他去别处找入口等于把提示又变成了纯文字。浮层内容紧凑,走 24 高紧凑描边钮。 -->
+            <Button Grid.Column="3" Theme="{StaticResource VelaOutlineCompactButtonTheme}"
+                    Margin="10,0,0,0" VerticalAlignment="Center"
                     IsVisible="{Binding HasAction}"
                     Content="{Binding ActionLabel}"
                     Command="{Binding $parent[ItemsControl].((vm:ToastHostViewModel)DataContext).InvokeCommand}"
                     CommandParameter="{Binding}" />
 
-            <Button Grid.Column="4" Margin="6,0,0,0" Padding="4"
-                    Background="Transparent" BorderThickness="0"
+            <Button Grid.Column="4" Theme="{StaticResource VelaGhostIconButtonTheme}"
+                    Margin="6,0,0,0" VerticalAlignment="Center"
                     ToolTip.Tip="{loc:Localize Toast_Dismiss}"
                     Command="{Binding $parent[ItemsControl].((vm:ToastHostViewModel)DataContext).DismissCommand}"
                     CommandParameter="{Binding}">
               <pc:LucideIcon Width="12" Height="12"
                              Data="{StaticResource Icon.x}"
-                             Foreground="{DynamicResource VelaTextTertiary}" />
+                             Foreground="{Binding $parent[Button].Foreground}" />
             </Button>
           </Grid>
         </Border>

@@ -533,10 +533,8 @@ internal sealed partial class TeamConsoleView
             {
                 Name = "TeamTaskCancel",
                 Content = _loc["Cancel"],
-                Height = 24,
-                Padding = new Thickness(10, 0),
                 HorizontalAlignment = HorizontalAlignment.Left
-            }.Bind(ThemeProperty, "VelaOutlineButtonTheme");
+            }.Bind(ThemeProperty, "VelaOutlineCompactButtonTheme");
             ToolTip.SetTip(stop, _loc["SubagentCancel"]);
             string runId = run.SubagentId;
             stop.Click += (_, _) =>
@@ -610,10 +608,8 @@ internal sealed partial class TeamConsoleView
         {
             Name = "TeamTaskRetry",
             Content = _loc["TeamRetry"],
-            Height = 24,
-            Padding = new Thickness(12, 0),
             VerticalAlignment = VerticalAlignment.Center
-        }.Bind(ThemeProperty, "VelaOutlineButtonTheme");
+        }.Bind(ThemeProperty, "VelaOutlineCompactButtonTheme");
         ToolTip.SetTip(again, _loc.F("TeamRetryTip", task.Assignee));
         again.Click += (_, _) => Run(null, again);
 

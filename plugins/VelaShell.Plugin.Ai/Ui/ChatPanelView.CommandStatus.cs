@@ -219,7 +219,7 @@ public sealed partial class ChatPanelView
                 Content = _owner._loc["CommandStop"],
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left
             };
-            _stopCommand[!ThemeProperty] = new DynamicResourceExtension("VelaOutlineButtonTheme");
+            TextActionStyle.Apply(_stopCommand, TextActionRole.Danger, compact: true);
             _stopCommand.Click += async (_, _) => await StopBackgroundAsync();
 
             var panel = new StackPanel { Spacing = 5, Margin = new Thickness(17, 6, 0, 0) };
