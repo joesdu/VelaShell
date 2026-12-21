@@ -222,10 +222,7 @@ public sealed class ConnectionProfileViewModelTests
     /// <summary>
     /// 防空闲是一条会话自己的事:打开已存的配置要回显,保存要原样带回去,清成 0 要存回 null。
     /// </summary>
-    /// <remarks>
-    /// 会按空闲踢人的只是特定那几台机器(堡垒机、跳板机),所以这一项没有全局开关可跟随 ——
-    /// 0 就是关。存回 null 而不是 0,是为了不给每条从没碰过这一项的配置留下假痕迹。
-    /// </remarks>
+    /// <summary>防空闲三态(-1 跟随全局 / 0 显式关闭 / 正值自定义)在编辑对话框里准确回显与保存(#935)。</summary>
     [TestMethod]
     public async Task AntiIdle_RoundTripsThroughTheEditDialog()
     {
@@ -245,9 +242,17 @@ public sealed class ConnectionProfileViewModelTests
         Assert.AreEqual(90, saved.Terminal?.AntiIdleSeconds);
 
         vm.AntiIdleSeconds = 0;
-        SessionProfile? off = await vm.SaveCommand.Execute().FirstAsync();
-        Assert.IsNotNull(off);
-        Assert.IsNull(off.Terminal?.AntiIdleSeconds, "关掉之后不该在配置里留下一段「设过,设的是关」。");
+        SessionProfile? explicitlyOff = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNotNull(explicitlyOff);
+        Assert.AreEqual(0, explicitlyOff.Terminal?.AntiIdleSeconds, "显式设成 0 要保留为 0,以便在全局开启时把该主机排除在外。");
+
+        var reopenedOff = new ConnectionProfileViewModel(explicitlyOff);
+        Assert.AreEqual(0, reopenedOff.AntiIdleSeconds);
+
+        vm.AntiIdleSeconds = -1;
+        SessionProfile? followGlobal = await vm.SaveCommand.Execute().FirstAsync();
+        Assert.IsNotNull(followGlobal);
+        Assert.IsNull(followGlobal.Terminal?.AntiIdleSeconds, "切回 -1(跟随全局)应存回 null,不留空覆写对象。");
     }
 
     /// <summary>
@@ -866,7 +871,7 @@ public sealed class ConnectionProfileViewModelTests
         Assert.AreEqual(TerminalOverrides.MaxAntiIdleSeconds, vm.AntiIdleSeconds);
 
         vm.AntiIdleSeconds = -5;
-        Assert.AreEqual(0, vm.AntiIdleSeconds, "负数没有意义,归零(= 关闭)。");
+        Assert.AreEqual(-1, vm.AntiIdleSeconds, "小于 -1 钳到 -1(= 跟随全局)。");
     }
 
     [TestMethod]

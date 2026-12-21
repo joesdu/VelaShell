@@ -3722,6 +3722,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             EncodingName = SessionTerminalSettings.Encoding(profile, settings),
             Profile = profile,
         };
+        terminalTab.ApplyAntiIdleSettings(settings);
         terminalTab.ReconnectRequested += (_, _) => _ = ReconnectTabAsync(terminalTab);
         terminalTab.Disconnected += (_, _) => OnTabDisconnected(terminalTab);
         // 标签右键「连接信息」。
@@ -3851,6 +3852,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             cancellationToken: cancellationToken
         );
         terminalTab.SessionId = session.SessionId;
+        terminalTab.ApplyAntiIdleSettings(settings);
         ConfigureZModemForSshTab(terminalTab, settings);
         await terminalTab.AttachTransportAsync(shellStream).ConfigureAwait(true);
         terminalTab.Start();
@@ -4126,6 +4128,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
             bool hadSession = tab.SessionId != Guid.Empty;
             tab.SessionId = session.SessionId;
+            tab.ApplyAntiIdleSettings(settings);
             ConfigureZModemForSshTab(tab, settings);
             await tab.AttachTransportAsync(shellStream).ConfigureAwait(true);
             if (hadSession)
@@ -6638,6 +6641,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         IShellStreamWrapper stream = await PluginProtocolTerminalConnector
             .OpenAsync(registration, resolved, options, cancellationToken)
             .ConfigureAwait(true);
+        tab.ApplyAntiIdleSettings(settings);
         await tab.AttachTransportAsync(stream).ConfigureAwait(true);
         tab.Start();
         tab.ConnectionStatus = SessionStatus.Connected;
@@ -7697,6 +7701,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 ApplyShellPreferences(settings);
                 ApplyLiveSettingsToOpenTabs(settings);
                 ApplyZModemPolicyToOpenTabs(settings);
+                ApplyAntiIdleToOpenTabs(settings);
                 // 采样间隔改了要当场生效,而不是等下次启动 —— 用户调它多半正是因为
                 // 现在这个频率让远端不好受。
                 StatusMetrics.ConfiguredIntervalSeconds = settings.General.StatusMetricsIntervalSeconds;
@@ -7999,6 +8004,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         foreach (TerminalTabViewModel tab in TerminalTabs)
         {
             tab.UpdateZModemPolicy(ZModemSessionSettings.Resolve(settings, tab.Profile));
+        }
+    }
+
+    /// <summary>把已保存的全局防空闲间隔热更新到所有已打开的远端终端标签(不走未保存预览路径,#935)。</summary>
+    private void ApplyAntiIdleToOpenTabs(AppSettings settings)
+    {
+        foreach (TerminalTabViewModel tab in TerminalTabs)
+        {
+            tab.ApplyAntiIdleSettings(settings);
         }
     }
 

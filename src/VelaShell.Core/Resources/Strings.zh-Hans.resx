@@ -3179,7 +3179,7 @@
     <value>防空闲(秒)</value>
   </data>
   <data name="Profile_AntiIdleHint" xml:space="preserve">
-    <value>0 = 关闭。按该间隔向会话送一个不可见字节(NUL),避免服务端按空闲把会话踢掉。与上面的保活互补:保活只管链路,管不到服务端的空闲计时。</value>
+    <value>-1 = 跟随全局;0 = 关闭。按该间隔向会话送一个不可见字节(NUL),避免服务端按空闲把会话踢掉。与左侧保活互补:保活只管链路,管不到服务端的空闲计时。</value>
   </data>
   <data name="Profile_PostAuthCommandPlaceholder" xml:space="preserve">
     <value>如 sudo su - / tmux attach</value>
@@ -3765,6 +3765,12 @@
   </data>
   <data name="SetGeneral_KeepAliveInterval" xml:space="preserve">
     <value>心跳间隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleInterval" xml:space="preserve">
+    <value>防空闲间隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleIntervalDesc" xml:space="preserve">
+    <value>// 0 = 关闭(默认)。向空闲的远端会话(含临时会话)定时发送不可见字节(NUL),防止服务端或堡垒机空闲踢出;保存后对未单独覆写的已开远端会话立即生效,不影响本地终端。</value>
   </data>
   <data name="SetGeneral_LanguageSection" xml:space="preserve">
     <value>语言与区域</value>

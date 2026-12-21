@@ -4894,3 +4894,26 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`ShellStreamWrapperCloseReasonTests` 扩充至 5 条(四类 `ClassifyClose` 矩阵 + EOF 后宽限等待 `SessionClosed` / 干净退出 / 超时 / 取消),`VelaShell.Infrastructure.Tests` SSH 组 **144/144** 通过;`TerminalBridgeTests` 新增交互静默计时测试,`VelaShell.Terminal.Tests` 全量 **736/736** 通过;`TerminalTabViewModelTests` 新增空闲踢出、静置后手敲 `exit` 与本地终端 3 条回归,`VelaShell.Tests` 重连 / 终端 / SSH 特性 / 主密码重连 / Design / 五语资源合计 **190/190** 通过(独立运行 `TerminalTabViewModelTests` **46/46** 通过)。
 - **没验证的**:未在真实公司堡垒机或带 `TMOUT=300` 的线上 Linux 服务器做端到端手工长连复测。
 - **文档**:仓库内 `manual.md` / `manual.en.md`(§6.4);velashell-docs 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§7 断开连接状态)。
+
+## 422. 设置页新增全局防空闲间隔(保存后热更新已开远端会话)与单连接三态覆写 (#935, 2026-12-21)
+
+**来由**:#935 反馈使用临时会话(如 Xshell CLI 外部拉起、快速连接)时没有地方设置「防空闲」(此前 `AntiIdleSeconds` 仅存在于单条连接配置的 `TerminalOverrides`,临时会话恒为 0),同时管理多台带空闲超时的堡垒机也需逐条重复配置。
+
+**做法**:
+- **模型与解析(`AppSettings.cs`、`TerminalOverrides.cs`、`SessionTerminalSettings.cs`)**:
+  - `GeneralOptions` 新增 `AntiIdleSeconds`(出厂默认 `0` = 关闭,`ClampNumbers()` 钳位至 `0–3600` 秒,自然随常规设置导出与 Gist 同步);
+  - `TerminalOverrides.AntiIdleSeconds` 对齐 `KeepAliveSeconds` 改为三态语义(`null` = 跟随全局、`0` = 本连接显式关闭、`1–3600` = 自定义间隔;存量未设过的配置原本就存 `null`,零迁移);
+  - `SessionTerminalSettings.AntiIdleSeconds(profile, settings)`:`profile is null`(本地终端等)恒返回 `0`,远端会话(含临时会话)按 `profile.Terminal?.AntiIdleSeconds ?? settings.General.AntiIdleSeconds` 解析并钳位。
+- **免重连热更新(`TerminalTabViewModel.cs`、`MainWindowViewModel.cs`)**:
+  - `TerminalTabViewModel` 新增 `ApplyAntiIdleSettings(AppSettings)`,仅在目标间隔确实变化时写入活桥 `Bridge.AntiIdleInterval`(避免保存无关设置重置正在计时的防空闲闹钟);本地终端恒为 `0`;
+  - `MainWindowViewModel` 在首连(`CreateConnectingTab` / `CompleteHandshakeAsync`)、重连(`ReconnectTabCoreAsync`)、插件终端挂载(`AttachPluginTerminalAsync`)以及 `OnSettingsSaved`(`ApplyAntiIdleToOpenTabs`)统一同步全局防空闲,保存设置后立即热更新到所有未单独覆写的已开远端会话。
+- **界面与五语资源(`GeneralSettingsPage.axaml`、`ConnectionProfileView.axaml`、`ConnectionProfileViewModel.cs`、`Strings*.resx`)**:
+  - 设置 → 常规 → 连接默认值在「心跳间隔(秒)」旁填入「防空闲间隔(秒)」(`0–3600`,步进 `30`)及跨栏说明;
+  - 连接配置 → 终端的防空闲输入下限改为 `-1`(`FollowGlobalAntiIdle`),`-1` 存为 `null`、`0` 保留为 `0`(可排除敏感主机且点亮终端页修改圆点);
+  - 五份 `Strings*.resx` 新增 `SetGeneral_AntiIdleInterval` / `SetGeneral_AntiIdleIntervalDesc` 并更新 `Profile_AntiIdleHint`。
+
+**验证**:
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
+- 测试:`VelaShell.Core.Tests`(SessionTerminalSettings / AppSettings / SessionProfile) **80/80** 通过;`VelaShell.Terminal.Tests`(AntiIdle / TerminalBridge) **37/37** 通过;`VelaShell.Tests`(ConnectionProfile / TerminalTab / MainWindow / Settings / SettingsBindingError / SettingsViewUi / Design / 五语资源校验) **409 通过 / 0 失败 / 4 跳过**(4 条 Linux 专属更新测试)。
+- **没验证的**:未在真实桌面设置窗口中手工打开「常规」页与「连接配置 → 终端」页核对视觉排布。
+- **文档**:仓库内 `manual.md` / `manual.en.md`(§6.3、§15.1);velashell-docs 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§13)与 `host/settings-audit.md`。

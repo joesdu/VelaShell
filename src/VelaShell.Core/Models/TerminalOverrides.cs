@@ -67,7 +67,7 @@ public sealed class TerminalOverrides
     public const int MaxKeepAliveSeconds = 3600;
 
     /// <summary>
-    /// 防空闲断开:每隔这么多秒往会话的输入流里送一个不可见字节(0 = 关闭);null = 没开。
+    /// 防空闲断开:每隔这么多秒往会话的输入流里送一个不可见字节(0 = 本连接关闭);null = 跟随全局。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -77,9 +77,8 @@ public sealed class TerminalOverrides
     /// 那些是按"有没有人往 tty 里输入"计时的,协议层的心跳包它们根本看不见。
     /// </para>
     /// <para>
-    /// 唯独这一项没有全局对应值,所以 null 的含义是"没开"而不是"跟随全局":会踢人的只是
-    /// 特定那几台机器,给每条会话都灌注入字节,只会让其余那些平白多担一份风险 ——
-    /// 注入的字节终究是打进对端 tty 的,而对端此刻可能正停在某个交互程序的按键提示上。
+    /// 全局默认值出厂为 <c>0</c>(关闭),不影响不需要它的用户;开启全局防空闲后(例如使用临时会话登录堡垒机,#935),
+    /// 单条连接仍可显式设成 <c>0</c> 以排除对 <c>NUL</c> 敏感的特定主机,或设为自定义间隔。
     /// </para>
     /// </remarks>
     public int? AntiIdleSeconds

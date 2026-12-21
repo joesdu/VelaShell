@@ -1335,7 +1335,7 @@
                     <StackPanel Grid.Row="4" Grid.Column="2">
                       <TextBlock Classes="field-label" Text="{loc:Localize Profile_AntiIdle}" />
                       <NumericUpDown Value="{Binding AntiIdleSeconds}"
-                                     Minimum="0"
+                                     Minimum="{Binding FollowGlobalAntiIdle}"
                                      Maximum="{Binding MaxAntiIdleSeconds}"
                                      Increment="30" FormatString="0" ShowButtonSpinner="False" />
                     </StackPanel>

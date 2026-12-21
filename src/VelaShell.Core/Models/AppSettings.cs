@@ -263,6 +263,7 @@ public class AppSettings
         DefaultPort = Math.Clamp(DefaultPort, 1, 65535);
         General.ConnectTimeoutSeconds = Math.Clamp(General.ConnectTimeoutSeconds, 1, 600);
         General.KeepAliveSeconds = Math.Clamp(General.KeepAliveSeconds, 0, 3600);
+        General.AntiIdleSeconds = Math.Clamp(General.AntiIdleSeconds, 0, TerminalOverrides.MaxAntiIdleSeconds);
         General.MaxRetries = Math.Clamp(General.MaxRetries, 0, 100);
         General.ReconnectIntervalSeconds = Math.Clamp(General.ReconnectIntervalSeconds, 1, 300);
         General.StatusMetricsIntervalSeconds = Math.Clamp(General.StatusMetricsIntervalSeconds, 1, 60);
@@ -372,6 +373,17 @@ public class GeneralOptions : ObservableOptions
         get;
         set => Set(ref field, value);
     } = 60;
+
+    /// <summary>
+    /// 全局防空闲注入间隔(秒,0 = 关闭,出厂默认 0):每隔这么多秒向未单独覆写的远端终端会话
+    /// (含临时会话)送一个不可见字节(NUL),防止服务端或堡垒机按空闲超时踢出。保存后对已打开的
+    /// 远端会话立即热生效,不作用于本地终端(#935)。
+    /// </summary>
+    public int AntiIdleSeconds
+    {
+        get;
+        set => Set(ref field, value);
+    }
 
     /// <summary>最大自动重连次数(自动重连的唯一次数来源,设置审计 C-02/N-06)。</summary>
     public int MaxRetries

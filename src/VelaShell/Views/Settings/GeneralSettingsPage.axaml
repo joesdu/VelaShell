@@ -124,7 +124,7 @@
 
     <!-- 连接默认值 -->
     <TextBlock Classes="section-title" Text="{loc:Localize SetGeneral_ConnectionDefaultsSection}" />
-    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,12,Auto">
+    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,12,Auto,Auto">
       <StackPanel Grid.Row="0" Grid.Column="0" Spacing="5">
         <TextBlock Classes="row-label" FontSize="{DynamicResource VelaFontSize11}" Text="{loc:Localize DefaultPort}" />
         <NumericUpDown Width="NaN" HorizontalAlignment="Stretch" Value="{Binding DefaultPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" />
@@ -137,6 +137,12 @@
         <TextBlock Classes="row-label" FontSize="{DynamicResource VelaFontSize11}" Text="{loc:Localize SetGeneral_KeepAliveInterval}" />
         <NumericUpDown Width="NaN" HorizontalAlignment="Stretch" Value="{Binding General.KeepAliveSeconds}" Minimum="0" Maximum="600" Increment="10" FormatString="0" />
       </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="2" Spacing="5">
+        <TextBlock Classes="row-label" FontSize="{DynamicResource VelaFontSize11}" Text="{loc:Localize SetGeneral_AntiIdleInterval}" />
+        <NumericUpDown Width="NaN" HorizontalAlignment="Stretch" Value="{Binding General.AntiIdleSeconds}" Minimum="0" Maximum="3600" Increment="30" FormatString="0" />
+      </StackPanel>
+      <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Classes="row-desc" Margin="0,6,0,0" TextWrapping="Wrap"
+                 Text="{loc:Localize SetGeneral_AntiIdleIntervalDesc}" />
     </Grid>
 
     <Border Classes="sep" />

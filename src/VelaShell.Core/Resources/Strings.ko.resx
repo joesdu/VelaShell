@@ -2766,7 +2766,7 @@
     <value>유휴 방지(초)</value>
   </data>
   <data name="Profile_AntiIdleHint" xml:space="preserve">
-    <value>0 = 사용 안 함. 이 간격으로 보이지 않는 바이트(NUL)를 보내 서버가 유휴 상태로 판단해 세션을 끊는 것을 막습니다. 연결 유지는 프로토콜 링크만 지키므로 서로 보완합니다.</value>
+    <value>-1 = 전역 설정 따름, 0 = 사용 안 함. 이 간격으로 보이지 않는 바이트(NUL)를 보내 서버가 유휴 상태로 판단해 세션을 끊는 것을 막습니다. 연결 유지는 프로토콜 링크만 지키므로 서로 보완합니다.</value>
   </data>
   <data name="Profile_PostAuthCommandPlaceholder" xml:space="preserve">
     <value>예: sudo su - / tmux attach</value>
@@ -3404,6 +3404,12 @@
   </data>
   <data name="SetGeneral_KeepAliveInterval" xml:space="preserve">
     <value>킵얼라이브 간격(초)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleInterval" xml:space="preserve">
+    <value>유휴 방지 간격(초)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleIntervalDesc" xml:space="preserve">
+    <value>// 0 = 사용 안 함(기본값). 유휴 상태의 원격 세션(임시 세션 포함)에 보이지 않는 바이트(NUL)를 보내 서버나 배스천의 유휴 차단을 막습니다. 연결별로 재정의하지 않은 열린 원격 세션에 즉시 적용되며 로컬 터미널에는 영향을 주지 않습니다.</value>
   </data>
   <data name="SetGeneral_LanguageSection" xml:space="preserve">
     <value>언어 및 지역</value>

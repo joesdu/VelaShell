@@ -3179,7 +3179,7 @@
     <value>防閒置(秒)</value>
   </data>
   <data name="Profile_AntiIdleHint" xml:space="preserve">
-    <value>0 = 關閉。依此間隔向工作階段送出一個不可見位元組(NUL),避免伺服器依閒置將工作階段踢除。與上方的保活互補:保活只管連線,管不到伺服器的閒置計時。</value>
+    <value>-1 = 跟隨全域;0 = 關閉。依此間隔向工作階段送出一個不可見位元組(NUL),避免伺服器依閒置將工作階段踢除。與左側保活互補:保活只管連線,管不到伺服器的閒置計時。</value>
   </data>
   <data name="Profile_PostAuthCommandPlaceholder" xml:space="preserve">
     <value>例如 sudo su - / tmux attach</value>
@@ -3765,6 +3765,12 @@
   </data>
   <data name="SetGeneral_KeepAliveInterval" xml:space="preserve">
     <value>心跳間隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleInterval" xml:space="preserve">
+    <value>防閒置間隔(秒)</value>
+  </data>
+  <data name="SetGeneral_AntiIdleIntervalDesc" xml:space="preserve">
+    <value>// 0 = 關閉(預設)。向閒置的遠端工作階段(含暫時工作階段)定時傳送不可見位元組(NUL),避免伺服器或堡壘機閒置踢除;儲存後對未單獨覆寫的已開遠端工作階段立即生效,不影響本機終端機。</value>
   </data>
   <data name="SetGeneral_LanguageSection" xml:space="preserve">
     <value>語言與地區</value>
