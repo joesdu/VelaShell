@@ -3,6 +3,7 @@ using System.IO.Pipelines;
 using VelaShell.Core.Ssh;
 using VelaShell.Ssh.Channels;
 using VelaShell.Ssh.Diagnostics;
+using VelaShell.Ssh.Session;
 
 namespace VelaShell.Infrastructure.Ssh;
 
@@ -12,9 +13,20 @@ namespace VelaShell.Infrastructure.Ssh;
 /// <remarks>用一条已经打开的交互式 shell 构造。</remarks>
 /// <param name="shell">已经打开的 shell。</param>
 /// <param name="notices">打开时附带的提示(转发开没开成),见 <see cref="IShellStreamWrapper.Notices" />。</param>
-public sealed class ShellStreamWrapper(SshShell shell, IReadOnlyList<ShellStreamNotice>? notices = null) : IShellStreamWrapper
+/// <param name="connection">承载该通道的底层 SSH 连接;用于在 <c>CHANNEL_CLOSE</c> 与 <c>DISCONNECT</c> 紧邻到达时识别会话断链。</param>
+/// <param name="closeReasonGrace">收到 <c>CHANNEL_EOF</c> 后等待通道关闭与退出状态的最大宽限时长;null 用默认值。</param>
+public sealed class ShellStreamWrapper(
+    SshShell shell,
+    IReadOnlyList<ShellStreamNotice>? notices = null,
+    SshConnection? connection = null,
+    TimeSpan? closeReasonGrace = null) : IShellStreamWrapper
 {
+    /// <summary>收到 <c>CHANNEL_EOF</c> 后等待 <c>exit-status</c> / <c>CHANNEL_CLOSE</c> / 会话断开的默认宽限。</summary>
+    internal static readonly TimeSpan DefaultCloseReasonGrace = TimeSpan.FromMilliseconds(500);
+
     private readonly SshShell _shell = shell ?? throw new ArgumentNullException(nameof(shell));
+    private readonly SshConnection? _connection = connection;
+    private readonly TimeSpan _closeReasonGrace = closeReasonGrace ?? DefaultCloseReasonGrace;
     private volatile bool _disposed;
     private volatile bool _channelClosed;
     private bool _readEof;
@@ -89,8 +101,11 @@ public sealed class ShellStreamWrapper(SshShell shell, IReadOnlyList<ShellStream
 
                 if (result.IsCompleted)
                 {
-                    // 读完且没抛:看库记下的关闭原因,不靠管道的结束方式反推(W7)。
-                    EndRead(FromChannel(_shell.Channel.CloseReason));
+                    // 读管道在收到 CHANNEL_EOF 的那一刻就会完成,而 exit-status / exit-signal / CHANNEL_CLOSE /
+                    // SSH_MSG_DISCONNECT 往往紧随其后到达:短暂等待通道收尾再综合判定(#934),
+                    // 避免在 CloseReason 还是 Unknown 时提前误判成用户主动 exit 并抢先在本地拆掉连接。
+                    ShellCloseReason resolved = await ResolveCloseReasonAsync(cancellationToken).ConfigureAwait(false);
+                    EndRead(resolved);
                     return 0;
                 }
 
@@ -111,17 +126,85 @@ public sealed class ShellStreamWrapper(SshShell shell, IReadOnlyList<ShellStream
         catch (OperationCanceledException) { EndRead(ShellCloseReason.LocalTeardown); return 0; }
     }
 
-    /// <summary>库记下的通道关闭原因换成终端流的结束原因。</summary>
-    /// <remarks>
-    /// 会话没了是断线(自动重连该管),本端关的是拆除;对端关的、以及只收到 EOF 还没收到 CLOSE 的(<see cref="SshChannelCloseReason.Unknown" />),
-    /// 是远端 shell 自己退了 —— 用户在远端敲了 <c>exit</c>,不该再把他连回去(#383)。
-    /// </remarks>
-    internal static ShellCloseReason FromChannel(SshChannelCloseReason reason) => reason switch
+    /// <summary>
+    /// 收到 <c>CHANNEL_EOF</c> 后在宽限期内等待通道关闭及退出状态,综合底层连接状态给出关闭原因(#934)。
+    /// </summary>
+    private Task<ShellCloseReason> ResolveCloseReasonAsync(CancellationToken cancellationToken) =>
+        ResolveCloseReasonAsync(
+            ct => _shell.WaitAsync(ct),
+            () => _shell.Channel.CloseReason,
+            () => _connection?.CloseReason is { Reason: not SshFailureReason.Aborted },
+            _closeReasonGrace,
+            cancellationToken);
+
+    internal static async Task<ShellCloseReason> ResolveCloseReasonAsync(
+        Func<CancellationToken, ValueTask<SshExitStatus>> waitForExit,
+        Func<SshChannelCloseReason> getChannelCloseReason,
+        Func<bool> isSessionFaulted,
+        TimeSpan gracePeriod,
+        CancellationToken cancellationToken)
     {
-        SshChannelCloseReason.SessionClosed => ShellCloseReason.ConnectionLost,
-        SshChannelCloseReason.ClosedLocally => ShellCloseReason.LocalTeardown,
-        _ => ShellCloseReason.RemoteExited,
-    };
+        SshExitStatus exitStatus = default;
+        using CancellationTokenSource grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        grace.CancelAfter(gracePeriod);
+        try
+        {
+            exitStatus = await waitForExit(grace.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return ShellCloseReason.LocalTeardown;
+        }
+        catch (OperationCanceledException)
+        {
+            // 宽限期满对端仍未发 CHANNEL_CLOSE / DISCONNECT:留给 ClassifyClose 按非正常退出处理。
+        }
+        catch (ObjectDisposedException)
+        {
+            return ShellCloseReason.LocalTeardown;
+        }
+        catch (SshException)
+        {
+            return ShellCloseReason.ConnectionLost;
+        }
+        catch (IOException)
+        {
+            return ShellCloseReason.ConnectionLost;
+        }
+
+        return ClassifyClose(getChannelCloseReason(), exitStatus, isSessionFaulted());
+    }
+
+    /// <summary>
+    /// 把库记下的通道关闭原因、退出状态与底层连接状态综合成终端流的结束原因。
+    /// </summary>
+    /// <remarks>
+    /// 只有「底层会话仍存活 + 对端正常关闭通道 + 报出了明确退出码且非信号杀死」才算远端 shell 正常退出
+    /// (<see cref="ShellCloseReason.RemoteExited" />,#383)。其余情况 —— 会话断链、仅收到 EOF 尚未关通道
+    /// (<see cref="SshChannelCloseReason.Unknown" />)、被信号杀死(<c>exit-signal</c>)、以及堡垒机/代理
+    /// 未报退出码直接关通道 —— 一律归为 <see cref="ShellCloseReason.ConnectionLost" />,交给自动重连处理(#934)。
+    /// </remarks>
+    internal static ShellCloseReason ClassifyClose(
+        SshChannelCloseReason reason,
+        SshExitStatus exitStatus,
+        bool sessionFaulted = false)
+    {
+        if (reason == SshChannelCloseReason.ClosedLocally)
+        {
+            return ShellCloseReason.LocalTeardown;
+        }
+        if (reason == SshChannelCloseReason.SessionClosed || sessionFaulted)
+        {
+            return ShellCloseReason.ConnectionLost;
+        }
+        if (reason == SshChannelCloseReason.ClosedByPeer
+            && exitStatus.ExitCode is not null
+            && exitStatus.ExitSignalName is null)
+        {
+            return ShellCloseReason.RemoteExited;
+        }
+        return ShellCloseReason.ConnectionLost;
+    }
 
     /// <summary>标记读端到此为止,并记下第一次给出的原因(后续读一律短路,不再改写)。</summary>
     private void EndRead(ShellCloseReason reason)
