@@ -3518,7 +3518,7 @@
     <value>标签栏位置</value>
   </data>
   <data name="SetAppear_TabBarPositionDesc" xml:space="preserve">
-    <value>// 每个窗格的标签条停在顶部还是底部。在标签页右键菜单里挪到左侧 / 右侧的窗格不受影响</value>
+    <value>// 每个窗格标签条的默认停靠位置。在标签页右键菜单里单独调整过位置的窗格不受影响</value>
   </data>
   <data name="SetAppear_MultiRowTabsDesc" xml:space="preserve">
     <value>// 标签页一行放不下时换到下一行,而不是收窄后横向滚动。标签页右键菜单里也能切换</value>

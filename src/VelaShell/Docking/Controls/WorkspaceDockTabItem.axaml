@@ -77,9 +77,14 @@
       <MenuItem Header="{loc:Localize Dock_ToggleMaximizePane}" Click="ToggleMaximizePane_Click" />
       <Separator />
       <MenuItem Header="{loc:Localize Dock_TabsPosition}">
-        <MenuItem x:Name="HorizontalTabsMenuItem" Header="{loc:Localize Dock_TabsTop}" Click="TabsTop_Click" />
-        <MenuItem Header="{loc:Localize Dock_TabsLeft}" Click="TabsLeft_Click" />
-        <MenuItem Header="{loc:Localize Dock_TabsRight}" Click="TabsRight_Click" />
+        <MenuItem x:Name="TabsTopMenuItem" Header="{loc:Localize Dock_TabsTop}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsTop_Click" />
+        <MenuItem x:Name="TabsBottomMenuItem" Header="{loc:Localize Dock_TabsBottom}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsBottom_Click" />
+        <MenuItem x:Name="TabsLeftMenuItem" Header="{loc:Localize Dock_TabsLeft}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsLeft_Click" />
+        <MenuItem x:Name="TabsRightMenuItem" Header="{loc:Localize Dock_TabsRight}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsRight_Click" />
       </MenuItem>
       <MenuItem x:Name="MultiRowTabsMenuItem" Header="{loc:Localize Dock_MultiRowTabs}"
                 ToggleType="CheckBox" Click="ToggleMultiRowTabs_Click" />

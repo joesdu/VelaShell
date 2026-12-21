@@ -37,6 +37,7 @@ public partial class DockGroupControl : UserControl
     private readonly Transitions _indicatorTransitions;
     private bool _indicatorPlaced;
     private (double X, double Y, double W, double H) _indicatorGeometry = (-1, -1, -1, -1);
+    private DockTabsPosition? _lastAppliedPosition;
     private Orientation _tabsOrientation = Orientation.Horizontal;
     private bool _multiRowTabs;
     private bool _revealActiveTab;
@@ -90,7 +91,7 @@ public partial class DockGroupControl : UserControl
     }
 
     /// <summary>标签沿哪条轴排:停到左 / 右侧时纵排,否则横排(顶部或底部)。</summary>
-    private bool IsVerticalStrip => (Group?.TabsPosition ?? DockTabsPosition.Top) != DockTabsPosition.Top;
+    private bool IsVerticalStrip => (Group?.TabsPosition ?? DockTabsPosition.Top).IsVertical();
 
     private void OnAnyPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -146,7 +147,7 @@ public partial class DockGroupControl : UserControl
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DockWorkspace.MultiRowTabs) or nameof(DockWorkspace.TabsAtBottom))
+        if (e.PropertyName == nameof(DockWorkspace.MultiRowTabs))
         {
             ApplyTabStripLayout();
         }
@@ -253,9 +254,10 @@ public partial class DockGroupControl : UserControl
             container.BringIntoView();
         }
         Point origin = container.TranslatePoint(default, TabsOverlay) ?? default;
-        bool vertical = (Group?.TabsPosition ?? DockTabsPosition.Top) != DockTabsPosition.Top;
+        DockTabsPosition position = Group?.TabsPosition ?? DockTabsPosition.Top;
+        bool vertical = position.IsVertical();
         (double X, double Y, double W, double H) geometry = vertical
-            ? (Group?.TabsPosition == DockTabsPosition.Left ? Math.Max(0, TabsOverlay.Bounds.Width - 2) : 0,
+            ? (position == DockTabsPosition.Left ? Math.Max(0, TabsOverlay.Bounds.Width - 2) : 0,
                Math.Round(origin.Y), 2, Math.Round(container.Bounds.Height))
             // 横排贴激活标签的顶边;单排时那就是 0,多排时是它所在那一排的顶。
             : (Math.Round(origin.X), Math.Round(origin.Y), Math.Round(container.Bounds.Width), 2);
@@ -361,10 +363,10 @@ public partial class DockGroupControl : UserControl
     }
 
     /// <summary>
-    /// 标签条的摆法:本组的标签位置(右键菜单“标签位置”)、工作区的「标签栏位置」(顶 / 底)与
-    /// 「多行显示标签页」三个开关合起来决定。横排(Top)为默认,停在顶部还是底部看工作区;
-    /// Left/Right 时标签条纵排、分割线立起、滚动方向改为垂直(溢出三连钮随之按高度判定、挪到底端,
-    /// 见 ApplyOverflowControlsLayout)。横排且开了多排时两个方向都不滚:面板拿到确定的宽度去换行,高度随排数长。
+    /// 标签条的摆法:由本组生效的标签位置(<see cref="DockGroup.TabsPosition" />,取工作区默认或右键覆写)与
+    /// 「多行显示标签页」共同决定。Top / Bottom 横排;Left / Right 时标签条纵排、分割线立起、滚动方向改为垂直
+    /// (溢出三连钮随之按高度判定、挪到底端,见 ApplyOverflowControlsLayout)。横排且开了多排时两个方向都不滚:
+    /// 面板拿到确定的宽度去换行,高度随排数长。
     /// </summary>
     /// <remarks>
     /// 停到底部只是把标签条连同分割线整体挪到内容区下方,标签自己的样子不变 —— 激活强调线
@@ -373,13 +375,21 @@ public partial class DockGroupControl : UserControl
     private void ApplyTabStripLayout()
     {
         DockTabsPosition position = Group?.TabsPosition ?? DockTabsPosition.Top;
-        bool vertical = position != DockTabsPosition.Top;
+        if (_lastAppliedPosition != position)
+        {
+            _lastAppliedPosition = position;
+            // 换边或横纵切换时强调线直接落位,避免从旧边(如横排 100×2)经 180ms 形变成竖条(2×32)中途形成色块盖住标签字。
+            _indicatorPlaced = false;
+            _indicatorGeometry = (-1, -1, -1, -1);
+        }
+        bool vertical = position.IsVertical();
         bool multiRow = !vertical && Workspace?.MultiRowTabs == true;
         Dock edge = position switch
         {
+            DockTabsPosition.Bottom => Dock.Bottom,
             DockTabsPosition.Left => Dock.Left,
             DockTabsPosition.Right => Dock.Right,
-            _ => Workspace?.TabsAtBottom == true ? Dock.Bottom : Dock.Top
+            _ => Dock.Top
         };
         // 两者按同一边停靠,先后次序决定了分割线永远夹在标签条与内容区之间。
         DockPanel.SetDock(TabStripArea, edge);
@@ -387,7 +397,6 @@ public partial class DockGroupControl : UserControl
         StripSeparator.Height = vertical ? double.NaN : 1;
         StripSeparator.Width = vertical ? 1 : double.NaN;
         TabStripArea.MinHeight = vertical ? 0 : TabStripRowHeight;
-        TabStripArea.MinWidth = vertical ? TabStripRowHeight : 0;
         TabScroll.HorizontalScrollBarVisibility = vertical || multiRow
                                                       ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
                                                       : Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden;
@@ -402,6 +411,7 @@ public partial class DockGroupControl : UserControl
             panel.MultiRow = _multiRowTabs;
         }
         ApplyOverflowControlsLayout(position, edge);
+        // 纵排最小宽度由 UpdateNewTabButton 按是否显示「+」/「▾」同步,避免空窗格时按钮伸出分割线。
         UpdateNewTabButton();
         // 换了摆法,激活标签可能被挤到了视口外(比如从多排切回单排)。
         _revealActiveTab = true;
@@ -437,6 +447,18 @@ public partial class DockGroupControl : UserControl
         bool available = Group is not null && WorkspaceControl?.CanRequestNewTab == true;
         bool menu = available && WorkspaceControl?.CanRequestNewTabMenu == true;
         bool vertical = IsVerticalStrip;
+        // 纵排空窗格时没有标签撑开宽度,须把条宽兜到能完整放下「+」/「▾」并留出对称边距。
+        double minVerticalWidth = TabStripRowHeight;
+        if (available)
+        {
+            double actionWidth = NewTabButtonSize + (menu ? NewTabMenuButtonGap + NewTabMenuButtonWidth : 0);
+            minVerticalWidth = Math.Max(minVerticalWidth, (NewTabSideInset * 2) + actionWidth);
+        }
+        double targetMinWidth = vertical ? minVerticalWidth : 0;
+        if (TabStripArea.MinWidth != targetMinWidth)
+        {
+            TabStripArea.MinWidth = targetMinWidth;
+        }
         // 纵排时「▾」摆在「+」右边,不占排列方向上的长度;横排时两枚一起让出来。
         double reserve = NewTabButtonSize + (2 * NewTabButtonGap)
                          + (menu && !vertical ? NewTabMenuButtonWidth + NewTabMenuButtonGap : 0);
@@ -521,7 +543,7 @@ public partial class DockGroupControl : UserControl
     /// </summary>
     private void ApplyOverflowControlsLayout(DockTabsPosition position, Dock edge)
     {
-        bool vertical = position != DockTabsPosition.Top;
+        bool vertical = position.IsVertical();
         DockPanel.SetDock(OverflowControls, vertical ? Dock.Bottom : Dock.Right);
         OverflowControls.Margin = vertical ? new Thickness(0, 6) : new Thickness(6, 0);
         OverflowControls.HorizontalAlignment = vertical ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;

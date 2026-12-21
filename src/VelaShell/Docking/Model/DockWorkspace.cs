@@ -66,18 +66,46 @@ public sealed class DockWorkspace : DockElement
     }
 
     /// <summary>
-    /// 横排的标签条停在窗格底部(<c>true</c>),还是顶部(<c>false</c>,默认)。
+    /// 工作区默认的标签条停靠位置(顶部 / 底部 / 左侧 / 右侧,默认顶部)。
     /// </summary>
     /// <remarks>
-    /// 与 <see cref="MultiRowTabs" /> 同一口径:整个工作区一个开关、所有窗格一起变。宿主把设置里的
-    /// <c>AppearanceOptions.TabBarPosition</c> 灌进来,这里不往回写 —— 入口只有设置页一处。
-    /// 只管<b>横排</b>的标签条:右键菜单里停到左 / 右侧的窗格(<see cref="DockGroup.TabsPosition" />)
-    /// 是用户按窗格单独挑的,这个开关不去动它;它们回到横排时,就落在这里定的那一边。
+    /// 宿主把设置里的 <c>AppearanceOptions.TabBarPosition</c> 灌进来,这里不往回写 —— 入口只有设置页一处。
+    /// 改变时会同步到所有未按窗格单独调整(<see cref="DockGroup.HasCustomTabsPosition" />)的窗格,
+    /// 新拆分出来的窗格以及布局模板里未单独指定位置的窗格也沿用这一默认值。
     /// </remarks>
-    public bool TabsAtBottom
+    public DockTabsPosition DefaultTabsPosition
     {
         get;
-        set => SetField(ref field, value);
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                foreach (DockGroup group in AllGroups())
+                {
+                    group.ApplyDefaultTabsPosition(value);
+                }
+            }
+        }
+    } = DockTabsPosition.Top;
+
+    /// <summary>
+    /// 设置工作区默认标签条位置;在保存设置时可顺带清理「单独指定值恰好等于新默认」的冗余覆写,
+    /// 使那些窗格此后重新跟随全局设置(预览阶段传 <c>false</c>,取消即可原样回滚)。
+    /// </summary>
+    public void SetDefaultTabsPosition(DockTabsPosition position, bool clearMatchingOverrides = false)
+    {
+        DefaultTabsPosition = position;
+        if (!clearMatchingOverrides)
+        {
+            return;
+        }
+        foreach (DockGroup group in AllGroups())
+        {
+            if (group.CustomTabsPosition == position)
+            {
+                group.SetCustomTabsPosition(null);
+            }
+        }
     }
 
     /// <summary>全局激活文档(最后交互的组的选中标签),驱动 ActiveTerminalTab/状态栏联动。</summary>
@@ -849,6 +877,10 @@ public sealed class DockWorkspace : DockElement
         {
             throw new ArgumentException("The layout must contain at least one pane.", nameof(tree));
         }
+        foreach (DockGroup group in groups)
+        {
+            group.ApplyDefaultTabsPosition(DefaultTabsPosition);
+        }
         MaximizedGroup = null;
         tree.Proportion = double.NaN;
         if (!AllDocuments().Any())
@@ -922,6 +954,7 @@ public sealed class DockWorkspace : DockElement
             source.ActiveDocument = source.Documents.FirstOrDefault();
         }
         var newGroup = new DockGroup();
+        newGroup.ApplyDefaultTabsPosition(DefaultTabsPosition);
         newGroup.Documents.Add(document);
         newGroup.ActiveDocument = document;
         if (collapseSource)

@@ -73,7 +73,7 @@ public sealed class LayoutNode
     /// <summary>标签组里选中的那个标签的下标;-1 = 没记(还原时选第一个到达的)。</summary>
     public int ActiveIndex { get; set; } = -1;
 
-    /// <summary>标签条位置(<c>Top</c> / <c>Left</c> / <c>Right</c> …,按名字存);null 或不认识的值按置顶处理。</summary>
+    /// <summary>按窗格单独指定的标签条位置(<c>Top</c> / <c>Bottom</c> / <c>Left</c> / <c>Right</c>,按名字存);null 或不认识的值跟随工作区默认。</summary>
     public string? TabsPosition { get; set; }
 
     /// <summary>本版本不认识的字段,原样往返(理由见 <see cref="LayoutTemplate.ExtensionData" />)。</summary>

@@ -10,20 +10,28 @@ public enum DockOrientation
     Vertical
 }
 
-/// <summary>标签条在组内的停靠位置(右键菜单“标签位置”,与原 Dock 的 Top/Left/Right 对应)。</summary>
+/// <summary>标签条在组内的停靠位置(设置「标签栏位置」与右键菜单「标签位置」共用)。</summary>
 public enum DockTabsPosition
 {
-    /// <summary>
-    /// 标签条横排:默认在组的顶部;<see cref="DockWorkspace.TabsAtBottom" /> 打开时(设置「标签栏位置」)
-    /// 在底部。顶 / 底是整个工作区一起定的,所以这里只有一个「横排」,没有单独的 Bottom。
-    /// </summary>
+    /// <summary>标签条横排,停在组的顶部。</summary>
     Top,
 
-    /// <summary>标签条位于组的左侧。</summary>
+    /// <summary>标签条横排,停在组的底部。</summary>
+    Bottom,
+
+    /// <summary>标签条纵排,停在组的左侧。</summary>
     Left,
 
-    /// <summary>标签条位于组的右侧。</summary>
+    /// <summary>标签条纵排,停在组的右侧。</summary>
     Right
+}
+
+/// <summary><see cref="DockTabsPosition" /> 的方向辅助方法。</summary>
+public static class DockTabsPositionExtensions
+{
+    /// <summary>停靠在左 / 右侧时标签条纵排,停靠在顶 / 底部时横排。</summary>
+    public static bool IsVertical(this DockTabsPosition position) =>
+        position is DockTabsPosition.Left or DockTabsPosition.Right;
 }
 
 /// <summary>拖放目标区:中心 = 并入该组,四边 = 在该组对应侧拆分。</summary>

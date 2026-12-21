@@ -82,8 +82,8 @@ public static class DockLayoutSnapshot
                     Proportion = ToProportion(group.Proportion),
                     Documents = documents,
                     ActiveIndex = activeIndex,
-                    // 置顶是默认值,不写;其余按名字存(见 LayoutNode.TabsPosition 为什么不存数字)。
-                    TabsPosition = group.TabsPosition == DockTabsPosition.Top ? null : group.TabsPosition.ToString(),
+                    // 跟随工作区默认时不写,按窗格单独指定过的按名字存(见 LayoutNode.TabsPosition 为什么不存数字)。
+                    TabsPosition = group.HasCustomTabsPosition ? group.TabsPosition.ToString() : null,
                 };
             default:
                 // 不认识的节点类型记成一个空组,随后被剪掉。
@@ -119,24 +119,28 @@ public static class DockLayoutSnapshot
         var group = new DockGroup
         {
             Proportion = FromProportion(root.Proportion),
-            TabsPosition = ParseTabsPosition(root.TabsPosition),
         };
+        if (ParseTabsPosition(root.TabsPosition) is { } position)
+        {
+            group.SetCustomTabsPosition(position);
+        }
         groupCreated(root, group);
         return group;
     }
 
     /// <summary>
-    /// 标签条位置按名字读;不认识的名字(更新的版本加了新位置)与数字一律按置顶处理 ——
+    /// 标签条位置按名字读;未指定、不认识的名字(更新的版本加了新位置)与数字一律返回 <c>null</c>
+    /// (交由工作区默认位置决定) ——
     /// <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)" /> 会把 "7" 读成一个不存在的枚举值,
     /// 所以还要 <see cref="Enum.IsDefined{TEnum}(TEnum)" /> 把一道关。
     /// </summary>
-    internal static DockTabsPosition ParseTabsPosition(string? value) =>
+    internal static DockTabsPosition? ParseTabsPosition(string? value) =>
         !string.IsNullOrWhiteSpace(value)
         && !char.IsAsciiDigit(value.Trim()[0])
         && Enum.TryParse(value, ignoreCase: true, out DockTabsPosition position)
         && Enum.IsDefined(position)
             ? position
-            : DockTabsPosition.Top;
+            : null;
 
     private static double? ToProportion(double proportion) =>
         double.IsFinite(proportion) && proportion > 0 ? proportion : null;

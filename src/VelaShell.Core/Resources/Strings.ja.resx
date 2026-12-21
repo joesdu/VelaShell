@@ -3157,7 +3157,7 @@
     <value>タブバーの位置</value>
   </data>
   <data name="SetAppear_TabBarPositionDesc" xml:space="preserve">
-    <value>// 各ペインのタブバーを上と下のどちらに置くか。タブの右クリックメニューで左右に移したペインはそのまま</value>
+    <value>// 各ペインのタブバーの既定の位置。タブの右クリックメニューで個別に変更したペインはそのまま</value>
   </data>
   <data name="SetAppear_MultiRowTabsDesc" xml:space="preserve">
     <value>// タブが 1 行に収まらないとき、幅を詰めて横スクロールする代わりに次の行へ折り返す。タブの右クリックメニューからも切り替え可能</value>

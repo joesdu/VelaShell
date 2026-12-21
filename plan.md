@@ -4850,3 +4850,26 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`BufferSearchTests` 新增 7 条引擎/导航/折叠/回滚驱逐测试,`VelaShell.Terminal.Tests` 全量 **730/730** 通过;`VelaShell.Terminal.RenderTests` 全量 **14/14** 通过;新增 `TerminalSearchUiTests`(5 条无头 UI 用例)与全部 Design / 五语 / `ShortcutCatalogTests`(含对并排 `velashell-docs` 的 `Doc_ListsEveryCatalogEntry`)/ `ShortcutKeymapTests` 合计 **97/97** 通过。
 - **没验证的**:真实桌面交互下的手工视觉核对(深浅 12 套主题下的紧凑搜索条窄分屏布局与连续 `tail -f` 手感)。
 - **文档**:仓库内 `manual.md` / `manual.en.md`;velashell-docs 中英 `host/交互与界面规格.md`(§5.3)与 `host/快捷键参考.md`(`F3` / `Shift+F3`)。
+
+## 420. 外观设置「标签栏位置」扩展至顶部 / 底部 / 左侧 / 右侧 (#933, 2026-12-21)
+
+**来由**:#933 反馈通过标签右键菜单可把标签栏挪到左侧形成类似浏览器的垂直标签栏,但无法设为默认行为并持久化;此前外观设置「标签栏位置」(`AppearanceOptions.TabBarPosition`)只提供「顶部 / 底部」两项,停靠层以布尔开关 `DockWorkspace.TabsAtBottom` 驱动且只管横排标签条。
+
+**做法**:
+- **四向模型与默认/覆写分离(`DockEnums.cs`、`DockGroup.cs`、`DockWorkspace.cs`)**:
+  - `DockTabsPosition` 补齐 `Bottom`(`Top` / `Bottom` / `Left` / `Right`),新增 `DockTabsPositionExtensions.IsVertical()` 统一横纵判定;
+  - `DockWorkspace.TabsAtBottom` 替换为四向工作区默认值 `DockWorkspace.DefaultTabsPosition` 与 `SetDefaultTabsPosition(position, clearMatchingOverrides)`;
+  - `DockGroup` 内部区分工作区默认与按窗格覆写(`HasCustomTabsPosition`),`TabsPosition` 始终暴露当前生效位置(供 XAML 溢出转换器、拖拽与控件层统一读取);写入与当前默认相同的位置自动清除覆写,新拆分窗格(`DetachToNewGroup`)与布局模板未显式指定位置的窗格(`InsertLayout`)均自动沿用 `DefaultTabsPosition`。
+- **控件、右键菜单与布局模板(`DockGroupControl`、`DockTabItemBase`、`*DockTabItem.axaml`、`DockDragController`、`TabStripOverflowConverter`、`DockLayoutSnapshot`)**:
+  - `DockGroupControl` 按四向生效位置停靠标签条与 1px 分割线;换边时重置强调线落位标记避免横纵互切出现 180ms 形变色块;空纵排标签条按是否显示「+」/「▾」同步 `MinWidth` 避免按钮伸出分割线;
+  - 终端 / SFTP / 工作台三类标签右键菜单「标签位置」子菜单改为四向单选项(`顶部` / `底部` / `左侧` / `右侧`),打开时按当前生效位置标出选中态;多行显示在顶部与底部均可用、左/右侧置灰;
+  - `DockLayoutSnapshot` 仅持久化按窗格覆写过的位置(支持四向),未指定或不认识的值解析为 `null` 交由工作区默认决定。
+- **外观设置与五语资源(`AppSettings.cs`、`SettingsViewModel.cs`、`AppearanceSettingsPage.axaml`、`MainWindowViewModel.cs`、`Strings*.resx`)**:
+  - `AvailableTabBarPositions` / `TabBarPositionIndex` / `AppearanceSettingsPage` 与 `MainWindowViewModel.ApplyTabBarPosition` 统一映射 `top` / `bottom` / `left` / `right`(仅认小写,其余回落顶部);
+  - 预览阶段不清理右键覆写(取消设置原样回滚),启动与保存设置时传 `clearMatchingOverrides: true` 归零已与新默认重合的冗余覆写;更新五份 `.resx` 的 `SetAppear_TabBarPositionDesc` 说明文案。
+
+**验证**:
+- 构建与扫描:全解决方案 Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
+- 测试:`VelaShell.Core.Tests` 布局与设置筛选 **73/73** 通过;`VelaShell.Tests` 停靠 / 无头 UI / 菜单字形 / 布局模板 / 设置与主窗口 ViewModel / Design 全组 / 五语资源校验合计 **350 通过 / 0 失败 / 5 跳过**(4 条 Linux 专属更新测试 + 1 条环境跳过);无头截图核对过底部、左侧、右侧与纵排溢出帧。
+- **没验证的**:真实主窗口里在多主题与深浅色下的手工交互体验核对。
+- **文档**:仓库内 `DESIGN.md`(§4.2)、`manual.md` / `manual.en.md`(§15.2);velashell-docs 中英 `host/settings-audit.md`、`host/dock-replacement-plan.md` 与 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§4B、§4C、§14)。
