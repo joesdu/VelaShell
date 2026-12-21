@@ -3518,7 +3518,7 @@
     <value>分頁列位置</value>
   </data>
   <data name="SetAppear_TabBarPositionDesc" xml:space="preserve">
-    <value>// 每個窗格的分頁列停在頂端還是底端。在分頁右鍵選單裡移到左側 / 右側的窗格不受影響</value>
+    <value>// 每個窗格分頁列的預設停靠位置。在分頁右鍵選單裡單獨調整過位置的窗格不受影響</value>
   </data>
   <data name="SetAppear_MultiRowTabsDesc" xml:space="preserve">
     <value>// 分頁一列放不下時換到下一列,而不是縮窄後橫向捲動。分頁右鍵選單裡也能切換</value>

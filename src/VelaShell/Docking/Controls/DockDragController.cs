@@ -134,7 +134,7 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
 
     private int ComputeInsertIndex(DockGroupControl groupControl, DockGroup group, Point position)
     {
-        bool verticalStrip = group.TabsPosition != DockTabsPosition.Top;
+        bool verticalStrip = group.TabsPosition.IsVertical();
         bool rows = IsMultiRow(group);
         for (int i = 0; i < group.Documents.Count; i++)
         {
@@ -171,7 +171,7 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
     /// </summary>
     private Rect InsertionLine(DockGroupControl groupControl, DockGroup group, int index, Rect stripBounds, Point position)
     {
-        bool verticalStrip = group.TabsPosition != DockTabsPosition.Top;
+        bool verticalStrip = group.TabsPosition.IsVertical();
         bool rows = IsMultiRow(group);
         int count = group.Documents.Count;
         if (count == 0)
@@ -200,9 +200,9 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
                    : new Rect(edge - 1, stripBounds.Y, 2, stripBounds.Height);
     }
 
-    /// <summary>这条标签条眼下是不是换行成了多排(只有顶置的标签条会)。</summary>
+    /// <summary>这条标签条眼下是不是换行成了多排(只有横排的标签条会)。</summary>
     private bool IsMultiRow(DockGroup group) =>
-        group.TabsPosition == DockTabsPosition.Top && owner.Workspace?.MultiRowTabs == true;
+        !group.TabsPosition.IsVertical() && owner.Workspace?.MultiRowTabs == true;
 
     private Rect? TabBounds(DockGroupControl groupControl, int index) =>
         groupControl.TabsItemsControl.ContainerFromIndex(index) is { } container ? BoundsOf(container) : null;

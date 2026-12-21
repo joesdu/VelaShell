@@ -166,9 +166,9 @@
         <ComboBoxItem Content="{loc:Localize SetAppear_SidebarRight}" />
       </ComboBox>
     </Grid>
-    <!-- 标签栏位置(设置审计 R-05,此前因停靠层只会置顶而撤下):横排的标签条停在每个窗格的顶部或底部,
-         所有窗格一起变、预览即生效。两个选项与标签右键菜单「标签位置」里的同名项共用文案;
-         在那里停到左 / 右侧的窗格是按窗格单独挑的,不受这一项影响(说明文字里写明)。 -->
+    <!-- 标签栏位置(设置审计 R-05,#933 扩展到四边):每个窗格标签条的默认停靠位置(顶 / 底 / 左 / 右),
+         未按窗格单独覆写的窗格一起变、预览即生效。四个选项与标签右键菜单「标签位置」里的同名项共用文案;
+         在右键菜单里单独调整过位置的窗格不受这一项影响(说明文字里写明)。 -->
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="2">
         <TextBlock Classes="row-label" Text="{loc:Localize SetAppear_TabBarPosition}" />
@@ -177,6 +177,8 @@
       <ComboBox Grid.Column="1" Width="140" SelectedIndex="{Binding TabBarPositionIndex}" VerticalAlignment="Center">
         <ComboBoxItem Content="{loc:Localize Dock_TabsTop}" />
         <ComboBoxItem Content="{loc:Localize Dock_TabsBottom}" />
+        <ComboBoxItem Content="{loc:Localize Dock_TabsLeft}" />
+        <ComboBoxItem Content="{loc:Localize Dock_TabsRight}" />
       </ComboBox>
     </Grid>
     <!-- 多行显示标签页(#521):名字与标签右键菜单里那一项用同一个键,两处说的是同一个开关。 -->

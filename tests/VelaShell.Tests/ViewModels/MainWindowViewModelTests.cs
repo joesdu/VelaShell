@@ -501,8 +501,9 @@ public class MainWindowViewModelTests
     }
 
     /// <summary>
-    /// 设置「标签栏位置」→ 停靠层:启动时在首帧之前灌进去,保存设置当场生效;只认 <c>bottom</c>。
-    /// 外观页的即时预览走的是同一个 <see cref="MainWindowViewModel.ApplyTabBarPosition" />。
+    /// 设置「标签栏位置」→ 停靠层:启动时在首帧之前灌进去,保存设置当场生效;
+    /// 支持 top / bottom / left / right(只认小写,其余值按顶部);保存时清理已与新默认重合的右键覆写,
+    /// 外观预览不清理覆写以便取消时原样回滚。
     /// </summary>
     [TestMethod]
     [TestCategory("Startup")]
@@ -511,19 +512,35 @@ public class MainWindowViewModelTests
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.GetStateAsync().Returns(Task.FromResult(new AppState()));
         var vm = new MainWindowViewModel(settingsService: settingsService);
-        Assert.IsFalse(vm.Layout.TabsAtBottom, "出厂在顶部");
+        Assert.AreEqual(DockTabsPosition.Top, vm.Layout.DefaultTabsPosition, "出厂在顶部");
 
-        vm.PrepareForStartup(new AppSettings { Appearance = new() { TabBarPosition = "bottom" } });
-        Assert.IsTrue(vm.Layout.TabsAtBottom);
+        vm.PrepareForStartup(new AppSettings { Appearance = new() { TabBarPosition = "left" } });
+        Assert.AreEqual(DockTabsPosition.Left, vm.Layout.DefaultTabsPosition);
+        Assert.AreEqual(DockTabsPosition.Left, vm.Layout.PrimaryGroup.TabsPosition);
+
+        // 用户通过右键把主窗格单独挪到右侧,随后在外观页预览 right 再退回 left:预览不应清除右键覆写。
+        vm.Layout.PrimaryGroup.TabsPosition = DockTabsPosition.Right;
+        vm.ApplyTabBarPosition(new AppearanceOptions { TabBarPosition = "right" });
+        Assert.IsTrue(vm.Layout.PrimaryGroup.HasCustomTabsPosition, "预览不清除按窗格覆写");
+        vm.ApplyTabBarPosition(new AppearanceOptions { TabBarPosition = "left" });
+        Assert.AreEqual(DockTabsPosition.Right, vm.Layout.PrimaryGroup.TabsPosition, "取消预览回滚后原右键覆写仍在");
+
+        // 真正保存为 right 后,主窗格与新默认重合的覆写被归零,随后切到 bottom 会一起生效。
+        settingsService.SettingsSaved += Raise.Event<Action<AppSettings>>(
+            new AppSettings { Appearance = new() { TabBarPosition = "right" } }
+        );
+        SpinWait.SpinUntil(() => vm.Layout.DefaultTabsPosition == DockTabsPosition.Right && !vm.Layout.PrimaryGroup.HasCustomTabsPosition, TimeSpan.FromSeconds(5));
+        Assert.AreEqual(DockTabsPosition.Right, vm.Layout.DefaultTabsPosition, "保存设置当场生效,不等重启");
+        Assert.IsFalse(vm.Layout.PrimaryGroup.HasCustomTabsPosition, "保存时与新默认重合的右键覆写应恢复为跟随默认");
 
         settingsService.SettingsSaved += Raise.Event<Action<AppSettings>>(
-            new AppSettings { Appearance = new() { TabBarPosition = "top" } }
+            new AppSettings { Appearance = new() { TabBarPosition = "bottom" } }
         );
-        SpinWait.SpinUntil(() => !vm.Layout.TabsAtBottom, TimeSpan.FromSeconds(5));
-        Assert.IsFalse(vm.Layout.TabsAtBottom, "保存设置当场生效,不等重启");
+        SpinWait.SpinUntil(() => vm.Layout.DefaultTabsPosition == DockTabsPosition.Bottom, TimeSpan.FromSeconds(5));
+        Assert.AreEqual(DockTabsPosition.Bottom, vm.Layout.PrimaryGroup.TabsPosition);
 
-        vm.ApplyTabBarPosition(new AppearanceOptions { TabBarPosition = "Bottom" });
-        Assert.IsFalse(vm.Layout.TabsAtBottom, "与设置页下拉同一口径:只认 bottom,别的值按顶部");
+        vm.ApplyTabBarPosition(new AppearanceOptions { TabBarPosition = "Left" });
+        Assert.AreEqual(DockTabsPosition.Top, vm.Layout.DefaultTabsPosition, "与设置页下拉同一口径:只认小写枚举值,别的值按顶部");
     }
 
     /// <summary>

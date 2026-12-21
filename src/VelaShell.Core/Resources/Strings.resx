@@ -3410,7 +3410,7 @@ Paste anyway?</value>
     <value>Tab bar position</value>
   </data>
   <data name="SetAppear_TabBarPositionDesc" xml:space="preserve">
-    <value>// Dock each pane&apos;s tab strip at the top or the bottom. Panes whose tabs were moved to the left or right from the tab right-click menu stay where they are</value>
+    <value>// Default edge for each pane&apos;s tab strip. Panes moved from the tab right-click menu stay where they are</value>
   </data>
   <data name="SetAppear_MultiRowTabsDesc" xml:space="preserve">
     <value>// When tabs don't fit on one row, wrap them onto more rows instead of shrinking and scrolling. Also in the tab right-click menu</value>

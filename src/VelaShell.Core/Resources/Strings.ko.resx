@@ -3157,7 +3157,7 @@
     <value>탭 표시줄 위치</value>
   </data>
   <data name="SetAppear_TabBarPositionDesc" xml:space="preserve">
-    <value>// 각 창의 탭 표시줄을 상단과 하단 중 어디에 둘지. 탭 오른쪽 클릭 메뉴에서 왼쪽 / 오른쪽으로 옮긴 창은 그대로 유지</value>
+    <value>// 각 창의 탭 표시줄 기본 위치. 탭 오른쪽 클릭 메뉴에서 개별적으로 옮긴 창은 그대로 유지</value>
   </data>
   <data name="SetAppear_MultiRowTabsDesc" xml:space="preserve">
     <value>// 탭이 한 줄에 다 들어가지 않으면 폭을 줄여 가로로 스크롤하는 대신 다음 줄로 넘김. 탭 오른쪽 클릭 메뉴에서도 전환 가능</value>

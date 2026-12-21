@@ -180,9 +180,14 @@
           <pc:LucideIcon Width="13" Height="13" Data="{DynamicResource Icon.panel-top}"
                          Foreground="{DynamicResource VelaTextTertiary}" />
         </MenuItem.Icon>
-        <MenuItem x:Name="HorizontalTabsMenuItem" Header="{loc:Localize Dock_TabsTop}" Click="TabsTop_Click" />
-        <MenuItem Header="{loc:Localize Dock_TabsLeft}" Click="TabsLeft_Click" />
-        <MenuItem Header="{loc:Localize Dock_TabsRight}" Click="TabsRight_Click" />
+        <MenuItem x:Name="TabsTopMenuItem" Header="{loc:Localize Dock_TabsTop}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsTop_Click" />
+        <MenuItem x:Name="TabsBottomMenuItem" Header="{loc:Localize Dock_TabsBottom}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsBottom_Click" />
+        <MenuItem x:Name="TabsLeftMenuItem" Header="{loc:Localize Dock_TabsLeft}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsLeft_Click" />
+        <MenuItem x:Name="TabsRightMenuItem" Header="{loc:Localize Dock_TabsRight}"
+                  ToggleType="Radio" GroupName="DockTabsPosition" Click="TabsRight_Click" />
       </MenuItem>
       <!-- 多行显示标签页(#521):整个工作区一个开关;勾选状态由 DockTabItemBase 在菜单打开时填。 -->
       <MenuItem x:Name="MultiRowTabsMenuItem" Header="{loc:Localize Dock_MultiRowTabs}"

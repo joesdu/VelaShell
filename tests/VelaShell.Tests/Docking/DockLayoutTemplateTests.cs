@@ -571,11 +571,41 @@ public sealed class DockLayoutTemplateTests
     }
 
     [TestMethod]
-    public void ParseTabsPosition_UnknownNamesAndNumbersFallBackToTop()
+    public void ParseTabsPosition_RecognizesAllFourSides_AndUnknownNamesOrNumbersReturnNull()
     {
+        Assert.AreEqual(DockTabsPosition.Top, DockLayoutSnapshot.ParseTabsPosition("top"));
+        Assert.AreEqual(DockTabsPosition.Bottom, DockLayoutSnapshot.ParseTabsPosition("bottom"));
+        Assert.AreEqual(DockTabsPosition.Left, DockLayoutSnapshot.ParseTabsPosition("Left"));
         Assert.AreEqual(DockTabsPosition.Right, DockLayoutSnapshot.ParseTabsPosition("right"));
-        Assert.AreEqual(DockTabsPosition.Top, DockLayoutSnapshot.ParseTabsPosition("Bottom-ish"));
-        Assert.AreEqual(DockTabsPosition.Top, DockLayoutSnapshot.ParseTabsPosition("7"));
-        Assert.AreEqual(DockTabsPosition.Top, DockLayoutSnapshot.ParseTabsPosition(null));
+        Assert.IsNull(DockLayoutSnapshot.ParseTabsPosition("Bottom-ish"));
+        Assert.IsNull(DockLayoutSnapshot.ParseTabsPosition("7"));
+        Assert.IsNull(DockLayoutSnapshot.ParseTabsPosition(null));
+    }
+
+    [TestMethod]
+    public void InsertLayout_UnspecifiedTemplatePanesFollowWorkspaceDefault_WhileExplicitOnesKeepTheirs()
+    {
+        var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Left };
+        var template = new LayoutNode
+        {
+            Orientation = LayoutOrientation.Horizontal,
+            Children =
+            [
+                new() { Documents = [new() { Kind = LayoutDocumentKind.LocalShell, ShellId = "pwsh", Title = "default" }] },
+                new() { Documents = [new() { Kind = LayoutDocumentKind.LocalShell, ShellId = "pwsh", Title = "explicit-top" }], TabsPosition = "Top" },
+                new() { Documents = [new() { Kind = LayoutDocumentKind.LocalShell, ShellId = "pwsh", Title = "explicit-bottom" }], TabsPosition = "Bottom" },
+            ],
+        };
+
+        DockNode skeleton = DockLayoutSnapshot.BuildSkeleton(template, (_, _) => { });
+        IReadOnlyList<DockGroup> groups = workspace.InsertLayout(skeleton);
+
+        Assert.HasCount(3, groups);
+        Assert.AreEqual(DockTabsPosition.Left, groups[0].TabsPosition, "模板未指定位置时跟随工作区默认");
+        Assert.IsFalse(groups[0].HasCustomTabsPosition);
+        Assert.AreEqual(DockTabsPosition.Top, groups[1].TabsPosition, "模板显式写了 Top 时即使工作区默认是 Left 也保留 Top");
+        Assert.IsTrue(groups[1].HasCustomTabsPosition);
+        Assert.AreEqual(DockTabsPosition.Bottom, groups[2].TabsPosition);
+        Assert.IsTrue(groups[2].HasCustomTabsPosition);
     }
 }

@@ -22,7 +22,7 @@ public sealed class TabStripOverflowConverter : IMultiValueConverter
     /// <summary>按标签位置取轴:内容沿排列方向比视口长时返回 true;输入不全时为 false。</summary>
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture) =>
         values is [Size extent, Size viewport, DockTabsPosition position, ..]
-        && IsOverflowing(extent, viewport, vertical: position != DockTabsPosition.Top);
+        && IsOverflowing(extent, viewport, vertical: position.IsVertical());
 
     /// <summary>沿排列轴,内容是否比视口长。0.5px 容差:免得小数累加把溢出钮闪出来。</summary>
     public static bool IsOverflowing(Size extent, Size viewport, bool vertical) =>

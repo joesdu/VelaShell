@@ -816,7 +816,7 @@ public partial class SettingsViewModel : ReactiveObject
     public string[] AvailableConflictPolicies { get; } = ["ask", "overwrite", "skip", "rename"];
 
     /// <summary>标签栏位置下拉可选值。</summary>
-    public string[] AvailableTabBarPositions { get; } = ["top", "bottom"];
+    public string[] AvailableTabBarPositions { get; } = ["top", "bottom", "left", "right"];
 
     /// <summary>侧栏位置下拉可选值。</summary>
     public string[] AvailableSidebarPositions { get; } = ["left", "right"];
@@ -2041,10 +2041,23 @@ public partial class SettingsViewModel : ReactiveObject
     /// <summary>标签栏位置下拉选中项与 <see cref="AppearanceOptions.TabBarPosition" /> 之间的索引映射。</summary>
     public int TabBarPositionIndex
     {
-        get => Appearance.TabBarPosition == "bottom" ? 1 : 0;
+        get =>
+            Appearance.TabBarPosition switch
+            {
+                "bottom" => 1,
+                "left" => 2,
+                "right" => 3,
+                _ => 0,
+            };
         set
         {
-            Appearance.TabBarPosition = value == 1 ? "bottom" : "top";
+            Appearance.TabBarPosition = value switch
+            {
+                1 => "bottom",
+                2 => "left",
+                3 => "right",
+                _ => "top",
+            };
             this.RaisePropertyChanged();
         }
     }

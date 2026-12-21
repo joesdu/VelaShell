@@ -18,8 +18,8 @@ using VelaShell.PluginSdk.Workspaces;
 namespace VelaShell.Tests.Views;
 
 /// <summary>
-/// 标签条停在哪一边:设置「标签栏位置」把横排的标签条停到顶部或底部(所有窗格一起变),
-/// 右键菜单停到左 / 右侧的窗格不受它影响。
+/// 标签条停在哪一边:设置「标签栏位置」决定所有未覆写窗格的默认位置(顶部 / 底部 / 左侧 / 右侧),
+/// 右键菜单「标签位置」可按窗格单独覆写到任意一边(不受全局设置影响,切回当前默认即恢复跟随)。
 /// </summary>
 /// <remarks>
 /// 设了 <c>VELASHELL_VISUAL_QA_DIR</c> 时各存一帧,供人眼复核(与 <see cref="DockTabStripUiTests" /> 同款)。
@@ -35,7 +35,7 @@ public sealed class DockTabStripPlacementUiTests
         _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(DockTabStripPlacementUiTests).Assembly);
 
     [TestMethod]
-    public void TabsAtBottom_MovesEveryHorizontalStripBelowItsContent_AndBack()
+    public void DefaultTabsPosition_MovesEveryPaneAcrossAllFourEdges_AndBack()
     {
         _session.Dispatch(() =>
         {
@@ -51,7 +51,7 @@ public sealed class DockTabStripPlacementUiTests
                 AssertStripAt(group, Dock.Top);
             }
 
-            workspace.TabsAtBottom = true;
+            workspace.DefaultTabsPosition = DockTabsPosition.Bottom;
             Pump(window);
             foreach (DockGroupControl group in groups)
             {
@@ -62,7 +62,29 @@ public sealed class DockTabStripPlacementUiTests
             }
             SaveOptionalFrame(window, "dock-tabs-bottom.png");
 
-            workspace.TabsAtBottom = false;
+            workspace.DefaultTabsPosition = DockTabsPosition.Left;
+            Pump(window);
+            foreach (DockGroupControl group in groups)
+            {
+                AssertStripAt(group, Dock.Left);
+                Border indicator = Named<Border>(group, "ActiveTabIndicator");
+                Assert.AreEqual(2d, indicator.Width, 0.5, "换到左侧后强调线应直接落成 2px 竖线,不在横竖之间形变");
+                Assert.AreEqual(Math.Max(0, TabsOverlay(group).Bounds.Width - 2), IndicatorTarget(group).X, 0.5, "左侧条强调线贴右缘(朝向内容区)");
+            }
+            SaveOptionalFrame(window, "dock-tabs-left.png");
+
+            workspace.DefaultTabsPosition = DockTabsPosition.Right;
+            Pump(window);
+            foreach (DockGroupControl group in groups)
+            {
+                AssertStripAt(group, Dock.Right);
+                Border indicator = Named<Border>(group, "ActiveTabIndicator");
+                Assert.AreEqual(2d, indicator.Width, 0.5, "换到右侧后强调线应保持 2px 竖线");
+                Assert.AreEqual(0d, IndicatorTarget(group).X, 0.5, "右侧条强调线贴左缘(朝向内容区)");
+            }
+            SaveOptionalFrame(window, "dock-tabs-right.png");
+
+            workspace.DefaultTabsPosition = DockTabsPosition.Top;
             Pump(window);
             foreach (DockGroupControl group in groups)
             {
@@ -75,7 +97,7 @@ public sealed class DockTabStripPlacementUiTests
     }
 
     [TestMethod]
-    public void TabsAtBottom_LeavesSideStripsAlone_UntilThePaneReturnsToHorizontal()
+    public void DefaultTabsPosition_LeavesPerPaneOverridesAlone_UntilThePaneMatchesDefaultAgain()
     {
         _session.Dispatch(() =>
         {
@@ -85,13 +107,18 @@ public sealed class DockTabStripPlacementUiTests
             (Window window, DockWorkspaceControl dock) = Show(workspace, 800, 400);
             DockGroupControl group = Groups(dock).Single();
 
-            workspace.TabsAtBottom = true;
+            workspace.DefaultTabsPosition = DockTabsPosition.Bottom;
             Pump(window);
-            AssertStripAt(group, Dock.Left, "停到左侧是按窗格单独挑的,全局的顶 / 底开关不去动它");
+            AssertStripAt(group, Dock.Left, "按窗格单独挑的 Left 不被全局设置改写");
 
-            workspace.PrimaryGroup.TabsPosition = DockTabsPosition.Top;
+            workspace.PrimaryGroup.TabsPosition = DockTabsPosition.Bottom;
             Pump(window);
-            AssertStripAt(group, Dock.Bottom, "回到横排时落在「标签栏位置」定的那一边");
+            AssertStripAt(group, Dock.Bottom, "切回当前默认后停到默认边,且不再是独立覆写");
+            Assert.IsFalse(workspace.PrimaryGroup.HasCustomTabsPosition);
+
+            workspace.DefaultTabsPosition = DockTabsPosition.Right;
+            Pump(window);
+            AssertStripAt(group, Dock.Right, "恢复跟随默认后,全局设置再变它也会一起走");
 
             window.Close();
             return true;
@@ -99,11 +126,11 @@ public sealed class DockTabStripPlacementUiTests
     }
 
     [TestMethod]
-    public void TabsAtBottom_WithMultipleRows_GrowsUpFromTheBottomEdge()
+    public void DefaultTabsPosition_BottomWithMultipleRows_GrowsUpFromTheBottomEdge()
     {
         _session.Dispatch(() =>
         {
-            var workspace = new DockWorkspace { TabsAtBottom = true, MultiRowTabs = true };
+            var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Bottom, MultiRowTabs = true };
             Add(workspace, Docs([.. Enumerable.Range(1, 8).Select(i => $"server-{i}.example.com")]));
             (Window window, DockWorkspaceControl dock) = Show(workspace, 640, 400);
             DockGroupControl group = Groups(dock).Single();
@@ -119,30 +146,52 @@ public sealed class DockTabStripPlacementUiTests
     }
 
     [TestMethod]
-    public void RightClickMenu_HorizontalItem_NamesTheEdgeItWillLandOn()
+    public void RightClickMenu_TabPositionSubmenu_OffersAllFourEdges_ChecksActive_AndMovesPane()
     {
         _session.Dispatch(() =>
         {
-            var workspace = new DockWorkspace();
+            var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Left };
             PluginWorkspaceDocument document = WorkspaceDocument("local-redis");
             workspace.AddDocument(document);
             (Window window, DockWorkspaceControl dock) = Show(workspace, 800, 400);
             DockGroupControl group = Groups(dock).Single();
 
-            Assert.AreEqual(Strings.Get("Dock_TabsTop"), OpenHorizontalItem(window, group, document).Header);
-            CloseMenu(group, document);
+            AssertStripAt(group, Dock.Left);
+            ContextMenu menu = OpenMenu(window, group, document);
+            MenuItem topItem = RequiredMenuItem(menu, DockTabItemBase.TabsTopMenuItemName);
+            MenuItem bottomItem = RequiredMenuItem(menu, DockTabItemBase.TabsBottomMenuItemName);
+            MenuItem leftItem = RequiredMenuItem(menu, DockTabItemBase.TabsLeftMenuItemName);
+            MenuItem rightItem = RequiredMenuItem(menu, DockTabItemBase.TabsRightMenuItemName);
+            MenuItem multiRowItem = RequiredMenuItem(menu, DockTabItemBase.MultiRowTabsMenuItemName);
+            Assert.AreEqual(Strings.Get("Dock_TabsTop"), topItem.Header);
+            Assert.AreEqual(Strings.Get("Dock_TabsBottom"), bottomItem.Header);
+            Assert.AreEqual(Strings.Get("Dock_TabsLeft"), leftItem.Header);
+            Assert.AreEqual(Strings.Get("Dock_TabsRight"), rightItem.Header);
+            Assert.IsTrue(leftItem.IsChecked, "默认左侧时左侧项应处于选中态");
+            Assert.IsFalse(topItem.IsChecked);
+            Assert.IsFalse(bottomItem.IsChecked);
+            Assert.IsFalse(rightItem.IsChecked);
+            Assert.IsFalse(multiRowItem.IsEnabled, "纵排时多行显示标签页置灰");
 
-            workspace.TabsAtBottom = true;
-            workspace.PrimaryGroup.TabsPosition = DockTabsPosition.Right;
-            Pump(window);
-            MenuItem item = OpenHorizontalItem(window, group, document);
-            Assert.AreEqual(Strings.Get("Dock_TabsBottom"), item.Header, "设成底部之后还写「顶部」,点下去却落到底部,菜单就是在说谎");
-
-            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            // 点「底部」:单独挪到底部,多行显示恢复可用。
+            bottomItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             CloseMenu(group, document);
             Pump(window);
-            Assert.AreEqual(DockTabsPosition.Top, workspace.PrimaryGroup.TabsPosition);
+            Assert.AreEqual(DockTabsPosition.Bottom, workspace.PrimaryGroup.TabsPosition);
+            Assert.IsTrue(workspace.PrimaryGroup.HasCustomTabsPosition);
             AssertStripAt(group, Dock.Bottom);
+
+            menu = OpenMenu(window, group, document);
+            Assert.IsTrue(RequiredMenuItem(menu, DockTabItemBase.TabsBottomMenuItemName).IsChecked);
+            Assert.IsTrue(RequiredMenuItem(menu, DockTabItemBase.MultiRowTabsMenuItemName).IsEnabled, "停在底部属横排,多行显示可用");
+
+            // 点回「左侧」(当前工作区默认):回到左侧并清除按窗格覆写。
+            RequiredMenuItem(menu, DockTabItemBase.TabsLeftMenuItemName).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            CloseMenu(group, document);
+            Pump(window);
+            Assert.AreEqual(DockTabsPosition.Left, workspace.PrimaryGroup.TabsPosition);
+            Assert.IsFalse(workspace.PrimaryGroup.HasCustomTabsPosition);
+            AssertStripAt(group, Dock.Left);
 
             window.Close();
             return true;
@@ -154,9 +203,8 @@ public sealed class DockTabStripPlacementUiTests
     {
         _session.Dispatch(() =>
         {
-            var workspace = new DockWorkspace();
+            var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Left };
             Add(workspace, Docs([.. Enumerable.Range(1, 15).Select(i => $"host-{i:00}")]));
-            workspace.PrimaryGroup.TabsPosition = DockTabsPosition.Left;
             // 窗口够宽、不够高:横排放得下,纵排放不下 —— 两条轴各自判定才分得出来。
             (Window window, DockWorkspaceControl dock) = Show(workspace, 2400, 300);
             DockGroupControl group = Groups(dock).Single();
@@ -203,7 +251,7 @@ public sealed class DockTabStripPlacementUiTests
     {
         _session.Dispatch(() =>
         {
-            var workspace = new DockWorkspace { TabsAtBottom = true };
+            var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Bottom };
             Add(workspace, Docs([.. Enumerable.Range(1, 12).Select(i => $"host-{i:00}")]));
             (Window window, DockWorkspaceControl dock) = Show(workspace, 480, 300);
             DockGroupControl group = Groups(dock).Single();
@@ -398,6 +446,30 @@ public sealed class DockTabStripPlacementUiTests
         }, CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    [TestMethod]
+    public void EmptyVerticalStrip_FitsNewTabAndMenuButtonsWithinStripBounds()
+    {
+        _session.Dispatch(() =>
+        {
+            var workspace = new DockWorkspace { DefaultTabsPosition = DockTabsPosition.Left };
+            (Window window, DockWorkspaceControl dock) = Show(workspace, 800, 300);
+            dock.NewTabRequested += _ => { };
+            dock.NewTabMenuRequested += (_, _) => { };
+            Pump(window);
+            DockGroupControl group = Groups(dock).Single();
+
+            Rect strip = BoundsIn(group, group.TabStripPanel);
+            Rect plus = BoundsIn(group, NewTabButton(group));
+            Rect menu = BoundsIn(group, Named<Button>(group, "NewTabMenuButton"));
+            AssertStripAt(group, Dock.Left);
+            Assert.IsGreaterThanOrEqualTo(strip.Left, plus.Left, "「+」不超出标签条左缘");
+            Assert.IsLessThanOrEqualTo(strip.Right, menu.Right, "空纵排标签条应足够宽,「▾」不伸出分割线");
+
+            window.Close();
+            return true;
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
     // ---- 脚手架 ----
 
     private static Button NewTabButton(DockGroupControl group) => Named<Button>(group, "NewTabButton");
@@ -508,8 +580,8 @@ public sealed class DockTabStripPlacementUiTests
         }
     }
 
-    /// <summary>在标签上真点一下右键(走 ContextRequested,与用户操作同一条路),返回「标签位置」里回到横排的那一项。</summary>
-    private static MenuItem OpenHorizontalItem(Window window, DockGroupControl group, DockDocument document)
+    /// <summary>在标签上真点一下右键(走 ContextRequested,与用户操作同一条路),返回打开的菜单。</summary>
+    private static ContextMenu OpenMenu(Window window, DockGroupControl group, DockDocument document)
     {
         Control container = Container(group, document);
         Point spot = container.TranslatePoint(new Point(6, container.Bounds.Height / 2), window)!.Value;
@@ -518,9 +590,12 @@ public sealed class DockTabStripPlacementUiTests
         Pump(window);
         ContextMenu menu = Menu(group, document);
         Assert.IsTrue(menu.IsOpen, "右键应当打开标签的菜单");
-        return FindMenuItem(menu.Items, DockTabItemBase.HorizontalTabsMenuItemName)
-               ?? throw new AssertFailedException("「标签位置」子菜单里没有回到横排的那一项。");
+        return menu;
     }
+
+    private static MenuItem RequiredMenuItem(ContextMenu menu, string name) =>
+        FindMenuItem(menu.Items, name)
+        ?? throw new AssertFailedException($"右键菜单里没有找到项 {name}。");
 
     private static void CloseMenu(DockGroupControl group, DockDocument document) => Menu(group, document).Close();
 

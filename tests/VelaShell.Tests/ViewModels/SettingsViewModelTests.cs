@@ -1412,4 +1412,33 @@ public class SettingsViewModelTests
 
         Assert.IsFalse(first.IsExpanded, "搜索结束后应还原为用户收起的状态");
     }
+
+    /// <summary>外观设置「标签栏位置」下拉索引与四个枚举字符串双向一致,未知或大小写变体一律回落到顶部。</summary>
+    [TestMethod]
+    [TestCategory("Settings")]
+    public void TabBarPositionIndex_MapsAllFourEdges_AndFallsBackUnknownToTop()
+    {
+        SettingsViewModel vm = CreateVm();
+        Assert.AreSequenceEqual(["top", "bottom", "left", "right"], vm.AvailableTabBarPositions);
+        Assert.AreEqual(0, vm.TabBarPositionIndex);
+
+        vm.TabBarPositionIndex = 1;
+        Assert.AreEqual("bottom", vm.Appearance.TabBarPosition);
+        Assert.AreEqual(1, vm.TabBarPositionIndex);
+
+        vm.TabBarPositionIndex = 2;
+        Assert.AreEqual("left", vm.Appearance.TabBarPosition);
+        Assert.AreEqual(2, vm.TabBarPositionIndex);
+
+        vm.TabBarPositionIndex = 3;
+        Assert.AreEqual("right", vm.Appearance.TabBarPosition);
+        Assert.AreEqual(3, vm.TabBarPositionIndex);
+
+        vm.TabBarPositionIndex = 0;
+        Assert.AreEqual("top", vm.Appearance.TabBarPosition);
+        Assert.AreEqual(0, vm.TabBarPositionIndex);
+
+        vm.Appearance.TabBarPosition = "Left";
+        Assert.AreEqual(0, vm.TabBarPositionIndex, "与 ApplyTabBarPosition 同一口径:只认小写枚举值,其余回落顶部");
+    }
 }

@@ -24,11 +24,11 @@ public abstract class DockTabItemBase : UserControl
     /// </remarks>
     internal const string MultiRowTabsMenuItemName = "MultiRowTabsMenuItem";
 
-    /// <summary>
-    /// 「标签位置」子菜单里「回到横排」那一项的名字(有这个子菜单的三种标签各自声明)。
-    /// 横排停在顶部还是底部由设置「标签栏位置」定,这一项的文字跟着它在「顶部」「底部」之间换。
-    /// </summary>
-    internal const string HorizontalTabsMenuItemName = "HorizontalTabsMenuItem";
+    /// <summary>「标签位置」子菜单四向单选项的名字(有这个子菜单的三种标签各自声明)。</summary>
+    internal const string TabsTopMenuItemName = "TabsTopMenuItem";
+    internal const string TabsBottomMenuItemName = "TabsBottomMenuItem";
+    internal const string TabsLeftMenuItemName = "TabsLeftMenuItem";
+    internal const string TabsRightMenuItemName = "TabsRightMenuItem";
     internal const string TitleTextName = "TitleText";
     internal const string TitleEditorName = "TitleEditor";
 
@@ -102,10 +102,8 @@ public abstract class DockTabItemBase : UserControl
     }
 
     /// <summary>
-    /// 菜单打开前填上「多行显示标签页」的勾选状态。标签条停在左 / 右侧时它不起作用,置灰而不是藏起来 ——
-    /// 藏起来的话,用户会以为这个功能不见了。
-    /// 「标签位置」里回到横排的那一项按「标签栏位置」写成「顶部」或「底部」:设置成底部之后它还叫「顶部」,
-    /// 点下去标签条却落到了底部,菜单就是在说谎。
+    /// 菜单打开前填上「多行显示标签页」的勾选状态与「标签位置」四向单选状态。
+    /// 标签条停在左 / 右侧时多行显示不起作用,置灰而不是藏起来 —— 藏起来的话,用户会以为这个功能不见了。
     /// </summary>
     private void OnContextMenuOpening(object? sender, CancelEventArgs e)
     {
@@ -113,14 +111,23 @@ public abstract class DockTabItemBase : UserControl
         {
             return;
         }
+        DockTabsPosition effective = Group?.TabsPosition ?? Workspace?.DefaultTabsPosition ?? DockTabsPosition.Top;
         if (FindMenuItem(menu.Items, MultiRowTabsMenuItemName) is { } multiRow)
         {
             multiRow.IsChecked = Workspace?.MultiRowTabs == true;
-            multiRow.IsEnabled = Workspace is not null && Group?.TabsPosition is null or DockTabsPosition.Top;
+            multiRow.IsEnabled = Workspace is not null && !effective.IsVertical();
         }
-        if (FindMenuItem(menu.Items, HorizontalTabsMenuItemName) is { } horizontal)
+        SetMenuItemChecked(menu.Items, TabsTopMenuItemName, effective == DockTabsPosition.Top);
+        SetMenuItemChecked(menu.Items, TabsBottomMenuItemName, effective == DockTabsPosition.Bottom);
+        SetMenuItemChecked(menu.Items, TabsLeftMenuItemName, effective == DockTabsPosition.Left);
+        SetMenuItemChecked(menu.Items, TabsRightMenuItemName, effective == DockTabsPosition.Right);
+    }
+
+    private static void SetMenuItemChecked(IEnumerable<object?> items, string name, bool isChecked)
+    {
+        if (FindMenuItem(items, name) is { } item)
         {
-            horizontal.Header = Strings.Get(Workspace?.TabsAtBottom == true ? "Dock_TabsBottom" : "Dock_TabsTop");
+            item.IsChecked = isChecked;
         }
     }
 
@@ -352,11 +359,13 @@ public abstract class DockTabItemBase : UserControl
     protected void SplitHorizontal_Click(object? sender, RoutedEventArgs e) => Workspace?.SplitDocument(Document!, DockOrientation.Horizontal);
     /// <summary>将文档垂直拆分为新组。</summary>
     protected void SplitVertical_Click(object? sender, RoutedEventArgs e) => Workspace?.SplitDocument(Document!, DockOrientation.Vertical);
-    /// <summary>把标签条放回横排:停在顶部还是底部,看设置「标签栏位置」(<see cref="DockWorkspace.TabsAtBottom" />)。</summary>
+    /// <summary>将标签条移到组的顶部。</summary>
     protected void TabsTop_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Top);
-    /// <summary>将标签移到组的左侧。</summary>
+    /// <summary>将标签条移到组的底部。</summary>
+    protected void TabsBottom_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Bottom);
+    /// <summary>将标签条移到组的左侧。</summary>
     protected void TabsLeft_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Left);
-    /// <summary>将标签移到组的右侧。</summary>
+    /// <summary>将标签条移到组的右侧。</summary>
     protected void TabsRight_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Right);
 
     private void SetTabsPosition(DockTabsPosition position)
