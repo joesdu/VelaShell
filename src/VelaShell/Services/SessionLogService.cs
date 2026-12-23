@@ -5,8 +5,8 @@ using VelaShell.Infrastructure.Persistence;
 namespace VelaShell.Services;
 
 /// <summary>
-/// 会话日志(设置 → 常规 → 数据与存储):开启后把每个会话的原始终端输出追加写入
-/// ~/.velashell/logs/session-*.log(含 ANSI 序列,同 script(1) 的产物);
+/// 会话日志(设置 → 常规 → 数据与存储):开启后把每个会话的纯文本终端输出追加写入
+/// ~/.velashell/logs/session-*.log;颜色、标题、光标移动等 VT 控制序列不会落盘;
 /// 启动时按“日志保留天数”清理过期文件。
 /// </summary>
 public static class SessionLogService
@@ -107,7 +107,7 @@ public sealed class SessionLogWriter : IDisposable
     private long _queuedBytes;
     private int _stopped;
 
-    /// <summary>以追加模式打开日志文件,准备写入会话原始输出。</summary>
+    /// <summary>以追加模式打开日志文件,准备写入纯文本会话输出。</summary>
     /// <param name="path">日志文件的完整路径。</param>
     /// <param name="onStopped">日志因故停止时的回调(可直接展示的原因)。</param>
     internal SessionLogWriter(string path, Action<string>? onStopped = null)

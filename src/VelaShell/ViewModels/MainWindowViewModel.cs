@@ -93,6 +93,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     // ---- 会话日志(设置 → 常规 → 数据与存储) ----
 
     private readonly Dictionary<TerminalTabViewModel, SessionLogWriter> _sessionLogs = [];
+    private readonly Dictionary<TerminalTabViewModel, SessionLogOutputNormalizer> _sessionLogNormalizers = [];
 
     // ---- 会话录制(设置 → 安全审计 → 会话录制) ----
 
@@ -4305,7 +4306,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         });
     }
 
-    /// <summary>开启后把该会话的原始输出写入日志文件;每次(重)连接换新文件。</summary>
+    /// <summary>开启后把该会话的纯文本终端输出写入日志文件;每次(重)连接换新文件。</summary>
     private void StartSessionLogging(TerminalTabViewModel tab, AppSettings settings)
     {
         StopSessionLogging(tab);
@@ -4316,7 +4317,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 reason => ReportCaptureStopped("SessionLog_StoppedTitle", "SessionLog_StoppedBody", tab.Title, reason));
             if (writer is not null)
             {
-                tab.Bridge.DataReceived += CaptureSink(tab, settings, writer.Write);
+                Action<byte[]> sink = CaptureSink(tab, settings, writer.Write);
+                var normalizer = new SessionLogOutputNormalizer(() => tab.TerminalEmulator.SessionEncoding, sink);
+                tab.Bridge.DataReceived += normalizer.Write;
+                _sessionLogNormalizers[tab] = normalizer;
                 _sessionLogs[tab] = writer;
             }
         }
@@ -4395,6 +4399,11 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
     private void StopSessionLogging(TerminalTabViewModel tab)
     {
+        if (_sessionLogNormalizers.Remove(tab, out SessionLogOutputNormalizer? normalizer))
+        {
+            // 先把转换器扣着的半行交给遮盖器,再把遮盖器自己的半个敏感值收尾。
+            normalizer.Dispose();
+        }
         if (_captureMaskers.Remove(tab, out List<SessionOutputMasker>? maskers))
         {
             // 扣着的半行(正写到一个值的中间)遮完放进记录,再关记录
