@@ -11,9 +11,7 @@ using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
-/// <summary>
-/// Tool, MCP Server, Skill, Memory, and Extension Pack manager built with <see cref="ArcTabs"/> and <see cref="ArcSwitch"/>.
-/// </summary>
+/// <summary>配置工具：左侧分节导航，工具页按内置类别和 MCP 服务器折叠。</summary>
 public sealed partial class ToolPickerView
 {
     internal enum Page
@@ -25,14 +23,21 @@ public sealed partial class ToolPickerView
         Tools
     }
 
+    internal enum RowKind { Section, Group, Tool, Source, Hint }
+
     internal sealed record PickerRow(
-        string Key,
-        string Title,
-        string Subtitle,
-        ArcIconName Icon,
-        bool HasToggle,
-        bool Enabled,
-        string? ActionLabel = null);
+        string Key, string Title, string Subtitle = "", RowKind Kind = RowKind.Source,
+        bool? Enabled = null, string? Count = null, bool Expanded = false,
+        bool ReadOnly = false, string? ActionLabel = null)
+    {
+        public bool HasToggle => Kind == RowKind.Group || Enabled.HasValue;
+    }
+
+    private readonly Dictionary<string, bool> _expanded = new(StringComparer.Ordinal);
+    private readonly ArcScopedState<int> _foldRevision = new(0);
+    private readonly ArcScopedState<string> _status = new("");
+    private readonly ArcScopedState<string> _refreshing = new("");
+    private readonly CancellationTokenSource _lifetime = new();
 
     private readonly IPluginContext _context;
     private readonly AiSettings _settings;
@@ -67,9 +72,23 @@ public sealed partial class ToolPickerView
     public string SearchQuery => _search.Value;
     public string SearchPlaceholder => _loc["ToolsSearch"];
     public bool IsMcpPage => _page.Value == Page.McpServers;
-    public string AddServerLabel => _loc["Add"];
-    public string EmptyMessage => _search.Value.Trim().Length > 0 ? _loc["ToolsNoMatch"] : _loc["McpNoServers"];
-    public string StatusLine => _loc.F("ToolsSelected", CountEnabled());
+    public string AddServerLabel => _loc["McpAdd"];
+    public string EmptyMessage => _search.Value.Trim().Length > 0 ? _loc["ToolsNoMatch"] : _page.Value switch
+    {
+        Page.Extensions => _loc["ExtensionsEmpty"],
+        Page.Skills => _loc.F("SkillsEmpty", SkillCatalog.UserDirectory),
+        Page.Memory => _loc["MemoryEmpty"],
+        Page.McpServers => _loc["McpNoServersPage"],
+        _ => _loc["ToolsNoMatch"]
+    };
+    public string StatusLine
+    {
+        get
+        {
+            _ = _revision.Value;
+            return _status.Value.Length > 0 ? _status.Value : _loc.F("ToolsSelected", CountEnabled());
+        }
+    }
 
     public string PageTitle => _page.Value switch
     {
@@ -110,6 +129,7 @@ public sealed partial class ToolPickerView
         get
         {
             _ = _revision.Value;
+            _ = _foldRevision.Value;
             string q = _search.Value.Trim();
             bool Match(params string?[] texts) => q.Length == 0 || texts.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
             var list = new List<PickerRow>();
@@ -123,56 +143,50 @@ public sealed partial class ToolPickerView
                         string desc = pack.Manifest?.Description ?? "";
                         if (!Match(pack.Id, title, desc)) continue;
                         ExtensionPackState? state = _settings.ExtensionPacks.Find(s => string.Equals(s.Id, pack.Id, StringComparison.OrdinalIgnoreCase));
-                        list.Add(new PickerRow("ext:" + pack.Id, title, desc, ArcIconName.Package,
-                            true, state?.Enabled ?? true));
+                        list.Add(new PickerRow("ext:" + pack.Id, title, desc, Enabled: state?.Enabled ?? true));
                     }
                     break;
                 case Page.McpServers:
+                    var servers = new List<PickerRow>();
                     foreach (McpServerConfig server in _settings.McpServers)
                     {
-                        if (!Match(server.Name, server.Command, server.Url)) continue;
-                        string sub = server.Transport == McpTransportType.Http ? server.Url : server.Command;
-                        list.Add(new PickerRow("mcp:" + server.Id, server.Name, sub, ArcIconName.Server,
-                            true, server.Enabled, _loc["Settings"]));
+                        string name = ServerName(server);
+                        if (Match(name, server.Command, server.Url))
+                            servers.Add(new PickerRow("mcp:" + server.Id, name, ServerDetail(server), Enabled: server.Enabled));
                     }
+                    AddSection(list, "section:servers", _loc["McpUserServers"], servers, q);
+                    var fromPacks = new List<PickerRow>();
+                    foreach (ActivePack pack in ExtensionRuntime.Active(_settings, _extensions))
+                    {
+                        foreach (McpServerConfig server in pack.Manifest.ToMcpServers(pack.Directory))
+                        {
+                            if (!Match(server.Name, pack.Manifest.Name)) continue;
+                            string state = pack.McpApproved ? _loc.F("McpFromPack", pack.Manifest.Name) : _loc["ExtensionMcpNeedsApproval"];
+                            fromPacks.Add(new PickerRow("pack:" + server.Id, ServerName(server), $"{Transport(server)} · {state}"));
+                        }
+                    }
+                    AddSection(list, "section:packs", _loc["McpPackServers"], fromPacks, q);
                     break;
                 case Page.Skills:
                     HashSet<string> disabledSkills = ParseNameSet(_settings.DisabledSkills);
                     foreach (SkillInfo skill in ScanSkills().Where(s => s.IsValid))
                     {
                         if (!Match(skill.Name, skill.Description)) continue;
-                        list.Add(new PickerRow("skill:" + skill.Name, skill.Name, skill.Description, ArcIconName.Layers,
-                            true, !disabledSkills.Contains(skill.Name)));
+                        list.Add(new PickerRow("skill:" + skill.Name, skill.Name, skill.Description, Enabled: !disabledSkills.Contains(skill.Name)));
                     }
                     break;
                 case Page.Memory:
                     foreach (MemoryEntry mem in _memories.List())
                     {
                         if (!Match(mem.Id, mem.Title, mem.Content)) continue;
-                        list.Add(new PickerRow("mem:" + mem.Id, mem.Title, mem.Content, ArcIconName.Brain,
-                            false, true, _loc["Delete"]));
+                        list.Add(new PickerRow("mem:" + mem.Id, mem.Title, mem.Content, ActionLabel: _loc["Delete"]));
                     }
                     break;
                 default:
-                    HashSet<string> disabledBuiltin = ParseNameSet(_settings.DisabledBuiltinTools);
-                    foreach ((string Name, string Description, bool _) tool in AgentToolbox.Catalog)
-                    {
-                        if (!Match(tool.Name, tool.Description)) continue;
-                        list.Add(new PickerRow("tool:" + tool.Name, tool.Name, tool.Description, ToolIcons.ArcIcon(tool.Name),
-                            true, !disabledBuiltin.Contains(tool.Name)));
-                    }
-                    foreach (McpServerConfig server in _settings.McpServers.Where(s => s.Enabled))
-                    {
-                        HashSet<string> disabledTools = ParseNameSet(server.DisabledTools);
-                        foreach (McpToolInfo tool in server.KnownTools)
-                        {
-                            if (!Match(server.Name, tool.Name, tool.Description)) continue;
-                            list.Add(new PickerRow($"mcptool:{server.Id}:{tool.Name}", $"{server.Name} · {tool.Name}", tool.Description,
-                                ArcIconName.Wrench, true, !disabledTools.Contains(tool.Name)));
-                        }
-                    }
+                    AddToolRows(list, q);
                     break;
             }
+            if (list.Count == 0) list.Add(new PickerRow("empty", EmptyMessage, Kind: RowKind.Hint));
             return list;
         }
     }
@@ -184,15 +198,28 @@ public sealed partial class ToolPickerView
         Rebuild();
     }
 
-    public void Rebuild() => _revision.Value = _revision.Peek() + 1;
+    public void Rebuild()
+    {
+        _status.Value = "";
+        _revision.Value = _revision.Peek() + 1;
+    }
 
     public void ToggleRow(string key, bool enabled)
     {
-        if (key.StartsWith("tool:", StringComparison.Ordinal))
+        if (key.StartsWith("tool:", StringComparison.Ordinal) || key.StartsWith("builtin:", StringComparison.Ordinal))
         {
-            string name = key["tool:".Length..];
             HashSet<string> disabled = ParseNameSet(_settings.DisabledBuiltinTools);
-            if (enabled) disabled.Remove(name); else disabled.Add(name);
+            if (key.StartsWith("builtin:", StringComparison.Ordinal))
+            {
+                if (!Enum.TryParse<ToolKind>(key.AsSpan("builtin:".Length), out var kind)) return;
+                var names = AgentToolbox.Catalog.Where(t => ToolIcons.KindOf(t.Name) == kind).Select(t => t.Name);
+                if (enabled) disabled.ExceptWith(names); else disabled.UnionWith(names);
+            }
+            else
+            {
+                string name = key["tool:".Length..];
+                if (enabled) disabled.Remove(name); else disabled.Add(name);
+            }
             _settings.DisabledBuiltinTools = string.Join('\n', disabled.Order(StringComparer.Ordinal));
             _ = PersistAsync(notifyMcp: false);
         }
@@ -247,11 +274,17 @@ public sealed partial class ToolPickerView
         Rebuild();
     }
 
+    private void OpenSource(PickerRow row)
+    {
+        if (row.Kind == RowKind.Group) ToggleExpanded(row);
+        else if (row.Key.StartsWith("mcp:", StringComparison.Ordinal)) _openServerEditor(row.Key["mcp:".Length..]);
+    }
+
     private void TriggerRowAction(string key)
     {
         if (key.StartsWith("mcp:", StringComparison.Ordinal))
         {
-            _openServerEditor(key["mcp:".Length..]);
+            _ = RefreshToolsAsync(key);
         }
         else if (key.StartsWith("mem:", StringComparison.Ordinal))
         {
@@ -289,7 +322,7 @@ public sealed partial class ToolPickerView
 
     private void SelectPageKey(string key)
     {
-        if (Enum.TryParse(key, out Page page)) ShowPage(page);
+        if (Enum.TryParse(key, out Page page) && page != CurrentPage) ShowPage(page);
     }
 
     private void OnSearchChanged(string v) => _search.Value = v;
@@ -303,6 +336,9 @@ public sealed partial class ToolPickerView
         _page.Attach(ref disposables);
         _search.Attach(ref disposables);
         _revision.Attach(ref disposables);
+        _foldRevision.Attach(ref disposables);
+        _status.Attach(ref disposables);
+        _refreshing.Attach(ref disposables);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
@@ -314,6 +350,8 @@ public sealed partial class ToolPickerView
     {
         if (disposing)
         {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
             _themeSub?.Dispose();
             _themeSub = null;
         }

@@ -1,4 +1,5 @@
 using VelaShell.Plugin.Ai.Agent;
+using VelaShell.Plugin.Ai.Chat.Extensions;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk.Ui;
 
@@ -11,6 +12,7 @@ public partial class ChatPanelView : ITeamConsoleHost
     private IPluginPanel? _globalSettingsPanel;
     private GlobalSettingsView? _globalSettings;
     private IPluginPanel? _toolsPanel;
+    private ToolPickerView? _toolsView;
     private IPluginPanel? _mcpPanel;
     private IPluginPanel? _setupPanel;
 
@@ -127,11 +129,18 @@ public partial class ChatPanelView : ITeamConsoleHost
             () =>
             {
                 var view = new ToolPickerView(_context, _settings, _loc, PersistSettingsAsync,
-                    serverId => _ = OpenMcpServersDialogAsync(serverId));
+                    serverId => _ = OpenMcpServersDialogAsync(serverId), ReconcileToolsAsync);
                 HookEscape(view, () => _toolsPanel);
+                _toolsView = view;
                 return view;
             });
-        _toolsPanel.Closed += () => _toolsPanel = null;
+        _toolsPanel.Closed += () => { _toolsPanel = null; _toolsView = null; };
+    }
+
+    private Task ReconcileToolsAsync()
+    {
+        var packs = ExtensionRuntime.Active(_settings, new ExtensionPackStore(_context.DataDirectory));
+        return _mcp.ReconcileAsync(ExtensionRuntime.McpServers(_settings, packs));
     }
 
     public async Task OpenMcpServersDialogAsync(string? serverId = null)
@@ -155,6 +164,7 @@ public partial class ChatPanelView : ITeamConsoleHost
             () =>
             {
                 var view = new McpServersView(_context, _settings, _loc, PersistSettingsAsync, _mcp);
+                view.ServersChanged += () => _toolsView?.Rebuild();
                 if (serverId is not null) view.Select(serverId);
                 else view.BeginAdd();
                 HookEscape(view, () => _mcpPanel);
