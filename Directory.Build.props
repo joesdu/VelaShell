@@ -1,7 +1,6 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <VelaWowUiVersion>0.1.4</VelaWowUiVersion>
   </PropertyGroup>
 	
   <PropertyGroup>
