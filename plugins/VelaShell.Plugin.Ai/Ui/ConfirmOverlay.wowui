@@ -1,0 +1,32 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiConfirmOverlay"
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ConfirmOverlay() {
+  return (
+    <div class="ai-confirm-host">
+      <ArcDialog Open={IsOpen}
+                 Title={DialogTitle}
+                 Description={DialogMessage}
+                 ConfirmText={ConfirmLabel}
+                 CancelText={CancelLabel}
+                 Danger={true}
+                 Closable={true}
+                 MaskClosable={false}
+                 Width={440f}
+                 OnConfirm={Accept}
+                 OnCancel={Dismiss} />
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-confirm-host {
+  display: flex;
+  width: 0px;
+  height: 0px;
+}
+</style>

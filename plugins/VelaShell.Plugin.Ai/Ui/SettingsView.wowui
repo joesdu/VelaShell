@@ -1,0 +1,356 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiSettingsView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SettingsView() {
+  return (
+    <div class="ai-set-root">
+      <div class="ai-set-sidebar">
+        <div class="ai-set-sidebar-head">
+          <text class="ai-set-sidebar-title">{SidebarTitle}</text>
+          <ArcButton Text={AddProviderLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Primary}
+                     Icon={ArcIconName.Plus}
+                     OnClick={RequestAddProvider} />
+        </div>
+        <scroll-view class="ai-set-nav">
+          @if (NavItems.Count == 0) {
+            <text class="ai-set-empty">{NoProvidersText}</text>
+          } @else {
+            @for (var item in NavItems; key: item.Key) {
+              <button class="ai-set-nav-row"
+                      class:ai-set-nav-model={!item.IsProvider}
+                      class:ai-set-nav-active={item.IsSelected}
+                      tabindex="0"
+                      onClick={() => SelectNav(item.Key)}>
+                <ArcIcon Name={item.Icon} Size={13f} />
+                <text class="ai-set-nav-text">{item.Text}</text>
+                @if (item.IsProvider && item.ModelCount > 0) {
+                  <ArcBadge Text={item.CountText} Status={ArcStatus.Default} />
+                }
+                @if (item.HasTestResult) {
+                  <ArcBadge Text="" Status={item.TestPassed ? ArcStatus.Success : ArcStatus.Danger} Dot={true} />
+                }
+              </button>
+            }
+          }
+        </scroll-view>
+      </div>
+
+      <scroll-view class="ai-set-main">
+        @if (!HasSelection) {
+          <div class="ai-set-noselect">
+            <text class="ai-set-empty">{NoProvidersText}</text>
+          </div>
+        } @else if (IsEditingProvider) {
+          <div class="ai-set-form">
+            <div class="ai-set-form-head">
+              <text class="ai-set-form-title">{ProviderTitle}</text>
+              <div class="ai-set-btn-row">
+                <ArcButton Text={AddModelLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Icon={ArcIconName.Plus} OnClick={AddModelToSelectedProvider} />
+                <ArcButton Text={PullModelsLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Icon={ArcIconName.RefreshCw} Disabled={IsPulling} OnClick={HandlePullModels} />
+                <ArcButton Text={DeleteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={DeleteSelected} />
+              </div>
+            </div>
+
+            <ProviderProxyNotice Title={NoticeTitle} NoticeText={NoticeBody} />
+
+            @if (!string.IsNullOrEmpty(CrossOriginModelsWarning)) {
+              <ArcAlert Status={ArcStatus.Warning} Description={CrossOriginModelsWarning} />
+            }
+
+            <ArcCard Title={ConnectionSectionTitle} Compact={true}>
+              <div class="ai-set-field">
+                <text class="ai-set-label">{NameLabel}</text>
+                <ArcInput Value={ProviderNameValue} Size={ArcControlSize.Small} OnChange={OnProviderNameChanged} />
+              </div>
+              <div class="ai-set-field">
+                <text class="ai-set-label">{BaseUrlLabel}</text>
+                <ArcInput Value={ProviderUrlValue} Size={ArcControlSize.Small} OnChange={OnProviderUrlChanged} />
+              </div>
+              <div class="ai-set-field">
+                <text class="ai-set-label">{ProtocolLabel}</text>
+                <div class="ai-set-btn-row">
+                  <ArcButton Text="OpenAI Chat" Size={ArcControlSize.Small} Variant={ProviderProtocolIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProviderProtocol(0)} />
+                  <ArcButton Text="OpenAI Responses" Size={ArcControlSize.Small} Variant={ProviderProtocolIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProviderProtocol(1)} />
+                  <ArcButton Text="Anthropic" Size={ArcControlSize.Small} Variant={ProviderProtocolIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProviderProtocol(2)} />
+                  <ArcButton Text="OpenAI Images" Size={ArcControlSize.Small} Variant={ProviderProtocolIndex == 3 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProviderProtocol(3)} />
+                </div>
+              </div>
+              @if (ShowCustomStoreSwitch) {
+                <ArcSwitch Checked={CustomStoreValue} Label={CustomStoreLabel} Size={ArcControlSize.Small} OnChange={OnCustomStoreChanged} />
+              }
+            </ArcCard>
+
+            <ArcProviderKeys Keys={ProviderKeyItems}
+                             Title={ApiKeyLabel}
+                             AddButtonLabel={AddKeyLabel}
+                             OnAddKey={HandleAddKey}
+                             OnRevoke={HandleRevokeKey} />
+
+            <ArcCard Title={AddKeyCardTitle} Compact={true}>
+              <div class="ai-set-btn-row">
+                <ArcPasswordField Value={ProviderApiKeyDraft} Placeholder={ApiKeyLabel} OnChange={OnProviderApiKeyChanged} />
+                <ArcSwitch Checked={BalanceKeysValue} Label={BalanceKeysLabel} Size={ArcControlSize.Small} OnChange={OnBalanceKeysChanged} />
+              </div>
+            </ArcCard>
+
+            @if (ModelCardRows.Count > 0) {
+              <div class="ai-set-models-grid">
+                @for (var m in ModelCardRows; key: m.Id) {
+                  <ArcModelCard ModelName={m.DisplayName}
+                                Provider={m.ModelId}
+                                ContextWindowLabel={m.ContextLabel}
+                                CostLabel={m.CostLabel}
+                                Selected={m.IsActive}
+                                OnSelect={() => SelectNav("model:" + m.Id)} />
+                }
+              </div>
+            }
+
+            <div class="ai-set-footer">
+              <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
+              @if (!string.IsNullOrEmpty(StatusText)) {
+                <text class="ai-set-status">{StatusText}</text>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="ai-set-form">
+            <div class="ai-set-form-head">
+              <text class="ai-set-form-title">{ModelTitle}</text>
+              <div class="ai-set-btn-row">
+                <ArcButton Text={TestLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={IsTesting} OnClick={HandleTestModel} />
+                <ArcButton Text={DeleteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={DeleteSelected} />
+              </div>
+            </div>
+
+            <ArcCard Title={ModelSectionTitle} Compact={true}>
+              <div class="ai-set-field">
+                <text class="ai-set-label">{NameLabel}</text>
+                <ArcInput Value={ModelNameValue} Size={ArcControlSize.Small} OnChange={OnModelNameChanged} />
+              </div>
+              <div class="ai-set-field">
+                <text class="ai-set-label">{ModelIdLabel}</text>
+                <ArcInput Value={ModelIdValue} Size={ArcControlSize.Small} OnChange={OnModelIdChanged} />
+              </div>
+              <div class="ai-set-row">
+                <div class="ai-set-field-half">
+                  <text class="ai-set-label">{MaxInputLabel}</text>
+                  <ArcInput Value={MaxInputTokensValue} Size={ArcControlSize.Small} OnChange={OnMaxInputChanged} />
+                </div>
+                <div class="ai-set-field-half">
+                  <text class="ai-set-label">{MaxOutputLabel}</text>
+                  <ArcInput Value={MaxTokensValue} Size={ArcControlSize.Small} OnChange={OnMaxTokensChanged} />
+                </div>
+              </div>
+              <ArcSwitch Checked={PromptCacheValue} Label={PromptCacheLabel} Size={ArcControlSize.Small} OnChange={OnPromptCacheChanged} />
+              <ArcSwitch Checked={ModelOverrideValue} Label={ModelOverrideLabel} Size={ArcControlSize.Small} OnChange={OnModelOverrideChanged} />
+
+              @if (ModelOverrideValue) {
+                <div class="ai-set-field">
+                  <text class="ai-set-label">{BaseUrlLabel}</text>
+                  <ArcInput Value={ModelBaseUrlValue} Size={ArcControlSize.Small} OnChange={OnModelBaseUrlChanged} />
+                </div>
+                <ArcSwitch Checked={ModelOwnKeyValue} Label={OwnKeyLabel} Size={ArcControlSize.Small} OnChange={OnModelOwnKeyChanged} />
+                @if (ModelOwnKeyValue) {
+                  <div class="ai-set-field">
+                    <text class="ai-set-label">{ApiKeyLabel}</text>
+                    <ArcPasswordField Value={ModelApiKeyValue} Placeholder={ApiKeyLabel} OnChange={OnModelApiKeyChanged} />
+                  </div>
+                }
+                @if (ShowCrossOriginKeyWarning) {
+                  <div class="ai-set-cross">
+                    <ArcAlert Status={ArcStatus.Warning} Description={CrossOriginHintText} />
+                    <ArcButton Text={CrossOriginFillLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleFillCrossOriginKey} />
+                  </div>
+                }
+              }
+
+              <div class="ai-set-row">
+                <div class="ai-set-field-half">
+                  <text class="ai-set-label">{PriceInLabel}</text>
+                  <ArcInput Value={PriceInValue} Size={ArcControlSize.Small} OnChange={OnPriceInChanged} />
+                </div>
+                <div class="ai-set-field-half">
+                  <text class="ai-set-label">{PriceOutLabel}</text>
+                  <ArcInput Value={PriceOutValue} Size={ArcControlSize.Small} OnChange={OnPriceOutChanged} />
+                </div>
+              </div>
+            </ArcCard>
+
+            <div class="ai-set-footer">
+              <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
+              @if (!string.IsNullOrEmpty(StatusText)) {
+                <text class="ai-set-status">{StatusText}</text>
+              }
+            </div>
+          </div>
+        }
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-set-root {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-set-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  flex-shrink: 0;
+  min-height: 0px;
+  padding: {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-set-sidebar-head,
+.ai-set-form-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-set-sidebar-title,
+.ai-set-form-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-set-nav {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+  gap: 2px;
+}
+
+.ai-set-nav-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: {token.Space2};
+  gap: {token.Space2};
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.Foreground};
+
+  &.ai-set-nav-model {
+    padding: {token.Space1} {token.Space2} {token.Space1} {token.Space5};
+    color: {token.TextSecondary};
+  }
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.ai-set-nav-active {
+    background: {token.AccentSubtle};
+    color: {token.Accent};
+  }
+}
+
+.ai-set-nav-text {
+  flex-grow: 1;
+  font-size: {token.TypeSM};
+}
+
+.ai-set-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-width: 0px;
+  min-height: 0px;
+}
+
+.ai-set-noselect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space6};
+}
+
+.ai-set-form {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-set-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-set-row {
+  display: flex;
+  flex-direction: row;
+  gap: {token.Space3};
+}
+
+.ai-set-field-half {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: 4px;
+}
+
+.ai-set-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-set-btn-row,
+.ai-set-footer {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-set-models-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: {token.Space2};
+}
+
+.ai-set-cross {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+}
+
+.ai-set-empty,
+.ai-set-status {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+</style>

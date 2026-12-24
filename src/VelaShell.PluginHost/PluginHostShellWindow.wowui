@@ -1,0 +1,140 @@
+@namespace VelaShell.PluginHost;
+@inherits ArcComponentBase
+@stylekey "PluginHostShellWindow"
+@using System.Collections.Generic;
+@using System;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Platform.Abstractions;
+@using WowUI.Style;
+@using VelaShell.PluginSdk.Ui;
+@using VelaShell.PluginSdk;
+
+@component PluginHostShellWindow(
+  string Title = "",
+  string Subtitle = "",
+  PluginIcon? Icon = null,
+  IReadOnlyList<PanelTitleAction>? TitleActions = null,
+  IWindowChromeController? WindowController = null,
+  Action? OnRequestClose = null
+) {
+  return (
+    <div class="vela-shell-root" onKeyDown={HandleRootKeyDown}>
+      <ArcWindow ref={_arcWindow}
+                 Title={HasCustomIcon ? "" : Title}
+                 Subtitle={HasCustomIcon ? "" : Subtitle}
+                 Compact={true}
+                 Frameless={true}
+                 ShowMinimize={true}
+                 ShowMaximize={true}
+                 ShowClose={true}
+                 OnClose={HandleCloseRequested}>
+        <template slot="leading">
+          @if (HasCustomIcon) {
+            <div class="vela-shell-brand">
+              <div class="vela-shell-icon">
+                <PluginVectorIcon PathData={IconPathData}
+                                  ViewBoxSize={IconViewBoxSize}
+                                  IsFilled={IconIsFilled}
+                                  Size={13f} />
+              </div>
+              @if (!string.IsNullOrEmpty(Title)) {
+                <text class="vela-shell-title">{Title}</text>
+              }
+              @if (!string.IsNullOrEmpty(Subtitle)) {
+                <text class="vela-shell-subtitle">{Subtitle}</text>
+              }
+            </div>
+          }
+        </template>
+
+        <template slot="actions">
+          @for (var item in ActionItems; key: item.Index) {
+            <ArcTooltip Text={item.ToolTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-shell-action-btn"
+                      tabindex="-1"
+                      onClick={(RoutedEvent evt) => HandleActionClick(evt, item.Action)}>
+                <PluginVectorIcon PathData={item.IconPathData}
+                                  ViewBoxSize={24f}
+                                  IsFilled={false}
+                                  Size={12f}
+                                  StrokeWidth={2f} />
+              </button>
+            </ArcTooltip>
+          }
+        </template>
+
+        <div ref={_bodyHostNode} class="vela-shell-body">
+          <slot />
+        </div>
+      </ArcWindow>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-shell-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  background: {token.Background};
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-shell-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+  color: {token.Foreground};
+}
+
+.vela-shell-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-shell-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-shell-subtitle {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-shell-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+    color: {token.Foreground};
+  }
+}
+
+.vela-shell-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+</style>

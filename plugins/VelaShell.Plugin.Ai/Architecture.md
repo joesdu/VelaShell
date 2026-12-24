@@ -10,7 +10,7 @@ AI 插件把多供应商对话、工具调用、审批、上下文管理和可�
 - **Bridge**：负责 IM/外部消息的会话路由与流式回报。
 - **未来宿主**：通过 `VelaShell.AgentCore` 复用计划、执行、验证和恢复契约。
 
-插件不是 AgentCore 本身。AgentCore 只包含宿主无关的模型、状态和端口；模型 SDK、Avalonia、SSH/SFTP、MCP、凭据和本地持久化仍属于插件或宿主适配层。
+插件不是 AgentCore 本身。AgentCore 只包含宿主无关的模型、状态和端口；模型 SDK、WowUI、SSH/SFTP、MCP、凭据和本地持久化仍属于插件或宿主适配层。
 
 ## 2. 依赖方向
 
@@ -34,7 +34,7 @@ AI 插件把多供应商对话、工具调用、审批、上下文管理和可�
 VelaShell.Plugin.Ai  ──────>  VelaShell.AgentCore
 ```
 
-`VelaShell.AgentCore` 不引用插件项目、Avalonia、Microsoft.Extensions.AI 或供应商 SDK。插件用适配器把现有实现接到 Core 契约，避免未来 APP 复制状态机。
+`VelaShell.AgentCore` 不引用插件项目、WowUI、Microsoft.Extensions.AI 或供应商 SDK。插件用适配器把现有实现接到 Core 契约，避免未来 APP 复制状态机。
 
 ## 3. 分层与源码位置
 

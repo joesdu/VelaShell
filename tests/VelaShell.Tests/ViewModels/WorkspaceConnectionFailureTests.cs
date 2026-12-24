@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
@@ -177,7 +176,7 @@ public sealed class WorkspaceConnectionFailureTests
     [DataRow(true)]
     public async Task TailscaleJumpFailure_DoesNotAskForWorkspacePasswordOrOpenProvider(bool cancelled)
     {
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(WorkspaceConnectionFailureTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             var registry = new PluginProtocolRegistry();
             IWorkspaceProvider provider = Substitute.For<IWorkspaceProvider>();

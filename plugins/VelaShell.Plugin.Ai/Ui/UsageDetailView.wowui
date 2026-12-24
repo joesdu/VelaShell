@@ -1,0 +1,209 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiUsageDetailView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component UsageDetailView() {
+  return (
+    <div class="ai-usage-card">
+      <div class="ai-usage-header">
+        <text class="ai-usage-title">{HeaderTitle}</text>
+        @if (ShowPercentBadge) {
+          <ArcBadge Text={PercentBadgeText}
+                    Status={NearCompaction ? ArcStatus.Warning : ArcStatus.Info}
+                    Pill={true} />
+        }
+      </div>
+
+      <div class="ai-usage-numbers">
+        <text class="ai-usage-used">{UsedText}</text>
+        @if (!string.IsNullOrEmpty(WindowText)) {
+          <text class="ai-usage-window">{WindowText}</text>
+        }
+      </div>
+
+      @if (ShowBar) {
+        <ArcContextWindow Title={HeaderTitle}
+                          MaxTokens={MaxTokensInt}
+                          SystemTokens={SystemTokensInt}
+                          HistoryTokens={HistoryTokensInt}
+                          ToolTokens={ToolTokensInt}
+                          ResponseTokens={ResponseTokensInt}
+                          BarWidthPx={268f}
+                          Compact={true} />
+      }
+
+      @if (!string.IsNullOrEmpty(CaptionText)) {
+        <text class="ai-usage-caption" class:ai-usage-warn={NearCompaction}>{CaptionText}</text>
+      }
+      @if (!string.IsNullOrEmpty(WindowWarningText)) {
+        <text class="ai-usage-caption ai-usage-warn">{WindowWarningText}</text>
+      }
+
+      @if (SliceRows.Count > 0) {
+        <div class="ai-usage-slices">
+          @for (var row in SliceRows; key: row.Key) {
+            <div class="ai-usage-slice-row">
+              <text class="ai-usage-slice-name">{row.Label}</text>
+              <text class="ai-usage-slice-val">{row.Value}</text>
+            </div>
+          }
+        </div>
+      }
+
+      @if (ShowCacheSection) {
+        <div class="ai-usage-divider" />
+        <div class="ai-usage-header">
+          <text class="ai-usage-sub">{CacheSectionLabel}</text>
+          <text class="ai-usage-sub-val">{CacheHitText}</text>
+        </div>
+        <ArcProgress Value={CacheHitPercent} Status={ArcStatus.Success} Size={ArcControlSize.Small} />
+        <text class="ai-usage-caption">{CacheCaptionText}</text>
+      }
+
+      <div class="ai-usage-divider" />
+      <div class="ai-usage-stats">
+        @for (var stat in StatRows; key: stat.Key) {
+          <div class="ai-usage-stat">
+            <text class="ai-usage-stat-label">{stat.Label}</text>
+            <text class="ai-usage-stat-val">{stat.Value}</text>
+          </div>
+        }
+      </div>
+
+      @if (!string.IsNullOrEmpty(FooterText)) {
+        <text class="ai-usage-footer">{FooterText}</text>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-usage-card {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  padding: {token.Space3};
+  gap: {token.Space2};
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowRaised};
+  color: {token.Foreground};
+}
+
+.ai-usage-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-usage-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-usage-numbers {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: {token.Space2};
+}
+
+.ai-usage-used {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-usage-window {
+  font-size: {token.TypeSM};
+  color: {token.TextMuted};
+}
+
+.ai-usage-caption {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+
+  &.ai-usage-warn {
+    color: {token.Warning};
+  }
+}
+
+.ai-usage-slices {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ai-usage-slice-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-usage-slice-name {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-usage-slice-val {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+}
+
+.ai-usage-divider {
+  height: {token.EdgeWidth};
+  background: {token.BorderSubtle};
+}
+
+.ai-usage-sub {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-usage-sub-val {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-usage-stats {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space3};
+}
+
+.ai-usage-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ai-usage-stat-label {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-usage-stat-val {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-usage-footer {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

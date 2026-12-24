@@ -1,0 +1,196 @@
+@namespace VelaShell.Controls;
+@inherits ArcComponentBase
+@stylekey "ColorPickerField"
+@using System.Collections.Generic;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ColorPickerField(
+  string? Value = null,
+  string? EmptyText = null,
+  string? ClearText = null,
+  IEnumerable<string>? Swatches = null,
+  string? SwatchesTitle = null,
+  Action<string?>? OnValueChanged = null
+) {
+  return (
+    <div class="vela-color-picker-host">
+      <button ref={_triggerNode}
+              class="vela-color-field"
+              class:vela-color-field-open={IsOpen}
+              tabindex="0"
+              onClick={HandleTriggerClick}>
+        <div class="vela-color-chip"
+             style:background={DisplayChipBackground} />
+        <text class="vela-color-value"
+              class:vela-color-value-empty={!HasValidColor}>{DisplayLabel}</text>
+        <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
+      </button>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-color-picker-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-color-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0px 10px;
+  background: {token.Surface};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+
+  &:hover {
+    border-color: {token.BorderStrong};
+  }
+
+  &.vela-color-field-open,
+  &:focus-visible {
+    border-color: {token.Accent};
+  }
+}
+
+.vela-color-chip {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-color-value {
+  flex-grow: 1;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+
+  &.vela-color-value-empty {
+    color: {token.TextMuted};
+  }
+}
+
+.vela-color-popover {
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  padding: 12px;
+  gap: 10px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 6px;
+  box-shadow: {token.ShadowFloating};
+}
+
+.vela-color-compare-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-color-compare {
+  display: flex;
+  flex-direction: row;
+  width: 40px;
+  height: 30px;
+  border-radius: 4px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.vela-color-compare-half {
+  flex-grow: 1;
+  height: 100%;
+}
+
+.vela-color-hex-input {
+  flex-grow: 1;
+  height: 30px;
+  padding: 0px 8px;
+  background: {token.Surface};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  font-size: {token.TypeXS};
+}
+
+.vela-color-swatch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-color-swatch-title {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+}
+
+.vela-color-swatch-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vela-color-swatch-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+
+  &:hover {
+    border-color: {token.TextSecondary};
+  }
+
+  &.vela-color-swatch-current {
+    border-width: 2px;
+    border-color: {token.Foreground};
+  }
+
+  &:focus-visible {
+    border-width: 2px;
+    border-color: {token.Accent};
+  }
+}
+
+.vela-color-clear-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0px 10px;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: {token.TextMuted};
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+</style>

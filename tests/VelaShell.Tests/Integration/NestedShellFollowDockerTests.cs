@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Text;
-using Avalonia.Headless;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.Infrastructure.Ssh;
@@ -38,9 +37,6 @@ public sealed class NestedShellFollowDockerTests
     private const int Port = 2223;
     private const string Password = "velapass";
 
-    private static HeadlessUnitTestSession Session =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(NestedShellFollowDockerTests).Assembly);
-
     [TestInitialize]
     public void RequireContainer()
     {
@@ -66,7 +62,7 @@ public sealed class NestedShellFollowDockerTests
     /// </summary>
     [TestMethod]
     [Timeout(90_000)]
-    public Task SuIntoAnotherUser_KeepsFollowingWithoutAnyUserAction() => Session.RunOnUiAsync(async () =>
+    public Task SuIntoAnotherUser_KeepsFollowingWithoutAnyUserAction() => HeadlessUi.RunOnUiAsync(async _ =>
     {
         await using VelaSshClientWrapper client = new(
             ct => SshConnection.ConnectAsync(new SshConnectionOptions("vela-bash", Host, Port)

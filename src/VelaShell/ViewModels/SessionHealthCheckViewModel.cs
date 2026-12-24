@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -12,6 +11,7 @@ using VelaShell.Core.Net;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.Presentation.Services;
+using VelaShell.Services;
 using VelaShell.Ssh.Auth;
 using VelaShell.Ssh.Diagnostics;
 
@@ -689,13 +689,13 @@ public sealed class SessionHealthCheckViewModel : ReactiveObject
             {
                 if (update.Status == DiagnosticStepStatus.Running)
                 {
-                    if (Dispatcher.UIThread.CheckAccess())
+                    if (VelaUiDispatcher.CheckAccess())
                     {
                         row.ReportStep(attempt, update.Name);
                     }
                     else
                     {
-                        Dispatcher.UIThread.Post(() => row.ReportStep(attempt, update.Name));
+                        VelaUiDispatcher.Post(() => row.ReportStep(attempt, update.Name));
                     }
                 }
             });
@@ -781,6 +781,6 @@ public sealed class SessionHealthCheckViewModel : ReactiveObject
         await copy(BuildReportText()).ConfigureAwait(true);
         Copied = true;
         _copyFeedbackReset?.Dispose();
-        _copyFeedbackReset = DispatcherTimer.RunOnce(() => Copied = false, CopyFeedbackDuration);
+        _copyFeedbackReset = VelaUiDispatcher.RunOnce(CopyFeedbackDuration, () => Copied = false);
     }
 }

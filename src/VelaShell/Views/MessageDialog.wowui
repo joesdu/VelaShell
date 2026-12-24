@@ -1,0 +1,188 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<object?>
+@stylekey "MessageDialog"
+@using System;
+@using System.Collections.Generic;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component MessageDialog(
+  string DialogTitle = "",
+  string? Message = null,
+  MessageDialogKind Kind = MessageDialogKind.Info,
+  string ConfirmText = "",
+  string? CancelText = null,
+  bool Danger = false,
+  bool ShowInput = false,
+  string InitialInput = "",
+  bool CancelIsDefault = false,
+  IReadOnlyList<string>? Choices = null,
+  int PrimaryChoiceIndex = 0,
+  int ChoiceCancelResult = -1
+) {
+  return (
+    <div class="vela-msg-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-msg-header" onPointerDown={BeginHeaderDrag}>
+        <div class="vela-msg-icon"
+             class:vela-msg-icon-info={Kind == MessageDialogKind.Info}
+             class:vela-msg-icon-success={Kind == MessageDialogKind.Success}
+             class:vela-msg-icon-warning={Kind == MessageDialogKind.Warning}
+             class:vela-msg-icon-error={Kind == MessageDialogKind.Error}
+             class:vela-msg-icon-question={Kind == MessageDialogKind.Question}>
+          <LucideIcon IconKey={KindIconKey} Size={15d} />
+        </div>
+        <text class="vela-msg-title">{DialogTitle}</text>
+      </div>
+
+      <scroll-view class="vela-msg-scroll">
+        <div class="vela-msg-body">
+          @if (!string.IsNullOrEmpty(Message)) {
+            <text class="vela-msg-text">{Message}</text>
+          }
+          @if (ShowInput) {
+            <ArcInput ref={_inputControl}
+                      Value={InputText}
+                      Size={ArcControlSize.Medium}
+                      OnChange={HandleInputChange}
+                      OnSubmit={HandleInputSubmit} />
+          }
+          <div ref={_bodyHost} class="vela-msg-custom-host" class:vela-msg-hidden={!HasBodyContent} />
+        </div>
+      </scroll-view>
+
+      <div class="vela-msg-footer">
+        @if (IsChoiceMode) {
+          @for (var choice in ChoiceItems; key: choice.Index) {
+            <ArcButton Text={choice.Label}
+                       Variant={choice.IsPrimary ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={() => SelectChoice(choice.Index)} />
+          }
+        } @else {
+          @if (ShowCancelButton) {
+            <ArcButton ref={_cancelButton}
+                       Text={EffectiveCancelText}
+                       Variant={CancelIsDefault ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={TriggerCancel} />
+          }
+          <ArcButton ref={_confirmButton}
+                     Text={EffectiveConfirmText}
+                     Variant={ConfirmButtonVariant}
+                     Size={ArcControlSize.Medium}
+                     Disabled={!ConfirmEnabled}
+                     OnClick={TriggerConfirm} />
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-msg-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-msg-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  gap: 10px;
+  padding: 0px 20px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-msg-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: {token.Info};
+}
+
+.vela-msg-icon-info {
+  color: {token.Info};
+}
+
+.vela-msg-icon-success {
+  color: {token.Success};
+}
+
+.vela-msg-icon-warning {
+  color: {token.Warning};
+}
+
+.vela-msg-icon-error {
+  color: {token.Danger};
+}
+
+.vela-msg-icon-question {
+  color: {token.Accent};
+}
+
+.vela-msg-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  flex-grow: 1;
+}
+
+.vela-msg-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-msg-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.vela-msg-text {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-msg-custom-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-msg-hidden {
+  height: 0px;
+  overflow: hidden;
+}
+
+.vela-msg-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

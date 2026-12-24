@@ -1,0 +1,447 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaRecordingPlayerView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component RecordingPlayerView() {
+  return (
+    <div class="vela-rec-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.circle-dot"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={ExportTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-rec-tb-action"
+                  class:vela-rec-tb-disabled={!HasSelection}
+                  tabindex="0"
+                  onClick={HandleExport}>
+            <LucideIcon IconKey="Icon.download" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={RefreshLabel} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-rec-tb-action" tabindex="0" onClick={HandleRefresh}>
+            <LucideIcon IconKey="Icon.refresh-cw" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={CleanupTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-rec-tb-action"
+                  class:vela-rec-tb-disabled={IsCleaningUp}
+                  tabindex="0"
+                  onClick={HandleCleanup}>
+            <LucideIcon IconKey="Icon.trash-2" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={AutoRecordTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-rec-tb-action" tabindex="0" onClick={HandleToggleAutoRecord}>
+            <LucideIcon IconKey="Icon.circle-dot"
+                        Size={12d}
+                        Foreground={AutoRecordEnabled ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-rec-subtitle-bar" onPointerDown={BeginHeaderDrag}>
+        <text class="vela-rec-subtitle">{SubtitleText}</text>
+      </div>
+
+      <div class="vela-rec-body">
+        <div class="vela-rec-sidebar">
+          <div class="vela-rec-pane-head">
+            <text class="vela-rec-pane-title">{ListTitleText}</text>
+          </div>
+          <scroll-view class="vela-rec-list-scroll">
+            @if (!HasRecordings) {
+              <div class="vela-rec-empty-wrap">
+                <text class="vela-rec-empty-text">{EmptyText}</text>
+              </div>
+            } @else {
+              <div class="vela-rec-list">
+                @for (var item in RecordingItems; key: item.Key) {
+                  <div class="vela-rec-item"
+                       class:vela-rec-item-selected={item.IsSelected}
+                       onClick={() => SelectRecording(item.Item)}>
+                    <div class="vela-rec-item-info">
+                      <text class="vela-rec-item-label" class:vela-rec-item-label-active={item.IsSelected}>{item.Item.Label}</text>
+                      <text class="vela-rec-item-meta">{item.MetaLine}</text>
+                    </div>
+                    <button class="vela-rec-del-btn"
+                            tabindex="0"
+                            onClick={(RoutedEvent e) => HandleDelete(e, item.Item)}>
+                      <text class="vela-rec-del-text">{DeleteLabel}</text>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </scroll-view>
+        </div>
+
+        <div class="vela-rec-player">
+          <div class="vela-rec-pane-head">
+            <text class="vela-rec-pane-title">{PlaybackTitleText}</text>
+          </div>
+
+          <div ref={_terminalHost} class="vela-rec-terminal-host" />
+
+          <div class="vela-rec-timeline">
+            <text class="vela-rec-time">{PositionText}</text>
+            <div ref={_sliderWrapNode} class="vela-rec-slider-wrap">
+              <ArcSlider Value={PositionMs}
+                         Min={0.0}
+                         Max={SliderMaxMs}
+                         Step={100.0}
+                         TrackLengthPx={TimelineTrackLengthPx}
+                         Disabled={!HasSelection}
+                         OnChange={HandleSeek} />
+            </div>
+            <text class="vela-rec-time">{DurationText}</text>
+          </div>
+
+          <div class="vela-rec-controls">
+            <div class="vela-rec-controls-left">
+              <button class="vela-rec-btn-primary"
+                      class:vela-rec-btn-disabled={!HasSelection}
+                      tabindex="0"
+                      onClick={HandleTogglePlay}>
+                <text class="vela-rec-btn-primary-text">{PlayButtonText}</text>
+              </button>
+              <ArcTooltip Text={SpeedTipText} Placement={OverlayPlacement.Top}>
+                <button class="vela-rec-btn-outline" tabindex="0" onClick={HandleCycleSpeed}>
+                  <text class="vela-rec-btn-outline-text">{SpeedText}</text>
+                </button>
+              </ArcTooltip>
+              <div class="vela-rec-skip-idle">
+                <ArcSwitch Checked={SkipIdle}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleSkipIdleChanged} />
+                <text class="vela-rec-skip-label">{SkipIdleLabel}</text>
+              </div>
+            </div>
+            <text class="vela-rec-status">{StatusText}</text>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-rec-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-rec-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rec-tb-disabled {
+  opacity: 0.45;
+}
+
+.vela-rec-subtitle-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 20px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rec-subtitle {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-rec-body {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  padding: 16px 20px;
+  gap: 16px;
+  min-height: 0px;
+}
+
+.vela-rec-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  flex-shrink: 0;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+  overflow: hidden;
+  min-height: 0px;
+}
+
+.vela-rec-player {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.vela-rec-pane-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 34px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rec-pane-title {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-rec-list-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-rec-empty-wrap {
+  display: flex;
+  padding: 12px;
+}
+
+.vela-rec-empty-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-rec-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 10px 4px 4px;
+  gap: 2px;
+}
+
+.vela-rec-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  gap: 8px;
+  border-radius: 4px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-rec-item-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-rec-item-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-rec-item-label {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+  overflow: hidden;
+
+  &.vela-rec-item-label-active {
+    color: {token.Accent};
+  }
+}
+
+.vela-rec-item-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-rec-del-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0px 8px;
+  background: transparent;
+  border-width: 1px;
+  border-color: {token.Danger};
+  border-radius: {token.RadiusSM};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.DangerSubtle};
+  }
+}
+
+.vela-rec-del-text {
+  font-size: 11px;
+  color: {token.Danger};
+}
+
+.vela-rec-terminal-host {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  margin: 8px;
+  border-radius: {token.RadiusSM};
+  overflow: hidden;
+  background: {token.Surface};
+}
+
+.vela-rec-timeline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 12px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-rec-slider-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-rec-time {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-rec-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0px 12px 10px 12px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-rec-controls-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-rec-btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  height: 28px;
+  padding: 0px 10px;
+  background: {token.AccentSubtle};
+  border-width: 1px;
+  border-color: {token.Accent};
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rec-btn-primary-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-rec-btn-outline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 28px;
+  padding: 0px 10px;
+  background: transparent;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rec-btn-outline-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-rec-btn-disabled {
+  opacity: 0.45;
+}
+
+.vela-rec-skip-idle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-rec-skip-label {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-rec-status {
+  font-size: 10px;
+  color: {token.TextMuted};
+  max-width: 320px;
+  overflow: hidden;
+}
+</style>

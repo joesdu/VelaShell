@@ -1,0 +1,378 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaSessionHealthCheckWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionHealthCheckWindow() {
+  return (
+    <div class="vela-health-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.activity"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={ProblemsOnlyText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-health-title-action"
+                  tabindex="0"
+                  onClick={HandleToggleProblemsOnly}>
+            <LucideIcon IconKey="Icon.circle-alert"
+                        Size={12d}
+                        Foreground={ShowProblemsOnly ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={VerifyLoginTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-health-title-action"
+                  tabindex="0"
+                  onClick={HandleToggleVerifyLogin}>
+            <LucideIcon IconKey="Icon.key-round"
+                        Size={12d}
+                        Foreground={VerifyLogin ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={StopTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-health-title-action"
+                  tabindex="0"
+                  state:disabled={!IsRunning}
+                  onClick={HandleStop}>
+            <LucideIcon IconKey="Icon.square"
+                        Size={12d}
+                        Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={RerunTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-health-title-action"
+                  tabindex="0"
+                  state:disabled={IsRunning}
+                  onClick={HandleRerun}>
+            <LucideIcon IconKey="Icon.refresh-cw"
+                        Size={12d}
+                        Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={CopyTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-health-title-action"
+                  tabindex="0"
+                  state:disabled={!HasRows}
+                  onClick={HandleCopy}>
+            <LucideIcon IconKey={IsCopied ? "Icon.circle-check" : "Icon.copy"}
+                        Size={12d}
+                        Foreground={IsCopied ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-health-subtitle-bar" onPointerDown={BeginHeaderDrag}>
+        <text class="vela-health-subtitle">{SummaryText}</text>
+      </div>
+
+      <div class="vela-health-col-head">
+        <text class="vela-health-h-status">{ColStatusText}</text>
+        <text class="vela-health-h-name">{ColNameText}</text>
+        <text class="vela-health-h-target">{ColTargetText}</text>
+        <text class="vela-health-h-step">{ColStepText}</text>
+        <text class="vela-health-h-detail">{ColDetailText}</text>
+        <text class="vela-health-h-elapsed">{ColElapsedText}</text>
+        <div class="vela-health-h-actions" />
+      </div>
+
+      <scroll-view class="vela-health-scroll">
+        @if (ShowNoProblems) {
+          <div class="vela-health-empty-wrap">
+            <text class="vela-health-empty-text">{NoProblemsText}</text>
+          </div>
+        } @else {
+          <div class="vela-health-rows">
+            @for (var row in RowItems; key: row.Key) {
+              <div class="vela-health-row">
+                <text class="vela-health-c-status"
+                      class:vela-health-st-ok={row.StatusTone == ArcStatus.Success}
+                      class:vela-health-st-warn={row.StatusTone == ArcStatus.Warning}
+                      class:vela-health-st-fail={row.StatusTone == ArcStatus.Danger}
+                      class:vela-health-st-running={row.StatusTone == ArcStatus.Info}
+                      class:vela-health-st-muted={row.StatusTone == ArcStatus.Default}>{row.StatusText}</text>
+                <text class="vela-health-c-name">{row.Name}</text>
+                <text class="vela-health-c-target">{row.Target}</text>
+                <text class="vela-health-c-step">{row.Step}</text>
+                <text class="vela-health-c-detail">{row.Detail}</text>
+                <text class="vela-health-c-elapsed">{row.ElapsedText}</text>
+                <div class="vela-health-c-actions">
+                  @if (row.CanDiagnose) {
+                    <ArcTooltip Text={DiagnoseTipText} Placement={OverlayPlacement.Top}>
+                      <button class="vela-health-row-action" tabindex="0" onClick={() => HandleDiagnose(row.Row)}>
+                        <LucideIcon IconKey="Icon.stethoscope" Size={12d} Foreground={TertiaryColor} />
+                      </button>
+                    </ArcTooltip>
+                  }
+                  <ArcTooltip Text={EditProfileTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-health-row-action" tabindex="0" onClick={() => HandleEdit(row.Row)}>
+                      <LucideIcon IconKey="Icon.pencil" Size={12d} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      <div class="vela-health-footer">
+        <text class="vela-health-hint">{HintText}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-health-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-health-title-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.vela-health-subtitle-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 20px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-health-subtitle {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-health-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 14px 0px 20px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-health-h-status,
+.vela-health-h-name,
+.vela-health-h-target,
+.vela-health-h-step,
+.vela-health-h-detail,
+.vela-health-h-elapsed {
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-health-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-health-empty-wrap {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space8};
+}
+
+.vela-health-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-health-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-health-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  padding: 0px 14px 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-health-h-status,
+.vela-health-c-status {
+  width: 110px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-health-c-status {
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-health-st-ok {
+    color: {token.Success};
+  }
+
+  &.vela-health-st-warn {
+    color: {token.Warning};
+  }
+
+  &.vela-health-st-fail {
+    color: {token.Danger};
+  }
+
+  &.vela-health-st-running {
+    color: {token.Accent};
+  }
+
+  &.vela-health-st-muted {
+    color: {token.TextMuted};
+  }
+}
+
+.vela-health-h-name,
+.vela-health-c-name {
+  width: 132px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-health-c-name {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-health-h-target,
+.vela-health-c-target {
+  width: 162px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-health-c-target {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-health-h-step,
+.vela-health-c-step {
+  width: 120px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-health-c-step {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-health-h-detail,
+.vela-health-c-detail {
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-health-c-detail {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-health-h-elapsed,
+.vela-health-c-elapsed {
+  width: 64px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-health-c-elapsed {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-health-h-actions,
+.vela-health-c-actions {
+  width: 56px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.vela-health-row-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.Surface};
+  }
+}
+
+.vela-health-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 20px;
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-health-hint {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+</style>

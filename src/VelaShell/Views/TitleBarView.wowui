@@ -1,0 +1,227 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "TitleBarView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Platform.Abstractions;
+@using WowUI.Style;
+
+@component TitleBarView(
+  MainWindowViewModel? ViewModel = null,
+  IWindowChromeController? WindowController = null
+) {
+  return (
+    <div ref={_barNode}
+         class="vela-titlebar"
+         style:height={TitleBarHeightPx}
+         onPointerDown={HandleBarPointerDown}
+         onPointerMove={HandleBarPointerMove}
+         onPointerUp={HandleBarPointerUp}
+         onPointerCancel={HandleBarPointerUp}>
+      <div class="vela-tb-brand">
+        @if (ShowTrafficSpacer) {
+          <div class="vela-tb-traffic-spacer" />
+        }
+        <img ref={_logoNode} class="vela-tb-logo" />
+        <text class="vela-tb-appname" style:font-family={ChromeTheme.UiFontFamily.Value}
+              style:font-size={ChromeTheme.FontSize12}>{AppNameText}</text>
+      </div>
+
+      <div class="vela-tb-drag-spacer" />
+
+      @if (!IsLockScreenVisible) {
+        <div class="vela-tb-actions">
+          <ArcTooltip Text={SearchTerminalTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" onClick={RunSearchTerminal}>
+              <LucideIcon IconKey="Icon.search" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={SftpManagerTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" state:disabled={!CanRun(ViewModel?.ToggleFileBrowserCommand)} onClick={ToggleFileBrowser}>
+              <LucideIcon IconKey="Icon.folder-open"
+                          Size={12}
+                          Foreground={IsFileBrowserVisible ? AccentColor : MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={TraceRouteTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" state:disabled={!CanRun(ViewModel?.OpenTraceRouteCommand)} onClick={OpenTraceRoute}>
+              <LucideIcon IconKey="Icon.map-pinned" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={ProcessManagerTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" state:disabled={!CanRun(ViewModel?.OpenProcessManagerCommand)} onClick={OpenProcessManager}>
+              <LucideIcon IconKey="Icon.activity" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={TunnelTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" onClick={ToggleTunnelPanel}>
+              <LucideIcon IconKey="Icon.route" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcDropdownMenu Items={LayoutTemplateItems} Placement={OverlayPlacement.BottomRight}>
+            <ArcTooltip Text={LayoutTemplateTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-tb-action" tabindex="0">
+                <LucideIcon IconKey="Icon.layout-template" Size={12} Foreground={MutedColor} />
+              </button>
+            </ArcTooltip>
+          </ArcDropdownMenu>
+
+          <ArcTooltip Text={CommandPaletteTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" onClick={OpenCommandPalette}>
+              <LucideIcon IconKey="Icon.zap" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={AiAssistantTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tb-action" tabindex="0" onClick={OpenAiAssistant}>
+              <LucideIcon IconKey="Icon.sparkles" Size={12} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+
+          @if (IsXServerSupported) {
+            <ArcTooltip Text={XServerToolTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-tb-action" tabindex="0" state:disabled={!CanRun(ViewModel?.XServer.ButtonCommand)} onClick={TriggerXServer}>
+                <LucideIcon IconKey="Icon.xorg"
+                            Size={12}
+                            Fill={IsXServerRunning ? AccentColor : MutedColor} />
+              </button>
+            </ArcTooltip>
+          }
+        </div>
+      }
+
+      @if (!UsesNativeTrafficLights) {
+        <div class="vela-tb-captions">
+          <button class="vela-tb-caption" tabindex="-1" onClick={MinimizeClick}>
+            <LucideIcon IconKey="Icon.minus" Size={13} Foreground={TertiaryColor} />
+          </button>
+          <button ref={_maximizeBtnNode}
+                  class="vela-tb-caption"
+                  class:vela-tb-nc-hover={IsMaximizeNcHovered}
+                  tabindex="-1"
+                  onClick={MaximizeClick}>
+            <LucideIcon IconKey={IsMaximized ? "Icon.copy" : "Icon.square"}
+                        Size={11}
+                        Foreground={TertiaryColor} />
+          </button>
+          <button class="vela-tb-caption vela-tb-caption-close" tabindex="-1" onClick={CloseClick}>
+            <LucideIcon IconKey="Icon.x" Size={13} />
+          </button>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-titlebar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-tb-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0px 12px;
+  flex-shrink: 0;
+}
+
+.vela-tb-traffic-spacer {
+  width: 60px;
+  height: 1px;
+  flex-shrink: 0;
+}
+
+.vela-tb-logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.vela-tb-appname {
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-tb-drag-spacer {
+  flex-grow: 1;
+  height: 100%;
+}
+
+.vela-tb-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin: 0px 10px 0px 0px;
+  flex-shrink: 0;
+}
+
+.vela-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &:disabled {
+    background: transparent;
+    opacity: 0.5;
+  }
+}
+
+.vela-tb-captions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.vela-tb-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  padding: 0px;
+  border-radius: 0px;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover,
+  &.vela-tb-nc-hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-tb-caption-close {
+  &:hover {
+    background: {token.Danger};
+    color: {token.Foreground};
+  }
+}
+</style>

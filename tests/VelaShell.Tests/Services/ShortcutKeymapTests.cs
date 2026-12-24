@@ -1,9 +1,10 @@
-using Avalonia.Input;
 using VelaShell.Core.Models;
 using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
+using WowUI.Core;
 // VelaShell.Services 里另有一个同名的 KeyModifiers(KeyboardShortcutService 的平台无关枚举)。
-using KeyModifiers = Avalonia.Input.KeyModifiers;
+using InputModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.Services;
 
@@ -21,7 +22,7 @@ public sealed class ShortcutKeymapTests
     private static ShortcutKeymap Keymap(params (string Id, string Gesture)[] overrides) =>
         new(overrides.ToDictionary(pair => pair.Id, pair => pair.Gesture), isMacOS: false);
 
-    private static KeyGesture G(string gesture) => KeyGesture.Parse(gesture);
+    private static VelaKeyGesture G(string gesture) => VelaKeyGesture.Parse(gesture);
 
     // ———— 出厂表 ————
 
@@ -54,7 +55,7 @@ public sealed class ShortcutKeymapTests
     }
 
     /// <summary>
-    /// 每条绑定执行的命令都真的存在:主窗口的 KeyBindings 只认命令 id,
+    /// 每条绑定执行的命令都真的存在:主窗口的快捷键路由只认命令 id,
     /// 写错一个字母,按键会被吃掉却什么也不做。
     /// </summary>
     [TestMethod]
@@ -88,27 +89,24 @@ public sealed class ShortcutKeymapTests
         Assert.AreSequenceEqual(["Ctrl", "Shift", "Alt", "Cmd", "Esc"], ShortcutGestures.Keycaps(G("Ctrl+Shift+Alt+Meta+Escape"), isMacOS: true));
     }
 
-    /// <summary>
-    /// 存进设置的写法要能原样读回 —— 包括 <see cref="Key" /> 里那批同值别名
-    /// (Return / Enter、Prior / PageUp、Oem2 / OemQuestion),<c>ToString()</c> 取到哪个名字没有保证。
-    /// </summary>
+    /// <summary>存进设置的写法要能原样读回。</summary>
     [TestMethod]
     public void StorageForm_RoundTrips()
     {
-        IEnumerable<KeyGesture> gestures = ShortcutBindings.All.Select(binding => binding.Default).Concat(
+        IEnumerable<VelaKeyGesture> gestures = ShortcutBindings.All.Select(binding => binding.Default).Concat(
         [
-            new(Key.Enter, KeyModifiers.Alt | KeyModifiers.Control),
-            new(Key.PageUp, KeyModifiers.Control),
-            new(Key.OemQuestion, KeyModifiers.Control | KeyModifiers.Shift),
-            new(Key.OemBackslash, KeyModifiers.Alt),
-            new(Key.F12, KeyModifiers.None),
-            new(Key.K, KeyModifiers.Meta),
+            new(TerminalKey.Enter, InputModifiers.Alt | InputModifiers.Control),
+            new(TerminalKey.PageUp, InputModifiers.Control),
+            new(TerminalKey.OemQuestion, InputModifiers.Control | InputModifiers.Shift),
+            new(TerminalKey.OemBackslash, InputModifiers.Alt),
+            new(TerminalKey.F12, InputModifiers.None),
+            new(TerminalKey.K, InputModifiers.Meta),
         ]);
 
-        foreach (KeyGesture gesture in gestures)
+        foreach (VelaKeyGesture gesture in gestures)
         {
             string stored = ShortcutGestures.ToStorage(gesture);
-            Assert.IsTrue(ShortcutGestures.TryParse(stored, out KeyGesture? back), stored);
+            Assert.IsTrue(ShortcutGestures.TryParse(stored, out VelaKeyGesture? back), stored);
             Assert.IsTrue(ShortcutGestures.AreSame(gesture, back), $"{stored} 读回来变成了 {ShortcutGestures.ToStorage(back)}");
         }
     }
@@ -211,9 +209,22 @@ public sealed class ShortcutKeymapTests
     {
         ShortcutKeymap keymap = Keymap(("search.terminal", "Ctrl+Shift+G"));
 
-        Assert.IsTrue(keymap.Matches("search.terminal", new KeyEventArgs { Key = Key.G, KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift }));
-        Assert.IsFalse(keymap.Matches("search.terminal", new KeyEventArgs { Key = Key.F, KeyModifiers = KeyModifiers.Control }),
+        Assert.IsTrue(keymap.Matches("search.terminal", TerminalKey.G, InputModifiers.Control | InputModifiers.Shift));
+        Assert.IsFalse(keymap.Matches("search.terminal", TerminalKey.F, InputModifiers.Control),
                        "改走之后 Ctrl+F 原样交给远端(vim / less 的下翻页)。");
+
+        var routedMatch = new RoutedEvent(EventKind.KeyDown, NodeId.None)
+        {
+            KeyCode = (ushort)TerminalKey.G,
+            Modifiers = InputModifiers.Control | InputModifiers.Shift
+        };
+        var routedOld = new RoutedEvent(EventKind.KeyDown, NodeId.None)
+        {
+            KeyCode = (ushort)TerminalKey.F,
+            Modifiers = InputModifiers.Control
+        };
+        Assert.IsTrue(keymap.Matches("search.terminal", routedMatch));
+        Assert.IsFalse(keymap.Matches("search.terminal", routedOld));
     }
 
     // ———— 改键时的判定 ————

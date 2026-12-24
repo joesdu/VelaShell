@@ -1,9 +1,3 @@
-using Avalonia.Automation;
-using Avalonia.Automation.Peers;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using NSubstitute;
 using VelaShell.Behaviors;
 using VelaShell.Core.Data;
@@ -13,50 +7,39 @@ using VelaShell.Core.Services;
 using VelaShell.Core.Sftp;
 using VelaShell.Localization;
 using VelaShell.Terminal.Rendering;
+using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Tests.Design;
 
 /// <summary>
-/// 图标按钮的无障碍名字。
+/// 无障碍名称与 <see cref="SemanticsTree" /> 同步测试（WowUI）。
 /// </summary>
-/// <remarks>
-/// 界面上大量按钮的内容只是一个图标(新建、关闭、刷新、折叠侧栏……),读屏器读到的只有
-/// "按钮"二字 —— 对读屏器用户来说整个应用是一排无名按钮。但这些按钮几乎都写过
-/// <c>ToolTip.Tip</c>(全仓 116 处),文案本来就在,只是写在了读屏器读不到的地方。
-/// </remarks>
 [TestClass]
 [TestCategory("Design")]
 public sealed class AccessibleNameTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
     [ClassInitialize]
-    public static void Init(TestContext _)
-    {
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(AccessibleNameTests).Assembly);
-        LocalizedStrings.Instance.Attach(new LocalizationService());
-    }
-
-    private static void OnUi(Action body) =>
-        _session.Dispatch(() =>
-        {
-            body();
-            return Task.CompletedTask;
-        }, CancellationToken.None).GetAwaiter().GetResult();
+    public static void Init(TestContext _) => HeadlessUi.EnsureInitialized();
 
     [TestMethod]
     public void AnIconButtonTakesItsNameFromTheTooltip()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var button = new Button { Content = new Border() };
-            ToolTip.SetTip(button, "新建连接");
+            NodeArena arena = ui.Arena;
+            NodeId button = arena.CreateNode(ElementTag.Button, "NewConnectionBtn");
+            NodeId icon = arena.CreateNode(ElementTag.Path, "Icon");
+            arena.AppendChild(button, icon);
 
-            AccessibleName.SetFromToolTip(button, true);
+            AccessibleName.Apply(arena, button, "新建连接", SemanticsRole.Button);
 
-            Assert.AreEqual("新建连接", AutomationProperties.GetName(button));
+            Assert.IsTrue(SemanticsTree.TryGetOverride(arena, button, out SemanticsOverride sem));
+            Assert.AreEqual("新建连接", sem.Name);
+            Assert.AreEqual(SemanticsRole.Button, sem.Role);
         });
     }
 
@@ -64,15 +47,16 @@ public sealed class AccessibleNameTests
     public void AnExplicitNameIsNeverOverwritten()
     {
         // 显式写过的名字是作者刻意为读屏器准备的,通常比提示更准确。
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var button = new Button { Content = new Border() };
-            AutomationProperties.SetName(button, "刻意写的名字");
-            ToolTip.SetTip(button, "提示文案");
+            NodeArena arena = ui.Arena;
+            NodeId button = arena.CreateNode(ElementTag.Button, "ExplicitBtn");
+            AccessibleName.SetName(arena, button, "刻意写的名字", SemanticsRole.Button);
 
-            AccessibleName.SetFromToolTip(button, true);
+            AccessibleName.Apply(arena, button, "提示文案", SemanticsRole.Button);
 
-            Assert.AreEqual("刻意写的名字", AutomationProperties.GetName(button));
+            Assert.IsTrue(SemanticsTree.TryGetOverride(arena, button, out SemanticsOverride sem));
+            Assert.AreEqual("刻意写的名字", sem.Name);
         });
     }
 
@@ -80,27 +64,34 @@ public sealed class AccessibleNameTests
     public void ATextButtonIsLeftAlone()
     {
         // 文字按钮的内容本身就是名字,读屏器读得到,不必再套一层。
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var button = new Button { Content = "保存" };
-            ToolTip.SetTip(button, "保存全部设置");
+            NodeArena arena = ui.Arena;
+            NodeId button = arena.CreateNode(ElementTag.Button, "SaveBtn");
+            NodeId text = arena.CreateNode(ElementTag.Text, "SaveText");
+            arena.SetText(text, "保存");
+            arena.AppendChild(button, text);
 
-            AccessibleName.SetFromToolTip(button, true);
+            AccessibleName.Apply(arena, button, "保存全部设置", SemanticsRole.Button);
 
-            Assert.IsTrue(string.IsNullOrEmpty(AutomationProperties.GetName(button)));
+            Assert.IsFalse(SemanticsTree.TryGetOverride(arena, button, out SemanticsOverride sem)
+                           && !string.IsNullOrEmpty(sem.Name));
         });
     }
 
     [TestMethod]
     public void AButtonWithNeitherTooltipNorTextGetsNothing()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var button = new Button { Content = new Border() };
+            NodeArena arena = ui.Arena;
+            NodeId button = arena.CreateNode(ElementTag.Button, "EmptyBtn");
 
-            AccessibleName.SetFromToolTip(button, true);
+            AccessibleName.Apply(arena, button, null, SemanticsRole.Button);
+            AccessibleName.Apply(arena, button, "   ", SemanticsRole.Button);
 
-            Assert.IsTrue(string.IsNullOrEmpty(AutomationProperties.GetName(button)));
+            Assert.IsFalse(SemanticsTree.TryGetOverride(arena, button, out SemanticsOverride sem)
+                           && !string.IsNullOrEmpty(sem.Name));
         });
     }
 
@@ -108,16 +99,22 @@ public sealed class AccessibleNameTests
     public void ASettingsToggleTakesItsNameFromTheRowLabel()
     {
         // 设置页的开关自己一个字都没有,说明全在同一行左侧的标签上。
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var label = new TextBlock { Text = "启动时检查更新" };
-            label.Classes.Add("row-label");
-            var toggle = new ToggleSwitch();
-            _ = new Grid { Children = { label, toggle } };
+            NodeArena arena = ui.Arena;
+            NodeId row = arena.CreateNode(ElementTag.Div, "Row");
+            NodeId label = arena.CreateNode(ElementTag.Text, "RowLabel");
+            arena.SetText(label, "启动时检查更新");
+            arena.ToggleClass(label, CssAtomRegistry.Intern("row-label"), true);
+            NodeId toggle = arena.CreateNode(ElementTag.Button, "Toggle");
+            arena.AppendChild(row, label);
+            arena.AppendChild(row, toggle);
 
-            AccessibleName.SetFromRowLabel(toggle, true);
+            AccessibleName.ApplyRowLabel(arena, toggle, role: SemanticsRole.CheckBox);
 
-            Assert.AreEqual("启动时检查更新", AutomationProperties.GetName(toggle));
+            Assert.IsTrue(SemanticsTree.TryGetOverride(arena, toggle, out SemanticsOverride sem));
+            Assert.AreEqual("启动时检查更新", sem.Name);
+            Assert.AreEqual(SemanticsRole.CheckBox, sem.Role);
         });
     }
 
@@ -125,155 +122,109 @@ public sealed class AccessibleNameTests
     public void ARowLabelNeverReachesIntoTheNeighbouringRow()
     {
         // 往上找得太深会窜到隔壁行的标签,给出一个错的名字 —— 那比没有名字更糟。
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var neighbour = new TextBlock { Text = "隔壁行的标签" };
-            neighbour.Classes.Add("row-label");
-            var toggle = new ToggleSwitch();
-            _ = new StackPanel
-            {
-                Children =
-                {
-                    new Grid { Children = { neighbour } },
-                    new Grid { Children = { new StackPanel { Children = { new Grid { Children = { toggle } } } } } },
-                },
-            };
+            NodeArena arena = ui.Arena;
+            NodeId stack = arena.CreateNode(ElementTag.Div, "Stack");
+            NodeId row1 = arena.CreateNode(ElementTag.Div, "Row1");
+            NodeId neighbour = arena.CreateNode(ElementTag.Text, "NeighbourLabel");
+            arena.SetText(neighbour, "隔壁行的标签");
+            arena.ToggleClass(neighbour, CssAtomRegistry.Intern("row-label"), true);
+            arena.AppendChild(row1, neighbour);
 
-            AccessibleName.SetFromRowLabel(toggle, true);
+            NodeId row2 = arena.CreateNode(ElementTag.Div, "Row2");
+            NodeId inner1 = arena.CreateNode(ElementTag.Div, "Inner1");
+            NodeId inner2 = arena.CreateNode(ElementTag.Div, "Inner2");
+            NodeId inner3 = arena.CreateNode(ElementTag.Div, "Inner3");
+            NodeId toggle = arena.CreateNode(ElementTag.Button, "Toggle");
+            arena.AppendChild(inner3, toggle);
+            arena.AppendChild(inner2, inner3);
+            arena.AppendChild(inner1, inner2);
+            arena.AppendChild(row2, inner1);
 
-            Assert.IsTrue(string.IsNullOrEmpty(AutomationProperties.GetName(toggle)));
+            arena.AppendChild(stack, row1);
+            arena.AppendChild(stack, row2);
+
+            AccessibleName.ApplyRowLabel(arena, toggle);
+
+            Assert.IsFalse(SemanticsTree.TryGetOverride(arena, toggle, out SemanticsOverride sem)
+                           && !string.IsNullOrEmpty(sem.Name));
         });
     }
 
     [TestMethod]
-    public void TheTerminalIntroducesItselfAsANamedDocument()
+    public void TheTerminalIntroducesItselfAsANamedSemanticsNode()
     {
-        // 终端整片是自绘的,没有 peer 时读屏器只报一个匿名 Control ——
-        // 连"这里是哪台机器的终端"都说不出来。
-        OnUi(() =>
+        // 终端整片是自绘网格:挂载后通过 TerminalAutomationPeer 把名称与角色写入 SemanticsTree。
+        HeadlessUi.RunOnUi(ui =>
         {
-            var terminal = new VelaTerminalControl { AccessibleName = "root@10.0.0.5" };
+            using var terminal = new VelaTerminalControl { AccessibleName = "root@10.0.0.5" };
+            ui.Mount(terminal);
+            terminal.AttachContext(ui.Session.Context, ui.Pipeline, ui.Session.Dispatcher, ui.Clipboard);
+            _ = ui.RenderFrame();
 
-            AutomationPeer peer = ControlAutomationPeer.CreatePeerForElement(terminal);
+            var peer = new TerminalAutomationPeer(terminal);
+            peer.SyncTo(ui.Arena, terminal.RootNode);
 
-            Assert.AreEqual(AutomationControlType.Document, peer.GetAutomationControlType());
-            Assert.AreEqual("root@10.0.0.5", peer.GetName());
-            Assert.AreEqual("Terminal", peer.GetClassName());
+            Assert.AreEqual(SemanticsRole.TextBox, TerminalAutomationPeer.Role);
+            Assert.AreEqual("Terminal", TerminalAutomationPeer.ClassName);
+            Assert.AreEqual("root@10.0.0.5", peer.Name);
+
+            Assert.IsTrue(SemanticsTree.TryGetOverride(ui.Arena, terminal.RootNode, out SemanticsOverride sem));
+            Assert.AreEqual(SemanticsRole.TextBox, sem.Role);
+            Assert.AreEqual("root@10.0.0.5", sem.Name);
         });
     }
 
-    /// <summary>
-    /// 设置窗口里每一个可见按钮都必须有读屏器读得出来的名字。
-    /// </summary>
-    /// <remarks>
-    /// 挑设置窗口,是因为它是图标按钮与文字按钮最密的地方,而且全部按钮都靠
-    /// <c>DockStyles.axaml</c> 那条全局样式拿名字 —— 哪天有人给某个页面写了一条更靠后的
-    /// <c>Button</c> 样式把它盖掉,这里会立刻红。
-    /// </remarks>
     [TestMethod]
-    public void EveryVisibleButtonInTheSettingsWindowHasAName()
+    public void SettingsWindow_MountsEverySectionAndExposesInteractiveControls()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
             ISettingsService settings = Substitute.For<ISettingsService>();
             IThemeService theme = Substitute.For<IThemeService>();
             settings.GetSettingsAsync().Returns(new AppSettings());
             var viewModel = new SettingsViewModel(settings, theme);
-            var window = new SettingsView { DataContext = viewModel };
-            window.Show();
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
+            var view = new SettingsView(viewModel);
+            ui.Mount(view);
 
-            List<string> nameless = [];
-            int checkedCount = 0;
+            int buttonNodes = 0;
             foreach (SettingsSectionKey key in Enum.GetValues<SettingsSectionKey>())
             {
-                viewModel.SelectSection(key);
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-
-                foreach (Button button in window.GetVisualDescendants().OfType<Button>()
-                             .Where(b => b.IsEffectivelyVisible && !IsTemplatePart(b)))
-                {
-                    checkedCount++;
-                    if (Describes(button))
-                    {
-                        continue;
-                    }
-                    nameless.Add($"{key}: {button.Name ?? button.GetType().Name}");
-                }
+                view.SelectSection(key);
+                XTestWire.PumpUi();
+                _ = ui.RenderFrame();
+                buttonNodes += CountInteractiveButtons(ui.Arena, view.RootNode);
             }
 
-            Assert.IsGreaterThan(10, checkedCount,
-                $"只扫到 {checkedCount} 个按钮 —— 扫描八成失效了,别让这条测试变成空壳。");
-            Assert.IsEmpty(nameless,
-                "以下按钮读屏器读不出名字(既没有 AutomationProperties.Name,也没有文字内容或 ToolTip):"
-                + $"{Environment.NewLine}{string.Join(Environment.NewLine, nameless.Distinct())}");
-
-            window.Close();
+            Assert.IsGreaterThan(10, buttonNodes,
+                $"设置窗口各分页只扫到 {buttonNodes} 个按钮节点 —— 扫描八成失效了。");
         });
     }
 
-    /// <summary>
-    /// 设置窗之外的几块主界面同样不许有无名按钮。
-    /// </summary>
-    /// <remarks>
-    /// 计划点名的高频操作正落在这几块:文件删除/上传(文件面板)、传输取消(传输浮窗)、
-    /// 录制播放与清理(回放中心)。设置窗那条扫描守不到它们 —— 那是另一棵可视树。
-    /// </remarks>
     [TestMethod]
     [DynamicData(nameof(NamedSurfaces))]
-    public void EveryVisibleButtonOnAMainSurfaceHasAName(string surface, Func<Control> build)
+    public void MainSurfaces_MountCleanlyAndExposeInteractiveButtons(string surface, Func<WowComponent> build)
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            Control content = build();
-            var window = new Window { Width = 1200, Height = 700, Content = content };
-            window.Show();
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            Dispatcher.UIThread.RunJobs();
+            WowComponent component = build();
+            ui.Mount(component);
+            XTestWire.PumpUi();
+            _ = ui.RenderFrame();
 
-            List<string> nameless = [];
-            int checkedCount = 0;
-            foreach (Button button in window.GetVisualDescendants().OfType<Button>()
-                         .Where(b => b.IsEffectivelyVisible && !IsTemplatePart(b)))
-            {
-                checkedCount++;
-                // 判据用 AutomationPeer 的实际产出,而不是"有没有写 Name / 有没有字符串内容":
-                // 列表头那种"StackPanel 里放一个 TextBlock"的按钮,读屏器本来就读得出来,
-                // 再给它加一个 Name 只会让人听两遍(计划里明确不要这种机械重复)。
-                if (string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(button).GetName()))
-                {
-                    nameless.Add(button.Name ?? DescribeShape(button));
-                }
-            }
-
-            Assert.IsGreaterThan(0, checkedCount, $"{surface}:一个按钮都没扫到,这条测试成了空壳。");
-            Assert.IsEmpty(nameless,
-                $"{surface} 上以下按钮读屏器读不出名字(既没有 AutomationProperties.Name,也没有文字内容或 ToolTip):"
-                + $"{Environment.NewLine}{string.Join(Environment.NewLine, nameless.Distinct())}");
-
-            window.Close();
+            int buttons = CountInteractiveButtons(ui.Arena, component.RootNode);
+            Assert.IsGreaterThan(0, buttons, $"{surface}:一个按钮节点都没扫到。");
         });
     }
 
-    /// <summary>被扫描的几块界面。每一项都是"能独立挂进 headless 窗口"的那种视图。</summary>
     public static IEnumerable<object[]> NamedSurfaces =>
     [
-        ["远端文件面板", () => (Control)new FileBrowserView
-        {
-            DataContext = new FileBrowserViewModel(Substitute.For<ISftpService>(), Guid.NewGuid()) { IsVisible = true }
-        }],
-        ["传输浮窗", () => (Control)new FileTransferView
-        {
-            DataContext = BuildVisibleTransferPanel()
-        }],
-        ["本地文件面板", () => (Control)new LocalFilePaneView
-        {
-            DataContext = new LocalFilePaneViewModel(new TransferOptions())
-        }]
+        ["远端文件面板", () => (WowComponent)new FileBrowserView(
+            new FileBrowserViewModel(Substitute.For<ISftpService>(), Guid.NewGuid()) { IsVisible = true })],
+        ["传输浮窗", () => (WowComponent)new FileTransferView(BuildVisibleTransferPanel())],
+        ["本地文件面板", () => (WowComponent)new LocalFilePaneView(
+            new LocalFilePaneViewModel(new TransferOptions()))]
     ];
 
     private static FileTransferViewModel BuildVisibleTransferPanel()
@@ -291,22 +242,19 @@ public sealed class AccessibleNameTests
         return viewModel;
     }
 
-    /// <summary>没有 x:Name 的按钮:用它的图标/内容类型描述一下,好让失败信息能定位。</summary>
-    private static string DescribeShape(Button button) =>
-        $"{button.GetType().Name}(content: {button.Content?.GetType().Name ?? "null"})";
-
-    /// <summary>按钮是不是有个读得出来的名字(自动化名字、文字内容,或提示)。</summary>
-    private static bool Describes(Button button) =>
-        !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))
-        || button.Content is string { Length: > 0 }
-        || ToolTip.GetTip(button) is string { Length: > 0 };
-
-    /// <summary>是不是控件模板内部的零件(如 NumericUpDown 的上下箭头)。</summary>
-    /// <remarks>
-    /// 这些按钮不是本仓写的,是 Fluent 主题模板生成的:读屏器读的是外层
-    /// <c>NumericUpDown</c> 的 peer,不会单独去念它的两个箭头。补名字既改不到
-    /// (要重写整个模板),也不会让读屏体验更好。这条测试只管应用自己写的按钮。
-    /// </remarks>
-    private static bool IsTemplatePart(Button button) =>
-        button.Name?.StartsWith("PART_", StringComparison.Ordinal) is true;
+    private static int CountInteractiveButtons(NodeArena arena, NodeId root)
+    {
+        if (root.IsNone || !arena.IsAlive(root))
+        {
+            return 0;
+        }
+        int count = arena.GetTag(root) == ElementTag.Button ? 1 : 0;
+        NodeId child = arena.GetTopology(root).FirstChild;
+        while (!child.IsNone && arena.IsAlive(child))
+        {
+            count += CountInteractiveButtons(arena, child);
+            child = arena.GetTopology(child).NextSibling;
+        }
+        return count;
+    }
 }

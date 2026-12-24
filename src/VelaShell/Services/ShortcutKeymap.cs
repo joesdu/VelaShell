@@ -1,10 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Windows.Input;
-using Avalonia.Input;
 using VelaShell.Core.Resources;
 using VelaShell.Terminal.Emulation;
-// 本命名空间另有一个同名的 KeyModifiers(KeyboardShortcutService 的平台无关枚举),
-// 命名空间成员优先于 using,只能换个名字引用 Avalonia 的那个。
-using InputModifiers = Avalonia.Input.KeyModifiers;
+using WowUI.Core;
+using InputModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Services;
 
@@ -12,19 +11,19 @@ namespace VelaShell.Services;
 public enum ShortcutScope
 {
     /// <summary>
-    /// 窗口级:登记进主窗口的 <c>KeyBindings</c>。焦点在主窗口任何地方都生效,
-    /// 而且<b>先于终端控件吃键</b>(Avalonia 在分发路由事件之前就匹配 KeyBindings)。
+    /// 窗口级:登记进主窗口的全局快捷键路由。焦点在主窗口任何地方都生效,
+    /// 而且<b>先于终端控件吃键</b>。
     /// </summary>
     Window,
 
-    /// <summary>终端标签内:由 <c>TerminalTabView</c> 的隧道处理器匹配,焦点在终端标签里才生效。</summary>
+    /// <summary>终端标签内:由终端标签视图的按键处理器匹配,焦点在终端标签里才生效。</summary>
     Terminal,
 }
 
 /// <summary>一条可自定义的键位。</summary>
 /// <param name="Id">稳定 id,设置里按它存改动 —— <b>一经发布不许改名</b>,改了用户的自定义就丢了。</param>
 /// <param name="CommandId">按下后执行的命令(命令注册表的 id;<c>tab.next</c> / <c>tab.prev</c> 不进命令面板,单独接)。</param>
-/// <param name="DefaultGesture">出厂键位,Avalonia 手势写法。</param>
+/// <param name="DefaultGesture">出厂键位,兼容既有配置的手势写法。</param>
 /// <param name="LabelKey">动作名的文案键(与快捷键页、命令面板同一套措辞)。</param>
 /// <param name="LabelArgument">动作名的格式参数(「跳到第 N 个标签」);没有为 null。</param>
 /// <param name="NoteKey">生效条件备注的文案键;无条件生效为 null。</param>
@@ -39,27 +38,16 @@ public sealed record ShortcutBinding(
     ShortcutScope Scope = ShortcutScope.Window)
 {
     /// <summary>出厂键位(解析一次缓存下来)。</summary>
-    public KeyGesture Default { get; } = KeyGesture.Parse(DefaultGesture);
+    public VelaKeyGesture Default { get; } = VelaKeyGesture.Parse(DefaultGesture);
 
     /// <summary>已本地化的动作名(按当前界面语言现取)。</summary>
     public string Label => LabelArgument is { } argument ? Strings.Format(LabelKey, argument) : Strings.Get(LabelKey);
 }
 
 /// <summary>
-/// 全部可自定义键位的<b>出厂表</b>:主窗口的 KeyBindings、命令面板右侧的键位提示、
+/// 全部可自定义键位的<b>出厂表</b>:主窗口的快捷键表、命令面板右侧的键位提示、
 /// 快捷键页与终端内搜索都从这里取数。
 /// </summary>
-/// <remarks>
-/// <para>
-/// 这里只收「做一件宿主动作」的键位。终端控件内的剪贴板 / 翻页 / 编码、各对话框与面板自己的
-/// Esc / Enter / 方向键、鼠标手势都是固定的 —— 它们要么是终端惯例,要么只在一个小范围里生效,
-/// 不会与远端程序抢键。
-/// </para>
-/// <para>
-/// 新增可自定义键位就在这里加一行,再在 <c>ShortcutCatalog</c> 对应分组里用 <c>Bound</c> 引用它;
-/// <c>ShortcutKeymapTests</c> 会拦住漏进目录的条目。
-/// </para>
-/// </remarks>
 public static class ShortcutBindings
 {
     /// <summary>出厂表,顺序即快捷键页里的顺序,也是冲突时的先后(见 <see cref="ShortcutKeymap" />)。</summary>
@@ -72,23 +60,18 @@ public static class ShortcutBindings
         new("app.palette", "app.palette", "Ctrl+P", "Cmd_CommandPalette"),
         new("session.close", "session.close", "Ctrl+W", "CloseTab"),
         new("session.close.all", "session.close.all", "Ctrl+Shift+W", "Cmd_CloseAllTabs"),
-        // R = Rename。占的是 Ctrl+Shift+R:它与 Ctrl+R 发同一个 ^R,后者还在,终端不丢键(同 Ctrl+Shift+K / Ctrl+Shift+H)。
         new("tab.rename", "tab.rename", "Ctrl+Shift+R", "Cmd_RenameTab"),
         new("tab.next", "tab.next", "Ctrl+Tab", "Sc_NextTab"),
         new("tab.prev", "tab.prev", "Ctrl+Shift+Tab", "Sc_PrevTab"),
-        // 跳标签用 Ctrl+Alt+数字:Ctrl+数字会吃掉 ^@ ^[ ^\ ^] ^^ ^_ 六个控制字符(Windows Terminal 同样如此)。
-        // 欧洲键盘布局上 AltGr 就是 Ctrl+Alt,AltGr+数字是打 { [ ] } 的键 —— 那些用户可以把这几条解绑。
         .. Enumerable.Range(1, 8).Select(slot =>
             new ShortcutBinding($"tab.goto.{slot}", $"tab.goto.{slot}", $"Ctrl+Alt+D{slot}", "Cmd_GotoTab", slot)),
         new("tab.goto.last", "tab.goto.last", "Ctrl+Alt+D9", "Cmd_GotoLastTab"),
         new("split.horizontal", "split.horizontal", "Ctrl+Shift+D", "Dock_SplitHorizontal"),
         new("split.vertical", "split.vertical", "Ctrl+Shift+S", "Dock_SplitVertical"),
-        // 未分屏时它只是没事可做,按键并不会送去远端 —— 窗口级键位是无条件吃键的。
         new("pane.maximize", "pane.maximize", "Ctrl+Shift+X", "Dock_ToggleMaximizePane", NoteKey: "Sc_NoteNeedsSplit"),
         new("view.sidebar", "view.sidebar", "Ctrl+B", "Cmd_ToggleSidebar"),
         new("tools.files", "tools.files", "Ctrl+Shift+F", "Sc_ToggleFileBrowser"),
         new("tools.tunnel", "tools.tunnel", "Ctrl+Shift+T", "Cmd_TunnelManager"),
-        // H = History。占的是 Ctrl+Shift+H:它与 Ctrl+H 发同一个 ^H,后者还在,终端不丢键(同 Ctrl+Shift+K)。
         new("tools.history", "tools.history", "Ctrl+Shift+H", "Cmd_CommandHistory"),
         new("terminal.linegutter", "terminal.linegutter", "Ctrl+Shift+L", "Cmd_ToggleLineGutter"),
         new("search.terminal", "search.terminal", "Ctrl+F", "Sc_SearchTerminal", Scope: ShortcutScope.Terminal),
@@ -121,21 +104,9 @@ public enum ShortcutRejection
 /// <summary>
 /// 一份<b>生效中</b>的键位表:出厂表 + 用户的改动。不可变,改一次键就换一份新的。
 /// </summary>
-/// <remarks>
-/// <para>
-/// 改动的语义:绑定 id → 手势;<b>空串 = 解绑</b>;认不出的手势、或者违反
-/// <see cref="ShortcutGestures.Check" /> 的手势(只可能是手改配置文件改出来的)按出厂键位处理。
-/// 与出厂键位相同的改动等于没改。
-/// </para>
-/// <para>
-/// 同一个手势只归一条绑定:改过的压过出厂的(把 <c>Ctrl+W</c> 改给命令面板,关标签那一条随之解绑);
-/// 两条改动撞在一起时按出厂表顺序,先到先得。设置页的改键流程会显式把被抢的那条写成解绑,
-/// 所以这条规则只为手改配置兜底。
-/// </para>
-/// </remarks>
 public sealed class ShortcutKeymap
 {
-    private readonly Dictionary<string, KeyGesture?> _gestures = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, VelaKeyGesture?> _gestures = [with(StringComparer.Ordinal)];
     private readonly HashSet<string> _customized = [with(StringComparer.Ordinal)];
 
     /// <summary>全部出厂键位。</summary>
@@ -147,7 +118,7 @@ public sealed class ShortcutKeymap
     public ShortcutKeymap(IReadOnlyDictionary<string, string>? overrides, bool? isMacOS = null)
     {
         IsMacOS = isMacOS ?? OperatingSystem.IsMacOS();
-        List<(ShortcutBinding Binding, KeyGesture Gesture)> claimed = [];
+        List<(ShortcutBinding Binding, VelaKeyGesture Gesture)> claimed = [];
         foreach (ShortcutBinding binding in ShortcutBindings.All)
         {
             if (overrides?.GetValueOrDefault(binding.Id) is not { } value)
@@ -160,7 +131,7 @@ public sealed class ShortcutKeymap
                 _customized.Add(binding.Id);
                 continue;
             }
-            if (!ShortcutGestures.TryParse(value, out KeyGesture? gesture)
+            if (!ShortcutGestures.TryParse(value, out VelaKeyGesture? gesture)
                 || ShortcutGestures.Check(gesture, IsMacOS).Rejection != ShortcutRejection.None
                 || ShortcutGestures.AreSame(gesture, binding.Default))
             {
@@ -188,34 +159,35 @@ public sealed class ShortcutKeymap
     public bool HasCustomizations => _customized.Count > 0;
 
     /// <summary>该绑定当前的手势;解绑(或被别的改动抢走)时为 null。</summary>
-    public KeyGesture? GestureFor(string bindingId) => _gestures.GetValueOrDefault(bindingId);
+    public VelaKeyGesture? GestureFor(string bindingId) => _gestures.GetValueOrDefault(bindingId);
 
     /// <summary>该绑定是否被用户改过(含解绑)。</summary>
     public bool IsCustomized(string bindingId) => _customized.Contains(bindingId);
 
     /// <summary>该范围内当前绑着键的全部绑定,按出厂表顺序。</summary>
-    public IEnumerable<(ShortcutBinding Binding, KeyGesture Gesture)> Bound(ShortcutScope scope) =>
+    public IEnumerable<(ShortcutBinding Binding, VelaKeyGesture Gesture)> Bound(ShortcutScope scope) =>
         ShortcutBindings.All
                         .Where(binding => binding.Scope == scope)
                         .Select(binding => (binding, GestureFor(binding.Id)))
                         .Where(pair => pair.Item2 is not null)
                         .Select(pair => (pair.binding, pair.Item2!));
 
-    /// <summary>这次按键是否就是该绑定当前的手势。</summary>
-    public bool Matches(string bindingId, KeyEventArgs e) => GestureFor(bindingId)?.Matches(e) == true;
+    /// <summary>这次 WowUI 键盘事件是否匹配该绑定当前的手势。</summary>
+    public bool Matches(string bindingId, RoutedEvent e) => GestureFor(bindingId)?.Matches(e) == true;
+
+    /// <summary>给定键码与修饰键是否匹配该绑定当前的手势。</summary>
+    public bool Matches(string bindingId, TerminalKey key, InputModifiers modifiers) =>
+        GestureFor(bindingId)?.Matches(key, modifiers) == true;
 
     /// <summary>当前占着这个手势的绑定;没人占用为 null。</summary>
-    public ShortcutBinding? Owner(KeyGesture gesture) =>
+    public ShortcutBinding? Owner(VelaKeyGesture gesture) =>
         ShortcutBindings.All.FirstOrDefault(binding => GestureFor(binding.Id) is { } bound && ShortcutGestures.AreSame(bound, gesture));
 
     /// <summary>键帽序列(快捷键页):解绑时为空数组。</summary>
     public string[] Keycaps(string bindingId) =>
         GestureFor(bindingId) is { } gesture ? ShortcutGestures.Keycaps(gesture, IsMacOS) : [];
 
-    /// <summary>
-    /// 命令面板右侧的键位提示:命令归键位表管时取当前生效的那一个(同一命令有两个键位取先绑着的那个,
-    /// 全部解绑则不显示);不归键位表管的命令用它注册时自带的 <paramref name="fallback" />。
-    /// </summary>
+    /// <summary>命令面板右侧的键位提示。</summary>
     public string? HintFor(string commandId, string? fallback)
     {
         bool managed = false;
@@ -230,10 +202,7 @@ public sealed class ShortcutKeymap
         return managed ? null : fallback;
     }
 
-    /// <summary>
-    /// 该绑定当前的手势会不会从终端手里抢走一个按键 —— 会的话给一句提示
-    /// (同一个控制字符还有别的按法可发时,顺带指出来);不会则为 null。
-    /// </summary>
+    /// <summary>该绑定当前的手势会不会从终端手里抢走一个按键。</summary>
     public string? TerminalWarning(string bindingId)
     {
         if (GestureFor(bindingId) is not { } gesture || ShortcutGestures.TerminalBytesLost(gesture) is not { } bytes)
@@ -245,10 +214,9 @@ public sealed class ShortcutKeymap
             return Strings.Get("Sc_WarnTerminalKey");
         }
         string caret = $"^{(char)(control + 0x40)}";
-        // 编码器对 Ctrl+Shift+字母 发同一个控制字符:那一按没人占的话,远端照样收得到。
         if ((gesture.KeyModifiers & InputModifiers.Shift) == 0)
         {
-            var shifted = new KeyGesture(gesture.Key, gesture.KeyModifiers | InputModifiers.Shift);
+            var shifted = new VelaKeyGesture(gesture.Key, gesture.KeyModifiers | InputModifiers.Shift);
             if (Owner(shifted) is null
                 && ShortcutGestures.Check(shifted, IsMacOS).Rejection == ShortcutRejection.None
                 && ShortcutGestures.Encode(shifted) is { } same
@@ -262,20 +230,11 @@ public sealed class ShortcutKeymap
 }
 
 /// <summary>改键检查的结果。</summary>
-/// <param name="Rejection">被拒的原因;<see cref="ShortcutRejection.None" /> 表示可以用。</param>
-/// <param name="ReservedLabelKey">被哪个固定键位占着(文案键);只在 <see cref="ShortcutRejection.Reserved" /> 时有值。</param>
 public readonly record struct ShortcutCheck(ShortcutRejection Rejection, string? ReservedLabelKey = null);
 
 /// <summary>手势的解析、规整、展示与可用性判定。</summary>
 public static class ShortcutGestures
 {
-    /// <summary>
-    /// 固定键位里与可自定义键位同一片地盘(主窗口)的那些:绑上会把它们压掉。
-    /// 文案键与快捷键页里那一行一致,改键被拒时告诉用户是被谁占着。
-    /// </summary>
-    /// <remarks>
-    /// Shift+Insert、Shift+PageUp 这类只带 Shift 的不必列 —— <see cref="Check" /> 本来就要求带 Ctrl / Alt / Meta。
-    /// </remarks>
     private static readonly (string Gesture, string LabelKey)[] Reserved =
     [
         ("Ctrl+Shift+C", "Copy"),
@@ -291,12 +250,10 @@ public static class ShortcutGestures
         ("Alt+Up", "Sc_FocusPane"),
         ("Alt+Down", "Sc_FocusPane"),
         ("Ctrl+L", "Sc_EditPath"),
-        // 文件栏的视图内按键(Views/FilePaneKeys):窗口级键位先于路由事件吃键,占了它们文件栏就刷新 / 重命名不了。
         ("F5", "Sc_RefreshDirectory"),
         ("F2", "Sc_RenameSelected"),
     ];
 
-    /// <summary>macOS 上终端内的复制粘贴(<c>KeyboardShortcutService</c>)。</summary>
     private static readonly (string Gesture, string LabelKey)[] ReservedOnMac =
     [
         ("Meta+C", "Copy"),
@@ -304,68 +261,52 @@ public static class ShortcutGestures
     ];
 
     /// <summary>固定键位清单(测试核对它们都真在快捷键页里)。</summary>
-    public static IEnumerable<(KeyGesture Gesture, string LabelKey)> ReservedGestures(bool isMacOS) =>
+    public static IEnumerable<(VelaKeyGesture Gesture, string LabelKey)> ReservedGestures(bool isMacOS) =>
         (isMacOS ? Reserved.Concat(ReservedOnMac) : Reserved)
-            .Select(entry => (KeyGesture.Parse(entry.Gesture), entry.LabelKey));
+            .Select(entry => (VelaKeyGesture.Parse(entry.Gesture), entry.LabelKey));
 
     /// <summary>解析手势;空串、认不出的写法、或者只有修饰键时返回 false。</summary>
-    public static bool TryParse(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out KeyGesture? gesture)
+    public static bool TryParse(string? text, [NotNullWhen(true)] out VelaKeyGesture? gesture)
     {
         gesture = null;
-        if (string.IsNullOrWhiteSpace(text))
+        if (!VelaKeyGesture.TryParse(text, out VelaKeyGesture? parsed) || parsed is null)
         {
             return false;
         }
-        try
-        {
-            gesture = KeyGesture.Parse(text);
-        }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        if (parsed.Key == TerminalKey.None || IsModifierKey(parsed.Key))
         {
             return false;
         }
-        if (gesture.Key == Key.None || IsModifierKey(gesture.Key))
-        {
-            gesture = null;
-            return false;
-        }
+        gesture = parsed;
         return true;
     }
 
-    /// <summary>
-    /// 存进设置的写法:修饰键按 Ctrl、Shift、Alt、Meta 的固定顺序,键名用 <see cref="Key" /> 的枚举名
-    /// (<see cref="KeyGesture.Parse" /> 能原样读回)。
-    /// </summary>
-    public static string ToStorage(KeyGesture gesture) =>
+    /// <summary>存进设置的写法:修饰键按 Ctrl、Shift、Alt、Meta 的固定顺序,键名用 <see cref="TerminalKey" /> 的规范枚举名。</summary>
+    public static string ToStorage(VelaKeyGesture gesture) =>
         string.Join('+', ModifierNames(gesture.KeyModifiers, "Ctrl", "Shift", "Alt", "Meta").Append(StorageKeyName(gesture.Key)));
 
     /// <summary>键帽序列,如 <c>["Ctrl", "Shift", "P"]</c>。</summary>
-    public static string[] Keycaps(KeyGesture gesture, bool isMacOS) =>
+    public static string[] Keycaps(VelaKeyGesture gesture, bool isMacOS) =>
         [.. ModifierNames(gesture.KeyModifiers, "Ctrl", "Shift", "Alt", MetaName(isMacOS)), DisplayKeyName(gesture.Key)];
 
     /// <summary>展示用的一串,如 <c>Ctrl+Shift+P</c>(命令面板右侧、冲突提示)。</summary>
-    public static string Display(KeyGesture gesture, bool isMacOS) => string.Join('+', Keycaps(gesture, isMacOS));
+    public static string Display(VelaKeyGesture gesture, bool isMacOS) => string.Join('+', Keycaps(gesture, isMacOS));
 
     /// <summary>两个手势是否同一按(键与修饰键都相同;Enter / Return 这类别名视为同一个键)。</summary>
-    public static bool AreSame(KeyGesture a, KeyGesture b) => a.Key == b.Key && a.KeyModifiers == b.KeyModifiers;
+    public static bool AreSame(VelaKeyGesture a, VelaKeyGesture b) => a.Key == b.Key && a.KeyModifiers == b.KeyModifiers;
 
     /// <summary>纯修饰键(录键时等用户按下真正的键)。</summary>
-    public static bool IsModifierKey(Key key) =>
-        key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
-            or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
+    public static bool IsModifierKey(TerminalKey key) => key.IsModifierKey();
 
-    /// <summary>
-    /// 这个手势能不能拿来做可自定义键位:必须带 Ctrl / Alt / Meta(单独的按键只能用 F1–F24),
-    /// 且不能与固定键位相同。会不会抢走终端的按键是另一回事,见 <see cref="TerminalBytesLost" />,只提示不拦。
-    /// </summary>
-    public static ShortcutCheck Check(KeyGesture gesture, bool isMacOS)
+    /// <summary>这个手势能不能拿来做可自定义键位。</summary>
+    public static ShortcutCheck Check(VelaKeyGesture gesture, bool isMacOS)
     {
         bool hasModifier = (gesture.KeyModifiers & (InputModifiers.Control | InputModifiers.Alt | InputModifiers.Meta)) != 0;
-        if (!hasModifier && gesture.Key is not (>= Key.F1 and <= Key.F24))
+        if (!hasModifier && gesture.Key is not (>= TerminalKey.F1 and <= TerminalKey.F24))
         {
             return new(ShortcutRejection.NeedsModifier);
         }
-        foreach ((KeyGesture reserved, string labelKey) in ReservedGestures(isMacOS))
+        foreach ((VelaKeyGesture reserved, string labelKey) in ReservedGestures(isMacOS))
         {
             if (AreSame(reserved, gesture))
             {
@@ -376,19 +317,11 @@ public static class ShortcutGestures
     }
 
     /// <summary>这一按在终端里会编码成什么字节(默认终端模式);不产生字节为 null。</summary>
-    public static byte[]? Encode(KeyGesture gesture) =>
+    public static byte[]? Encode(VelaKeyGesture gesture) =>
         InputEncoder.Encode(gesture.Key, gesture.KeyModifiers, new(), TerminalType.Xterm);
 
-    /// <summary>
-    /// 绑上这个手势会让远端<b>再也收不到</b>的字节;不会丢东西时为 null。
-    /// </summary>
-    /// <remarks>
-    /// 「丢」的判定:这一按在终端里本来会发出字节,而且去掉 Shift 或 Ctrl 后的那一按发的不是同样的字节。
-    /// <c>Ctrl+Tab</c> 发的 <c>^I</c> 单按 Tab 也发,<c>Ctrl+Shift+K</c> 发的 <c>^K</c> 去掉 Shift 也发,
-    /// 都不算丢;<c>Ctrl+K</c> 的 <c>^K</c> 单按 K 发不出来,算丢。判定直接问终端的编码器,
-    /// 与真正发往远端的字节同源。
-    /// </remarks>
-    public static byte[]? TerminalBytesLost(KeyGesture gesture)
+    /// <summary>绑上这个手势会让远端再也收不到的字节;不会丢东西时为 null。</summary>
+    public static byte[]? TerminalBytesLost(VelaKeyGesture gesture)
     {
         if (Encode(gesture) is not { Length: > 0 } bytes)
         {
@@ -429,62 +362,61 @@ public static class ShortcutGestures
     private static string MetaName(bool isMacOS) =>
         isMacOS ? "Cmd" : OperatingSystem.IsWindows() ? "Win" : "Super";
 
-    /// <summary>
-    /// 存储用的键名。<see cref="Key" /> 里有一批同值的别名(Return / Enter、Prior / PageUp、Oem1 / OemSemicolon……),
-    /// <c>ToString()</c> 取到哪个名字没有保证,这里把它们钉死在一个上。
-    /// </summary>
-    private static string StorageKeyName(Key key) => key switch
+    private static string StorageKeyName(TerminalKey key) => key switch
     {
-        Key.Enter => "Enter",
-        Key.PageUp => "PageUp",
-        Key.PageDown => "PageDown",
-        Key.CapsLock => "CapsLock",
-        Key.OemSemicolon => "OemSemicolon",
-        Key.OemQuestion => "OemQuestion",
-        Key.OemTilde => "OemTilde",
-        Key.OemOpenBrackets => "OemOpenBrackets",
-        Key.OemPipe => "OemPipe",
-        Key.OemCloseBrackets => "OemCloseBrackets",
-        Key.OemQuotes => "OemQuotes",
-        Key.OemBackslash => "OemBackslash",
+        TerminalKey.Enter => "Enter",
+        TerminalKey.PageUp => "PageUp",
+        TerminalKey.PageDown => "PageDown",
+        TerminalKey.CapsLock => "CapsLock",
+        TerminalKey.Back => "Back",
+        TerminalKey.OemSemicolon => "OemSemicolon",
+        TerminalKey.OemQuestion => "OemQuestion",
+        TerminalKey.OemTilde => "OemTilde",
+        TerminalKey.OemOpenBrackets => "OemOpenBrackets",
+        TerminalKey.OemPipe => "OemPipe",
+        TerminalKey.OemCloseBrackets => "OemCloseBrackets",
+        TerminalKey.OemQuotes => "OemQuotes",
+        TerminalKey.OemBackslash => "OemBackslash",
         _ => key.ToString(),
     };
 
-    /// <summary>键帽上的写法:与快捷键页、文档里一贯的写法一致(<c>Ctrl+,</c>、<c>Ctrl+=</c>、<c>Esc</c>)。</summary>
-    private static string DisplayKeyName(Key key) => key switch
+    private static string DisplayKeyName(TerminalKey key) => key switch
     {
-        >= Key.D0 and <= Key.D9 => ((char)('0' + (key - Key.D0))).ToString(),
-        >= Key.NumPad0 and <= Key.NumPad9 => $"Num{key - Key.NumPad0}",
-        Key.OemComma => ",",
-        Key.OemPeriod => ".",
-        Key.OemMinus => "-",
-        Key.OemPlus => "=",
-        Key.OemQuestion => "/",
-        Key.OemSemicolon => ";",
-        Key.OemQuotes => "'",
-        Key.OemOpenBrackets => "[",
-        Key.OemCloseBrackets => "]",
-        Key.OemPipe or Key.OemBackslash => "\\",
-        Key.OemTilde => "`",
-        Key.Back => "Backspace",
-        Key.Escape => "Esc",
+        >= TerminalKey.D0 and <= TerminalKey.D9 => ((char)('0' + (key - TerminalKey.D0))).ToString(),
+        >= TerminalKey.NumPad0 and <= TerminalKey.NumPad9 => $"Num{key - TerminalKey.NumPad0}",
+        TerminalKey.OemComma => ",",
+        TerminalKey.OemPeriod => ".",
+        TerminalKey.OemMinus => "-",
+        TerminalKey.OemPlus => "=",
+        TerminalKey.OemQuestion => "/",
+        TerminalKey.OemSemicolon => ";",
+        TerminalKey.OemQuotes => "'",
+        TerminalKey.OemOpenBrackets => "[",
+        TerminalKey.OemCloseBrackets => "]",
+        TerminalKey.OemPipe or TerminalKey.OemBackslash => "\\",
+        TerminalKey.OemTilde => "`",
+        TerminalKey.Back => "Backspace",
+        TerminalKey.Escape => "Esc",
         _ => StorageKeyName(key),
     };
 }
 
 /// <summary>
-/// 生效中的键位表,全应用一份:设置保存后换新,主窗口据此重建 KeyBindings,
+/// 生效中的键位表,全应用一份:设置保存后换新,主窗口据此重建快捷键路由,
 /// 终端标签与命令面板每次用时现取。
 /// </summary>
 public sealed class ShortcutKeymapService
 {
-    /// <summary>订阅设置保存;没有设置服务(测试、设计器)时一直是出厂键位。</summary>
+    /// <summary>订阅设置保存;没有设置服务(测试、无头环境)时一直是出厂键位。</summary>
     public ShortcutKeymapService(Core.Data.ISettingsService? settings = null)
     {
-        settings?.SettingsSaved += saved => Update(saved.Shortcuts);
-        if (settings?.CurrentSnapshot is { } snapshot)
+        if (settings is not null)
         {
-            Update(snapshot.Shortcuts);
+            settings.SettingsSaved += saved => Update(saved.Shortcuts);
+            if (settings.CurrentSnapshot is { } snapshot)
+            {
+                Update(snapshot.Shortcuts);
+            }
         }
     }
 
@@ -503,71 +435,51 @@ public sealed class ShortcutKeymapService
 
     private static ShortcutKeymapService? _resolved;
 
-    /// <summary>
-    /// 从 DI 取全局那一份;取不到(测试、设计器)时为 null,调用方按出厂键位处理。
-    /// 终端标签每按一个键都要问一次,取到之后就缓存下来(它是单例,进程内不会换)。
-    /// </summary>
+    /// <summary>从 DI 取全局那一份;取不到(测试、无头环境)时为 null,调用方按出厂键位处理。</summary>
     public static ShortcutKeymapService? Resolve() =>
-        _resolved ??= Avalonia.Application.Current is App { Services: { } services }
-            ? services.GetService(typeof(ShortcutKeymapService)) as ShortcutKeymapService
-            : null;
+        _resolved ??= VelaUiHost.Services?.GetService(typeof(ShortcutKeymapService)) as ShortcutKeymapService;
 }
 
-/// <summary>把键位表落到窗口的 KeyBindings 上。</summary>
+/// <summary>主窗口级快捷键绑定条目。</summary>
+public sealed record VelaWindowKeyBinding(VelaKeyGesture Gesture, ICommand Command, string CommandId);
+
+/// <summary>把键位表落到主窗口的快捷键路由表上。</summary>
 public static class ShortcutKeyBindings
 {
-    /// <summary>
-    /// 用键位表里窗口级的绑定整表替换 <paramref name="target" />:每条执行
-    /// <paramref name="command" />,参数是该绑定的命令 id。解绑的那几条不登记,按键原样交给终端。
-    /// </summary>
-    /// <remarks>
-    /// Avalonia 的 <see cref="KeyGesture.Matches(KeyEventArgs)" /> 会自动把小键盘
-    /// <see cref="Key.Add" /> / <see cref="Key.Subtract" /> 折到 <see cref="Key.OemPlus" /> /
-    /// <see cref="Key.OemMinus" />,但不会把 <see cref="Key.NumPad0" /> 折到 <see cref="Key.D0" />,
-    /// 也不会把带 Shift 的 <c>Ctrl+Shift+=</c>(主键盘 <c>Ctrl++</c>) 折到 <c>Ctrl+OemPlus</c>。
-    /// 这里在主绑定仍生效、且伴随手势既未被别的快捷键占用也未撞上固定键位时补一条等价绑定:
-    /// 用户解绑或改键时伴随绑定随之消失,仍完整遵守 #551 的改键与解绑契约。
-    /// </remarks>
-    public static void Apply(IList<KeyBinding> target, ShortcutKeymap keymap, ICommand command)
+    /// <summary>用键位表里窗口级的绑定整表替换 <paramref name="target" />。</summary>
+    public static void Apply(IList<VelaWindowKeyBinding> target, ShortcutKeymap keymap, ICommand command)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(keymap);
+        ArgumentNullException.ThrowIfNull(command);
         target.Clear();
-        foreach ((ShortcutBinding binding, KeyGesture gesture) in EffectiveWindowBindings(keymap))
+        foreach ((ShortcutBinding binding, VelaKeyGesture gesture) in EffectiveWindowBindings(keymap))
         {
-            target.Add(new() { Gesture = gesture, Command = command, CommandParameter = binding.CommandId });
+            target.Add(new(gesture, command, binding.CommandId));
         }
     }
 
-    /// <summary>
-    /// Windows 中文输入法(如微软拼音)在中文态下按 <c>Ctrl+0</c> / <c>Ctrl+=</c> / <c>Ctrl+-</c>
-    /// 时可能把键码包成 <see cref="Key.ImeProcessed" />,导致 <c>Window.KeyBindings</c> 匹配不到。
-    /// 在确认未处于组字状态且焦点不在输入框时,按 <see cref="KeyEventArgs.PhysicalKey" /> 还原后
-    /// 仅对照当前生效键位表里的字号缩放/重置绑定(含伴随绑定)做一次兜底匹配;用户解绑或改键后不生效。
-    /// </summary>
-    public static string? ResolveZoomCommandForImeFallback(ShortcutKeymap keymap, KeyEventArgs e)
+    /// <summary>根据 WowUI 路由键盘事件在当前键位表里匹配窗口级命令。</summary>
+    public static string? MatchWindowCommand(ShortcutKeymap keymap, RoutedEvent e)
     {
-        if (e.Key != Key.ImeProcessed)
+        ArgumentNullException.ThrowIfNull(keymap);
+        ArgumentNullException.ThrowIfNull(e);
+        return MatchWindowCommand(keymap, TerminalKeyExtensions.FromKeyCode(e.KeyCode), e.Modifiers);
+    }
+
+    /// <summary>根据键码与修饰键在当前键位表里匹配窗口级命令（自动折合小键盘 +/- 与伴随手势）。</summary>
+    public static string? MatchWindowCommand(ShortcutKeymap keymap, TerminalKey key, InputModifiers modifiers)
+    {
+        ArgumentNullException.ThrowIfNull(keymap);
+        TerminalKey normalized = key switch
         {
-            return null;
-        }
-        Key? resolved = e.PhysicalKey switch
-        {
-            PhysicalKey.Digit0 => Key.D0,
-            PhysicalKey.NumPad0 => Key.NumPad0,
-            PhysicalKey.Equal => Key.OemPlus,
-            PhysicalKey.NumPadAdd => Key.Add,
-            PhysicalKey.Minus => Key.OemMinus,
-            PhysicalKey.NumPadSubtract => Key.Subtract,
-            _ => null,
+            TerminalKey.Add => TerminalKey.OemPlus,
+            TerminalKey.Subtract => TerminalKey.OemMinus,
+            _ => key
         };
-        if (resolved is not { } key)
+        foreach ((ShortcutBinding binding, VelaKeyGesture gesture) in EffectiveWindowBindings(keymap))
         {
-            return null;
-        }
-        KeyEventArgs synthetic = new() { Key = key, KeyModifiers = e.KeyModifiers };
-        foreach ((ShortcutBinding binding, KeyGesture gesture) in EffectiveWindowBindings(keymap))
-        {
-            if (binding.Id is "view.zoom.in" or "view.zoom.out" or "view.zoom.reset"
-                && gesture.Matches(synthetic))
+            if (gesture.Matches(key, modifiers) || (normalized != key && gesture.Matches(normalized, modifiers)))
             {
                 return binding.CommandId;
             }
@@ -575,12 +487,13 @@ public static class ShortcutKeyBindings
         return null;
     }
 
-    private static IEnumerable<(ShortcutBinding Binding, KeyGesture Gesture)> EffectiveWindowBindings(ShortcutKeymap keymap)
+    /// <summary>枚举当前键位表中生效的全部窗口级绑定（含伴随手势）。</summary>
+    public static IEnumerable<(ShortcutBinding Binding, VelaKeyGesture Gesture)> EffectiveWindowBindings(ShortcutKeymap keymap)
     {
-        foreach ((ShortcutBinding binding, KeyGesture gesture) in keymap.Bound(ShortcutScope.Window))
+        foreach ((ShortcutBinding binding, VelaKeyGesture gesture) in keymap.Bound(ShortcutScope.Window))
         {
             yield return (binding, gesture);
-            foreach (KeyGesture companion in CompanionGestures(binding, gesture))
+            foreach (VelaKeyGesture companion in CompanionGestures(binding, gesture))
             {
                 if (keymap.Owner(companion) is null
                     && ShortcutGestures.Check(companion, keymap.IsMacOS).Rejection == ShortcutRejection.None)
@@ -591,25 +504,17 @@ public static class ShortcutKeyBindings
         }
     }
 
-    /// <summary>
-    /// 为字号缩放键位补齐等价的物理按键形态(仅覆盖 Avalonia 未自动折合且不抢终端字节的组合):
-    /// <list type="bullet">
-    /// <item><c>view.zoom.reset</c> 绑在 <see cref="Key.D0" /> 时补同修饰键的 <see cref="Key.NumPad0" />(小键盘 <c>Ctrl+0</c>)。</item>
-    /// <item><c>view.zoom.in</c> 绑在不含 Shift 的 <see cref="Key.OemPlus" /> 时补带 Shift 的 <see cref="Key.OemPlus" />(主键盘 <c>Ctrl++</c>);
-    /// <c>view.zoom.out</c> 故意不补 Shift,保留 <c>Ctrl+Shift+-</c> 向终端发送 <c>^_</c>。</item>
-    /// </list>
-    /// </summary>
-    private static IEnumerable<KeyGesture> CompanionGestures(ShortcutBinding binding, KeyGesture gesture)
+    private static IEnumerable<VelaKeyGesture> CompanionGestures(ShortcutBinding binding, VelaKeyGesture gesture)
     {
-        if (binding.Id == "view.zoom.reset" && gesture.Key == Key.D0)
+        if (binding.Id == "view.zoom.reset" && gesture.Key == TerminalKey.D0)
         {
-            yield return new(Key.NumPad0, gesture.KeyModifiers);
+            yield return new(TerminalKey.NumPad0, gesture.KeyModifiers);
         }
         else if (binding.Id == "view.zoom.in"
-            && gesture.Key == Key.OemPlus
+            && gesture.Key == TerminalKey.OemPlus
             && (gesture.KeyModifiers & InputModifiers.Shift) == 0)
         {
-            yield return new(Key.OemPlus, gesture.KeyModifiers | InputModifiers.Shift);
+            yield return new(TerminalKey.OemPlus, gesture.KeyModifiers | InputModifiers.Shift);
         }
     }
 }

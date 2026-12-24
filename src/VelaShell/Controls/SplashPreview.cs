@@ -1,129 +1,389 @@
 using System.Diagnostics;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Rendering.SceneGraph;
-using Avalonia.Skia;
-using Avalonia.Styling;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using VelaShell.Controls.Themes;
 using VelaShell.Core.Logging;
+using VelaShell.Services;
 using VelaShell.Splash;
+using VelaShell.Themes;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
 
 namespace VelaShell.Controls;
 
 /// <summary>
-/// 设置页里的启动画面实时预览:按「一般」速度循环播放一次模拟启动。
+/// 设置页里的启动画面实时预览：按「一般」速度循环播放一次模拟启动，
+/// 使用与原生启动画面同一份 <see cref="SplashRenderer" /> 离屏渲染为 <see cref="DecodedImage" />，
+/// 再经 <see cref="RenderFramePipeline.SetNodeImage(NodeId, ImageKey, DecodedImage, ImageFit, ImageSampling)" /> 提交到 <see cref="ElementTag.Image" /> 节点显示。
 /// </summary>
-/// <remarks>
-/// <para>
-/// 画法与真正的启动画面是同一份代码(<see cref="SplashRenderer" />),只是画布换成了 Avalonia 的
-/// Skia 画布、时间线换成了 <see cref="SplashSimulation" /> —— 预览里看到的就是下次启动时看到的。
-/// 主题与强调色取设置页里正在编辑的值(还没保存也算),界面语言取当前语言。
-/// </para>
-/// <para>
-/// 自定义绘制在渲染线程上执行,渲染器又会在 UI 线程上随样式/主题切换而重建:两边经同一把锁交接,
-/// 已释放的渲染器不会再被画。不可见(切到别的设置页、窗口关了)时不再请求动画帧。
-/// </para>
-/// </remarks>
-public sealed class SplashPreview : Control
+public sealed class SplashPreview : WowComponent
 {
     private static readonly ILogger Log = AppLog.For("Splash");
-
-    /// <summary>启动画面样式(<c>Core.Models.SplashStyles</c>)。</summary>
-    public static readonly StyledProperty<string?> SplashStyleProperty =
-        AvaloniaProperty.Register<SplashPreview, string?>(nameof(SplashStyle));
-
-    /// <summary>主题 Id(含 <c>system</c>)。</summary>
-    public static readonly StyledProperty<string?> ThemeIdProperty =
-        AvaloniaProperty.Register<SplashPreview, string?>(nameof(ThemeId));
-
-    /// <summary>强调色覆盖;空 = 跟随主题。</summary>
-    public static readonly StyledProperty<string?> AccentColorProperty =
-        AvaloniaProperty.Register<SplashPreview, string?>(nameof(AccentColor));
+    private static long s_nextInstanceId;
 
     private readonly Lock _gate = new();
     private readonly SplashSimulation _simulation = new();
+    private readonly ImageKey _imageKey;
+
+    private string? _splashStyle;
+    private Signal<string?>? _splashStyleSig;
+
+    private string? _themeId;
+    private Signal<string?>? _themeIdSig;
+
+    private string? _accentColor;
+    private Signal<string?>? _accentColorSig;
+
+    private double _width = SplashRenderer.Width;
+    private Signal<double>? _widthSig;
+
+    private double? _height;
+    private Signal<double?>? _heightSig;
+
+    private bool _isVisible = true;
+    private Signal<bool>? _isVisibleSig;
+
+    private RenderFramePipeline? _pipeline;
+    private Signal<RenderFramePipeline?>? _pipelineSig;
+
     private SplashRenderer? _renderer;
     private long _startedAt = Stopwatch.GetTimestamp();
-    private bool _animating;
+    private IDisposable? _timer;
+    private NodeArena? _mountedArena;
+    private RenderFramePipeline? _attachedPipeline;
 
-    static SplashPreview()
+    /// <summary>创建启动画面预览控件。</summary>
+    public SplashPreview()
     {
-        ClipToBoundsProperty.OverrideDefaultValue<SplashPreview>(true);
-        // 高度由宽度按比例算出(见 MeasureOverride);默认的 Stretch 会被父容器拉高,比例就不对了。
-        VerticalAlignmentProperty.OverrideDefaultValue<SplashPreview>(Avalonia.Layout.VerticalAlignment.Top);
+        long id = Interlocked.Increment(ref s_nextInstanceId);
+        _imageKey = ImageKey.FromUri($"velashell://splash-preview/{id}");
     }
 
-    /// <summary>启动画面样式。</summary>
+    /// <summary>启动画面样式（<c>Core.Models.SplashStyles</c>）。</summary>
     public string? SplashStyle
     {
-        get => GetValue(SplashStyleProperty);
-        set => SetValue(SplashStyleProperty, value);
+        get => _splashStyleSig is not null ? _splashStyleSig.Value : _splashStyle;
+        set
+        {
+            if (_splashStyleSig is not null) _splashStyleSig.Value = value;
+            _splashStyle = value;
+        }
     }
 
-    /// <summary>主题 Id。</summary>
+    /// <summary>主题 Id（含 <c>system</c>）。</summary>
     public string? ThemeId
     {
-        get => GetValue(ThemeIdProperty);
-        set => SetValue(ThemeIdProperty, value);
+        get => _themeIdSig is not null ? _themeIdSig.Value : _themeId;
+        set
+        {
+            if (_themeIdSig is not null) _themeIdSig.Value = value;
+            _themeId = value;
+        }
     }
 
-    /// <summary>强调色覆盖。</summary>
+    /// <summary>强调色覆盖；空表示跟随主题。</summary>
     public string? AccentColor
     {
-        get => GetValue(AccentColorProperty);
-        set => SetValue(AccentColorProperty, value);
+        get => _accentColorSig is not null ? _accentColorSig.Value : _accentColor;
+        set
+        {
+            if (_accentColorSig is not null) _accentColorSig.Value = value;
+            _accentColor = value;
+        }
+    }
+
+    /// <summary>逻辑宽度（像素）；默认 600，高度未显式指定时按 600:340 自动换算。</summary>
+    public double Width
+    {
+        get => _widthSig is not null ? _widthSig.Value : _width;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : SplashRenderer.Width;
+            if (_widthSig is not null) _widthSig.Value = safe;
+            _width = safe;
+        }
+    }
+
+    /// <summary>可选逻辑高度（像素）；为 null 时按 600:340 比例由 <see cref="Width" /> 推导。</summary>
+    public double? Height
+    {
+        get => _heightSig is not null ? _heightSig.Value : _height;
+        set
+        {
+            double? safe = value.HasValue && double.IsFinite(value.Value) && value.Value > 0d ? value.Value : null;
+            if (_heightSig is not null) _heightSig.Value = safe;
+            _height = safe;
+        }
+    }
+
+    /// <summary>是否可见；为 false 时暂停动画帧渲染。</summary>
+    public bool IsVisible
+    {
+        get => _isVisibleSig is not null ? _isVisibleSig.Value : _isVisible;
+        set
+        {
+            if (_isVisibleSig is not null) _isVisibleSig.Value = value;
+            _isVisible = value;
+        }
+    }
+
+    /// <summary>可选显式渲染管线；省略时使用 <see cref="VelaUiHost.MainPipeline" />。</summary>
+    public RenderFramePipeline? Pipeline
+    {
+        get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
+        set
+        {
+            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipeline = value;
+        }
+    }
+
+    /// <summary>按指定时间点与像素尺寸离屏渲染一帧为不可变 <see cref="DecodedImage" />。</summary>
+    public DecodedImage? RenderFrameToImage(double elapsedMs, int pixelWidth = 600, int pixelHeight = 340)
+    {
+        int w = Math.Max(1, pixelWidth);
+        int h = Math.Max(1, pixelHeight);
+
+        lock (_gate)
+        {
+            if (_renderer is null)
+            {
+                bool prefersDark = VelaShellDesignTokens.ResolveTokens(_mountedArena).IsDark;
+                RebuildRendererLocked(SplashStyle, ThemeId, AccentColor, prefersDark);
+            }
+            if (_renderer is null)
+            {
+                return null;
+            }
+            SplashFrame frame = _simulation.At(elapsedMs % SplashSimulation.CycleMs);
+            return _renderer.RenderToImage(frame, w, h);
+        }
     }
 
     /// <inheritdoc />
-    protected override Size MeasureOverride(Size availableSize)
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
-        // 固定 600:340 的比例;宽度不受限时按原尺寸。
-        double width = double.IsInfinity(availableSize.Width) ? SplashRenderer.Width : Math.Min(availableSize.Width, SplashRenderer.Width);
-        return new Size(width, width * SplashRenderer.Height / SplashRenderer.Width);
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        _mountedArena = arena;
+        InitializeSignals(scheduler);
+
+        NodeId imageNode = ctx.CreateElement(ElementTag.Image, "SplashPreview");
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, imageNode);
+        ext.SetOverflow(OverflowMode.Hidden);
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            StopTimer();
+            ClearImageFromPipeline(imageNode);
+            DisposeRenderer();
+            _mountedArena = null;
+            ClearSignals();
+        }));
+
+        string? lastStyle = null;
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(imageNode))
+            {
+                return;
+            }
+
+            string? style = SplashStyle;
+            string? themeId = ThemeId;
+            string? accent = AccentColor;
+            VelaThemeTokens hostTokens = VelaShellDesignTokens.ResolveTokens(arena);
+            float w = (float)Width;
+            float h = Height is { } eh ? (float)eh : w * (SplashRenderer.Height / SplashRenderer.Width);
+            bool visible = IsVisible;
+
+            StyleResolver.SetInlineStyle(arena, imageNode, new StyleDeclaration
+            {
+                Width = w,
+                Height = h,
+                BorderRadius = SplashRenderer.CornerRadius,
+                Opacity = visible ? 1f : 0f,
+            });
+
+            bool styleChanged = !string.Equals(lastStyle, style, StringComparison.Ordinal);
+            lastStyle = style;
+
+            lock (_gate)
+            {
+                RebuildRendererLocked(style, themeId, accent, hostTokens.IsDark);
+                if (styleChanged)
+                {
+                    _startedAt = Stopwatch.GetTimestamp();
+                }
+            }
+
+            if (visible)
+            {
+                UploadCurrentFrame(imageNode);
+                EnsureTimerRunning(imageNode);
+            }
+            else
+            {
+                StopTimer();
+            }
+        }, scheduler));
+
+        return imageNode;
     }
 
     /// <inheritdoc />
-    public override void Render(DrawingContext context)
+    protected override void Dispose(bool disposing)
     {
-        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+        try
+        {
+            if (disposing)
+            {
+                StopTimer();
+                DisposeRenderer();
+            }
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                ClearSignals();
+            }
+        }
+    }
+
+    private void EnsureTimerRunning(NodeId imageNode)
+    {
+        if (_timer is not null)
         {
             return;
         }
-        double t = Stopwatch.GetElapsedTime(_startedAt).TotalMilliseconds % SplashSimulation.CycleMs;
-        context.Custom(new DrawOperation(this, new Rect(Bounds.Size), _simulation.At(t)));
+        _timer = VelaUiDispatcher.StartPeriodic(
+            TimeSpan.FromMilliseconds(66),
+            () => UploadCurrentFrame(imageNode));
     }
 
-    /// <inheritdoc />
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    private void StopTimer()
     {
-        base.OnPropertyChanged(change);
-        if (change.Property == SplashStyleProperty
-            || change.Property == ThemeIdProperty
-            || change.Property == AccentColorProperty)
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    private static bool IsAttachedToRoot(NodeArena arena, NodeId node)
+    {
+        NodeId cur = node;
+        while (!cur.IsNone && arena.IsAlive(cur))
         {
-            Rebuild(restart: change.Property == SplashStyleProperty);
+            if (arena.GetTag(cur) == ElementTag.Root)
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
+    }
+
+    private RenderFramePipeline? ResolveTargetPipeline(NodeArena arena)
+    {
+        if (Pipeline is { } explicitPipeline)
+        {
+            return explicitPipeline;
+        }
+        if (VelaUiHost.Windows is { } windows)
+        {
+            foreach (WowUI.Desktop.WowUIDesktopSession open in windows.OpenWindows)
+            {
+                if (!open.IsClosed && ReferenceEquals(open.Arena, arena))
+                {
+                    return open.Pipeline;
+                }
+            }
+        }
+        if (VelaUiHost.MainSession is { IsClosed: false } main && ReferenceEquals(main.Arena, arena))
+        {
+            return main.Pipeline;
+        }
+        return null;
+    }
+
+    private void UploadCurrentFrame(NodeId imageNode)
+    {
+        if (_mountedArena is not { } arena || !arena.IsAlive(imageNode) || !IsVisible || !IsAttachedToRoot(arena, imageNode))
+        {
+            return;
+        }
+
+        RenderFramePipeline? pipeline = ResolveTargetPipeline(arena);
+        if (_attachedPipeline is not null && !ReferenceEquals(_attachedPipeline, pipeline))
+        {
+            ClearImageFromPipeline(imageNode);
+        }
+        if (pipeline is null)
+        {
+            return;
+        }
+
+        LayoutRect box = arena.GetBoxModel(imageNode).BorderBox;
+        int targetW = Math.Clamp((int)MathF.Round(box.Width > 0f ? box.Width : (float)Width), 1, 1200);
+        int targetH = Math.Clamp(
+            (int)MathF.Round(box.Height > 0f ? box.Height : targetW * (SplashRenderer.Height / SplashRenderer.Width)),
+            1,
+            680);
+
+        double elapsedMs = Stopwatch.GetElapsedTime(_startedAt).TotalMilliseconds % SplashSimulation.CycleMs;
+        DecodedImage? decoded;
+        lock (_gate)
+        {
+            if (_renderer is null)
+            {
+                return;
+            }
+            SplashFrame frame = _simulation.At(elapsedMs);
+            decoded = _renderer.RenderToImage(frame, targetW, targetH);
+        }
+
+        if (decoded is not null)
+        {
+            pipeline.SetNodeImage(imageNode, _imageKey, decoded, ImageFit.Contain, ImageSampling.Linear);
+            _attachedPipeline = pipeline;
         }
     }
 
-    /// <inheritdoc />
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    private void RebuildRendererLocked(string? style, string? themeId, string? accent, bool systemPrefersDark)
     {
-        base.OnAttachedToVisualTree(e);
-        ActualThemeVariantChanged += OnActualThemeVariantChanged;
-        Rebuild(restart: true);
-        _animating = true;
-        RequestNextFrame();
+        SplashRenderer? next = null;
+        try
+        {
+            SplashPalette palette = SplashPalette.Resolve(themeId, accent, systemPrefersDark);
+            next = SplashRenderer.Create(
+                style ?? string.Empty,
+                palette,
+                SplashStrings.Load(),
+                SplashResources.Create(CultureInfo.CurrentUICulture));
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Preview renderer failed");
+        }
+        _renderer?.Dispose();
+        _renderer = next;
     }
 
-    /// <inheritdoc />
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    private void ClearImageFromPipeline(NodeId imageNode)
     {
-        base.OnDetachedFromVisualTree(e);
-        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
-        _animating = false;
+        if (_attachedPipeline is { } pipeline)
+        {
+            pipeline.ClearNodeImage(imageNode);
+            pipeline.Images.Unregister(_imageKey);
+            _attachedPipeline = null;
+        }
+    }
+
+    private void DisposeRenderer()
+    {
         lock (_gate)
         {
             _renderer?.Dispose();
@@ -131,90 +391,25 @@ public sealed class SplashPreview : Control
         }
     }
 
-    /// <summary>「跟随系统」时系统明暗翻转,预览跟着换配色。</summary>
-    private void OnActualThemeVariantChanged(object? sender, EventArgs e) => Rebuild(restart: false);
-
-    private void Rebuild(bool restart)
+    private void InitializeSignals(ReactiveScheduler scheduler)
     {
-        if (VisualRoot is null)
-        {
-            return;
-        }
-        SplashRenderer? next = null;
-        try
-        {
-            var palette = SplashPalette.Resolve(ThemeId, AccentColor, ActualThemeVariant != ThemeVariant.Light);
-            next = SplashRenderer.Create(SplashStyle ?? "", palette, SplashStrings.Load(), SplashResources.Create(CultureInfo.CurrentUICulture));
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning(ex, "Preview renderer failed");
-        }
-        lock (_gate)
-        {
-            _renderer?.Dispose();
-            _renderer = next;
-        }
-        if (restart)
-        {
-            _startedAt = Stopwatch.GetTimestamp();
-        }
-        InvalidateVisual();
+        _splashStyleSig = new Signal<string?>(_splashStyle, scheduler);
+        _themeIdSig = new Signal<string?>(_themeId, scheduler);
+        _accentColorSig = new Signal<string?>(_accentColor, scheduler);
+        _widthSig = new Signal<double>(_width, scheduler);
+        _heightSig = new Signal<double?>(_height, scheduler);
+        _isVisibleSig = new Signal<bool>(_isVisible, scheduler);
+        _pipelineSig = new Signal<RenderFramePipeline?>(_pipeline, scheduler);
     }
 
-    private void RequestNextFrame()
+    private void ClearSignals()
     {
-        if (!_animating || TopLevel.GetTopLevel(this) is not { } topLevel)
-        {
-            return;
-        }
-        topLevel.RequestAnimationFrame(_ =>
-        {
-            if (!_animating)
-            {
-                return;
-            }
-            if (IsEffectivelyVisible)
-            {
-                InvalidateVisual();
-            }
-            RequestNextFrame();
-        });
-    }
-
-    /// <summary>渲染线程上的那一次绘制。</summary>
-    private sealed class DrawOperation(SplashPreview owner, Rect bounds, SplashFrame frame) : ICustomDrawOperation
-    {
-        public Rect Bounds => bounds;
-
-        public bool HitTest(Point p) => false;
-
-        public bool Equals(ICustomDrawOperation? other) => false;
-
-        public void Render(ImmediateDrawingContext context)
-        {
-            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature)
-            {
-                return;
-            }
-            using ISkiaSharpApiLease lease = feature.Lease();
-            SKCanvas canvas = lease.SkCanvas;
-            lock (owner._gate)
-            {
-                if (owner._renderer is not { } renderer)
-                {
-                    return;
-                }
-                canvas.Save();
-                float scale = (float)(bounds.Width / SplashRenderer.Width);
-                canvas.Scale(scale);
-                renderer.Render(canvas, frame);
-                canvas.Restore();
-            }
-        }
-
-        public void Dispose()
-        {
-        }
+        _splashStyleSig = null;
+        _themeIdSig = null;
+        _accentColorSig = null;
+        _widthSig = null;
+        _heightSig = null;
+        _isVisibleSig = null;
+        _pipelineSig = null;
     }
 }

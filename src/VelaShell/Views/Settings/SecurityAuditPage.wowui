@@ -1,0 +1,500 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "SecurityAuditPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SecurityAuditPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-section-title">{RecordingSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AutoRecordLabel}</text>
+          <text class="set-row-desc">{AutoRecordDesc}</text>
+        </div>
+        <ArcSwitch Checked={RecordProductionSessions} Size={ArcControlSize.Small} OnChange={OnRecordProductionChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{MaskCapturesLabel}</text>
+          <text class="set-row-desc">{MaskCapturesDesc}</text>
+        </div>
+        <ArcSwitch Checked={MaskSecretsInCaptures} Size={ArcControlSize.Small} OnChange={OnMaskSecretsInCapturesChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{RecordingCenterLabel}</text>
+          <text class="set-row-desc">{RecordingCenterDesc}</text>
+        </div>
+        <ArcButton Text={OpenPlayerLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleOpenRecordingPlayer} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{AuditLogSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AuditLogViewerLabel}</text>
+          <text class="set-row-desc">{AuditLogViewerDesc}</text>
+        </div>
+        <ArcButton Text={OpenAuditLogLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleOpenAuditLog} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AuditLogRetentionLabel}</text>
+          <text class="set-row-desc">{AuditLogRetentionDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={AuditLogRetentionDays}
+                          Min={1m}
+                          Max={3650m}
+                          Step={30m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnAuditLogRetentionDaysChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{TrustSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ConfirmFirstFingerprintLabel}</text>
+          <text class="set-row-desc">{ConfirmFirstFingerprintDesc}</text>
+        </div>
+        <ArcSwitch Checked={ConfirmFirstFingerprint} Size={ArcControlSize.Small} OnChange={OnConfirmFirstFingerprintChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{BlockOnChangeLabel}</text>
+          <text class="set-row-desc">{BlockOnChangeDesc}</text>
+        </div>
+        <ArcSwitch Checked={BlockOnFingerprintChange} Size={ArcControlSize.Small} OnChange={OnBlockOnFingerprintChangeChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{KnownHostsSectionTitle}</text>
+      <text class="set-row-desc">{KnownHostsDesc}</text>
+
+      @if (HasKnownHosts) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{MaskAddressesLabel}</text>
+            <text class="set-row-desc">{MaskAddressesDesc}</text>
+          </div>
+          <ArcSwitch Checked={MaskKnownHostAddresses} Size={ArcControlSize.Small} OnChange={OnMaskKnownHostAddressesChanged} />
+        </div>
+
+        <div class="sec-list-box">
+          <scroll-view class="sec-list-scroll">
+            <div class="sec-list-inner">
+              @for (var row in KnownHostRows; key: row.Key) {
+                <div class="sec-list-row">
+                  <div class="sec-list-info">
+                    <div class="sec-list-head">
+                      <text class="sec-host-addr">{row.AddressText}</text>
+                      <text class="sec-meta-text">{row.KeyType}</text>
+                    </div>
+                    <text class="sec-fp-text">{row.Fingerprint}</text>
+                  </div>
+                  <ArcButton Text={DeleteLabel}
+                             Variant={ArcButtonVariant.Danger}
+                             Size={ArcControlSize.Small}
+                             OnClick={() => HandleRemoveKnownHost(row.Host)} />
+                </div>
+              }
+            </div>
+          </scroll-view>
+        </div>
+      } @else {
+        <text class="set-row-desc">{NoKnownHostsLabel}</text>
+      }
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{KnownHostsInteropLabel}</text>
+          <text class="set-row-desc">{KnownHostsInteropDesc}</text>
+        </div>
+        <div class="set-btn-row">
+          <ArcButton Text={KnownHostsImportLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     Disabled={HostTrustBusy}
+                     OnClick={HandleImportKnownHosts} />
+          <ArcButton Text={KnownHostsExportLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     Disabled={HostTrustBusy}
+                     OnClick={HandleExportKnownHosts} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{HashOnExportLabel}</text>
+          <text class="set-row-desc">{HashOnExportDesc}</text>
+        </div>
+        <ArcSwitch Checked={HashHostNamesOnExport} Size={ArcControlSize.Small} OnChange={OnHashHostNamesOnExportChanged} />
+      </div>
+
+      @if (HasHostTrustStatus) {
+        <text class="set-row-desc">{HostTrustStatusText}</text>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{HostCaSectionTitle}</text>
+      <text class="set-row-desc">{HostCaSectionDesc}</text>
+
+      @if (HasMarkers) {
+        <div class="sec-list-box">
+          <scroll-view class="sec-list-scroll">
+            <div class="sec-list-inner">
+              @for (var row in MarkerRows; key: row.Key) {
+                <div class="sec-list-row">
+                  <div class="sec-list-info">
+                    <div class="sec-list-head">
+                      <ArcBadge Text={row.KindText} Status={row.IsRevoked ? ArcStatus.Danger : ArcStatus.Info} />
+                      <text class="sec-host-addr">{row.Patterns}</text>
+                      <text class="sec-meta-text">{row.KeyType}</text>
+                    </div>
+                    <text class="sec-fp-text">{row.Fingerprint}</text>
+                    @if (row.HasComment) {
+                      <text class="sec-meta-text">{row.Comment}</text>
+                    }
+                  </div>
+                  <ArcButton Text={DeleteLabel}
+                             Variant={ArcButtonVariant.Danger}
+                             Size={ArcControlSize.Small}
+                             OnClick={() => HandleRemoveMarker(row.Row)} />
+                </div>
+              }
+            </div>
+          </scroll-view>
+        </div>
+      } @else {
+        <text class="set-row-desc">{HostCaEmptyLabel}</text>
+      }
+
+      <div class="sec-ca-form" class:set-row-disabled={!HostTrustAvailable}>
+        <text class="set-row-label">{HostCaAddTitle}</text>
+        <ArcInput Value={NewMarkerPatterns}
+                  Placeholder="*.corp.example,!legacy.corp.example"
+                  Disabled={!HostTrustAvailable}
+                  Size={ArcControlSize.Small}
+                  OnChange={OnNewMarkerPatternsChanged} />
+        <text class="set-row-desc">{HostCaPatternsDesc}</text>
+        <ArcInput Value={NewMarkerPublicKey}
+                  Placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... host-ca@corp.example"
+                  Disabled={!HostTrustAvailable}
+                  Size={ArcControlSize.Small}
+                  OnChange={OnNewMarkerPublicKeyChanged} />
+        <text class="set-row-desc">{HostCaKeyDesc}</text>
+        <div class="sec-ca-submit">
+          <div class="sec-ca-comment">
+            <ArcInput Value={NewMarkerComment}
+                      Placeholder={HostCaCommentPlaceholder}
+                      Disabled={!HostTrustAvailable}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnNewMarkerCommentChanged} />
+          </div>
+          <ArcButton Text={HostCaAddLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     Disabled={!HostTrustAvailable || HostTrustBusy}
+                     OnClick={HandleAddMarker} />
+        </div>
+        @if (HasAddMarkerError) {
+          <text class="sec-error-text">{AddMarkerError}</text>
+        }
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{ExternalLaunchSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AllowExternalLaunchLabel}</text>
+          <text class="set-row-desc">{AllowExternalLaunchDesc}</text>
+        </div>
+        <ArcSwitch Checked={AllowExternalLaunch} Size={ArcControlSize.Small} OnChange={OnAllowExternalLaunchChanged} />
+      </div>
+
+      @if (AllowExternalLaunch) {
+        <div class="sec-sub-group">
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{ConfirmExternalLaunchLabel}</text>
+              <text class="set-row-desc">{ConfirmExternalLaunchDesc}</text>
+            </div>
+            <ArcSwitch Checked={ConfirmExternalLaunch} Size={ArcControlSize.Small} OnChange={OnConfirmExternalLaunchChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{RegisterProtocolsLabel}</text>
+              <text class="set-row-desc">{RegisterProtocolsDesc}</text>
+            </div>
+            <ArcSwitch Checked={RegisterUrlProtocols} Size={ArcControlSize.Small} OnChange={OnRegisterUrlProtocolsChanged} />
+          </div>
+
+          @if (HasTrustedLaunchTargets) {
+            <div class="set-row">
+              <div class="set-row-info">
+                <text class="set-row-label">{TrustedLaunchTargetsLabel}</text>
+                <text class="set-row-desc">{TrustedLaunchTargetsDesc}</text>
+              </div>
+              <div class="set-btn-row">
+                <ArcBadge Text={TrustedLaunchTargetCountText} Status={ArcStatus.Default} />
+                <ArcButton Text={ClearTrustedLaunchTargetsLabel}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleClearTrustedLaunchTargets} />
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="sec-alerts-title">{AlertsSectionTitle}</text>
+
+      <div class="set-row">
+        <text class="set-row-label">{AlertInAppLabel}</text>
+        <ArcSwitch Checked={AlertInApp} Size={ArcControlSize.Small} OnChange={OnAlertInAppChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AlertSoundLabel}</text>
+          <text class="set-row-desc">{AlertSoundDesc}</text>
+        </div>
+        <ArcSwitch Checked={AlertSound} Size={ArcControlSize.Small} OnChange={OnAlertSoundChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">Webhook</text>
+          <text class="set-row-desc">{WebhookDesc}</text>
+        </div>
+        <ArcSwitch Checked={AlertWebhook} Size={ArcControlSize.Small} OnChange={OnAlertWebhookChanged} />
+      </div>
+
+      @if (AlertWebhook) {
+        <div class="set-field-block">
+          <text class="set-row-label">Webhook URL</text>
+          <ArcInput Value={WebhookUrl}
+                    Placeholder="https://example.com/hooks/velashell"
+                    Size={ArcControlSize.Small}
+                    OnChange={OnWebhookUrlChanged} />
+          <text class="set-row-desc">{WebhookPayloadDesc}</text>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.sec-sub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.sec-alerts-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Info};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-disabled {
+  opacity: 0.55;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-btn-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-num-sm {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.sec-list-box {
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.sec-list-scroll {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.sec-list-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.sec-list-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  gap: 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.sec-list-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.sec-list-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sec-host-addr {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.sec-meta-text {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.sec-fp-text {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.sec-ca-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sec-ca-submit {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.sec-ca-comment {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.sec-error-text {
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+</style>

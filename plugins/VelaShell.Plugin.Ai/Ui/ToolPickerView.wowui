@@ -1,0 +1,198 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiToolPickerView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ToolPickerView() {
+  return (
+    <div class="ai-tp-root">
+      <div class="ai-tp-rail">
+        <ArcTabs Items={NavTabItems}
+                 ActiveKey={ActivePageKey}
+                 Variant={ArcTabsVariant.Pill}
+                 Orientation={ArcTabsOrientation.Vertical}
+                 Size={ArcControlSize.Small}
+                 OnChange={SelectPageKey} />
+      </div>
+
+      <div class="ai-tp-main">
+        <div class="ai-tp-header">
+          <div class="ai-tp-title-col">
+            <text class="ai-tp-title">{PageTitle}</text>
+            <text class="ai-tp-desc">{PageDescription}</text>
+          </div>
+          @if (IsMcpPage) {
+            <ArcButton Text={AddServerLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Primary}
+                       Icon={ArcIconName.Plus}
+                       OnClick={OpenNewServer} />
+          }
+        </div>
+
+        <ArcInput Value={SearchQuery}
+                  Placeholder={SearchPlaceholder}
+                  Size={ArcControlSize.Small}
+                  PrefixIcon={ArcIconName.Search}
+                  AllowClear={true}
+                  OnChange={OnSearchChanged} />
+
+        <scroll-view class="ai-tp-scroll">
+          <div class="ai-tp-list">
+            @if (Rows.Count == 0) {
+              <text class="ai-tp-empty">{EmptyMessage}</text>
+            } @else {
+              @for (var row in Rows; key: row.Key) {
+                <div class="ai-tp-row">
+                  <div class="ai-tp-row-left">
+                    <ArcIcon Name={row.Icon} Size={14f} />
+                    <div class="ai-tp-row-copy">
+                      <text class="ai-tp-row-name">{row.Title}</text>
+                      @if (!string.IsNullOrEmpty(row.Subtitle)) {
+                        <text class="ai-tp-row-sub">{row.Subtitle}</text>
+                      }
+                    </div>
+                  </div>
+                  <div class="ai-tp-row-right">
+                    @if (!string.IsNullOrEmpty(row.ActionLabel)) {
+                      <ArcButton Text={row.ActionLabel ?? ""}
+                                 Size={ArcControlSize.Small}
+                                 Variant={ArcButtonVariant.Outline}
+                                 OnClick={() => TriggerRowAction(row.Key)} />
+                    }
+                    @if (row.HasToggle) {
+                      <ArcSwitch Checked={row.Enabled}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={(bool v) => ToggleRow(row.Key, v)} />
+                    }
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </scroll-view>
+
+        <text class="ai-tp-status">{StatusLine}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-tp-root {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-tp-rail {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  flex-shrink: 0;
+  min-height: 0px;
+  padding: {token.Space3};
+  background: {token.Surface};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-tp-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  padding: {token.Space4};
+  gap: {token.Space3};
+  min-width: 0px;
+  min-height: 0px;
+}
+
+.ai-tp-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-tp-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-tp-title {
+  font-size: {token.TypeLG};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-tp-desc,
+.ai-tp-status,
+.ai-tp-empty {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-tp-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.ai-tp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-tp-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderSubtle};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+}
+
+.ai-tp-row-left,
+.ai-tp-row-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-tp-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ai-tp-row-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ai-tp-row-sub {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

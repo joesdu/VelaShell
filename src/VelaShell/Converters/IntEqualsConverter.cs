@@ -1,17 +1,19 @@
 using System.Globalization;
-using Avalonia.Data.Converters;
 
 namespace VelaShell.Converters;
 
-/// <summary>当绑定的 int 等于转换器参数时为 true(用于驱动设置页的可见性)。</summary>
-public sealed class IntEqualsConverter : IValueConverter
+/// <summary>整型相等判定辅助（用于驱动设置页分页/选项卡可见性）。</summary>
+public static class IntEqualsConverter
 {
-    /// <summary>供在 XAML 中直接使用的共享单例。</summary>
-    public static readonly IntEqualsConverter Instance = new();
+    /// <summary>当 <paramref name="value" /> 等于 <paramref name="expected" /> 时返回 true。</summary>
+    public static bool Equals(int value, int expected) => value == expected;
 
-    /// <summary>当绑定的 int 等于从字符串参数解析出的 int 时返回 true。</summary>
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is int i && parameter is string s && int.TryParse(s, out int p) && i == p;
+    /// <summary>当 <paramref name="value" /> 等于解析后的字符串参数时返回 true。</summary>
+    public static bool Equals(int value, string? parameter) =>
+        parameter is not null
+        && int.TryParse(parameter, NumberStyles.Integer, CultureInfo.InvariantCulture, out int expected)
+        && value == expected;
 
-    /// <summary>反向转换不受支持,始终抛出 <see cref="NotSupportedException" />。</summary>
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    /// <summary><see cref="Equals(int, int)" /> 的兼容别名。</summary>
+    public static bool Convert(int value, int expected) => value == expected;
 }

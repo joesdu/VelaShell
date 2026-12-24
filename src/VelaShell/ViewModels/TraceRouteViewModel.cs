@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Resources;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -146,7 +146,7 @@ public sealed class TraceRouteViewModel : ReactiveObject, IDisposable
     /// <param name="service">链路追踪服务;为 null 时面板可见但无法启动(无头测试)。</param>
     /// <param name="geolocation">离线归属地查询;为 null 或库缺失时地图无落点,追踪不受影响。</param>
     /// <param name="rememberDatabasePath">用户选定数据库后的持久化回调。</param>
-    /// <param name="uiDispatcher">把回调切回 UI 线程的方式;默认走 Avalonia 调度器,测试可注入同步实现。</param>
+    /// <param name="uiDispatcher">把回调切回 UI 线程的方式;默认走宿主 UI 调度器,测试可注入同步实现。</param>
     public TraceRouteViewModel(
         ITraceRouteService? service,
         IIpGeolocationService? geolocation = null,
@@ -154,9 +154,8 @@ public sealed class TraceRouteViewModel : ReactiveObject, IDisposable
         Func<Action, Task>? uiDispatcher = null
     )
     {
-        // 调度做成可注入的接缝:无头单测里没有调度器泵消息,InvokeAsync 的回调永远不执行,
-        // 所有等待 UI 回调的断言都会卡到超时。
-        _toUi = uiDispatcher ?? (action => Dispatcher.UIThread.InvokeAsync(action).GetTask());
+        // 调度做成可注入的接缝:无头单测里没有调度器泵消息,可注入同步实现。
+        _toUi = uiDispatcher ?? VelaUiDispatcher.InvokeAsync;
         _service = service;
         _geolocation = geolocation;
         _rememberDatabasePath = rememberDatabasePath;

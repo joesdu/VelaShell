@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -20,7 +19,7 @@ namespace VelaShell.ViewModels;
 /// <param name="name">步骤显示名称,如"DNS 解析"。</param>
 public sealed class DiagnosticStepItemViewModel(int index, string name) : ReactiveObject
 {
-    private int Index { get; } = index;
+    internal int Index { get; } = index;
 
     private string Name { get; set; } = name;
 
@@ -441,13 +440,13 @@ public class ConnectionDiagnosticsViewModel : ReactiveObject
             var progress = new Progress<DiagnosticStepUpdate>(update =>
             {
                 // Progress<T> 回调已被封送回创建线程(UI);保险起见仍走 Dispatcher。
-                if (Dispatcher.UIThread.CheckAccess())
+                if (VelaUiDispatcher.CheckAccess())
                 {
                     Steps[update.Index].Apply(update);
                 }
                 else
                 {
-                    Dispatcher.UIThread.Post(() => Steps[update.Index].Apply(update));
+                    VelaUiDispatcher.Post(() => Steps[update.Index].Apply(update));
                 }
             });
             DiagnosticReport report = await _diagnosticsService.DiagnoseAsync(_profile, progress, cancellationToken);

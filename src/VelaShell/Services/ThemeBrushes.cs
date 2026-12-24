@@ -1,44 +1,49 @@
-using Avalonia;
-using Avalonia.Media;
-using Avalonia.Media.Immutable;
+using VelaShell.Controls.Themes;
+using WowUI.Style;
 
 namespace VelaShell.Services;
 
 /// <summary>
-/// 从应用资源里按令牌名取画刷,给那些**不是控件**、拿不到 <c>this.TryFindResource</c>
-/// 的地方用(静态配色服务、值转换器)。
+/// 从运行期 <see cref="VelaUiHost.ThemeState" /> 按令牌名读取当前主题颜色，
+/// 供非组件层的静态配色服务与 ViewModel 使用。
 /// </summary>
 /// <remarks>
-/// <para>
-/// 存在的理由:DESIGN.md 定的规则是"颜色一律由种子色派生的令牌给",而 C# 里几处
-/// 静态配色服务原先写死了 Dracula 色值 —— 切到 Sakura / GitHub Light 这类亮色主题后,
-/// 树上的状态圆点、标签强调条、同步通道徽章仍是暗色系配色,而且完全绕过了
-/// <c>UiThemeCatalogTests</c> 的对比度尺子。
-/// </para>
-/// <para>
-/// <b>每次调用现取,不缓存。</b>令牌值会随主题切换整体替换(见 <c>ThemeTokenApplier</c>),
-/// 缓存住就等于把第一个主题的颜色钉死。取一次资源是字典查找,开销可以忽略。
-/// </para>
-/// <para>
-/// 拿不到应用实例(无头单元测试、设计器)时回落到传入的默认色,并且回落用的是
-/// <see cref="ImmutableSolidColorBrush" /> —— 可变的 <see cref="SolidColorBrush" />
-/// 是 <c>AvaloniaObject</c>,带线程亲和性,谁先碰归谁,跨线程渲染会在合成阶段直接抛。
-/// </para>
+/// 每次调用现取、不缓存：令牌快照会随主题切换整体原子替换（见 <see cref="ThemeTokenApplier" />）。
 /// </remarks>
 public static class ThemeBrushes
 {
-    /// <summary>按令牌名取画刷;取不到时用 <paramref name="fallback" /> 造一个不可变画刷。</summary>
-    /// <param name="key">令牌名(如 <c>VelaStatusConnected</c>)。</param>
-    /// <param name="fallback">取不到令牌时的兜底颜色。</param>
-    /// <returns>画刷,永不为 null。</returns>
-    public static IBrush Resolve(string key, Color fallback)
+    /// <summary>尝试按令牌名读取当前主题的 <see cref="ColorRgba" />。</summary>
+    /// <param name="key">令牌名（如 <c>VelaStatusConnected</c>）。</param>
+    /// <param name="color">找到的颜色；未命中时为 <c>default</c>。</param>
+    /// <returns>是否命中。</returns>
+    public static bool TryGet(string key, out ColorRgba color)
     {
-        if (Application.Current is { } app
-            && app.Resources.TryGetResource(key, app.ActualThemeVariant, out object? value)
-            && value is IBrush brush)
+        if (string.IsNullOrEmpty(key))
         {
-            return brush;
+            color = default;
+            return false;
         }
-        return new ImmutableSolidColorBrush(fallback);
+        return VelaUiHost.ThemeState.Tokens.Peek().TryGetColor(key, out color);
     }
+
+    /// <summary>按令牌名读取当前主题色；未命中时回退至默认暗色主题令牌。</summary>
+    /// <param name="key">令牌名（如 <c>VelaAccent</c>）。</param>
+    /// <returns>解析到的颜色。</returns>
+    public static ColorRgba Get(string key)
+    {
+        if (TryGet(key, out ColorRgba color))
+        {
+            return color;
+        }
+        return !string.IsNullOrEmpty(key) && VelaThemeTokens.DefaultDark.TryGetColor(key, out ColorRgba fallback)
+            ? fallback
+            : default;
+    }
+
+    /// <summary>按令牌名读取当前主题色；取不到时返回 <paramref name="fallback" />。</summary>
+    /// <param name="key">令牌名（如 <c>VelaStatusConnected</c>）。</param>
+    /// <param name="fallback">取不到令牌时的兜底颜色。</param>
+    /// <returns>解析到的颜色。</returns>
+    public static ColorRgba Resolve(string key, ColorRgba fallback) =>
+        TryGet(key, out ColorRgba color) ? color : fallback;
 }

@@ -1,10 +1,7 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Threading;
 using VelaShell.Core.Data;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Desktop;
 
 namespace VelaShell.Services.MasterPassword;
 
@@ -14,7 +11,7 @@ namespace VelaShell.Services.MasterPassword;
 /// </summary>
 /// <remarks>
 /// 解锁框(<see cref="MasterPasswordDialogView" />)只在锁屏用不上时才弹:没有主窗口(headless 外壳),
-/// 或者此刻有模态框开着(锁屏在被禁用的主窗口上点不动)—— 后者只发生在解不了锁、用户选了先不解锁之后。
+/// 或者此刻有模态框开着(锁屏在被禁用的主窗口上点不动)。
 /// </remarks>
 public sealed class MasterPasswordPromptDialogService(
     Func<IMasterPasswordService?> service,
@@ -24,7 +21,7 @@ public sealed class MasterPasswordPromptDialogService(
 {
     /// <inheritdoc />
     public Task<bool> PromptUnlockAsync(CancellationToken cancellationToken) =>
-        Dispatcher.UIThread.InvokeAsync(ShowAsync);
+        VelaUiDispatcher.InvokeAsync(ShowAsync);
 
     private async Task<bool> ShowAsync()
     {
@@ -34,39 +31,38 @@ public sealed class MasterPasswordPromptDialogService(
         }
         if (lockScreenHost?.Invoke() is { } host && LockScreenUsable())
         {
-            return await host.WaitForLockScreenAsync() && !masterPassword.IsLocked;
+            bool unlocked = await host.WaitForLockScreenAsync();
+            return unlocked && !masterPassword.IsLocked;
         }
         if (Owner() is not { } owner)
         {
             return false;
         }
         var viewModel = new MasterPasswordDialogViewModel(masterPassword, MasterPasswordDialogMode.Unlock);
-        var dialog = new MasterPasswordDialogView { DataContext = viewModel };
-        bool done = await dialog.ShowDialog<bool>(owner);
+        bool done = await MasterPasswordDialogView.ShowAsync(viewModel, owner);
         if (viewModel.CompletionNotice is { } notice)
         {
-            notify?.Invoke(notice); // 忘记主密码:说明旧密钥留在哪、已存的密码要重输
+            notify?.Invoke(notice);
         }
         return done && !masterPassword.IsLocked;
     }
 
     /// <summary>主窗口在,而且没有模态框把它禁用着。</summary>
-    private static bool LockScreenUsable()
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main } desktop)
-        {
-            return false;
-        }
-        return !desktop.Windows.Any(w => !ReferenceEquals(w, main) && w.IsVisible && w.IsDialog);
-    }
+    private static bool LockScreenUsable() =>
+        VelaUiHost.MainSession is { IsClosed: false, HasActiveModalChild: false };
 
-    private static Window? Owner()
+    private static WowUIDesktopSession? Owner()
     {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+        if (VelaUiHost.Windows is { OpenWindows: { Count: > 0 } open })
         {
-            return null;
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                if (!open[i].IsClosed)
+                {
+                    return open[i];
+                }
+            }
         }
-        Window? active = desktop.Windows.FirstOrDefault(static w => w.IsActive && w.IsVisible);
-        return active ?? (desktop.MainWindow is { IsVisible: true } main ? main : null);
+        return VelaUiHost.MainSession is { IsClosed: false } main ? main : null;
     }
 }

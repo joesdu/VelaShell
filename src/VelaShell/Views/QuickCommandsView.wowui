@@ -1,0 +1,280 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "QuickCommandsView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component QuickCommandsView(
+  QuickCommandRunnerViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-qc">
+      <div class="vela-qc-target-bar">
+        <button class="vela-qc-target-btn" tabindex="0" onClick={ToggleTargetPicker}>
+          <LucideIcon IconKey="Icon.terminal" Size={12} Foreground={AccentColor} />
+          <text class="vela-qc-target-label">{TargetSummaryText}</text>
+          <LucideIcon IconKey={IsTargetPickerOpen ? "Icon.chevron-up" : "Icon.chevron-down"}
+                      Size={11}
+                      Foreground={MutedColor} />
+        </button>
+      </div>
+
+      @if (IsTargetPickerOpen) {
+        <div class="vela-qc-target-popover">
+          <div class="vela-qc-target-header">
+            <text class="vela-qc-target-title">{SelectTargetsLabel}</text>
+            <div class="vela-qc-target-actions">
+              <ArcButton Text={SelectAllLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         OnClick={SelectAllTargets} />
+              <ArcButton Text={ClearSelectionLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         OnClick={ClearTargetSelection} />
+            </div>
+          </div>
+          @if (!HasTargets) {
+            <text class="vela-qc-empty">{NoTargetsText}</text>
+          } @else {
+            <ArcScrollArea MaxHeightPx={180f}>
+              <div class="vela-qc-target-list">
+                @for (var target in TargetRows; key: target.Key) {
+                  <ArcCheckbox Checked={target.Target.IsSelected}
+                               Label={target.Target.DisplayName}
+                               Size={ArcControlSize.Small}
+                               OnChange={(bool val) => SetTargetSelected(target.Target, val)} />
+                }
+              </div>
+            </ArcScrollArea>
+          }
+        </div>
+      }
+
+      <div class="vela-qc-search">
+        <ArcInput Value={SearchQuery}
+                  Placeholder={SearchPlaceholder}
+                  Size={ArcControlSize.Small}
+                  AllowClear={true}
+                  PrefixIcon={ArcIconName.Search}
+                  OnChange={HandleSearchChange}
+                  OnClear={HandleSearchClear} />
+      </div>
+
+      <ArcScrollArea>
+        <div class="vela-qc-groups">
+          @for (var group in GroupRows; key: group.Key) {
+            <div class="vela-qc-group">
+              <button class="vela-qc-group-header" tabindex="0" onClick={() => ToggleGroupExpanded(group.Group)}>
+                <LucideIcon IconKey={group.Group.IsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                            Size={11}
+                            Foreground={TertiaryColor} />
+                <text class="vela-qc-group-name">{group.Group.Name}</text>
+                <ArcBadge Count={group.Commands.Count} Status={ArcStatus.Default} />
+              </button>
+              @if (group.Group.IsExpanded) {
+                <div class="vela-qc-cmd-list">
+                  @for (var cmd in group.Commands; key: cmd.Key) {
+                    <ArcTooltip Text={cmd.Command.CommandText} Placement={OverlayPlacement.Right}>
+                      <button class="vela-qc-cmd-item" tabindex="0" onClick={() => SendQuickCommand(cmd.Command)}>
+                        <div class="vela-qc-cmd-body">
+                          <text class="vela-qc-cmd-name">{cmd.Command.Name}</text>
+                          <div class="vela-qc-cmd-preview-row">
+                            <text class="vela-qc-cmd-preview">{cmd.Command.CommandPreview}</text>
+                            @if (cmd.Command.IsMultiline) {
+                              <ArcBadge Text={cmd.Command.MoreLinesText} Status={ArcStatus.Default} />
+                            }
+                          </div>
+                        </div>
+                        <LucideIcon IconKey="Icon.send" Size={12} Foreground={AccentColor} />
+                      </button>
+                    </ArcTooltip>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </ArcScrollArea>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-qc {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  background: {token.SurfaceMuted};
+}
+
+.vela-qc-target-bar {
+  display: flex;
+  flex-direction: row;
+  padding: 6px 8px 4px 8px;
+  flex-shrink: 0;
+}
+
+.vela-qc-target-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  height: 24px;
+  padding: 0px 8px;
+  gap: 6px;
+  background: {token.Surface};
+  border-width: {token.EdgeWidth};
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+
+  &:hover {
+    border-color: {token.BorderStrong};
+  }
+}
+
+.vela-qc-target-label {
+  flex-grow: 1;
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-qc-target-popover {
+  display: flex;
+  flex-direction: column;
+  margin: 0px 8px 6px 8px;
+  padding: 8px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-qc-target-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vela-qc-target-title {
+  font-size: 11px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-qc-target-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-qc-target-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-qc-empty {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-qc-search {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 8px 5px 8px;
+  flex-shrink: 0;
+}
+
+.vela-qc-groups {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 6px 6px 4px;
+  gap: 2px;
+}
+
+.vela-qc-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-qc-group-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 5px 7px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-qc-group-name {
+  flex-grow: 1;
+  font-size: 10px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+}
+
+.vela-qc-cmd-list {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0px;
+  gap: 2px;
+}
+
+.vela-qc-cmd-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 8px;
+  gap: 8px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-qc-cmd-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-qc-cmd-name {
+  font-size: 11px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-qc-cmd-preview-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-qc-cmd-preview {
+  flex-grow: 1;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  color: {token.Accent};
+}
+</style>

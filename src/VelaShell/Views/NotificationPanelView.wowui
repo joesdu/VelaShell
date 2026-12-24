@@ -1,0 +1,327 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "NotificationPanelView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component NotificationPanelView(
+  NotificationPanelViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-notify-card"
+         style:translateX={OffsetX}
+         style:translateY={OffsetY}
+         onPointerMove={HandleDragMove}
+         onPointerUp={HandleDragEnd}
+         onPointerCancel={HandleDragEnd}>
+      <div class="vela-notify-header" onPointerDown={HandleDragStart}>
+        <div class="vela-notify-title-group">
+          <LucideIcon IconKey="Icon.bell" Size={12} Foreground={AccentColor} />
+          <text class="vela-notify-title">{TitleText}</text>
+          @if (HasUnread) {
+            <ArcBadge Count={UnreadCount} Status={ArcStatus.Info} Pill={true} />
+          }
+        </div>
+        <div class="vela-notify-tools">
+          <ArcTooltip Text={UnreadOnlyTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-notify-toggle"
+                    class:vela-notify-toggle-active={UnreadOnly}
+                    tabindex="0"
+                    onClick={ToggleUnreadOnly}>
+              <text class="vela-notify-toggle-text">{UnreadOnlyText}</text>
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={MarkAllReadTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-notify-icon-btn" tabindex="0" onClick={MarkAllRead}>
+              <LucideIcon IconKey="Icon.circle-check" Size={12} Foreground={SecondaryColor} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={ClearAllTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-notify-icon-btn" tabindex="0" onClick={ClearAll}>
+              <LucideIcon IconKey="Icon.trash-2" Size={12} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={CloseTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-notify-icon-btn" tabindex="0" onClick={ClosePanel}>
+              <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+        </div>
+      </div>
+
+      @if (IsEmpty) {
+        <div class="vela-notify-empty">
+          <text class="vela-notify-empty-text">{EmptyHint}</text>
+        </div>
+      } @else {
+        <ArcScrollArea MaxHeightPx={440f}>
+          <div class="vela-notify-list">
+            @for (var item in Items; key: item.Id) {
+              <div class="vela-notify-row">
+                @if (item.IsUnread) {
+                  <div class="vela-notify-unread-bar" />
+                }
+                <div class="vela-notify-row-main">
+                  <button class="vela-notify-row-btn" tabindex="0" onClick={() => ActivateItem(item.Id)}>
+                    <div class="vela-notify-meta">
+                      <ArcBadge Text={item.KindBadge}
+                                Status={item.IsHighlighted ? ArcStatus.Warning : ArcStatus.Info}
+                                Variant={item.IsHighlighted ? ArcBadgeVariant.Outline : ArcBadgeVariant.Subtle} />
+                      <text class="vela-notify-time">{item.RelativeTime}</text>
+                      @if (item.HasSource) {
+                        <text class="vela-notify-source">{item.SourceText}</text>
+                      }
+                    </div>
+                    <text class="vela-notify-item-title" class:vela-notify-item-unread={item.IsUnread}>{item.Title}</text>
+                    @if (item.HasBody) {
+                      <text class="vela-notify-item-body">{item.Body}</text>
+                    }
+                    @if (item.HasLink) {
+                      <div class="vela-notify-link-row">
+                        @if (item.HasLinkHost) {
+                          <text class="vela-notify-link-host">{item.LinkHost}</text>
+                        }
+                        <div class="vela-notify-link-action">
+                          <text class="vela-notify-link-label">{item.LinkLabel}</text>
+                          <LucideIcon IconKey="Icon.chevron-right" Size={12} Foreground={AccentColor} />
+                        </div>
+                      </div>
+                    }
+                  </button>
+                  @if (item.HasSecondaryLink) {
+                    <button class="vela-notify-secondary-btn" tabindex="0" onClick={() => ActivateSecondary(item.Id)}>
+                      <text class="vela-notify-secondary-text">{item.SecondaryLinkLabel}</text>
+                    </button>
+                  }
+                </div>
+                <ArcTooltip Text={RemoveTip} Placement={OverlayPlacement.Left}>
+                  <button class="vela-notify-icon-btn" tabindex="0" onClick={() => RemoveItem(item.Id)}>
+                    <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+                  </button>
+                </ArcTooltip>
+              </div>
+            }
+          </div>
+        </ArcScrollArea>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-notify-card {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
+  overflow: hidden;
+}
+
+.vela-notify-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-notify-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-notify-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-notify-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.vela-notify-toggle {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0px 6px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-notify-toggle-active {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-notify-toggle-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-notify-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-notify-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 12px;
+}
+
+.vela-notify-empty-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-notify-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-notify-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 10px 12px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-notify-unread-bar {
+  width: 2px;
+  align-self: stretch;
+  background: {token.Accent};
+  border-radius: {token.RadiusXS};
+  flex-shrink: 0;
+}
+
+.vela-notify-row-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-notify-row-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  background: transparent;
+}
+
+.vela-notify-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-notify-time {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-notify-source {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-notify-item-title {
+  font-size: {token.TypeBase};
+  color: {token.TextSecondary};
+
+  &.vela-notify-item-unread {
+    color: {token.Foreground};
+    font-weight: {token.WeightMedium};
+  }
+}
+
+.vela-notify-item-body {
+  font-size: {token.TypeSM};
+  color: {token.TextMuted};
+}
+
+.vela-notify-link-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-notify-link-host {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-notify-link-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-notify-link-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-notify-secondary-btn {
+  display: flex;
+  align-self: flex-start;
+  background: transparent;
+}
+
+.vela-notify-secondary-text {
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+</style>

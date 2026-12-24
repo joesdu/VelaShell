@@ -1,0 +1,158 @@
+@namespace VelaShell.Controls;
+@inherits ArcComponentBase
+@stylekey "IconPickerField"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component IconPickerField(
+  string? Value = null,
+  string? DefaultIconKey = null,
+  string? EmptyText = null,
+  Action<string?>? OnValueChanged = null
+) {
+  return (
+    <div class="vela-icon-picker-host">
+      <button ref={_triggerNode}
+              class="vela-icon-field"
+              class:vela-icon-field-open={IsOpen}
+              tabindex="0"
+              onClick={HandleTriggerClick}>
+        @if (!string.IsNullOrEmpty(DisplayIconKey)) {
+          <LucideIcon IconKey={DisplayIconKey}
+                      Size={14d}
+                      Foreground={DisplayIconForeground} />
+        }
+        <text class="vela-icon-value"
+              class:vela-icon-value-empty={!HasChosenIcon}>{DisplayLabel}</text>
+        <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
+      </button>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-icon-picker-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-icon-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0px 10px;
+  background: {token.Surface};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+
+  &:hover {
+    border-color: {token.BorderStrong};
+  }
+
+  &.vela-icon-field-open,
+  &:focus-visible {
+    border-color: {token.Accent};
+  }
+}
+
+.vela-icon-value {
+  flex-grow: 1;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+
+  &.vela-icon-value-empty {
+    color: {token.TextMuted};
+  }
+}
+
+.vela-icon-popover {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  padding: 12px;
+  gap: 10px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 6px;
+  box-shadow: {token.ShadowFloating};
+}
+
+.vela-icon-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vela-icon-divider {
+  height: 1px;
+  background: {token.Border};
+}
+
+.vela-icon-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &.vela-icon-cell-current {
+    border-width: 2px;
+    border-color: {token.Foreground};
+    color: {token.Accent};
+  }
+
+  &:focus-visible {
+    border-width: 2px;
+    border-color: {token.Accent};
+  }
+}
+
+.vela-icon-default-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0px 10px;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: {token.TextMuted};
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:disabled {
+    border-color: {token.Border};
+    color: {token.TextMuted};
+    opacity: 0.45;
+  }
+}
+</style>

@@ -1,13 +1,11 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Logging;
 using VelaShell.PluginSdk.Versioning;
 using VelaShell.Services.Update;
+using WowUI.Platform.Abstractions;
 
 namespace VelaShell.Services;
 
@@ -127,8 +125,8 @@ public class UpdateService : IUpdateService
         }
         try
         {
-            bool includePreRelease = string.Equals(
-                await _channelProvider(), "preview", StringComparison.OrdinalIgnoreCase);
+            string channel = await _channelProvider();
+            bool includePreRelease = string.Equals(channel, "preview", StringComparison.OrdinalIgnoreCase);
             UpdateManifest? manifest = await _source.GetLatestManifestAsync(includePreRelease);
             if (manifest == null
                 || !SemanticVersion.TryParse(manifest.Version, out SemanticVersion latest)
@@ -536,12 +534,12 @@ public class UpdateService : IUpdateService
         }
     }
 
-    /// <summary>默认的重启前关闭动作:走 Avalonia 生命周期正常退出,拿不到时硬退。</summary>
+    /// <summary>默认的重启前关闭动作:请求主窗口按应用退出语义关闭,拿不到时硬退。</summary>
     private static void DefaultShutdown()
     {
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (VelaUiHost.MainSession is { IsClosed: false } main)
         {
-            Dispatcher.UIThread.Post(() => desktop.Shutdown());
+            VelaUiDispatcher.Post(() => main.TryClose(WindowCloseReason.ApplicationShutdown));
         }
         else
         {

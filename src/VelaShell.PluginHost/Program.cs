@@ -2,19 +2,23 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Reflection;
 using System.Text.Json;
-using Avalonia;
-using Avalonia.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Hosting;
 using VelaShell.PluginSdk.Rpc;
+using WowUI.ArcDesign;
+using WowUI.Desktop;
+using WowUI.Platform.Desktop;
 
 namespace VelaShell.PluginHost;
 
 /// <summary>
 /// 隔离插件宿主进程入口(设计稿 04):由主程序拉起,经环境变量携带管道名与一次性令牌,
 /// 连接 → 握手 → 装载插件(可收集 ALC)→ 应答激活/停用 → 随连接断开或父进程退出而终结。
-/// 主线程运行本进程内建的 Avalonia 派发循环 —— 插件用完整的 Avalonia 开自己的窗口
-/// (AXAML/样式/国际化/第三方组件包全可用);RPC 与插件逻辑在后台线程。
+/// 主线程运行本进程内建的 WowUI + ArcDesign 协调循环 —— 按需经 <see cref="IWowUIWindowManager" />
+/// 开独立插件窗口;RPC 与插件逻辑在后台线程。
 /// 一个进程恰好承载一个插件;进程退出即卸载,无程序集卸载残留。
 /// </summary>
 internal static class Program
@@ -23,7 +27,7 @@ internal static class Program
 
     /// <summary>
     /// worker 模式要装载的类型完整名(宿主经 <c>VELA_PLUGIN_WORKER_TYPE</c> 传入);普通隔离插件为 null。
-    /// worker 进程不建 Avalonia,也不按 <see cref="VelaPluginAttribute" /> 找入口。
+    /// worker 进程不建 WowUI,也不按 <see cref="VelaPluginAttribute" /> 找入口。
     /// </summary>
     internal static string? WorkerType { get; } = Environment.GetEnvironmentVariable("VELA_PLUGIN_WORKER_TYPE");
 
@@ -31,7 +35,7 @@ internal static class Program
     internal static bool IsWorker => WorkerType is not null;
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         // 全部启动参数经环境变量传递(令牌不进命令行,避免进程列表泄漏)。
         string pipeName = Require("VELA_PLUGIN_PIPE");
@@ -47,62 +51,279 @@ internal static class Program
             WatchParent(parentPid);
         }
 
-        // ★ 管道先连,Avalonia 后建 —— 顺序不能反。
-        //
-        // 宿主给"进程启动 → 管道连上"留的是一段有限的窗口(见 PluginProcessClient.StartAsync)。
-        // 而 SetupWithoutStarting() 在 Linux 上要连 X11、初始化字体子系统:冷机器上光建
-        // fontconfig 缓存就能吃掉好几秒。它排在连接前面,那几秒全从连接窗口里扣 ——
-        // CI 的 ubuntu 作业上偶发的"连接超时"正是这么来的(机器越忙越容易撞上,
-        // 于是表现为"有时候又能过")。
-        //
-        // 连接是纯 IO,不碰 Avalonia,也就不必等谁:这里只**发起**连接,握手与其余 RPC
-        // 仍旧排在 Avalonia 就绪之后(它们会在派发线程上开窗口,那要求 Avalonia 已经建好)。
+        // ★ 管道先连,WowUI 宿主后建 —— 顺序不能反。
+        // 连接是纯 IO,不依赖 UI 线程:先发起异步连接,让宿主尽快拿到连入信号,
+        // 握手与其余 RPC 仍在 WowUI 协调循环就绪之后再开始执行。
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         Task connected = pipe.ConnectAsync(ConnectTimeoutMilliseconds);
         if (IsWorker)
         {
-            // worker 没有界面:不建 Avalonia,主线程直接跑 RPC 直到退出信号。
+            // worker 没有界面:不建 WowUI,主线程直接跑 RPC 直到退出信号。
             int workerExit = RunAsync(pipe, connected, token, pluginId, pluginVersion, entryPath, dataDirectory)
                 .GetAwaiter().GetResult();
             Environment.Exit(workerExit);
             return workerExit;
         }
 
-        // 内建 Avalonia:默认软件渲染 —— 插件面板是轻量界面,不值得每个插件进程
-        // 各自映射一整套显卡驱动模块(GPU 后端单进程可多占 ~170MB 常驻)。
-        // 需要 GPU 的插件用 VELA_PLUGIN_GPU=1 放开。
-        AppBuilder builder = AppBuilder.Configure<PluginHostApp>().UsePlatformDetect();
-        if (Environment.GetEnvironmentVariable("VELA_PLUGIN_GPU") != "1")
-        {
-            // 三个平台各配一份:这条策略说的是"插件面板不值得为它映射一整套显卡驱动",
-            // 与操作系统无关,可原先只写了 Win32 那一份 —— Linux 与 macOS 上默认仍走
-            // GPU 后端。X11 尤其吃亏:探测 GLX/EGL 要开显示连接、枚举 FBConfig,
-            // 在 CI 的虚拟屏(xvfb + llvmpipe)上这一段能慢到秒级,而它换来的东西
-            // 恰恰是插件面板用不上的。
-            builder = builder
-                .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
-                .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
-                .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.Software] });
-        }
-        builder.SetupWithoutStarting();
+        // 无窗口主协调会话:无面板打开时不创建原生 OS 窗口、不初始化 GPU 后端,
+        // 既避免弹出空白窗口,也能在无显示服务的 CI 环境里稳定跑通纯后台插件;
+        // 插件调用 ShowPanelAsync 时再按需经 IWowUIWindowManager 打开真实原生窗口。
+        WowUIDesktopApplicationBuilder builder = WowUIDesktopApplication.CreateSlimBuilder(args);
+        builder.Window.Title = $"VelaShell Plugin Host ({pluginId})";
+        builder.Window.Headless = true;
+        builder.Window.AutoExitAfterFrames = 0;
+        builder.Window.IdleWaitMs = 25;
+        builder.UseArcDesign(static options => options.Theme = ArcThemeConfig.DarkDefault);
 
-        // RPC 与插件逻辑全部转后台;主线程专职跑派发循环直至退出信号。
-        Task<int> run = Task.Run(() => RunAsync(pipe, connected, token, pluginId, pluginVersion, entryPath, dataDirectory));
-        using var loopCancel = new CancellationTokenSource();
-        _ = run.ContinueWith(_ => loopCancel.Cancel(), TaskScheduler.Default);
-        try
-        {
-            Dispatcher.UIThread.MainLoop(loopCancel.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // 退出信号,正常路径。
-        }
-        int exitCode = run.IsCompletedSuccessfully ? run.Result : 1;
+        using WowUIDesktopApplication app = builder.Build();
+        // Build() 会为 Headless 自动填 3 帧退出阈值;这里由自定义协调循环接管生命周期。
+        app.Options.AutoExitAfterFrames = 0;
+
+        ILogger logger = app.Services.GetService<ILoggerFactory>()?.CreateLogger("VelaShell.PluginHost")
+            ?? NullLogger.Instance;
+
+        int exitCode = app.Run(coordinatorSession =>
+            RunCoordinatorLoop(
+                app,
+                coordinatorSession,
+                pipe,
+                connected,
+                token,
+                pluginId,
+                pluginVersion,
+                entryPath,
+                dataDirectory,
+                logger));
+
         // 硬退而不是 return:插件是第三方代码,可能起了前台线程;Main 返回后运行时会等它们,
-        // 进程于是赖着不走。派发循环都停了,这里没有任何理由再等谁。
+        // 进程于是赖着不走。协调循环都停了,这里没有任何理由再等谁。
         Environment.Exit(exitCode);
         return exitCode;
+    }
+
+    private static int RunCoordinatorLoop(
+        WowUIDesktopApplication app,
+        WowUIDesktopSession coordinatorSession,
+        NamedPipeClientStream pipe,
+        Task connected,
+        string token,
+        string pluginId,
+        string pluginVersion,
+        string entryPath,
+        string dataDirectory,
+        ILogger logger)
+    {
+        IWowUIWindowManager windowManager = app.Windows;
+        ArcConfigProvider themeProvider = app.Services.GetRequiredService<ArcConfigProvider>();
+
+        var nativeWindowsGate = new Lock();
+        var nativeSecondaryWindows = new List<INativeDesktopWindow>(2);
+
+        using var wakeEvent = new AutoResetEvent(false);
+        using var loopCancel = new CancellationTokenSource();
+
+        void WakeCoordinator()
+        {
+            try
+            {
+                wakeEvent.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            INativeDesktopWindow[]? snapshot = null;
+            lock (nativeWindowsGate)
+            {
+                if (nativeSecondaryWindows.Count > 0)
+                {
+                    snapshot = [.. nativeSecondaryWindows];
+                }
+            }
+            if (snapshot is not null)
+            {
+                for (int i = 0; i < snapshot.Length; i++)
+                {
+                    INativeDesktopWindow win = snapshot[i];
+                    if (!win.IsClosing)
+                    {
+                        win.PostWakeUp();
+                    }
+                }
+            }
+        }
+
+        void OnWindowOpened(WowUIDesktopSession opened)
+        {
+            if (ReferenceEquals(opened, coordinatorSession))
+            {
+                return;
+            }
+            opened.Scheduler.FrameWorkEnqueued += WakeCoordinator;
+            if (opened.Window is not HeadlessDesktopWindow)
+            {
+                lock (nativeWindowsGate)
+                {
+                    if (!nativeSecondaryWindows.Contains(opened.Window))
+                    {
+                        nativeSecondaryWindows.Add(opened.Window);
+                    }
+                }
+            }
+            WakeCoordinator();
+        }
+
+        void OnWindowClosed(WowUIDesktopSession closed)
+        {
+            if (ReferenceEquals(closed, coordinatorSession))
+            {
+                return;
+            }
+            closed.Scheduler.FrameWorkEnqueued -= WakeCoordinator;
+            if (closed.Window is not HeadlessDesktopWindow)
+            {
+                lock (nativeWindowsGate)
+                {
+                    nativeSecondaryWindows.Remove(closed.Window);
+                }
+            }
+            WakeCoordinator();
+        }
+
+        coordinatorSession.Scheduler.FrameWorkEnqueued += WakeCoordinator;
+        windowManager.WindowOpened += OnWindowOpened;
+        windowManager.WindowClosed += OnWindowClosed;
+
+        PluginHostApp.Attach(coordinatorSession, windowManager, themeProvider, WakeCoordinator, logger);
+
+        // RPC 与插件逻辑全部转后台;主线程专职跑派发与多窗口循环直至退出信号。
+        Task<int> run = Task.Run(() => RunAsync(pipe, connected, token, pluginId, pluginVersion, entryPath, dataDirectory));
+        _ = run.ContinueWith(
+            _ =>
+            {
+                try
+                {
+                    loopCancel.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // 协调循环已收尾。
+                }
+                WakeCoordinator();
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+        WaitHandle[] idleWaitHandles = [wakeEvent, loopCancel.Token.WaitHandle];
+        long lastTick = Stopwatch.GetTimestamp();
+
+        try
+        {
+            while (!loopCancel.IsCancellationRequested && !coordinatorSession.IsClosed)
+            {
+                int flushed = coordinatorSession.Scheduler.FlushFrame();
+
+                long now = Stopwatch.GetTimestamp();
+                double deltaMs = Math.Clamp(Stopwatch.GetElapsedTime(lastTick, now).TotalMilliseconds, 0.0, 50.0);
+                lastTick = now;
+
+                int secondaryActivity = windowManager.TickSecondaryWindows(deltaMs);
+
+                if (loopCancel.IsCancellationRequested)
+                {
+                    break;
+                }
+                if (flushed > 0 || coordinatorSession.Scheduler.HasPendingFrameActions)
+                {
+                    continue;
+                }
+
+                INativeDesktopWindow? activeNativeWindow = null;
+                bool anySecondaryNeedsFrame = false;
+                bool hasSecondaryWindows = false;
+
+                IReadOnlyList<WowUIDesktopSession> open = windowManager.OpenWindows;
+                for (int i = 0; i < open.Count; i++)
+                {
+                    WowUIDesktopSession session = open[i];
+                    if (ReferenceEquals(session, coordinatorSession) || session.IsClosed)
+                    {
+                        continue;
+                    }
+                    hasSecondaryWindows = true;
+                    if (activeNativeWindow is null && session.Window is not HeadlessDesktopWindow)
+                    {
+                        activeNativeWindow = session.Window;
+                    }
+                    if (!session.Window.IsMinimized && session.Window.LogicalWidth > 0f && session.Window.LogicalHeight > 0f)
+                    {
+                        if (session.Context.IsThemeInvalidated
+                            || session.Pipeline.NeedsFrame(
+                                session.Context.Root,
+                                session.Window.LogicalWidth,
+                                session.Window.LogicalHeight,
+                                session.Window.ScaleFactor))
+                        {
+                            anySecondaryNeedsFrame = true;
+                        }
+                    }
+                }
+
+                if (secondaryActivity > 0 || anySecondaryNeedsFrame)
+                {
+                    if (activeNativeWindow is not null)
+                    {
+                        if (OperatingSystem.IsWindows() && activeNativeWindow is Win32NativeWindow)
+                        {
+                            Win32NativeWindow.WaitForVsync();
+                        }
+                        else
+                        {
+                            _ = WaitHandle.WaitAny(idleWaitHandles, 8);
+                        }
+                    }
+                    continue;
+                }
+
+                if (activeNativeWindow is not null)
+                {
+                    int waitMs = Math.Clamp(app.Options.IdleWaitMs, 10, 50);
+                    _ = activeNativeWindow.WaitForEvents(waitMs);
+                }
+                else
+                {
+                    int waitMs = hasSecondaryWindows ? 16 : Timeout.Infinite;
+                    _ = WaitHandle.WaitAny(idleWaitHandles, waitMs);
+                }
+            }
+        }
+        finally
+        {
+            PluginHostApp.Detach(coordinatorSession);
+            coordinatorSession.Scheduler.FrameWorkEnqueued -= WakeCoordinator;
+            windowManager.WindowOpened -= OnWindowOpened;
+            windowManager.WindowClosed -= OnWindowClosed;
+
+            IReadOnlyList<WowUIDesktopSession> remaining = windowManager.OpenWindows;
+            for (int i = remaining.Count - 1; i >= 0; i--)
+            {
+                WowUIDesktopSession session = remaining[i];
+                if (!ReferenceEquals(session, coordinatorSession) && !session.IsClosed)
+                {
+                    session.Scheduler.FrameWorkEnqueued -= WakeCoordinator;
+                    session.Dispose();
+                }
+            }
+
+            lock (nativeWindowsGate)
+            {
+                nativeSecondaryWindows.Clear();
+            }
+        }
+
+        return run.IsCompletedSuccessfully ? run.Result : 1;
     }
 
     /// <summary>连接宿主管道的时限:管道在进程被拉起之前就已在监听,连不上就是宿主没了。</summary>
@@ -230,7 +451,7 @@ internal static class Program
         // 主题状态在激活流程前就会下发(宿主握手后立即推送),令牌那一半不依赖上下文。
         if (method == PluginRpc.ThemeTokens && Deserialize<ThemeTokensNotification>(payload) is { } theme)
         {
-            if (!IsWorker) // 令牌是给 Avalonia 资源的,worker 进程没有
+            if (!IsWorker) // 令牌是给 WowUI 主题系统的,worker 进程没有
             {
                 PluginHostThemeTokens.Apply(theme);
             }

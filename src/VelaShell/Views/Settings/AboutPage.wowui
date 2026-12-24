@@ -1,0 +1,395 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "AboutPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AboutPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <div class="ab-hero">
+        <div class="ab-logo-box">
+          <ArcIcon Name={ArcIconName.Terminal} Size={24f} />
+        </div>
+        <div class="ab-hero-info">
+          <text class="ab-app-name">VelaShell</text>
+          <div class="ab-version-row">
+            <text class="ab-version">{AppVersion}</text>
+            <ArcBadge Text={InDevelopmentLabel} Status={ArcStatus.Info} />
+          </div>
+        </div>
+      </div>
+
+      <text class="set-section-title">{SystemInfoTitle}</text>
+      <div class="ab-table">
+        <div class="ab-info-row">
+          <text class="ab-info-key">{FrameworkLabel}</text>
+          <text class="ab-info-val">{AboutFramework}</text>
+        </div>
+        <div class="ab-info-row">
+          <text class="ab-info-key">{RuntimeLabel}</text>
+          <text class="ab-info-val">{AboutRuntime}</text>
+        </div>
+        <div class="ab-info-row">
+          <text class="ab-info-key">{SshLibraryLabel}</text>
+          <text class="ab-info-val">{AboutSshLibrary}</text>
+        </div>
+        <div class="ab-info-row">
+          <text class="ab-info-key">{OperatingSystemLabel}</text>
+          <text class="ab-info-val">{AboutOs}</text>
+        </div>
+        <div class="ab-info-row ab-info-row-last">
+          <text class="ab-info-key">{ConfigPathLabel}</text>
+          <text class="ab-info-val">{AboutConfigPath}</text>
+        </div>
+      </div>
+
+      <div class="ab-actions">
+        @if (ShowStoreCheck) {
+          <ArcButton Text={CheckUpdatesLabel}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Loading={IsUpdating}
+                     OnClick={HandleStoreCheck} />
+        }
+        @if (ShowInAppUpdateControls) {
+          <ArcButton Text={CheckUpdatesLabel}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Loading={IsUpdating}
+                     OnClick={HandleCheckUpdates} />
+        }
+        @if (UpdateReady) {
+          <ArcButton Text={RestartToUpdateLabel}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Disabled={IsUpdating}
+                     OnClick={HandleRestartToUpdate} />
+        }
+        <ArcTooltip Text={ChangelogTip} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={ChangelogLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleChangelog} />
+        </ArcTooltip>
+        @if (ShowInAppUpdateControls) {
+          <ArcTooltip Text={RepairUpdateTip} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={RepairUpdateLabel}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={IsUpdating}
+                       OnClick={HandleRepairUpdate} />
+          </ArcTooltip>
+        }
+        <ArcButton Text={OpenLogsLabel}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Small}
+                   OnClick={HandleOpenLogs} />
+        <ArcTooltip Text={ExportDiagnosticsTip} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={ExportDiagnosticsLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     Loading={IsExportingDiagnostics}
+                     OnClick={HandleExportDiagnostics} />
+        </ArcTooltip>
+      </div>
+
+      @if (!string.IsNullOrEmpty(DiagnosticsStatus)) {
+        <text class="set-row-desc">{DiagnosticsStatus}</text>
+      }
+
+      @if (StoreUpdateAvailable) {
+        <div class="ab-store-install">
+          <text class="set-row-desc">{StoreWarningLabel}</text>
+          <ArcButton Text={StoreInstallLabel}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Disabled={IsUpdating}
+                     OnClick={HandleStoreInstall} />
+        </div>
+      }
+
+      @if (!string.IsNullOrEmpty(UpdateStatus)) {
+        <text class="set-row-desc">{UpdateStatus}</text>
+      }
+
+      <div class="set-sep" />
+
+      <div class="set-row-info">
+        <text class="set-section-title">{OpenSourceDepsTitle}</text>
+        <text class="set-row-desc">{OpenSourceDepsDesc}</text>
+      </div>
+
+      <div class="ab-table">
+        @for (var dep in DependencyRows; key: dep.Key) {
+          <div class="ab-dep-row">
+            <div class="ab-dep-left">
+              <div class="ab-dep-icon">
+                <ArcIcon Name={ArcIconName.Box} Size={13f} />
+              </div>
+              <ArcTooltip Text={dep.Url} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={dep.Name}
+                           Variant={ArcButtonVariant.Link}
+                           Size={ArcControlSize.Small}
+                           OnClick={() => OpenExternalUrl(dep.Url)} />
+              </ArcTooltip>
+            </div>
+            <ArcTooltip Text={ViewLicenseTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={dep.License}
+                         Variant={ArcButtonVariant.Link}
+                         Size={ArcControlSize.Small}
+                         OnClick={() => OpenExternalUrl(dep.LicenseUrl)} />
+            </ArcTooltip>
+          </div>
+        }
+      </div>
+
+      <div class="set-sep" />
+
+      <div class="set-row-info">
+        <text class="set-section-title">{ContributorsTitle}</text>
+        <text class="set-row-desc">{ContributorsDesc}</text>
+      </div>
+
+      <div class="ab-contributors">
+        @for (var c in ContributorRows; key: c.Handle) {
+          <ArcTooltip Text={c.Url} Placement={OverlayPlacement.Top}>
+            <button class="ab-contrib-item" tabindex="0" onClick={() => OpenExternalUrl(c.Url)}>
+              <ArcAvatar Initials={c.Initial}
+                         Name={c.Display}
+                         Size={ArcAvatarSize.MD} />
+              <text class="ab-contrib-name">{c.Display}</text>
+            </button>
+          </ArcTooltip>
+        }
+      </div>
+
+      <div class="ab-footer">
+        <text class="set-row-desc">{Tagline}</text>
+        <text class="set-row-desc">{Copyright}</text>
+        <text class="set-row-desc">{LicenseNotice}</text>
+        <text class="ab-free-notice">{FreeNotice}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.ab-hero {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.ab-logo-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: {token.RadiusSurface};
+  background: {token.Accent};
+  color: {token.AccentForeground};
+  flex-shrink: 0;
+}
+
+.ab-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ab-app-name {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ab-version-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ab-version {
+  font-size: {token.TypeSM};
+  color: {token.Accent};
+}
+
+.ab-table {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.ab-info-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 12px;
+  gap: 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.ab-info-row-last {
+  border-width: 0px;
+}
+
+.ab-info-key {
+  width: 124px;
+  flex-shrink: 0;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ab-info-val {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ab-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ab-store-install {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ab-dep-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.ab-dep-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ab-dep-icon {
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.ab-contributors {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ab-contrib-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 78px;
+  padding: 6px 4px;
+  gap: 6px;
+  border-width: 0px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.ab-contrib-name {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ab-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 8px 0px 0px 0px;
+}
+
+.ab-free-notice {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
+</style>

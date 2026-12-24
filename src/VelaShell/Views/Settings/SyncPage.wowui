@@ -1,0 +1,440 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "SyncPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SyncPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      @if (HasSync) {
+        <div class="sync-body">
+          <text class="sync-intro">{IntroText}</text>
+
+          <text class="set-section-title">{AccountSectionTitle}</text>
+
+          <div class="sync-guide-card">
+            <text class="sync-guide-title">{TokenGuideTitle}</text>
+            <text class="sync-guide-step">{TokenGuideStep1}</text>
+            <text class="sync-guide-step">{TokenGuideStep2}</text>
+            <text class="sync-guide-step">{TokenGuideStep3}</text>
+            <text class="set-row-desc">{TokenLocalOnly}</text>
+            <div class="sync-links-row">
+              <ArcTooltip Text={CreateTokenUrl} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={CreateTokenLinkLabel}
+                           Variant={ArcButtonVariant.Link}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleOpenCreateTokenLink} />
+              </ArcTooltip>
+              <ArcTooltip Text={WhatIsGistUrl} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={WhatIsGistLabel}
+                           Variant={ArcButtonVariant.Link}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleOpenWhatIsGistLink} />
+              </ArcTooltip>
+              <ArcTooltip Text={TokenDocsUrl} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={TokenDocsLabel}
+                           Variant={ArcButtonVariant.Link}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleOpenTokenDocsLink} />
+              </ArcTooltip>
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{EnableLabel}</text>
+              <text class="set-row-desc">{EnableDesc}</text>
+            </div>
+            <ArcSwitch Checked={Enabled} Size={ArcControlSize.Small} OnChange={OnEnabledChanged} />
+          </div>
+
+          <div class="set-field-block">
+            <text class="set-row-label">{TokenLabel}</text>
+            <text class="set-row-desc">{TokenDesc}</text>
+            <div class="sync-secret-row">
+              <div class="sync-secret-input">
+                <ArcPasswordField Value={TokenInput}
+                                  Placeholder={TokenPlaceholder}
+                                  Size={ArcControlSize.Small}
+                                  OnChange={OnTokenInputChanged} />
+              </div>
+              @if (HasSavedToken) {
+                <ArcBadge Text={SavedLabel} Status={ArcStatus.Success} />
+              }
+            </div>
+          </div>
+
+          <div class="set-field-block">
+            <text class="set-row-label">Gist Id</text>
+            <text class="set-row-desc">{GistIdDesc}</text>
+            <ArcInput Value={GistId}
+                      Placeholder={GistIdPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnGistIdChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{DeviceNameLabel}</text>
+              <text class="set-row-desc">{DeviceNameDesc}</text>
+            </div>
+            <div class="sync-input-md">
+              <ArcInput Value={DeviceName} Size={ArcControlSize.Small} OnChange={OnDeviceNameChanged} />
+            </div>
+          </div>
+
+          <div class="set-sep" />
+
+          <text class="set-section-title">{E2eSectionTitle}</text>
+
+          <div class="set-field-block">
+            <text class="set-row-desc">{E2eDesc}</text>
+            <div class="sync-secret-row">
+              <div class="sync-secret-input">
+                <ArcPasswordField Value={PassphraseInput}
+                                  Placeholder={PassphrasePlaceholder}
+                                  Size={ArcControlSize.Small}
+                                  OnChange={OnPassphraseInputChanged} />
+              </div>
+              @if (HasSavedPassphrase) {
+                <ArcBadge Text={SavedLabel} Status={ArcStatus.Success} />
+              }
+            </div>
+            @if (HasSavedPassphrase) {
+              <text class="set-row-desc">{E2eEnabledNotice}</text>
+            }
+          </div>
+
+          <div class="set-sep" />
+
+          <text class="set-section-title">{ScopeSectionTitle}</text>
+
+          <div class="set-row">
+            <text class="set-row-label">{ScopeAppSettingsLabel}</text>
+            <ArcSwitch Checked={SyncAppSettings} Size={ArcControlSize.Small} OnChange={OnSyncAppSettingsChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{ScopeProfilesLabel}</text>
+              <text class="set-row-desc">{ScopeProfilesDesc}</text>
+            </div>
+            <ArcSwitch Checked={SyncProfiles} Size={ArcControlSize.Small} OnChange={OnSyncProfilesChanged} />
+          </div>
+
+          <div class="set-row">
+            <text class="set-row-label">{ScopeSnippetsLabel}</text>
+            <ArcSwitch Checked={SyncSnippets} Size={ArcControlSize.Small} OnChange={OnSyncSnippetsChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{ScopeLayoutTemplatesLabel}</text>
+              <text class="set-row-desc">{ScopeLayoutTemplatesDesc}</text>
+            </div>
+            <ArcSwitch Checked={SyncLayoutTemplates} Size={ArcControlSize.Small} OnChange={OnSyncLayoutTemplatesChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{AutoSyncLabel}</text>
+              <text class="set-row-desc">{AutoSyncDesc}</text>
+            </div>
+            <ArcSwitch Checked={AutoSync} Size={ArcControlSize.Small} OnChange={OnAutoSyncChanged} />
+          </div>
+
+          <div class="set-sep" />
+
+          <text class="set-section-title">{ActionsSectionTitle}</text>
+
+          <div class="sync-actions-row">
+            <ArcButton Text={SaveConfigLabel}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Small}
+                       Disabled={IsBusy}
+                       OnClick={HandleSaveConfig} />
+            <ArcTooltip Text={SyncNowTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={SyncNowLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Loading={IsBusy}
+                         OnClick={HandleSyncNow} />
+            </ArcTooltip>
+            <ArcTooltip Text={PushOnlyTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={PushOnlyLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Disabled={IsBusy}
+                         OnClick={HandlePush} />
+            </ArcTooltip>
+            <ArcTooltip Text={PullOnlyTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={PullOnlyLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Disabled={IsBusy}
+                         OnClick={HandlePull} />
+            </ArcTooltip>
+          </div>
+
+          <text class="set-row-desc">{LastSyncText}</text>
+
+          @if (!string.IsNullOrEmpty(StatusText)) {
+            <text class="sync-status-text">{StatusText}</text>
+          }
+
+          <div class="set-sep" />
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-section-title">{HistorySectionTitle}</text>
+              <text class="set-row-desc">{HistoryDesc}</text>
+            </div>
+            <ArcButton Text={RefreshHistoryLabel}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={IsBusy}
+                       OnClick={HandleLoadRevisions} />
+          </div>
+
+          @if (HasRevisions) {
+            <div class="sync-rev-table">
+              <scroll-view class="sync-rev-scroll">
+                <div class="sync-rev-list">
+                  @for (var rev in RevisionRows; key: rev.Key) {
+                    <div class="sync-rev-row">
+                      <div class="sync-rev-info">
+                        <div class="sync-rev-head">
+                          <text class="sync-rev-device">{rev.DeviceName}</text>
+                          <text class="sync-rev-sha">{rev.ShortSha}</text>
+                        </div>
+                        <text class="sync-rev-meta">{rev.MetaText}</text>
+                      </div>
+                      <ArcButton Text={RestoreRevisionLabel}
+                                 Variant={ArcButtonVariant.Outline}
+                                 Size={ArcControlSize.Small}
+                                 Disabled={IsBusy}
+                                 OnClick={() => HandleRestoreRevision(rev.Revision)} />
+                    </div>
+                  }
+                </div>
+              </scroll-view>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.sync-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.sync-intro {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.sync-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: {token.RadiusPanel};
+  background: {token.SurfaceMuted};
+  border-width: 1px;
+  border-color: {token.Border};
+}
+
+.sync-guide-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+}
+
+.sync-guide-step {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.sync-links-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sync-secret-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-secret-input {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.sync-input-md {
+  width: 190px;
+  flex-shrink: 0;
+}
+
+.sync-actions-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-status-text {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Accent};
+}
+
+.sync-rev-table {
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.sync-rev-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.sync-rev-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sync-rev-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  gap: 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.sync-rev-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sync-rev-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-rev-device {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.sync-rev-sha {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.sync-rev-meta {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

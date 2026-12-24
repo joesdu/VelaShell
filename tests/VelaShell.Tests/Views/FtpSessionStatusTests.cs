@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -19,14 +18,6 @@ namespace VelaShell.Tests.Views;
 [TestCategory("FtpSessionStatus")]
 public sealed class FtpSessionStatusTests
 {
-    /// <summary>
-    /// 只为把 Avalonia 应用起起来:本用例全程在测试线程上跑,不往 UI 线程派发。
-    /// 会话按程序集缓存,返回值这里用不上。
-    /// </summary>
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(FtpSessionStatusTests).Assembly);
-
     [TestMethod]
     public async Task ConnectingFtp_TurnsTreeDotGreen_AndClosingTurnsItBack()
     {

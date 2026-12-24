@@ -1,0 +1,1792 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaResourceMonitorWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ResourceMonitorWindow() {
+  return (
+    <div class="vela-mon-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.activity"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={HostNameText} Placement={OverlayPlacement.Bottom}>
+          <div class="vela-mon-host-badge">
+            <div class="vela-mon-host-dot"
+                 style:background={IsAvailable ? StatusConnectedColor : StatusDisconnectedColor} />
+            <text class="vela-mon-host-name">{HostNameText}</text>
+          </div>
+        </ArcTooltip>
+        <ArcTooltip Text={PauseButtonTip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-mon-tb-action" tabindex="0" onClick={HandleTogglePause}>
+            <LucideIcon IconKey={IsPaused ? "Icon.play" : "Icon.pause"}
+                        Size={12d}
+                        Foreground={IsPaused ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-mon-subtitle-bar" onPointerDown={BeginHeaderDrag}>
+        <text class="vela-mon-subtitle">{HeaderSubtitleText}</text>
+      </div>
+
+      <div class="vela-mon-main">
+        <div class="vela-mon-sidebar">
+          <div class="vela-mon-nav-list">
+            <button class="vela-mon-nav-btn"
+                    class:vela-mon-nav-active={IsOverview}
+                    tabindex="0"
+                    onClick={() => HandleSelectPage("Overview")}>
+              <div class="vela-mon-nav-bar" style:background={IsOverview ? AccentColor : TransparentColor} />
+              <div class="vela-mon-nav-thumb">
+                <LucideIcon IconKey="Icon.layout-grid" Size={16d} Foreground={AccentColor} />
+              </div>
+              <div class="vela-mon-nav-info">
+                <text class="vela-mon-nav-title">{OverviewLabel}</text>
+                <text class="vela-mon-nav-sub">{HostNameText}</text>
+              </div>
+            </button>
+
+            <button class="vela-mon-nav-btn"
+                    class:vela-mon-nav-active={IsCpuPage}
+                    tabindex="0"
+                    onClick={() => HandleSelectPage("Cpu")}>
+              <div class="vela-mon-nav-bar" style:background={IsCpuPage ? ShellBlueColor : TransparentColor} />
+              <div class="vela-mon-nav-thumb">
+                <TimeSeriesChart Series={NavCpuSeries}
+                                 Revision={Revision}
+                                 Maximum={100d}
+                                 GridRows={0}
+                                 GridColumns={0}
+                                 Width={44d}
+                                 Height={28d} />
+              </div>
+              <div class="vela-mon-nav-info">
+                <text class="vela-mon-nav-title">{CpuLabel}</text>
+                <text class="vela-mon-nav-sub">{NavCpuSubText}</text>
+              </div>
+            </button>
+
+            @if (HasGpu) {
+              <button class="vela-mon-nav-btn"
+                      class:vela-mon-nav-active={IsGpuPage}
+                      tabindex="0"
+                      onClick={() => HandleSelectPage("Gpu")}>
+                <div class="vela-mon-nav-bar" style:background={IsGpuPage ? ShellMagentaColor : TransparentColor} />
+                <div class="vela-mon-nav-thumb">
+                  <TimeSeriesChart Series={NavGpuSeries}
+                                   Revision={Revision}
+                                   Maximum={100d}
+                                   GridRows={0}
+                                   GridColumns={0}
+                                   Width={44d}
+                                   Height={28d} />
+                </div>
+                <div class="vela-mon-nav-info">
+                  <text class="vela-mon-nav-title">{GpuLabel}</text>
+                  <text class="vela-mon-nav-sub">{NavGpuSubText}</text>
+                </div>
+              </button>
+            }
+
+            <button class="vela-mon-nav-btn"
+                    class:vela-mon-nav-active={IsMemoryPage}
+                    tabindex="0"
+                    onClick={() => HandleSelectPage("Memory")}>
+              <div class="vela-mon-nav-bar" style:background={IsMemoryPage ? ShellYellowColor : TransparentColor} />
+              <div class="vela-mon-nav-thumb">
+                <TimeSeriesChart Series={NavMemorySeries}
+                                 Revision={Revision}
+                                 Maximum={MemoryTotalBytes}
+                                 GridRows={0}
+                                 GridColumns={0}
+                                 Width={44d}
+                                 Height={28d} />
+              </div>
+              <div class="vela-mon-nav-info">
+                <text class="vela-mon-nav-title">{MemoryLabel}</text>
+                <text class="vela-mon-nav-sub">{NavMemorySubText}</text>
+              </div>
+            </button>
+
+            <button class="vela-mon-nav-btn"
+                    class:vela-mon-nav-active={IsDiskPage}
+                    tabindex="0"
+                    onClick={() => HandleSelectPage("Disk")}>
+              <div class="vela-mon-nav-bar" style:background={IsDiskPage ? ShellGreenColor : TransparentColor} />
+              <div class="vela-mon-nav-thumb">
+                <TimeSeriesChart Series={NavDiskSeries}
+                                 Revision={Revision}
+                                 Maximum={0d}
+                                 GridRows={0}
+                                 GridColumns={0}
+                                 Width={44d}
+                                 Height={28d} />
+              </div>
+              <div class="vela-mon-nav-info">
+                <text class="vela-mon-nav-title">{DiskLabel}</text>
+                <text class="vela-mon-nav-sub">{NavDiskSubText}</text>
+              </div>
+            </button>
+
+            <button class="vela-mon-nav-btn"
+                    class:vela-mon-nav-active={IsNetworkPage}
+                    tabindex="0"
+                    onClick={() => HandleSelectPage("Network")}>
+              <div class="vela-mon-nav-bar" style:background={IsNetworkPage ? ShellCyanColor : TransparentColor} />
+              <div class="vela-mon-nav-thumb">
+                <TimeSeriesChart Series={NavNetSeries}
+                                 Revision={Revision}
+                                 Maximum={0d}
+                                 GridRows={0}
+                                 GridColumns={0}
+                                 Width={44d}
+                                 Height={28d} />
+              </div>
+              <div class="vela-mon-nav-info">
+                <text class="vela-mon-nav-title">{NetworkLabel}</text>
+                <text class="vela-mon-nav-sub">{NavNetworkSubText}</text>
+              </div>
+            </button>
+          </div>
+
+          <div class="vela-mon-sidebar-foot">
+            <text class="vela-mon-col-label">{SampleIntervalLabel}</text>
+            <div class="vela-mon-seg-box">
+              <button class="vela-mon-seg-btn" class:vela-mon-seg-active={Is1S} tabindex="0" onClick={() => HandleSetInterval("1")}>
+                <text class="vela-mon-seg-text" class:vela-mon-seg-text-active={Is1S}>1s</text>
+              </button>
+              <button class="vela-mon-seg-btn" class:vela-mon-seg-active={Is2S} tabindex="0" onClick={() => HandleSetInterval("2")}>
+                <text class="vela-mon-seg-text" class:vela-mon-seg-text-active={Is2S}>2s</text>
+              </button>
+              <button class="vela-mon-seg-btn" class:vela-mon-seg-active={Is5S} tabindex="0" onClick={() => HandleSetInterval("5")}>
+                <text class="vela-mon-seg-text" class:vela-mon-seg-text-active={Is5S}>5s</text>
+              </button>
+              <button class="vela-mon-seg-btn" class:vela-mon-seg-active={Is10S} tabindex="0" onClick={() => HandleSetInterval("10")}>
+                <text class="vela-mon-seg-text" class:vela-mon-seg-text-active={Is10S}>10s</text>
+              </button>
+            </div>
+            <text class="vela-mon-hint">{HintText}</text>
+          </div>
+        </div>
+
+        <div class="vela-mon-content">
+          @if (IsStale) {
+            <div class="vela-mon-stale-wrap">
+              <div class="vela-mon-stale-pill">
+                <text class="vela-mon-stale-text">{StaleText}</text>
+              </div>
+            </div>
+          }
+
+          @if (!IsAvailable) {
+            <div class="vela-mon-empty-wrap">
+              <LucideIcon IconKey="Icon.square-activity" Size={28d} Foreground={MutedColor} />
+              <text class="vela-mon-card-sub">{UnavailableText}</text>
+            </div>
+          } @else {
+            <scroll-view class="vela-mon-scroll">
+              @if (IsOverview) {
+                <div class="vela-mon-overview-grid">
+                  <div class="vela-mon-card vela-mon-ov-card" class:vela-mon-ov-card-3={HasGpu}>
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.cpu" Size={14d} Foreground={ShellBlueColor} />
+                        <text class="vela-mon-card-title">{CpuLabel}</text>
+                      </div>
+                      <text class="vela-mon-card-val" style:color={ShellBlueColor}>{CpuText}</text>
+                    </div>
+                    <div class="vela-mon-plot">
+                      <TimeSeriesChart Series={OverviewCpuSeries}
+                                       Revision={Revision}
+                                       Maximum={100d}
+                                       GridColor={BorderColor}
+                                       Width={OverviewChartWidth}
+                                       Height={176d} />
+                      <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">100%</text>
+                      </div>
+                      <div class="vela-mon-axis-bl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{HistoryWindowText}</text>
+                      </div>
+                      <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{NowText}</text>
+                      </div>
+                    </div>
+                    <text class="vela-mon-meta">{CpuBreakdownText}</text>
+                  </div>
+
+                  @if (HasGpu) {
+                    <div class="vela-mon-card vela-mon-ov-card vela-mon-ov-card-3">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.microchip" Size={14d} Foreground={ShellMagentaColor} />
+                          <text class="vela-mon-card-title">{GpuLabel}</text>
+                          <text class="vela-mon-card-sub">{SelectedGpuLabel}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellMagentaColor}>{SelectedGpuUtilText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={OverviewGpuSeries}
+                                         Revision={Revision}
+                                         Maximum={100d}
+                                         GridColor={BorderColor}
+                                         Width={OverviewChartWidth}
+                                         Height={176d} />
+                        <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">100%</text>
+                        </div>
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                      <text class="vela-mon-meta">{NavGpuSubText}</text>
+                    </div>
+
+                    <div class="vela-mon-card vela-mon-ov-card vela-mon-ov-card-3">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.layers" Size={14d} Foreground={ShellCyanColor} />
+                          <text class="vela-mon-card-title">{SelectedGpuMemTitle}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellCyanColor}>{SelectedGpuMemPercentText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={OverviewGpuMemSeries}
+                                         Revision={Revision}
+                                         Maximum={SelectedGpuMemTotalBytes}
+                                         GridColor={BorderColor}
+                                         Width={OverviewChartWidth}
+                                         Height={176d} />
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                      <text class="vela-mon-meta">{SelectedGpuMemText}</text>
+                    </div>
+                  }
+
+                  <div class="vela-mon-card vela-mon-ov-card" class:vela-mon-ov-card-3={HasGpu}>
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.memory-stick" Size={14d} Foreground={ShellYellowColor} />
+                        <text class="vela-mon-card-title">{MemoryLabel}</text>
+                      </div>
+                      <text class="vela-mon-card-val" style:color={ShellYellowColor}>{MemoryText}</text>
+                    </div>
+                    <div class="vela-mon-plot">
+                      <TimeSeriesChart Series={OverviewMemorySeries}
+                                       Revision={Revision}
+                                       Maximum={MemoryTotalBytes}
+                                       GridColor={BorderColor}
+                                       Width={OverviewChartWidth}
+                                       Height={176d} />
+                      <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{NowText}</text>
+                      </div>
+                    </div>
+                    <text class="vela-mon-meta">{SwapText}</text>
+                  </div>
+
+                  <div class="vela-mon-card vela-mon-ov-card" class:vela-mon-ov-card-3={HasGpu}>
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.hard-drive" Size={14d} Foreground={ShellGreenColor} />
+                        <text class="vela-mon-card-title">{DiskLabel}</text>
+                      </div>
+                      <text class="vela-mon-card-val" style:color={ShellGreenColor}>{DiskThroughputText}</text>
+                    </div>
+                    <div class="vela-mon-plot">
+                      <TimeSeriesChart Series={OverviewDiskSeries}
+                                       Revision={Revision}
+                                       Maximum={0d}
+                                       GridColor={BorderColor}
+                                       Width={OverviewChartWidth}
+                                       Height={176d} />
+                      <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{NowText}</text>
+                      </div>
+                    </div>
+                    <text class="vela-mon-meta">{DiskThroughputText}</text>
+                  </div>
+
+                  <div class="vela-mon-card vela-mon-ov-card" class:vela-mon-ov-card-3={HasGpu}>
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.network" Size={14d} Foreground={ShellCyanColor} />
+                        <text class="vela-mon-card-title">{NetworkLabel}</text>
+                      </div>
+                      <text class="vela-mon-card-val" style:color={ShellCyanColor}>{NetThroughputText}</text>
+                    </div>
+                    <div class="vela-mon-plot">
+                      <TimeSeriesChart Series={OverviewNetSeries}
+                                       Revision={Revision}
+                                       Maximum={0d}
+                                       Mirrored={true}
+                                       GridColor={BorderColor}
+                                       MidlineColor={BorderSecondaryColor}
+                                       Width={OverviewChartWidth}
+                                       Height={176d} />
+                      <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{DownLabel}</text>
+                      </div>
+                      <div class="vela-mon-axis-bl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{UpLabel}</text>
+                      </div>
+                    </div>
+                    <text class="vela-mon-meta">{NetThroughputText}</text>
+                  </div>
+                </div>
+              } @else if (IsCpuPage) {
+                <div class="vela-mon-page">
+                  <div class="vela-mon-row-split">
+                    <div class="vela-mon-card vela-mon-grow">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.cpu" Size={14d} Foreground={ShellBlueColor} />
+                          <text class="vela-mon-card-title">{TotalUsageLabel}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellBlueColor}>{CpuText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={DetailCpuSeries}
+                                         Revision={Revision}
+                                         Maximum={100d}
+                                         GridColor={BorderColor}
+                                         Width={720d}
+                                         Height={156d} />
+                        <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">100%</text>
+                        </div>
+                        <div class="vela-mon-axis-bl" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{HistoryWindowText}</text>
+                        </div>
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                      <div class="vela-mon-legend-bar">
+                        <div class="vela-mon-legend-group">
+                          <div class="vela-mon-legend-item">
+                            <div class="vela-mon-dot-bar" style:background={ShellBlueColor} />
+                            <text class="vela-mon-legend">{TotalUsageLabel}</text>
+                          </div>
+                          <div class="vela-mon-legend-item">
+                            <div class="vela-mon-dot-bar" style:background={ShellCyanColor} />
+                            <text class="vela-mon-legend">{UserSpaceLabel}</text>
+                          </div>
+                          <div class="vela-mon-legend-item">
+                            <div class="vela-mon-dot-bar" style:background={ShellMagentaColor} />
+                            <text class="vela-mon-legend">{KernelSpaceLabel}</text>
+                          </div>
+                        </div>
+                        <text class="vela-mon-meta">{CpuBreakdownText}</text>
+                      </div>
+                    </div>
+
+                    <div class="vela-mon-card vela-mon-side-250">
+                      <text class="vela-mon-card-title">{HostNameText}</text>
+                      @if (HasCpuModel) {
+                        <text class="vela-mon-kv-val">{CpuModelText}</text>
+                      }
+                      <div class="vela-mon-kv-list">
+                        @for (var kv in CpuDetailItems; key: kv.Key) {
+                          <div class="vela-mon-kv-row">
+                            <text class="vela-mon-kv-key">{kv.Row.Key}</text>
+                            <text class="vela-mon-kv-val">{kv.Row.Value}</text>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.grid-3x3" Size={14d} Foreground={ShellBlueColor} />
+                        <text class="vela-mon-card-title">{LogicalProcessorsLabel}</text>
+                        <text class="vela-mon-card-sub">{CoreSubtitleText}</text>
+                      </div>
+                      <div class="vela-mon-chip-groups">
+                        <div class="vela-mon-chip-box">
+                          <button class="vela-mon-chip" class:vela-mon-chip-active={IsSortByIndex} tabindex="0" onClick={() => HandleSetCoreSort("Index")}>
+                            <text class="vela-mon-chip-text" class:vela-mon-chip-text-active={IsSortByIndex}>{SortByIndexLabel}</text>
+                          </button>
+                          <button class="vela-mon-chip" class:vela-mon-chip-active={IsSortByLoad} tabindex="0" onClick={() => HandleSetCoreSort("Load")}>
+                            <text class="vela-mon-chip-text" class:vela-mon-chip-text-active={IsSortByLoad}>{SortByLoadLabel}</text>
+                          </button>
+                        </div>
+                        <div class="vela-mon-chip-box">
+                          <button class="vela-mon-chip" class:vela-mon-chip-active={IsHeatView} tabindex="0" onClick={() => HandleSetCoreView("Heat")}>
+                            <text class="vela-mon-chip-text" class:vela-mon-chip-text-active={IsHeatView}>{ViewHeatLabel}</text>
+                          </button>
+                          <button class="vela-mon-chip" class:vela-mon-chip-active={IsSparkView} tabindex="0" onClick={() => HandleSetCoreView("Spark")}>
+                            <text class="vela-mon-chip-text" class:vela-mon-chip-text-active={IsSparkView}>{ViewSparkLabel}</text>
+                          </button>
+                          <button class="vela-mon-chip" class:vela-mon-chip-active={IsListView} tabindex="0" onClick={() => HandleSetCoreView("List")}>
+                            <text class="vela-mon-chip-text" class:vela-mon-chip-text-active={IsListView}>{ViewListLabel}</text>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    @if (IsHeatView) {
+                      <UsageHeatGrid Values={CorePercents}
+                                     Labels={CoreLabels}
+                                     Mode={CoreGridMode.HeatMap}
+                                     Revision={Revision}
+                                     SelectedIndex={SelectedCoreIndex}
+                                     MaxCellHeight={200d}
+                                     MaxCellWidth={360d}
+                                     Width={960d} />
+                      <div class="vela-mon-heat-legend">
+                        <text class="vela-mon-meta">{LoadLegendLabel}</text>
+                        <div class="vela-mon-heat-item">
+                          <div class="vela-mon-swatch" style:background={Heat1Color} />
+                          <text class="vela-mon-cell">&lt;10%</text>
+                        </div>
+                        <div class="vela-mon-heat-item">
+                          <div class="vela-mon-swatch" style:background={Heat2Color} />
+                          <text class="vela-mon-cell">10-30%</text>
+                        </div>
+                        <div class="vela-mon-heat-item">
+                          <div class="vela-mon-swatch" style:background={Heat3Color} />
+                          <text class="vela-mon-cell">30-60%</text>
+                        </div>
+                        <div class="vela-mon-heat-item">
+                          <div class="vela-mon-swatch" style:background={Heat4Color} />
+                          <text class="vela-mon-cell">60-85%</text>
+                        </div>
+                        <div class="vela-mon-heat-item">
+                          <div class="vela-mon-swatch" style:background={Heat5Color} />
+                          <text class="vela-mon-cell">&gt;85%</text>
+                        </div>
+                      </div>
+                    } @else if (IsSparkView) {
+                      <UsageHeatGrid Values={CorePercents}
+                                     Labels={CoreLabels}
+                                     Histories={CoreHistories}
+                                     Mode={CoreGridMode.Sparkline}
+                                     Revision={Revision}
+                                     SelectedIndex={SelectedCoreIndex}
+                                     MinCellHeight={48d}
+                                     MaxCellHeight={220d}
+                                     MinCellWidth={86d}
+                                     MaxCellWidth={420d}
+                                     LineColor={ShellBlueColor}
+                                     AreaColor={ShellBlueDimColor}
+                                     CellBackground={BgPageColor}
+                                     LabelBackground={ChartLabelBgColor}
+                                     Width={960d} />
+                    } @else {
+                      <div class="vela-mon-table-head">
+                        <div class="vela-mon-c120"><text class="vela-mon-col-label">{ColCoreText}</text></div>
+                        <div class="vela-mon-cgrow"><text class="vela-mon-col-label">{ColLoadText}</text></div>
+                        <div class="vela-mon-c80-r"><text class="vela-mon-col-label">%</text></div>
+                      </div>
+                      <div class="vela-mon-table-rows">
+                        @for (var row in CoreRowItems; key: row.Key) {
+                          <div class="vela-mon-table-row">
+                            <div class="vela-mon-c120"><text class="vela-mon-cell-primary">{row.Row.Label}</text></div>
+                            <div class="vela-mon-cgrow vela-mon-bar-pad">
+                              <MeterBar Value={row.Row.Percent}
+                                        Height={6d}
+                                        FillColor={ShellBlueColor}
+                                        WarnColor={WarningColor}
+                                        CritColor={ErrorColor} />
+                            </div>
+                            <div class="vela-mon-c80-r"><text class="vela-mon-cell">{row.Row.PercentText}</text></div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              } @else if (IsGpuPage) {
+                <div class="vela-mon-page">
+                  <div class="vela-mon-card-strip">
+                    @for (var g in GpuItems; key: g.Key) {
+                      <button class="vela-mon-gpu-card"
+                              class:vela-mon-item-selected={g.Row.IsSelected}
+                              tabindex="0"
+                              onClick={() => HandleSelectGpu(g.Row)}>
+                        <div class="vela-mon-kv-row">
+                          <div class="vela-mon-card-title-row">
+                            <LucideIcon IconKey="Icon.microchip" Size={13d} Foreground={ShellMagentaColor} />
+                            <text class="vela-mon-card-title">{g.Row.Label}</text>
+                          </div>
+                          <text class="vela-mon-card-val-sm" style:color={ShellMagentaColor}>{g.Row.UtilText}</text>
+                        </div>
+                        <text class="vela-mon-card-sub">{g.Row.Name}</text>
+                        <div class="vela-mon-plot-mini">
+                          <TimeSeriesChart Series={g.MiniSeries}
+                                           Revision={g.Row.Revision}
+                                           Maximum={100d}
+                                           GridRows={0}
+                                           GridColumns={0}
+                                           Width={198d}
+                                           Height={32d} />
+                        </div>
+                        <div class="vela-mon-kv-row">
+                          <text class="vela-mon-cell">{g.Row.MemText}</text>
+                          <text class="vela-mon-cell" style:color={ShellCyanColor}>{g.Row.MemPercentText}</text>
+                        </div>
+                        <MeterBar Value={g.Row.MemPercent}
+                                  Height={5d}
+                                  FillColor={ShellCyanColor}
+                                  WarnColor={WarningColor}
+                                  CritColor={ErrorColor} />
+                        <div class="vela-mon-kv-row">
+                          <text class="vela-mon-cell">{g.Row.TempText}</text>
+                          <text class="vela-mon-cell">{g.Row.PowerText}</text>
+                        </div>
+                      </button>
+                    }
+                  </div>
+
+                  <div class="vela-mon-grid-2">
+                    <div class="vela-mon-card vela-mon-half">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.activity" Size={14d} Foreground={ShellMagentaColor} />
+                          <text class="vela-mon-card-title">{GpuUtilLabel}</text>
+                          <text class="vela-mon-card-sub">{SelectedGpuLabel}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellMagentaColor}>{SelectedGpuUtilText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={OverviewGpuSeries}
+                                         Revision={Revision}
+                                         Maximum={100d}
+                                         GridColor={BorderColor}
+                                         Width={480d}
+                                         Height={170d} />
+                        <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">100%</text>
+                        </div>
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                        @if (!SelectedGpuHasUtil) {
+                          <div class="vela-mon-plot-center">
+                            <text class="vela-mon-card-sub">{MetricUnavailableText}</text>
+                          </div>
+                        }
+                      </div>
+                    </div>
+
+                    <div class="vela-mon-card vela-mon-half">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.layers" Size={14d} Foreground={ShellCyanColor} />
+                          <text class="vela-mon-card-title">{SelectedGpuMemTitle}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellCyanColor}>{SelectedGpuMemText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={OverviewGpuMemSeries}
+                                         Revision={Revision}
+                                         Maximum={SelectedGpuMemTotalBytes}
+                                         GridColor={BorderColor}
+                                         Width={480d}
+                                         Height={170d} />
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.info" Size={14d} Foreground={ShellMagentaColor} />
+                      <text class="vela-mon-card-title">{GpuDetailsLabel}</text>
+                      <text class="vela-mon-card-sub">{SelectedGpuLabel}</text>
+                    </div>
+                    <div class="vela-mon-kv-wrap">
+                      @for (var kv in GpuDetailItems; key: kv.Key) {
+                        <div class="vela-mon-kv-chip">
+                          <text class="vela-mon-kv-key">{kv.Row.Key}</text>
+                          <text class="vela-mon-kv-val">{kv.Row.Value}</text>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.list-ordered" Size={14d} Foreground={ShellMagentaColor} />
+                      <text class="vela-mon-card-title">{GpuProcessesLabel}</text>
+                    </div>
+                    <div class="vela-mon-table-head">
+                      <div class="vela-mon-cgrow"><text class="vela-mon-col-label">{ColProcessText}</text></div>
+                      <div class="vela-mon-c70-r"><text class="vela-mon-col-label">{GpuLabel}</text></div>
+                      <div class="vela-mon-c70-r"><text class="vela-mon-col-label">PID</text></div>
+                      <div class="vela-mon-c110-r"><text class="vela-mon-col-label">{VramLabel}</text></div>
+                    </div>
+                    <div class="vela-mon-table-rows">
+                      @for (var p in GpuProcessItems; key: p.Key) {
+                        <div class="vela-mon-table-row">
+                          <div class="vela-mon-cgrow"><text class="vela-mon-cell-primary">{p.Row.Name}</text></div>
+                          <div class="vela-mon-c70-r"><text class="vela-mon-cell">{p.Row.GpuText}</text></div>
+                          <div class="vela-mon-c70-r"><text class="vela-mon-cell">{p.PidText}</text></div>
+                          <div class="vela-mon-c110-r"><text class="vela-mon-cell" style:color={ShellCyanColor}>{p.Row.MemoryText}</text></div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+              } @else if (IsMemoryPage) {
+                <div class="vela-mon-page">
+                  <div class="vela-mon-row-split">
+                    <div class="vela-mon-card vela-mon-grow">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.memory-stick" Size={14d} Foreground={ShellYellowColor} />
+                          <text class="vela-mon-card-title">{MemoryLabel}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellYellowColor}>{MemoryText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={OverviewMemorySeries}
+                                         Revision={Revision}
+                                         Maximum={MemoryTotalBytes}
+                                         GridColor={BorderColor}
+                                         Width={720d}
+                                         Height={176d} />
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                      <div class="vela-mon-legend-group">
+                        <div class="vela-mon-legend-item">
+                          <div class="vela-mon-dot-bar" style:background={ShellYellowColor} />
+                          <text class="vela-mon-legend">{UsedLabel}</text>
+                        </div>
+                        <div class="vela-mon-legend-item">
+                          <div class="vela-mon-dot-bar" style:background={ShellSubtleColor} />
+                          <text class="vela-mon-legend">{CacheBuffersLabel}</text>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="vela-mon-card vela-mon-side-250">
+                      <text class="vela-mon-card-title">{DetailsLabel}</text>
+                      <div class="vela-mon-kv-list vela-mon-grow">
+                        @for (var kv in MemoryDetailItems; key: kv.Key) {
+                          <div class="vela-mon-kv-row">
+                            <text class="vela-mon-kv-key">{kv.Row.Key}</text>
+                            <text class="vela-mon-kv-val">{kv.Row.Value}</text>
+                          </div>
+                        }
+                      </div>
+                      <div class="vela-mon-swap-box">
+                        <div class="vela-mon-kv-row">
+                          <text class="vela-mon-kv-key">{SwapLabel}</text>
+                          <text class="vela-mon-kv-val">{SwapText}</text>
+                        </div>
+                        <MeterBar Value={SwapPercent}
+                                  Height={6d}
+                                  FillColor={StatusConnectedColor}
+                                  WarnColor={WarningColor}
+                                  CritColor={ErrorColor} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.layers" Size={14d} Foreground={ShellYellowColor} />
+                      <text class="vela-mon-card-title">{MemCompositionLabel}</text>
+                    </div>
+                    <div class="vela-mon-comp-bar">
+                      <div class="vela-mon-comp-seg" style:flexGrow={MemoryUsedWeight} style:background={ShellYellowColor} />
+                      <div class="vela-mon-comp-seg" style:flexGrow={MemoryCacheWeight} style:background={ShellSubtleColor} />
+                      <div class="vela-mon-comp-seg-free" style:flexGrow={MemoryFreeWeight} style:background={GaugeTrackColor} />
+                    </div>
+                    <div class="vela-mon-comp-legend">
+                      <div class="vela-mon-heat-item">
+                        <div class="vela-mon-swatch" style:background={ShellYellowColor} />
+                        <text class="vela-mon-kv-key">{UsedLabel}</text>
+                        <text class="vela-mon-kv-val">{MemoryUsedText}</text>
+                      </div>
+                      <div class="vela-mon-heat-item">
+                        <div class="vela-mon-swatch" style:background={ShellSubtleColor} />
+                        <text class="vela-mon-kv-key">{CacheBuffersLabel}</text>
+                        <text class="vela-mon-kv-val">{MemoryCacheText}</text>
+                      </div>
+                      <div class="vela-mon-heat-item">
+                        <div class="vela-mon-swatch" style:background={GaugeTrackColor} />
+                        <text class="vela-mon-kv-key">{FreeLabel}</text>
+                        <text class="vela-mon-kv-val">{MemoryFreeText}</text>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.list-ordered" Size={14d} Foreground={ShellYellowColor} />
+                      <text class="vela-mon-card-title">{TopByMemoryLabel}</text>
+                    </div>
+                    <div class="vela-mon-table-head">
+                      <div class="vela-mon-cgrow"><text class="vela-mon-col-label">{ColProcessText}</text></div>
+                      <div class="vela-mon-c80-r"><text class="vela-mon-col-label">PID</text></div>
+                      <div class="vela-mon-c90-r"><text class="vela-mon-col-label">{ColRssText}</text></div>
+                      <div class="vela-mon-c70-r"><text class="vela-mon-col-label">{ColMemShareText}</text></div>
+                      <div class="vela-mon-c90-r"><text class="vela-mon-col-label">{ColSharedText}</text></div>
+                      <div class="vela-mon-c90-r"><text class="vela-mon-col-label">{ColSwapText}</text></div>
+                      <div class="vela-mon-c70-r"><text class="vela-mon-col-label">{ColCpuText}</text></div>
+                    </div>
+                    <div class="vela-mon-table-rows">
+                      @for (var p in TopMemoryProcessItems; key: p.Key) {
+                        <div class="vela-mon-table-row">
+                          <div class="vela-mon-cgrow"><text class="vela-mon-cell-primary">{p.Row.Command}</text></div>
+                          <div class="vela-mon-c80-r"><text class="vela-mon-cell">{p.PidText}</text></div>
+                          <div class="vela-mon-c90-r"><text class="vela-mon-cell" style:color={ShellYellowColor}>{p.Row.MemoryText}</text></div>
+                          <div class="vela-mon-c70-r"><text class="vela-mon-cell" style:color={ShellYellowColor}>{p.Row.PercentText}</text></div>
+                          <div class="vela-mon-c90-r"><text class="vela-mon-cell">{p.Row.SharedText}</text></div>
+                          <div class="vela-mon-c90-r"><text class="vela-mon-cell">{p.Row.SwapText}</text></div>
+                          <div class="vela-mon-c70-r"><text class="vela-mon-cell">{p.Row.CpuText}</text></div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+              } @else if (IsDiskPage) {
+                <div class="vela-mon-page">
+                  <div class="vela-mon-row-split">
+                    <div class="vela-mon-card vela-mon-disk-side">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.hard-drive" Size={14d} Foreground={ShellGreenColor} />
+                        <text class="vela-mon-card-title">{PhysicalDisksLabel}</text>
+                        <text class="vela-mon-card-sub">{DiskCountText}</text>
+                      </div>
+                      <div class="vela-mon-disk-list">
+                        @for (var d in DiskItems; key: d.Key) {
+                          <button class="vela-mon-disk-card"
+                                  class:vela-mon-item-selected={d.Row.IsSelected}
+                                  tabindex="0"
+                                  onClick={() => HandleSelectDisk(d.Row)}>
+                            <div class="vela-mon-kv-row">
+                              <text class="vela-mon-disk-name">{d.Row.Name}</text>
+                              <text class="vela-mon-card-sub vela-mon-grow">{d.Row.Model}</text>
+                              <text class="vela-mon-cell" style:color={ShellGreenColor}>{d.Row.ActivityText}</text>
+                            </div>
+                            <MeterBar Value={d.Row.UsedPercent}
+                                      Height={8d}
+                                      FillColor={ShellGreenColor}
+                                      WarnColor={WarningColor}
+                                      CritColor={ErrorColor} />
+                            <div class="vela-mon-kv-row">
+                              <text class="vela-mon-cell">{d.Row.CapacityText}</text>
+                              <text class="vela-mon-cell" style:color={d.PctColor}>{d.Row.UsedPercentText}</text>
+                            </div>
+                          </button>
+                        }
+                      </div>
+                    </div>
+
+                    <div class="vela-mon-card vela-mon-grow">
+                      <div class="vela-mon-card-head">
+                        <div class="vela-mon-card-title-row">
+                          <LucideIcon IconKey="Icon.activity" Size={14d} Foreground={ShellGreenColor} />
+                          <text class="vela-mon-card-title">{SelectedDiskName}</text>
+                          <text class="vela-mon-card-sub">{ThroughputLabel}</text>
+                        </div>
+                        <text class="vela-mon-card-val" style:color={ShellGreenColor}>{DiskThroughputText}</text>
+                      </div>
+                      <div class="vela-mon-plot">
+                        <TimeSeriesChart Series={SelectedDiskSeries}
+                                         Revision={SelectedDiskRevision}
+                                         Maximum={0d}
+                                         GridColor={BorderColor}
+                                         Width={640d}
+                                         Height={240d} />
+                        <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                          <text class="vela-mon-axis-text">{NowText}</text>
+                        </div>
+                      </div>
+                      <div class="vela-mon-kv-wrap">
+                        @for (var kv in DiskDetailItems; key: kv.Key) {
+                          <div class="vela-mon-kv-col">
+                            <text class="vela-mon-axis-muted">{kv.Row.Key}</text>
+                            <text class="vela-mon-kv-val">{kv.Row.Value}</text>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.folder-tree" Size={14d} Foreground={ShellGreenColor} />
+                      <text class="vela-mon-card-title">{PartitionsLabel}</text>
+                    </div>
+                    <div class="vela-mon-table-head">
+                      <div class="vela-mon-cgrow"><text class="vela-mon-col-label">{ColMountText}</text></div>
+                      <div class="vela-mon-c180"><text class="vela-mon-col-label">{ColDeviceText}</text></div>
+                      <div class="vela-mon-c100"><text class="vela-mon-col-label">{ColFsTypeText}</text></div>
+                      <div class="vela-mon-c170"><text class="vela-mon-col-label">{ColUsageText}</text></div>
+                      <div class="vela-mon-c42"><text class="vela-mon-col-label">%</text></div>
+                      <div class="vela-mon-c160-r"><text class="vela-mon-col-label">{ColCapacityText}</text></div>
+                    </div>
+                    <div class="vela-mon-table-rows">
+                      @for (var part in PartitionItems; key: part.Key) {
+                        <div class="vela-mon-table-row" class:vela-mon-row-stripe={part.IsStriped}>
+                          <div class="vela-mon-cgrow"><text class="vela-mon-cell-primary">{part.Row.MountPoint}</text></div>
+                          <div class="vela-mon-c180"><text class="vela-mon-cell">{part.Row.Source}</text></div>
+                          <div class="vela-mon-c100"><text class="vela-mon-cell">{part.Row.FsType}</text></div>
+                          <div class="vela-mon-c170 vela-mon-bar-pad">
+                            <MeterBar Value={part.Row.Percent}
+                                      Height={8d}
+                                      FillColor={ShellGreenColor}
+                                      WarnColor={WarningColor}
+                                      CritColor={ErrorColor} />
+                          </div>
+                          <div class="vela-mon-c42"><text class="vela-mon-cell" style:color={part.PctColor}>{part.Row.PercentText}</text></div>
+                          <div class="vela-mon-c160-r"><text class="vela-mon-cell">{part.Row.UsedText}</text></div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+              } @else {
+                <div class="vela-mon-page">
+                  <div class="vela-mon-card-strip">
+                    @for (var nic in NicItems; key: nic.Key) {
+                      <button class="vela-mon-nic-card"
+                              class:vela-mon-item-selected={nic.Row.IsSelected}
+                              tabindex="0"
+                              onClick={() => HandleSelectNic(nic.Row)}>
+                        <div class="vela-mon-kv-row">
+                          <div class="vela-mon-card-title-row">
+                            <LucideIcon IconKey="Icon.ethernet-port" Size={13d} Foreground={ShellCyanColor} />
+                            <text class="vela-mon-card-title">{nic.Row.Name}</text>
+                            <text class="vela-mon-axis-muted">{nic.Row.IpAddress}</text>
+                          </div>
+                          <div class="vela-mon-nic-state">
+                            <div class="vela-mon-nic-dot"
+                                 style:background={nic.Row.IsUp ? StatusConnectedColor : StatusDisconnectedColor} />
+                            <text class="vela-mon-axis-muted">{nic.Row.StateText}</text>
+                          </div>
+                        </div>
+                        <div class="vela-mon-plot-mini">
+                          <TimeSeriesChart Series={nic.MiniSeries}
+                                           Revision={nic.Row.Revision}
+                                           Maximum={0d}
+                                           Mirrored={true}
+                                           GridRows={0}
+                                           GridColumns={0}
+                                           MidlineColor={BorderColor}
+                                           Width={266d}
+                                           Height={54d} />
+                        </div>
+                        <div class="vela-mon-kv-row">
+                          <div class="vela-mon-nic-rates">
+                            <text class="vela-mon-cell" style:color={ShellCyanColor}>↓ {nic.Row.RxText}</text>
+                            <text class="vela-mon-cell" style:color={ShellMagentaColor}>↑ {nic.Row.TxText}</text>
+                          </div>
+                          <text class="vela-mon-axis-muted">{nic.Row.LinkText}</text>
+                        </div>
+                      </button>
+                    }
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-head">
+                      <div class="vela-mon-card-title-row">
+                        <LucideIcon IconKey="Icon.activity" Size={14d} Foreground={ShellCyanColor} />
+                        <text class="vela-mon-card-title">{SelectedNicName}</text>
+                        <text class="vela-mon-card-sub">{ThroughputLabel}</text>
+                      </div>
+                      <text class="vela-mon-card-val" style:color={ShellCyanColor}>{NetThroughputText}</text>
+                    </div>
+                    <div class="vela-mon-plot">
+                      <TimeSeriesChart Series={SelectedNicSeries}
+                                       Revision={SelectedNicRevision}
+                                       Maximum={0d}
+                                       Mirrored={true}
+                                       GridRows={8}
+                                       GridColumns={8}
+                                       GridColor={BorderColor}
+                                       MidlineColor={BorderSecondaryColor}
+                                       Width={960d}
+                                       Height={180d} />
+                      <div class="vela-mon-axis-tl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{DownLabel}</text>
+                      </div>
+                      <div class="vela-mon-axis-bl" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{UpLabel}</text>
+                      </div>
+                      <div class="vela-mon-axis-br" style:background={ChartLabelBgColor}>
+                        <text class="vela-mon-axis-text">{NowText}</text>
+                      </div>
+                    </div>
+                    <div class="vela-mon-legend-group">
+                      <div class="vela-mon-legend-item">
+                        <div class="vela-mon-dot-bar" style:background={ShellCyanColor} />
+                        <text class="vela-mon-legend">{DownLabel}</text>
+                        <text class="vela-mon-legend">{SelectedNicRxText}</text>
+                      </div>
+                      <div class="vela-mon-legend-item">
+                        <div class="vela-mon-dot-bar" style:background={ShellMagentaColor} />
+                        <text class="vela-mon-legend">{UpLabel}</text>
+                        <text class="vela-mon-legend">{SelectedNicTxText}</text>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.info" Size={14d} Foreground={ShellCyanColor} />
+                      <text class="vela-mon-card-title">{NicDetailsLabel}</text>
+                      <text class="vela-mon-card-sub">{SelectedNicName}</text>
+                    </div>
+                    <div class="vela-mon-kv-wrap">
+                      @for (var kv in NicDetailItems; key: kv.Key) {
+                        <div class="vela-mon-kv-chip">
+                          <text class="vela-mon-kv-key">{kv.Row.Key}</text>
+                          <text class="vela-mon-kv-val">{kv.Row.Value}</text>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="vela-mon-card">
+                    <div class="vela-mon-card-title-row">
+                      <LucideIcon IconKey="Icon.arrow-up-down" Size={14d} Foreground={ShellCyanColor} />
+                      <text class="vela-mon-card-title">{TopConnectionsLabel}</text>
+                    </div>
+                    @if (ConnectionsUnavailable) {
+                      <text class="vela-mon-card-sub">{ConnectionsUnavailableText}</text>
+                    } @else {
+                      <div class="vela-mon-table-head">
+                        <div class="vela-mon-c320"><text class="vela-mon-col-label">{ColPeerText}</text></div>
+                        <div class="vela-mon-cgrow"><text class="vela-mon-col-label">{ColProcessText}</text></div>
+                        <div class="vela-mon-c110-r"><text class="vela-mon-col-label">{DownLabel}</text></div>
+                        <div class="vela-mon-c110-r"><text class="vela-mon-col-label">{UpLabel}</text></div>
+                      </div>
+                      <div class="vela-mon-table-rows">
+                        @for (var conn in ConnectionItems; key: conn.Key) {
+                          <div class="vela-mon-table-row">
+                            <div class="vela-mon-c320"><text class="vela-mon-cell-primary">{conn.Row.Peer}</text></div>
+                            <div class="vela-mon-cgrow"><text class="vela-mon-cell">{conn.Row.Process}</text></div>
+                            <div class="vela-mon-c110-r"><text class="vela-mon-cell" style:color={ShellCyanColor}>{conn.Row.RxText}</text></div>
+                            <div class="vela-mon-c110-r"><text class="vela-mon-cell" style:color={ShellMagentaColor}>{conn.Row.TxText}</text></div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </scroll-view>
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-mon-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-mon-host-badge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  max-width: 260px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.vela-mon-host-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.vela-mon-host-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+}
+
+.vela-mon-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-mon-subtitle-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 14px 6px 20px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-mon-subtitle {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-mon-main {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-mon-sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 200px;
+  flex-shrink: 0;
+  padding: 10px 8px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+  min-height: 0px;
+}
+
+.vela-mon-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-mon-nav-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  height: 50px;
+  padding: 0px 10px 0px 5px;
+  gap: 7px;
+  background: transparent;
+  border-radius: 6px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-mon-nav-active {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-mon-nav-bar {
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.vela-mon-nav-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 30px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.vela-mon-nav-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-mon-nav-title {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-mon-nav-sub {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-mon-sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 5px 0px 5px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-mon-seg-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+}
+
+.vela-mon-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  height: 20px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-mon-seg-active {
+    background: {token.Accent};
+  }
+}
+
+.vela-mon-seg-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+
+  &.vela-mon-seg-text-active {
+    color: {token.AccentForeground};
+    font-weight: {token.WeightSemibold};
+  }
+}
+
+.vela-mon-hint {
+  font-size: 9px;
+  color: {token.TextMuted};
+}
+
+.vela-mon-content {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.SurfaceRaised};
+}
+
+.vela-mon-stale-wrap {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  padding: 10px 16px 0px 16px;
+  flex-shrink: 0;
+}
+
+.vela-mon-stale-pill {
+  padding: 5px 10px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Warning};
+  border-radius: 4px;
+}
+
+.vela-mon-stale-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Warning};
+}
+
+.vela-mon-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  gap: 8px;
+}
+
+.vela-mon-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-mon-overview-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding: 16px;
+  gap: 12px;
+}
+
+.vela-mon-ov-card {
+  width: 48%;
+  min-width: 360px;
+  flex-grow: 1;
+}
+
+.vela-mon-ov-card-3 {
+  width: 31%;
+  min-width: 280px;
+}
+
+.vela-mon-page {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+}
+
+.vela-mon-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 8px;
+}
+
+.vela-mon-card-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-mon-card-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0px;
+}
+
+.vela-mon-card-title {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-mon-card-sub {
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-mon-card-val {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  font-weight: {token.WeightSemibold};
+  flex-shrink: 0;
+}
+
+.vela-mon-card-val-sm {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  flex-shrink: 0;
+}
+
+.vela-mon-plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.vela-mon-plot-mini {
+  display: flex;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.vela-mon-axis-tl {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.vela-mon-axis-bl {
+  position: absolute;
+  bottom: 5px;
+  left: 6px;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.vela-mon-axis-br {
+  position: absolute;
+  bottom: 5px;
+  right: 6px;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.vela-mon-plot-center {
+  position: absolute;
+  inset: 0px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vela-mon-axis-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  color: {token.TextSecondary};
+}
+
+.vela-mon-axis-muted {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  color: {token.TextMuted};
+}
+
+.vela-mon-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-mon-row-split {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.vela-mon-grid-2 {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.vela-mon-half {
+  flex-grow: 1;
+  width: 48%;
+  min-width: 0px;
+}
+
+.vela-mon-grow {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-mon-side-250 {
+  width: 250px;
+  flex-shrink: 0;
+}
+
+.vela-mon-disk-side {
+  width: 300px;
+  flex-shrink: 0;
+}
+
+.vela-mon-legend-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vela-mon-legend-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.vela-mon-legend-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+
+.vela-mon-dot-bar {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+.vela-mon-legend {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-mon-chip-groups {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-mon-chip-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+}
+
+.vela-mon-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0px 8px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-mon-chip-active {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-mon-chip-text {
+  font-size: 10px;
+  color: {token.TextSecondary};
+
+  &.vela-mon-chip-text-active {
+    color: {token.Accent};
+    font-weight: {token.WeightSemibold};
+  }
+}
+
+.vela-mon-heat-legend {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-mon-heat-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+
+.vela-mon-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.vela-mon-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-mon-kv-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-mon-kv-wrap {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.vela-mon-kv-chip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-mon-kv-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+}
+
+.vela-mon-kv-key {
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-mon-kv-val {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-mon-swap-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0px 0px 0px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+}
+
+.vela-mon-comp-bar {
+  display: flex;
+  flex-direction: row;
+  height: 30px;
+  gap: 2px;
+}
+
+.vela-mon-comp-seg {
+  border-radius: {token.RadiusSM};
+  opacity: 0.8;
+}
+
+.vela-mon-comp-seg-free {
+  border-radius: {token.RadiusSM};
+}
+
+.vela-mon-comp-legend {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+}
+
+.vela-mon-card-strip {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vela-mon-gpu-card {
+  display: flex;
+  flex-direction: column;
+  width: 220px;
+  padding: 10px;
+  gap: 6px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 8px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-mon-nic-card {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  padding: 10px;
+  gap: 6px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 8px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-mon-disk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vela-mon-disk-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 82px;
+  padding: 8px 10px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-mon-item-selected {
+  border-color: {token.Accent};
+}
+
+.vela-mon-disk-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  flex-shrink: 0;
+}
+
+.vela-mon-nic-state {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-mon-nic-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.vela-mon-nic-rates {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-mon-col-label {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-mon-cell {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+}
+
+.vela-mon-cell-primary {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-mon-table-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 0px 6px 4px 6px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-mon-table-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-mon-table-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 24px;
+  padding: 0px 6px;
+  gap: 8px;
+  border-radius: 4px;
+}
+
+.vela-mon-row-stripe {
+  background: {token.Background};
+}
+
+.vela-mon-cgrow {
+  flex-grow: 1;
+  min-width: 0px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.vela-mon-bar-pad {
+  padding: 0px 12px 0px 0px;
+}
+
+.vela-mon-c42 { width: 42px; flex-shrink: 0; display: flex; align-items: center; }
+.vela-mon-c100 { width: 100px; flex-shrink: 0; display: flex; align-items: center; overflow: hidden; }
+.vela-mon-c120 { width: 120px; flex-shrink: 0; display: flex; align-items: center; overflow: hidden; }
+.vela-mon-c170 { width: 170px; flex-shrink: 0; display: flex; align-items: center; }
+.vela-mon-c180 { width: 180px; flex-shrink: 0; display: flex; align-items: center; overflow: hidden; }
+.vela-mon-c320 { width: 320px; flex-shrink: 0; display: flex; align-items: center; overflow: hidden; }
+
+.vela-mon-c70-r { width: 70px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; }
+.vela-mon-c80-r { width: 80px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; }
+.vela-mon-c90-r { width: 90px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; }
+.vela-mon-c110-r { width: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; }
+.vela-mon-c160-r { width: 160px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; }
+</style>

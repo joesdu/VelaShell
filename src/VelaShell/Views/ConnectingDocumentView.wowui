@@ -1,0 +1,165 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "ConnectingDocumentView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Docking;
+@using VelaShell.Localization;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ConnectingDocumentView(ConnectingDocument? Document = null) {
+  return (
+    <div class="vela-conn-root">
+      <div class="vela-conn-card" class:vela-conn-card-error={HasError}>
+        @if (IsConnecting) {
+          <div class="vela-conn-icon-circle">
+            <CircularProgressRing Size={24} StrokeThickness={2.5} IsIndeterminate={true} />
+          </div>
+        }
+        @if (HasError) {
+          <div class="vela-conn-icon-circle vela-conn-icon-error">
+            <LucideIcon IconKey="Icon.wifi-off" Size={22} Foreground={ErrorColor} />
+          </div>
+        }
+
+        <text class="vela-conn-title">{OverlayTitle}</text>
+
+        @if (IsConnecting && !string.IsNullOrEmpty(TypeLabel)) {
+          <text class="vela-conn-type">{TypeLabel}</text>
+        }
+
+        @if (!string.IsNullOrEmpty(OverlayDetail)) {
+          <div class="vela-conn-detail-box" class:vela-conn-detail-error={HasError}>
+            <ArcScrollArea MaxHeightPx={200f}>
+              <text class="vela-conn-detail-text">{OverlayDetail}</text>
+            </ArcScrollArea>
+          </div>
+        }
+
+        @if (IsConnecting) {
+          <div class="vela-conn-actions">
+            <ArcButton Text={CancelText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleCancelClick} />
+          </div>
+        }
+
+        @if (HasAlgorithmRemedy) {
+          <div class="vela-conn-actions">
+            <ArcTooltip Text={AlgorithmRemedyTip} Placement={OverlayPlacement.Bottom}>
+              <ArcButton Text={AlgoFixText}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Icon={ArcIconName.TriangleAlert}
+                         OnClick={HandleAllowAlgorithmsClick} />
+            </ArcTooltip>
+          </div>
+        }
+
+        @if (HasError) {
+          <div class="vela-conn-actions">
+            <ArcButton Text={ReconnectText}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Small}
+                       Pill={true}
+                       Icon={ArcIconName.RefreshCw}
+                       OnClick={HandleRetryClick} />
+            <ArcButton Text={CloseTabText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleCloseClick} />
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-conn-root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  background: {token.Surface};
+}
+
+.vela-conn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-width: 340px;
+  max-width: 560px;
+  padding: 24px 32px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-conn-card-error {
+  border-color: {token.Danger};
+}
+
+.vela-conn-icon-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: {token.AccentSubtle};
+}
+
+.vela-conn-icon-error {
+  background: {token.DangerSubtle};
+}
+
+.vela-conn-title {
+  color: {token.Foreground};
+  font-size: 16px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-conn-type {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-conn-detail-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 496px;
+  padding: 10px 12px;
+  border-radius: {token.RadiusControl};
+  background: {token.SurfaceMuted};
+  border-width: 1px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-conn-detail-error {
+  border-color: {token.Danger};
+}
+
+.vela-conn-detail-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.vela-conn-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+</style>

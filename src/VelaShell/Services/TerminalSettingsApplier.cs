@@ -60,9 +60,8 @@ public static class TerminalSettingsApplier
             forceUtf8 ? Encoding.UTF8 : ResolveEncoding(SessionTerminalSettings.Encoding(profile, settings)));
         if (!string.IsNullOrWhiteSpace(settings.TerminalFont))
         {
-            control.FontFamily = new(
-                $"{ResolveFontFamily(settings.TerminalFont.Trim())}, fonts:VelaShell#Cascadia Mono, JetBrains Mono, Consolas, monospace"
-            );
+            control.FontFamily =
+                $"{ResolveFontFamily(settings.TerminalFont.Trim())}, Cascadia Mono, JetBrains Mono, Consolas, monospace";
         }
         if (settings.TerminalFontSize > 0)
         {
@@ -161,15 +160,15 @@ public static class TerminalSettingsApplier
     }
 
     /// <summary>
-    /// 把设置里的裸字体族名解析为可寻址的 FontFamily 名。
+    /// 把设置里的字体族名规范化为 WowUI 字体管理器可直接寻址的家族名（兼容历史 <c>fonts:VelaShell#</c> 前缀）。
     /// </summary>
-    /// <remarks>
-    /// 内置字体(随程序分发,<c>fonts:VelaShell</c> 集合)必须带集合 URI 前缀才能被字体管理器
-    /// 命中,系统字体名原样返回。这使设置页的自由文本框既能填 "Cascadia Mono" 这类内置族,
-    /// 也能填任意系统字体。
-    /// </remarks>
     /// <param name="name">设置里的字体族名。</param>
     /// <returns>可寻址的族名。</returns>
-    public static string ResolveFontFamily(string name) =>
-        name is "Cascadia Mono" ? $"fonts:VelaShell#{name}" : name;
+    public static string ResolveFontFamily(string name)
+    {
+        const string legacyPrefix = "fonts:VelaShell#";
+        return name.StartsWith(legacyPrefix, StringComparison.OrdinalIgnoreCase)
+            ? name[legacyPrefix.Length..]
+            : name;
+    }
 }

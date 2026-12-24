@@ -1,0 +1,642 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiChatPanelView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ChatPanelView() {
+  return (
+    <div class="ai-chat-root">
+      <div class="ai-chat-topbar">
+        <div class="ai-chat-session-bar">
+          @for (var sess in SessionNavItems; key: sess.Key) {
+            <ArcButton Text={sess.Text}
+                       Size={ArcControlSize.Small}
+                       Variant={sess.IsSelected ? ArcButtonVariant.Secondary : ArcButtonVariant.Ghost}
+                       Icon={sess.Connected ? ArcIconName.Server : ArcIconName.MessageSquare}
+                       OnClick={() => SwitchConversation(sess.SessionId ?? "")} />
+          }
+        </div>
+        <div class="ai-chat-top-actions">
+          <ArcTooltip Text={HistoryTip} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Icon={ArcIconName.Clock}
+                       Size={ArcControlSize.Small}
+                       Variant={IsHistoryOpen ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost}
+                       OnClick={ToggleHistory} />
+          </ArcTooltip>
+          <ArcTooltip Text={NewChatTip} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Icon={ArcIconName.Plus}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       OnClick={StartNewChat} />
+          </ArcTooltip>
+          <ArcTooltip Text={CollaborationTip} Placement={OverlayPlacement.Bottom}>
+            <button ref={_collaborationButton} class="ai-chat-collaboration" tabindex="0" onClick={OpenCollaboration}>
+              <ArcIcon SvgPath="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z M17 21v-2 M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10 M21 21v-2 M3 5V3 M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z M7 5V3" Size={13f} StrokeWidth={2f} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={SettingsTip} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Icon={ArcIconName.Settings}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       OnClick={OpenSettingsDialog} />
+          </ArcTooltip>
+        </div>
+      </div>
+
+      @if (IsHistoryOpen) {
+        <div class="ai-chat-history">
+          <div class="ai-chat-history-head">
+            <ArcInput Value={HistorySearchText}
+                      Placeholder={HistorySearchPlaceholder}
+                      Size={ArcControlSize.Small}
+                      PrefixIcon={ArcIconName.Search}
+                      OnChange={OnHistorySearchChanged} />
+            <ArcButton Text={ClearHistoryLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Danger}
+                       OnClick={HandleClearHistory} />
+          </div>
+          <scroll-view class="ai-chat-history-scroll">
+            @if (HistoryRows.Count == 0) {
+              <text class="ai-chat-dim">{EmptyHistoryText}</text>
+            } @else {
+              @for (var h in HistoryRows; key: h.ConversationId) {
+                <div class="ai-chat-hist-row">
+                  <button class="ai-chat-hist-open" tabindex="0" onClick={() => HandleLoadHistory(h.ConversationId)}>
+                    <text class="ai-chat-hist-title">{h.Title}</text>
+                    <text class="ai-chat-hist-meta">{h.GroupLabel} · {h.TimeLabel}</text>
+                  </button>
+                  <ArcButton Icon={ArcIconName.Trash2}
+                             Size={ArcControlSize.Small}
+                             Variant={ArcButtonVariant.Ghost}
+                             OnClick={() => HandleDeleteHistory(h.ConversationId)} />
+                </div>
+              }
+            }
+          </scroll-view>
+        </div>
+      } @else {
+        <scroll-view class="ai-chat-stream">
+          @if (ShowEmptyState) {
+            <div class="ai-chat-empty">
+              <div class="ai-chat-empty-mark">
+                <ArcIcon Name={ArcIconName.Sparkles} Size={22f} />
+              </div>
+              <text class="ai-chat-empty-title">{EmptyTitle}</text>
+              <text class="ai-chat-empty-sub">{EmptySubtitle}</text>
+              @if (NeedsProviderSetup) {
+                <ArcButton Text={AddProviderLabel}
+                           Variant={ArcButtonVariant.Primary}
+                           Icon={ArcIconName.Plus}
+                           OnClick={OpenSettingsDialog} />
+              }
+              <div class="ai-chat-starters">
+                <ArcStarterPrompts Title={StartersTitle}
+                                   Prompts={StarterPromptItems}
+                                   Compact={true}
+                                   Columns={1}
+                                   OnSelectPrompt={HandleStarterSelected} />
+              </div>
+            </div>
+          } @else {
+            <div class="ai-chat-messages">
+              @for (var msg in MessageRows; key: msg.Id) {
+                <div class="ai-chat-msg"
+                     class:ai-chat-msg-user={msg.IsUser}
+                     class:ai-chat-msg-assistant={!msg.IsUser}>
+                  <div class="ai-chat-msg-head">
+                    <text class="ai-chat-msg-author">{msg.Author}</text>
+                    @if (!string.IsNullOrEmpty(msg.MetaText)) {
+                      <text class="ai-chat-msg-meta">{msg.MetaText}</text>
+                    }
+                  </div>
+
+                  @if (!string.IsNullOrEmpty(msg.Reasoning)) {
+                    <ArcReasoningBlock Title={ReasoningTitle}
+                                       Content={msg.Reasoning}
+                                       Streaming={msg.IsStreaming && string.IsNullOrEmpty(msg.Content)}
+                                       Expanded={msg.ReasoningExpanded}
+                                       DurationSeconds={msg.ReasoningSeconds}
+                                       TokenCount={msg.ReasoningTokens} />
+                  }
+
+                  @for (var step in StepsFor(msg); key: step.Id) {
+                    @if (step.Tool is not null) {
+                      <ArcToolCall ToolName={step.Tool!.Name}
+                                   Status={step.Tool!.Status}
+                                   ArgumentsJson={step.Tool!.Arguments}
+                                   ResultText={step.Tool!.Result}
+                                   DurationMs={step.Tool!.DurationMs}
+                                   Expanded={step.Tool!.Expanded} />
+                      @if (step.Tool!.DiffBefore is not null && step.Tool!.DiffAfter is not null) {
+                        <ArcDiffEditor OriginalCode={step.Tool!.DiffBefore ?? ""}
+                                       ModifiedCode={step.Tool!.DiffAfter ?? ""}
+                                       OriginalTitle={step.Tool!.DiffPath ?? step.Tool!.Name}
+                                       ModifiedTitle={step.Tool!.DiffPath ?? step.Tool!.Name}
+                                       InlineMode={true}
+                                       Compact={true} />
+                      }
+                    } @else {
+                      <div class="ai-chat-steering">
+                        <div class="ai-chat-steering-head">
+                          <ArcIcon Name={ArcIconName.User} Size={13f} />
+                          <text>{InterjectedLabel}</text>
+                        </div>
+                        <text class="ai-chat-steering-text">{step.SteeringText ?? ""}</text>
+                      </div>
+                    }
+                  }
+
+                  @if (!string.IsNullOrEmpty(msg.Content)) {
+                    <ArcMarkdown Content={msg.Content} Streaming={msg.IsStreaming} />
+                  }
+
+                  @if (!string.IsNullOrEmpty(msg.ErrorText)) {
+                    <ArcAlert Status={ArcStatus.Danger} Description={msg.ErrorText} />
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          @if (PendingApproval is not null) {
+            <div class="ai-chat-approval">
+              <ArcAlert Status={ArcStatus.Warning}
+                        Title={PendingApprovalTitle}
+                        Description={PendingApprovalDetail} />
+              <div class="ai-chat-approval-actions">
+                <ArcButton Text={ApproveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={ApprovePending} />
+                <ArcButton Text={ApproveAlwaysLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ApproveAlwaysPending} />
+                <ArcButton Text={RejectLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={RejectPending} />
+              </div>
+            </div>
+          }
+
+          @if (ActiveSubagents.Count > 0) {
+            <div class="ai-chat-subagents">
+              @for (var sub in ActiveSubagents; key: sub.SubagentId) {
+                <ArcAgentStatus AgentName={sub.Name}
+                                Phase={sub.Phase}
+                                ActivityText={sub.Activity}
+                                Compact={true} />
+              }
+            </div>
+          }
+        </scroll-view>
+      }
+
+      @if (ChangedFiles.Count > 0) {
+        <div class="ai-chat-changed">
+          <ArcIcon Name={ArcIconName.FileCode} Size={13f} />
+          <text class="ai-chat-dim">{ChangedFilesSummary}</text>
+          @for (var cf in ChangedFiles; key: cf.Key) {
+            <ArcButton Text={cf.Label}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       OnClick={() => HandleOpenChangedFile(cf.Key)} />
+          }
+        </div>
+      }
+
+      @if (HasResumeCheckpoint) {
+        <div class="ai-chat-resume">
+          <ArcAlert Status={ArcStatus.Info} Title={ResumeTitle} Description={ResumeDetail} />
+          <div class="ai-chat-approval-actions">
+            <ArcButton Text={ResumeContinueLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleContinueResume} />
+            <ArcButton Text={ResumeDismissLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={HandleDismissResume} />
+          </div>
+        </div>
+      }
+
+      <div class="ai-chat-composer-area">
+        @if (QueuedDrafts.Count > 0 || ComposerAttachments.Count > 0) {
+          <div class="ai-chat-chips">
+            @for (var draft in QueuedDrafts; key: draft.Id) {
+              <ArcTooltip Text={QueuedTip(draft)} Placement={OverlayPlacement.Top}>
+                <button class="ai-chat-chip" tabindex="0" onClick={() => RecallQueued(draft)}>
+                  <ArcIcon Name={ArcIconName.Timer} Size={10f} />
+                  <text class="ai-chat-chip-text">{draft.Label}</text>
+                </button>
+              </ArcTooltip>
+            }
+            @for (var attachment in ComposerAttachments; key: attachment.Id) {
+              <ArcTooltip Text={RemoveAttachmentTip} Placement={OverlayPlacement.Top}>
+                <button class="ai-chat-chip" tabindex="0" onClick={() => RemoveAttachment(attachment.Id)}>
+                  <ArcIcon Name={ArcIconName.Paperclip} Size={11f} />
+                  <text class="ai-chat-chip-text">{attachment.Name}</text>
+                  <ArcIcon Name={ArcIconName.X} Size={11f} />
+                </button>
+              </ArcTooltip>
+            }
+          </div>
+        }
+        <ArcTextarea ref={_composer} Value={InputText} Placeholder={InputPlaceholder}
+                     Rows={2} AutoResize={true} OnChange={OnInputChanged} />
+
+        <div class="ai-chat-toolbar">
+          <div class="ai-chat-toolbar-left">
+            <ArcButton Text={CurrentModeLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Icon={CurrentModeIcon}
+                       OnClick={CycleMode} />
+            <ArcButton Text={CurrentApprovalLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Icon={CurrentApprovalIcon}
+                       OnClick={CycleApprovalMode} />
+            <ArcButton Text={ActiveModelLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       Icon={ArcIconName.Cpu}
+                       OnClick={CycleActiveModel} />
+            <ArcTooltip Text={ToolsTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Icon={ArcIconName.Wrench}
+                         Size={ArcControlSize.Small}
+                         Variant={ArcButtonVariant.Ghost}
+                         OnClick={OpenToolsDialog} />
+            </ArcTooltip>
+          </div>
+          <div class="ai-chat-toolbar-right">
+            @if (!string.IsNullOrEmpty(UsageShortText)) {
+              <ArcTooltip Text={UsageTip} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={UsageShortText}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Ghost}
+                           OnClick={OpenContextDetailDialog} />
+              </ArcTooltip>
+            }
+            <ArcTooltip Text={SendTip} Placement={OverlayPlacement.Top}>
+              <button ref={_sendButton} class="ai-chat-send" class:ai-chat-stop={IsBusy}
+                      tabindex="0" onClick={HandleComposerAction}>
+                @if (IsBusy) {
+                  <div class="ai-chat-stop-square" />
+                } @else {
+                  <ArcIcon Name={ArcIconName.ArrowUp} Size={15f} StrokeWidth={2f} />
+                }
+              </button>
+            </ArcTooltip>
+          </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(StatusText)) {
+          <text class="ai-chat-status">{StatusText}</text>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-chat-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-chat-topbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.ai-chat-session-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: {token.Space1};
+}
+
+.ai-chat-top-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: {token.Space1};
+}
+
+.ai-chat-toolbar-left,
+.ai-chat-toolbar-right,
+.ai-chat-approval-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space1};
+}
+
+.ai-chat-history,
+.ai-chat-stream {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.ai-chat-history {
+  padding: {token.Space3};
+  gap: {token.Space2};
+}
+
+.ai-chat-history-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-chat-history-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+  gap: 4px;
+}
+
+.ai-chat-hist-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderSubtle};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+}
+
+.ai-chat-hist-open {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  background: transparent;
+  color: {token.Foreground};
+  gap: 2px;
+}
+
+.ai-chat-hist-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ai-chat-hist-meta,
+.ai-chat-dim,
+.ai-chat-status,
+.ai-chat-msg-meta {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: {token.Space5} {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-chat-starters {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 340px;
+}
+
+.ai-chat-empty-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: {token.RadiusPanel};
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+}
+
+.ai-chat-empty-title {
+  font-size: {token.TypeLG};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-chat-empty-sub {
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.ai-chat-messages {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space3};
+  gap: {token.Space3};
+}
+
+.ai-chat-msg {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space3};
+  gap: {token.Space2};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderSubtle};
+  border-radius: {token.RadiusPanel};
+  background: {token.Surface};
+
+  &.ai-chat-msg-user {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+  }
+}
+
+.ai-chat-msg-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-chat-msg-author {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+}
+
+.ai-chat-steering {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+  padding: 8px 10px;
+  border-width: 0px 0px 0px 3px;
+  border-color: {token.Accent};
+  border-radius: 4px;
+  background: {token.SurfaceMuted};
+}
+
+.ai-chat-steering-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space1};
+  color: {token.Accent};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+}
+
+.ai-chat-steering-text {
+  color: {token.Foreground};
+  font-size: {token.TypeSM};
+  white-space: pre-wrap;
+}
+
+.ai-chat-subagents {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+}
+
+.ai-chat-approval,
+.ai-chat-resume {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+}
+
+.ai-chat-changed {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: {token.Space1} {token.Space3};
+  gap: {token.Space2};
+  background: {token.SurfaceMuted};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.ai-chat-composer-area {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.ai-chat-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-chat-toolbar-left {
+  flex-shrink: 1;
+  min-width: 0px;
+}
+
+.ai-chat-toolbar-right {
+  flex-shrink: 0;
+}
+
+.ai-chat-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space1};
+}
+
+.ai-chat-chip,
+.ai-chat-send,
+.ai-chat-collaboration {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: transparent;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+
+  &:hover { color: {token.Foreground}; }
+  &:active { opacity: 0.8; }
+  &:focus-visible { border-color: {token.Accent}; }
+}
+
+.ai-chat-chip {
+  padding: 1px 5px;
+  gap: {token.Space1};
+  max-width: 100%;
+}
+
+.ai-chat-chip-text {
+  font-size: {token.TypeXS};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-chat-send {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+
+  &.ai-chat-stop {
+    color: {token.Danger};
+    background: {token.DangerSubtle};
+    &:hover { border-color: {token.Danger}; }
+    &:focus-visible { border-color: {token.Danger}; }
+  }
+}
+
+.ai-chat-stop-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: {token.Danger};
+}
+
+.ai-chat-collaboration {
+  width: 30px;
+  height: 26px;
+  background: transparent;
+  color: {token.TextSecondary};
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+    border-color: {token.BorderStrong};
+    color: {token.Foreground};
+  }
+}
+</style>

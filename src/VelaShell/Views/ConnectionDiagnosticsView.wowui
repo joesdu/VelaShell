@@ -1,0 +1,607 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<bool>
+@stylekey "ConnectionDiagnosticsView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ConnectionDiagnosticsView(
+  ConnectionDiagnosticsViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-diag-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.stethoscope"
+                         Title={Loc("Diag_Header")}
+                         ShowMinMax={false}
+                         WindowController={WindowController}
+                         OnCloseClick={HandleClose}>
+        <ArcTooltip Text={Loc("Diag_ExportReport")} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-diag-title-action"
+                  tabindex="0"
+                  state:disabled={!CanExport}
+                  onClick={HandleExportReport}>
+            <LucideIcon IconKey="Icon.download" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={Loc("Diag_Rerun")} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-diag-title-action"
+                  tabindex="0"
+                  state:disabled={IsBusy}
+                  onClick={HandleRerun}>
+            <LucideIcon IconKey="Icon.refresh-cw" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-diag-target-bar" onPointerDown={BeginHeaderDrag}>
+        <text class="vela-diag-target">{TargetSummary}</text>
+      </div>
+
+      <div class="vela-diag-body">
+        <div class="vela-diag-panel vela-diag-steps-panel">
+          <div class="vela-diag-panel-header">
+            <text class="vela-diag-panel-title">{Loc("Diag_Steps")}</text>
+          </div>
+          <scroll-view class="vela-diag-scroll">
+            <div class="vela-diag-steps-list">
+              @for (var step in Steps; key: step.Index) {
+                <div class="vela-diag-step-item">
+                  <div class="vela-diag-step-top">
+                    <text class="vela-diag-step-name">{step.DisplayName}</text>
+                    <text class="vela-diag-step-status"
+                          class:vela-diag-st-ok={step.IsSuccess}
+                          class:vela-diag-st-warn={step.IsWarning}
+                          class:vela-diag-st-fail={step.IsFailed}
+                          class:vela-diag-st-muted={step.IsMuted}
+                          class:vela-diag-st-running={step.IsRunning}>{step.StatusText}</text>
+                  </div>
+                  @if (step.HasDetail) {
+                    <text class="vela-diag-step-detail">{step.Detail}</text>
+                  }
+                </div>
+              }
+            </div>
+          </scroll-view>
+        </div>
+
+        <div class="vela-diag-panel vela-diag-detail-panel">
+          <div class="vela-diag-panel-header vela-diag-tabs-header">
+            <div class="vela-diag-tab-group">
+              <button class="vela-diag-tab"
+                      class:vela-diag-tab-active={!ShowsPacketTrace}
+                      tabindex="0"
+                      onClick={() => HandleRightTabChange(0)}>
+                <text class="vela-diag-tab-text" class:vela-diag-tab-text-active={!ShowsPacketTrace}>{Loc("Diag_TabResults")}</text>
+              </button>
+              <button class="vela-diag-tab"
+                      class:vela-diag-tab-active={ShowsPacketTrace}
+                      tabindex="0"
+                      onClick={() => HandleRightTabChange(1)}>
+                <text class="vela-diag-tab-text" class:vela-diag-tab-text-active={ShowsPacketTrace}>{PacketTraceTabTitle}</text>
+              </button>
+            </div>
+            @if (ShowsPacketTrace) {
+              <ArcTooltip Text={Loc("Diag_TraceCopy")} Placement={OverlayPlacement.Bottom}>
+                <button class="vela-diag-title-action"
+                        tabindex="0"
+                        state:disabled={!HasPacketTrace}
+                        onClick={HandleCopyTrace}>
+                  <LucideIcon IconKey="Icon.copy" Size={12d} Foreground={MutedColor} />
+                </button>
+              </ArcTooltip>
+            }
+          </div>
+
+          @if (ShowsPacketTrace) {
+            <div class="vela-diag-trace-pane">
+              <text class="vela-diag-hint">{Loc("Diag_TraceHint")}</text>
+              @if (ShowsNoPacketTrace) {
+                <text class="vela-diag-trace-empty">{Loc("Diag_TraceEmpty")}</text>
+              } @else {
+                <scroll-view class="vela-diag-scroll">
+                  <div class="vela-diag-trace-list">
+                    @for (var row in TraceRows; key: row.Key) {
+                      <div class="vela-diag-trace-entry">
+                        @if (row.HasHopHeader) {
+                          <text class="vela-diag-hop-header">{row.HopHeader}</text>
+                        }
+                        <div class="vela-diag-trace-row">
+                          <text class="vela-diag-trace-time">{row.Time}</text>
+                          <text class="vela-diag-trace-dir" class:vela-diag-trace-sent={row.IsSent}>{row.Direction}</text>
+                          <text class="vela-diag-trace-msg">{row.Message}</text>
+                          <text class="vela-diag-trace-len">{row.Length}</text>
+                          <text class="vela-diag-trace-meta">{row.Sequence}</text>
+                          <text class="vela-diag-trace-meta">{row.Channel}</text>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </scroll-view>
+              }
+              @if (!string.IsNullOrEmpty(PacketTraceDroppedText)) {
+                <text class="vela-diag-warn">{PacketTraceDroppedText}</text>
+              }
+            </div>
+          } @else {
+            <scroll-view class="vela-diag-scroll">
+              <div class="vela-diag-results-pane">
+                @if (IsBusy) {
+                  <text class="vela-diag-running">{Loc("Diag_Running")}</text>
+                }
+
+                @if (AllPassed) {
+                  <div class="vela-diag-status-card">
+                    <LucideIcon IconKey="Icon.circle-check" Size={13d} Foreground={SuccessColor} />
+                    <text class="vela-diag-passed-text">{Loc("Diag_AllPassed")}</text>
+                  </div>
+                }
+
+                @if (HasIssue) {
+                  <div class="vela-diag-issue-card">
+                    <div class="vela-diag-issue-head">
+                      <LucideIcon IconKey="Icon.triangle-alert" Size={13d} Foreground={WarningColor} />
+                      <text class="vela-diag-issue-title">{IssueBannerTitle}</text>
+                    </div>
+                    <text class="vela-diag-issue-desc">{IssueDescription}</text>
+                    @if (HasAlgorithmRemedy) {
+                      <div class="vela-diag-remedy-row">
+                        <ArcTooltip Text={AlgorithmRemedyTip} Placement={OverlayPlacement.Top}>
+                          <button class="vela-diag-remedy-btn" tabindex="0" onClick={HandleAllowAlgorithms}>
+                            <LucideIcon IconKey="Icon.triangle-alert" Size={12d} Foreground={WarningColor} />
+                            <text class="vela-diag-remedy-text">{Loc("SshAlgoFix_ButtonRediagnose")}</text>
+                          </button>
+                        </ArcTooltip>
+                      </div>
+                    }
+                    @if (HasAlgorithmRemedyError) {
+                      <text class="vela-diag-error">{AlgorithmRemedyError}</text>
+                    }
+                  </div>
+                }
+
+                @if (Suggestions.Count > 0) {
+                  <div class="vela-diag-suggestions">
+                    @for (var suggestion in Suggestions; key: suggestion.Index) {
+                      <div class="vela-diag-suggestion-row">
+                        <div class="vela-diag-suggestion-icon">
+                          <LucideIcon IconKey="Icon.info" Size={11d} Foreground={AccentColor} />
+                        </div>
+                        <text class="vela-diag-suggestion-text">{suggestion.Text}</text>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </scroll-view>
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-diag-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-diag-title-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.vela-diag-target-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 20px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-diag-target {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-diag-body {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 16px 20px;
+  gap: 16px;
+}
+
+.vela-diag-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.vela-diag-steps-panel {
+  width: 320px;
+  flex-shrink: 0;
+}
+
+.vela-diag-detail-panel {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-diag-panel-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 34px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-diag-tabs-header {
+  justify-content: space-between;
+  padding: 0px 6px 0px 8px;
+  gap: 4px;
+}
+
+.vela-diag-tab-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-diag-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0px 8px;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: transparent;
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-diag-tab-active {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-diag-tab-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+
+  &.vela-diag-tab-text-active {
+    color: {token.Accent};
+  }
+}
+
+.vela-diag-panel-title {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-diag-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-diag-steps-list {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 12px;
+}
+
+.vela-diag-step-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vela-diag-step-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-diag-step-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Foreground};
+  flex-grow: 1;
+}
+
+.vela-diag-step-status {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.vela-diag-st-ok {
+  color: {token.Success};
+}
+
+.vela-diag-st-warn {
+  color: {token.Warning};
+}
+
+.vela-diag-st-fail {
+  color: {token.Danger};
+}
+
+.vela-diag-st-muted {
+  color: {token.TextMuted};
+}
+
+.vela-diag-st-running {
+  color: {token.Accent};
+}
+
+.vela-diag-step-detail {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  padding: 0px 0px 0px 14px;
+}
+
+.vela-diag-results-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.vela-diag-running {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-diag-status-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: {token.SurfaceRaised};
+  border-radius: 6px;
+}
+
+.vela-diag-passed-text {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Success};
+}
+
+.vela-diag-issue-card {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 6px;
+  background: {token.SurfaceRaised};
+  border-radius: 6px;
+}
+
+.vela-diag-issue-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-diag-issue-title {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Warning};
+}
+
+.vela-diag-issue-desc {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-diag-remedy-row {
+  display: flex;
+  flex-direction: row;
+  margin: 4px 0px 0px 0px;
+}
+
+.vela-diag-remedy-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0px 10px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Border};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-diag-remedy-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-diag-error {
+  font-size: 11px;
+  color: {token.Danger};
+}
+
+.vela-diag-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0px 0px 0px 2px;
+}
+
+.vela-diag-suggestion-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.vela-diag-suggestion-icon {
+  display: flex;
+  align-items: center;
+  padding: 2px 0px 0px 0px;
+  flex-shrink: 0;
+}
+
+.vela-diag-suggestion-text {
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.Foreground};
+  flex-grow: 1;
+}
+
+.vela-diag-trace-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 8px 6px 8px 12px;
+  gap: 6px;
+}
+
+.vela-diag-hint {
+  font-size: 10px;
+  color: {token.TextMuted};
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-diag-trace-empty {
+  font-size: 11px;
+  color: {token.TextMuted};
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-diag-warn {
+  font-size: 10px;
+  color: {token.Warning};
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-diag-trace-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 14px 0px 0px;
+  gap: 2px;
+}
+
+.vela-diag-trace-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vela-diag-hop-header {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+  margin: 4px 0px 2px 0px;
+}
+
+.vela-diag-trace-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-diag-trace-time {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-diag-trace-dir {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.vela-diag-trace-sent {
+  color: {token.Accent};
+}
+
+.vela-diag-trace-msg {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Foreground};
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-diag-trace-len {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.vela-diag-trace-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+</style>

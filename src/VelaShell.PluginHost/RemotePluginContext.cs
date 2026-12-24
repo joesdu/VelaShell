@@ -14,7 +14,7 @@ namespace VelaShell.PluginHost;
 
 /// <summary>
 /// 隔离进程侧的 <see cref="IPluginContext" />:远程能力为 RPC 代理,
-/// 存储/日志/界面在本进程执行(界面 = 本进程内建的完整 Avalonia),
+/// 存储/日志/界面在本进程执行(界面 = 本进程内建的 WowUI + ArcDesign),
 /// 插件源码与进程内模式完全一致 —— 这正是 SDK 传输无关设计兑现的地方。
 /// </summary>
 internal sealed class RemotePluginContext : IPluginContext, IDisposable
@@ -49,10 +49,10 @@ internal sealed class RemotePluginContext : IPluginContext, IDisposable
         // 主题:身份的初值来自握手。老宿主不带 ThemeInfo 时按粗粒度的明暗名兜一个 ——
         // 认不出是哪套具名主题,但至少明暗与强调色的占位是对的。
         ThemeHub = new(Log, hello.ThemeInfo ?? FallbackThemeInfo(hello.Theme));
-        // 生效配色变了就把本进程的明暗基底也跟过去(Fluent 控件模板认的是 ThemeVariant,
-        // 它不看 Vela* 令牌)。认 IsDark 而不是解析主题名 —— "tokyo-night" 里既没有 dark
-        // 也没有 light,靠字符串匹配的老写法会把它判成"跟随系统"。
-        if (!Program.IsWorker) // worker 进程没有 Avalonia
+        // 生效配色变了就把本进程的明暗基底也跟过去(ArcConfigProvider 的明暗基底决定组件默认色板)。
+        // 认 IsDark 而不是解析主题名 —— "tokyo-night" 里既没有 dark 也没有 light,
+        // 靠字符串匹配的老写法会把它判成"跟随系统"。
+        if (!Program.IsWorker) // worker 进程没有 WowUI
         {
             ThemeHub.Changed += info => PluginHostApp.ApplyHostTheme(info.IsDark);
             PluginHostApp.ApplyHostTheme(ThemeHub.Current.IsDark);
@@ -126,7 +126,7 @@ internal sealed class RemotePluginContext : IPluginContext, IDisposable
 
     /// <summary>
     /// 终端视图在隔离进程里**不可用**:它交出去的是一个活的原生控件,嵌不进另一个进程的窗口。
-    /// (本进程确实有自己的 Avalonia,但那是用来画插件自己的界面的;终端仿真器归宿主进程,
+    /// (本进程确实有自己的 WowUI,但那是用来画插件自己的界面的;终端仿真器归宿主进程,
     /// 跨进程把每一帧屏幕搬过来既慢又会丢输入时序。)
     /// </summary>
     public PluginSdk.TerminalView.ITerminalViewApi TerminalView { get; } = new IsolatedTerminalView();

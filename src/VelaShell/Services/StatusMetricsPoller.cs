@@ -1,7 +1,5 @@
 using System.Net.NetworkInformation;
 using System.Text;
-using Avalonia;
-using Avalonia.Threading;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Services;
@@ -47,7 +45,9 @@ public sealed class StatusMetricsPoller(
     private int _latencyTick;
     private bool _metricsPolling;
     private bool _reduced;
-    private DispatcherTimer? _timer;
+    private bool _started;
+    private bool _suspended;
+    private IDisposable? _timer;
 
     /// <summary>当前配置的采样间隔(秒),由宿主在设置变化时写入。</summary>
     public int ConfiguredIntervalSeconds
@@ -64,25 +64,20 @@ public sealed class StatusMetricsPoller(
     /// 起采样循环。
     /// </summary>
     /// <remarks>
-    /// 没有 Avalonia 应用时直接返回:无头单元测试会构造宿主视图模型,那里没有调度器。
+    /// 没有附着 UI 调度器时直接返回:无头单元测试会构造宿主视图模型,那里没有调度器。
     /// 延迟测量(ICMP)不依赖指标服务,所以只要有 UI 就起表。
     /// </remarks>
     public void Start()
     {
-        if (Application.Current is null || _timer is not null)
+        if (VelaUiDispatcher.Current is null || _started)
         {
             return;
         }
-        _timer = new(
-            CurrentInterval(),
-            DispatcherPriority.Background,
-            (_, _) =>
-            {
-                _ = PollMetricsAsync();
-                _ = PollLatencyAsync();
-            }
-        );
-        _timer.Start();
+        _started = true;
+        if (!_suspended)
+        {
+            RestartTimer();
+        }
     }
 
     /// <summary>
@@ -114,17 +109,23 @@ public sealed class StatusMetricsPoller(
     /// <param name="suspended">true = 暂停。</param>
     public void SetSuspended(bool suspended)
     {
-        if (_timer is null)
+        if (_suspended == suspended)
+        {
+            return;
+        }
+        _suspended = suspended;
+        if (!_started)
         {
             return;
         }
         if (suspended)
         {
-            _timer.Stop();
+            _timer?.Dispose();
+            _timer = null;
         }
-        else if (!_timer.IsEnabled)
+        else if (_timer is null)
         {
-            _timer.Start();
+            RestartTimer();
         }
     }
 
@@ -137,10 +138,20 @@ public sealed class StatusMetricsPoller(
 
     private void ApplyInterval()
     {
-        if (_timer is { } timer)
+        if (_started && !_suspended)
         {
-            timer.Interval = CurrentInterval();
+            RestartTimer();
         }
+    }
+
+    private void RestartTimer()
+    {
+        _timer?.Dispose();
+        _timer = VelaUiDispatcher.StartPeriodic(CurrentInterval(), () =>
+        {
+            _ = PollMetricsAsync();
+            _ = PollLatencyAsync();
+        });
     }
 
     /// <summary>
@@ -281,7 +292,8 @@ public sealed class StatusMetricsPoller(
     /// <inheritdoc />
     public void Dispose()
     {
-        _timer?.Stop();
+        _started = false;
+        _timer?.Dispose();
         _timer = null;
     }
 

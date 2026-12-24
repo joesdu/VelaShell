@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
-using Avalonia.Threading;
+using VelaShell.Services;
+using WowUI.Core;
+using WowUI.Desktop;
 
 namespace VelaShell.Tests.TestSupport;
 
@@ -47,12 +49,31 @@ internal sealed class XTestWire
     /// <summary>读一个小端的 32 位字段。</summary>
     public static uint U32(byte[] message, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(offset));
 
+    /// <summary>排空当前 UI 调度器与主会话帧队列。</summary>
+    public static void PumpUi()
+    {
+        if (VelaUiDispatcher.Current is UiDispatcher dispatcher)
+        {
+            dispatcher.DrainPending();
+        }
+        if (VelaUiHost.MainSession is { IsClosed: false } session)
+        {
+            using var scope = session.Scheduler.EnterScope();
+            session.Scheduler.FlushFrame();
+            _ = session.RenderFrame(16.0);
+        }
+        if (VelaUiDispatcher.Current is UiDispatcher dispatcherAfter)
+        {
+            dispatcherAfter.DrainPending();
+        }
+    }
+
     /// <summary>等 <paramref name="probe" /> 给出值,其间跑 UI 线程上排着的活;5 秒等不到抛 <see cref="TimeoutException" />。</summary>
     public static async Task<T> WaitForAsync<T>(Func<T?> probe) where T : class
     {
         for (int i = 0; i < 250; i++)
         {
-            Dispatcher.UIThread.RunJobs();
+            PumpUi();
             if (probe() is { } value)
             {
                 return value;
@@ -113,7 +134,8 @@ internal sealed class XTestWire
     public async Task<uint> InternAsync(string name)
     {
         byte[] bytes = Encoding.ASCII.GetBytes(name);
-        return U32(await RequestAsync(16, 0, b => b.U16((ushort)bytes.Length).U16(0).Bytes(bytes).Pad()), 8);
+        byte[] reply = await RequestAsync(16, 0, b => b.U16((ushort)bytes.Length).U16(0).Bytes(bytes).Pad());
+        return U32(reply, 8);
     }
 
     /// <summary>等一条给定类型的 ClientMessage(之前的事件丢掉)。</summary>

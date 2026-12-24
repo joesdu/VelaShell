@@ -1,16 +1,15 @@
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Input;
-using Avalonia.Input.TextInput;
-using Avalonia.Threading;
 using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
 using VelaShell.Localization;
 using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
+using VelaShell.Views;
+using WowUI.Core;
+using KeyModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -23,12 +22,9 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("TerminalSettings")]
 public sealed class TerminalFontZoomTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
     [ClassInitialize]
     public static void Init(TestContext _)
     {
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TerminalFontZoomTests).Assembly);
         LocalizedStrings.Instance.Attach(new LocalizationService());
     }
 
@@ -37,7 +33,7 @@ public sealed class TerminalFontZoomTests
 
     [TestMethod]
     public Task ZoomCommands_DoNotOverwriteSettings_AndResetRestoresConfiguredFontSize() =>
-        _session.RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async session =>
         {
             var settingsService = new MemorySettingsService(new AppSettings { TerminalFontSize = 16 });
             using var control = new VelaTerminalControl();
@@ -57,7 +53,7 @@ public sealed class TerminalFontZoomTests
 
             // 超过原 400ms 防抖窗口,验证不会再悄悄把缩放后的字号写回设置(#926)。
             await Task.Delay(500);
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainUi(session);
             Assert.AreEqual(0, settingsService.SaveCount, "临时缩放不应写回全局设置");
             Assert.AreEqual(16, settingsService.Current.TerminalFontSize, "设置中的基准字号不应被缩放覆盖");
 
@@ -75,7 +71,7 @@ public sealed class TerminalFontZoomTests
 
     [TestMethod]
     public Task TemporaryZoom_SurvivesUnrelatedSettingsSave_AndUpdatesWhenSettingsFontSizeChanges() =>
-        _session.RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async session =>
         {
             var settingsService = new MemorySettingsService(new AppSettings { TerminalFontSize = 15 });
             using var control = new VelaTerminalControl();
@@ -97,7 +93,7 @@ public sealed class TerminalFontZoomTests
                 TerminalFontSize = 15,
                 ScrollbackLines = 25_000,
             });
-            await WaitForUiConditionAsync(() => control.ScrollbackLines == 25_000);
+            await WaitForUiConditionAsync(session, () => control.ScrollbackLines == 25_000);
             Assert.AreEqual(25_000, control.ScrollbackLines);
             Assert.AreEqual(19, control.FontSize, "保存其他设置时应保留当前标签的临时缩放");
 
@@ -107,7 +103,7 @@ public sealed class TerminalFontZoomTests
                 TerminalFontSize = 18,
                 ScrollbackLines = 25_000,
             });
-            await WaitForUiConditionAsync(() => Math.Abs(control.FontSize - 18) < 0.01);
+            await WaitForUiConditionAsync(session, () => Math.Abs(control.FontSize - 18) < 0.01);
             Assert.AreEqual(18, control.BaseFontSize);
             Assert.AreEqual(18, control.FontSize);
 
@@ -121,7 +117,7 @@ public sealed class TerminalFontZoomTests
 
     [TestMethod]
     public Task TemporaryZoom_OnlyAffectsActiveTab() =>
-        _session.RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             var settingsService = new MemorySettingsService(new AppSettings { TerminalFontSize = 15 });
             using var first = new VelaTerminalControl();
@@ -149,7 +145,7 @@ public sealed class TerminalFontZoomTests
 
     [TestMethod]
     public Task WindowKeyBindings_ZoomAndResetViaMainRowAndNumpadKeys() =>
-        _session.RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async session =>
         {
             var settingsService = new MemorySettingsService(new AppSettings { TerminalFontSize = 16 });
             using var control = new VelaTerminalControl();
@@ -159,61 +155,45 @@ public sealed class TerminalFontZoomTests
             await vm.InitializeAsync();
             await vm.OpenLocalTerminalAsync(DeferredShell(), workingDirectory: null, deferElevation: true);
 
-            var window = new Window { Content = control };
-            ShortcutKeyBindings.Apply(window.KeyBindings, ShortcutKeymap.Default, vm.ShortcutCommand);
-            window.Show();
-            control.Focus();
-            try
-            {
-                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control);
-                Press(window, Key.OemPlus, PhysicalKey.Equal, RawInputModifiers.Control | RawInputModifiers.Shift);
-                Press(window, Key.Add, PhysicalKey.NumPadAdd, RawInputModifiers.Control);
-                Assert.AreEqual(19, control.FontSize);
+            var window = new MainWindow(vm, session.Session);
+            Press(window, session, TerminalKey.OemPlus, KeyModifiers.Control);
+            Press(window, session, TerminalKey.OemPlus, KeyModifiers.Control | KeyModifiers.Shift);
+            Press(window, session, TerminalKey.Add, KeyModifiers.Control);
+            Assert.AreEqual(19, control.FontSize);
 
-                Press(window, Key.NumPad0, PhysicalKey.NumPad0, RawInputModifiers.Control);
-                Assert.AreEqual(16, control.FontSize, "小键盘 Ctrl+0 应重置到设置字号");
+            Press(window, session, TerminalKey.NumPad0, KeyModifiers.Control);
+            Assert.AreEqual(16, control.FontSize, "小键盘 Ctrl+0 应重置到设置字号");
 
-                Press(window, Key.Subtract, PhysicalKey.NumPadSubtract, RawInputModifiers.Control);
-                Press(window, Key.OemMinus, PhysicalKey.Minus, RawInputModifiers.Control);
-                Assert.AreEqual(14, control.FontSize);
+            Press(window, session, TerminalKey.Subtract, KeyModifiers.Control);
+            Press(window, session, TerminalKey.OemMinus, KeyModifiers.Control);
+            Assert.AreEqual(14, control.FontSize);
 
-                Press(window, Key.D0, PhysicalKey.Digit0, RawInputModifiers.Control);
-                Assert.AreEqual(16, control.FontSize, "主键盘 Ctrl+0 应重置到设置字号");
+            Press(window, session, TerminalKey.D0, KeyModifiers.Control);
+            Assert.AreEqual(16, control.FontSize, "主键盘 Ctrl+0 应重置到设置字号");
 
-                Assert.IsFalse(control.IsImeComposing);
-                TextInputMethodClientRequestedEventArgs imeReq = new()
-                {
-                    RoutedEvent = InputElement.TextInputMethodClientRequestedEvent,
-                };
-                control.RaiseEvent(imeReq);
-                Assert.IsNotNull(imeReq.Client);
-                imeReq.Client.SetPreeditText("ni");
-                Assert.IsTrue(control.IsImeComposing, "组字期间应识别为正在组字以避让 IME 兜底");
-                imeReq.Client.SetPreeditText(null);
-                Assert.IsFalse(control.IsImeComposing);
-            }
-            finally
-            {
-                window.Close();
-            }
+            Assert.IsFalse(control.IsImeComposing);
+            control.SetPreedit("ni", 2);
+            Assert.IsTrue(control.IsImeComposing, "组字期间应识别为正在组字以避让 IME 兜底");
+            control.SetPreedit(null, null);
+            Assert.IsFalse(control.IsImeComposing);
         });
 
-    private static void Press(Window window, Key key, PhysicalKey physical, RawInputModifiers modifiers)
+    private static void Press(MainWindow window, WowUiTestSession session, TerminalKey key, KeyModifiers modifiers)
     {
-        window.KeyPress(key, modifiers, physical, null);
-        window.KeyRelease(key, modifiers, physical, null);
-        Dispatcher.UIThread.RunJobs();
+        Assert.IsTrue(window.TryHandleWindowVirtualKeyDown((VirtualKey)(ushort)key, modifiers),
+            $"窗口级快捷键应消费 {modifiers}+{key}");
+        ViewModelUiHost.DrainUi(session);
     }
 
-    private static async Task WaitForUiConditionAsync(Func<bool> condition)
+    private static async Task WaitForUiConditionAsync(WowUiTestSession session, Func<bool> condition)
     {
         DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         while (!condition() && DateTime.UtcNow < deadline)
         {
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainUi(session);
             await Task.Delay(10);
         }
-        Dispatcher.UIThread.RunJobs();
+        ViewModelUiHost.DrainUi(session);
     }
 
     private sealed class MemorySettingsService(AppSettings initial) : ISettingsService

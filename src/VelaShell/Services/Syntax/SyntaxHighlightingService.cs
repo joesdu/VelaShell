@@ -1,25 +1,381 @@
+using System.Collections.Frozen;
 using System.Reflection;
-using System.Xml;
-using Avalonia.Media;
-using AvaloniaEdit.Highlighting;
-using AvaloniaEdit.Highlighting.Xshd;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using VelaShell.Controls.Controls;
+using VelaShell.Controls.Themes;
 using VelaShell.Core.Models;
+using WowUI.Style;
 
 namespace VelaShell.Services.Syntax;
 
+/// <summary>单个语法高亮词法片段（字符区间 + 主题解析后的颜色与粗斜体标志）。</summary>
+public readonly record struct SyntaxToken(int Start, int Length, ColorRgba Color, bool Bold = false, bool Italic = false);
+
+/// <summary>语法定义中的命名样式条目。</summary>
+public sealed record SyntaxNamedColor(string Name, ColorRgba? DefaultForeground, bool Bold = false, bool Italic = false);
+
+/// <summary>绑定了当前主题配色的已解析语法高亮方案。</summary>
+public sealed class SyntaxHighlightPlan(SyntaxDefinition definition, SyntaxPalette palette)
+{
+    /// <summary>语言语法定义。</summary>
+    public SyntaxDefinition Definition { get; } = definition;
+
+    /// <summary>当前主题派生的语法配色板。</summary>
+    public SyntaxPalette Palette { get; } = palette;
+
+    /// <summary>语法名称（如 <c>Shell</c>、<c>YAML</c>、<c>Json</c>）。</summary>
+    public string Name => Definition.Name;
+
+    /// <summary>对单行文本分词并返回有序不重叠的 <see cref="SyntaxToken" /> 列表。</summary>
+    public IReadOnlyList<SyntaxToken> TokenizeLine(string line) => Definition.TokenizeLine(line, Palette);
+
+    /// <summary>对多行文档分词并返回有序不重叠的 <see cref="SyntaxToken" /> 列表（支持多行注释/字符串跨度）。</summary>
+    public IReadOnlyList<SyntaxToken> Tokenize(string text) => Definition.Tokenize(text, Palette);
+}
+
+/// <summary>零 Avalonia 依赖的语法高亮定义（支持嵌入 <c>.xshd</c> 规则与内置主流语言规则）。</summary>
+public sealed class SyntaxDefinition
+{
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
+
+    private readonly IReadOnlyList<SpanRule> _spans;
+    private readonly IReadOnlyList<RegexRule> _rules;
+    private readonly IReadOnlyList<KeywordGroup> _keywords;
+    private readonly Dictionary<string, SyntaxNamedColor> _colorMap;
+
+    internal SyntaxDefinition(
+        string name,
+        IReadOnlyList<string> extensions,
+        IReadOnlyList<SyntaxNamedColor> namedColors,
+        bool ignoreCase,
+        IReadOnlyList<SpanRule> spans,
+        IReadOnlyList<KeywordGroup> keywords,
+        IReadOnlyList<RegexRule> rules)
+    {
+        Name = name;
+        Extensions = extensions;
+        NamedColors = namedColors;
+        IgnoreCase = ignoreCase;
+        _spans = spans;
+        _keywords = keywords;
+        _rules = rules;
+        _colorMap = new Dictionary<string, SyntaxNamedColor>(StringComparer.Ordinal);
+        foreach (SyntaxNamedColor c in namedColors)
+        {
+            _colorMap[c.Name] = c;
+        }
+    }
+
+    /// <summary>语法定义名称。</summary>
+    public string Name { get; }
+
+    /// <summary>关联的文件扩展名集合。</summary>
+    public IReadOnlyList<string> Extensions { get; }
+
+    /// <summary>全部命名颜色角色。</summary>
+    public IReadOnlyList<SyntaxNamedColor> NamedColors { get; }
+
+    /// <summary>规则匹配是否忽略大小写。</summary>
+    public bool IgnoreCase { get; }
+
+    /// <summary>对单行文本执行语法分词。</summary>
+    public IReadOnlyList<SyntaxToken> TokenizeLine(string line, SyntaxPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        if (string.IsNullOrEmpty(line))
+        {
+            return [];
+        }
+        return TokenizeCore(line, palette, allowMultiline: false);
+    }
+
+    /// <summary>对完整多行文本执行语法分词。</summary>
+    public IReadOnlyList<SyntaxToken> Tokenize(string text, SyntaxPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        if (string.IsNullOrEmpty(text))
+        {
+            return [];
+        }
+        return TokenizeCore(text, palette, allowMultiline: true);
+    }
+
+    private List<SyntaxToken> TokenizeCore(string text, SyntaxPalette palette, bool allowMultiline)
+    {
+        var raw = new List<RawSpan>();
+
+        // 1. Span 规则（优先级最高：注释、字符串等，防止内部被关键字或数字规则撕裂）
+        var occupied = new List<(int Start, int End)>();
+        foreach (SpanRule span in _spans)
+        {
+            if (span.Begin is null)
+            {
+                continue;
+            }
+            int pos = 0;
+            while (pos < text.Length)
+            {
+                Match beginMatch = SafeMatch(span.Begin, text, pos);
+                if (!beginMatch.Success)
+                {
+                    break;
+                }
+                int start = beginMatch.Index;
+                if (IsOccupied(occupied, start))
+                {
+                    pos = start + Math.Max(1, beginMatch.Length);
+                    continue;
+                }
+
+                int searchFrom = start + beginMatch.Length;
+                int end;
+                if (span.End is null)
+                {
+                    int nl = text.IndexOfAny(['\r', '\n'], searchFrom);
+                    end = nl >= 0 ? nl : text.Length;
+                }
+                else
+                {
+                    end = FindSpanEnd(text, span, searchFrom, allowMultiline);
+                }
+
+                if (end > start)
+                {
+                    occupied.Add((start, end));
+                    raw.Add(new RawSpan(start, end - start, span.ColorName, Priority: 0));
+                    pos = end;
+                }
+                else
+                {
+                    pos = start + Math.Max(1, beginMatch.Length);
+                }
+            }
+        }
+
+        // 2. 正则规则
+        foreach (RegexRule rule in _rules)
+        {
+            int pos = 0;
+            while (pos < text.Length)
+            {
+                Match match = SafeMatch(rule.Pattern, text, pos);
+                if (!match.Success)
+                {
+                    break;
+                }
+                int len = match.Length;
+                if (len <= 0)
+                {
+                    pos = match.Index + 1;
+                    continue;
+                }
+                if (!OverlapsAny(occupied, match.Index, match.Index + len))
+                {
+                    raw.Add(new RawSpan(match.Index, len, rule.ColorName, Priority: 1));
+                }
+                pos = match.Index + len;
+            }
+        }
+
+        // 3. 关键字组（按标识符词边界快速扫描）
+        if (_keywords.Count > 0)
+        {
+            int i = 0;
+            while (i < text.Length)
+            {
+                if (!IsWordStart(text[i]))
+                {
+                    i++;
+                    continue;
+                }
+                int start = i;
+                i++;
+                while (i < text.Length && IsWordPart(text[i]))
+                {
+                    i++;
+                }
+                if (OverlapsAny(occupied, start, i))
+                {
+                    continue;
+                }
+                string word = text[start..i];
+                for (int g = 0; g < _keywords.Count; g++)
+                {
+                    if (_keywords[g].Words.Contains(word))
+                    {
+                        raw.Add(new RawSpan(start, i - start, _keywords[g].ColorName, Priority: 2));
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (raw.Count == 0)
+        {
+            return [];
+        }
+
+        // 按起始位置与优先级排序并消解重叠
+        raw.Sort(static (a, b) =>
+        {
+            int cmp = a.Start.CompareTo(b.Start);
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+            cmp = a.Priority.CompareTo(b.Priority);
+            return cmp != 0 ? cmp : b.Length.CompareTo(a.Length);
+        });
+
+        var tokens = new List<SyntaxToken>(raw.Count);
+        int cursor = 0;
+        foreach (RawSpan span in raw)
+        {
+            if (span.Start < cursor || span.Length <= 0)
+            {
+                continue;
+            }
+            (ColorRgba color, bool bold, bool italic) = ResolveStyle(span.ColorName, palette);
+            tokens.Add(new SyntaxToken(span.Start, span.Length, color, bold, italic));
+            cursor = span.Start + span.Length;
+        }
+        return tokens;
+    }
+
+    private static int FindSpanEnd(string text, SpanRule span, int startIndex, bool allowMultiline)
+    {
+        int lineEnd = text.IndexOfAny(['\r', '\n'], startIndex);
+        int limit = (allowMultiline && span.Multiline) || lineEnd < 0 ? text.Length : lineEnd;
+        int pos = startIndex;
+        while (pos < limit)
+        {
+            if (span.HasBackslashEscape && text[pos] == '\\' && pos + 1 < limit)
+            {
+                pos += 2;
+                continue;
+            }
+            Match endMatch = SafeMatch(span.End!, text, pos);
+            if (!endMatch.Success || endMatch.Index >= limit)
+            {
+                return limit;
+            }
+            if (span.HasBackslashEscape && IsPrecededByOddBackslashes(text, startIndex, endMatch.Index))
+            {
+                pos = endMatch.Index + Math.Max(1, endMatch.Length);
+                continue;
+            }
+            return endMatch.Index + endMatch.Length;
+        }
+        return limit;
+    }
+
+    private static bool IsPrecededByOddBackslashes(string text, int minIndex, int index)
+    {
+        int count = 0;
+        for (int i = index - 1; i >= minIndex && text[i] == '\\'; i--)
+        {
+            count++;
+        }
+        return (count & 1) == 1;
+    }
+
+    private static Match SafeMatch(Regex regex, string input, int startAt)
+    {
+        try
+        {
+            return regex.Match(input, startAt);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return Match.Empty;
+        }
+    }
+
+    private static bool IsOccupied(List<(int Start, int End)> occupied, int pos)
+    {
+        for (int i = 0; i < occupied.Count; i++)
+        {
+            if (pos >= occupied[i].Start && pos < occupied[i].End)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool OverlapsAny(List<(int Start, int End)> occupied, int start, int end)
+    {
+        for (int i = 0; i < occupied.Count; i++)
+        {
+            if (start < occupied[i].End && end > occupied[i].Start)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private (ColorRgba Color, bool Bold, bool Italic) ResolveStyle(string? colorName, SyntaxPalette palette)
+    {
+        bool bold = false;
+        bool italic = false;
+        ColorRgba? fallback = null;
+        if (colorName is not null && _colorMap.TryGetValue(colorName, out SyntaxNamedColor? named))
+        {
+            bold = named.Bold;
+            italic = named.Italic;
+            fallback = named.DefaultForeground;
+        }
+        if (palette.ForRole(colorName) is { } roleColor)
+        {
+            return (roleColor, bold, italic);
+        }
+        if (fallback is { } fg && SyntaxPalette.Contrast(fg, palette.Background) >= SyntaxPalette.MinimumContrast)
+        {
+            return (fg, bold, italic);
+        }
+        return (palette.Default, bold, italic);
+    }
+
+    private static bool IsWordStart(char c) => char.IsLetter(c) || c == '_';
+    private static bool IsWordPart(char c) => char.IsLetterOrDigit(c) || c is '_' or '-';
+
+    internal static Regex? TryCompileRegex(string? pattern, bool ignoreCase)
+    {
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            return null;
+        }
+        RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.Multiline;
+        if (ignoreCase)
+        {
+            options |= RegexOptions.IgnoreCase;
+        }
+        try
+        {
+            return new Regex(pattern.Trim(), options, MatchTimeout);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private readonly record struct RawSpan(int Start, int Length, string? ColorName, int Priority);
+
+    internal sealed record SpanRule(string? ColorName, Regex? Begin, Regex? End, bool Multiline, bool HasBackslashEscape);
+    internal sealed record RegexRule(string? ColorName, Regex Pattern);
+    internal sealed record KeywordGroup(string? ColorName, FrozenSet<string> Words);
+}
+
 /// <summary>
-/// 语法高亮的装配点:注册本项目自带的语法定义,并把所有定义(含 AvaloniaEdit 内置的)
-/// 重着色成当前界面主题的配色。
-/// <para>
-/// **为什么必须重着色**:AvaloniaEdit 内置的 20 份定义全是给浅色背景调的 ——
-/// 关键字 Blue、标点 Black。编辑器底色跟着界面主题走(暗色主题上是深底),
-/// 直接用会出现"标点看不见、关键字发暗"的结果。好在这些定义用的都是**命名颜色**且实例被规则共享,
-/// 按名字改写 <see cref="HighlightingColor.Foreground" /> 即可整体换肤。
-/// </para>
+/// 语法高亮的装配点:加载本项目嵌入的 <c>.xshd</c> 语法定义与内置主流语言规则，
+/// 并按当前界面主题(<see cref="VelaUiHost.ThemeState" /> 或显式 <see cref="UiTheme" />)输出
+/// <see cref="SyntaxToken" /> 词法高亮片段。
 /// </summary>
 public static class SyntaxHighlightingService
 {
-    /// <summary>本项目自带的 xshd(嵌入资源名 → 该定义认领的扩展名)。</summary>
     private static readonly (string Resource, string[] Extensions)[] BundledDefinitions =
     [
         ("VelaShell.Syntax.Shell.xshd", [".sh", ".bash", ".zsh", ".ksh"]),
@@ -40,55 +396,69 @@ public static class SyntaxHighlightingService
     ];
 
     private static readonly Lock RegistrationGate = new();
-    private static bool _registered;
+    private static Dictionary<string, SyntaxDefinition>? _definitions;
 
-    /// <summary>
-    /// 解析文件应使用的语法定义并按主题着色;无法判定类型时返回 <c>null</c>(纯文本)。
-    /// </summary>
-    /// <param name="fileName">文件名或完整远端路径(路径能多提供一层判定依据,如 /etc/nginx/ 下的 .conf)。</param>
-    /// <param name="firstLine">文件首行,用于 shebang 判定。</param>
-    /// <param name="theme">当前生效的界面主题,语法配色从它的种子色派生。</param>
-    public static IHighlightingDefinition? Resolve(string? fileName, string? firstLine, UiTheme theme)
+    /// <summary>解析文件应使用的语法高亮方案;无法判定类型时返回 <c>null</c>(纯文本)。</summary>
+    public static SyntaxHighlightPlan? Resolve(string? fileName, string? firstLine = null, UiTheme? theme = null)
     {
-        ArgumentNullException.ThrowIfNull(theme);
-        EnsureRegistered();
         string? name = FileTypeDetector.Detect(fileName, firstLine);
         if (name is null)
         {
             return null;
         }
-        IHighlightingDefinition? definition = HighlightingManager.Instance.GetDefinition(name);
+        SyntaxDefinition? definition = GetDefinition(name);
         if (definition is null)
         {
             return null;
         }
-
-        // 每次打开都按当前主题重着色:定义是全局共享的单例,用户中途切换主题后
-        // 下次解析就会拿到正确配色。
-        Recolor(definition, SyntaxPalette.From(theme));
-        return definition;
+        SyntaxPalette palette = theme is not null ? SyntaxPalette.From(theme) : SyntaxPalette.Current;
+        return new SyntaxHighlightPlan(definition, palette);
     }
 
-    /// <summary>全部已注册的定义(内置 + 自带),供回归用例逐个检查命名颜色是否都有角色。</summary>
-    internal static IReadOnlyCollection<IHighlightingDefinition> AllDefinitions
+    /// <summary>按语法名直接查找已注册的定义。</summary>
+    public static SyntaxDefinition? GetDefinition(string? name)
     {
-        get
+        if (string.IsNullOrWhiteSpace(name))
         {
-            EnsureRegistered();
-            return HighlightingManager.Instance.HighlightingDefinitions;
+            return null;
         }
+        return EnsureRegistered().GetValueOrDefault(name);
     }
 
-    /// <summary>把本项目自带的 xshd 注册进 AvaloniaEdit 的全局管理器(只做一次)。</summary>
-    private static void EnsureRegistered()
+    /// <summary>按文件名对单行文本快速分词。</summary>
+    public static IReadOnlyList<SyntaxToken> TokenizeLine(
+        string? fileName,
+        string? firstLine,
+        string line,
+        UiTheme? theme = null) =>
+        Resolve(fileName, firstLine, theme) is { } plan ? plan.TokenizeLine(line) : [];
+
+    /// <summary>按文件名对整段文本分词。</summary>
+    public static IReadOnlyList<SyntaxToken> Tokenize(
+        string? fileName,
+        string? firstLine,
+        string text,
+        UiTheme? theme = null) =>
+        Resolve(fileName, firstLine, theme) is { } plan ? plan.Tokenize(text) : [];
+
+    /// <summary>全部已注册的语法定义(内置 + 嵌入 .xshd)。</summary>
+    internal static IReadOnlyCollection<SyntaxDefinition> AllDefinitions => EnsureRegistered().Values;
+
+    private static Dictionary<string, SyntaxDefinition> EnsureRegistered()
     {
+        if (_definitions is { } cached)
+        {
+            return cached;
+        }
         lock (RegistrationGate)
         {
-            if (_registered)
+            if (_definitions is not null)
             {
-                return;
+                return _definitions;
             }
-            _registered = true;
+            var map = new Dictionary<string, SyntaxDefinition>(StringComparer.OrdinalIgnoreCase);
+            RegisterBuiltIns(map);
+
             Assembly assembly = typeof(SyntaxHighlightingService).Assembly;
             foreach ((string resource, string[] extensions) in BundledDefinitions)
             {
@@ -99,88 +469,333 @@ public static class SyntaxHighlightingService
                     {
                         continue;
                     }
-                    using var reader = XmlReader.Create(stream);
-                    IHighlightingDefinition definition = HighlightingLoader.Load(reader, HighlightingManager.Instance);
-                    HighlightingManager.Instance.RegisterHighlighting(definition.Name, extensions, definition);
+                    if (LoadXshd(stream, extensions) is { } def)
+                    {
+                        map[def.Name] = def;
+                    }
                 }
                 catch (Exception)
                 {
-                    // 单份定义坏掉不该让编辑器打不开 —— 其余定义照常注册,该类型退化为纯文本。
+                    // 单份定义解析失败不影响其余语言。
+                }
+            }
+
+            _definitions = map;
+            return map;
+        }
+    }
+
+    private static SyntaxDefinition? LoadXshd(Stream stream, string[] extensions)
+    {
+        XDocument doc = XDocument.Load(stream);
+        XElement? root = doc.Root;
+        if (root is null)
+        {
+            return null;
+        }
+        string name = root.Attribute("name")?.Value?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            return null;
+        }
+
+        var colors = new List<SyntaxNamedColor>();
+        foreach (XElement colorEl in root.Elements().Where(static e => e.Name.LocalName == "Color"))
+        {
+            string? cname = colorEl.Attribute("name")?.Value;
+            if (string.IsNullOrWhiteSpace(cname))
+            {
+                continue;
+            }
+            ColorRgba? fg = ColorHex.TryParseHex(colorEl.Attribute("foreground")?.Value, out ColorRgba parsed) ? parsed : null;
+            bool bold = string.Equals(colorEl.Attribute("fontWeight")?.Value, "bold", StringComparison.OrdinalIgnoreCase);
+            bool italic = string.Equals(colorEl.Attribute("fontStyle")?.Value, "italic", StringComparison.OrdinalIgnoreCase);
+            colors.Add(new SyntaxNamedColor(cname, fg, bold, italic));
+        }
+
+        XElement? mainRuleSet = root.Elements().FirstOrDefault(static e =>
+            e.Name.LocalName == "RuleSet" && e.Attribute("name") is null);
+        bool ignoreCase = string.Equals(mainRuleSet?.Attribute("ignoreCase")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+
+        var spans = new List<SyntaxDefinition.SpanRule>();
+        var keywords = new List<SyntaxDefinition.KeywordGroup>();
+        var rules = new List<SyntaxDefinition.RegexRule>();
+
+        if (mainRuleSet is not null)
+        {
+            StringComparer wordComparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            foreach (XElement child in mainRuleSet.Elements())
+            {
+                switch (child.Name.LocalName)
+                {
+                    case "Span":
+                    {
+                        string? color = child.Attribute("color")?.Value;
+                        bool multiline = string.Equals(child.Attribute("multiline")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+                        string? beginText = child.Attribute("begin")?.Value
+                            ?? child.Elements().FirstOrDefault(static e => e.Name.LocalName == "Begin")?.Value;
+                        string? endText = child.Attribute("end")?.Value
+                            ?? child.Elements().FirstOrDefault(static e => e.Name.LocalName == "End")?.Value;
+                        bool hasEscape = child.Descendants().Any(static e =>
+                            e.Name.LocalName == "Span" && e.Attribute("begin")?.Value == "\\\\");
+                        Regex? begin = SyntaxDefinition.TryCompileRegex(beginText, ignoreCase);
+                        Regex? end = SyntaxDefinition.TryCompileRegex(endText, ignoreCase);
+                        if (begin is not null)
+                        {
+                            spans.Add(new SyntaxDefinition.SpanRule(color, begin, end, multiline, hasEscape));
+                        }
+                        break;
+                    }
+                    case "Keywords":
+                    {
+                        string? color = child.Attribute("color")?.Value;
+                        string[] words = [.. child.Elements()
+                            .Where(static e => e.Name.LocalName == "Word")
+                            .Select(static e => e.Value.Trim())
+                            .Where(static w => w.Length > 0)];
+                        if (words.Length > 0)
+                        {
+                            keywords.Add(new SyntaxDefinition.KeywordGroup(color, words.ToFrozenSet(wordComparer)));
+                        }
+                        break;
+                    }
+                    case "Rule":
+                    {
+                        string? color = child.Attribute("color")?.Value;
+                        Regex? regex = SyntaxDefinition.TryCompileRegex(child.Value, ignoreCase);
+                        if (regex is not null)
+                        {
+                            rules.Add(new SyntaxDefinition.RegexRule(color, regex));
+                        }
+                        break;
+                    }
                 }
             }
         }
+
+        return new SyntaxDefinition(name, extensions, colors, ignoreCase, spans, keywords, rules);
     }
 
-    /// <summary>
-    /// 按命名颜色把定义重着色。名字对不上的颜色兜底做对比度修正,
-    /// 免得留下 Black / Blue 之类在深色背景上等于隐形的值。
-    /// </summary>
-    private static void Recolor(IHighlightingDefinition definition, SyntaxPalette palette)
+    private static void RegisterBuiltIns(Dictionary<string, SyntaxDefinition> map)
     {
-        foreach (HighlightingColor color in definition.NamedHighlightingColors)
-        {
-            Color? mapped = palette.ForRole(color.Name);
-            if (mapped is { } role)
-            {
-                color.Foreground = new SimpleHighlightingBrush(role);
-                continue;
-            }
+        AddBuiltIn(map, "Json", [".json", ".jsonc", ".json5"], ignoreCase: false,
+            spans: [LineComment("//"), BlockComment(), DoubleQuotedString()],
+            keywords: [("Bool", ["true", "false", "null"])],
+            rules: [("Variable", @"""(?:\\.|[^""\\])*""(?=\s*:)"), ("Number", @"-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b")]);
 
-            // 未收录的角色:只在它与背景过于接近时才动它,尽量保留原定义的表达意图。
-            if (color.Foreground?.GetColor(null) is { } current
-                && SyntaxPalette.Contrast(current, palette.Background) < SyntaxPalette.MinimumContrast)
+        AddBuiltIn(map, "XML", [".xml", ".csproj", ".xaml", ".svg"], ignoreCase: false,
+            spans: [Span("Comment", "<!--", "-->", multiline: true), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [],
+            rules: [("Type", @"</?[\w:.-]+|/?>"), ("Variable", @"\b[\w:.-]+(?=\s*=)")]);
+
+        AddBuiltIn(map, "HTML", [".html", ".htm", ".vue", ".svelte"], ignoreCase: true,
+            spans: [Span("Comment", "<!--", "-->", multiline: true), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [],
+            rules: [("Type", @"</?[\w:.-]+|/?>"), ("Variable", @"\b[\w:.-]+(?=\s*=)")]);
+
+        AddBuiltIn(map, "CSS", [".css", ".scss", ".less"], ignoreCase: true,
+            spans: [BlockComment(), LineComment("//"), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [],
+            rules: [("Function", @"(?:^|[\s,{])([.#]?[A-Za-z_-][\w-]*)(?=\s*[{,:])"), ("Variable", @"[\w-]+(?=\s*:)"), ("Number", @"#[0-9A-Fa-f]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|s|ms)?\b")]);
+
+        AddBuiltIn(map, "JavaScript", [".js", ".ts", ".jsx", ".tsx", ".mjs"], ignoreCase: false,
+            spans: [LineComment("//"), BlockComment(), DoubleQuotedString(), SingleQuotedString(), Span("String", "`", "`", multiline: true, escape: true)],
+            keywords: [
+                ("Keyword", ["async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "export", "extends", "finally", "for", "from", "function", "if", "import", "in", "instanceof", "interface", "let", "new", "of", "return", "static", "super", "switch", "this", "throw", "try", "type", "typeof", "var", "void", "while", "yield"]),
+                ("Bool", ["true", "false", "null", "undefined"])
+            ],
+            rules: [("Number", @"\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b")]);
+
+        AddBuiltIn(map, "Python", [".py", ".pyw"], ignoreCase: false,
+            spans: [LineComment("#"), Span("String", "\"\"\"", "\"\"\"", multiline: true), Span("String", "'''", "'''", multiline: true), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"]),
+                ("Bool", ["True", "False", "None"])
+            ],
+            rules: [("Number", @"\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b"), ("Function", @"(?<=\bdef\s+)[A-Za-z_]\w*")]);
+
+        AddBuiltIn(map, "PowerShell", [".ps1", ".psm1", ".psd1"], ignoreCase: true,
+            spans: [Span("Comment", "<#", "#>", multiline: true), LineComment("#"), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["begin", "break", "catch", "class", "continue", "do", "else", "elseif", "end", "enum", "exit", "filter", "finally", "for", "foreach", "function", "if", "in", "param", "process", "return", "switch", "throw", "trap", "try", "until", "using", "while"])
+            ],
+            rules: [("Variable", @"\$[A-Za-z_][\w:]*"), ("Number", @"\b\d+(?:\.\d+)?\b")]);
+
+        AddBuiltIn(map, "MarkDown", [".md", ".markdown"], ignoreCase: false,
+            spans: [Span("String", "```", "```", multiline: true), Span("String", "`", "`", multiline: false)],
+            keywords: [],
+            rules: [("Heading", @"^#{1,6}\s+.*$"), ("Link", @"https?://\S+|\[[^\]]+\]\([^)]+\)")]);
+
+        AddBuiltIn(map, "C#", [".cs"], ignoreCase: false,
+            spans: [LineComment("//"), BlockComment(), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["abstract", "as", "async", "await", "base", "break", "case", "catch", "checked", "class", "const", "continue", "default", "delegate", "do", "else", "enum", "event", "explicit", "extern", "finally", "fixed", "for", "foreach", "goto", "if", "implicit", "in", "interface", "internal", "is", "lock", "namespace", "new", "operator", "out", "override", "params", "partial", "private", "protected", "public", "readonly", "record", "ref", "required", "return", "sealed", "sizeof", "stackalloc", "static", "struct", "switch", "this", "throw", "try", "typeof", "unchecked", "unsafe", "using", "var", "virtual", "void", "volatile", "where", "while", "yield"]),
+                ("Type", ["bool", "byte", "char", "decimal", "double", "float", "int", "long", "nint", "nuint", "object", "sbyte", "short", "string", "uint", "ulong", "ushort"]),
+                ("Bool", ["true", "false", "null"])
+            ],
+            rules: [("Number", @"\b0x[0-9a-fA-F_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?[fFdDmMuUlL]*\b")]);
+
+        AddBuiltIn(map, "C++", [".c", ".h", ".cpp", ".hpp", ".cc"], ignoreCase: false,
+            spans: [LineComment("//"), BlockComment(), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["alignas", "alignof", "auto", "break", "case", "catch", "class", "const", "constexpr", "continue", "default", "delete", "do", "else", "enum", "explicit", "extern", "for", "friend", "goto", "if", "inline", "mutable", "namespace", "new", "noexcept", "operator", "private", "protected", "public", "return", "sizeof", "static", "struct", "switch", "template", "this", "throw", "try", "typedef", "typename", "union", "using", "virtual", "volatile", "while"]),
+                ("Type", ["bool", "char", "double", "float", "int", "long", "short", "signed", "size_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "int32_t", "int64_t", "unsigned", "void"]),
+                ("Bool", ["true", "false", "nullptr", "NULL"])
+            ],
+            rules: [("Function", @"^\s*#\s*\w+"), ("Number", @"\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?[uUlLfF]*\b")]);
+
+        AddBuiltIn(map, "Java", [".java"], ignoreCase: false,
+            spans: [LineComment("//"), BlockComment(), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["abstract", "assert", "break", "case", "catch", "class", "continue", "default", "do", "else", "enum", "extends", "final", "finally", "for", "if", "implements", "import", "instanceof", "interface", "native", "new", "package", "private", "protected", "public", "record", "return", "sealed", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "var", "void", "volatile", "while"]),
+                ("Type", ["boolean", "byte", "char", "double", "float", "int", "long", "short", "String"]),
+                ("Bool", ["true", "false", "null"])
+            ],
+            rules: [("Number", @"\b0x[0-9a-fA-F_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?[lLfFdD]?\b")]);
+
+        AddBuiltIn(map, "PHP", [".php"], ignoreCase: false,
+            spans: [LineComment("//"), LineComment("#"), BlockComment(), DoubleQuotedString(), SingleQuotedString()],
+            keywords: [
+                ("Keyword", ["abstract", "array", "as", "break", "case", "catch", "class", "const", "continue", "default", "do", "echo", "else", "elseif", "extends", "final", "finally", "fn", "for", "foreach", "function", "if", "implements", "include", "interface", "match", "namespace", "new", "private", "protected", "public", "readonly", "require", "return", "static", "switch", "throw", "trait", "try", "use", "while"]),
+                ("Bool", ["true", "false", "null"])
+            ],
+            rules: [("Variable", @"\$[A-Za-z_]\w*"), ("Number", @"\b\d+(?:\.\d+)?\b")]);
+
+        AddBuiltIn(map, "Patch", [".patch", ".diff"], ignoreCase: false,
+            spans: [],
+            keywords: [],
+            rules: [("Function", @"^\+.*$"), ("Error", @"^-.*$"), ("Type", @"^@@.*@@")]);
+
+        AddBuiltIn(map, "VB", [".vb"], ignoreCase: true,
+            spans: [LineComment("'"), DoubleQuotedString()],
+            keywords: [
+                ("Keyword", ["As", "Boolean", "ByRef", "ByVal", "Case", "Catch", "Class", "Const", "Dim", "Do", "Each", "Else", "ElseIf", "End", "Enum", "Finally", "For", "Function", "If", "Imports", "In", "Integer", "Interface", "Loop", "Module", "Namespace", "New", "Next", "Nothing", "Private", "Property", "Protected", "Public", "Return", "Select", "Shared", "String", "Structure", "Sub", "Then", "Throw", "True", "False", "Try", "Using", "While"])
+            ],
+            rules: [("Number", @"\b\d+(?:\.\d+)?\b")]);
+    }
+
+    private static void AddBuiltIn(
+        Dictionary<string, SyntaxDefinition> map,
+        string name,
+        string[] extensions,
+        bool ignoreCase,
+        List<SyntaxDefinition.SpanRule> spans,
+        List<(string Color, string[] Words)> keywords,
+        List<(string Color, string Pattern)> rules)
+    {
+        StringComparer comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var kwGroups = keywords
+            .Select(k => new SyntaxDefinition.KeywordGroup(k.Color, k.Words.ToFrozenSet(comparer)))
+            .ToList();
+        var regexRules = new List<SyntaxDefinition.RegexRule>(rules.Count);
+        foreach ((string color, string pattern) in rules)
+        {
+            if (SyntaxDefinition.TryCompileRegex(pattern, ignoreCase) is { } compiled)
             {
-                color.Foreground = new SimpleHighlightingBrush(palette.Default);
+                regexRules.Add(new SyntaxDefinition.RegexRule(color, compiled));
             }
         }
+        var namedColors = new List<SyntaxNamedColor>
+        {
+            new("Comment", null),
+            new("String", null),
+            new("Keyword", null),
+            new("Number", null),
+            new("Variable", null),
+            new("Function", null),
+            new("Type", null),
+            new("Bool", null),
+            new("Error", null),
+            new("Link", null),
+            new("Heading", null, Bold: true),
+        };
+        map[name] = new SyntaxDefinition(name, extensions, namedColors, ignoreCase, spans, kwGroups, regexRules);
     }
+
+    private static SyntaxDefinition.SpanRule LineComment(string prefix) =>
+        new("Comment", SyntaxDefinition.TryCompileRegex(Regex.Escape(prefix), false), null, Multiline: false, HasBackslashEscape: false);
+
+    private static SyntaxDefinition.SpanRule BlockComment() =>
+        Span("Comment", "/*", "*/", multiline: true);
+
+    private static SyntaxDefinition.SpanRule DoubleQuotedString() =>
+        Span("String", "\"", "\"", multiline: false, escape: true);
+
+    private static SyntaxDefinition.SpanRule SingleQuotedString() =>
+        Span("String", "'", "'", multiline: false, escape: true);
+
+    private static SyntaxDefinition.SpanRule Span(string color, string begin, string end, bool multiline, bool escape = false) =>
+        new(color,
+            SyntaxDefinition.TryCompileRegex(Regex.Escape(begin), false),
+            SyntaxDefinition.TryCompileRegex(Regex.Escape(end), false),
+            multiline,
+            escape);
 }
 
 /// <summary>
-/// 语法配色:从当前界面主题的**种子色**派生,与终端配色、界面令牌同源 ——
-/// 编辑器看起来是应用的一部分,而不是一块贴上去的 Dracula。
-/// <para>
-/// 取法对 VelaDark / VelaLight 恰好还原 Dracula / Alucard 的正典语法色(字符串黄、关键字粉、
-/// 数字紫、函数绿、类型青);其余主题(Nord、Gruvbox、GitHub Light……)各自取自己的对应色。
-/// 这里**不写色值字面量**(DESIGN.md:颜色只活在主题目录与令牌派生里)。
-/// </para>
+/// 语法配色:从当前界面主题的种子色或 <see cref="VelaThemeTokens" /> 派生,与终端配色、界面令牌同源。
 /// </summary>
 public sealed record SyntaxPalette(
-    Color Background,
-    Color Default,
-    Color Comment,
-    Color String,
-    Color Keyword,
-    Color Number,
-    Color Variable,
-    Color Function,
-    Color Type,
-    Color Error,
-    Color Link)
+    ColorRgba Background,
+    ColorRgba Default,
+    ColorRgba Comment,
+    ColorRgba String,
+    ColorRgba Keyword,
+    ColorRgba Number,
+    ColorRgba Variable,
+    ColorRgba Function,
+    ColorRgba Type,
+    ColorRgba Error,
+    ColorRgba Link)
 {
-    /// <summary>
-    /// 每个语法角色压在编辑器底色上的最低对比度(WCAG 图形/组件档 3:1)。
-    /// 语法色是"认得出类别"而不是长段正文,默认前景仍是主题正文色。
-    /// </summary>
+    /// <summary>每个语法角色压在编辑器底色上的最低对比度(WCAG 图形/组件档 3:1)。</summary>
     public const double MinimumContrast = 3.0;
+
+    /// <summary>按运行期 <see cref="VelaUiHost.ThemeState" /> 派生的当前语法配色板。</summary>
+    public static SyntaxPalette Current => From(VelaUiHost.ThemeState.Tokens.Peek());
+
+    /// <summary>从 <see cref="VelaThemeTokens" /> 派生语法配色。</summary>
+    public static SyntaxPalette From(VelaThemeTokens tokens)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        ColorRgba background = tokens.BgTerminal;
+        ColorRgba text = tokens.TextPrimary;
+        ColorRgba yellow = tokens.ShellYellow;
+        ColorRgba warning = tokens.Warning;
+        ColorRgba error = tokens.Error;
+        ColorRgba info = tokens.Info;
+        ColorRgba variable = warning == yellow ? Blend(warning, error, 0.5) : warning;
+
+        ColorRgba Readable(ColorRgba color) => EnsureReadable(color, background, text);
+        return new(
+            Background: background,
+            Default: text,
+            Comment: Readable(tokens.TextTertiary),
+            String: Readable(yellow),
+            Keyword: Readable(tokens.ShellMagenta),
+            Number: Readable(tokens.Accent),
+            Variable: Readable(variable),
+            Function: Readable(tokens.StatusConnected),
+            Type: Readable(info),
+            Error: Readable(error),
+            Link: Readable(info));
+    }
 
     /// <summary>从界面主题派生语法配色;不够 <see cref="MinimumContrast" /> 的角色向正文色靠拢到够为止。</summary>
     public static SyntaxPalette From(UiTheme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
         UiThemePalette p = theme.Palette;
-        Color background = Parse(p.BgTerminal);
-        Color text = Parse(p.TextPrimary);
-        Color yellow = Parse(p.Yellow);
-        Color warning = Parse(p.Warning);
-        Color error = Parse(p.Error);
-        Color info = Parse(p.Info);
+        ColorRgba background = Parse(p.BgTerminal);
+        ColorRgba text = Parse(p.TextPrimary);
+        ColorRgba yellow = Parse(p.Yellow);
+        ColorRgba warning = Parse(p.Warning);
+        ColorRgba error = Parse(p.Error);
+        ColorRgba info = Parse(p.Info);
 
-        // 亮色主题里 Warning 与 Yellow 往往是同一个值(见 UiThemePalette.Yellow),
-        // 直接用会让字符串与变量撞色 —— 那时变量取橙与红的中点,把色相拉开。
-        Color variable = warning == yellow ? Blend(warning, error, 0.5) : warning;
+        ColorRgba variable = warning == yellow ? Blend(warning, error, 0.5) : warning;
 
-        Color Readable(Color color) => EnsureReadable(color, background, text);
+        ColorRgba Readable(ColorRgba color) => EnsureReadable(color, background, text);
         return new(
             Background: background,
             Default: text,
@@ -192,18 +807,11 @@ public sealed record SyntaxPalette(
             Function: Readable(Parse(p.Success)),
             Type: Readable(info),
             Error: Readable(error),
-            // 链接取信息色:Dracula 的链接本来就是青色,亮色主题上是深青蓝 ——
-            // 而不是 AvaloniaEdit 缺省的纯蓝(#0000FF 压在暗底上几乎读不出来)。
             Link: Readable(info));
     }
 
-    /// <summary>
-    /// 把定义里的颜色名归到调色板角色。
-    /// 名字来自各 xshd 作者,同一角色叫法很多(Keyword/Keywords、Number/NumberLiteral……),
-    /// 这里统一收口;没收录的返回 <c>null</c>,由调用方走对比度兜底。
-    /// 内置与自带定义里出现的每一个名字都必须在这里有归属(<c>SyntaxHighlightingTests</c> 逐个核对)。
-    /// </summary>
-    public Color? ForRole(string? name) => name switch
+    /// <summary>把语法定义里的命名颜色归到调色板角色。</summary>
+    public ColorRgba? ForRole(string? name) => name switch
     {
         null => null,
         "Comment" or "Comments" or "XmlDoc" or "DocComment" or "Debug" or "BlockQuote"
@@ -242,22 +850,13 @@ public sealed record SyntaxPalette(
     };
 
     /// <summary>WCAG 相对对比度(1:1 ~ 21:1)。</summary>
-    public static double Contrast(Color a, Color b)
-    {
-        double la = RelativeLuminance(a);
-        double lb = RelativeLuminance(b);
-        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
-    }
+    public static double Contrast(ColorRgba a, ColorRgba b) => VelaThemeBridge.ContrastRatio(a, b);
 
-    /// <summary>
-    /// 对比度不够就逐步向正文色混合,直到够为止(最坏情况即正文色本身,正文色恒满足 AA)。
-    /// 只修"读不出来"的那几个,够的原样保留主题的色相。
-    /// </summary>
-    private static Color EnsureReadable(Color color, Color background, Color text)
+    private static ColorRgba EnsureReadable(ColorRgba color, ColorRgba background, ColorRgba text)
     {
         for (int step = 0; step <= 10; step++)
         {
-            Color candidate = Blend(text, color, step / 10.0);
+            ColorRgba candidate = Blend(text, color, step / 10.0);
             if (Contrast(candidate, background) >= MinimumContrast)
             {
                 return candidate;
@@ -266,24 +865,11 @@ public sealed record SyntaxPalette(
         return text;
     }
 
-    private static double RelativeLuminance(Color color) =>
-        (0.2126 * Linearize(color.R)) + (0.7152 * Linearize(color.G)) + (0.0722 * Linearize(color.B));
+    private static ColorRgba Blend(ColorRgba top, ColorRgba bottom, double ratio) =>
+        VelaThemeBridge.Blend(top, bottom, ratio);
 
-    private static double Linearize(byte channel)
-    {
-        double value = channel / 255.0;
-        return value <= 0.03928 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
-    }
-
-    /// <summary><paramref name="ratio" /> 为 <paramref name="top" /> 的占比(0 = 全是 bottom)。</summary>
-    private static Color Blend(Color top, Color bottom, double ratio) =>
-        Color.FromRgb(
-            (byte)Math.Round((top.R * ratio) + (bottom.R * (1 - ratio))),
-            (byte)Math.Round((top.G * ratio) + (bottom.G * (1 - ratio))),
-            (byte)Math.Round((top.B * ratio) + (bottom.B * (1 - ratio))));
-
-    private static Color Parse(string hex) =>
-        Color.TryParse(hex, out Color color)
-            ? Color.FromRgb(color.R, color.G, color.B)
-            : throw new ArgumentException($@"Invalid theme color literal: '{hex}'.", nameof(hex));
+    private static ColorRgba Parse(string hex) =>
+        ColorHex.TryParseHex(hex, out ColorRgba color)
+            ? new ColorRgba(color.R, color.G, color.B, 255)
+            : throw new ArgumentException($"Invalid theme color literal: '{hex}'.", nameof(hex));
 }

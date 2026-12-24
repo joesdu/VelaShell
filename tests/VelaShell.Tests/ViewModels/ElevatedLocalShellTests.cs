@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
@@ -24,11 +23,6 @@ public sealed class ElevatedLocalShellTests
     private static readonly LocalShellInfo Cmd = new("cmd", "CMD", @"C:\Windows\System32\cmd.exe");
     private static readonly LocalShellInfo Wsl = new("wsl", "WSL", @"C:\Windows\System32\wsl.exe");
     private static readonly LocalShellInfo GitBash = new("gitbash", "Git Bash", @"""C:\Program Files\Git\bin\bash.exe"" --login -i");
-
-    [ClassInitialize]
-    public static void Initialize(TestContext _) =>
-        // 标签视图模型要用到 Avalonia 的派发器与资源:只要会话起来,不需要往里派发什么。
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(ElevatedLocalShellTests).Assembly);
 
     private static TerminalTabViewModel Tab(LocalShellInfo shell) => new(FakeTerminal.Emulator()) { LocalShell = shell };
 

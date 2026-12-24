@@ -1,9 +1,7 @@
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Threading;
 using VelaShell.Core.Ssh;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Desktop;
 
 namespace VelaShell.Services;
 
@@ -38,23 +36,19 @@ public sealed class AgentSignPromptDialogService : IAgentSignPrompt
 
         try
         {
-            return await Dispatcher.UIThread.InvokeAsync(async () =>
+            return await VelaUiDispatcher.InvokeAsync(async () =>
             {
                 if (cancellationToken.IsCancellationRequested
-                    || Application.Current?.ApplicationLifetime
-                        is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner })
+                    || VelaUiHost.MainSession is not { IsClosed: false } owner)
                 {
                     return AgentSignDecision.Deny;
                 }
 
-                var dialog = new AgentSignPromptView { DataContext = new AgentSignPromptViewModel(request) };
-
-                // 期限到了或通道关了:收起窗口。关窗没有 Result,落在下面的拒绝上。
-                await using CancellationTokenRegistration _ = cancellationToken.Register(
-                    () => Dispatcher.UIThread.Post(() => dialog.Close()));
-
-                AgentSignDecision? result = await dialog.ShowDialog<AgentSignDecision?>(owner);
-                return cancellationToken.IsCancellationRequested ? AgentSignDecision.Deny : result ?? AgentSignDecision.Deny;
+                var viewModel = new AgentSignPromptViewModel(request);
+                AgentSignDecision result = await AgentSignPromptView.ShowAsync(viewModel, cancellationToken, owner);
+                return cancellationToken.IsCancellationRequested
+                    ? AgentSignDecision.Deny
+                    : result;
             });
         }
         catch

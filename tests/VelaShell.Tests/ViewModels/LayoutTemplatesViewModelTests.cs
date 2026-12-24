@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Core.Layouts;
@@ -24,12 +23,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Docking")]
 public sealed class LayoutTemplatesViewModelTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Initialize(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(LayoutTemplatesViewModelTests).Assembly);
-
     /// <summary>内存里的文档库:与 SonnetDB 一样每次存取都过一遍 JSON,改了对象不会悄悄改到库里。</summary>
     private sealed class MemoryStore : IAppDataStore
     {
@@ -638,7 +631,7 @@ public sealed class LayoutTemplatesViewModelTests
     }
 
     [TestMethod]
-    public async Task TemplatesArrivingFromSync_ShowUpInTheList() => await _session.RunOnUiAsync(async () =>
+    public Task TemplatesArrivingFromSync_ShowUpInTheList() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         Scene scene = NewScene();
         var remote = new LayoutTemplateSyncState(
@@ -646,7 +639,7 @@ public sealed class LayoutTemplatesViewModelTests
             []);
 
         await scene.TemplateStore.MergeAsync(remote);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        ViewModelUiHost.DrainUi(session);
 
         Assert.AreEqual("from laptop", scene.ViewModel.Templates.Single().Name, "同步写进来的,界面重读之后看得见");
     });
@@ -682,7 +675,7 @@ public sealed class LayoutTemplatesViewModelTests
     }
 
     [TestMethod]
-    public async Task MainWindowClose_WritesTheSessionLayoutOnlyWhenTheOptionIsOn() => await _session.RunOnUiAsync(() =>
+    public Task MainWindowClose_WritesTheSessionLayoutOnlyWhenTheOptionIsOn() => ViewModelUiHost.RunOnUiAsync(() =>
     {
         var store = new MemoryStore();
         var vm = new MainWindowViewModel(appDataStore: store);
@@ -712,7 +705,6 @@ public sealed class LayoutTemplatesViewModelTests
         settings.General.RestoreLayoutOnStartup = false;
         persist.Invoke(window, [settings]);
         Assert.IsFalse(store.Rows.ContainsKey(key), "关掉之后清掉旧的,免得哪天重新打开时还原出一份过期的");
-        return Task.CompletedTask;
     });
 
     [TestMethod]

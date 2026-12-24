@@ -1,84 +1,180 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls;
 
 /// <summary>
-/// 承载一个必须在同一时刻只出现在一个位置的共享 <see cref="Control" />(实时终端画面)。
-/// Avalonia 禁止一个控件拥有两个可视父级,因此当 Dock 在第二个展示器中呈现同一文档时
-/// (拆分、标签拖拽、或拖出为浮动窗口),共享控件会抛出"已拥有可视父级"异常。
-/// 本宿主通过"抢夺"目标来解决:每当一个宿主挂载(或其目标变更)时,它先把目标从
-/// 先前的父级分离,再收养它。由于同一时刻只有当前可见的视图被挂载,
-/// 目标最终始终只被父级化一次。
+/// 承载一个可动态切换、且不能在切换 / 分屏时被销毁重建的缓存 <see cref="WowComponent" />（如实时终端视图）。
+/// 通过 <see cref="NodeArena.DetachFromParent(NodeId)" /> 与 <see cref="NodeArena.AppendChild(NodeId, NodeId)" />
+/// 在不销毁子树的前提下迁移子组件根节点，保证同一组件始终只有一个可视父级且底层终端实例全程复用。
 /// </summary>
-public sealed class ReparentingHost : Decorator
+public sealed class ReparentingHost : WowComponent
 {
-    /// <summary>标识 <see cref="Target" /> 样式化属性。</summary>
-    public static readonly StyledProperty<Control?> TargetProperty =
-        AvaloniaProperty.Register<ReparentingHost, Control?>(nameof(Target));
-
-    static ReparentingHost() => TargetProperty.Changed.AddClassHandler<ReparentingHost>((host, _) => host.Reattach());
+    private WowComponent? _target;
+    private Signal<WowComponent?>? _targetSig;
+    private NodeArena? _mountedArena;
+    private WowComponent? _attachedTarget;
 
     /// <summary>
-    /// 需要被独占托管的共享控件(如实时终端画面)。设置后本宿主会先将其从原父级
-    /// 分离,再收养为自身子级,确保该控件在可视树中始终只有一个父级。
+    /// 需要被独占托管的缓存子组件。设置后会先将其从原父节点分离（不销毁），
+    /// 若尚未挂载则首次挂载到当前 <see cref="NodeArena" />，再收养为本宿主的唯一子节点。
     /// </summary>
-    public Control? Target
+    public WowComponent? Target
     {
-        get => GetValue(TargetProperty);
-        set => SetValue(TargetProperty, value);
-    }
-
-    /// <summary>挂载到可视树时将目标控件重新收养为子级。</summary>
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        Reattach();
-    }
-
-    /// <summary>从可视树分离时释放对目标控件的收养,避免重复父级。</summary>
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        if (ReferenceEquals(Child, Target))
+        get => _targetSig is not null ? _targetSig.Value : _target;
+        set
         {
-            Child = null;
+            if (_targetSig is not null) _targetSig.Value = value;
+            _target = value;
         }
     }
 
-    private void Reattach()
+    /// <summary><see cref="Target" /> 的兼容别名。</summary>
+    public WowComponent? Content
     {
-        Control? target = Target;
-        if (target is null)
+        get => Target;
+        set => Target = value;
+    }
+
+    /// <inheritdoc />
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        _mountedArena = arena;
+        _targetSig = new Signal<WowComponent?>(_target, scheduler);
+
+        NodeId root = ctx.CreateElement(ElementTag.Div, "ReparentingHost");
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, root);
+        ext.SetOverflow(OverflowMode.Hidden);
+        ext.MinWidth = LayoutLength.Px(0f);
+        ext.MinHeight = LayoutLength.Px(0f);
+
+        StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration
         {
-            Child = null;
+            FlexGrow = 1f,
+            WidthLength = CssLength.Percent(100f),
+            HeightLength = CssLength.Percent(100f),
+        });
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            DetachHostedTarget();
+            _mountedArena = null;
+            _targetSig = null;
+        }));
+
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            WowComponent? next = _targetSig?.Value;
+            if (!arena.IsAlive(root))
+            {
+                return;
+            }
+            AttachTarget(arena, root, next);
+        }, scheduler));
+
+        return root;
+    }
+
+    /// <inheritdoc />
+    protected override void OnUnmounting()
+    {
+        DetachHostedTarget();
+        base.OnUnmounting();
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            if (disposing)
+            {
+                DetachHostedTarget();
+            }
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                _mountedArena = null;
+                _targetSig = null;
+            }
+        }
+    }
+
+    private void AttachTarget(NodeArena arena, NodeId hostNode, WowComponent? next)
+    {
+        if (ReferenceEquals(_attachedTarget, next))
+        {
+            if (next is not null && !next.RootNode.IsNone && arena.IsAlive(next.RootNode))
+            {
+                NodeId curParent = arena.GetTopology(next.RootNode).Parent;
+                if (curParent != hostNode)
+                {
+                    if (!curParent.IsNone)
+                    {
+                        arena.DetachFromParent(next.RootNode);
+                    }
+                    arena.AppendChild(hostNode, next.RootNode);
+                }
+            }
             return;
         }
-        if (ReferenceEquals(Child, target))
+
+        // 先放开旧目标（只分离不销毁，留给缓存继续复用）。
+        DetachHostedTarget();
+
+        if (next is null)
         {
             return;
         }
-        DetachFromCurrentParent(target);
-        Child = target;
+
+        // 首次出现时挂载到当前 Arena（直接挂进 hostNode，但所有权归调用方缓存而非本宿主）。
+        if (next.RootNode.IsNone || !arena.IsAlive(next.RootNode))
+        {
+            next.Mount(arena, hostNode);
+        }
+        else
+        {
+            NodeId prevParent = arena.GetTopology(next.RootNode).Parent;
+            if (!prevParent.IsNone)
+            {
+                arena.DetachFromParent(next.RootNode);
+            }
+            arena.AppendChild(hostNode, next.RootNode);
+        }
+
+        if (!next.RootNode.IsNone && arena.IsAlive(next.RootNode))
+        {
+            ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(next.RootNode);
+            spec.FlexGrow = 1f;
+            arena.MarkDirty(next.RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
+        }
+
+        _attachedTarget = next;
     }
 
-    private static void DetachFromCurrentParent(Control control)
+    private void DetachHostedTarget()
     {
-        switch (control.Parent)
+        WowComponent? current = _attachedTarget;
+        _attachedTarget = null;
+        if (current is null || _mountedArena is not { } arena)
         {
-            case Decorator decorator when ReferenceEquals(decorator.Child, control):
-                decorator.Child = null;
-                break;
-            case ContentControl contentControl when ReferenceEquals(contentControl.Content, control):
-                contentControl.Content = null;
-                break;
-            case ContentPresenter presenter when ReferenceEquals(presenter.Content, control):
-                presenter.Content = null;
-                break;
-            case Panel panel:
-                panel.Children.Remove(control);
-                break;
+            return;
+        }
+        NodeId childRoot = current.RootNode;
+        if (childRoot.IsNone || !arena.IsAlive(childRoot))
+        {
+            return;
+        }
+        if (arena.GetTopology(childRoot).Parent == RootNode)
+        {
+            arena.DetachFromParent(childRoot);
         }
     }
 }

@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using VelaShell.Core.Models;
 using VelaShell.Core.Net;
 using VelaShell.Core.Ssh;
@@ -43,7 +42,7 @@ internal sealed class HostSessionOpener(
         {
             return PluginSessionOpenResult.Denied($"The user denied opening a session for plugin '{pluginId}'.");
         }
-        return await Dispatcher.UIThread.InvokeAsync(async () =>
+        return await VelaUiDispatcher.InvokeAsync(async () =>
         {
             TerminalTabViewModel? tab = await vm.TryConnectProfileAsync(profile, cancellationToken);
             if (tab is { ConnectionStatus: SessionStatus.Connected } connected && connected.SessionId != Guid.Empty)
@@ -61,7 +60,7 @@ internal sealed class HostSessionOpener(
 
     public async Task CloseAsync(Guid sessionId, CancellationToken cancellationToken)
     {
-        bool closed = await Dispatcher.UIThread.InvokeAsync(() =>
+        bool closed = await VelaUiDispatcher.InvokeAsync(() =>
         {
             if (viewModel() is not { } vm)
             {

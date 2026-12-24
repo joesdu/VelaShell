@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
@@ -160,7 +159,7 @@ public sealed class InteractiveAuthFlowTests
     [DataRow("SshErr_TailscaleRejected", false)]
     public async Task TailscaleJumpFailure_PreservesFailedPasswordTargetWithoutCredentialRetry(string resource, bool hasAuthenticator)
     {
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(InteractiveAuthFlowTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
             ISshConnectionService ssh = Substitute.For<ISshConnectionService>();
@@ -207,7 +206,7 @@ public sealed class InteractiveAuthFlowTests
     [TestMethod]
     public async Task TailscaleCheckCancelled_RemovesInitialTabWithoutPasswordRetryOrError()
     {
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(InteractiveAuthFlowTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
             var profile = new SessionProfile { Host = "tail", Username = "ops", AuthMethod = AuthMethod.Tailscale };
@@ -233,7 +232,7 @@ public sealed class InteractiveAuthFlowTests
     [TestMethod]
     public async Task TailscaleMissingUsername_PromptsOnlyOnceAndConnectsWithoutPassword()
     {
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(InteractiveAuthFlowTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
             ISshConnectionService ssh = Substitute.For<ISshConnectionService>();

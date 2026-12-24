@@ -1,0 +1,369 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<SessionBatchEditOutcome>
+@stylekey "SessionBatchEditView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionBatchEditView(
+  SessionBatchEditViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-be-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-be-header">
+        <div class="vela-be-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-be-header-icon">
+            <LucideIcon IconKey="Icon.sliders-horizontal" Size={15d} />
+          </div>
+          <text class="vela-be-title">{TitleText}</text>
+        </div>
+        <button class="vela-be-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-be-scroll">
+        <div class="vela-be-body">
+          <div class="vela-be-summary-box">
+            <text class="vela-be-summary">{SummaryText}</text>
+            <text class="vela-be-hint">{Loc("BatchEdit_Hint")}</text>
+          </div>
+
+          <div class="vela-be-field-row">
+            <div class="vela-be-row-toggle">
+              <ArcCheckbox Checked={ChangeUsername}
+                           Label={Loc("Username")}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleChangeUsername} />
+            </div>
+            <div class="vela-be-row-control">
+              <ArcInput Value={Username}
+                        Disabled={!ChangeUsername}
+                        Size={ArcControlSize.Medium}
+                        OnChange={HandleUsernameChange} />
+            </div>
+          </div>
+
+          <div class="vela-be-field-row">
+            <div class="vela-be-row-toggle">
+              <ArcCheckbox Checked={ChangePort}
+                           Label={Loc("BatchEdit_Port")}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleChangePort} />
+            </div>
+            <div class="vela-be-port-control">
+              <ArcNumberField Value={PortValue}
+                              Min={1m}
+                              Max={65535m}
+                              Step={1m}
+                              Precision={0}
+                              Disabled={!ChangePort}
+                              Size={ArcControlSize.Medium}
+                              OnChange={HandlePortChange} />
+            </div>
+          </div>
+
+          <div class="vela-be-section">
+            <ArcCheckbox Checked={ChangeAuth}
+                         Label={Loc("AuthMethodLabel")}
+                         Size={ArcControlSize.Small}
+                         OnChange={HandleChangeAuth} />
+
+            <div class="vela-be-auth-box" class:vela-be-disabled={!ChangeAuth}>
+              <ArcSegmentedControl Options={AuthKindOptions}
+                                   SelectedIndex={AuthKindIndex}
+                                   Block={true}
+                                   Disabled={!ChangeAuth}
+                                   Size={ArcControlSize.Small}
+                                   OnIndexChange={HandleAuthKindIndexChange} />
+
+              @if (IsSharedCredentialAuth) {
+                <div class="vela-be-sub">
+                  <VelaStringSelect Options={CredentialSelectOptions}
+                                    Value={SelectedCredentialValue}
+                                    Placeholder={Loc("BatchEdit_PickCredential")}
+                                    Disabled={!ChangeAuth || !HasCredentials}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleCredentialChange} />
+                  @if (!HasCredentials) {
+                    <text class="vela-be-hint">{Loc("BatchEdit_NoCredentials")}</text>
+                  }
+                </div>
+              }
+
+              @if (IsPasswordAuth) {
+                <div class="vela-be-sub">
+                  <ArcPasswordField Value={PasswordText}
+                                    Visible={ShowPassword}
+                                    Disabled={!ChangeAuth}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandlePasswordChange}
+                                    OnVisibleChange={HandleShowPasswordChange} />
+                  <text class="vela-be-hint">{Loc("BatchEdit_PasswordHint")}</text>
+                </div>
+              }
+
+              @if (IsKeyAuth) {
+                <div class="vela-be-sub">
+                  <div class="vela-be-browse-row">
+                    <div class="vela-be-row-control">
+                      <ArcInput Value={PrivateKeyPath}
+                                Placeholder="~/.ssh/id_ed25519"
+                                Disabled={!ChangeAuth}
+                                Size={ArcControlSize.Medium}
+                                OnChange={HandlePrivateKeyPathChange} />
+                    </div>
+                    <ArcButton Text={Loc("BrowseKeyFile")}
+                               Variant={ArcButtonVariant.Outline}
+                               Size={ArcControlSize.Medium}
+                               Disabled={!ChangeAuth}
+                               OnClick={HandleBrowseKeyFile} />
+                  </div>
+                  <ArcPasswordField Value={PrivateKeyPassphrase}
+                                    Placeholder={Loc("Profile_PassphraseOptional")}
+                                    Disabled={!ChangeAuth}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandlePassphraseChange} />
+                </div>
+              }
+
+              @if (IsAgentAuth) {
+                <text class="vela-be-hint">{Loc("Profile_AgentAuthHint")}</text>
+              }
+
+              @if (IsTailscaleAuth) {
+                <text class="vela-be-hint">{Loc("Profile_TailscaleAuthHint")}</text>
+              }
+            </div>
+          </div>
+
+          <div class="vela-be-field-row">
+            <div class="vela-be-row-toggle">
+              <ArcCheckbox Checked={ChangeJumpHost}
+                           Label={Loc("BatchEdit_JumpHost")}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleChangeJumpHost} />
+            </div>
+            <div class="vela-be-row-control">
+              <div class="vela-be-sub">
+                <VelaStringSelect Options={JumpHostSelectOptions}
+                                  Value={SelectedJumpHostValue}
+                                  Disabled={!ChangeJumpHost}
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandleJumpHostChange} />
+                <text class="vela-be-hint">{Loc("BatchEdit_JumpHint")}</text>
+              </div>
+            </div>
+          </div>
+
+          @if (!string.IsNullOrEmpty(PreviewText)) {
+            <text class="vela-be-preview">{PreviewText}</text>
+          }
+
+          @if (!string.IsNullOrEmpty(ValidationError)) {
+            <text class="vela-be-error">{ValidationError}</text>
+          }
+
+          @if (!string.IsNullOrEmpty(ErrorMessage)) {
+            <text class="vela-be-error">{ErrorMessage}</text>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-be-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   Disabled={IsBusy}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={Loc("BatchEdit_Apply")}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Loading={IsBusy}
+                   Disabled={!CanApply}
+                   OnClick={HandleApply} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-be-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-be-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-be-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-be-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-be-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-be-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-be-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-be-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 14px;
+}
+
+.vela-be-summary-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-be-summary {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-be-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-be-preview {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-be-error {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-be-field-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vela-be-row-toggle {
+  width: 130px;
+  flex-shrink: 0;
+  padding: 7px 0px 0px 0px;
+}
+
+.vela-be-row-control {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-be-port-control {
+  width: 120px;
+}
+
+.vela-be-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vela-be-auth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vela-be-disabled {
+  opacity: 0.55;
+}
+
+.vela-be-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-be-browse-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-be-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

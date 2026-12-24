@@ -1,0 +1,135 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "DualSftpDocumentView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DualSftpDocumentView(DualSftpDocumentViewModel? ViewModel = null) {
+  return (
+    <div class="vela-dualsftp-root">
+      <div class="vela-dualsftp-toolbar">
+        <div class="vela-dualsftp-tools">
+          <ArcTooltip Text={CompareTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-dualsftp-btn" tabindex="0" onClick={HandleCompareClick}>
+              <LucideIcon IconKey="Icon.git-compare" Size={13} Foreground={AccentColor} />
+              <text class="vela-dualsftp-btn-text">{CompareText}</text>
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={CopyToRightTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-dualsftp-btn" tabindex="0" onClick={HandleCopyLeftToRightClick}>
+              <text class="vela-dualsftp-btn-text">{CopyToRightText}</text>
+              <LucideIcon IconKey="Icon.chevron-right" Size={13} Foreground={AccentColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={CopyToLeftTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-dualsftp-btn" tabindex="0" onClick={HandleCopyRightToLeftClick}>
+              <LucideIcon IconKey="Icon.chevron-left" Size={13} Foreground={AccentColor} />
+              <text class="vela-dualsftp-btn-text">{CopyToLeftText}</text>
+            </button>
+          </ArcTooltip>
+        </div>
+
+        @if (!string.IsNullOrEmpty(CompareSummary)) {
+          <text class="vela-dualsftp-summary">{CompareSummary}</text>
+        }
+      </div>
+
+      <div class="vela-dualsftp-split">
+        <ArcResizablePanels Orientation={ArcSplitOrientation.Horizontal}
+                            SplitRatio={SplitRatio}
+                            MinRatio={(float)FilePaneLayoutMemory.MinRatio}
+                            MaxRatio={(float)FilePaneLayoutMemory.MaxRatio}
+                            ContainerSizePx={1000f}
+                            OnSplitChange={HandleSplitChange}>
+          <div slot="first" class="vela-dualsftp-pane">
+            <FileBrowserView ViewModel={LeftFiles} />
+          </div>
+          <div slot="second" class="vela-dualsftp-pane">
+            <FileBrowserView ViewModel={RightFiles} />
+          </div>
+        </ArcResizablePanels>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-dualsftp-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.vela-dualsftp-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0px 10px;
+  gap: 16px;
+  background: {token.Surface};
+  flex-shrink: 0;
+}
+
+.vela-dualsftp-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-dualsftp-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-dualsftp-btn-text {
+  color: {token.Foreground};
+  font-size: 12px;
+}
+
+.vela-dualsftp-summary {
+  color: {token.TextMuted};
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.vela-dualsftp-split {
+  display: flex;
+  flex-grow: 1;
+  min-width: 564px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-dualsftp-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 280px;
+  height: 100%;
+  overflow: hidden;
+}
+</style>

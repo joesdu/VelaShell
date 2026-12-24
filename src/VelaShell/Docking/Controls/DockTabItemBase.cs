@@ -1,372 +1,609 @@
 using System.ComponentModel;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using VelaShell.Core.Resources;
 using VelaShell.Docking.Model;
-using VelaShell.Views;
+using VelaShell.Services;
+using WowUI.ArcDesign;
+using WowUI.Controls;
+using WowUI.Core;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Docking.Controls;
 
-/// <summary>共用的激活、选中、拖拽、关闭、固定、拆分与标签位置行为。</summary>
-public abstract class DockTabItemBase : UserControl
+/// <summary>
+/// 停靠标签项的公共基类（<see cref="ArcComponentBase" />）：
+/// 统一实现左键激活与拖拽起手、中键关非固定标签、右键弹出 <see cref="ArcContextMenu" /> 菜单、
+/// 就地重命名（#927）、固定 / 取消固定、批量关闭、水平 / 垂直拆分、窗格最大化与标签位置切换。
+/// </summary>
+public abstract class DockTabItemBase : ArcComponentBase
 {
-    /// <summary>
-    /// 右键菜单里「多行显示标签页」那一项的名字。五种标签各自在 XAML 里声明这一项,
-    /// 打开菜单时由基类按名字找到它、填上当前状态。
-    /// </summary>
-    /// <remarks>
-    /// 勾选状态没法直接绑:菜单的数据上下文是文档,而这个开关属于整个工作区;
-    /// 菜单又开在独立的弹出层里,<c>$parent</c> 够不到标签本身。
-    /// </remarks>
-    internal const string MultiRowTabsMenuItemName = "MultiRowTabsMenuItem";
+    private readonly ArcScopedState<bool> _isSelected = new(false);
+    private readonly ArcScopedState<bool> _isDragging = new(false);
+    private readonly ArcScopedState<bool> _isEditingTitle = new(false);
+    private readonly ArcScopedState<string> _renameDraft = new(string.Empty);
+    private readonly ArcScopedState<int> _modelRevision = new(0);
 
-    /// <summary>「标签位置」子菜单四向单选项的名字(有这个子菜单的三种标签各自声明)。</summary>
-    internal const string TabsTopMenuItemName = "TabsTopMenuItem";
-    internal const string TabsBottomMenuItemName = "TabsBottomMenuItem";
-    internal const string TabsLeftMenuItemName = "TabsLeftMenuItem";
-    internal const string TabsRightMenuItemName = "TabsRightMenuItem";
-    internal const string TitleTextName = "TitleText";
-    internal const string TitleEditorName = "TitleEditor";
-
+    private DockDocument? _document;
     private DockGroupControl? _owner;
     private DockWorkspace? _hookedWorkspace;
-    private ContextMenu? _hookedMenu;
-    private TextBlock? _titleText;
-    private TextBox? _titleEditor;
-    private bool _isEditingTitle;
+    private DockGroup? _hookedGroup;
+    private NodeId _titleEditorNode = NodeId.None;
     private bool _editorGotFocus;
+    private ArcContextMenu? _contextMenu;
 
-    /// <summary>该标签页当前是否处于标题就地编辑态(#927)。</summary>
-    public bool IsEditingTitle => _isEditingTitle;
+    /// <summary>本标签承载的停靠文档。</summary>
+    public DockDocument? Document
+    {
+        get => _document;
+        set
+        {
+            if (ReferenceEquals(_document, value))
+            {
+                return;
+            }
+            DetachDocumentSubscriptions();
+            _document = value;
+            AttachDocumentSubscriptions();
+            BumpModelRevision();
+            SyncSelectionState();
+        }
+    }
 
-    /// <summary>经数据上下文绑定到本标签的文档。</summary>
-    protected DockDocument? Document => DataContext as DockDocument;
-    /// <summary>拥有本标签所属组的 workspace。</summary>
+    /// <summary>所属的标签组控件。</summary>
+    public DockGroupControl? OwnerGroupControl
+    {
+        get => _owner;
+        internal set
+        {
+            if (ReferenceEquals(_owner, value))
+            {
+                return;
+            }
+            DetachGroupSubscriptions();
+            _owner = value;
+            AttachGroupSubscriptions();
+            SyncSelectionState();
+        }
+    }
+
+    /// <summary>所属停靠工作区。</summary>
     protected DockWorkspace? Workspace => _owner?.Workspace;
-    /// <summary>包含本标签的停靠组。</summary>
+
+    /// <summary>所属标签组。</summary>
     protected DockGroup? Group => _owner?.Group;
 
-    /// <summary>定位所属组控件,并订阅激活文档变更与重命名请求。</summary>
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    /// <summary>本标签是否为所属组当前选中的标签。</summary>
+    public bool IsSelected => _isSelected.Value;
+
+    /// <summary>本标签当前是否正被拖拽。</summary>
+    public bool IsDragging => _isDragging.Value;
+
+    /// <summary>该标签页当前是否处于标题就地编辑态（#927）。</summary>
+    public bool IsEditingTitle => _isEditingTitle.Value;
+
+    /// <summary>就地重命名输入框草稿文本。</summary>
+    public string RenameDraft
     {
-        base.OnAttachedToVisualTree(e);
-        _owner = this.FindAncestorOfType<DockGroupControl>();
-        if (_owner?.Group is { } group)
-        {
-            group.PropertyChanged += OnGroupPropertyChanged;
-        }
-        _hookedWorkspace = Workspace;
-        _hookedWorkspace?.RenameRequested += OnWorkspaceRenameRequested;
-        _hookedMenu = ContextMenu;
-        _hookedMenu?.Opening += OnContextMenuOpening;
-        _titleText = this.FindControl<TextBlock>(TitleTextName);
-        _titleEditor = this.FindControl<TextBox>(TitleEditorName);
-        if (_titleEditor is not null)
-        {
-            _titleEditor.AddHandler(KeyDownEvent, OnTitleEditorKeyDown, RoutingStrategies.Tunnel);
-            _titleEditor.GotFocus += OnTitleEditorGotFocus;
-            _titleEditor.LostFocus += OnTitleEditorLostFocus;
-        }
-        UpdateSelected();
+        get => _renameDraft.Value;
+        set => _renameDraft.Value = value ?? string.Empty;
     }
 
-    /// <summary>取消组属性变更订阅并释放所属引用。</summary>
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        if (_isEditingTitle)
-        {
-            FinishRename(restoreFocus: false);
-        }
-        if (_titleEditor is not null)
-        {
-            _titleEditor.RemoveHandler(KeyDownEvent, OnTitleEditorKeyDown);
-            _titleEditor.GotFocus -= OnTitleEditorGotFocus;
-            _titleEditor.LostFocus -= OnTitleEditorLostFocus;
-            _titleEditor = null;
-        }
-        _titleText = null;
-        if (_owner?.Group is { } group)
-        {
-            group.PropertyChanged -= OnGroupPropertyChanged;
-        }
-        _hookedWorkspace?.RenameRequested -= OnWorkspaceRenameRequested;
-        _hookedWorkspace = null;
-        _hookedMenu?.Opening -= OnContextMenuOpening;
-        _hookedMenu = null;
-        _owner = null;
-    }
+    /// <summary>底层文档属性版本号（供派生模板读取以建立响应式依赖）。</summary>
+    protected int ModelRevision => _modelRevision.Value;
 
-    /// <summary>
-    /// 菜单打开前填上「多行显示标签页」的勾选状态与「标签位置」四向单选状态。
-    /// 标签条停在左 / 右侧时多行显示不起作用,置灰而不是藏起来 —— 藏起来的话,用户会以为这个功能不见了。
-    /// </summary>
-    private void OnContextMenuOpening(object? sender, CancelEventArgs e)
+    /// <summary>显示标题（自动追踪文档标题变更）。</summary>
+    protected string DisplayTitle
     {
-        if (sender is not ContextMenu menu)
+        get
         {
-            return;
-        }
-        DockTabsPosition effective = Group?.TabsPosition ?? Workspace?.DefaultTabsPosition ?? DockTabsPosition.Top;
-        if (FindMenuItem(menu.Items, MultiRowTabsMenuItemName) is { } multiRow)
-        {
-            multiRow.IsChecked = Workspace?.MultiRowTabs == true;
-            multiRow.IsEnabled = Workspace is not null && !effective.IsVertical();
-        }
-        SetMenuItemChecked(menu.Items, TabsTopMenuItemName, effective == DockTabsPosition.Top);
-        SetMenuItemChecked(menu.Items, TabsBottomMenuItemName, effective == DockTabsPosition.Bottom);
-        SetMenuItemChecked(menu.Items, TabsLeftMenuItemName, effective == DockTabsPosition.Left);
-        SetMenuItemChecked(menu.Items, TabsRightMenuItemName, effective == DockTabsPosition.Right);
-    }
-
-    private static void SetMenuItemChecked(IEnumerable<object?> items, string name, bool isChecked)
-    {
-        if (FindMenuItem(items, name) is { } item)
-        {
-            item.IsChecked = isChecked;
+            _ = _modelRevision.Value;
+            return _document?.Title ?? string.Empty;
         }
     }
 
-    private static MenuItem? FindMenuItem(IEnumerable<object?> items, string name)
+    /// <summary>是否已固定（自动追踪文档变更）。</summary>
+    protected bool IsPinned
     {
-        foreach (object? entry in items)
+        get
         {
-            if (entry is not MenuItem item)
+            _ = _modelRevision.Value;
+            return _document?.IsPinned == true;
+        }
+    }
+
+    /// <summary>是否有自定义标题。</summary>
+    protected bool HasCustomTitle
+    {
+        get
+        {
+            _ = _modelRevision.Value;
+            return _document?.HasCustomTitle == true;
+        }
+    }
+
+    /// <summary>由 <see cref="DockDragController" /> 更新拖拽态。</summary>
+    internal void SetDragging(bool dragging) => _isDragging.Value = dragging;
+
+    /// <summary>供派生类在 <c>OnBuilding</c> 中注册基类状态与上下文菜单挂载。</summary>
+    protected void AttachBaseState(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        AttachArena(ctx.Arena);
+        _isSelected.Attach(ref disposables);
+        _isDragging.Attach(ref disposables);
+        _isEditingTitle.Attach(ref disposables);
+        _renameDraft.Attach(ref disposables);
+        _modelRevision.Attach(ref disposables);
+    }
+
+    /// <summary>供派生类在 <c>OnBuilt</c> 中绑定文档 / 组 / 工作区订阅与右键菜单。</summary>
+    protected void WireBaseAfterBuild(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+
+        // 创建隐藏托管的 ArcContextMenu，供右键动态填充菜单项并在指针处弹出。
+        var menu = new ArcContextMenu();
+        ctx.MountChild(menu, rootNode, ref disposables);
+        _contextMenu = menu;
+
+        AttachDocumentSubscriptions();
+        AttachGroupSubscriptions();
+        SyncSelectionState();
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (_isEditingTitle.Peek())
             {
-                continue;
+                FinishRename(restoreFocus: false);
             }
-            if (item.Name == name)
-            {
-                return item;
-            }
-            if (FindMenuItem(item.Items, name) is { } nested)
-            {
-                return nested;
-            }
-        }
-        return null;
+            DetachDocumentSubscriptions();
+            DetachGroupSubscriptions();
+            _contextMenu = null;
+            _titleEditorNode = NodeId.None;
+        }));
+
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
     }
 
-    /// <summary>左键单击激活文档,按下时发起拖拽;处于就地重命名态时放行给输入框,不触发拖拽与中键关闭。</summary>
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    /// <summary>登记标题就地编辑框节点引用（由派生类 <c>ref</c> 提供）。</summary>
+    protected void RegisterTitleEditorNode(NodeId node) => _titleEditorNode = node;
+
+    /// <summary>处理标签根节点按下：左键激活并起拖、中键关非固定标签、右键激活并弹菜单。</summary>
+    protected void HandleTabPointerDown(RoutedEvent evt)
     {
-        base.OnPointerPressed(e);
-        if (_isEditingTitle)
-        {
-            return;
-        }
-        if (Document is not { } document || Workspace is not { } workspace)
+        if (_isEditingTitle.Peek() || _document is not { } document || Workspace is not { } workspace)
         {
             return;
         }
 
-        PointerPoint point = e.GetCurrentPoint(this);
-        if (point.Properties.IsMiddleButtonPressed)
+        if (evt.PointerButton == 1)
         {
-            // 中键关标签:浏览器与各家编辑器通用的手势,省掉"先瞄准那枚 11px 的 ×"。
-            // 同样走 RequestClose —— 已连接会话的确认闸对哪个入口都得生效。
-            // 固定的标签不响应(VS Code 默认同样如此):中键是最容易误触的关闭方式,
-            // 而固定它正是为了不被随手关掉;真要关就右键「关闭」或 Ctrl+W。
-            e.Handled = true;
+            evt.PreventDefault();
+            evt.StopPropagation();
             if (!document.IsPinned)
             {
                 workspace.RequestClose(document);
             }
             return;
         }
-        if (point.Properties.IsLeftButtonPressed)
+
+        if (evt.PointerButton == 0)
         {
             workspace.ActivateDocument(document);
-            _owner?.WorkspaceControl?.DragController.OnTabPressed(this, e);
+            _owner?.WorkspaceControl?.DragController.OnTabPressed(this, evt);
+            return;
         }
-        else if (point.Properties.IsRightButtonPressed)
+
+        if (evt.PointerButton == 2)
         {
+            evt.PreventDefault();
+            evt.StopPropagation();
             workspace.ActivateDocument(document);
+            OpenContextMenuAt(evt.PointerX, evt.PointerY);
         }
     }
 
-    private void OnGroupPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>在指定视口坐标弹出右键菜单。</summary>
+    protected void OpenContextMenuAt(float x, float y)
     {
-        if (e.PropertyName == nameof(DockGroup.ActiveDocument))
-        {
-            UpdateSelected();
-        }
-    }
-
-    private void UpdateSelected() =>
-        PseudoClasses.Set(":selected", Document is not null && ReferenceEquals(Group?.ActiveDocument, Document));
-
-    /// <summary>关闭当前标签的文档。</summary>
-    // 走 RequestClose 而不是 CloseDocument:关闭已连接会话前的确认闸挂在前者上。
-    protected void CloseTab_Click(object? sender, RoutedEventArgs e) => Workspace?.RequestClose(Document!);
-    /// <summary>关闭组内除当前标签外的所有文档。</summary>
-    protected void CloseOthers_Click(object? sender, RoutedEventArgs e) => Workspace?.CloseOtherDocuments(Document!);
-    /// <summary>关闭组内的全部文档。</summary>
-    protected void CloseAll_Click(object? sender, RoutedEventArgs e) => Workspace?.CloseAllDocuments(Document!);
-    /// <summary>关闭当前标签左侧的全部文档。</summary>
-    protected void CloseLeft_Click(object? sender, RoutedEventArgs e) => Workspace?.CloseLeftDocuments(Document!);
-    /// <summary>关闭当前标签右侧的全部文档。</summary>
-    protected void CloseRight_Click(object? sender, RoutedEventArgs e) => Workspace?.CloseRightDocuments(Document!);
-    /// <summary>固定当前标签:挪到固定区末尾,批量关闭与中键都绕开它。</summary>
-    protected void PinTab_Click(object? sender, RoutedEventArgs e) => Workspace?.SetPinned(Document!, pinned: true);
-    /// <summary>取消固定当前标签(右键菜单,或固定标签上替代 × 的那枚图钉)。</summary>
-    protected void UnpinTab_Click(object? sender, RoutedEventArgs e) => Workspace?.SetPinned(Document!, pinned: false);
-    /// <summary>启动当前会话标签的就地重命名(#927)。</summary>
-    protected void RenameTab_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Document is { CanRename: true } document)
-        {
-            Workspace?.RequestRename(document);
-        }
-    }
-    /// <summary>清除当前会话标签的自定义标题,恢复为默认名与既有序号(#927)。</summary>
-    protected void ResetTabTitle_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Document is { CanRename: true } document)
-        {
-            Workspace?.ResetTitle(document);
-        }
-    }
-
-    /// <summary>进入标签头就地重命名态:藏起标题文本与工具提示,展开单行输入框并全选当前标题。</summary>
-    public void BeginRename()
-    {
-        if (Document is not { CanRename: true } document
-            || _titleText is null
-            || _titleEditor is null
-            || _isEditingTitle)
+        if (_contextMenu is not { } menu)
         {
             return;
         }
-        _isEditingTitle = true;
-        _editorGotFocus = false;
-        (_hookedWorkspace ?? Workspace)?.SetRenamingTab(this, renaming: true);
-        _titleEditor.Text = document.HasCustomTitle ? (document.CustomTitle ?? document.Title) : document.Title;
-        _titleText.IsVisible = false;
-        _titleEditor.IsVisible = true;
-        // 右键菜单关闭后会把焦点还给先前的控件;延后到 Input 优先级再聚焦,避免菜单收起时误触发 LostFocus。
-        Dispatcher.UIThread.Post(() =>
+        IReadOnlyList<ArcMenuItem> items = BuildContextMenuItems();
+        if (items.Count == 0)
         {
-            if (!_isEditingTitle || _titleEditor is null || !_titleEditor.IsVisible)
+            return;
+        }
+        menu.Items = items;
+        menu.OpenAt(x, y);
+    }
+
+    /// <summary>构造标签右键菜单项（默认包含关闭系列、重命名、固定、拆分、最大化、标签位置与多行开关）。</summary>
+    protected virtual IReadOnlyList<ArcMenuItem> BuildContextMenuItems()
+    {
+        var items = new List<ArcMenuItem>(16);
+        AppendCloseMenuItems(items);
+        if (_document is { CanRename: true })
+        {
+            items.Add(ArcMenuItem.Separator("sep-rename"));
+            items.Add(new ArcMenuItem("rename", Strings.Get("Dock_RenameTab"), ArcIconName.Pencil, OnSelect: RenameTab));
+            if (HasCustomTitle)
+            {
+                items.Add(new ArcMenuItem("reset-title", Strings.Get("Dock_ResetTabTitle"), OnSelect: ResetTabTitle));
+            }
+        }
+        AppendPinMenuItem(items, includeLeadingSeparator: _document is not { CanRename: true });
+        AppendSplitAndMaximizeMenuItems(items);
+        AppendTabsPositionAndMultiRowItems(items, includePositionItems: true);
+        return items;
+    }
+
+    /// <summary>向菜单追加「关闭 / 关闭其他 / 关闭全部 / 关闭左侧 / 关闭右侧」。</summary>
+    protected void AppendCloseMenuItems(List<ArcMenuItem> items)
+    {
+        items.Add(new ArcMenuItem("close", Strings.Get("Dock_Close"), ArcIconName.X, OnSelect: CloseTab));
+        items.Add(new ArcMenuItem("close-others", Strings.Get("Dock_CloseOthers"), OnSelect: CloseOthers));
+        items.Add(new ArcMenuItem("close-all", Strings.Get("Dock_CloseAll"), OnSelect: CloseAll));
+        items.Add(new ArcMenuItem("close-left", Strings.Get("Dock_CloseLeft"), OnSelect: CloseLeft));
+        items.Add(new ArcMenuItem("close-right", Strings.Get("Dock_CloseRight"), OnSelect: CloseRight));
+    }
+
+    /// <summary>向菜单追加「固定 / 取消固定」二选一菜单项。</summary>
+    protected void AppendPinMenuItem(List<ArcMenuItem> items, bool includeLeadingSeparator)
+    {
+        if (includeLeadingSeparator)
+        {
+            items.Add(ArcMenuItem.Separator("sep-pin"));
+        }
+        if (!IsPinned)
+        {
+            items.Add(new ArcMenuItem("pin", Strings.Get("Dock_PinTab"), ArcIconName.Pin, OnSelect: PinTab));
+        }
+        else
+        {
+            items.Add(new ArcMenuItem("unpin", Strings.Get("Dock_UnpinTab"), ArcIconName.Pin, OnSelect: UnpinTab));
+        }
+    }
+
+    /// <summary>向菜单追加「水平拆分 / 垂直拆分 / 最大化窗格」。</summary>
+    protected void AppendSplitAndMaximizeMenuItems(List<ArcMenuItem> items)
+    {
+        items.Add(ArcMenuItem.Separator("sep-split"));
+        items.Add(new ArcMenuItem("split-h", Strings.Get("Dock_SplitHorizontal"), ArcIconName.Columns2, OnSelect: SplitHorizontal));
+        items.Add(new ArcMenuItem("split-v", Strings.Get("Dock_SplitVertical"), ArcIconName.Rows2, OnSelect: SplitVertical));
+        items.Add(new ArcMenuItem("maximize", Strings.Get("Dock_ToggleMaximizePane"), ArcIconName.Maximize2, OnSelect: ToggleMaximizePane));
+    }
+
+    /// <summary>ArcMenuItem 无子菜单，直接列出四边并勾选本组生效的位置。纵排保留多行开关但置灰。</summary>
+    protected void AppendTabsPositionAndMultiRowItems(List<ArcMenuItem> items, bool includePositionItems)
+    {
+        items.Add(ArcMenuItem.Separator("sep-layout"));
+        DockTabsPosition effective = Group?.TabsPosition ?? Workspace?.DefaultTabsPosition ?? DockTabsPosition.Top;
+        if (includePositionItems)
+        {
+            ArcIconName Check(DockTabsPosition position) => effective == position ? ArcIconName.Check : ArcIconName.None;
+            items.Add(new ArcMenuItem("tabs-top", Strings.Get("Dock_TabsTop"), Check(DockTabsPosition.Top), OnSelect: TabsTop));
+            items.Add(new ArcMenuItem("tabs-bottom", Strings.Get("Dock_TabsBottom"), Check(DockTabsPosition.Bottom), OnSelect: TabsBottom));
+            items.Add(new ArcMenuItem("tabs-left", Strings.Get("Dock_TabsLeft"), Check(DockTabsPosition.Left), OnSelect: TabsLeft));
+            items.Add(new ArcMenuItem("tabs-right", Strings.Get("Dock_TabsRight"), Check(DockTabsPosition.Right), OnSelect: TabsRight));
+        }
+        bool canMultiRow = Workspace is not null && !effective.IsVertical();
+        bool multiRowChecked = Workspace?.MultiRowTabs == true;
+        items.Add(new ArcMenuItem(
+            "multi-row",
+            Strings.Get("Dock_MultiRowTabs"),
+            Icon: multiRowChecked ? ArcIconName.Check : ArcIconName.None,
+            Disabled: !canMultiRow,
+            OnSelect: ToggleMultiRowTabs));
+    }
+
+    /// <summary>进入标签头就地重命名态（#927）。</summary>
+    public void BeginRename()
+    {
+        if (_document is not { CanRename: true } document || _isEditingTitle.Peek())
+        {
+            return;
+        }
+        _editorGotFocus = false;
+        _renameDraft.Value = document.HasCustomTitle ? (document.CustomTitle ?? document.Title) : document.Title;
+        _isEditingTitle.Value = true;
+        (_hookedWorkspace ?? Workspace)?.SetRenamingTab(this, renaming: true);
+
+        VelaUiDispatcher.Post(() =>
+        {
+            if (!_isEditingTitle.Peek()
+                || MountedArena is not { } arena
+                || _titleEditorNode.IsNone
+                || !arena.IsAlive(_titleEditorNode))
             {
                 return;
             }
-            _titleEditor.Focus();
-            _titleEditor.SelectAll();
-        }, DispatcherPriority.Input);
+            VelaUiHost.MainContext?.Focus.Focus(_titleEditorNode, FocusOrigin.Programmatic);
+            string draft = _renameDraft.Peek();
+            TextInputStateTable.For(arena).UpdateCaretAndSelection(
+                arena,
+                _titleEditorNode,
+                caretIndex: draft.Length,
+                selectionStart: 0,
+                selectionEnd: draft.Length,
+                isShowingPlaceholder: false);
+        });
     }
 
-    /// <summary>提交当前输入框中的标题(留空即恢复默认)并退出就地重命名态。</summary>
+    /// <summary>提交当前编辑框标题（留空恢复默认）并退出就地编辑态。</summary>
     public void CommitRename()
     {
-        if (!_isEditingTitle || Document is not { } document || _titleEditor is null)
+        if (!_isEditingTitle.Peek() || _document is not { } document)
         {
             return;
         }
-        string? text = _titleEditor.Text;
+        string text = _renameDraft.Peek();
         DockWorkspace? workspace = _hookedWorkspace ?? Workspace;
         FinishRename(restoreFocus: true);
         workspace?.CommitRename(document, text);
     }
 
-    /// <summary>取消就地重命名,保持原标题不变。</summary>
+    /// <summary>取消就地重命名并保持原标题不变。</summary>
     public void CancelRename()
     {
-        if (!_isEditingTitle)
+        if (!_isEditingTitle.Peek())
         {
             return;
         }
         FinishRename(restoreFocus: true);
     }
 
+    /// <summary>标题编辑框获得焦点。</summary>
+    protected void HandleTitleEditorFocus(RoutedEvent _) => _editorGotFocus = true;
+
+    /// <summary>标题编辑框失去焦点时自动提交。</summary>
+    protected void HandleTitleEditorBlur(RoutedEvent _)
+    {
+        if (_isEditingTitle.Peek() && _editorGotFocus)
+        {
+            CommitRename();
+        }
+    }
+
+    /// <summary>标题编辑框键盘处理：Enter 提交、Escape 取消。</summary>
+    protected void HandleTitleEditorKeyDown(RoutedEvent evt)
+    {
+        if (!_isEditingTitle.Peek())
+        {
+            return;
+        }
+        VirtualKey key = (VirtualKey)evt.KeyCode;
+        if (key == VirtualKey.Enter)
+        {
+            CommitRename();
+            evt.PreventDefault();
+            evt.StopPropagation();
+        }
+        else if (key == VirtualKey.Escape)
+        {
+            CancelRename();
+            evt.PreventDefault();
+            evt.StopPropagation();
+        }
+    }
+
+    /// <summary>处理右端关闭按钮点击（阻止冒泡以免激活后重复触发）。</summary>
+    protected void HandleCloseClick(RoutedEvent evt)
+    {
+        evt.StopPropagation();
+        CloseTab();
+    }
+
+    /// <summary>处理右端取消固定按钮点击。</summary>
+    protected void HandleUnpinClick(RoutedEvent evt)
+    {
+        evt.StopPropagation();
+        UnpinTab();
+    }
+
+    /// <summary>关闭当前标签文档。</summary>
+    protected void CloseTab()
+    {
+        if (_document is { } doc) Workspace?.RequestClose(doc);
+    }
+
+    /// <summary>关闭同组除当前标签外的其他未固定标签。</summary>
+    protected void CloseOthers()
+    {
+        if (_document is { } doc) Workspace?.CloseOtherDocuments(doc);
+    }
+
+    /// <summary>关闭同组全部未固定标签。</summary>
+    protected void CloseAll()
+    {
+        if (_document is { } doc) Workspace?.CloseAllDocuments(doc);
+    }
+
+    /// <summary>关闭当前标签左侧全部未固定标签。</summary>
+    protected void CloseLeft()
+    {
+        if (_document is { } doc) Workspace?.CloseLeftDocuments(doc);
+    }
+
+    /// <summary>关闭当前标签右侧全部未固定标签。</summary>
+    protected void CloseRight()
+    {
+        if (_document is { } doc) Workspace?.CloseRightDocuments(doc);
+    }
+
+    /// <summary>固定当前标签。</summary>
+    protected void PinTab()
+    {
+        if (_document is { } doc) Workspace?.SetPinned(doc, pinned: true);
+    }
+
+    /// <summary>取消固定当前标签。</summary>
+    protected void UnpinTab()
+    {
+        if (_document is { } doc) Workspace?.SetPinned(doc, pinned: false);
+    }
+
+    /// <summary>请求就地重命名当前标签。</summary>
+    protected void RenameTab()
+    {
+        if (_document is { CanRename: true } doc) Workspace?.RequestRename(doc);
+    }
+
+    /// <summary>恢复当前标签默认名称。</summary>
+    protected void ResetTabTitle()
+    {
+        if (_document is { CanRename: true } doc) Workspace?.ResetTitle(doc);
+    }
+
+    /// <summary>水平拆分当前标签。</summary>
+    protected void SplitHorizontal()
+    {
+        if (_document is { } doc) Workspace?.SplitDocument(doc, DockOrientation.Horizontal);
+    }
+
+    /// <summary>垂直拆分当前标签。</summary>
+    protected void SplitVertical()
+    {
+        if (_document is { } doc) Workspace?.SplitDocument(doc, DockOrientation.Vertical);
+    }
+
+    /// <summary>切换当前窗格最大化状态。</summary>
+    protected void ToggleMaximizePane()
+    {
+        if (Workspace is { } ws && Group is { } group) ws.ToggleMaximizeGroup(group);
+    }
+
+    /// <summary>切换标签条至顶部横排。</summary>
+    protected void TabsTop() => SetTabsPosition(DockTabsPosition.Top);
+
+    /// <summary>切换标签条至底部横排。</summary>
+    protected void TabsBottom() => SetTabsPosition(DockTabsPosition.Bottom);
+
+    /// <summary>切换标签条至左侧纵排。</summary>
+    protected void TabsLeft() => SetTabsPosition(DockTabsPosition.Left);
+
+    /// <summary>切换标签条至右侧纵排。</summary>
+    protected void TabsRight() => SetTabsPosition(DockTabsPosition.Right);
+
+    /// <summary>切换多行标签开关。</summary>
+    protected void ToggleMultiRowTabs()
+    {
+        if (Workspace is { } ws) ws.MultiRowTabs = !ws.MultiRowTabs;
+    }
+
+    /// <summary>文档或辅助模型属性变化时触发版本号递增以刷新绑定。</summary>
+    protected void BumpModelRevision()
+    {
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            VelaUiDispatcher.Post(BumpModelRevision);
+            return;
+        }
+        _modelRevision.Value = _modelRevision.Peek() + 1;
+    }
+
+    /// <summary>子类覆写以订阅额外子视图模型（如 <c>TerminalTabViewModel</c> / <c>ISftpDocumentContent</c>）。</summary>
+    protected virtual void OnDocumentAttached(DockDocument document) { }
+
+    /// <summary>子类覆写以退订额外子视图模型。</summary>
+    protected virtual void OnDocumentDetached(DockDocument document) { }
+
+    private void AttachDocumentSubscriptions()
+    {
+        if (_document is null)
+        {
+            return;
+        }
+        _document.PropertyChanged += OnDocumentPropertyChanged;
+        OnDocumentAttached(_document);
+    }
+
+    private void DetachDocumentSubscriptions()
+    {
+        if (_document is null)
+        {
+            return;
+        }
+        _document.PropertyChanged -= OnDocumentPropertyChanged;
+        OnDocumentDetached(_document);
+    }
+
+    private void AttachGroupSubscriptions()
+    {
+        if (_owner?.Group is { } group)
+        {
+            _hookedGroup = group;
+            group.PropertyChanged += OnGroupPropertyChanged;
+        }
+        if (_owner?.Workspace is { } workspace)
+        {
+            _hookedWorkspace = workspace;
+            workspace.RenameRequested += OnWorkspaceRenameRequested;
+        }
+    }
+
+    private void DetachGroupSubscriptions()
+    {
+        if (_hookedGroup is not null)
+        {
+            _hookedGroup.PropertyChanged -= OnGroupPropertyChanged;
+            _hookedGroup = null;
+        }
+        if (_hookedWorkspace is not null)
+        {
+            _hookedWorkspace.RenameRequested -= OnWorkspaceRenameRequested;
+            _hookedWorkspace = null;
+        }
+    }
+
+    private void OnDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpModelRevision();
+
+    private void OnGroupPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            VelaUiDispatcher.Post(() => OnGroupPropertyChanged(sender, e));
+            return;
+        }
+        if (e.PropertyName == nameof(DockGroup.ActiveDocument))
+        {
+            SyncSelectionState();
+        }
+    }
+
     private void OnWorkspaceRenameRequested(DockDocument target)
     {
-        if (ReferenceEquals(target, Document))
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            VelaUiDispatcher.Post(() => OnWorkspaceRenameRequested(target));
+            return;
+        }
+        if (ReferenceEquals(target, _document))
         {
             BeginRename();
         }
     }
 
-    private void OnTitleEditorGotFocus(object? sender, FocusChangedEventArgs e) => _editorGotFocus = true;
-
-    private void OnTitleEditorLostFocus(object? sender, RoutedEventArgs e)
+    private void SyncSelectionState()
     {
-        if (_isEditingTitle && _editorGotFocus)
+        if (!VelaUiDispatcher.CheckAccess())
         {
-            CommitRename();
-        }
-    }
-
-    private void OnTitleEditorKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (!_isEditingTitle)
-        {
+            VelaUiDispatcher.Post(SyncSelectionState);
             return;
         }
-        if (e.Key == Key.Enter)
-        {
-            CommitRename();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape)
-        {
-            CancelRename();
-            e.Handled = true;
-        }
+        _isSelected.Value = _document is not null && ReferenceEquals(Group?.ActiveDocument, _document);
     }
 
     private void FinishRename(bool restoreFocus)
     {
-        _isEditingTitle = false;
+        _isEditingTitle.Value = false;
         _editorGotFocus = false;
-        if (_titleEditor is not null)
-        {
-            _titleEditor.IsVisible = false;
-        }
-        if (_titleText is not null)
-        {
-            _titleText.IsVisible = true;
-        }
         (_hookedWorkspace ?? Workspace)?.SetRenamingTab(this, renaming: false);
-        if (restoreFocus && TopLevel.GetTopLevel(this) is MainWindow main)
+        if (restoreFocus)
         {
-            main.RestoreFocusAfterTabRename();
+            _owner?.WorkspaceControl?.NotifyTabRenameCompleted();
         }
     }
-
-    /// <summary>切换「多行显示标签页」:整个工作区一起变,宿主负责写回设置。</summary>
-    protected void ToggleMultiRowTabs_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Workspace is { } workspace)
-        {
-            workspace.MultiRowTabs = !workspace.MultiRowTabs;
-        }
-    }
-    /// <summary>把本窗格最大化到整片工作区,或从最大化状态还原。</summary>
-    protected void ToggleMaximizePane_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Workspace is { } workspace && Group is { } group)
-        {
-            workspace.ToggleMaximizeGroup(group);
-        }
-    }
-
-    /// <summary>将文档水平拆分为新组。</summary>
-    protected void SplitHorizontal_Click(object? sender, RoutedEventArgs e) => Workspace?.SplitDocument(Document!, DockOrientation.Horizontal);
-    /// <summary>将文档垂直拆分为新组。</summary>
-    protected void SplitVertical_Click(object? sender, RoutedEventArgs e) => Workspace?.SplitDocument(Document!, DockOrientation.Vertical);
-    /// <summary>将标签条移到组的顶部。</summary>
-    protected void TabsTop_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Top);
-    /// <summary>将标签条移到组的底部。</summary>
-    protected void TabsBottom_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Bottom);
-    /// <summary>将标签条移到组的左侧。</summary>
-    protected void TabsLeft_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Left);
-    /// <summary>将标签条移到组的右侧。</summary>
-    protected void TabsRight_Click(object? sender, RoutedEventArgs e) => SetTabsPosition(DockTabsPosition.Right);
 
     private void SetTabsPosition(DockTabsPosition position)
     {

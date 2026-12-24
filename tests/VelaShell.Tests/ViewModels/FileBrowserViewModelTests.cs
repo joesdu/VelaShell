@@ -352,20 +352,20 @@ public class FileBrowserViewModelTests
     {
         _vm.ShowOwnerColumn = false;
 
-        Assert.AreEqual(0, _vm.OwnerGridWidth.Value);
+        Assert.AreEqual(0, _vm.OwnerGridWidth);
         Assert.AreEqual(0, _vm.OwnerGridMinWidth);
-        Assert.AreEqual(0, _vm.OwnerSplitterWidth.Value);
+        Assert.AreEqual(0, _vm.OwnerSplitterWidth);
     }
 
     [TestMethod]
     [TestCategory("FileBrowser")]
     public void ShowingColumn_RestoresUserWidth()
     {
-        _vm.OwnerColumnWidth = new(140);
+        _vm.OwnerColumnWidth = 140;
         _vm.ShowOwnerColumn = false;
         _vm.ShowOwnerColumn = true;
 
-        Assert.AreEqual(140, _vm.OwnerGridWidth.Value);
+        Assert.AreEqual(140, _vm.OwnerGridWidth);
         Assert.AreEqual(FileBrowserViewModel.MinOwnerWidth, _vm.OwnerGridMinWidth);
     }
 
@@ -387,8 +387,8 @@ public class FileBrowserViewModelTests
     [TestCategory("FileBrowser")]
     public void ColumnWidth_IsClampedToItsMinimum()
     {
-        _vm.OwnerColumnWidth = new(5);
-        Assert.AreEqual(FileBrowserViewModel.MinOwnerWidth, _vm.OwnerColumnWidth.Value);
+        _vm.OwnerColumnWidth = 5;
+        Assert.AreEqual(FileBrowserViewModel.MinOwnerWidth, _vm.OwnerColumnWidth);
     }
 
     [TestMethod]
@@ -2599,6 +2599,9 @@ c => c.GetMethodInfo().Name == nameof(ISftpService.DownloadFileAsync),
     [TestCategory("FileBrowser")]
     public void FollowTerminal_AfterAReport_ShowsNoHint()
     {
+        _sftpService
+            .ListDirectoryAsync(_sessionId, "/srv/app", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<RemoteFileInfo>()));
         _vm.OnTerminalWorkingDirectoryChanged("/srv/app");
 
         _vm.FollowTerminal = true;

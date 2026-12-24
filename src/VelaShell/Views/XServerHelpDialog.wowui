@@ -1,0 +1,304 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<bool>
+@stylekey "XServerHelpDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component XServerHelpDialog() {
+  return (
+    <div class="vela-xh-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-xh-header">
+        <div class="vela-xh-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-xh-header-icon">
+            <LucideIcon IconKey="Icon.circle-help" Size={15d} />
+          </div>
+          <text class="vela-xh-title">{Loc("XHelp_Title")}</text>
+        </div>
+        <button class="vela-xh-close" tabindex="-1" onClick={HandleClose}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-xh-toolbar">
+        <text class="vela-xh-intro">{Loc("XHelp_Intro")}</text>
+        <ArcInput Value={FilterText}
+                  Placeholder={Loc("XHelp_FilterPlaceholder")}
+                  PrefixIcon={ArcIconName.Search}
+                  AllowClear={true}
+                  Size={ArcControlSize.Medium}
+                  OnChange={HandleFilterChange}
+                  OnClear={HandleFilterClear} />
+      </div>
+
+      <scroll-view class="vela-xh-scroll">
+        <div class="vela-xh-body">
+          @if (Sections.Count == 0) {
+            <div class="vela-xh-empty">
+              <text class="vela-xh-empty-text">{Loc("XHelp_NoMatch")}</text>
+            </div>
+          } @else {
+            @for (var section in Sections; key: section.Title) {
+              <div class="vela-xh-section">
+                <text class="vela-xh-group-title">{section.Title}</text>
+
+                @if (section.HasExtensions) {
+                  <div class="vela-xh-ext-wrap">
+                    <text class="vela-xh-intro">{Loc("XHelp_ExtensionsNote")}</text>
+                    <div class="vela-xh-chips">
+                      @for (var ext in section.Extensions; key: ext) {
+                        <div class="vela-xh-chip">
+                          <text class="vela-xh-chip-text">{ext}</text>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+
+                <div class="vela-xh-table">
+                  @for (var row in section.Rows; key: row.Syntax) {
+                    <div class="vela-xh-row" class:vela-xh-row-sep={row.HasSeparator}>
+                      <text class="vela-xh-syntax">{row.Syntax}</text>
+                      <div class="vela-xh-desc-col">
+                        <text class="vela-xh-desc">{row.Description}</text>
+                        @if (row.HasExample) {
+                          <text class="vela-xh-example">{row.Example}</text>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-xh-footer">
+        <text class="vela-xh-source">{Loc("XHelp_Source")}</text>
+        <ArcButton Text={Loc("Close")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleClose} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-xh-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-xh-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-xh-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-xh-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-xh-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-xh-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-xh-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px 4px 20px;
+  flex-shrink: 0;
+}
+
+.vela-xh-intro {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-xh-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-xh-body {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 20px 16px 20px;
+  gap: 14px;
+}
+
+.vela-xh-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-xh-group-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-xh-ext-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-xh-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vela-xh-chip {
+  padding: 2px 6px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-xh-chip-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-xh-table {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.vela-xh-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 8px 12px;
+  gap: 12px;
+}
+
+.vela-xh-row-sep {
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-xh-syntax {
+  width: 230px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  color: {token.Accent};
+}
+
+.vela-xh-desc-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-xh-desc {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-xh-example {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-xh-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vela-xh-empty-text {
+  font-size: {token.TypeSM};
+  color: {token.TextMuted};
+}
+
+.vela-xh-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 12px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-xh-source {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

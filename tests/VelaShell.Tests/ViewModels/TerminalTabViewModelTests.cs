@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
@@ -558,7 +557,7 @@ public class TerminalTabViewModelTests
     [TestCategory("TerminalTab")]
     public async Task AuthenticationPause_PrecedesDisconnectAndPreservesLatestReasonUntilTransportAttach()
     {
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TerminalTabViewModelTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             _vm.ConnectionStatus = SessionStatus.Connected;
             int disconnects = 0;

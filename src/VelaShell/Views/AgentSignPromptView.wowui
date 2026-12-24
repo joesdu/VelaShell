@@ -1,0 +1,275 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<AgentSignDecision?>
+@stylekey "AgentSignPromptView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Ssh;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AgentSignPromptView(
+  AgentSignPromptViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-agent-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-agent-header">
+        <div class="vela-agent-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-agent-header-icon">
+            <LucideIcon IconKey="Icon.shield" Size={15d} />
+          </div>
+          <text class="vela-agent-title">{Loc("AgentSign_Title")}</text>
+        </div>
+        <button class="vela-agent-close" tabindex="-1" onClick={HandleDeny}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-agent-body">
+        <div class="vela-agent-banner">
+          <div class="vela-agent-banner-icon">
+            <LucideIcon IconKey="Icon.triangle-alert" Size={16d} />
+          </div>
+          <div class="vela-agent-banner-text">
+            <text class="vela-agent-banner-title">{Loc("AgentSign_Warning")}</text>
+            <text class="vela-agent-banner-advice">{Loc("AgentSign_Advice")}</text>
+          </div>
+        </div>
+
+        <div class="vela-agent-card">
+          <div class="vela-agent-row">
+            <text class="vela-agent-label">{Loc("AgentSign_Session")}</text>
+            <text class="vela-agent-value">{TargetText}</text>
+          </div>
+          <div class="vela-agent-row">
+            <text class="vela-agent-label">{Loc("AgentSign_Purpose")}</text>
+            <text class="vela-agent-value">{PurposeText}</text>
+          </div>
+          @if (IsLogin) {
+            <div class="vela-agent-row">
+              <text class="vela-agent-label">{Loc("AgentSign_Destination")}</text>
+              <text class="vela-agent-value" class:vela-agent-unfamiliar={IsDestinationUnfamiliar}>{DestinationText}</text>
+            </div>
+          }
+          <div class="vela-agent-row">
+            <text class="vela-agent-label">{Loc("AgentSign_KeyType")}</text>
+            <text class="vela-agent-value">{KeyTypeText}</text>
+          </div>
+          <div class="vela-agent-row">
+            <text class="vela-agent-label">{Loc("AgentSign_Fingerprint")}</text>
+            <text class="vela-agent-mono">{FingerprintText}</text>
+          </div>
+          @if (HasComment) {
+            <div class="vela-agent-row">
+              <text class="vela-agent-label">{Loc("AgentSign_Comment")}</text>
+              <text class="vela-agent-value">{CommentText}</text>
+            </div>
+          }
+        </div>
+
+        <text class="vela-agent-timeout">{TimeoutText}</text>
+      </div>
+
+      <div class="vela-agent-footer">
+        <ArcButton ref={_denyButton}
+                   Text={Loc("AgentSign_Deny")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleDeny} />
+        <ArcTooltip Text={Loc("AgentSign_AllowForSessionTip")} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={Loc("AgentSign_AllowForSession")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleAllowForSession} />
+        </ArcTooltip>
+        <ArcButton Text={Loc("AgentSign_AllowOnce")}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleAllowOnce} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-agent-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-agent-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-agent-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-agent-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-agent-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-agent-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-agent-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 16px 20px;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.vela-agent-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  background: {token.WarningSubtle};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-agent-banner-icon {
+  display: flex;
+  align-items: center;
+  padding: 1px 0px 0px 0px;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-agent-banner-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 6px;
+}
+
+.vela-agent-banner-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Warning};
+}
+
+.vela-agent-banner-advice {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-agent-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  gap: 8px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-agent-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vela-agent-label {
+  width: 100px;
+  flex-shrink: 0;
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.vela-agent-value {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.vela-agent-unfamiliar {
+  color: {token.Warning};
+  font-weight: {token.WeightMedium};
+}
+
+.vela-agent-mono {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  color: {token.Accent};
+}
+
+.vela-agent-timeout {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-agent-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

@@ -1,0 +1,315 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiMcpServersView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component McpServersView() {
+  return (
+    <div class="ai-mcp-root">
+      <div class="ai-mcp-sidebar">
+        <div class="ai-mcp-sidebar-head">
+          <text class="ai-mcp-sidebar-title">{SidebarTitle}</text>
+          <ArcButton Text={AddLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Primary}
+                     Icon={ArcIconName.Plus}
+                     OnClick={BeginAdd} />
+        </div>
+        <text class="ai-mcp-hint">{HintText}</text>
+        <scroll-view class="ai-mcp-list">
+          @if (ServerRows.Count == 0) {
+            <text class="ai-mcp-empty">{EmptyListText}</text>
+          } @else {
+            @for (var row in ServerRows; key: row.Id) {
+              <button class="ai-mcp-item"
+                      class:ai-mcp-item-active={row.IsSelected}
+                      tabindex="0"
+                      onClick={() => Select(row.Id)}>
+                <text class="ai-mcp-item-name">{row.Item.Name}</text>
+                <text class="ai-mcp-item-detail">{row.Item.Detail}</text>
+              </button>
+            }
+          }
+        </scroll-view>
+      </div>
+
+      <scroll-view class="ai-mcp-main">
+        @if (!HasSelection) {
+          <div class="ai-mcp-noselect">
+            <text class="ai-mcp-empty">{NoSelectionText}</text>
+          </div>
+        } @else {
+          <div class="ai-mcp-form">
+            <div class="ai-mcp-form-head">
+              <div class="ai-mcp-form-titles">
+                <text class="ai-mcp-form-title">{EditorTitle}</text>
+                <text class="ai-mcp-tools-line">{ToolsSummaryLine}</text>
+              </div>
+              <ArcSwitch Checked={EnabledValue} Label={EnabledLabel} Size={ArcControlSize.Small} OnChange={OnEnabledChanged} />
+            </div>
+
+            <ArcCard Title={RuntimeTitle} Compact={true}>
+              <div class="ai-mcp-runtime-row">
+                <text class="ai-mcp-runtime-text">{RuntimeStatusLine}</text>
+                <div class="ai-mcp-btn-row">
+                  <ArcButton Text={StartLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={!CanStart} OnClick={HandleStart} />
+                  <ArcButton Text={StopLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={!CanStop} OnClick={HandleStop} />
+                  <ArcButton Text={RestartLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={!CanRestart} OnClick={HandleRestart} />
+                  <ArcButton Text={RefreshLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={!CanRefresh} OnClick={HandleRefresh} />
+                </div>
+              </div>
+              @if (!string.IsNullOrEmpty(LastErrorLine)) {
+                <ArcAlert Status={ArcStatus.Danger} Description={LastErrorLine} />
+              }
+            </ArcCard>
+
+            <div class="ai-mcp-field">
+              <text class="ai-mcp-label">{NameLabel}</text>
+              <ArcInput Value={NameValue} Size={ArcControlSize.Small} OnChange={OnNameChanged} />
+            </div>
+
+            <div class="ai-mcp-field">
+              <text class="ai-mcp-label">{TransportLabel}</text>
+              <div class="ai-mcp-btn-row">
+                <ArcButton Text="Stdio (local process)"
+                           Size={ArcControlSize.Small}
+                           Variant={!IsHttpTransport ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                           OnClick={SelectStdio} />
+                <ArcButton Text="HTTP (remote)"
+                           Size={ArcControlSize.Small}
+                           Variant={IsHttpTransport ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                           OnClick={SelectHttp} />
+              </div>
+            </div>
+
+            @if (!IsHttpTransport) {
+              <text class="ai-mcp-hint">{StdioHintText}</text>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{CommandLabel}</text>
+                <ArcInput Value={CommandValue} Size={ArcControlSize.Small} OnChange={OnCommandChanged} />
+              </div>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{ArgumentsLabel}</text>
+                <ArcInput Value={ArgumentsValue} Size={ArcControlSize.Small} OnChange={OnArgumentsChanged} />
+              </div>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{WorkingDirLabel}</text>
+                <ArcInput Value={WorkingDirValue} Size={ArcControlSize.Small} OnChange={OnWorkingDirChanged} />
+                <text class="ai-mcp-hint">{WorkingDirHintText}</text>
+              </div>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{EnvironmentModeLabel}</text>
+                <div class="ai-mcp-btn-row">
+                  <ArcButton Text={EnvMinimalLabel} Size={ArcControlSize.Small} Variant={EnvModeIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectEnvMode(0)} />
+                  <ArcButton Text={EnvNoneLabel} Size={ArcControlSize.Small} Variant={EnvModeIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectEnvMode(1)} />
+                  <ArcButton Text={EnvAllLabel} Size={ArcControlSize.Small} Variant={EnvModeIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectEnvMode(2)} />
+                </div>
+              </div>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{EnvVarsLabel}</text>
+                <ArcTextarea Value={EnvVarsValue} Rows={3} OnChange={OnEnvVarsChanged} />
+              </div>
+            } @else {
+              <text class="ai-mcp-hint">{HttpHintText}</text>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{UrlLabel}</text>
+                <ArcInput Value={UrlValue} Size={ArcControlSize.Small} OnChange={OnUrlChanged} />
+              </div>
+              <div class="ai-mcp-field">
+                <text class="ai-mcp-label">{HeadersLabel}</text>
+                <ArcTextarea Value={HeadersValue} Rows={3} OnChange={OnHeadersChanged} />
+              </div>
+            }
+
+            <div class="ai-mcp-btn-row">
+              <ArcSwitch Checked={AutoStartValue} Label={AutoStartLabel} Size={ArcControlSize.Small} OnChange={OnAutoStartChanged} />
+              <ArcSwitch Checked={KeepAliveValue} Label={KeepAliveLabel} Size={ArcControlSize.Small} OnChange={OnKeepAliveChanged} />
+            </div>
+
+            <div class="ai-mcp-footer">
+              <div class="ai-mcp-btn-row">
+                <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={SaveCurrent} />
+                <ArcButton Text={TestLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={IsTesting} OnClick={HandleTest} />
+                <ArcButton Text={DeleteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={DeleteCurrent} />
+              </div>
+              @if (!string.IsNullOrEmpty(StatusText)) {
+                <text class="ai-mcp-status">{StatusText}</text>
+              }
+            </div>
+          </div>
+        }
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-mcp-root {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-mcp-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  flex-shrink: 0;
+  min-height: 0px;
+  padding: {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-mcp-sidebar-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-mcp-sidebar-title,
+.ai-mcp-form-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-mcp-hint,
+.ai-mcp-empty,
+.ai-mcp-tools-line,
+.ai-mcp-status {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.ai-mcp-list {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+  gap: 4px;
+}
+
+.ai-mcp-item {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space2};
+  gap: 2px;
+  border-radius: {token.RadiusControl};
+  border-width: {token.EdgeWidth};
+  border-color: transparent;
+  background: transparent;
+  color: {token.Foreground};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.ai-mcp-item-active {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+  }
+}
+
+.ai-mcp-item-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ai-mcp-item-detail {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-mcp-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-width: 0px;
+  min-height: 0px;
+}
+
+.ai-mcp-noselect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space6};
+}
+
+.ai-mcp-form {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-mcp-form-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space3};
+}
+
+.ai-mcp-form-titles,
+.ai-mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-mcp-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-mcp-runtime-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-mcp-runtime-text {
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.ai-mcp-btn-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-mcp-footer {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+  padding: {token.Space2} 0px 0px 0px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+}
+</style>

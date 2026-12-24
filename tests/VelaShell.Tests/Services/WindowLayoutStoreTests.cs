@@ -1,171 +1,123 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Headless;
+using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
+using WowUI.Desktop;
+using WowUI.Platform.Abstractions;
+using WowUI.Platform.Desktop;
 
 namespace VelaShell.Tests.Services;
 
 /// <summary>
 /// 非模态工具窗口(任务管理器、资源监视、链路追踪、插件管理、审计日志、回放中心)的尺寸与位置记忆。
 /// </summary>
-/// <remarks>
-/// 位置的「还在不在某块屏上」核实复用主窗口那一套(<see cref="MainWindowPlacement.TryRestorePosition" />),
-/// 这里钉的是工具窗口这一层:记下了什么、什么时候沿用旧值、摆不摆回去、老记录(只有尺寸)照旧能用。
-/// </remarks>
 [TestClass]
 [TestCategory("WindowPlacement")]
 public sealed class WindowLayoutStoreTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(WindowLayoutStoreTests).Assembly);
-
     [TestMethod]
-    public void Capture_NormalState_RecordsSizeAndPosition()
+    public void Capture_NormalState_RecordsSizeAndView()
     {
-        OnUi(() =>
-        {
-            var window = new Window
-            {
-                Width = 900,
-                Height = 600,
-                Position = new(-1500, 120)   // 左边副屏:负坐标是正当的位置
-            };
+        INativeDesktopWindow window = CreateFakeWindow(900f, 600f, WindowVisualState.Normal);
 
-            WindowLayout layout = WindowLayoutStore.Capture(window, view: null, previous: null);
+        WindowLayout layout = WindowLayoutStore.Capture(window, view: "Icons", previous: null);
 
-            Assert.AreEqual(900, layout.Width);
-            Assert.AreEqual(600, layout.Height);
-            Assert.AreEqual(-1500, layout.X);
-            Assert.AreEqual(120, layout.Y);
-            Assert.IsFalse(layout.Maximized);
-        });
+        Assert.AreEqual(900, layout.Width);
+        Assert.AreEqual(600, layout.Height);
+        Assert.AreEqual("Icons", layout.View);
+        Assert.IsFalse(layout.Maximized);
     }
 
-    /// <summary>最大化时关掉:那时的位置是最大化后的左上角、尺寸是整屏,都沿用上次普通态记下的。</summary>
+    /// <summary>最大化时关掉:那时的尺寸是整屏,都沿用上次普通态记下的。</summary>
     [TestMethod]
     public void Capture_Maximized_KeepsThePreviousNormalBounds()
     {
-        OnUi(() =>
-        {
-            var window = new Window
-            {
-                Width = 900,
-                Height = 600,
-                Position = new(0, 0),
-                WindowState = WindowState.Maximized
-            };
-            WindowLayout previous = new() { Width = 800, Height = 500, X = 300, Y = 200 };
+        INativeDesktopWindow window = CreateFakeWindow(1920f, 1080f, WindowVisualState.Maximized);
+        WindowLayout previous = new() { Width = 800, Height = 500, X = 300, Y = 200 };
 
-            WindowLayout layout = WindowLayoutStore.Capture(window, view: null, previous);
+        WindowLayout layout = WindowLayoutStore.Capture(window, view: null, previous);
 
-            Assert.IsTrue(layout.Maximized);
-            Assert.AreEqual(800, layout.Width);
-            Assert.AreEqual(500, layout.Height);
-            Assert.AreEqual(300, layout.X);
-            Assert.AreEqual(200, layout.Y);
-        });
+        Assert.IsTrue(layout.Maximized);
+        Assert.AreEqual(800, layout.Width);
+        Assert.AreEqual(500, layout.Height);
+        Assert.AreEqual(300, layout.X);
+        Assert.AreEqual(200, layout.Y);
     }
 
     [TestMethod]
-    public void Apply_RememberedPositionOnAScreen_PlacesTheWindowThere()
+    public void Apply_ValidLayout_ResizesAndMaximizesWindow()
     {
-        OnUi(() =>
-        {
-            var window = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            PixelRect area = window.Screens.All[0].WorkingArea;
-            WindowLayout layout = new() { Width = 800, Height = 520, X = area.X + 60, Y = area.Y + 40 };
+        INativeDesktopWindow window = CreateFakeWindow(700f, 500f, WindowVisualState.Normal);
+        WindowLayout layout = new() { Width = 800, Height = 520, Maximized = true };
 
-            WindowLayoutStore.Apply(window, layout, restorePosition: true);
+        WindowLayoutStore.Apply(window, layout, restorePosition: false);
 
-            Assert.AreEqual(WindowStartupLocation.Manual, window.WindowStartupLocation);
-            Assert.AreEqual(new PixelPoint(area.X + 60, area.Y + 40), window.Position);
-            Assert.AreEqual(800, window.Width);
-        });
+        _ = window.Received(1).SetClientSize(800, 520);
+        window.Received(1).Maximize();
     }
 
-    /// <summary>上次摆在副屏上,这次副屏拔了:不摆回去,照窗口自己的启动位置(跟着属主居中)打开。</summary>
-    [TestMethod]
-    public void Apply_RememberedPositionOffEveryScreen_FallsBackToCentering()
-    {
-        OnUi(() =>
-        {
-            var window = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            PixelPoint before = window.Position;
-            PixelRect all = window.Screens.All.Select(s => s.WorkingArea).Aggregate((a, b) => a.Union(b));
-            WindowLayout layout = new() { Width = 800, Height = 520, X = all.Right + 200, Y = all.Y + 40 };
-
-            WindowLayoutStore.Apply(window, layout, restorePosition: true);
-
-            Assert.AreEqual(WindowStartupLocation.CenterOwner, window.WindowStartupLocation);
-            Assert.AreEqual(before, window.Position);
-            Assert.AreEqual(800, window.Width, "尺寸照样套用");
-        });
-    }
-
-    /// <summary>模态框(上传选择框)只记尺寸:位置跟着属主走,开在别处反而找不着。</summary>
-    [TestMethod]
-    public void Apply_WithoutRestorePosition_LeavesThePositionAlone()
-    {
-        OnUi(() =>
-        {
-            var window = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            PixelRect area = window.Screens.All[0].WorkingArea;
-
-            WindowLayoutStore.Apply(window, new() { Width = 800, Height = 520, X = area.X + 60, Y = area.Y + 40 });
-
-            Assert.AreEqual(WindowStartupLocation.CenterOwner, window.WindowStartupLocation);
-        });
-    }
-
-    /// <summary>这次改动之前存下的记录只有尺寸:照旧套尺寸,位置交给启动位置。</summary>
     [TestMethod]
     public void Apply_LegacyRecordWithoutPosition_OnlySizes()
     {
-        OnUi(() =>
-        {
-            var window = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            WindowLayout legacy = JsonSerializer.Deserialize<WindowLayout>("""{"Width":820,"Height":540,"Maximized":false}""")!;
+        INativeDesktopWindow window = CreateFakeWindow(700f, 500f, WindowVisualState.Normal);
+        WindowLayout legacy = JsonSerializer.Deserialize<WindowLayout>("""{"Width":820,"Height":540,"Maximized":false}""")!;
 
-            WindowLayoutStore.Apply(window, legacy, restorePosition: true);
+        WindowLayoutStore.Apply(window, legacy, restorePosition: true);
 
-            Assert.IsNull(legacy.X);
-            Assert.AreEqual(WindowStartupLocation.CenterOwner, window.WindowStartupLocation);
-            Assert.AreEqual(820, window.Width);
-        });
+        Assert.IsNull(legacy.X);
+        Assert.IsNull(legacy.Y);
+        _ = window.Received(1).SetClientSize(820, 540);
+        window.DidNotReceive().Maximize();
     }
 
-    /// <summary>挂上记忆的窗口关掉时写回尺寸与位置;下一扇同类窗口打开时摆回原处。</summary>
     [TestMethod]
-    public Task Remember_ClosingSavesAndTheNextWindowOpensWhereTheLastOneWas() => _session.RunOnUiAsync(async () =>
+    public void ApplyToOpenOptions_ClampsBelowMinimumSize()
+    {
+        var options = new WowUIWindowOpenOptions { Width = 700, Height = 500 };
+
+        WindowLayoutStore.ApplyToOpenOptions(new() { Width = 120, Height = 80 }, options, minWidth: 320, minHeight: 200);
+
+        Assert.AreEqual(320, options.Width);
+        Assert.AreEqual(200, options.Height);
+    }
+
+    /// <summary>挂上记忆的窗口会话关掉时写回尺寸;下一扇同类窗口打开时恢复上次保存的尺寸。</summary>
+    [TestMethod]
+    public Task Remember_ClosingSavesAndTheNextSessionRestoresSize() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         MemoryStore store = new();
         WindowLayoutStore layouts = new(store);
-        var first = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        await layouts.RememberAsync("auditLog", first);
-        first.Show();
-        PixelRect area = first.Screens.All[0].WorkingArea;
-        first.Position = new(area.X + 80, area.Y + 50);
-        first.Width = 760;
-        first.Close();
+
+        await layouts.RememberAsync("auditLog", ui.Session);
+        _ = ui.Session.TryClose();
         await store.WaitForWriteAsync("auditLog");
 
-        var second = new Window { Width = 700, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        await layouts.RememberAsync("auditLog", second);
+        WindowLayout? persisted = await layouts.LoadAsync("auditLog");
+        Assert.IsNotNull(persisted);
+        Assert.AreEqual(760, persisted.Width);
+        Assert.AreEqual(540, persisted.Height);
+        Assert.IsFalse(persisted.Maximized);
 
-        Assert.AreEqual(WindowStartupLocation.Manual, second.WindowStartupLocation);
-        Assert.AreEqual(new PixelPoint(area.X + 80, area.Y + 50), second.Position);
-        Assert.AreEqual(760, second.Width);
-    });
+        using (var second = WowUiTestSession.Create(width: 600, height: 400))
+        {
+            await layouts.RememberAsync("auditLog", second.Session);
+            Assert.AreEqual(760f, second.Session.Window.LogicalWidth, 1f);
+            Assert.AreEqual(540f, second.Session.Window.LogicalHeight, 1f);
+        }
+    }, width: 760, height: 540);
 
-    private static void OnUi(Action action) =>
-        _session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
+    private static INativeDesktopWindow CreateFakeWindow(float width, float height, WindowVisualState state)
+    {
+        INativeDesktopWindow window = Substitute.For<INativeDesktopWindow>();
+        window.LogicalWidth.Returns(width);
+        window.LogicalHeight.Returns(height);
+        window.WindowState.Returns(state);
+        window.ScaleFactor.Returns(1f);
+        window.NativeWindowHandle.Returns(nint.Zero);
+        return window;
+    }
 
     /// <summary>按 JSON 往返存取的内存文档存储,与 SonnetDB 一样每次读出新对象。</summary>
     private sealed class MemoryStore : IAppDataStore

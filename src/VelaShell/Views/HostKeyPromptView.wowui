@@ -1,0 +1,319 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<HostKeyDecision?>
+@stylekey "HostKeyPromptView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Ssh;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component HostKeyPromptView(
+  HostKeyPromptViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-hk-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-hk-header">
+        <div class="vela-hk-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-hk-header-icon" class:vela-hk-icon-danger={IsChanged}>
+            <LucideIcon IconKey="Icon.shield" Size={15d} />
+          </div>
+          <text class="vela-hk-title">{Loc("HostKeyVerification")}</text>
+        </div>
+        <button class="vela-hk-close" tabindex="-1" onClick={HandleReject}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-hk-scroll">
+        <div class="vela-hk-body">
+          <div class="vela-hk-banner" class:vela-hk-banner-danger={IsChanged}>
+            <div class="vela-hk-banner-icon" class:vela-hk-icon-danger={IsChanged}>
+              <LucideIcon IconKey="Icon.triangle-alert" Size={16d} />
+            </div>
+            <div class="vela-hk-banner-text">
+              <text class="vela-hk-banner-title" class:vela-hk-banner-title-danger={IsChanged}>{WarningText}</text>
+              <text class="vela-hk-banner-advice">{AdviceText}</text>
+            </div>
+          </div>
+
+          <div class="vela-hk-card">
+            <div class="vela-hk-row">
+              <text class="vela-hk-label">{Loc("Host")}</text>
+              <text class="vela-hk-value">{HostEndpointText}</text>
+            </div>
+            <div class="vela-hk-row">
+              <text class="vela-hk-label">{Loc("KeyType")}</text>
+              <text class="vela-hk-value">{KeyTypeText}</text>
+            </div>
+            <div class="vela-hk-row">
+              <text class="vela-hk-label">{Loc("Fingerprint")}</text>
+              <text class="vela-hk-mono">{FingerprintText}</text>
+            </div>
+            @if (HasRandomArt) {
+              <div class="vela-hk-row">
+                <text class="vela-hk-label">{Loc("HostKeyRandomArt")}</text>
+                <text class="vela-hk-art">{RandomArtText}</text>
+              </div>
+            }
+            @if (HasKnownFingerprint) {
+              <div class="vela-hk-row">
+                <text class="vela-hk-label">{Loc("HostKeyKnownFingerprint")}</text>
+                <text class="vela-hk-mono-muted">{KnownFingerprintText}</text>
+              </div>
+            }
+            @if (HasCertificateAuthority) {
+              <div class="vela-hk-row">
+                <text class="vela-hk-label">{Loc("HostKeyCertificateCa")}</text>
+                <div class="vela-hk-ca-col">
+                  <text class="vela-hk-mono">{CertificateAuthorityText}</text>
+                  <text class="vela-hk-hint">{Loc("HostKeyCertificateCaHint")}</text>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </scroll-view>
+
+      <div class="vela-hk-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Danger}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleReject} />
+        <ArcTooltip Text={Loc("HostKey_TrustOnceTip")} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={Loc("TrustOnce")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleTrustOnce} />
+        </ArcTooltip>
+        <ArcTooltip Text={Loc("HostKey_TrustPermanentlyTip")} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={Loc("TrustPermanently")}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleTrustPermanently} />
+        </ArcTooltip>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-hk-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-hk-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-hk-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-hk-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-hk-icon-danger {
+  color: {token.Danger};
+}
+
+.vela-hk-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-hk-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-hk-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-hk-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 14px;
+}
+
+.vela-hk-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  background: {token.WarningSubtle};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-hk-banner-danger {
+  background: {token.DangerSubtle};
+  border-color: {token.Danger};
+}
+
+.vela-hk-banner-icon {
+  display: flex;
+  align-items: center;
+  padding: 1px 0px 0px 0px;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-hk-banner-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 6px;
+}
+
+.vela-hk-banner-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Warning};
+}
+
+.vela-hk-banner-title-danger {
+  color: {token.Danger};
+}
+
+.vela-hk-banner-advice {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-hk-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  gap: 8px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-hk-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vela-hk-label {
+  width: 100px;
+  flex-shrink: 0;
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.vela-hk-value {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.vela-hk-mono {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  color: {token.Accent};
+}
+
+.vela-hk-mono-muted {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  color: {token.TextMuted};
+}
+
+.vela-hk-art {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  line-height: 1.25;
+  color: {token.Accent};
+}
+
+.vela-hk-ca-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-hk-hint {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-hk-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

@@ -1,0 +1,742 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "FileBrowserView"
+@using System;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component FileBrowserView(FileBrowserViewModel? ViewModel = null) {
+  return (
+    <div ref={_rootNode}
+         class="vela-fb-root vela-file-pane-root"
+         class:vela-fb-hidden={!IsVisible}
+         tabindex="0"
+         onKeyDown={HandlePaneKeyDown}
+         onPointerMove={HandleColumnSplitterPointerMove}
+         onPointerUp={HandleColumnSplitterPointerUp}
+         onPointerCancel={HandleColumnSplitterPointerUp}>
+      <div class="vela-fb-topbar">
+        <div class="vela-fb-left">
+          @if (!string.IsNullOrEmpty(ServerDisplayName)) {
+            <div class="vela-fb-accent-bar" style:background={ServerAccentColor} />
+            <text class="vela-fb-server-name">{ServerDisplayName}</text>
+            <text class="vela-fb-dot">·</text>
+          }
+          <LucideIcon IconKey="Icon.folder-open" Size={14} Foreground={AccentColor} />
+
+          <div class="vela-fb-path-host">
+            @if (!IsPathEditing) {
+              <div class="vela-fb-crumbs" onPointerDown={HandlePathAreaPointerDown}>
+                <button class="vela-fb-crumb" tabindex="0" onClick={() => HandleNavigateTo("/")}>
+                  <text class="vela-fb-crumb-text">/</text>
+                </button>
+                @for (var seg in Breadcrumbs; key: seg.Path) {
+                  <div class="vela-fb-seg">
+                    <button class="vela-fb-crumb" tabindex="0" onClick={() => HandleNavigateTo(seg.Path)}>
+                      <text class="vela-fb-crumb-text">{seg.Name}</text>
+                    </button>
+                    <text class="vela-fb-sep">/</text>
+                  </div>
+                }
+                <div class="vela-fb-path-actions">
+                  <ArcTooltip Text={EditPathTip} Placement={OverlayPlacement.Bottom}>
+                    <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleBeginPathEditClick}>
+                      <LucideIcon IconKey="Icon.pencil" Size={13} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={CopyCurrentPathTip} Placement={OverlayPlacement.Bottom}>
+                    <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleCopyCurrentPathClick}>
+                      <LucideIcon IconKey="Icon.copy" Size={13} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+            } @else {
+              <div ref={_pathEditWrapNode}
+                   class="vela-fb-path-input"
+                   onKeyDown={HandlePathEditKeyDown}
+                   onBlur={HandlePathEditBlur}>
+                <ArcInput Value={PathEditText}
+                          Placeholder={PathInputHint}
+                          Size={ArcControlSize.Small}
+                          OnChange={HandlePathEditChange}
+                          OnSubmit={HandlePathEditSubmit} />
+              </div>
+            }
+          </div>
+
+          @if (IsDirectoryLoading) {
+            <div class="vela-fb-loading-bar">
+              <ArcProgress Indeterminate={true} ShowLabel={false} Size={ArcControlSize.Small} />
+            </div>
+          }
+        </div>
+
+        <div class="vela-fb-tools">
+          @if (!string.IsNullOrEmpty(FreeSpaceText)) {
+            <text class="vela-fb-freespace">{FreeSpaceText}</text>
+          }
+
+          <ArcTooltip Text={UploadText} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-upload-pill" tabindex="0" onClick={HandleUploadClick}>
+              <LucideIcon IconKey="Icon.upload" Size={12} Foreground={AccentColor} />
+              <text class="vela-fb-upload-text">{UploadText}</text>
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={FollowTerminalTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleToggleFollowTerminal}>
+              <LucideIcon IconKey="Icon.terminal"
+                          Size={13}
+                          Foreground={FollowTerminal ? AccentColor : TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          @if (IsFilterOpen) {
+            <div ref={_filterWrapNode} class="vela-fb-filter-box" onKeyDown={HandleFilterKeyDown}>
+              <ArcInput Value={FilterText}
+                        Placeholder={FilterPlaceholder}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleFilterChange}
+                        OnSubmit={HandleFilterSubmit} />
+            </div>
+          }
+          <ArcTooltip Text={FilterToggleTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn"
+                    class:vela-fb-tool-active={IsFilterOpen}
+                    tabindex="0"
+                    onClick={HandleFilterToggleClick}>
+              <LucideIcon IconKey="Icon.list-filter"
+                          Size={13}
+                          Foreground={IsFilterOpen ? AccentColor : TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          @if (CanSearchRemote) {
+            <ArcTooltip Text={RemoteSearchTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleOpenRemoteSearchClick}>
+                <LucideIcon IconKey="Icon.search" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          }
+
+          <ArcTooltip Text={TransferHistoryTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleShowTransfersClick}>
+              <LucideIcon IconKey="Icon.history" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={NewFolderTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleNewFolderClick}>
+              <LucideIcon IconKey="Icon.folder-plus" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={ShowHiddenFilesTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleToggleHiddenFilesClick}>
+              <LucideIcon IconKey={ShowHiddenFiles ? "Icon.eye" : "Icon.eye-off"}
+                          Size={13}
+                          Foreground={ShowHiddenFiles ? AccentColor : TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={BackTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn"
+                    class:vela-fb-tool-disabled={!CanGoBack}
+                    tabindex="0"
+                    onClick={HandleGoBackClick}>
+              <LucideIcon IconKey="Icon.arrow-left" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={ForwardTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn"
+                    class:vela-fb-tool-disabled={!CanGoForward}
+                    tabindex="0"
+                    onClick={HandleGoForwardClick}>
+              <LucideIcon IconKey="Icon.arrow-right" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={GoUpTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleGoUpClick}>
+              <LucideIcon IconKey="Icon.corner-left-up" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text={RefreshTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleRefreshClick}>
+              <LucideIcon IconKey="Icon.refresh-cw" Size={13} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+
+          @if (!IsDragEnabled) {
+            <ArcTooltip Text={CloseTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-fb-tool-btn" tabindex="0" onClick={HandleClosePaneClick}>
+                <LucideIcon IconKey="Icon.x" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          }
+        </div>
+      </div>
+
+      @if (!string.IsNullOrEmpty(ErrorMessage)) {
+        <div class="vela-fb-error-banner">
+          <text class="vela-fb-error-text">{ErrorMessage}</text>
+        </div>
+      }
+
+      <ArcContextMenu Items={HeaderContextMenuItems}
+                      Open={HeaderMenuOpen}
+                      AnchorX={HeaderMenuX}
+                      AnchorY={HeaderMenuY}
+                      OnOpenChange={HandleHeaderMenuOpenChange}>
+        <div class="vela-fb-col-header" onPointerDown={HandleHeaderPointerDown}>
+          <button class="vela-fb-col-btn" style:width={NameColWidthPx} tabindex="0" onClick={() => HandleSortClick("name")}>
+            <text class="vela-fb-col-label">{FileNameHeader}</text>
+            @if (!string.IsNullOrEmpty(NameSortGlyph)) {
+              <text class="vela-fb-col-glyph">{NameSortGlyph}</text>
+            }
+          </button>
+          <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("name", e)} />
+
+          @if (ShowSizeColumn) {
+            <button class="vela-fb-col-btn" style:width={SizeColWidthPx} tabindex="0" onClick={() => HandleSortClick("size")}>
+              <text class="vela-fb-col-label">{SizeHeader}</text>
+              @if (!string.IsNullOrEmpty(SizeSortGlyph)) {
+                <text class="vela-fb-col-glyph">{SizeSortGlyph}</text>
+              }
+            </button>
+            <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("size", e)} />
+          }
+
+          @if (ShowPermissionsColumn) {
+            <button class="vela-fb-col-btn" style:width={PermissionsColWidthPx} tabindex="0" onClick={() => HandleSortClick("permissions")}>
+              <text class="vela-fb-col-label">{PermissionsHeader}</text>
+              @if (!string.IsNullOrEmpty(PermissionsSortGlyph)) {
+                <text class="vela-fb-col-glyph">{PermissionsSortGlyph}</text>
+              }
+            </button>
+            <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("permissions", e)} />
+          }
+
+          @if (ShowOwnerColumn) {
+            <button class="vela-fb-col-btn" style:width={OwnerColWidthPx} tabindex="0" onClick={() => HandleSortClick("owner")}>
+              <text class="vela-fb-col-label">{OwnerHeader}</text>
+              @if (!string.IsNullOrEmpty(OwnerSortGlyph)) {
+                <text class="vela-fb-col-glyph">{OwnerSortGlyph}</text>
+              }
+            </button>
+            <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("owner", e)} />
+          }
+
+          @if (ShowGroupColumn) {
+            <button class="vela-fb-col-btn" style:width={GroupColWidthPx} tabindex="0" onClick={() => HandleSortClick("group")}>
+              <text class="vela-fb-col-label">{GroupHeader}</text>
+              @if (!string.IsNullOrEmpty(GroupSortGlyph)) {
+                <text class="vela-fb-col-glyph">{GroupSortGlyph}</text>
+              }
+            </button>
+            <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("group", e)} />
+          }
+
+          @if (ShowTypeColumn) {
+            <button class="vela-fb-col-btn" style:width={TypeColWidthPx} tabindex="0" onClick={() => HandleSortClick("type")}>
+              <text class="vela-fb-col-label">{TypeHeader}</text>
+              @if (!string.IsNullOrEmpty(TypeSortGlyph)) {
+                <text class="vela-fb-col-glyph">{TypeSortGlyph}</text>
+              }
+            </button>
+            <div class="vela-fb-col-split" onPointerDown={(e) => HandleSplitterPointerDown("type", e)} />
+          }
+
+          @if (ShowModifiedColumn) {
+            <button class="vela-fb-col-btn vela-fb-col-mod" tabindex="0" onClick={() => HandleSortClick("modified")}>
+              <text class="vela-fb-col-label">{ModifiedHeader}</text>
+              @if (!string.IsNullOrEmpty(ModifiedSortGlyph)) {
+                <text class="vela-fb-col-glyph">{ModifiedSortGlyph}</text>
+              }
+            </button>
+          }
+        </div>
+      </ArcContextMenu>
+
+      <div class="vela-fb-list-host">
+        <scroll-view ref={_listNode}
+                     class="vela-fb-list"
+                     tabindex="0"
+                     onScroll={HandleListScroll}
+                     onPointerDown={HandleListPointerDown}
+                     onDragOver={HandleFileListDragOver}
+                     onDrop={HandleFileListDrop}>
+          <div class="vela-fb-rows">
+              @for (var file in Files; key: file.FullPath) {
+                <div class="vela-fb-row"
+                     class:vela-fb-row-parent={file.IsParentEntry}
+                     class:vela-fb-row-selected={IsFileSelected(file)}
+                     draggable={IsDragEnabled && !file.IsParentEntry}
+                     onPointerDown={(e) => HandleRowPointerDown(file, e)}
+                     onDoubleClick={(e) => HandleRowDoubleClick(file, e)}
+                     onDragStart={(e) => HandleRowDragStart(file, e)}>
+                  <div class="vela-fb-name-cell" style:width={NameColWidthPx}>
+                    <div class="dnd-surface vela-fb-icon-wrap">
+                      <LucideIcon IconKey={GetFileIconKey(file)}
+                                  Size={13}
+                                  Foreground={GetFileIconColor(file)} />
+                    </div>
+                    <text class="dnd-surface vela-fb-name-text"
+                          class:vela-fb-dir-name={file.IsRegularDirectory}>{file.DisplayName}</text>
+                  </div>
+                  <div class="vela-fb-col-gap" />
+
+                  @if (ShowSizeColumn) {
+                    <text class="dnd-surface vela-fb-cell-text" style:width={SizeColWidthPx}>{file.FormattedSize}</text>
+                    <div class="vela-fb-col-gap" />
+                  }
+                  @if (ShowPermissionsColumn) {
+                    <text class="dnd-surface vela-fb-cell-text" style:width={PermissionsColWidthPx}>{file.Permissions}</text>
+                    <div class="vela-fb-col-gap" />
+                  }
+                  @if (ShowOwnerColumn) {
+                    <text class="dnd-surface vela-fb-cell-text" style:width={OwnerColWidthPx}>{file.Owner}</text>
+                    <div class="vela-fb-col-gap" />
+                  }
+                  @if (ShowGroupColumn) {
+                    <text class="dnd-surface vela-fb-cell-text" style:width={GroupColWidthPx}>{file.Group}</text>
+                    <div class="vela-fb-col-gap" />
+                  }
+                  @if (ShowTypeColumn) {
+                    <text class="dnd-surface vela-fb-cell-text" style:width={TypeColWidthPx}>{file.FileTypeDisplay}</text>
+                    <div class="vela-fb-col-gap" />
+                  }
+                  @if (ShowModifiedColumn) {
+                    <text class="dnd-surface vela-fb-cell-text vela-fb-col-mod">{file.FormattedModifiedTime}</text>
+                  }
+                </div>
+              }
+            </div>
+        </scroll-view>
+
+        <div class="vela-fb-menu-anchor">
+          <ArcContextMenu Items={ListContextMenuItems}
+                          Open={ListMenuOpen}
+                          AnchorX={ListMenuX}
+                          AnchorY={ListMenuY}
+                          OnOpenChange={HandleListMenuOpenChange} />
+        </div>
+
+        <div ref={_marqueeNode} class="vela-fb-marquee" />
+
+        @if (IsLoading) {
+          <div class="vela-fb-busy-overlay">
+            <div class="vela-fb-busy-card">
+              <text class="vela-fb-busy-text">{BusyText}</text>
+              @if (IsDeleteProgressVisible) {
+                <ArcProgress Value={(float)DeleteProgressPercent}
+                             Max={100f}
+                             Indeterminate={IsDeleteProgressIndeterminate}
+                             ShowLabel={false}
+                             Size={ArcControlSize.Small} />
+                <ArcButton Text={CancelText}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleCancelDeleteClick} />
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-fb-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+  overflow: hidden;
+}
+
+.vela-fb-hidden {
+  width: 0px;
+  height: 0px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.vela-fb-topbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0px 14px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+  flex-shrink: 0;
+}
+
+.vela-fb-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-fb-accent-bar {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.vela-fb-server-name {
+  color: {token.Foreground};
+  font-size: 11px;
+  font-weight: {token.WeightSemibold};
+  flex-shrink: 0;
+}
+
+.vela-fb-dot {
+  color: {token.TextMuted};
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.vela-fb-path-host {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-fb-crumbs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-fb-seg {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.vela-fb-crumb {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-fb-crumb-text {
+  color: {token.Foreground};
+  font-size: 11px;
+}
+
+.vela-fb-sep {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-fb-path-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  margin: 0px 0px 0px 8px;
+}
+
+.vela-fb-path-input {
+  display: flex;
+  flex-grow: 1;
+  min-width: 240px;
+}
+
+.vela-fb-loading-bar {
+  width: 54px;
+  flex-shrink: 0;
+}
+
+.vela-fb-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-fb-freespace {
+  color: {token.TextMuted};
+  font-size: 10px;
+  margin: 0px 8px 0px 0px;
+}
+
+.vela-fb-upload-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0px 8px;
+  border-radius: 11px;
+  background: {token.AccentSubtle};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-fb-upload-text {
+  color: {token.Accent};
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-fb-filter-box {
+  width: 140px;
+}
+
+.vela-fb-tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-fb-tool-active {
+  background: {token.AccentSubtle};
+}
+
+.vela-fb-tool-disabled {
+  opacity: 0.4;
+}
+
+.vela-fb-error-banner {
+  display: flex;
+  padding: 4px 8px;
+  background: {token.SurfaceRaised};
+  flex-shrink: 0;
+}
+
+.vela-fb-error-text {
+  color: {token.Accent};
+  font-size: 11px;
+}
+
+.vela-fb-col-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 20px 0px 14px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-fb-col-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  background: transparent;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-fb-col-label {
+  color: {token.TextMuted};
+  font-size: 10px;
+}
+
+.vela-fb-col-glyph {
+  color: {token.Accent};
+  font-size: 10px;
+}
+
+.vela-fb-col-split {
+  width: 6px;
+  height: 100%;
+  flex-shrink: 0;
+  background: transparent;
+
+  &:hover {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-fb-col-gap {
+  width: 6px;
+  height: 1px;
+  flex-shrink: 0;
+}
+
+.vela-fb-col-mod {
+  flex-grow: 1;
+  min-width: 110px;
+}
+
+.vela-fb-list-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-fb-list {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.vela-fb-rows {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-fb-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  padding: 0px 20px 0px 14px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+  background: transparent;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-fb-row-parent {
+  background: {token.SurfaceMuted};
+}
+
+.vela-fb-row-selected {
+  background: {token.SurfaceRaised};
+}
+
+.vela-fb-name-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-fb-icon-wrap {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.vela-fb-name-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+  overflow: hidden;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-fb-dir-name {
+  color: {token.Foreground};
+}
+
+.vela-fb-cell-text {
+  color: {token.TextMuted};
+  font-size: 11px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-fb-marquee {
+  position: absolute;
+  width: 0px;
+  height: 0px;
+  overflow: hidden;
+  background: {token.AccentSubtle};
+  border-width: 1px;
+  border-color: {token.Accent};
+  border-radius: 1px;
+  z-index: 5;
+}
+
+.vela-fb-busy-overlay {
+  position: absolute;
+  inset: 0px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: {token.Surface};
+  opacity: 0.85;
+  z-index: 10;
+}
+
+.vela-fb-busy-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 300px;
+  gap: 8px;
+}
+
+.vela-fb-busy-text {
+  color: {token.TextSecondary};
+  font-size: 13px;
+}
+
+.vela-fb-menu-anchor {
+  position: absolute;
+  width: 0px;
+  height: 0px;
+}
+</style>

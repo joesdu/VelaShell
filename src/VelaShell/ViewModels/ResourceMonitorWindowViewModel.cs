@@ -1,11 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Services;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -79,7 +78,8 @@ public sealed class ResourceMonitorWindowViewModel : ReactiveObject, IDisposable
     };
 
     private readonly ISessionMetricsService _metrics;
-    private readonly DispatcherTimer? _timer;
+    private IDisposable? _timer;
+    private readonly bool _timerSupported;
     private readonly Dictionary<int, GpuCardRow> _gpuRows = [];
     private readonly Dictionary<string, DiskDeviceRow> _diskRows = [];
     private readonly Dictionary<string, NicRow> _nicRows = [];
@@ -113,12 +113,11 @@ public sealed class ResourceMonitorWindowViewModel : ReactiveObject, IDisposable
         SelectDiskCommand = ReactiveCommand.Create<DiskDeviceRow>(SelectDisk);
         SelectNicCommand = ReactiveCommand.Create<NicRow>(SelectNic);
 
-        // 无 Application 说明跑在无头测试里,不建定时器(与任务管理器同样的守卫)。
-        if (Application.Current is not null)
+        // 无附着 UI 调度器说明跑在无头测试里,不建定时器(与任务管理器同样的守卫)。
+        _timerSupported = VelaUiDispatcher.Current is not null;
+        if (_timerSupported)
         {
-            _timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(IntervalSeconds) };
-            _timer.Tick += (_, _) => _ = RefreshAsync();
-            _timer.Start();
+            _timer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromSeconds(IntervalSeconds), () => _ = RefreshAsync());
         }
     }
 
@@ -629,7 +628,8 @@ public sealed class ResourceMonitorWindowViewModel : ReactiveObject, IDisposable
             return;
         }
         _disposed = true;
-        _timer?.Stop();
+        _timer?.Dispose();
+        _timer = null;
     }
 
     /// <summary>
@@ -691,7 +691,11 @@ public sealed class ResourceMonitorWindowViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(Is2S));
         this.RaisePropertyChanged(nameof(Is5S));
         this.RaisePropertyChanged(nameof(Is10S));
-        _timer?.Interval = TimeSpan.FromSeconds(value);
+        if (_timerSupported && !_disposed)
+        {
+            _timer?.Dispose();
+            _timer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromSeconds(value), () => _ = RefreshAsync());
+        }
         // 60 个采样点的跨度随间隔变化,图表左下角的时间刻度要跟着改。
         int span = HistoryCapacity * value;
         HistoryWindowText = span >= 120

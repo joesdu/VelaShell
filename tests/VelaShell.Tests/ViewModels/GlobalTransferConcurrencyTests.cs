@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.Sftp;
@@ -20,12 +19,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("FileTransfer")]
 public sealed class GlobalTransferConcurrencyTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(GlobalTransferConcurrencyTests).Assembly);
-
     /// <summary>两个面板共用一个传输浮窗时,同时在传的文件数不得越过上限。</summary>
     [TestMethod]
     public Task TwoPanelsUploadingAtOnce_StayWithinTheGlobalLimit() => OnUi(async () =>
@@ -87,7 +80,7 @@ public sealed class GlobalTransferConcurrencyTests
     /// 换句话说,裸跑是在验一个产品并不支持的线程配置。
     /// </para>
     /// </remarks>
-    private static Task OnUi(Func<Task> body) => _session.RunOnUiAsync(body);
+    private static Task OnUi(Func<Task> body) => ViewModelUiHost.RunOnUiAsync(body);
 
     private static FileBrowserViewModel CreatePanel(
         FileTransferViewModel sink, ConcurrencyProbe probe, int limit, string remoteDir = "/upload")

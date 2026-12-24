@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using VelaShell.Core.Layouts;
@@ -128,7 +127,7 @@ public sealed class LayoutTemplatesViewModel : ReactiveObject
         _launcher = new(layout, opener ?? throw new ArgumentNullException(nameof(opener)));
         // 云同步把别的设备的模板写进来了(可能在后台线程):回到界面线程重读一遍列表。
         // 自己的增删改不走这条,它们当场就改了内存里的列表。
-        _store.SyncApplied += (_, _) => Dispatcher.UIThread.Post(() => FireAndForget.Run(LoadAsync));
+        _store.SyncApplied += (_, _) => VelaUiDispatcher.Post(() => FireAndForget.Run(LoadAsync));
     }
 
     /// <summary>全部模板,按名字的自然顺序。</summary>

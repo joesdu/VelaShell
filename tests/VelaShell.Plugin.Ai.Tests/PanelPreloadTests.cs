@@ -9,7 +9,7 @@ namespace VelaShell.Plugin.Ai.Tests;
 [TestClass]
 public sealed class PanelPreloadTests
 {
-    private static readonly HashSet<string> Platform = [with(StringComparer.OrdinalIgnoreCase), "System.Runtime", "Avalonia.Base"];
+    private static readonly HashSet<string> Platform = [with(StringComparer.OrdinalIgnoreCase), "System.Runtime", "WowUI.Core"];
 
     private static string? Private(AssemblyName name)
         => name.Name == "CSharpMath.Rendering" ? @"plugins\velashell-ai\CSharpMath.Rendering.dll" : null;
@@ -21,7 +21,7 @@ public sealed class PanelPreloadTests
     [TestMethod]
     [DataRow("CSharpMath.Rendering")]
     [DataRow("System.Runtime")]
-    [DataRow("avalonia.base")]
+    [DataRow("wowui.core")]
     public void PluginOrHostAssembly_IsPreloaded(string name)
         => Assert.IsTrue(AiPlugin.CanResolve(new AssemblyName(name), Private, Platform));
 

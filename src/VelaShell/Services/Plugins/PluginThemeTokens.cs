@@ -1,88 +1,82 @@
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Markup.Xaml.Styling;
-using Avalonia.Media;
-using Avalonia.Threading;
+using VelaShell.Controls.Themes;
 using VelaShell.PluginSdk.Rpc;
 
 namespace VelaShell.Services.Plugins;
 
 /// <summary>
-/// 采集宿主的主题令牌快照(<c>Vela*</c> 资源键,按当前明暗变体解析)供隔离插件进程使用:
-/// PluginHost 把这些值注入其 Application 资源,插件的 <c>{DynamicResource VelaXxx}</c>
-/// 在隔离模式下与进程内一样生效。进程内插件不需要本机制 —— 控件在宿主可视树里,
-/// 令牌天然可查。
+/// 采集宿主的主题令牌快照(<c>Vela*</c> 语义色、字号阶梯与字体栈)供隔离插件进程使用:
+/// 直接从 <see cref="VelaUiHost.ThemeState" /> 读取已解析的十六进制颜色与字体度量，零 UI 树遍历。
 /// </summary>
 internal static class PluginThemeTokens
 {
-    /// <summary>在 UI 线程枚举并解析全部 Vela* 令牌(画刷/颜色/数值/字体)。</summary>
+    /// <summary>采集全部 <c>Vela*</c> 令牌(颜色/数值/字体)。</summary>
     public static Task<IReadOnlyList<ThemeTokenDto>> CollectAsync() =>
-        Dispatcher.UIThread.InvokeAsync(CollectOnUiThread).GetTask();
+        VelaUiDispatcher.InvokeAsync(CollectSnapshot);
 
-    private static IReadOnlyList<ThemeTokenDto> CollectOnUiThread()
+    /// <summary>同步采集当前主题令牌快照。</summary>
+    internal static IReadOnlyList<ThemeTokenDto> CollectSnapshot()
     {
-        if (Application.Current is not { } app)
+        VelaThemeState state = VelaUiHost.ThemeState;
+        VelaThemeTokens typed = state.Tokens.Peek();
+        IReadOnlyDictionary<string, string> hexColors = typed.ToHexDictionary();
+
+        var tokens = new List<ThemeTokenDto>(hexColors.Count + 20);
+        foreach ((string key, string hex) in hexColors.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
-            return [];
+            tokens.Add(new ThemeTokenDto(key, "color", hex));
         }
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        CollectKeys(app.Resources, keys);
-        var tokens = new List<ThemeTokenDto>(keys.Count);
-        foreach (string key in keys.Order(StringComparer.Ordinal))
+
+        // 字号阶梯与 ArcDesign 语义字号令牌
+        AddNumber(tokens, "VelaFontSize8", state.FontSize8);
+        AddNumber(tokens, "VelaFontSize9", state.FontSize9);
+        AddNumber(tokens, "VelaFontSize10", state.FontSize10);
+        AddNumber(tokens, "VelaFontSize11", state.FontSize11);
+        AddNumber(tokens, "VelaFontSize12", state.FontSize12);
+        AddNumber(tokens, "VelaFontSize13", state.FontSize13);
+        AddNumber(tokens, "VelaFontSize14", state.FontSize14);
+        AddNumber(tokens, "VelaFontSize15", state.FontSize15);
+        AddNumber(tokens, "VelaFontSize16", state.FontSize16);
+        AddNumber(tokens, "VelaFontSize18", state.FontSize18);
+        AddNumber(tokens, "VelaFontSize20", state.FontSize20);
+        AddNumber(tokens, "VelaFontSizeDesc", state.FontSizeDesc);
+        AddNumber(tokens, "VelaFontSizeXS", state.FontSize11);
+        AddNumber(tokens, "VelaFontSizeSM", state.FontSize12);
+        AddNumber(tokens, "VelaFontSizeBase", state.FontSize13);
+
+        // 可移植字体回退链（剥离历史内嵌集合前缀）
+        string uiFont = PortableFontFallback(state.UiFontFamily.Peek());
+        if (uiFont.Length > 0)
         {
-            if (app.TryGetResource(key, app.ActualThemeVariant, out object? value)
-                && Map(key, value) is { } token)
-            {
-                tokens.Add(token);
-            }
+            tokens.Add(new ThemeTokenDto("VelaUiFont", "font", uiFont));
         }
+        string monoFont = PortableFontFallback(state.UiMonoFontFamily.Peek());
+        if (monoFont.Length > 0)
+        {
+            tokens.Add(new ThemeTokenDto("VelaUiMonoFont", "font", monoFont));
+        }
+
         return tokens;
     }
 
-    /// <summary>递归收集资源树(含 MergedDictionaries / ThemeDictionaries / ResourceInclude)里的 Vela* 键。</summary>
-    private static void CollectKeys(IResourceProvider provider, HashSet<string> keys)
+    private static void AddNumber(List<ThemeTokenDto> tokens, string key, float value)
     {
-        switch (provider)
+        if (float.IsFinite(value) && value > 0f)
         {
-            case ResourceDictionary dictionary:
-                foreach (object key in dictionary.Keys)
-                {
-                    if (key is string name && name.StartsWith("Vela", StringComparison.Ordinal))
-                    {
-                        keys.Add(name);
-                    }
-                }
-                foreach (IResourceProvider merged in dictionary.MergedDictionaries)
-                {
-                    CollectKeys(merged, keys);
-                }
-                foreach (KeyValuePair<Avalonia.Styling.ThemeVariant, IThemeVariantProvider> theme in dictionary.ThemeDictionaries)
-                {
-                    CollectKeys(theme.Value, keys);
-                }
-                break;
-            case ResourceInclude include when include.Loaded is { } loaded:
-                CollectKeys(loaded, keys);
-                break;
+            tokens.Add(new ThemeTokenDto(key, "double", value.ToString(CultureInfo.InvariantCulture)));
         }
     }
 
-    private static ThemeTokenDto? Map(string key, object? value) => value switch
+    private static string PortableFontFallback(string? fontStack)
     {
-        ISolidColorBrush brush => new(key, "brush", brush.Color.ToString()),
-        Color color => new(key, "color", color.ToString()),
-        double number => new(key, "double", number.ToString(CultureInfo.InvariantCulture)),
-        FontFamily font when PortableFontFallback(font) is { Length: > 0 } fallback => new(key, "font", fallback),
-        _ => null // 渐变画刷/几何/控件模板等不外发:插件按语义用纯色令牌足够
-    };
-
-    /// <summary>
-    /// 去掉字体族里 <c>fonts:...#</c> 的内嵌集合段(插件进程未注册宿主的内嵌字体,
-    /// 解析不了),只保留可移植的系统回退链。
-    /// </summary>
-    private static string PortableFontFallback(FontFamily font) =>
-        string.Join(", ",
-            font.FamilyNames.Select(name => name.Trim())
-                .Where(name => name.Length > 0 && !name.Contains('#') && !name.Contains(':')));
+        if (string.IsNullOrWhiteSpace(fontStack))
+        {
+            return string.Empty;
+        }
+        return string.Join(
+            ", ",
+            fontStack
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(static name => name.Length > 0 && !name.Contains('#') && !name.Contains(':')));
+    }
 }

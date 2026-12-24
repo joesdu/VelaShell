@@ -1,85 +1,160 @@
 using System.Runtime.InteropServices;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
 using VelaShell.Terminal.Emulation;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.Terminal.Rendering;
 
 public sealed partial class VelaTerminalControl
 {
-    // 每四行一个独立的绘制记录。只在实时备用屏上保留,不随回滚历史增长。
+    // 每四行一个独立的 RepaintBoundary 绘制层。只在实时备用屏上保留，不随回滚历史增长。
     private const int RowsPerBand = 4;
     private readonly List<AlternateBand> _alternateBands = [];
-    private (double X, double Y, double Scale, double Gutter, bool Reverse) _bandGeometry;
+    private (double X, double Y, double Scale, double Gutter, bool Reverse, double CellW, double CellH, double FontSize) _bandGeometry;
+
+    /// <summary>备用屏分带累计重绘次数（仅测试读取，用于锁住局部增量更新）。</summary>
     internal int AlternateBandRenderCountForTest { get; private set; }
 
-    private void UpdateAlternateBands(Size size, bool force)
+    private bool IsAlternateBandEligible(LayoutRect bounds)
     {
         TerminalScreen screen = Emulator.Screen;
-        bool eligible = Emulator.IsAlternateScreen && _scrollOffset == 0 && !_foldModel.HasFolds
-            && !HasSelectionAnchor && _selectionMatchQuery is null && _searchHighlights is null
-            && _bellFlashUntil <= DateTime.UtcNow && size.Width > 0 && size.Height > 0
-            && screen.Rows <= Math.Ceiling(size.Height / CellHeightForTest)
-            && screen.Columns <= Math.Ceiling(size.Width / CellWidthForTest);
+        return Emulator.IsAlternateScreen
+            && _scrollOffset == 0
+            && !_foldModel.HasFolds
+            && !HasSelectionAnchor
+            && _selectionMatchQuery is null
+            && _searchHighlights is null
+            && _bellFlashUntil <= DateTime.UtcNow
+            && bounds.Width > 0f
+            && bounds.Height > 0f
+            && screen.Rows <= Math.Ceiling(bounds.Height / CellHeightForTest)
+            && screen.Columns <= Math.Ceiling(bounds.Width / CellWidthForTest);
+    }
+
+    private void SyncAlternateBands(NodeArena arena, RenderFramePipeline? pipeline, LayoutRect bounds, bool force)
+    {
+        TerminalScreen screen = Emulator.Screen;
+        bool eligible = IsAlternateBandEligible(bounds);
         int count = eligible ? (screen.Rows + RowsPerBand - 1) / RowsPerBand : 0;
+
         while (_alternateBands.Count > count)
         {
             int last = _alternateBands.Count - 1;
-            VisualChildren.Remove(_alternateBands[last]);
+            _alternateBands[last].Destroy(arena, pipeline);
             _alternateBands.RemoveAt(last);
         }
+
         if (count == 0)
         {
             return;
         }
 
-        RefreshPixelGrid();
-        (double OriginX, double OriginY, double Scale, double, bool ReverseVideo) geometry = (_pixels.OriginX, _pixels.OriginY, _pixels.Scale, GutterWidth(), Emulator.Modes.ReverseVideo);
+        var geometry = (
+            _pixels.OriginX,
+            _pixels.OriginY,
+            _pixels.Scale,
+            GutterWidth(),
+            Emulator.Modes.ReverseVideo,
+            CellWidthForTest,
+            CellHeightForTest,
+            FontSize);
         force |= _bandGeometry != geometry;
         _bandGeometry = geometry;
+
+        float contentLeft = (float)(ContentPadding + GutterWidth());
+        float contentTop = (float)ContentPadding;
+        float contentWidth = MathF.Max(0f, (float)(screen.Columns * CellWidthForTest));
+        List<SelectionSpan> spans = SelectionSpans();
+
         for (int i = 0; i < count; i++)
         {
             bool added = i == _alternateBands.Count;
             if (added)
             {
-                var child = new AlternateBand(this, i * RowsPerBand) { IsHitTestVisible = false, UseLayoutRounding = false };
-                _alternateBands.Add(child);
-                VisualChildren.Insert(i, child); // 光标 / IME 始终在所有正文行之上。
+                var band = new AlternateBand(i * RowsPerBand);
+                band.EnsureCreated(arena, _alternateBandsHostNode);
+                _alternateBands.Add(band);
             }
-            AlternateBand band = _alternateBands[i];
+
+            AlternateBand current = _alternateBands[i];
+            int bandRows = Math.Min(RowsPerBand, screen.Rows - i * RowsPerBand);
+            float bandTop = contentTop + (float)(i * RowsPerBand * CellHeightForTest);
+            float bandHeight = (float)(bandRows * CellHeightForTest);
+            var bandRect = new LayoutRect(contentLeft, bandTop, contentWidth, bandHeight);
+
             if (force || added)
             {
-                double y = ContentPadding + i * RowsPerBand * CellHeightForTest;
-                Size bandSize = new(size.Width, Math.Min(RowsPerBand, screen.Rows - i * RowsPerBand) * CellHeightForTest);
-                band.Measure(bandSize);
-                band.Arrange(new Rect(new Point(0, y), bandSize));
+                current.SetBounds(arena, bandRect);
             }
-            if (force || added || !band.Matches(screen))
+
+            if (force || added || !current.Matches(screen))
             {
-                band.InvalidateVisual();
+                current.RenderBand(this, arena, pipeline, screen, Emulator.Palette, spans, bandRect);
+                AlternateBandRenderCountForTest++;
             }
         }
     }
 
-    private sealed class AlternateBand(VelaTerminalControl owner, int first) : Control
+    private void DestroyAlternateBands(NodeArena? arena, RenderFramePipeline? pipeline)
     {
-        // 精确比较上次实际绘制的格子,而非散列或时间戳:同一批输出可依次擦除、挪行、再写回。
-        // OSC 8 的句柄不在 TerminalCell 内;带链接的行保守重绘,清掉最后一个链接也不能漏。
+        if (arena is not null)
+        {
+            for (int i = _alternateBands.Count - 1; i >= 0; i--)
+            {
+                _alternateBands[i].Destroy(arena, pipeline);
+            }
+        }
+        _alternateBands.Clear();
+    }
+
+    /// <summary>
+    /// 备用屏 4 行独立 <see cref="NodeBoundaryFlags.RepaintBoundary" /> 分带。
+    /// 精确比对上次已同步的单元格字节快照，未变化的带不触碰任何节点，由 <see cref="RenderFramePipeline" /> 复用缓存层。
+    /// </summary>
+    private sealed class AlternateBand(int firstRow)
+    {
+        private NodeId _bandNode = NodeId.None;
+        private LayoutRect _lastRect;
+        private readonly List<RowVisualSlot> _slots = [];
         private TerminalCell[] _snapshot = [];
         private bool _hadLinks;
         private int _columns;
 
+        public void EnsureCreated(NodeArena arena, NodeId parent)
+        {
+            if (!_bandNode.IsNone && arena.IsAlive(_bandNode))
+            {
+                return;
+            }
+            _bandNode = arena.CreateNode(ElementTag.Div, $"TerminalAltBand_{firstRow}");
+            arena.SetBoundaries(_bandNode, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.IgnoreHitTest);
+            ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, _bandNode);
+            ext.Position = PositionType.Absolute;
+            arena.AppendChild(parent, _bandNode);
+            _lastRect = default;
+        }
+
+        public void SetBounds(NodeArena arena, LayoutRect rect)
+        {
+            if (_bandNode.IsNone || !arena.IsAlive(_bandNode) || _lastRect == rect)
+            {
+                return;
+            }
+            _lastRect = rect;
+            SetAbsoluteNodeRect(arena, _bandNode, rect);
+        }
+
         public bool Matches(TerminalScreen screen)
         {
-            int rows = Math.Min(RowsPerBand, screen.Rows - first);
+            int rows = Math.Min(RowsPerBand, screen.Rows - firstRow);
             if (_hadLinks || _columns != screen.Columns || _snapshot.Length != rows * _columns)
             {
                 return false;
             }
             for (int i = 0; i < rows; i++)
             {
-                TerminalRow row = screen.ActiveLine(first + i);
+                TerminalRow row = screen.ActiveLine(firstRow + i);
                 if (row.HasLinks || row.Span.Length != _columns || !MemoryMarshal.AsBytes(row.Span)
                     .SequenceEqual(MemoryMarshal.AsBytes(_snapshot.AsSpan(i * _columns, _columns))))
                 {
@@ -89,34 +164,83 @@ public sealed partial class VelaTerminalControl
             return true;
         }
 
-        public override void Render(DrawingContext context)
+        public void RenderBand(
+            VelaTerminalControl owner,
+            NodeArena arena,
+            RenderFramePipeline? pipeline,
+            TerminalScreen screen,
+            TerminalPalette palette,
+            List<SelectionSpan> spans,
+            LayoutRect bandRect)
         {
-            TerminalScreen screen = owner.Emulator.Screen;
-            int rows = Math.Min(RowsPerBand, screen.Rows - first);
-            if (rows <= 0 || !owner.Emulator.IsAlternateScreen)
+            int rows = Math.Min(RowsPerBand, screen.Rows - firstRow);
+            if (rows <= 0 || _bandNode.IsNone || !arena.IsAlive(_bandNode))
             {
                 return;
             }
-            owner.AlternateBandRenderCountForTest++;
-            owner.RefreshPixelGrid();
+
             _columns = screen.Columns;
             if (_snapshot.Length != rows * _columns)
             {
                 _snapshot = new TerminalCell[rows * _columns];
             }
             _hadLinks = false;
-            using DrawingContext.PushedState transform = context.PushTransform(Matrix.CreateTranslation(owner.ContentPadding + owner.GutterWidth(), owner.ContentPadding - Bounds.Y));
-            List<SelectionSpan> spans = owner.SelectionSpans();
+
+            while (_slots.Count < rows)
+            {
+                var slot = new RowVisualSlot();
+                slot.EnsureCreated(arena, _bandNode, $"AltRow_{firstRow + _slots.Count}");
+                _slots.Add(slot);
+            }
+            for (int i = rows; i < _slots.Count; i++)
+            {
+                _slots[i].Hide(arena, pipeline);
+            }
+
             for (int i = 0; i < rows; i++)
             {
-                int sr = first + i;
+                int sr = firstRow + i;
                 TerminalRow row = screen.ActiveLine(sr);
-                owner.RenderLine(context, owner.Emulator.Palette, row, _columns, sr * owner.CellHeightForTest, sr, spans);
+                // 单元格在正文坐标系中的 Y 用于设备像素对齐，再折算到带内局部坐标。
+                double contentY = sr * owner.CellHeightForTest;
+                double localOffsetY = i * owner.CellHeightForTest - contentY;
+                owner.SyncRowSlot(
+                    arena,
+                    pipeline,
+                    _slots[i],
+                    palette,
+                    row,
+                    _columns,
+                    contentY,
+                    localOffsetY,
+                    sr,
+                    spans,
+                    bandRect.Width);
+
                 Span<TerminalCell> saved = _snapshot.AsSpan(i * _columns, _columns);
                 row.Span.CopyTo(saved);
                 saved[row.Span.Length..].Clear();
                 _hadLinks |= row.HasLinks;
             }
+
+            arena.MarkDirty(_bandNode, DirtyFlags.Paint);
+        }
+
+        public void Destroy(NodeArena arena, RenderFramePipeline? pipeline)
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                _slots[i].ClearPipelineMetadata(pipeline);
+            }
+            _slots.Clear();
+            if (!_bandNode.IsNone && arena.IsAlive(_bandNode))
+            {
+                arena.DestroySubtree(_bandNode);
+            }
+            _bandNode = NodeId.None;
+            _snapshot = [];
+            _columns = 0;
+            _hadLinks = false;
         }
     }
 }

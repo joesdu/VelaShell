@@ -1,16 +1,12 @@
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.Terminal.Rendering;
-using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.ArcDesign;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -21,9 +17,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("ConnectionInfo")]
 public sealed class SshConnectionInfoViewModelTests
 {
-    private static HeadlessUnitTestSession Session =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SshConnectionInfoViewModelTests).Assembly);
-
     private static SshConnectionDetails Sample() => new()
     {
         Target = "ops@10.0.0.5:22",
@@ -169,7 +162,7 @@ public sealed class SshConnectionInfoViewModelTests
     }
 
     [TestMethod]
-    public Task Copy_HandsTheTextToTheClipboard_AndShowsTheTick() => Session.RunOnUiAsync(async () =>
+    public Task Copy_HandsTheTextToTheClipboard_AndShowsTheTick() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         var vm = new SshConnectionInfoViewModel("prod", Sample);
         string? copied = null;
@@ -185,37 +178,42 @@ public sealed class SshConnectionInfoViewModelTests
         Assert.IsTrue(vm.Copied);
     });
 
-    /// <summary>窗口挂上视图模型能画出来;标题栏的两个图标按钮都有读屏名字(DESIGN.md §4.2)。</summary>
+    /// <summary>窗口挂上视图模型能画出来;标题栏的两个图标按钮都有可读提示名(DESIGN.md §4.2)。</summary>
     [TestMethod]
-    public Task Window_RendersTheBlocks_AndTitleActionsHaveNames() => Session.RunOnUiAsync(() =>
+    public Task Window_RendersTheBlocks_AndTitleActionsHaveNames() => ViewModelUiHost.RunOnUiAsync(session =>
     {
-        var window = new SshConnectionInfoWindow { DataContext = new SshConnectionInfoViewModel("prod", Sample) };
+        var vm = new SshConnectionInfoViewModel("prod", Sample);
+        SshConnectionInfoWindow window = session.Mount(new SshConnectionInfoWindow(vm));
         try
         {
-            window.Show();
-            Dispatcher.UIThread.RunJobs();
-            using WriteableBitmap? frame = window.CaptureRenderedFrame();
+            ViewModelUiHost.DrainAndRender(session);
+            _ = session.RenderFrame();
 
-            Button copy = window.FindControl<Button>("CopyButton")!;
-            Button refresh = window.FindControl<Button>("RefreshButton")!;
-            Assert.AreEqual(Strings.Get("SshInfo_Copy"), Avalonia.Automation.AutomationProperties.GetName(copy));
-            Assert.AreEqual(Strings.Get("SshInfo_Refresh"), Avalonia.Automation.AutomationProperties.GetName(refresh));
-            Assert.IsTrue(copy.IsEffectivelyEnabled);
-            string[] texts = [.. window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty)];
+            ArcTooltip copyTip = window.CopyTooltipForTest ?? throw new AssertFailedException("Copy tooltip missing.");
+            ArcTooltip refreshTip = window.RefreshTooltipForTest ?? throw new AssertFailedException("Refresh tooltip missing.");
+            Assert.AreEqual(Strings.Get("SshInfo_Copy"), copyTip.Text);
+            Assert.AreEqual(Strings.Get("SshInfo_Refresh"), refreshTip.Text);
+            NodeId copyButton = ViewModelUiHost.NodesAndSelf(session.Arena, copyTip.RootNode)
+                .Single(n => session.Arena.GetTag(n) == ElementTag.Button);
+            NodeId refreshButton = ViewModelUiHost.NodesAndSelf(session.Arena, refreshTip.RootNode)
+                .Single(n => session.Arena.GetTag(n) == ElementTag.Button);
+            Assert.AreEqual(ElementStateFlags.None, session.Arena.GetState(copyButton) & ElementStateFlags.Disabled);
+            Assert.AreEqual(ElementStateFlags.None, session.Arena.GetState(refreshButton) & ElementStateFlags.Disabled);
+
+            List<string> texts = ViewModelUiHost.CollectTexts(session.Arena, window.RootNode);
             Assert.Contains(Strings.Get("SshInfo_SecPeer"), texts);
             Assert.Contains(Strings.Format("SshInfo_SecChannels", 2), texts);
             Assert.Contains(Strings.Get("SshInfo_SecRoute"), texts);
         }
         finally
         {
-            window.Close();
+            window.Unmount(session.Arena);
         }
-        return Task.CompletedTask;
-    });
+    }, width: 760, height: 680);
 
     /// <summary>标签右键「连接信息」只对 SSH 会话标签有效:本地终端与插件终端协议没有可看的。</summary>
     [TestMethod]
-    public Task TabMenuRequest_OnlyForSshSessionTabs() => Session.RunOnUiAsync(async () =>
+    public Task TabMenuRequest_OnlyForSshSessionTabs() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         using var control = new VelaTerminalControl();
         await using var ssh = new TerminalTabViewModel(control)

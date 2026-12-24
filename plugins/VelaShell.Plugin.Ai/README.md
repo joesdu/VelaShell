@@ -45,7 +45,7 @@ Checkpoint / History / Recovery
 VelaShell.Plugin.Ai  ──────>  VelaShell.AgentCore
 ```
 
-`VelaShell.AgentCore` 是宿主无关的契约、计划模型和状态机，不引用 Avalonia、插件 SDK、Microsoft.Extensions.AI 或具体供应商 SDK。模型调用、工具注册、审批、SSH/MCP、存储和 UI 由插件适配。
+`VelaShell.AgentCore` 是宿主无关的契约、计划模型和状态机，不引用 WowUI、插件 SDK、Microsoft.Extensions.AI 或具体供应商 SDK。模型调用、工具注册、审批、SSH/MCP、存储和 UI 由插件适配。
 
 ## 一轮 Agent 请求
 

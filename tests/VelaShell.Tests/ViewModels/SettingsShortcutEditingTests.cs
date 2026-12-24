@@ -1,12 +1,13 @@
-using Avalonia.Input;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Services;
+using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
 // VelaShell.Services 里另有一个同名的 KeyModifiers(KeyboardShortcutService 的平台无关枚举)。
-using KeyModifiers = Avalonia.Input.KeyModifiers;
+using KeyModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -68,7 +69,7 @@ public sealed class SettingsShortcutEditingTests
         ShortcutItem palette = Row(vm, "app.palette");
 
         vm.BeginShortcutRecording(palette);
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.P, KeyModifiers.Control | KeyModifiers.Shift));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.P, KeyModifiers.Control | KeyModifiers.Shift));
 
         Assert.IsFalse(palette.IsRecording);
         Assert.AreEqual("Ctrl+Shift+P", Combo(palette));
@@ -85,11 +86,11 @@ public sealed class SettingsShortcutEditingTests
         ShortcutItem palette = Row(vm, "app.palette");
         vm.BeginShortcutRecording(palette);
 
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.K, KeyModifiers.Shift));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.K, KeyModifiers.Shift));
         Assert.IsTrue(palette.IsRecording);
         Assert.IsTrue(palette.HasMessage);
 
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Shift));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.C, KeyModifiers.Control | KeyModifiers.Shift));
         Assert.IsTrue(palette.IsRecording);
         Assert.IsTrue(palette.HasMessage);
 
@@ -106,7 +107,7 @@ public sealed class SettingsShortcutEditingTests
         ShortcutItem close = Row(vm, "session.close");
         vm.BeginShortcutRecording(palette);
 
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.W, KeyModifiers.Control));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.W, KeyModifiers.Control));
 
         Assert.IsTrue(palette.HasPendingReplace);
         Assert.IsTrue(palette.HasMessage);
@@ -127,7 +128,7 @@ public sealed class SettingsShortcutEditingTests
         SettingsViewModel vm = await LoadedVm();
         ShortcutItem palette = Row(vm, "app.palette");
         vm.BeginShortcutRecording(palette);
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.W, KeyModifiers.Control));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.W, KeyModifiers.Control));
 
         vm.CancelShortcutRecording(palette);
 
@@ -177,7 +178,7 @@ public sealed class SettingsShortcutEditingTests
         ShortcutItem palette = Row(vm, "app.palette");
 
         vm.BeginShortcutRecording(palette);
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.P, KeyModifiers.Control));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.P, KeyModifiers.Control));
 
         Assert.IsFalse(palette.IsCustomized);
         Assert.IsEmpty(vm.Shortcuts.Overrides);
@@ -237,7 +238,7 @@ public sealed class SettingsShortcutEditingTests
         SettingsViewModel vm = await LoadedVm();
         ShortcutItem palette = Row(vm, "app.palette");
         vm.BeginShortcutRecording(palette);
-        vm.ApplyRecordedShortcut(palette, new KeyGesture(Key.J, KeyModifiers.Control | KeyModifiers.Shift));
+        vm.ApplyRecordedShortcut(palette, new VelaKeyGesture(TerminalKey.J, KeyModifiers.Control | KeyModifiers.Shift));
 
         vm.ShortcutFilter = "Ctrl+Shift+J";
 

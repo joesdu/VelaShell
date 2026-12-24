@@ -1,0 +1,246 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "ProxySettingsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ProxySettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ProxyTypeLabel}</text>
+          <text class="set-row-desc">{ProxyTypeDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={ProxyTypeOptions}
+                               Value={ProxyTypeIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnProxyTypeChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{SettingsSectionTitle}</text>
+
+      <div class="px-settings-group" class:set-row-disabled={!IsProxyEditable}>
+        <div class="set-row">
+          <text class="set-row-label">{HostLabel}</text>
+          <div class="px-input">
+            <ArcInput Value={ProxyHost}
+                      Disabled={!IsProxyEditable}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnProxyHostChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <text class="set-row-label">{PortLabel}</text>
+          <div class="px-port">
+            <ArcNumberField Value={ProxyPort}
+                            Min={0m}
+                            Max={65535m}
+                            Step={1m}
+                            Precision={0}
+                            Disabled={!IsProxyEditable}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnProxyPortChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <text class="set-row-label">{UsernameLabel}</text>
+          <div class="px-input">
+            <ArcInput Value={ProxyUsername}
+                      Disabled={!IsProxyEditable}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnProxyUsernameChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <text class="set-row-label">{PasswordLabel}</text>
+          <div class="px-input">
+            <ArcPasswordField Value={ProxyPassword}
+                              Disabled={!IsProxyEditable}
+                              Size={ArcControlSize.Small}
+                              OnChange={OnProxyPasswordChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ProxyDnsLabel}</text>
+            <text class="set-row-desc">{ProxyDnsDesc}</text>
+          </div>
+          <ArcSwitch Checked={ProxyDns}
+                     Disabled={!IsProxyEditable}
+                     Size={ArcControlSize.Small}
+                     OnChange={OnProxyDnsChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <div class="px-help">
+        <text class="set-section-title">{ModesTitle}</text>
+        <text class="set-row-desc">{ModesIntro}</text>
+
+        <div class="px-modes-table">
+          @for (var mode in ModeDescriptions; key: mode.Key) {
+            <div class="px-mode-row">
+              <text class="px-mode-name">{mode.Name}</text>
+              <text class="px-mode-desc">{mode.Description}</text>
+            </div>
+          }
+        </div>
+
+        <text class="set-row-desc">{ModesScope}</text>
+        <text class="set-row-desc">{ModesPick}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-disabled {
+  opacity: 0.55;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-select-md {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.px-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.px-input {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.px-port {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.px-help {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.px-modes-table {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+  margin: 2px 0px;
+}
+
+.px-mode-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 9px 12px;
+  gap: 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.px-mode-name {
+  width: 104px;
+  flex-shrink: 0;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.px-mode-desc {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+</style>

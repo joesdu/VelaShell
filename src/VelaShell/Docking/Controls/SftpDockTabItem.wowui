@@ -1,0 +1,170 @@
+@namespace VelaShell.Docking.Controls;
+@inherits DockTabItemBase
+@stylekey "SftpDockTabItem"
+@using VelaShell.Controls.Controls;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SftpDockTabItem() {
+  return (
+    <div class="vela-dock-tab"
+         class:vela-dock-tab-selected={IsSelected}
+         class:vela-dock-tab-dragging={IsDragging}
+         state:selected={IsSelected}
+         onPointerDown={HandleTabPointerDown}>
+      <div class="vela-dock-tab-left">
+        <div class="vela-dock-tab-dot"
+             style:background={StatusDotColor} />
+        <div class="vela-dock-tab-accent"
+             style:background={AccentColor} />
+        @if (HasTabIcon) {
+          <LucideIcon Data={TabIconData}
+                      Glyph={TabIconGlyph}
+                      ViewBoxSize={TabIconViewBox}
+                      Fill={TabIconFill}
+                      Foreground={AccentColor}
+                      Size={13d} />
+        }
+      </div>
+
+      <div class="vela-dock-tab-title-wrap">
+        @if (IsEditingTitle) {
+          <input ref={_editorNode}
+                 class="vela-dock-tab-editor"
+                 bind:value={RenameDraft}
+                 onFocus={HandleTitleEditorFocus}
+                 onBlur={HandleTitleEditorBlur}
+                 onKeyDown={HandleTitleEditorKeyDown} />
+        } @else {
+          <text class="vela-dock-tab-title"
+                class:vela-dock-tab-title-selected={IsSelected}>{DisplayTitle}</text>
+        }
+      </div>
+
+      <div class="vela-dock-tab-end">
+        @if (!IsPinned) {
+          <button class="vela-dock-tab-action"
+                  tabindex="-1"
+                  onClick={HandleCloseClick}>
+            <LucideIcon IconKey="Icon.x" Size={11d} />
+          </button>
+        } @else {
+          <button class="vela-dock-tab-action"
+                  tabindex="-1"
+                  onClick={HandleUnpinClick}>
+            <LucideIcon IconKey="Icon.pin" Size={11d} />
+          </button>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-dock-tab {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 14px 0px 14px;
+  gap: 8px;
+  background: {token.SurfaceMuted};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.TextSecondary};
+  }
+
+  &.vela-dock-tab-selected {
+    background: {token.Surface};
+    color: {token.Foreground};
+  }
+
+  &.vela-dock-tab-dragging {
+    opacity: 0.45;
+  }
+}
+
+.vela-dock-tab-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-dock-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.vela-dock-tab-accent {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.vela-dock-tab-title-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-dock-tab-title {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightRegular};
+  color: {token.TextMuted};
+
+  &.vela-dock-tab-title-selected {
+    font-weight: {token.WeightMedium};
+    color: {token.Foreground};
+  }
+}
+
+.vela-dock-tab-editor {
+  height: 22px;
+  min-width: 96px;
+  max-width: 220px;
+  padding: 0px 5px;
+  border-width: 1px;
+  border-color: {token.Accent};
+  border-radius: 4px;
+  background: {token.Surface};
+  color: {token.Foreground};
+  font-size: {token.TypeXS};
+}
+
+.vela-dock-tab-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vela-dock-tab-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: 2px;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+</style>

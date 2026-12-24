@@ -1,18 +1,19 @@
 using System.Globalization;
 using System.Text;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Threading;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
+using VelaShell.Localization;
+using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Desktop;
+using WowUI.Style;
 
 namespace VelaShell.Views;
 
 /// <summary>宿主专用 sudo 弹窗，不接受远端可伪造的来源或密码提示文字。</summary>
 public static class SudoPromptDialog
 {
-    /// <summary>root 确认框弹出后「批准」先灰着的时长(维护者 2026-10-25 定为约 0.6 秒):短到不碍事,长过一次手滑的点击。</summary>
+    /// <summary>root 确认框弹出后「批准」先灰着的时长：短到不碍事，长过一次手滑的点击。</summary>
     internal static readonly TimeSpan ApproveDelay = TimeSpan.FromMilliseconds(600);
 
     /// <summary>单行命令超过这个长度（文本元素）就在命令框下注明行数与长度，提醒滚动看完。</summary>
@@ -49,102 +50,84 @@ public static class SudoPromptDialog
             or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.SpaceSeparator
     };
 
-    /// <summary>建立包含真实来源、目标及完整 root 命令的可信内容。</summary>
-    public static StackPanel CreateContent(SudoExecutionContext context, string command, int? attempt, out TextBox? password)
+    /// <summary>建立包含真实来源、目标及完整 root 命令的可信内容组件。</summary>
+    public static WowComponent CreateContent(
+        SudoExecutionContext context,
+        string command,
+        int? attempt,
+        out Func<string> getPassword,
+        out Action clearPassword)
     {
-        StackPanel content = new() { Spacing = 10 };
-        content.Children.Add(new TextBlock { Text = Strings.Format("Sudo_Source", context.SourcePluginId), TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = Strings.Format("Sudo_Target", context.Target), TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = Strings.Get("Sudo_RootWarning"), TextWrapping = TextWrapping.Wrap });
-        // 只读、可选择并滚动的完整命令；不省略可能藏着重定向的末尾。
-        // 控制字符、双向控制符与零宽字符原样放进去是看不见的（U+202E 能把末尾倒过来显示），一律写成 ⟨U+XXXX⟩。
-        string shown = RevealCommand(command, out int hidden);
-        content.Children.Add(new TextBox { Name = "SudoCommandText", Text = shown, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 240 });
-        int lines = command.AsSpan().Count('\n') + 1;
-        int length = new StringInfo(command).LengthInTextElements;
-        if (lines > 1 || length > LongCommandLength)
-        {
-            // 几百个换行就能把恶意的末尾推出可视区：先告诉用户还有多少没看到。
-            content.Children.Add(new TextBlock { Text = Strings.Format("Sudo_CommandSize", lines, length), TextWrapping = TextWrapping.Wrap });
-        }
-        if (hidden > 0)
-        {
-            content.Children.Add(new TextBlock { Text = Strings.Format("Sudo_CommandHidden", hidden), TextWrapping = TextWrapping.Wrap });
-        }
-        password = null;
-        if (attempt.HasValue)
-        {
-            if (attempt.Value > 1)
-            {
-                content.Children.Add(new TextBlock { Text = Strings.Get("Sudo_Retry"), TextWrapping = TextWrapping.Wrap });
-            }
-            content.Children.Add(new TextBlock { Text = Strings.Get("Sudo_Password"), TextWrapping = TextWrapping.Wrap });
-            password = new TextBox { Name = "SudoPasswordInput", PasswordChar = '●', AcceptsReturn = false, IsUndoEnabled = false, MaxLength = 4096 };
-            AutomationProperties.SetName(password, Strings.Get("Sudo_Password"));
-            TextBox input = password;
-            input.Loaded += (_, _) => input.Focus();
-            content.Children.Add(input);
-            content.Children.Add(new TextBlock { Text = Strings.Get("Sudo_NoStorage"), TextWrapping = TextWrapping.Wrap });
-        }
-        return content;
+        var body = new SudoPromptBody(context, command, attempt);
+        getPassword = () => body.PasswordValue;
+        clearPassword = body.ClearPassword;
+        return body;
     }
 
     /// <summary>逐次审批，即使 sudo 不需要密码也必须取得批准。</summary>
-    public static Task<bool> ConfirmAsync(Window owner, SudoExecutionContext context, string command, CancellationToken cancellationToken) =>
-        ShowConfirmationAsync(owner, context, command, cancellationToken);
-
-    private static async Task<bool> ShowConfirmationAsync(Window owner, SudoExecutionContext context, string command, CancellationToken cancellationToken)
+    public static async Task<bool> ConfirmAsync(
+        SudoExecutionContext context,
+        string command,
+        CancellationToken cancellationToken,
+        WowUIDesktopSession? owner = null)
     {
-        StackPanel content = CreateContent(context, command, null, out _);
         if (cancellationToken.IsCancellationRequested)
         {
             return false;
         }
-        content.Loaded += (_, _) =>
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                (TopLevel.GetTopLevel(content) as Window)?.Close(false);
-            }
-        };
-        await using CancellationTokenRegistration registration = cancellationToken.Register(() =>
-            Dispatcher.UIThread.Post(() => (TopLevel.GetTopLevel(content) as Window)?.Close(false)));
+        WowComponent content = CreateContent(context, command, null, out _, out _);
         // 审批框会在 Bridge/MCP 或免确认模式下异步弹出，用户手上可能正往终端里敲回车：
-        // 回车与初始焦点都落在取消上，批准必须是一次有意的点击或 Tab 过去再确认。
-        // 弹出那一瞬鼠标也可能正落在「批准」上:批准键先灰着一小会儿,原本点向别处的那一下落空(#616–#636 复审④)
-        return await MessageDialog.ShowCustomAsync(owner, Strings.Get("Sudo_Title"), content,
-            Strings.Get("Sudo_Approve"), kind: MessageDialogKind.Warning, cancelIsDefault: true,
-            confirmDelay: ApproveDelay) && !cancellationToken.IsCancellationRequested;
+        // 回车与初始焦点都落在取消上，批准键延迟启用防止误点。
+        bool approved = await MessageDialog.ShowCustomAsync(
+            LocalizedStrings.Instance["Sudo_Title"],
+            content,
+            LocalizedStrings.Instance["Sudo_Approve"],
+            LocalizedStrings.Instance["Cancel"],
+            showCancel: true,
+            kind: MessageDialogKind.Warning,
+            cancelIsDefault: true,
+            confirmDelay: ApproveDelay,
+            cancellationToken: cancellationToken,
+            width: 500,
+            height: 380,
+            owner: owner);
+        return approved && !cancellationToken.IsCancellationRequested;
     }
 
-    /// <summary>支持 UTF-8 的遮罩输入，关闭或取出后清空控件及撤销记录。</summary>
-    public static async Task<SudoPassword?> RequestPasswordAsync(Window owner, SudoExecutionContext context, string command, int attempt, CancellationToken cancellationToken)
+    /// <summary>支持 UTF-8 的遮罩输入，关闭或取出后清空密码缓存。</summary>
+    public static async Task<SudoPassword?> RequestPasswordAsync(
+        SudoExecutionContext context,
+        string command,
+        int attempt,
+        CancellationToken cancellationToken,
+        WowUIDesktopSession? owner = null)
     {
-        StackPanel content = CreateContent(context, command, attempt, out TextBox? password);
         if (cancellationToken.IsCancellationRequested)
         {
             return null;
         }
-        content.Loaded += (_, _) =>
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                (TopLevel.GetTopLevel(content) as Window)?.Close(false);
-            }
-        };
-        await using CancellationTokenRegistration registration = cancellationToken.Register(() =>
-            Dispatcher.UIThread.Post(() => (TopLevel.GetTopLevel(content) as Window)?.Close(false)));
+        var body = new SudoPromptBody(context, command, attempt);
         try
         {
-            bool confirmed = await MessageDialog.ShowCustomAsync(owner, Strings.Get("Sudo_Title"), content,
-                Strings.Get("Sudo_Submit"), kind: MessageDialogKind.Question);
+            bool confirmed = await MessageDialog.ShowCustomAsync(
+                LocalizedStrings.Instance["Sudo_Title"],
+                body,
+                LocalizedStrings.Instance["Sudo_Submit"],
+                LocalizedStrings.Instance["Cancel"],
+                showCancel: true,
+                kind: MessageDialogKind.Question,
+                configureConfirm: body.AttachConfirmController,
+                cancellationToken: cancellationToken,
+                width: 500,
+                height: 450,
+                owner: owner);
             if (!confirmed || cancellationToken.IsCancellationRequested)
             {
                 return null;
             }
             try
             {
-                return new SudoPassword((password!.Text ?? string.Empty).AsSpan());
+                return new SudoPassword(body.PasswordValue.AsSpan());
             }
             catch (ArgumentException)
             {
@@ -154,8 +137,105 @@ public static class SudoPromptDialog
         }
         finally
         {
-            password!.Text = string.Empty;
-            password.IsUndoEnabled = false;
+            body.ClearPassword();
+        }
+    }
+
+    private sealed class SudoPromptBody(SudoExecutionContext context, string command, int? attempt) : ArcComponentBase
+    {
+        private NodeId _root = NodeId.None;
+        private readonly List<NodeId> _infoNodes = [];
+        private readonly List<NodeId> _warnNodes = [];
+        private ArcPasswordField? _passwordField;
+        private MessageDialogConfirmController? _confirm;
+
+        public string PasswordValue { get; private set; } = string.Empty;
+
+        public void AttachConfirmController(MessageDialogConfirmController controller) => _confirm = controller;
+
+        public void ClearPassword()
+        {
+            PasswordValue = string.Empty;
+            if (_passwordField is not null)
+            {
+                _passwordField.Value = string.Empty;
+            }
+        }
+
+        protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+        {
+            AttachArena(ctx.Arena);
+            _root = ctx.CreateElement(ElementTag.Div, "SudoPromptBody");
+
+            _infoNodes.Add(ctx.CreateText(_root, Strings.Format("Sudo_Source", context.SourcePluginId), "SudoSource"));
+            _infoNodes.Add(ctx.CreateText(_root, Strings.Format("Sudo_Target", context.Target), "SudoTarget"));
+            _warnNodes.Add(ctx.CreateText(_root, Strings.Get("Sudo_RootWarning"), "SudoWarning"));
+
+            string shown = RevealCommand(command, out int hidden);
+            var cmdArea = new ArcTextarea
+            {
+                Value = shown,
+                ReadOnly = true,
+                Rows = 5,
+                AriaLabel = "SudoCommandText"
+            };
+            ctx.MountChild(cmdArea, _root, ref disposables);
+
+            int lines = command.AsSpan().Count('\n') + 1;
+            int length = new StringInfo(command).LengthInTextElements;
+            if (lines > 1 || length > LongCommandLength)
+            {
+                _warnNodes.Add(ctx.CreateText(_root, Strings.Format("Sudo_CommandSize", lines, length), "SudoCommandSize"));
+            }
+            if (hidden > 0)
+            {
+                _warnNodes.Add(ctx.CreateText(_root, Strings.Format("Sudo_CommandHidden", hidden), "SudoCommandHidden"));
+            }
+
+            if (attempt.HasValue)
+            {
+                if (attempt.Value > 1)
+                {
+                    _warnNodes.Add(ctx.CreateText(_root, Strings.Get("Sudo_Retry"), "SudoRetry"));
+                }
+                _infoNodes.Add(ctx.CreateText(_root, Strings.Get("Sudo_Password"), "SudoPasswordLabel"));
+                _passwordField = new ArcPasswordField
+                {
+                    Value = string.Empty,
+                    Size = ArcControlSize.Medium,
+                    AriaLabel = Strings.Get("Sudo_Password"),
+                    OnChange = val => PasswordValue = val,
+                    OnSubmit = _ => _confirm?.Confirm()
+                };
+                ctx.MountChild(_passwordField, _root, ref disposables);
+                _infoNodes.Add(ctx.CreateText(_root, Strings.Get("Sudo_NoStorage"), "SudoNoStorage"));
+            }
+
+            BindConfigThemeIfPresent(ctx.Arena, _root, ref disposables);
+            return _root;
+        }
+
+        protected override void RegisterOwnStyleSheet(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ArcConfigProvider? config)
+        {
+            ArcGlobalToken token = ResolveArcToken(in theme, config, out _);
+            if (!_root.IsNone && arena.IsAlive(_root))
+            {
+                StyleResolver.SetInlineStyle(arena, _root, new StyleDeclaration { IsFlexRow = false, Gap = token.Space2 });
+            }
+            foreach (NodeId n in _infoNodes)
+            {
+                if (arena.IsAlive(n))
+                {
+                    StyleResolver.SetInlineStyle(arena, n, new StyleDeclaration { FontSize = token.TypeXS, Color = token.TextSecondary });
+                }
+            }
+            foreach (NodeId n in _warnNodes)
+            {
+                if (arena.IsAlive(n))
+                {
+                    StyleResolver.SetInlineStyle(arena, n, new StyleDeclaration { FontSize = token.TypeXS, Color = token.Warning });
+                }
+            }
         }
     }
 }

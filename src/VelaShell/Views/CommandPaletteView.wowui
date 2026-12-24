@@ -1,0 +1,244 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "CommandPaletteView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component CommandPaletteView(
+  CommandPaletteViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-palette" onKeyDown={HandleKeyDown}>
+      <div class="vela-palette-search">
+        <LucideIcon IconKey="Icon.search" Size={15} Foreground={TertiaryColor} />
+        <div class="vela-palette-input-wrap">
+          <ArcInput Value={Query}
+                    Placeholder={SearchPlaceholder}
+                    Variant={ArcFieldVariant.Borderless}
+                    Size={ArcControlSize.Medium}
+                    OnChange={HandleQueryChange}
+                    OnSubmit={HandleSubmit} />
+        </div>
+        @if (!string.IsNullOrEmpty(ShortcutHint)) {
+          <div class="vela-palette-kbd">
+            <text class="vela-palette-kbd-text">{ShortcutHint}</text>
+          </div>
+        }
+      </div>
+
+      <ArcScrollArea MaxHeightPx={360f}>
+        <div class="vela-palette-list">
+          @for (var row in DisplayRows; key: row.Key) {
+            @if (row.Header is not null) {
+              <div class="vela-palette-cat">
+                <text class="vela-palette-cat-text">{row.Header?.Category ?? string.Empty}</text>
+              </div>
+            } @else if (row.Item is not null) {
+              <button class="vela-palette-item"
+                      class:vela-palette-item-selected={row.Item?.IsSelected == true}
+                      tabindex="-1"
+                      onClick={() => ActivateItem(row.Item)}>
+                <div class="vela-palette-item-left">
+                  @if (row.Item?.IsSession == true) {
+                    <div class="vela-palette-dot" />
+                  }
+                  <text class="vela-palette-item-title">{row.Item?.Title ?? string.Empty}</text>
+                  @if (!string.IsNullOrEmpty(row.Item?.Tag)) {
+                    <ArcBadge Text={row.Item?.Tag ?? string.Empty} Status={ArcStatus.Info} />
+                  }
+                </div>
+                @if (!string.IsNullOrEmpty(row.Item?.Hint)) {
+                  <text class="vela-palette-item-hint">{row.Item?.Hint ?? string.Empty}</text>
+                }
+              </button>
+            }
+          }
+        </div>
+      </ArcScrollArea>
+
+      <div class="vela-palette-footer">
+        <div class="vela-palette-hints">
+          <div class="vela-palette-hint-group">
+            <div class="vela-palette-kbd"><text class="vela-palette-kbd-text">↑↓</text></div>
+            <text class="vela-palette-hint-label">{NavigateLabel}</text>
+          </div>
+          <div class="vela-palette-hint-group">
+            <div class="vela-palette-kbd"><text class="vela-palette-kbd-text">↵</text></div>
+            <text class="vela-palette-hint-label">{ConfirmLabel}</text>
+          </div>
+          <div class="vela-palette-hint-group">
+            <div class="vela-palette-kbd"><text class="vela-palette-kbd-text">Esc</text></div>
+            <text class="vela-palette-hint-label">{CloseLabel}</text>
+          </div>
+        </div>
+        <text class="vela-palette-count">{ResultCountText}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-palette {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-height: 460px;
+  margin: 120px 0px 0px 0px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSurface};
+  box-shadow: {token.ShadowFloating};
+  overflow: hidden;
+}
+
+.vela-palette-search {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 16px;
+  gap: 10px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-palette-input-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-palette-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0px;
+}
+
+.vela-palette-cat {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 16px 2px 16px;
+}
+
+.vela-palette-cat-text {
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-palette-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  margin: 0px 6px;
+  padding: 0px 10px;
+  gap: 8px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-palette-item-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-palette-item-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-palette-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: {token.RadiusPill};
+  background: {token.Success};
+  flex-shrink: 0;
+}
+
+.vela-palette-item-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.vela-palette-item-hint {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-palette-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0px 16px;
+  background: {token.SurfaceMuted};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-palette-hints {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.vela-palette-hint-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-palette-hint-label {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-palette-count {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-palette-kbd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  min-width: 22px;
+  padding: 0px 5px;
+  background: {token.Surface};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+  flex-shrink: 0;
+}
+
+.vela-palette-kbd-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+</style>

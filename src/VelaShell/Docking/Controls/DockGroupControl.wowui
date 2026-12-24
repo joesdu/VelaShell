@@ -1,0 +1,377 @@
+@namespace VelaShell.Docking.Controls;
+@inherits ArcComponentBase
+@stylekey "DockGroupControl"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DockGroupControl() {
+  return (
+    <div class="vela-dock-group"
+         class:vela-dock-group-bottom={IsBottomStrip}
+         class:vela-dock-group-left={IsLeftStrip}
+         class:vela-dock-group-right={IsRightStrip}
+         class:vela-dock-group-active={IsActivePane}>
+      <div ref={_tabStripNode}
+           class="vela-dock-strip"
+           class:vela-dock-strip-vertical={IsVerticalStrip}
+           class:vela-dock-strip-empty={IsGroupEmpty}
+           onScroll={HandleTabsScroll}>
+        <div ref={_tabScrollNode}
+             class="vela-dock-scroll"
+             class:vela-dock-scroll-vertical={IsVerticalStrip}
+             class:vela-dock-scroll-wrap={IsMultiRowTabs}>
+          <div ref={_tabsHostNode}
+               class="vela-dock-tabs-host"
+               class:vela-dock-tabs-host-vertical={IsVerticalStrip}
+               class:vela-dock-tabs-host-wrap={IsMultiRowTabs} />
+          <div ref={_indicatorNode} class="vela-dock-indicator" />
+        </div>
+
+        @if (CanRequestNewTab) {
+          <div ref={_newTabGroupNode}
+               class="vela-dock-newtab-group"
+               class:vela-dock-newtab-vertical={IsVerticalStrip}>
+            <button ref={_newTabBtnNode}
+                    class="vela-dock-nav-btn"
+                    tabindex="0"
+                    onClick={HandleNewTabClick}>
+              <LucideIcon IconKey="Icon.plus" Size={14d} />
+            </button>
+            @if (CanRequestNewTabMenu) {
+              <button ref={_newTabMenuBtnNode}
+                      class="vela-dock-nav-menu-btn"
+                      tabindex="0"
+                      onClick={HandleNewTabMenuClick}>
+                <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
+              </button>
+            }
+          </div>
+        }
+
+        @if (ShowOverflowControls) {
+          <div class="vela-dock-overflow"
+               class:vela-dock-overflow-vertical={IsVerticalStrip}>
+            <button class="vela-dock-nav-btn"
+                    state:disabled={!CanScrollBack}
+                    tabindex="-1"
+                    onClick={HandleScrollBackClick}>
+              <LucideIcon IconKey={ScrollBackIconKey} Size={14d} />
+            </button>
+            <button class="vela-dock-nav-btn"
+                    state:disabled={!CanScrollForward}
+                    tabindex="-1"
+                    onClick={HandleScrollForwardClick}>
+              <LucideIcon IconKey={ScrollForwardIconKey} Size={14d} />
+            </button>
+            <button ref={_tabListBtnNode}
+                    class="vela-dock-nav-btn"
+                    tabindex="0"
+                    onClick={HandleTabListDropClick}>
+              <LucideIcon IconKey={TabListIconKey} Size={14d} />
+            </button>
+          </div>
+        }
+      </div>
+
+      <div class="vela-dock-sep"
+           class:vela-dock-sep-horizontal={!IsVerticalStrip}
+           class:vela-dock-sep-vertical={IsVerticalStrip} />
+
+      <div class="vela-dock-content-area">
+        <div ref={_contentSlotNode} class="vela-dock-content-host" />
+
+        @if (IsGroupEmpty) {
+          <div class="vela-dock-empty-overlay">
+            @if (IsRemovableEmptyPane) {
+              <div class="vela-dock-empty-box">
+                <text class="vela-dock-empty-title">{LocalizedStrings.Instance["Dock_DropTabHere"]}</text>
+                <button class="vela-dock-pane-action"
+                        tabindex="0"
+                        onClick={HandleClosePaneClick}>
+                  <text class="vela-dock-pane-action-text">{LocalizedStrings.Instance["Dock_ClosePane"]}</text>
+                </button>
+              </div>
+            } @else {
+              <div class="vela-dock-empty-box">
+                <text class="vela-dock-empty-title">{LocalizedStrings.Instance["Dock_NoSessionOpen"]}</text>
+                @if (!HasCustomEmptyContent) {
+                  <text class="vela-dock-empty-hint">{LocalizedStrings.Instance["Dock_NoSessionOpenHint"]}</text>
+                }
+                <div ref={_emptyActionsNode} class="vela-dock-empty-actions" />
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-dock-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.Background};
+  overflow: hidden;
+
+  &.vela-dock-group-bottom {
+    flex-direction: column-reverse;
+  }
+
+  &.vela-dock-group-left {
+    flex-direction: row;
+  }
+
+  &.vela-dock-group-right {
+    flex-direction: row-reverse;
+  }
+}
+
+.vela-dock-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 35px;
+  background: {token.Background};
+  flex-shrink: 0;
+  overflow: hidden;
+
+  &.vela-dock-strip-vertical {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0px;
+    min-width: 140px;
+    max-width: 220px;
+
+    &.vela-dock-strip-empty {
+      min-width: 35px;
+    }
+  }
+}
+
+.vela-dock-scroll {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  position: relative;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  min-height: 0px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+
+  &.vela-dock-scroll-vertical {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: scroll;
+  }
+
+  &.vela-dock-scroll-wrap {
+    overflow-x: hidden;
+  }
+}
+
+.vela-dock-tabs-host {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 35px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+
+  &.vela-dock-tabs-host-vertical {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0px;
+  }
+
+  &.vela-dock-tabs-host-wrap {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0px;
+    flex-wrap: wrap;
+    row-gap: 3px;
+    padding: 1px 0px 2px;
+  }
+}
+
+.vela-dock-indicator {
+  position: absolute;
+  top: 0px;
+  left: 0px;
+  background: {token.Accent};
+  opacity: 0;
+}
+
+.vela-dock-newtab-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1px;
+  padding: 0px 2px;
+  flex-shrink: 0;
+
+  &.vela-dock-newtab-vertical {
+    padding: 2px 9px;
+  }
+}
+
+.vela-dock-overflow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 0px 6px;
+  flex-shrink: 0;
+
+  &.vela-dock-overflow-vertical {
+    justify-content: center;
+    padding: 6px 0px;
+  }
+}
+
+.vela-dock-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+  }
+}
+
+.vela-dock-nav-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-dock-sep {
+  background: {token.Border};
+  flex-shrink: 0;
+
+  &.vela-dock-sep-horizontal {
+    height: 1px;
+  }
+
+  &.vela-dock-sep-vertical {
+    width: 1px;
+  }
+}
+
+.vela-dock-content-area {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.vela-dock-content-host {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-dock-empty-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  inset: 0px;
+  background: {token.Surface};
+}
+
+.vela-dock-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-dock-empty-title {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-dock-empty-hint {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  opacity: 0.75;
+}
+
+.vela-dock-empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.vela-dock-pane-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0px 10px;
+  border-width: 1px;
+  border-color: {token.TextMuted};
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-dock-pane-action-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+}
+</style>

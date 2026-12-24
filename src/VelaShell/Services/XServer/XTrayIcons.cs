@@ -1,107 +1,100 @@
-using System.Runtime.InteropServices;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Threading;
-using VelaShell.Core.Resources;
-using VelaShell.Views.XServer;
 using VelaShell.XServer;
+using WowUI.Platform.Abstractions;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.Services.XServer;
 
+/// <summary>已停靠的 X 系统托盘图标快照条目（供宿主托盘栏或状态菜单呈现）。</summary>
+internal sealed class XTrayIconEntry(XTopLevelWindow handle, string title, string? toolTip, DecodedImage? icon)
+{
+    public XTopLevelWindow Handle { get; } = handle;
+    public string Title { get; set; } = title;
+    public string? ToolTip { get; set; } = toolTip;
+    public DecodedImage? Icon { get; set; } = icon;
+    public TrayIconImage? TrayImage => Icon is { } img ? new TrayIconImage(img.Width, img.Height, img.Rgba8888Memory) : null;
+}
+
 /// <summary>
-/// X 程序的托盘图标(F12)画成宿主自己的托盘图标:服务端当托盘管理器(<see cref="X11ServerOptions.SystemTray" />),图标停靠进来时
-/// 交来嵌入窗口的句柄 —— 这里读它的像素做图标(随损伤更新,攒一下再读),悬停提示用图标的名字,经 SSH 转发来的按设置在前面标出来源
-/// (与窗口标题同一个开关,<paramref name="showSource" />;原先托盘提示不标,远端程序挂一个盾牌图标、提示写「Windows 安全中心」就看不出是远端的);
-/// 单击送一次左键,菜单里的「菜单」送一次右键(程序据此弹出自己的 X 菜单)。只在 UI 线程上用。
+/// X 程序的托盘图标(F12)状态表:维护每个停靠进来的 X11 嵌入图标的标题、来源提示与渲染像素，
+/// 支持去抖刷新像素与向服务端注入左/右键点击。只在 UI 线程上使用。
 /// </summary>
 internal sealed class XTrayIcons(Func<XTopLevelWindow, X11Server?> server, Func<bool> showSource)
 {
-    /// <summary>损伤之后隔这么久再读像素换图标:动画图标一秒几十帧地重画,托盘图标不必跟那么紧。</summary>
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(200);
 
-    private readonly Dictionary<XTopLevelWindow, TrayIcon> _icons = [];
-
-    /// <summary>每个图标的名字(服务端给的,没加来源):开关变了重算提示用。</summary>
-    private readonly Dictionary<XTopLevelWindow, string> _titles = [];
+    private readonly Dictionary<XTopLevelWindow, XTrayIconEntry> _icons = [];
     private readonly HashSet<XTopLevelWindow> _stale = [];
-    private DispatcherTimer? _timer;
+    private IDisposable? _refreshHandle;
 
-    /// <summary>此刻挂着的图标数(测试看)。</summary>
+    /// <summary>托盘图标增删、提示变更或像素更新后触发。</summary>
+    public event Action? Changed;
+
+    /// <summary>此刻挂着的图标数。</summary>
     internal int Count => _icons.Count;
 
-    /// <summary>这个句柄是托盘图标吗。</summary>
+    /// <summary>当前全部 X 托盘图标条目快照。</summary>
+    internal IReadOnlyCollection<XTrayIconEntry> Entries => _icons.Values;
+
+    /// <summary>这个句柄是否是已停靠的托盘图标。</summary>
     public bool Contains(XTopLevelWindow handle) => _icons.ContainsKey(handle);
 
-    /// <summary>图标停靠进来了:建一个宿主的托盘图标。</summary>
+    /// <summary>图标停靠进来了:记录条目并初次采样像素。</summary>
     public void Add(XTopLevelWindow handle, string title)
     {
-        if (_icons.ContainsKey(handle) || !handle.IsAlive || Application.Current is not { } app)
+        if (_icons.ContainsKey(handle) || !handle.IsAlive)
         {
             return;
         }
-        NativeMenuItem click = new(Strings.Get("XServer_TrayClick"));
-        click.Click += (_, _) => Click(handle, 1);
-        NativeMenuItem menu = new(Strings.Get("XServer_TrayMenu"));
-        menu.Click += (_, _) => Click(handle, 3);
-        TrayIcon tray = new()
-        {
-            ToolTipText = ToolTip(handle, title),
-            Menu = new NativeMenu { Items = { click, menu } },
-            Icon = Render(handle),
-            IsVisible = true,
-        };
-        tray.Clicked += (_, _) => Click(handle, 1);
-        _icons[handle] = tray;
-        _titles[handle] = title;
-        IconsOf(app).Add(tray);
+        var entry = new XTrayIconEntry(handle, title, ToolTip(handle, title), Render(handle));
+        _icons[handle] = entry;
+        Changed?.Invoke();
     }
 
     /// <summary>「标出来源」开关变了:按它重算每个图标的悬停提示。</summary>
     public void RefreshToolTips()
     {
-        foreach ((XTopLevelWindow handle, TrayIcon tray) in _icons)
+        foreach (XTrayIconEntry entry in _icons.Values)
         {
-            tray.ToolTipText = ToolTip(handle, _titles.GetValueOrDefault(handle, ""));
+            entry.ToolTip = ToolTip(entry.Handle, entry.Title);
         }
+        Changed?.Invoke();
     }
 
-    /// <summary>悬停提示:图标的名字(没有时用来源本身),经 SSH 转发来的按设置在前面标出来源。</summary>
     private string? ToolTip(XTopLevelWindow handle, string title)
     {
         string? label = handle.Snapshot.ClientLabel;
-        string text = title.Length > 0 ? XNativeWindow.WithSource(label, title, showSource()) : showSource() && !string.IsNullOrEmpty(label) ? label : "";
+        string text = title.Length > 0
+            ? WowUIXServerHost.WithSource(label, title, showSource())
+            : showSource() && !string.IsNullOrEmpty(label) ? label : "";
         return text.Length > 0 ? text : null;
     }
 
-    /// <summary>图标没了:收掉对应的托盘图标。</summary>
+    /// <summary>图标没了:移除条目。</summary>
     public void Remove(XTopLevelWindow handle)
     {
-        if (!_icons.Remove(handle, out TrayIcon? tray))
+        if (!_icons.Remove(handle))
         {
             return;
         }
-        _titles.Remove(handle);
         _stale.Remove(handle);
-        if (Application.Current is { } app)
-        {
-            IconsOf(app).Remove(tray);
-        }
-        tray.Dispose();
+        Changed?.Invoke();
     }
 
     /// <summary>服务端停了:全部收掉。</summary>
     public void Clear()
     {
-        foreach (XTopLevelWindow handle in _icons.Keys.ToArray())
+        bool hadAny = _icons.Count > 0;
+        _icons.Clear();
+        _stale.Clear();
+        _refreshHandle?.Dispose();
+        _refreshHandle = null;
+        if (hadAny)
         {
-            Remove(handle);
+            Changed?.Invoke();
         }
-        _timer?.Stop();
     }
 
-    /// <summary>图标重画了:过一会儿重读像素换图标(同一段时间里的多次损伤只读一次)。</summary>
+    /// <summary>图标重画了:延迟 200ms 合并多次损伤并重读像素。</summary>
     public void Damaged(XTopLevelWindow handle)
     {
         if (!_icons.ContainsKey(handle))
@@ -109,40 +102,30 @@ internal sealed class XTrayIcons(Func<XTopLevelWindow, X11Server?> server, Func<
             return;
         }
         _stale.Add(handle);
-        _timer ??= new DispatcherTimer(RefreshDelay, DispatcherPriority.Background, (_, _) => RefreshStale());
-        if (!_timer.IsEnabled)
-        {
-            _timer.Start();
-        }
+        _refreshHandle ??= VelaUiDispatcher.RunOnce(RefreshDelay, RefreshStale);
     }
 
     private void RefreshStale()
     {
-        _timer?.Stop();
+        _refreshHandle = null;
+        bool updated = false;
         foreach (XTopLevelWindow handle in _stale)
         {
-            if (_icons.TryGetValue(handle, out TrayIcon? tray) && Render(handle) is { } icon)
+            if (_icons.TryGetValue(handle, out XTrayIconEntry? entry) && Render(handle) is { } icon)
             {
-                tray.Icon = icon;
+                entry.Icon = icon;
+                updated = true;
             }
         }
         _stale.Clear();
-    }
-
-    /// <summary>托盘图标集合挂在应用上;别的托盘图标(VelaShell 自己的)也在里面,只加减自己的。</summary>
-    private static TrayIcons IconsOf(Application app)
-    {
-        if (TrayIcon.GetIcons(app) is { } icons)
+        if (updated)
         {
-            return icons;
+            Changed?.Invoke();
         }
-        TrayIcons created = [];
-        TrayIcon.SetIcons(app, created);
-        return created;
     }
 
-    /// <summary>在图标中间送一次单击(先挪指针过去,程序按指针位置弹菜单)。</summary>
-    private void Click(XTopLevelWindow handle, int button)
+    /// <summary>在图标中间送一次单击（1 = 左键、3 = 右键菜单）。</summary>
+    public void Click(XTopLevelWindow handle, int button)
     {
         if (server(handle) is not { } x || !handle.IsAlive)
         {
@@ -155,10 +138,10 @@ internal sealed class XTrayIcons(Func<XTopLevelWindow, X11Server?> server, Func<
         x.InjectPointerButton(handle, cx, cy, button, pressed: false);
     }
 
-    /// <summary>读嵌入窗口的像素做成图标(没有 alpha 的当不透明;有 alpha 的本来就是预乘的 ARGB)。读不到为 null。</summary>
-    private static WindowIcon? Render(XTopLevelWindow handle)
+    /// <summary>读嵌入窗口的像素做成预乘 RGBA8888 <see cref="DecodedImage" />。</summary>
+    private static DecodedImage? Render(XTopLevelWindow handle)
     {
-        WriteableBitmap? bitmap = null;
+        DecodedImage? image = null;
         bool opaque = !handle.Snapshot.HasAlpha;
         handle.ReadPixels((pixels, width, height) =>
         {
@@ -166,19 +149,23 @@ internal sealed class XTrayIcons(Func<XTopLevelWindow, X11Server?> server, Func<
             {
                 return;
             }
-            bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-            using ILockedFramebuffer frame = bitmap.Lock();
-            uint[] row = new uint[width];
+            byte[] rgba = new byte[width * height * 4];
             for (int y = 0; y < height; y++)
             {
                 ReadOnlySpan<uint> source = pixels.Slice(y * width, width);
+                int dstRow = y * width * 4;
                 for (int x = 0; x < width; x++)
                 {
-                    row[x] = opaque ? source[x] | 0xFF000000u : source[x];
+                    uint p = opaque ? source[x] | 0xFF000000u : source[x];
+                    int o = dstRow + (x * 4);
+                    rgba[o] = (byte)((p >> 16) & 0xFF);
+                    rgba[o + 1] = (byte)((p >> 8) & 0xFF);
+                    rgba[o + 2] = (byte)(p & 0xFF);
+                    rgba[o + 3] = (byte)((p >> 24) & 0xFF);
                 }
-                Marshal.Copy((int[])(object)row, 0, frame.Address + (y * frame.RowBytes), width);
             }
+            image = new DecodedImage(width, height, rgba, isPremultiplied: true, sourceFormat: ImageFormatKind.RawRgba8888);
         });
-        return bitmap is null ? null : new WindowIcon(bitmap);
+        return image;
     }
 }

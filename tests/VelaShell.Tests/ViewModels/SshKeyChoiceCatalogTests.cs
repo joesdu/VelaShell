@@ -1,44 +1,45 @@
 using System.Text.RegularExpressions;
 using VelaShell.Core.Ssh;
+using VelaShell.Localization;
 using VelaShell.ViewModels;
+using VelaShell.Views.Settings;
+using WowUI.ArcDesign;
 
 namespace VelaShell.Tests.ViewModels;
 
 /// <summary>
-/// 「生成密钥」下拉的档位表与 axaml 里那串 <c>ComboBoxItem</c> 必须逐项对齐。
+/// 「生成密钥」下拉的档位表与 <c>KeyManagementPage.wowui</c> / <see cref="KeyManagementPage" /> 必须逐项对齐。
 /// </summary>
 /// <remarks>
-/// 这条缝的特别之处在于<b>错了也不报错</b>:两边只靠 <c>SelectedIndex</c> 这个整数对齐,
-/// 在 axaml 里插一项、删一项、或者调个顺序,编译照过、测试照绿、界面照常渲染 ——
-/// 用户选「Ed25519」拿到的却是一把 RSA。列表里如实写着 RSA,可没人会去怀疑自己刚选的那一项。
-/// 所以这里直接去读 axaml 文本,把顺序与键名逐项比。
+/// 两边靠 <c>SelectedAlgorithmIndex</c> 这个整数对齐:下拉选项必须按 <see cref="SshKeyManagerViewModel.AlgorithmChoices" />
+/// 的顺序一一生成,避免用户选「Ed25519」却落到另一算法。
 /// </remarks>
 [TestClass]
 public partial class SshKeyChoiceCatalogTests
 {
-    /// <summary>从算法 ComboBox 起到它闭合为止的那一段。</summary>
-    [GeneratedRegex(@"SshKeys\.SelectedAlgorithmIndex.*?</ComboBox>", RegexOptions.Singleline)]
-    private static partial Regex AlgorithmComboBox { get; }
-
-    [GeneratedRegex(@"<ComboBoxItem\s+Content=""\{loc:Localize\s+([A-Za-z0-9_]+)\s*\}""\s*/>")]
-    private static partial Regex ItemKey { get; }
+    /// <summary>匹配算法下拉绑定的 <c>SettingsIndexSelect</c> 节点。</summary>
+    [GeneratedRegex(@"<SettingsIndexSelect\b[^>]*Options=\{AlgorithmOptions\}[^>]*Value=\{SelectedAlgorithmIndex\}[^>]*/>", RegexOptions.Singleline)]
+    private static partial Regex AlgorithmSelect { get; }
 
     [TestMethod]
-    public void AxamlComboBoxItems_MatchAlgorithmChoices_InOrder()
+    public void WowuiSelectOptions_MatchAlgorithmChoices_InOrder()
     {
-        string axaml = File.ReadAllText(KeyManagementPagePath());
-        Match combo = AlgorithmComboBox.Match(axaml);
-        Assert.IsTrue(combo.Success,
-                      "在 KeyManagementPage.axaml 里找不到绑定 SshKeys.SelectedAlgorithmIndex 的 ComboBox —— " +
+        string wowui = File.ReadAllText(KeyManagementPagePath());
+        Assert.IsTrue(AlgorithmSelect.IsMatch(wowui),
+                      "在 KeyManagementPage.wowui 里找不到绑定 Options={AlgorithmOptions} 与 Value={SelectedAlgorithmIndex} 的 SettingsIndexSelect —— " +
                       "要么下拉被挪走了,要么绑定改名了,这条测试已经失去对象。");
 
-        string[] keysInXaml = [.. ItemKey.Matches(combo.Value).Select(m => m.Groups[1].Value)];
-        string[] keysInCatalog = [.. SshKeyManagerViewModel.AlgorithmChoices.Select(c => c.LocalizationKey)];
+        IReadOnlyList<ArcSelectOption<int>> options = KeyManagementPage.AlgorithmOptions;
+        IReadOnlyList<SshKeyChoice> choices = SshKeyManagerViewModel.AlgorithmChoices;
 
-        Assert.AreSequenceEqual(keysInCatalog, keysInXaml, "下拉条目与 AlgorithmChoices 对不上(顺序也算)。唯一事实来源是 " +
-                                  "SshKeyManagerViewModel.AlgorithmChoices,要增删档位先改那里,再照着改 axaml。\n" +
-                                  $"  axaml   : {string.Join(", ", keysInXaml)}\n" +
-                                  $"  catalog : {string.Join(", ", keysInCatalog)}");
+        Assert.AreSequenceEqual(
+            [.. Enumerable.Range(0, choices.Count)],
+            [.. options.Select(o => o.Value)],
+            "下拉选项的索引必须与 AlgorithmChoices 逐项对齐。");
+        Assert.AreSequenceEqual(
+            [.. choices.Select(c => LocalizedStrings.Instance[c.LocalizationKey])],
+            [.. options.Select(o => o.Label)],
+            "下拉选项的文案与顺序必须严格来自 SshKeyManagerViewModel.AlgorithmChoices。");
     }
 
     /// <summary>第 0 项是默认值,必须是 Ed25519 —— 用户不动下拉直接按「生成」时拿到的就是它。</summary>
@@ -63,12 +64,12 @@ public partial class SshKeyChoiceCatalogTests
     {
         for (string? dir = AppContext.BaseDirectory; dir is not null; dir = Directory.GetParent(dir)?.FullName)
         {
-            string candidate = Path.Combine(dir, "src", "VelaShell", "Views", "Settings", "KeyManagementPage.axaml");
+            string candidate = Path.Combine(dir, "src", "VelaShell", "Views", "Settings", "KeyManagementPage.wowui");
             if (File.Exists(Path.Combine(dir, "VelaShell.slnx")) && File.Exists(candidate))
             {
                 return candidate;
             }
         }
-        throw new InvalidOperationException("未能从测试输出目录向上定位到 KeyManagementPage.axaml。");
+        throw new InvalidOperationException("未能从测试输出目录向上定位到 KeyManagementPage.wowui。");
     }
 }

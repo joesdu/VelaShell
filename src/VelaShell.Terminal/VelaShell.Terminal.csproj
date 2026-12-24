@@ -5,7 +5,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
+    <PackageReference Include="WowUI.Core" />
+    <PackageReference Include="WowUI.Controls" />
+    <PackageReference Include="WowUI.Style" />
+    <PackageReference Include="WowUI.Layout" />
+    <PackageReference Include="WowUI.Reactive" />
+    <PackageReference Include="WowUI.Rendering.Abstractions" />
+    <PackageReference Include="WowUI.Platform.Abstractions" />
+    <PackageReference Include="WowUI.Hosting" />
   </ItemGroup>
 
   <ItemGroup>

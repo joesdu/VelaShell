@@ -91,22 +91,16 @@ public sealed class AiPlugin : IVelaPlugin
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 面板是在 <b>UI 线程</b>上构造的(宿主把内容工厂排进 <c>Dispatcher.UIThread.InvokeAsync</c>,
-    /// 见 <c>PluginUiApi.ShowPanelAsync</c>),而第一次构造会连带把 LiveMarkdown / Mermaid /
-    /// RaTeX / Svg / Anthropic / OpenAI 这一串程序集从盘上读进来 —— 本插件目录下是
-    /// 三十来个 dll、三十多兆。文件缓存冷的时候这就是几秒钟的磁盘 IO,而且<b>整段压在 UI 线程上</b>:
-    /// 表现就是"点开 AI 面板,主窗口直接变成未响应"。
-    /// (实测同一台机器上,光是激活期要碰的那 5 个程序集,冷缓存 2925 ms、热缓存 28 ms ——
-    /// 差的全是 IO,不是代码。)
+    /// 面板是在 <b>UI 线程</b>上构造的(宿主把内容工厂排进 <c>IUiDispatcher.InvokeAsync</c>,
+    /// 见 <c>PluginUiApi.ShowPanelAsync</c>),而第一次构造会连带把 Anthropic / OpenAI /
+    /// ModelContextProtocol 这一串程序集从盘上读进来。文件缓存冷的时候这就是磁盘 IO,而且<b>整段压在 UI 线程上</b>。
     /// </para>
     /// <para>
     /// 本插件本来就是 <c>onStartup</c> 常驻的,这份代价早晚要付;挪到启动之后的后台线程上付,
-    /// 用户点开时就只剩控件构造那点事。
+    /// 用户点开时就只剩组件构造那点事。
     /// </para>
     /// <para>
-    /// <b>只装载程序集,不碰里面的类型。</b>装载本身线程安全,而类型的静态构造不是 ——
-    /// Avalonia 控件的样式属性注册就跑在静态构造里,这会儿 UI 线程正忙着建主窗口,
-    /// 在后台线程上把它们引爆等于两头同时往同一张注册表里写。静态构造留给 UI 线程
+    /// <b>只装载程序集,不碰里面的类型。</b>装载本身线程安全,而静态初始化留给 UI 线程
     /// 第一次真正用到时再跑,那时该付的 IO 已经付过了。
     /// </para>
     /// </remarks>
@@ -121,7 +115,7 @@ public sealed class AiPlugin : IVelaPlugin
         // 其一,装载上下文必须是 PluginAssemblyLoadContext —— 这既是"我确实是作为插件被装载的"
         // 的判据,也意味着可以从入口程序集的引用图预热插件自己的依赖。
         // 换个环境(headless 测试、宿主直接引用)这里是默认 ALC,不能碰测试输出目录。
-        // 其二,要走这个上下文去装而不是 Assembly.Load:Avalonia* 与 SDK 得回落到宿主那一份,
+        // 其二,要走这个上下文去装而不是 Assembly.Load:WowUI* 与 SDK 得回落到宿主那一份,
         // 规矩写在 PluginAssemblyLoadContext 里,绕过它就会装出第二套类型。
         if (AssemblyLoadContext.GetLoadContext(self) is not PluginAssemblyLoadContext loadContext
             || Path.GetDirectoryName(self.Location) is not { Length: > 0 })
@@ -130,14 +124,12 @@ public sealed class AiPlugin : IVelaPlugin
         }
         // 不要扫描目录中的所有 DLL。开发构建会把宿主和测试项目的产物镜像到同一个
         // 插件目录；这些文件虽然物理存在，却不在插件的 deps.json 中，交给插件 ALC
-        // 解析时必然得到 FileNotFoundException（例如 Avalonia.Headless、testhost）。
+        // 解析时必然得到 FileNotFoundException（例如测试宿主程序集）。
         // 从入口程序集的元数据沿引用图预热，既覆盖真正的传递依赖，也不会触碰目录
         // 中与插件无关的程序集。
         var pending = new Queue<AssemblyName>(self.GetReferencedAssemblies());
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // 元数据里的引用不等于运行时真会装:CSharpMath.Rendering 引着 CSharpMath.Editor(只给公式编辑键盘
-        // FrontEnd.MathKeyboard 用),而 Sylinko.CSharpMath.Avalonia 包只带了渲染那三个 dll —— 只渲染时运行期
-        // 从不碰它,照着引用硬装却每次启动都白抛一个 FileNotFoundException。先按插件 ALC 的解析规则判断装不装得到。
+        // 元数据里的引用不等于运行时真会装:先按插件 ALC 的解析规则判断装不装得到,避免无谓的 FileNotFoundException。
         var resolver = new AssemblyDependencyResolver(self.Location);
         HashSet<string>? platform = TrustedPlatformAssemblyNames();
         int warmed = 0;
@@ -163,7 +155,7 @@ public sealed class AiPlugin : IVelaPlugin
             {
                 Assembly assembly = loadContext.LoadFromAssemblyName(name);
                 warmed++;
-                // 共享程序集（Avalonia、SDK 以及框架程序集）实际来自默认 ALC。
+                // 共享程序集（WowUI、SDK 以及框架程序集）实际来自默认 ALC。
                 // 不沿它们的引用继续遍历，否则会把整个 .NET 框架的引用图也排进预热队列。
                 if (AssemblyLoadContext.GetLoadContext(assembly) == loadContext)
                 {
@@ -186,7 +178,7 @@ public sealed class AiPlugin : IVelaPlugin
 
     /// <summary>
     /// 插件 ALC 装不装得到这个名字。规则与 <see cref="PluginAssemblyLoadContext" /> 的 <c>Load</c> 一致:
-    /// 插件 deps.json 里有;或者回落默认 ALC 后,在它的可信平台程序集里(框架、宿主带的 Avalonia / SDK)。
+    /// 插件 deps.json 里有;或者回落默认 ALC 后,在它的可信平台程序集里(框架、宿主带的 WowUI / SDK)。
     /// </summary>
     /// <param name="name">要装的程序集。</param>
     /// <param name="resolvePrivate">按插件 deps.json 解析出路径,解析不到返回 null。</param>

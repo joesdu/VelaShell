@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -25,18 +24,12 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("ThemeTokens")]
 public sealed class TerminalColorSchemeSelectionTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
     /// <summary>下拉首项是「跟随主题」,其后才是内置方案表。</summary>
     private const int FollowItem = 0;
 
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TerminalColorSchemeSelectionTests).Assembly);
-
     [TestMethod]
     public async Task PickingDracula_UnderANonDraculaTheme_ActuallyAppliesDracula() =>
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             SettingsViewModel vm = await CreateViewModelAsync("nord");
             Assert.AreEqual(FollowItem, vm.ColorSchemeIndex, "起点应是跟随态。");
@@ -59,7 +52,7 @@ public sealed class TerminalColorSchemeSelectionTests
     /// <summary>配套方案本身也要能被「明确选中」—— 选它和跟随是两回事,只是眼下颜色相同。</summary>
     [TestMethod]
     public async Task PickingThePairedScheme_PinsItInsteadOfFollowing() =>
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             SettingsViewModel vm = await CreateViewModelAsync("nord");
 
@@ -72,7 +65,7 @@ public sealed class TerminalColorSchemeSelectionTests
 
     [TestMethod]
     public async Task PickingFollowTheme_ClearsOverridesAndShowsThePairedColors() =>
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             SettingsViewModel vm = await CreateViewModelAsync("nord");
             vm.ColorSchemeIndex = IndexOf("Monokai");
@@ -90,7 +83,7 @@ public sealed class TerminalColorSchemeSelectionTests
     /// <summary>跟随态下手改单色 = 用户要自己定配色:必须就此脱离跟随,否则改了等于没改。</summary>
     [TestMethod]
     public async Task EditingASingleColorWhileFollowing_LeavesTheFollowingState() =>
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             SettingsViewModel vm = await CreateViewModelAsync("nord");
             Assert.IsTrue(TerminalColorScheme.FollowsTheme(vm.Appearance));

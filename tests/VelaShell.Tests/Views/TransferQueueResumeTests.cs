@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -21,12 +20,6 @@ namespace VelaShell.Tests.Views;
 [TestCategory("FileTransfer")]
 public sealed class TransferQueueResumeTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TransferQueueResumeTests).Assembly);
-
     /// <summary>
     /// 没有任何标签连着那台机器:点「继续」才打开文件标签去连(而不是启动时),连上之后剩下的文件传过去,暂停的那一行撤掉。
     /// </summary>
@@ -41,7 +34,7 @@ public sealed class TransferQueueResumeTests
         using var server = new LoopbackFtpServer(root);
         try
         {
-            await _session.RunOnUiAsync(async () =>
+            await HeadlessUi.RunOnUiAsync(async _ =>
             {
                 var ftp = new FtpFileService();
                 SessionProfile profile = FtpProfile(server.Port);
@@ -81,7 +74,7 @@ public sealed class TransferQueueResumeTests
 
     /// <summary>配置已经删了:不去猜主机,行上如实说明,「继续」不可再点。</summary>
     [TestMethod]
-    public Task ResumingABatchWhoseProfileWasDeleted_SaysSo() => _session.RunOnUiAsync(async () =>
+    public Task ResumingABatchWhoseProfileWasDeleted_SaysSo() => HeadlessUi.RunOnUiAsync(async _ =>
     {
         ISessionRepository repository = Substitute.For<ISessionRepository>();
         repository.GetAllSessionsAsync().Returns(_ => Task.FromResult(new List<SessionProfile>()));

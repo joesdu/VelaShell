@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
@@ -164,7 +163,7 @@ public sealed class OpenTerminalHereTests
     public async Task OpenTerminalHere_DirectoryWithControlCharacters_IsNeverTyped_AndTheUserIsTold() =>
         // 整段跑在 headless 会话的 UI 线程上:提示是从注入链所在的线程池线程 Post 回 UI 线程推的,
         // 测试线程不是调度器那条线程时没人处理这个 Post(Linux CI 上就是这样,等满 5 秒也看不到提示)。
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(OpenTerminalHereTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, SessionProfile profile, List<byte[]> writes, Task<string> marker) =
                 CapturingHost("ctl-box", RemoteShellKind.Unknown, "echo after-cd");

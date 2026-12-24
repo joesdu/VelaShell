@@ -1,128 +1,172 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
 using VelaShell.Core.Resources;
+using WowUI.Core;
 
 namespace VelaShell.Behaviors;
 
 /// <summary>
-/// 数字输入框的兜底:内容被清空时把界面上的类型转换异常换成一句人话,并在焦点离开时
-/// 把值恢复成上一个有效值。全局挂在 <c>NumericUpDown</c> 样式上(见 Themes/DockStyles.axaml),
-/// 无需逐个输入框声明。
+/// 数字输入框的校验、输入过滤与空值兜底辅助：
+/// 生成本地化范围提示文案、过滤非法字符，并在失焦为空时恢复为夹紧后的上一个有效值。
 /// </summary>
-/// <remarks>
-/// <c>NumericUpDown.Value</c> 是 <c>decimal?</c>,而设置项与连接配置里的目标属性是
-/// <c>int</c> / <c>double</c>。用户按退格把框删空的那一瞬间,控件把 Value 置成 null,
-/// 绑定引擎转换不了,就把异常对象本身当成校验错误摆到界面上 —— 那正是用户看到的
-/// "System.InvalidCastException: Could not convert '(null)' (null) to System.Int32."。
-/// <para>
-/// 两件事分开修。文案:<see cref="DataValidationErrors.ErrorConverterProperty" /> 把任何错误
-/// 换成"请输入 0 到 60 之间的数字",范围直接取控件自己的 Minimum / Maximum,不必逐处配文案。
-/// 状态:焦点离开时空值自动回到上一个有效值 —— 清空只是编辑过程中的一个中间态,
-/// 不该在用户走开之后还留一个红着的空框(那时目标属性其实一直是旧值,界面在说谎)。
-/// </para>
-/// <para>
-/// 提示怎么显示是另一件事,不在这里:文案挂在 DockStyles.axaml 那条 <c>DataValidationErrors</c>
-/// 的错误模板上(红色警告图标 + 悬停提示),换成图标是因为整段文字会把输入框那一列撑开。
-/// </para>
-/// </remarks>
 public static class NumericInputGuard
 {
-    /// <summary>每个输入框上一个能用的值;控件回收时随之释放。</summary>
-    private static readonly ConditionalWeakTable<NumericUpDown, LastValidValue> LastValid = [];
-
-    /// <summary>附加在 <see cref="NumericUpDown" /> 上:是否接管空值的提示文案与恢复。</summary>
-    public static readonly AttachedProperty<bool> EnabledProperty =
-        AvaloniaProperty.RegisterAttached<NumericUpDown, bool>("Enabled", typeof(NumericInputGuard));
-
-    static NumericInputGuard() =>
-        EnabledProperty.Changed.AddClassHandler<NumericUpDown>(OnEnabledChanged);
-
-    /// <summary>读取某个数字输入框是否启用了空值兜底。</summary>
-    public static bool GetEnabled(NumericUpDown box) => box.GetValue(EnabledProperty);
-
-    /// <summary>开启或关闭某个数字输入框的空值兜底。</summary>
-    public static void SetEnabled(NumericUpDown box, bool value) => box.SetValue(EnabledProperty, value);
-
     /// <summary>
-    /// 该输入框当前该显示的提示文案:两端都有界时报出区间,否则只说"请输入数字"。
-    /// 边界按控件的 <c>FormatString</c> 渲染,小数框(行高 0.8–2.0)才不会被显示成 "0.8 到 2"。
+    /// 生成当前数字框的本地化校验提示文案：上下界均有界时报出区间，否则提示“请输入数字”。
     /// </summary>
-    internal static string Hint(NumericUpDown box) =>
-        box.Minimum > decimal.MinValue && box.Maximum < decimal.MaxValue
-            ? Strings.Format("Validation_NumberRange", Display(box, box.Minimum), Display(box, box.Maximum))
+    public static string Hint(decimal minimum, decimal maximum, string? formatString = null) =>
+        minimum > decimal.MinValue && maximum < decimal.MaxValue
+            ? Strings.Format("Validation_NumberRange", FormatNumber(minimum, formatString), FormatNumber(maximum, formatString))
             : Strings.Get("Validation_NumberRequired");
 
-    private static void OnEnabledChanged(NumericUpDown box, AvaloniaPropertyChangedEventArgs e)
+    /// <summary>把数值夹紧到 <c>[minimum, maximum]</c>（当区间有效时）。</summary>
+    public static decimal Clamp(decimal value, decimal minimum, decimal maximum) =>
+        minimum <= maximum ? Math.Clamp(value, minimum, maximum) : value;
+
+    /// <summary>判断增量文本输入是否仅包含合法数字字符。</summary>
+    public static bool IsAllowedTextInput(string? text, bool allowDecimal = true, bool allowNegative = false)
     {
-        if (e.NewValue is true)
+        if (string.IsNullOrEmpty(text))
         {
-            // 闭包捕获控件本身:错误转换器签名里拿不到目标控件,而提示文案要用它的 Minimum/Maximum。
-            DataValidationErrors.SetErrorConverter(box, _ => Hint(box));
-            box.PropertyChanged += OnBoxPropertyChanged;
-            box.LostFocus += OnLostFocus;
-            Remember(box);
+            return true;
         }
-        else
+        foreach (char c in text)
         {
-            box.LostFocus -= OnLostFocus;
-            box.PropertyChanged -= OnBoxPropertyChanged;
-            DataValidationErrors.SetErrorConverter(box, null);
+            if (char.IsAsciiDigit(c))
+            {
+                continue;
+            }
+            if (allowDecimal && (c == '.' || c == ','))
+            {
+                continue;
+            }
+            if (allowNegative && c == '-')
+            {
+                continue;
+            }
+            return false;
         }
+        return true;
     }
 
-    private static void OnBoxPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    /// <summary>尝试解析十进制数字，同时兼容当前区域与不变区域小数点。</summary>
+    public static bool TryParseDecimal(string? text, out decimal value)
     {
-        if (e.Property == NumericUpDown.ValueProperty && sender is NumericUpDown box)
+        if (string.IsNullOrWhiteSpace(text))
         {
-            Remember(box);
+            value = 0m;
+            return false;
         }
+        ReadOnlySpan<char> trimmed = text.AsSpan().Trim();
+        return decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.CurrentCulture, out value)
+               || decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
     }
 
-    private static void Remember(NumericUpDown box)
+    /// <summary>
+    /// 挂接到指定的 WowUI 输入节点：拦截非法数字输入，并在失焦时将空值或非法文本恢复为上一个有效值。
+    /// </summary>
+    public static IDisposable Attach(
+        NodeArena arena,
+        NodeId inputNode,
+        decimal minimum,
+        decimal maximum,
+        Func<decimal?> getValue,
+        Action<decimal> setValue,
+        bool allowDecimal = true,
+        bool allowNegative = false,
+        string? formatString = null)
     {
-        if (box.Value is { } value)
+        ArgumentNullException.ThrowIfNull(arena);
+        ArgumentNullException.ThrowIfNull(getValue);
+        ArgumentNullException.ThrowIfNull(setValue);
+        if (inputNode.IsNone || !arena.IsAlive(inputNode))
         {
-            LastValid.GetValue(box, static _ => new LastValidValue()).Value = value;
+            return new ActionDisposable(static () => { });
         }
+
+        decimal lastValid = Clamp(getValue() ?? 0m, minimum, maximum);
+
+        void OnTextInput(RoutedEvent evt)
+        {
+            if (evt.IsIncrementalTextInput && !IsAllowedTextInput(evt.Text, allowDecimal, allowNegative))
+            {
+                evt.PreventDefault();
+                evt.StopPropagation();
+                return;
+            }
+            if (!evt.IsIncrementalTextInput && TryParseDecimal(evt.Text, out decimal parsed))
+            {
+                lastValid = Clamp(parsed, minimum, maximum);
+            }
+        }
+
+        void OnKeyDown(RoutedEvent evt)
+        {
+            if (getValue() is { } current)
+            {
+                lastValid = Clamp(current, minimum, maximum);
+            }
+        }
+
+        void OnBlur(RoutedEvent _)
+        {
+            decimal? current = getValue();
+            if (current is { } valid)
+            {
+                decimal clamped = Clamp(valid, minimum, maximum);
+                lastValid = clamped;
+                if (clamped != valid)
+                {
+                    setValue(clamped);
+                }
+                return;
+            }
+
+            string? raw = arena.IsAlive(inputNode) ? arena.GetText(inputNode) : null;
+            if (TryParseDecimal(raw, out decimal parsed))
+            {
+                decimal clamped = Clamp(parsed, minimum, maximum);
+                lastValid = clamped;
+                setValue(clamped);
+                return;
+            }
+
+            decimal fallback = Clamp(lastValid, minimum, maximum);
+            setValue(fallback);
+            if (arena.IsAlive(inputNode))
+            {
+                arena.SetText(inputNode, FormatNumber(fallback, formatString));
+            }
+        }
+
+        arena.AddEventListener(inputNode, EventKind.TextInput, OnTextInput, useCapture: true);
+        arena.AddEventListener(inputNode, EventKind.KeyDown, OnKeyDown);
+        arena.AddEventListener(inputNode, EventKind.Blur, OnBlur);
+
+        return new ActionDisposable(() =>
+        {
+            if (!arena.IsAlive(inputNode))
+            {
+                return;
+            }
+            arena.RemoveEventListener(inputNode, EventKind.TextInput, OnTextInput, useCapture: true);
+            arena.RemoveEventListener(inputNode, EventKind.KeyDown, OnKeyDown);
+            arena.RemoveEventListener(inputNode, EventKind.Blur, OnBlur);
+        });
     }
 
-    private static void OnLostFocus(object? sender, RoutedEventArgs e)
+    private static string FormatNumber(decimal value, string? formatString)
     {
-        if (sender is not NumericUpDown box || box.Value is not null)
-        {
-            return;
-        }
-
-        // SetCurrentValue 而不是直接赋值:直接赋值写的是本地值,优先级高过绑定,
-        // 会把这个框和视图模型的双向绑定就地掐断,此后改设置再也传不回去。
-        LastValid.TryGetValue(box, out LastValidValue? last);
-        decimal fallback = last?.Value ?? 0m;
-        box.SetCurrentValue(NumericUpDown.ValueProperty,
-                            box.Minimum <= box.Maximum ? Math.Clamp(fallback, box.Minimum, box.Maximum) : fallback);
-    }
-
-    private static string Display(NumericUpDown box, decimal value)
-    {
-        if (string.IsNullOrEmpty(box.FormatString))
+        if (string.IsNullOrEmpty(formatString))
         {
             return value.ToString(CultureInfo.CurrentCulture);
         }
         try
         {
-            return value.ToString(box.FormatString, CultureInfo.CurrentCulture);
+            return value.ToString(formatString, CultureInfo.CurrentCulture);
         }
         catch (FormatException)
         {
-            // FormatString 是可以从 XAML 随便写的字符串;它不合法时提示文案照样得出得来。
             return value.ToString(CultureInfo.CurrentCulture);
         }
-    }
-
-    private sealed class LastValidValue
-    {
-        internal decimal Value { get; set; }
     }
 }

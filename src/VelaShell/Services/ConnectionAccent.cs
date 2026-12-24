@@ -1,5 +1,6 @@
-using Avalonia.Media;
+using VelaShell.Controls.Controls;
 using VelaShell.Core.Models;
+using WowUI.Style;
 
 namespace VelaShell.Services;
 
@@ -9,71 +10,51 @@ namespace VelaShell.Services;
 /// 哪台服务器"可以靠余光辨认,防止多标签时误操作别的服务器。
 /// </summary>
 /// <remarks>
-/// 色板取自当前主题的 <c>VelaAccentPalette0..7</c> 令牌(由种子色派生,见
-/// <c>ThemeTokenApplier</c>)。原先这里写死八个 Dracula 色值,切到 Sakura /
-/// GitHub Light 这类亮色主题后整条标签强调条都是外来色,而且绕过了
-/// <c>UiThemeCatalogTests</c> 的对比度把关。
-/// <para>
-/// **同一会话在不同主题下会得到不同颜色** —— 这是期望行为:哈希决定的是"第几号色",
-/// 具体是什么色由主题说了算。跨启动的稳定性(同一配置永远是同一号)不变。
-/// </para>
+/// 色板取自当前主题的 <c>VelaAccentPalette0..7</c> 令牌（由种子色派生，见 <see cref="ThemeTokenApplier" />）。
 /// </remarks>
 public static class ConnectionAccent
 {
     /// <summary>色板容量;与 <c>VelaAccentPalette0..7</c> 一一对应。</summary>
     private const int PaletteSize = 8;
 
-    // 拿不到应用资源时(无头单元测试、设计器)的兜底色板,与 VelaTokens.axaml 的
-    // 暗色默认值保持一致。
-    private static readonly Color[] Fallback =
+    private static readonly ColorRgba[] Fallback =
     [
-        Color.Parse("#8BE9FD"), // cyan
-        Color.Parse("#50FA7B"), // green
-        Color.Parse("#FFB86C"), // orange
-        Color.Parse("#FF79C6"), // pink
-        Color.Parse("#BD93F9"), // purple
-        Color.Parse("#F1FA8C"), // yellow
-        Color.Parse("#FF5555"), // red
-        Color.Parse("#6FA8FF")  // blue
+        new(0x8B, 0xE9, 0xFD), // cyan
+        new(0x50, 0xFA, 0x7B), // green
+        new(0xFF, 0xB8, 0x6C), // orange
+        new(0xFF, 0x79, 0xC6), // pink
+        new(0xBD, 0x93, 0xF9), // purple
+        new(0xF1, 0xFA, 0x8C), // yellow
+        new(0xFF, 0x55, 0x55), // red
+        new(0x6F, 0xA8, 0xFF), // blue
     ];
 
-    /// <summary>返回该配置的标识色画刷(FNV-1a 哈希 Guid 字节,跨启动稳定)。</summary>
-    /// <param name="profileId">连接配置标识。</param>
-    /// <returns>该配置对应的强调色画刷。</returns>
-    public static IBrush BrushFor(Guid profileId) => BrushForIndex(IndexFor(profileId));
+    /// <summary>返回该配置的标识色(FNV-1a 哈希 Guid 字节,跨启动稳定)。</summary>
+    public static ColorRgba ColorFor(Guid profileId) => ColorForIndex(IndexFor(profileId));
 
-    /// <summary>
-    /// 返回该配置的标识色画刷:用户在配置里指定了颜色就用它,否则按 id 自动配色。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 自动配色保证的是「同一批机器颜色各不相同」,而运维要的恰恰相反 ——
-    /// 「所有生产机都是红的、所有测试机都是绿的」。两个目标没法用同一套规则同时满足,
-    /// 所以显式指定优先,没指定才自动。
-    /// </para>
-    /// <para>
-    /// 认不出的色值当作没指定:配置文件是可以手改的,一个写错的颜色不该让标签变成透明。
-    /// </para>
-    /// </remarks>
-    /// <param name="profile">连接配置;null 时退回自动配色也无从谈起,返回 0 号色。</param>
-    /// <returns>强调色画刷。</returns>
-    public static IBrush BrushForProfile(SessionProfile? profile)
+    /// <summary><see cref="ColorFor" /> 的兼容别名。</summary>
+    public static ColorRgba BrushFor(Guid profileId) => ColorFor(profileId);
+
+    /// <summary>返回该配置的标识色:用户在配置里指定了颜色就用它,否则按 id 自动配色。</summary>
+    /// <param name="profile">连接配置;null 时返回 0 号色。</param>
+    public static ColorRgba ColorForProfile(SessionProfile? profile)
     {
         if (profile is null)
         {
-            return BrushForIndex(0);
+            return ColorForIndex(0);
         }
         if (SessionTerminalSettings.TabColor(profile) is { } hex
-            && Color.TryParse(hex, out Color chosen))
+            && ColorHex.TryParseHex(hex, out ColorRgba chosen))
         {
-            return new SolidColorBrush(chosen);
+            return chosen;
         }
-        return BrushFor(profile.Id);
+        return ColorFor(profile.Id);
     }
 
+    /// <summary><see cref="ColorForProfile" /> 的兼容别名。</summary>
+    public static ColorRgba BrushForProfile(SessionProfile? profile) => ColorForProfile(profile);
+
     /// <summary>返回该配置在色板中的序号(0..7)。</summary>
-    /// <param name="profileId">连接配置标识。</param>
-    /// <returns>色板序号。</returns>
     public static int IndexFor(Guid profileId)
     {
         uint hash = 2166136261;
@@ -84,27 +65,24 @@ public static class ConnectionAccent
         return (int)(hash % PaletteSize);
     }
 
-    /// <summary>
-    /// 当前主题的整张色板(8 色)。取色器没给专用色板时用它 —— 挑出来的颜色与自动配色同一家族,
-    /// 换主题后挑过的颜色虽然不跟着变,但挑的那一刻是协调的。
-    /// </summary>
-    /// <returns>按序号排列的 8 个颜色。</returns>
-    public static IReadOnlyList<Color> PaletteColors()
+    /// <summary>当前主题的整张色板(8 色)。</summary>
+    public static IReadOnlyList<ColorRgba> PaletteColors()
     {
-        var colors = new Color[PaletteSize];
+        var colors = new ColorRgba[PaletteSize];
         for (int slot = 0; slot < PaletteSize; slot++)
         {
-            colors[slot] = BrushForIndex(slot) is ISolidColorBrush solid ? solid.Color : Fallback[slot];
+            colors[slot] = ColorForIndex(slot);
         }
         return colors;
     }
 
-    /// <summary>按色板序号取画刷(序号越界时按模回绕)。</summary>
-    /// <param name="index">色板序号。</param>
-    /// <returns>对应的强调色画刷。</returns>
-    public static IBrush BrushForIndex(int index)
+    /// <summary>按色板序号取颜色(序号越界时按模回绕)。</summary>
+    public static ColorRgba ColorForIndex(int index)
     {
         int slot = ((index % PaletteSize) + PaletteSize) % PaletteSize;
         return ThemeBrushes.Resolve($"VelaAccentPalette{slot}", Fallback[slot]);
     }
+
+    /// <summary><see cref="ColorForIndex" /> 的兼容别名。</summary>
+    public static ColorRgba BrushForIndex(int index) => ColorForIndex(index);
 }

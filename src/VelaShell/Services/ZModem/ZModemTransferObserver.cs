@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Avalonia.Threading;
 using VelaShell.Core.Models;
 using VelaShell.Core.ZModem;
 using VelaShell.ViewModels;
@@ -34,7 +33,7 @@ internal sealed class ZModemTransferObserver(FileTransferViewModel fileTransfer)
         long? size = item.Size;
         bool isUpload = _isUpload;
 
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             var task = new TransferTask
             {
@@ -64,7 +63,7 @@ internal sealed class ZModemTransferObserver(FileTransferViewModel fileTransfer)
         long? size = item.Size;
         string fileName = item.FileName;
 
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             TransferItemViewModel? vm = _fileTransfer.FindTransfer(id);
             if (vm is null)
@@ -89,7 +88,7 @@ internal sealed class ZModemTransferObserver(FileTransferViewModel fileTransfer)
         long? size = item.Size;
         string fileName = item.FileName;
 
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             TransferItemViewModel? vm = _fileTransfer.FindTransfer(id);
             if (vm is null)
@@ -117,7 +116,7 @@ internal sealed class ZModemTransferObserver(FileTransferViewModel fileTransfer)
         _startedAt.TryRemove(item.Id, out _);
         _lastProgressTick.TryRemove(item.Id, out _);
         Guid id = item.Id;
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             TransferItemViewModel? vm = _fileTransfer.FindTransfer(id);
             if (vm is not null)
@@ -140,7 +139,7 @@ internal sealed class ZModemTransferObserver(FileTransferViewModel fileTransfer)
             ? TransferStatus.Cancelled
             : TransferStatus.Failed;
 
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             foreach (Guid id in ids)
             {

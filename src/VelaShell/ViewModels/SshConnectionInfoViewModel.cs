@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -234,7 +234,7 @@ public sealed class SshConnectionInfoViewModel : ReactiveObject
         await copy(BuildText()).ConfigureAwait(true);
         Copied = true;
         _copyFeedbackReset?.Dispose();
-        _copyFeedbackReset = DispatcherTimer.RunOnce(() => Copied = false, CopyFeedbackDuration);
+        _copyFeedbackReset = VelaUiDispatcher.RunOnce(CopyFeedbackDuration, () => Copied = false);
     }
 
     private static List<ConnectionInfoSection> BuildSections(SshConnectionDetails d)

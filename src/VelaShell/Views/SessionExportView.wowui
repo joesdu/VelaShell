@@ -1,0 +1,257 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<SessionExportResult>
+@stylekey "SessionExportView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionExportView(
+  SessionExportViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-se-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-se-header">
+        <div class="vela-se-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-se-header-icon">
+            <LucideIcon IconKey="Icon.file-down" Size={15d} />
+          </div>
+          <text class="vela-se-title">{TitleText}</text>
+        </div>
+        <button class="vela-se-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-se-scroll">
+        <div class="vela-se-body">
+          <div class="vela-se-summary-card">
+            <text class="vela-se-summary">{SummaryText}</text>
+            @if (HasDependencyNote) {
+              <text class="vela-se-dep-note">{DependencyNote}</text>
+            }
+          </div>
+
+          <div class="vela-se-field">
+            <text class="vela-se-label">{Loc("SessExport_Format")}</text>
+            <ArcSegmentedControl Options={FormatOptions}
+                                 SelectedIndex={FormatIndex}
+                                 Block={true}
+                                 Size={ArcControlSize.Medium}
+                                 OnIndexChange={HandleFormatIndexChange} />
+            <text class="vela-se-hint">{FormatHint}</text>
+          </div>
+
+          @if (IsJson) {
+            <div class="vela-se-secrets-box">
+              <ArcCheckbox Checked={IncludeSecrets}
+                           Disabled={!CanIncludeSecrets}
+                           Label={Loc("SessExport_IncludeSecrets")}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleIncludeSecretsChange} />
+              <text class="vela-se-hint">{SecretsHint}</text>
+
+              @if (ShowPassphraseFields) {
+                <div class="vela-se-pass-fields">
+                  <div class="vela-se-field">
+                    <text class="vela-se-label">{Loc("SessExport_Passphrase")}</text>
+                    <ArcPasswordField Value={PassphraseText}
+                                      Visible={ShowPassphrase}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={HandlePassphraseChange}
+                                      OnVisibleChange={HandleShowPassphraseChange} />
+                  </div>
+                  <div class="vela-se-field">
+                    <text class="vela-se-label">{Loc("SessExport_PassphraseConfirm")}</text>
+                    <ArcPasswordField Value={PassphraseConfirmText}
+                                      Visible={ShowPassphrase}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={HandlePassphraseConfirmChange}
+                                      OnVisibleChange={HandleShowPassphraseChange} />
+                  </div>
+                  <text class="vela-se-hint">{Loc("SessExport_PassphraseHint")}</text>
+                  @if (!string.IsNullOrEmpty(PassphraseError)) {
+                    <text class="vela-se-error">{PassphraseError}</text>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          @if (!string.IsNullOrEmpty(ErrorMessage)) {
+            <text class="vela-se-error">{ErrorMessage}</text>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-se-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={Loc("SessExport_ExportButton")}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Icon={ArcIconName.Download}
+                   Disabled={!CanExport}
+                   OnClick={HandleExport} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-se-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-se-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-se-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-se-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-se-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-se-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-se-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-se-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 14px;
+}
+
+.vela-se-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-se-summary {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-se-dep-note {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-se-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vela-se-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-se-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-se-secrets-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-se-pass-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0px 0px 0px;
+}
+
+.vela-se-error {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-se-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

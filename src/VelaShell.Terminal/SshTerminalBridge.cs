@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Threading.Channels;
-using Avalonia.Threading;
 using VelaShell.Core.Ssh;
+using WowUI.Core;
 
 namespace VelaShell.Terminal;
 
@@ -59,8 +59,11 @@ public class SshTerminalBridge : IAsyncDisposable
     private readonly Lock _pendingLock = new();
     private readonly IShellStreamWrapper _shellStream;
     private readonly ITerminalEmulator _terminal;
+    private readonly IUiDispatcher? _explicitDispatcher;
     private readonly TimeProvider _timeProvider;
     private long _lastInteractiveInputTimestamp;
+    private readonly Lock _gateTimerLock = new();
+    private ITimer? _gateFlushTimer;
     private volatile bool _disposed;
 
     // 连接初始化命令的回显抑制器(静默执行);仅在 UI 线程读写(Arm 与 FlushPending 同线程)。
@@ -84,14 +87,22 @@ public class SshTerminalBridge : IAsyncDisposable
     // 这件事在整条出站路径上无条件成立,不必到处判空。
     private readonly AntiIdleKeeper _antiIdle;
 
-    /// <summary>绑定终端模拟器与 Shell 流,并订阅终端的用户输入事件。</summary>
+    /// <summary>保留原有的时间源参数和默认调度器。</summary>
+    public SshTerminalBridge(ITerminalEmulator terminal, IShellStreamWrapper shellStream, TimeProvider? timeProvider = null)
+        : this(terminal, shellStream, null, timeProvider)
+    {
+    }
+
+    /// <summary>绑定终端模拟器与 Shell 流，并订阅终端的用户输入事件。</summary>
     public SshTerminalBridge(
         ITerminalEmulator terminal,
         IShellStreamWrapper shellStream,
+        IUiDispatcher? dispatcher,
         TimeProvider? timeProvider = null)
     {
         _terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
         _shellStream = shellStream ?? throw new ArgumentNullException(nameof(shellStream));
+        _explicitDispatcher = dispatcher;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _lastInteractiveInputTimestamp = _timeProvider.GetTimestamp();
         _cts = new();
@@ -109,6 +120,24 @@ public class SshTerminalBridge : IAsyncDisposable
 
     private void NoteInteractiveInput() =>
         Interlocked.Exchange(ref _lastInteractiveInputTimestamp, _timeProvider.GetTimestamp());
+
+
+    private IUiDispatcher? ResolveDispatcher() =>
+        _explicitDispatcher
+        ?? (_terminal as Rendering.VelaTerminalControl)?.UiDispatcher
+        ?? (SynchronizationContext.Current as UiSynchronizationContext)?.Dispatcher;
+
+    private void PostToUi(Action action)
+    {
+        if (ResolveDispatcher() is { } dispatcher)
+        {
+            dispatcher.Post(action);
+        }
+        else
+        {
+            ThreadPool.QueueUserWorkItem(static state => ((Action)state!)(), action);
+        }
+    }
 
     /// <summary>停止读循环、退订输入事件并释放 Shell 流与取消源(可安全重复调用)。</summary>
     /// <remarks>
@@ -135,6 +164,7 @@ public class SshTerminalBridge : IAsyncDisposable
 
         // 防空闲的闹钟第一个停:它在线程池上跑,晚一步就可能往正在拆的流上再送一发。
         _antiIdle.Dispose();
+        DisposeGateFlushTimer();
 
         // 封口写队列:写循环排空残余(_disposed 已置位,只弃不写)后自行退出。
         _writeQueue.Writer.TryComplete();
@@ -344,7 +374,7 @@ public class SshTerminalBridge : IAsyncDisposable
                 // 日志订阅者异常不允许打断收尾。
             }
         }
-        Dispatcher.UIThread.Post(() =>
+        PostToUi(() =>
         {
             if (_disposed)
             {
@@ -544,37 +574,67 @@ public class SshTerminalBridge : IAsyncDisposable
     /// </remarks>
     private void ArmGateFlushTimer()
     {
-        // 定时器与随后的 FeedTerminal 都只能在 UI 线程上做,而武装动作本身可能来自线程池
-        // (注入被推迟到"对端安静"之后,见 RunWhenOutputIdle)。所以先 Post 过去再挂。
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (_disposed)
         {
-            Dispatcher.UIThread.Post(ArmGateFlushTimer);
             return;
         }
         EchoSuppressor? armed = _echoSuppressor;
-        DispatcherTimer.RunOnce(
-            () =>
+        TimeSpan delay = EchoSuppressor.DefaultSwallowWindow + TimeSpan.FromMilliseconds(250);
+        ITimer? previous;
+        lock (_gateTimerLock)
+        {
+            if (_disposed)
             {
-                // 认实例而不是认"有没有抑制器":这几秒里可能又注入了一条命令(用户配的
-                // 启动命令紧随其后),那时 _echoSuppressor 已经是**别人**了,不该被这次定时器收尾。
-                if (_disposed || !ReferenceEquals(_echoSuppressor, armed) || armed is null)
-                {
-                    return;
-                }
-                // ForceFlush 只结束**吞噬**,抑制器随后退回继续剥针 —— 后面还排着
-                // 第二、第三条注入的回显没剥,这里把实例丢掉就等于把它们漏到屏幕上。
-                byte[] pending = armed.ForceFlush();
-                if (armed.Expired)
-                {
-                    _echoSuppressor = null;
-                }
-                if (pending.Length > 0)
-                {
-                    FeedTerminal(pending, pending.Length);
-                }
-            },
-            EchoSuppressor.DefaultSwallowWindow + TimeSpan.FromMilliseconds(250)
-        );
+                return;
+            }
+            previous = _gateFlushTimer;
+            _gateFlushTimer = _timeProvider.CreateTimer(
+                state => OnGateFlushTimerFired((EchoSuppressor?)state),
+                armed,
+                delay,
+                Timeout.InfiniteTimeSpan);
+        }
+        previous?.Dispose();
+    }
+
+    private void OnGateFlushTimerFired(EchoSuppressor? armed)
+    {
+        DisposeGateFlushTimer();
+        if (_disposed || armed is null)
+        {
+            return;
+        }
+        PostToUi(() =>
+        {
+            // 认实例而不是认"有没有抑制器":这几秒里可能又注入了一条命令(用户配的
+            // 启动命令紧随其后),那时 _echoSuppressor 已经是**别人**了,不该被这次定时器收尾。
+            if (_disposed || !ReferenceEquals(_echoSuppressor, armed))
+            {
+                return;
+            }
+            // ForceFlush 只结束**吞噬**,抑制器随后退回继续剥针 —— 后面还排着
+            // 第二、第三条注入的回显没剥,这里把实例丢掉就等于把它们漏到屏幕上。
+            byte[] pending = armed.ForceFlush();
+            if (armed.Expired)
+            {
+                _echoSuppressor = null;
+            }
+            if (pending.Length > 0)
+            {
+                FeedTerminal(pending, pending.Length);
+            }
+        });
+    }
+
+    private void DisposeGateFlushTimer()
+    {
+        ITimer? timer;
+        lock (_gateTimerLock)
+        {
+            timer = _gateFlushTimer;
+            _gateFlushTimer = null;
+        }
+        timer?.Dispose();
     }
 
     /// <summary>
@@ -855,7 +915,7 @@ public class SshTerminalBridge : IAsyncDisposable
         // 最多只调度一次待处理的 UI 刷新;后续分块搭它的便车。
         if (Interlocked.CompareExchange(ref _flushScheduled, 1, 0) == 0)
         {
-            Dispatcher.UIThread.Post(FlushPending);
+            PostToUi(FlushPending);
         }
     }
 
@@ -992,11 +1052,9 @@ public class SshTerminalBridge : IAsyncDisposable
         }
         if (more)
         {
-            // 续帧用 Background 而不是默认的 Normal:Avalonia 的 Render 优先级高于
-            // Background、低于 Normal。用 Normal 续帧会把渲染饿死 —— 界面照样冻住,
-            // 分片就等于白做。用 Background 则是"渲染完这一帧,再解析下一批"。
+            // 续帧投递到下一帧：WowUI UiDispatcher 在当前帧排空快照之外排队，避免把渲染饿死。
             Interlocked.Exchange(ref _flushScheduled, 1);
-            Dispatcher.UIThread.Post(FlushPending, DispatcherPriority.Background);
+            PostToUi(FlushPending);
         }
         byte[]? combinedBuffer = null;
         try

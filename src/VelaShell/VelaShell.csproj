@@ -13,8 +13,8 @@
     <Description>A modern, cross-platform SSH and SFTP client with a GPU-accelerated terminal.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\velashell.ico</ApplicationIcon>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,13 +23,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
-    <!-- 语法高亮定义(AvaloniaEdit 未内置的那几种)。用 EmbeddedResource 而非 AvaloniaResource:
-         HighlightingLoader 要的是普通 Stream,由 Assembly.GetManifestResourceStream 提供。
+    <!-- 静态资源（图标、Logo 等）改为普通嵌入/输出文件，不再依赖 AvaloniaResource。 -->
+    <EmbeddedResource Include="Assets\velashell.ico" LogicalName="VelaShell.Assets.velashell.ico" />
+    <!-- 语法高亮定义。用 EmbeddedResource，由 Assembly.GetManifestResourceStream 提供。
          资源名 = "VelaShell.Syntax.<文件名>",与 SyntaxHighlightingService 里的常量对应。 -->
     <EmbeddedResource Include="Syntax\*.xshd" />
-    <!-- 启动画面的 Logo(见 Splash/SplashResources)。它在 Avalonia 起来之前就要画,读不到
-         avares:// 资源,所以同一张图再以普通嵌入资源编一份(约 95 KB)。 -->
+    <!-- 启动画面的 Logo(见 Splash/SplashResources)。以普通嵌入资源编入(约 95 KB)。 -->
     <EmbeddedResource Include="Assets\velashell.png" LogicalName="VelaShell.Splash.logo.png" />
     <!-- 启动画面「看板娘」样式的插画:只有选了那一套才读,不进程序集 ——
          每次冷启动都要被 Defender 按字节扫一遍的东西,不该为一个可选样式变大。随应用分发成松散文件。 -->
@@ -145,37 +144,18 @@
     暂不做。
   -->
   <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
-    <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;FluentFTP.dll;Avalonia.DesignerSupport.dll;Avalonia.Remote.Protocol.dll" />
-    <PublishReadyToRunExclude Condition="$(RuntimeIdentifier.StartsWith('win-'))" Include="Avalonia.Native.dll;Avalonia.FreeDesktop.dll;Avalonia.FreeDesktop.AtSpi.dll;Tmds.DBus.Protocol.dll" />
-    <PublishReadyToRunExclude Condition="$(RuntimeIdentifier.StartsWith('osx-'))" Include="Avalonia.Win32.dll;Avalonia.Win32.Automation.dll;Avalonia.X11.dll;Avalonia.FreeDesktop.dll;Avalonia.FreeDesktop.AtSpi.dll;Tmds.DBus.Protocol.dll" />
-    <PublishReadyToRunExclude Condition="$(RuntimeIdentifier.StartsWith('linux-'))" Include="Avalonia.Win32.dll;Avalonia.Win32.Automation.dll;Avalonia.Native.dll" />
+    <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;FluentFTP.dll" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
-    <PackageReference Include="Avalonia.AvaloniaEdit" />
-    <PackageReference Include="LiveMarkdown.Avalonia" />
-    <!--
-      DevTools 支持包:**只进非 Release 构建**。
-
-      这个 Condition 一直只写在注释里、从没落到元素上(注释是 Avalonia 模板带来的),于是发行包里
-      一直躺着 3.1 MB 的 AvaloniaUI.DiagnosticsSupport.Avalonia.dll,VelaShell.runtimeconfig.json
-      里的 Avalonia.Diagnostics.Diagnostic.IsEnabled 也一直是 true —— 也就是说 DevTools 在用户
-      手上的版本里是开着的。
-
-      冷启动上的账见下面 PublishReadyToRun 处的注释:未签名程序集装载时要过一遍 Defender,
-      实测约 27.9 ms/MB 外加每文件 ~33.5 ms 的信誉查询,这 3.1 MB 合计 ~120 ms —— 花在一个
-      用户根本用不到的调试面板上。
-
-      本仓库没有任何代码引用 Avalonia.Diagnostics 的 API(它是纯 MSBuild/runtimeconfig 集成),
-      因此摘掉不影响 Release 编译。
-    -->
-    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Condition="'$(Configuration)' != 'Release'" />
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.Compiler" PrivateAssets="all" />
+    <PackageReference Include="WowUI.Lucide.Icons" />
+    <PackageReference Include="WowUI.Mvvm" />
+    <PackageReference Include="WowUI.DevTools" Condition="'$(Configuration)' != 'Release'" />
+    <PackageReference Include="WowUI.HotReload" Condition="'$(Configuration)' != 'Release'" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="ReactiveUI.Avalonia" />
-    <PackageReference Include="ReactiveUI.Binding.Avalonia" />
   </ItemGroup>
 
   <!-- 见 VelaShell.Terminal.csproj 同处注释:签名构建(Release)省略友元声明,非签名构建保留。 -->
@@ -208,6 +188,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\VelaShell.Core\VelaShell.Core.csproj" />
+    <ProjectReference Include="..\VelaShell.Terminal\VelaShell.Terminal.csproj" />
     <ProjectReference Include="..\VelaShell.Presentation\VelaShell.Presentation.csproj" />
     <ProjectReference Include="..\VelaShell.Controls\VelaShell.Controls.csproj" />
     <ProjectReference Include="..\VelaShell.Infrastructure\VelaShell.Infrastructure.csproj" />

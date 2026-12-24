@@ -1,19 +1,23 @@
-using Avalonia.Controls;
-using Avalonia.Threading;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Desktop;
 
 namespace VelaShell.Services;
 
 /// <summary>按实际认证跳管理非模态窗口;通知仅等待 UI 操作,不等待用户验证。</summary>
-public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
+public sealed class TailscaleSshCheckDialogService(Func<WowUIDesktopSession?>? ownerProvider = null)
 {
     private readonly Dictionary<Guid, WaitingWindow> _windows = [];
 
     /// <summary>显示/更新立即返回;结束通知在窗口关闭、取消注册解除后返回。</summary>
-    public async Task HandleAsync(TailscaleSshCheckNotification notification) => await Dispatcher.UIThread.InvokeAsync(() => HandleOnUiAsync(notification));
+    public Task HandleAsync(TailscaleSshCheckNotification notification) =>
+        VelaUiDispatcher.InvokeAsync(async () =>
+        {
+            await HandleOnUiAsync(notification);
+            return true;
+        });
 
     private async Task HandleOnUiAsync(TailscaleSshCheckNotification notification)
     {
@@ -39,15 +43,21 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
         WaitingWindow? waiting = null;
         try
         {
+            WowUIDesktopSession? owner = ownerProvider?.Invoke() ?? VelaUiHost.MainSession;
             if (!TailscaleSshCheckUri.IsAllowed(notification.VerificationUri)
                 || notification.Cancel is not { } cancel
-                || ownerProvider() is not { IsVisible: true } owner)
+                || owner is not { IsClosed: false })
             {
                 throw UiUnavailable();
             }
-            var window = new TailscaleSshCheckView();
-            var vm = new TailscaleSshCheckViewModel(notification.Target, notification.VerificationUri,
-                window.OpenBrowserAsync, window.CopyLinkAsync, () =>
+
+            TailscaleSshCheckView? view = null;
+            var vm = new TailscaleSshCheckViewModel(
+                notification.Target,
+                notification.VerificationUri,
+                static uri => Task.FromResult(VelaUiHost.TryOpenExternalUrl(uri.AbsoluteUri)),
+                static text => VelaUiHost.Clipboard.SetTextAsync(text).AsTask(),
+                () =>
                 {
                     try
                     {
@@ -55,13 +65,16 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
                     }
                     finally
                     {
-                        window.PostClose();
+                        view?.RequestClose();
                     }
-                }, notification.ExpiresAt);
-            waiting = new(window, vm);
+                },
+                notification.ExpiresAt);
+
+            view = new TailscaleSshCheckView(vm);
+            waiting = new(view, vm);
             WaitingWindow entry = waiting;
-            window.DataContext = vm;
-            window.Closed += (_, _) =>
+
+            view.Closed += () =>
             {
                 vm.Complete();
                 entry.Registration.Unregister();
@@ -70,14 +83,25 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
                 {
                     _windows.Remove(notification.AttemptId);
                 }
-                window.DataContext = null;
                 entry.Closed.TrySetResult();
             };
+
             _windows.Add(notification.AttemptId, entry);
-            window.Show(owner);
-            // 回调只投递 UI 操作,不能等待 UI;UI 线程解除注册时也不等待回调。
+            WowUIDesktopSession? session = VelaWindowHost.OpenToolWindow(
+                view,
+                Strings.Get("Ssh_TailscaleCheckTitle"),
+                width: 460,
+                height: 280,
+                minWidth: 380f,
+                minHeight: 220f,
+                owner: owner);
+            if (session is null)
+            {
+                throw UiUnavailable();
+            }
+
             entry.Registration = notification.CancellationToken.Register(() =>
-                Dispatcher.UIThread.Post(entry.Close));
+                VelaUiDispatcher.Post(entry.Close));
             if (notification.CancellationToken.IsCancellationRequested)
             {
                 entry.Close();
@@ -90,10 +114,9 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
                 waiting.ViewModel.Complete();
                 waiting.Registration.Unregister();
                 _windows.Remove(notification.AttemptId);
-                waiting.Window.DataContext = null;
                 try
                 {
-                    waiting.Window.Close();
+                    waiting.View.RequestClose();
                 }
                 catch (Exception)
                 {
@@ -108,9 +131,9 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
     private static VelaSshTailscaleAuthenticationException UiUnavailable() =>
         new(Strings.Get("SshErr_TailscaleCheckUiUnavailable"));
 
-    private sealed class WaitingWindow(TailscaleSshCheckView window, TailscaleSshCheckViewModel viewModel)
+    private sealed class WaitingWindow(TailscaleSshCheckView view, TailscaleSshCheckViewModel viewModel)
     {
-        public TailscaleSshCheckView Window { get; } = window;
+        public TailscaleSshCheckView View { get; } = view;
         public TailscaleSshCheckViewModel ViewModel { get; } = viewModel;
         public CancellationTokenRegistration Registration { get; set; }
         public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -121,7 +144,7 @@ public sealed class TailscaleSshCheckDialogService(Func<Window?> ownerProvider)
             Registration.Unregister();
             if (!Closed.Task.IsCompleted)
             {
-                Window.PostClose();
+                View.RequestClose();
             }
         }
     }

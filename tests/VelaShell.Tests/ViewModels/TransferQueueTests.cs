@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -20,12 +19,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("FileTransfer")]
 public sealed class TransferQueueTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TransferQueueTests).Assembly);
-
     /// <summary>
     /// 一批下载传到第二个文件时连接没了:那一个与后面的都不再去撞,整批挂成一行「已暂停」,
     /// 剩下的两个记在队列里;断线停下的文件行由这一行代表,不留红行。
@@ -595,7 +588,7 @@ public sealed class TransferQueueTests
             new SyncItem(name, "/srv/" + name, false, 100, DateTime.UtcNow, SyncTimePrecision.Unknown));
     });
 
-    private static Task OnUi(Func<Task> body) => _session.RunOnUiAsync(body);
+    private static Task OnUi(Func<Task> body) => ViewModelUiHost.RunOnUiAsync(body);
 
     private sealed class Rig : IDisposable
     {

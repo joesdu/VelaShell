@@ -1,11 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Processes;
 using VelaShell.Core.Resources;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -39,7 +38,8 @@ public sealed class ProcessManagerViewModel : ReactiveObject, IDisposable
     private readonly IRemoteProcessService _service;
     private readonly Guid _sessionId;
     private readonly Dictionary<int, ProcessRowViewModel> _rows = [];
-    private readonly DispatcherTimer? _timer;
+    private IDisposable? _timer;
+    private readonly bool _timerSupported;
     private readonly List<ProcessRowViewModel> _all = [];
     private bool _refreshing;
     private bool _disposed;
@@ -73,12 +73,11 @@ public sealed class ProcessManagerViewModel : ReactiveObject, IDisposable
             .Skip(1)
             .Subscribe(_ => ApplyView());
 
-        // 无 Application 说明跑在无头测试里,不建定时器(与隧道面板同样的守卫)。
-        if (Application.Current is not null)
+        // 无附着 UI 调度器说明跑在无头测试里,不建定时器(与隧道面板同样的守卫)。
+        _timerSupported = VelaUiDispatcher.Current is not null;
+        if (_timerSupported)
         {
-            _timer = new(DispatcherPriority.Background) { Interval = IntervalFor(ProcessRefreshSpeed.Normal) };
-            _timer.Tick += (_, _) => _ = RefreshAsync();
-            _timer.Start();
+            _timer = VelaUiDispatcher.StartPeriodic(IntervalFor(ProcessRefreshSpeed.Normal), () => _ = RefreshAsync());
         }
     }
 
@@ -302,7 +301,8 @@ public sealed class ProcessManagerViewModel : ReactiveObject, IDisposable
             return;
         }
         _disposed = true;
-        _timer?.Stop();
+        _timer?.Dispose();
+        _timer = null;
         _service.ResetBaseline(_sessionId);
     }
 
@@ -630,17 +630,17 @@ public sealed class ProcessManagerViewModel : ReactiveObject, IDisposable
         }
         Speed = speed;
         this.RaisePropertyChanged(nameof(SpeedLabel));
-        if (_timer is null)
+        if (!_timerSupported || _disposed)
         {
             return;
         }
+        _timer?.Dispose();
+        _timer = null;
         if (speed == ProcessRefreshSpeed.Paused)
         {
-            _timer.Stop();
             return;
         }
-        _timer.Interval = IntervalFor(speed);
-        _timer.Start();
+        _timer = VelaUiDispatcher.StartPeriodic(IntervalFor(speed), () => _ = RefreshAsync());
     }
 
     private static TimeSpan IntervalFor(ProcessRefreshSpeed speed) =>

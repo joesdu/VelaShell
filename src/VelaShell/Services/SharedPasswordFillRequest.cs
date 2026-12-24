@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Avalonia.Threading;
 using VelaShell.Core.Data;
 using VelaShell.Terminal;
 using VelaShell.Terminal.Rendering;
@@ -25,7 +24,7 @@ internal sealed class SharedPasswordFillRequest : IDisposable
 
     internal SharedPasswordFillRequest(TerminalTabViewModel tab, Func<bool> isActive)
     {
-        Dispatcher.UIThread.VerifyAccess();
+        VerifyUiAccess();
         _tab = tab;
         _control = (VelaTerminalControl)tab.TerminalEmulator.Control;
         _bridge = tab.Bridge;
@@ -92,13 +91,13 @@ internal sealed class SharedPasswordFillRequest : IDisposable
         // 按入队那一刻算「是不是正在读口令」:封送到 UI 线程时 FillAsync 可能已经回完「已过期」,
         // 那时再收列表,刚写上的说明就跟着没了。
         bool duringFill = Volatile.Read(ref _sending);
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             OnOutboundInput(duringFill);
         }
         else
         {
-            Dispatcher.UIThread.Post(() => OnOutboundInput(duringFill));
+            VelaUiDispatcher.Post(() => OnOutboundInput(duringFill));
         }
     }
 
@@ -140,7 +139,7 @@ internal sealed class SharedPasswordFillRequest : IDisposable
 
     internal async Task<PasswordFillResult> FillAsync(ISharedCredentialRepository repository, Guid id)
     {
-        Dispatcher.UIThread.VerifyAccess();
+        VerifyUiAccess();
         if (_sending || !IsValid)
         {
             return PasswordFillResult.Expired;
@@ -208,6 +207,14 @@ internal sealed class SharedPasswordFillRequest : IDisposable
         finally
         {
             _sending = false;
+        }
+    }
+
+    private static void VerifyUiAccess()
+    {
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException("SharedPasswordFillRequest must be accessed on the UI thread.");
         }
     }
 

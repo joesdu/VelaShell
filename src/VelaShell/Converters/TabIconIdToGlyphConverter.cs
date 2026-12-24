@@ -1,26 +1,18 @@
-using System.Globalization;
-using Avalonia.Data.Converters;
+using VelaShell.Controls.Controls;
 using VelaShell.Core.Models;
 using VelaShell.Services;
 
 namespace VelaShell.Converters;
 
 /// <summary>
-/// 把会话自己挑的标签页图标 id(<see cref="SessionTabIcons" />)换成多色 logo(<c>ColorGlyph</c>)。
+/// 把会话自定义的标签页图标 id（<see cref="SessionTabIcons" />）解析为多色 logo（<see cref="ColorGlyph" />）。
 /// </summary>
-/// <remarks>
-/// 与 <see cref="TabIconIdToGeometryConverter" /> 成对用在同一个 <c>LucideIcon</c> 上:单色字形给几何、这个给 null;
-/// logo 反过来。认不出的 id 两个都给 null,图标不画。
-/// </remarks>
-public sealed class TabIconIdToGlyphConverter : IValueConverter
+public static class TabIconIdToGlyphConverter
 {
-    /// <summary>供在 XAML 中直接使用的共享单例。</summary>
-    public static readonly TabIconIdToGlyphConverter Instance = new();
+    /// <summary>返回 id 对应的多色 logo；空、认不出或为单色字形时返回 null。</summary>
+    public static ColorGlyph? ToGlyph(string? iconId) =>
+        ConnectionIcon.GlyphFor(SessionTabIcons.ResourceKey(iconId));
 
-    /// <summary>返回 id 对应的多色 logo;空、认不出、或那是单色字形时返回 null。</summary>
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        ConnectionIcon.GlyphFor(SessionTabIcons.ResourceKey(value as string));
-
-    /// <summary>反向转换不受支持,始终抛出 <see cref="NotSupportedException" />。</summary>
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    /// <summary><see cref="ToGlyph" /> 的兼容别名。</summary>
+    public static ColorGlyph? Convert(string? iconId) => ToGlyph(iconId);
 }

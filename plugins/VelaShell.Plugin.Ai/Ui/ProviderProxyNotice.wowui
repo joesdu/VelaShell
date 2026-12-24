@@ -1,0 +1,77 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiProviderProxyNotice"
+@using System;
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ProviderProxyNotice(
+  string Title = "",
+  string NoticeText = "",
+  Action<string>? OnOpenLink = null
+) {
+  return (
+    <div class="ai-proxy-notice">
+      <div class="ai-proxy-header">
+        <ArcIcon Name={ArcIconName.Info} Size={14f} />
+        <text class="ai-proxy-title">{Title}</text>
+      </div>
+      <div class="ai-proxy-body">
+        @for (var part in Parts; key: part.Key) {
+          @if (part.Url is not null) {
+            <ArcButton Text={part.Text}
+                       Variant={ArcButtonVariant.Link}
+                       Size={ArcControlSize.Small}
+                       OnClick={() => OpenUrl(part.Url!)} />
+          } @else {
+            <text class="ai-proxy-text">{part.Text}</text>
+          }
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-proxy-notice {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space1};
+  background: {token.InfoSubtle};
+  border-width: {token.EdgeWidth};
+  border-color: {token.Info};
+  border-radius: {token.RadiusControl};
+  color: {token.Foreground};
+}
+
+.ai-proxy-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+  color: {token.Info};
+}
+
+.ai-proxy-title {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-proxy-body {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.ai-proxy-text {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+</style>

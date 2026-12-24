@@ -1,75 +1,261 @@
-using Avalonia;
-using Avalonia.Headless;
-using Avalonia.Themes.Fluent;
-
-// headless UI 测试共用同一条 UI 线程(见下面 HeadlessTestSession 的说明),并行只会让工作项互相等那条线程。
-[assembly: DoNotParallelize]
+using System.Text;
+using VelaShell.Terminal.Emulation;
+using VelaShell.Terminal.Rendering;
+using WowUI.Core;
+using WowUI.Desktop;
+using WowUI.Layout;
+using WowUI.Platform.Abstractions;
+using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.Terminal.Tests;
 
 /// <summary>
-/// 全程序集共用的 headless 会话。
+/// 基于 WowUI 无头管线（<see cref="NodeArena" /> + <see cref="FlexLayoutEngine" /> +
+/// <see cref="RenderFramePipeline" /> + <see cref="HeadlessRenderBackend" />）的终端测试宿主。
+/// 每个测试隔离独立实例，无进程级单例竞态，且覆盖真实的节点挂载、布局、帧管线、焦点、剪贴板与 IME 链路。
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>为什么是每程序集一个,而不是每测试类一个。</b>本项目的 12 个 headless UI 测试类原先
-/// 各自 <c>StartNew</c> + <c>Dispose</c> 一个会话,拆除时偶发在 <c>[ClassCleanup]</c> 里抛
-/// <see cref="NullReferenceException" />。改成全程序集一个之后,建立与拆除各只发生一次,
-/// 命中率大幅下降,顺带也省掉了 11 次 Avalonia 应用启动。各测试类经自己的 <c>Session</c> 属性
-/// 指向本类,故用法不变。
-/// </para>
-/// <para>
-/// <b>但那条 NRE 不是"多个会话互相拆台"。</b>真正的来源在 Avalonia 12.1.2 的
-/// <c>HeadlessUnitTestSession.StartNew</c>:它把 <c>Task.Run</c> 的返回值经闭包变量交给会话
-/// 构造器(源码里那句 <c>task!</c>),写入方是调用线程、读取方是工作线程,中间没有任何同步。
-/// 工作线程读到 null 时,<c>_dispatchTask</c> 就永久为 null,而它只在 <c>Dispose()</c> 的
-/// <c>_dispatchTask.Wait()</c> 处才炸 —— 所有用例照常通过,只有清理红一条,重跑即绿。
-/// 单会话下照样会中(CI job 101499021347 就是本类的 <c>[AssemblyCleanup]</c> 中的招),
-/// 所以 <see cref="Cleanup" /> 必须吞掉这条 NRE。上游 master 至今未修。
-/// </para>
-/// <para>
-/// 注意:headless UI 测试共用同一条 UI 线程,窗口用完必须关,异步准备要放在 Dispatch 体内
-/// (见各测试类)。这条纪律与本会话是否共享无关,但共享之后一处泄漏会影响全程序集,更要守住。
-/// </para>
-/// </remarks>
-[TestClass]
-public static class HeadlessTestSession
+internal sealed class TerminalTestHost : IDisposable
 {
-    private static HeadlessUnitTestSession? _shared;
+    public NodeArena Arena { get; }
+    public NodeId RootNode { get; }
+    public ReactiveScheduler Scheduler { get; }
+    public FlexLayoutEngine Layout { get; }
+    public FocusManager Focus { get; }
+    public UiDispatcher Dispatcher { get; }
+    public InMemoryClipboard Clipboard { get; }
+    public InMemoryImeBridge Ime { get; }
+    public HeadlessRenderBackend Backend { get; }
+    public RenderFramePipeline Pipeline { get; }
+    public VelaTerminalControl Control { get; }
 
-    /// <summary>共用会话;在 <see cref="Init" /> 之后、<see cref="Cleanup" /> 之前有效。</summary>
-    public static HeadlessUnitTestSession Current =>
-        _shared ?? throw new InvalidOperationException(
-            "headless 会话尚未建立 —— [AssemblyInitialize] 没跑到,通常是测试宿主没有加载本程序集的初始化。");
+    public float Width { get; private set; }
+    public float Height { get; private set; }
+    public float Scale { get; set; }
 
-    /// <summary>建立全程序集唯一的 headless 会话。</summary>
-    [AssemblyInitialize]
-    public static void Init(TestContext _) => _shared = HeadlessUnitTestSession.StartNew(typeof(HeadlessTestApp));
-
-    /// <summary>拆除会话。</summary>
-    [AssemblyCleanup]
-    public static void Cleanup()
+    private TerminalTestHost(VelaTerminalControl control, float width, float height, float scale)
     {
-        try
-        {
-            _shared?.Dispose();
-        }
-        catch (NullReferenceException)
-        {
-            // Avalonia StartNew 的竞态,见类型注释第二段:此处炸掉的只是 _dispatchTask.Wait(),
-            // 调度循环已被 Cancel()/CompleteAdding() 停下,吞掉不泄漏任何东西。
-        }
-        _shared = null;
+        Width = width;
+        Height = height;
+        Scale = scale;
+
+        Arena = new NodeArena();
+        Scheduler = new ReactiveScheduler();
+        Layout = new FlexLayoutEngine();
+        Focus = new FocusManager(Arena);
+        Dispatcher = new UiDispatcher();
+        Clipboard = new InMemoryClipboard();
+        Ime = new InMemoryImeBridge();
+        Backend = new HeadlessRenderBackend();
+        Pipeline = new RenderFramePipeline(Arena, Scheduler, Layout, Backend);
+
+        RootNode = Arena.CreateNode(ElementTag.Root, "TestRoot");
+        ref NodeLayoutSpec rootSpec = ref Arena.GetLayoutSpec(RootNode);
+        rootSpec.HasExplicitWidth = true;
+        rootSpec.Width = width;
+        rootSpec.HasExplicitHeight = true;
+        rootSpec.Height = height;
+
+        Control = control;
+        Control.Mount(Arena, RootNode);
+        Control.AttachPipeline(Pipeline, Dispatcher, Clipboard, Ime, Focus, () => Scale);
+        RenderFrame();
     }
-}
 
-/// <summary>headless 测试宿主应用。</summary>
-public class HeadlessTestApp : Application
-{
-    /// <summary>菜单的模板由主题提供:缺了它 MenuItem 无模板、无命中区,真实点击测不了。</summary>
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public static TerminalTestHost Create(
+        VelaTerminalControl? control = null,
+        float width = 640f,
+        float height = 360f,
+        float scale = 1f) =>
+        new(control ?? new VelaTerminalControl(), width, height, scale);
 
-    /// <summary>供 <see cref="HeadlessUnitTestSession" /> 反射调用。</summary>
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<HeadlessTestApp>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    /// <summary>排空调度队列并推进一次渲染帧（若布局发生变化则再收敛一帧）。</summary>
+    public FrameMetrics RenderFrame()
+    {
+        Dispatcher.DrainPending();
+        FrameMetrics metrics = Pipeline.TickFrame(RootNode, Width, Height, Scale);
+        Dispatcher.DrainPending();
+        if (Pipeline.NeedsFrame(RootNode, Width, Height, Scale))
+        {
+            metrics = Pipeline.TickFrame(RootNode, Width, Height, Scale);
+        }
+        return metrics;
+    }
+
+    /// <summary>强制单次渲染帧（不自动二次收敛，便于精确断言单帧计数）。</summary>
+    public FrameMetrics TickSingleFrame()
+    {
+        Dispatcher.DrainPending();
+        return Pipeline.TickFrame(RootNode, Width, Height, Scale);
+    }
+
+    public void Resize(float width, float height)
+    {
+        Width = width;
+        Height = height;
+        ref NodeLayoutSpec rootSpec = ref Arena.GetLayoutSpec(RootNode);
+        rootSpec.Width = width;
+        rootSpec.Height = height;
+        Arena.MarkDirty(RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
+        Control.SetSize(width, height);
+        RenderFrame();
+    }
+
+    public void FeedText(string text)
+    {
+        Control.Feed(Encoding.UTF8.GetBytes(text));
+        RenderFrame();
+    }
+
+    public (float X, float Y) CellPoint(int row, int col) =>
+        (
+            (float)(Control.ContentPadding + Control.GutterForTest.TotalWidth + (col * Control.CellWidthForTest) + 1),
+            (float)(Control.ContentPadding + (row * Control.CellHeightForTest) + 1)
+        );
+
+    public RoutedEvent PointerDown(float x, float y, int button = 0, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1)
+    {
+        NodeId target = ResolveTarget(x, y);
+        var evt = new RoutedEvent(EventKind.PointerDown, target)
+        {
+            PointerX = x,
+            PointerY = y,
+            PointerButton = button,
+            Modifiers = modifiers,
+            ClickCount = clickCount,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public RoutedEvent PointerMove(float x, float y, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        NodeId target = ResolveTarget(x, y);
+        var evt = new RoutedEvent(EventKind.PointerMove, target)
+        {
+            PointerX = x,
+            PointerY = y,
+            Modifiers = modifiers,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public RoutedEvent PointerUp(float x, float y, int button = 0, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        NodeId target = ResolveTarget(x, y);
+        var evt = new RoutedEvent(EventKind.PointerUp, target)
+        {
+            PointerX = x,
+            PointerY = y,
+            PointerButton = button,
+            Modifiers = modifiers,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public void PointerLeave()
+    {
+        var evt = new RoutedEvent(EventKind.PointerLeave, Control.RootNode, bubbles: false, cancelable: false);
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+    }
+
+    public void Click(float x, float y, int button = 0, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        PointerDown(x, y, button, modifiers);
+        PointerUp(x, y, button, modifiers);
+    }
+
+    public void Drag(float fromX, float fromY, float toX, float toY, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        PointerDown(fromX, fromY, 0, modifiers);
+        PointerMove(toX, toY, modifiers);
+        PointerUp(toX, toY, 0, modifiers);
+    }
+
+    public void DragCells((int Row, int Col) from, (int Row, int Col) to, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        (float fx, float fy) = CellPoint(from.Row, from.Col);
+        (float tx, float ty) = CellPoint(to.Row, to.Col);
+        Drag(fx, fy, tx, ty, modifiers);
+    }
+
+    /// <summary>向终端派发滚轮事件：<paramref name="notchesUp" /> &gt; 0 表示向上滚。</summary>
+    public RoutedEvent Wheel(float x, float y, double notchesUp, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        NodeId target = ResolveTarget(x, y);
+        var evt = new RoutedEvent(EventKind.Scroll, target)
+        {
+            PointerX = x,
+            PointerY = y,
+            DeltaY = (float)(-notchesUp * VelaTerminalControl.PixelsPerWheelNotch),
+            Modifiers = modifiers,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public RoutedEvent KeyDown(TerminalKey key, KeyModifiers modifiers = KeyModifiers.None, string? text = null)
+    {
+        var evt = new RoutedEvent(EventKind.KeyDown, Control.RootNode)
+        {
+            KeyCode = (ushort)key,
+            Modifiers = modifiers,
+            Text = text,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public RoutedEvent KeyUp(TerminalKey key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        var evt = new RoutedEvent(EventKind.KeyUp, Control.RootNode)
+        {
+            KeyCode = (ushort)key,
+            Modifiers = modifiers,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    public RoutedEvent TextInput(string text)
+    {
+        var evt = new RoutedEvent(EventKind.TextInput, Control.RootNode)
+        {
+            Text = text,
+            IsIncrementalTextInput = true,
+        };
+        Arena.DispatchEvent(evt);
+        Dispatcher.DrainPending();
+        return evt;
+    }
+
+    private NodeId ResolveTarget(float x, float y)
+    {
+        NodeId captured = Arena.GetPointerCapture(0);
+        if (!captured.IsNone)
+        {
+            return captured;
+        }
+        NodeId hit = Layout.HitTest(Arena, RootNode, x, y);
+        return !hit.IsNone && Arena.IsAlive(hit) ? hit : Control.RootNode;
+    }
+
+    public void Dispose()
+    {
+        if (!Control.RootNode.IsNone && Arena.IsAlive(Control.RootNode))
+        {
+            Control.Unmount(Arena);
+        }
+        Control.Dispose();
+        Backend.Dispose();
+    }
 }

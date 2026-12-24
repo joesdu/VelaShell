@@ -1,0 +1,283 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "FileTransferView"
+@using System;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component FileTransferView(FileTransferViewModel? ViewModel = null) {
+  return (
+    <div class="vela-ft-anchor"
+         style:translateX={PanelOffsetX}
+         style:translateY={PanelOffsetY}
+         onPointerEnter={HandlePointerEnter}
+         onPointerLeave={HandlePointerLeave}
+         onPointerMove={HandleDragPointerMove}
+         onPointerUp={HandleDragPointerUp}
+         onPointerCancel={HandleDragPointerCancel}>
+      @if (IsPanelVisible) {
+        <div class="vela-ft-card">
+          <div class="vela-ft-header" onPointerDown={HandleDragPointerDown}>
+            <div class="vela-ft-title-group">
+              <LucideIcon IconKey="Icon.arrow-up-down" Size={12} Foreground={AccentColor} />
+              <text class="vela-ft-title">{TitleText}</text>
+              @if (PendingCount > 0) {
+                <ArcBadge Count={PendingCount} Status={ArcStatus.Info} Variant={ArcBadgeVariant.Subtle} Pill={true} />
+              }
+            </div>
+            <div class="vela-ft-header-actions">
+              @if (IsBatchActive) {
+                <ArcTooltip Text={CancelRemainingTip} Placement={OverlayPlacement.Top}>
+                  <button class="vela-ft-text-btn" tabindex="0" onClick={HandleCancelAllClick}>
+                    <text class="vela-ft-danger-text">{CancelText}</text>
+                  </button>
+                </ArcTooltip>
+              }
+              <ArcTooltip Text={ClearCompletedText} Placement={OverlayPlacement.Top}>
+                <button class="vela-ft-text-btn" tabindex="0" onClick={HandleClearCompletedClick}>
+                  <text class="vela-ft-muted-btn-text">{ClearCompletedText}</text>
+                </button>
+              </ArcTooltip>
+              <ArcTooltip Text={CollapseTip} Placement={OverlayPlacement.Top}>
+                <button class="vela-ft-icon-btn" tabindex="0" onClick={HandleHidePanelClick}>
+                  <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+            </div>
+          </div>
+
+          @if (IsPreparing) {
+            <div class="vela-ft-preparing">
+              <text class="vela-ft-detail">{PreparingText}</text>
+            </div>
+          }
+
+          @if (PausedBatches.Count > 0) {
+            <ArcScrollArea MaxHeightPx={200f}>
+              <div class="vela-ft-list">
+                @for (var batch in PausedBatches; key: batch.BatchId) {
+                  <div class="vela-ft-row">
+                    <div class="vela-ft-row-head">
+                      <text class="vela-ft-filename">{batch.Title}</text>
+                      <div class="vela-ft-row-actions">
+                        @if (batch.CanResume) {
+                          <ArcTooltip Text={ResumeTip} Placement={OverlayPlacement.Top}>
+                            <ArcButton Text={ResumeText}
+                                       Variant={ArcButtonVariant.Primary}
+                                       Size={ArcControlSize.Small}
+                                       Pill={true}
+                                       OnClick={() => HandleResumePausedClick(batch.BatchId)} />
+                          </ArcTooltip>
+                        }
+                        @if (!batch.IsResuming) {
+                          <ArcTooltip Text={DiscardTip} Placement={OverlayPlacement.Top}>
+                            <button class="vela-ft-text-btn" tabindex="0"
+                                    onClick={() => HandleDiscardPausedClick(batch.BatchId)}>
+                              <text class="vela-ft-danger-text">{DiscardText}</text>
+                            </button>
+                          </ArcTooltip>
+                        }
+                      </div>
+                    </div>
+                    <text class="vela-ft-detail">{batch.Detail}</text>
+                  </div>
+                }
+              </div>
+            </ArcScrollArea>
+          }
+
+          <ArcScrollArea MaxHeightPx={400f}>
+            <div class="vela-ft-list">
+              @for (var item in Transfers; key: item.Id) {
+                <div class="vela-ft-row">
+                  <div class="vela-ft-row-head">
+                    <text class="vela-ft-filename">{item.FileName}</text>
+                    <div class="vela-ft-row-actions">
+                      @if (item.CanRetry) {
+                        <ArcTooltip Text={RetryText} Placement={OverlayPlacement.Top}>
+                          <button class="vela-ft-text-btn" tabindex="0"
+                                  onClick={() => HandleRetryClick(item.Id)}>
+                            <text class="vela-ft-accent-text">{RetryText}</text>
+                          </button>
+                        </ArcTooltip>
+                      }
+                      <text class="vela-ft-progress-text" style:color={GetStatusColor(item)}>{item.ProgressText}</text>
+                      @if (item.CanCancel) {
+                        <ArcTooltip Text={CancelItemTip} Placement={OverlayPlacement.Top}>
+                          <button class="vela-ft-icon-btn" tabindex="0" onClick={() => HandleCancelItemClick(item.Id)}>
+                            <LucideIcon IconKey="Icon.x" Size={11} Foreground={TertiaryColor} />
+                          </button>
+                        </ArcTooltip>
+                      }
+                    </div>
+                  </div>
+                  <ArcProgress Value={(float)item.Progress}
+                               Max={100f}
+                               Status={GetProgressStatus(item)}
+                               ShowLabel={false}
+                               Size={ArcControlSize.Small} />
+                  <ArcTooltip Text={item.InfoLine} Placement={OverlayPlacement.Bottom}>
+                    <text class="vela-ft-detail">{item.InfoLine}</text>
+                  </ArcTooltip>
+                </div>
+              }
+            </div>
+          </ArcScrollArea>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-ft-anchor {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-ft-card {
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-ft-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-ft-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-ft-title {
+  color: {token.Foreground};
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-ft-header-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-ft-text-btn {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  background: transparent;
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-ft-muted-btn-text {
+  color: {token.TextMuted};
+  font-size: 10px;
+}
+
+.vela-ft-danger-text {
+  color: {token.Danger};
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-ft-accent-text {
+  color: {token.Accent};
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-ft-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-ft-preparing {
+  display: flex;
+  padding: 8px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-ft-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-ft-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px 8px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-ft-row-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-ft-filename {
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+  color: {token.Foreground};
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-ft-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-ft-progress-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-ft-detail {
+  color: {token.TextMuted};
+  font-size: 10px;
+  overflow: hidden;
+}
+</style>

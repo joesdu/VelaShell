@@ -1,36 +1,29 @@
 # VelaShell.Controls
 
-> 可复用控件库 + 设计 Token —— 应用的视觉基元与主题基础设施。
+> 基于 WowUI + ArcDesign 的可复用控件库、矢量图标目录与强类型设计令牌系统。
 
-`VelaShell.Controls` 提供跨视图复用的自定义 Avalonia 控件，以及**设计 Token 化**的资源字典（颜色、间距、字体、图标）。它让全应用的外观从单一来源驱动，杜绝硬编码颜色，从而支持深色/浅色/系统主题与品牌定制的运行时切换。它是纯控件层，不引用任何其他 VelaShell 项目。
-
-> 目前重心在 **Token 与图标基建**：控件本体只有图标与资源监视用的几个绘制控件，业务性视图（状态栏、标签条、面板等）仍在应用入口项目 `VelaShell` 内以 XAML 组合实现，引用本项目的 Token 与图标。设计稿要求的逐帧自定义控件库仍是持续演进方向（见 `velashell-docs zh/host/架构设计.md` §6）。
+`VelaShell.Controls` 提供跨视图复用的 WowUI `WowComponent` 控件、静态矢量图标与品牌 logo 目录、内置 Cascadia Mono 字体注册辅助，以及从 `VelaShell.Core` 的 `UiThemePalette` 派生的强类型主题令牌与 ArcDesign 桥接层。
 
 ## 🗂️ 目录结构
 
 | 路径 | 职责 |
 |------|------|
-| `Controls/LucideIcon.cs` | Lucide 图标控件：按名称从 `Icons.axaml` 取几何路径渲染矢量图标，随主题着色。 |
-| `Controls/TimeSeriesChart.cs` | 时序图：定长滚动窗口（默认 60 采样点）的「面积 + 折线」，支持多曲线叠加与上下行镜像；每条曲线是 `ChartSeries` 子元素（必须进可视树，否则 DataContext 与 DynamicResource 都解析不到）。 |
-| `Controls/UsageHeatGrid.cs` | 逻辑处理器热力网格：一次 Render 画完全部格子（128 核以上不逐格建控件），五级色阶、自适应列数、可点选；高度随行数增长，外套 ScrollViewer 即得滚动。 |
-| `Controls/MeterBar.cs` | 容量 / 占用条：圆角轨道 + 填充，按 >70% / >90% 阈值自动转警告与危险色。 |
-| `Controls/ColorSpectrumPad.cs` `Controls/HueStrip.cs` | 取色器的两个绘制零件：饱和度 / 明度面板与色相条。拖动只改值、松手才发 `Committed`；方向键可调。宿主的 `ColorPickerField` 把它们组装成浮层。 |
-| `Controls/ColorHex.cs` | 十六进制色值与 `Color` 互转：读入认 `#RGB` / `#RRGGBB` / `#AARRGGBB`（不认颜色名），写出一律大写 `#RRGGBB`。 |
-| `Themes/VelaTokens.axaml` `VelaShellTokens.axaml` | **设计 Token 定义**：颜色、间距、圆角、字体等语义化资源，主题切换的单一真源。 |
-| `Themes/Icons.axaml` | 图标几何路径资源字典（Lucide，stroke 2 / 24×24 viewBox）。 |
-| `Assets/Fonts/` | **内置字体**（随程序分发，三平台一致渲染，SIL OFL 1.1）：Cascadia Mono 四静态字重，终端默认字体。刻意不用连字版 —— 本终端按格钉排，连字无法正确呈现；CJK 走系统回退。由 `Program.BuildAvaloniaApp` 以 `fonts:VelaShell` 键注册为 `EmbeddedFontCollection`。 |
-| `DependencyInjection/ControlsServiceCollectionExtensions.cs` | 控件相关服务的 DI 注册入口。 |
-| `Properties/AssemblyInfo.cs` | Avalonia 主题程序集元数据。 |
-
-## 🔑 核心思路
-
-- **Token 化设计**：所有视觉常量以语义命名的资源形式集中在 `Themes/*.axaml`，界面引用 Token 而非字面值，实现「改一处、变全局」与运行时换肤。
-- **无硬编码颜色**：控件模板一律绑定 Token，深色/浅色主题只需替换 Token 值集合。
-- **框架级复用**：控件不含业务逻辑，只关注呈现，可被任意 ViewModel/视图消费。
+| `Controls/LucideIcon.cs` | 矢量图标组件：基于 `ElementTag.Path` + `VectorPathTable`，支持 `VelaIcons` 键名、`WowUI.Lucide.Icons`、`VectorPath` 描边/填充及多色 `ColorGlyph`。 |
+| `Controls/ColorGlyph.cs` | 多色品牌 / 系统 logo 矢量图层模型（`VectorPath` + `ColorRgba`），自动保持非正方形视框居中适配。 |
+| `Controls/CircularProgressRing.cs` | 环形进度指示器：使用 `VectorPath.CreateCircleArc` 与合成层旋转动画实现确定态/不确定态进度环。 |
+| `Controls/ColorSpectrumPad.cs` `Controls/HueStrip.cs` | 取色器交互零件：支持 `LinearGradientBrush`（与矢量渐变回退）、指针捕获拖拽、松手触发 `Committed` 以及方向键微调。 |
+| `Controls/ColorHex.cs` | `ColorRgba` 与十六进制色值（`#RGB` / `#RRGGBB` / `#AARRGGBB`）及 HSV 空间的纯数学互转。 |
+| `Controls/MeterBar.cs` | 容量 / 占用条：按 >70% / >90% 阈值自动切换警告色与危险色。 |
+| `Controls/TimeSeriesChart.cs` | 时序图（`TimeSeriesChart` + `ChartSeries`）：滚动窗口面积/折线图，支持多曲线叠加、镜像模式与网格线。 |
+| `Controls/UsageHeatGrid.cs` | 逻辑处理器网格：热力图（5 级色阶合批）与迷你折线双模式、自适应列数、点选切换与文本节点池化复用。 |
+| `Themes/VelaThemeTokens.cs` | 不可变强类型 `VelaThemeTokens` 语义颜色与投影令牌快照，支持按键查找与十六进制字典导出。 |
+| `Themes/VelaThemeBridge.cs` | `UiTheme` / `UiThemePalette` 到 `VelaThemeTokens` 与 `ArcThemeConfig` + `ArcGlobalTokenPatch` 的唯一派生桥接与 WCAG 对比度工具。 |
+| `Themes/VelaThemeState.cs` | 响应式 `VelaThemeState`（`Signal<VelaThemeTokens>`、字体字号阶梯信号与配对 `ArcConfigProvider` 同步）。 |
+| `Themes/VelaIcons.cs` `Themes/VelaTabLogos.cs` | 零反射静态矢量图标目录（115 枚 `Icon.*`）与 35 枚多色品牌 logo 目录（`Icon.logo-*`）。 |
+| `Themes/VelaEmbeddedFonts.cs` `Assets/Fonts/` | 内置 Cascadia Mono 四静态字重嵌入式字体资源及 `FontRegistration` / `FontRegistryOptions` 构造辅助。 |
+| `DependencyInjection/ControlsServiceCollectionExtensions.cs` | 控件与 `VelaThemeState` 的 DI 注册入口。 |
 
 ## 🔗 依赖关系
 
-- **引用**：`Avalonia`、`Avalonia.Themes.Fluent`。**不引用任何其他 VelaShell 项目**（连 `Core` 都不引用）。
-- **被引用**：`VelaShell`（App）。
-
-> 启用 `AvaloniaUseCompiledBindingsByDefault`。测试见 [`tests/VelaShell.Controls.Tests`](../../tests/VelaShell.Controls.Tests)。
+- **引用**：`WowUI.ArcDesign`、`WowUI.Controls`、`WowUI.Hosting`、`WowUI.Lucide.Icons`、`WowUI.Rendering.Abstractions`、`WowUI.Compiler`、`VelaShell.Core`。
+- **被引用**：`VelaShell`（宿主应用）、`VelaShell.Controls.Tests`。

@@ -1,0 +1,80 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "EmptyWorkspaceView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component EmptyWorkspaceView() {
+  return (
+    <div class="launch">
+      <text class="launch-hint" style:font-family={Theme.UiMonoFontFamily.Value} style:font-size={Theme.FontSize10}>{Hint}</text>
+      <div class="launch-row">
+        <button class="launch-action launch-new" tabindex="0" onClick={NewConnection}>
+          <LucideIcon IconKey="Icon.plus" Size={13} Foreground={Colors.AccentForeground} />
+          <text class="launch-name" style:font-size={Theme.FontSize11}>{NewConnectionLabel}</text>
+        </button>
+        @if (HasLocalShells) {
+          <button class="launch-action launch-default" tabindex="0" onClick={OpenDefault}>
+            <LucideIcon IconKey="Icon.terminal" Size={13} Foreground={Colors.Accent} />
+            <text class="launch-name" style:font-size={Theme.FontSize11}>{DefaultLabel}</text>
+          </button>
+        }
+      </div>
+      @if (Alternatives.Count > 0) {
+        <div class="launch-row launch-others">
+          @for (var shell in Alternatives; key: shell.Name) {
+            <button class="launch-action" tabindex="0" onClick={() => OpenShell(shell)}>
+              <LucideIcon IconKey="Icon.terminal" Size={13} Foreground={Colors.TextMuted} />
+              <text class="launch-name" style:font-size={Theme.FontSize11}>{shell.Name}</text>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+}
+.launch-hint {
+  color: {token.TextMuted};
+  opacity: 0.75;
+  text-align: center;
+}
+.launch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.launch-others { gap: 6px; }
+.launch-action {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  height: 28px;
+  padding: 0px 12px;
+  gap: 6px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextSecondary};
+  &:hover { background: {token.ControlTrackHover}; }
+  &:focus-visible { border-color: {token.Accent}; border-width: 1px; }
+}
+.launch-new { background: {token.AccentSubtle}; color: {token.Accent}; }
+.launch-default { border-width: 1px; border-color: {token.Border}; }
+.launch-name { white-space: nowrap; }
+</style>

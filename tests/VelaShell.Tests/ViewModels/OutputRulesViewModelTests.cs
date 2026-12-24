@@ -187,7 +187,7 @@ public sealed class OutputRulesViewModelTests
 
         palette[1] = "#123456";
         vm.RebuildPalette();
-        Assert.AreEqual("#ff123456", vm.PaletteChoices[2].Swatch!.ToString()!.ToLowerInvariant());
+        Assert.AreEqual("#123456", VelaShell.Controls.Controls.ColorHex.ToHex(vm.PaletteChoices[2].Swatch!.Value).ToLowerInvariant());
     }
 
     [TestMethod]

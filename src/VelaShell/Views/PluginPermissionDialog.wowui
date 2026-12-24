@@ -1,0 +1,176 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<PluginPermissionDecision?>
+@stylekey "PluginPermissionDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Infrastructure.Plugins;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component PluginPermissionDialog(
+  string DialogTitle = "",
+  string Message = "",
+  string Preview = "",
+  string IconKey = "Icon.terminal",
+  bool UploadOnly = false,
+  bool DownloadOnly = false
+) {
+  return (
+    <div class="vela-perm-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-perm-header" onPointerDown={BeginHeaderDrag}>
+        <div class="vela-perm-header-icon">
+          <LucideIcon IconKey={IconKey} Size={15d} />
+        </div>
+        <text class="vela-perm-title">{DialogTitle}</text>
+      </div>
+
+      <div class="vela-perm-body">
+        <scroll-view class="vela-perm-msg-scroll">
+          <text class="vela-perm-msg">{Message}</text>
+        </scroll-view>
+        <div class="vela-perm-preview-box">
+          <scroll-view class="vela-perm-preview-scroll">
+            <text class="vela-perm-preview">{Preview}</text>
+          </scroll-view>
+        </div>
+      </div>
+
+      <div class="vela-perm-footer">
+        <ArcButton Text={Loc("PluginPerm_Deny")}
+                   Variant={ArcButtonVariant.Danger}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleDeny} />
+        <div class="vela-perm-footer-right">
+          <ArcButton Text={OnceButtonLabel}
+                     Variant={UploadOnly ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleAllowOnce} />
+          @if (!UploadOnly) {
+            <ArcButton Text={Loc("PluginPerm_AllowSession")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleAllowSession} />
+            <ArcButton Text={Loc("PluginPerm_AllowAlways")}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleAllowAlways} />
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-perm-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-perm-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  gap: 10px;
+  padding: 0px 20px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-perm-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-perm-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-perm-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 16px 20px;
+  gap: 10px;
+}
+
+.vela-perm-msg-scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: 120px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.vela-perm-msg {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-perm-preview-box {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 72px;
+  max-height: 240px;
+  padding: 8px 10px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  overflow: hidden;
+}
+
+.vela-perm-preview-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: auto;
+}
+
+.vela-perm-preview {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Foreground};
+}
+
+.vela-perm-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-perm-footer-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

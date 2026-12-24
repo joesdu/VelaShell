@@ -1,381 +1,290 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
+using VelaShell.Services;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Views;
 
 /// <summary>
-/// 给 <see cref="ListBox" /> 加上资源管理器式的框选:按住左键拖出矩形,划过的行成片选中。
-/// <para>
-/// 几何在 <see cref="MarqueeSelectionMath" /> 与(格子面板的)<see cref="TileGridMath" />(都可脱离 UI 单测),这里只管接线:指针事件、
-/// 矩形绘制、选中集同步、拖出边界时的自动滚动。
-/// </para>
-/// <para>
-/// <b>能不能从按下位置起框</b>由每次按下的 start policy 决定。双栏拖放只占用
-/// XAML 明确标记的 bounded <c>dnd-surface</c>,行和列的其它空白始终留给框选。
-/// </para>
+/// 给 WowUI 文件列表加上资源管理器式的矩形框选:按住左键拖出矩形,划过的行成片选中。
+/// 几何计算委托给 <see cref="MarqueeSelectionMath" /> 与 <see cref="TileGridMath" />。
 /// </summary>
-internal sealed class MarqueeSelection
+internal sealed class MarqueeSelection : IDisposable
 {
-    /// <summary>升级成框选所需的拖动距离,低于此距离仍按普通点击处理。</summary>
-    private const double Threshold = 4;
+    private const float Threshold = 4f;
+    private const double FallbackRowHeight = 28d;
 
-    /// <summary>取不到实测行高时的兜底值。</summary>
-    private const double FallbackRowHeight = 24;
+    private static readonly ushort ClsDndSurface = CssAtomRegistry.Intern("dnd-surface");
 
-    private readonly ListBox _list;
-    private readonly Border _overlay;
-    private readonly Func<object, bool> _canSelect;
-    private readonly Func<PointerPressedEventArgs, bool> _canStart;
-    private readonly List<object> _baseSelection = [];
-    private readonly List<object> _pressSelection = [];
+    private readonly NodeArena _arena;
+    private readonly NodeId _listNode;
+    private readonly NodeId _overlayNode;
+    private readonly Func<int> _itemCount;
+    private readonly Func<double> _rowHeight;
+    private readonly Func<double> _scrollOffsetY;
+    private readonly Action<double>? _setScrollOffsetY;
+    private readonly Func<double>? _maxScrollOffsetY;
+    private readonly Func<IReadOnlyList<int>, bool, IReadOnlyList<int>>? _customSweep;
+    private readonly Action<IReadOnlyList<int>, bool> _applySelection;
+    private readonly Func<RoutedEvent, bool> _canStart;
 
     private bool _pointerDown;
     private bool _active;
-    private Point _origin;
-    private double _originOffset;
-
-    /// <summary>按下时面板左上角在列表坐标里的位置(格子面板用,见 <see cref="SweptIndices" />)。</summary>
-    private Point _panelOrigin;
-
-    private DispatcherTimer? _autoScroll;
+    private bool _additive;
+    private float _originX;
+    private float _originY;
+    private double _originScrollY;
+    private float _lastPointerX;
+    private float _lastPointerY;
     private double _autoScrollDelta;
-
-    /// <summary>
-    /// 自动滚动期间的当前指针位置。必须放字段里让计时器每次读:
-    /// 闭包进去的话指针继续移动时矩形会卡在起框那一刻不再跟手。
-    /// </summary>
-    private Point _autoScrollPointer;
+    private IDisposable? _autoScrollTimer;
+    private bool _disposed;
 
     private MarqueeSelection(
-        ListBox list,
-        Border overlay,
-        Func<object, bool> canSelect,
-        Func<PointerPressedEventArgs, bool> canStart)
+        NodeArena arena,
+        NodeId listNode,
+        NodeId overlayNode,
+        Func<int> itemCount,
+        Func<double> rowHeight,
+        Func<double> scrollOffsetY,
+        Action<double>? setScrollOffsetY,
+        Func<double>? maxScrollOffsetY,
+        Action<IReadOnlyList<int>, bool> applySelection,
+        Func<RoutedEvent, bool> canStart,
+        Func<IReadOnlyList<int>, bool, IReadOnlyList<int>>? customSweep = null)
     {
-        _list = list;
-        _overlay = overlay;
-        _canSelect = canSelect;
+        _arena = arena;
+        _listNode = listNode;
+        _overlayNode = overlayNode;
+        _itemCount = itemCount;
+        _rowHeight = rowHeight;
+        _scrollOffsetY = scrollOffsetY;
+        _setScrollOffsetY = setScrollOffsetY;
+        _maxScrollOffsetY = maxScrollOffsetY;
+        _applySelection = applySelection;
         _canStart = canStart;
+        _customSweep = customSweep;
     }
 
-    /// <summary>
-    /// 把框选接到 <paramref name="list" /> 上,矩形画在 <paramref name="overlay" />
-    /// (需与列表同处一个 Panel、<c>IsHitTestVisible=False</c>)。
-    /// </summary>
-    /// <param name="list">接收框选指针事件的列表。</param>
-    /// <param name="overlay">绘制框选矩形的覆盖层。</param>
-    /// <param name="canSelect">哪些数据项可以被框中(用来排除合成的 ".." 行)。</param>
-    /// <param name="canStart">按下位置是否属于框选手势;每次按下都会重新判断。</param>
+    /// <summary>当前是否处于激活的框选拖动状态。</summary>
+    public bool IsActive => _active;
+
+    /// <summary>将框选控制器挂接到指定的 WowUI 列表节点和矩形覆盖层节点上。</summary>
     public static MarqueeSelection Attach(
-        ListBox list,
-        Border overlay,
-        Func<object, bool> canSelect,
-        Func<PointerPressedEventArgs, bool> canStart
-    )
+        NodeArena arena,
+        NodeId listNode,
+        NodeId overlayNode,
+        Func<int> itemCount,
+        Func<double> rowHeight,
+        Func<double> scrollOffsetY,
+        Action<IReadOnlyList<int>, bool> applySelection,
+        Func<RoutedEvent, bool> canStart,
+        Action<double>? setScrollOffsetY = null,
+        Func<double>? maxScrollOffsetY = null)
     {
-        var marquee = new MarqueeSelection(list, overlay, canSelect, canStart);
+        ArgumentNullException.ThrowIfNull(arena);
+        ArgumentNullException.ThrowIfNull(itemCount);
+        ArgumentNullException.ThrowIfNull(rowHeight);
+        ArgumentNullException.ThrowIfNull(scrollOffsetY);
+        ArgumentNullException.ThrowIfNull(applySelection);
+        ArgumentNullException.ThrowIfNull(canStart);
 
-        // ListBoxItem mutates selection during its tunnel/bubble route. Snapshot before
-        // that happens so Ctrl-marquee is additive to the selection at mouse-down time.
-        list.AddHandler(InputElement.PointerPressedEvent, marquee.OnPointerPressedPreview, RoutingStrategies.Tunnel, true);
-        // handledEventsToo 是必须的:ListBoxItem 会把 PointerPressed 标记为已处理
-        // (它要用这一下做选中),不带这个标志就永远收不到按下,框选无从起头。
-        list.AddHandler(InputElement.PointerPressedEvent, marquee.OnPointerPressed, RoutingStrategies.Bubble, true);
-        list.AddHandler(InputElement.PointerMovedEvent, marquee.OnPointerMoved, RoutingStrategies.Bubble, true);
-        list.AddHandler(InputElement.PointerReleasedEvent, marquee.OnPointerReleased, RoutingStrategies.Bubble, true);
+        var marquee = new MarqueeSelection(
+            arena,
+            listNode,
+            overlayNode,
+            itemCount,
+            rowHeight,
+            scrollOffsetY,
+            setScrollOffsetY,
+            maxScrollOffsetY,
+            applySelection,
+            canStart);
 
-        // 捕获被系统抢走(切窗口、拖出窗体)时也要收摊,否则矩形留在屏幕上、计时器空转。
-        list.PointerCaptureLost += (_, _) => marquee.End();
+        arena.AddEventListener(listNode, EventKind.PointerDown, marquee.OnPointerDown);
+        arena.AddEventListener(listNode, EventKind.PointerMove, marquee.OnPointerMove);
+        arena.AddEventListener(listNode, EventKind.PointerUp, marquee.OnPointerUp);
+        arena.AddEventListener(listNode, EventKind.PointerCancel, marquee.OnPointerCancel);
         return marquee;
     }
 
-    /// <summary>收起框选:停自动滚动、藏掉矩形。重复调用无害。</summary>
+    /// <summary>判断目标节点或其祖先是否标记了 <c>dnd-surface</c> 类(用于区分跨栏拖放与空白框选)。</summary>
+    internal static bool IsDndSurface(NodeArena? arena, NodeId target)
+    {
+        if (arena is null || target.IsNone || !arena.IsAlive(target))
+        {
+            return false;
+        }
+        NodeId cur = target;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (arena.HasClass(cur, ClsDndSurface))
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
+    }
+
+    /// <summary>收起框选:停自动滚动、隐藏矩形。</summary>
     public void End()
     {
         _pointerDown = false;
         _active = false;
         StopAutoScroll();
-        _overlay.IsVisible = false;
+        HideOverlay();
     }
 
-    private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    /// <inheritdoc />
+    public void Dispose()
     {
-        if (!e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed)
+        if (_disposed)
         {
             return;
         }
-        if (IsWithinScrollBar(e.Source))
+        _disposed = true;
+        End();
+        if (_arena.IsAlive(_listNode))
+        {
+            _arena.RemoveEventListener(_listNode, EventKind.PointerDown, OnPointerDown);
+            _arena.RemoveEventListener(_listNode, EventKind.PointerMove, OnPointerMove);
+            _arena.RemoveEventListener(_listNode, EventKind.PointerUp, OnPointerUp);
+            _arena.RemoveEventListener(_listNode, EventKind.PointerCancel, OnPointerCancel);
+        }
+    }
+
+    private void OnPointerDown(RoutedEvent e)
+    {
+        if (e.PointerButton != 0 || !_canStart(e))
         {
             return;
         }
-        if (!_canStart(e))
-        {
-            return;
-        }
+        LayoutRect box = _arena.GetBoxModel(_listNode).BorderBox;
         _pointerDown = true;
-        _origin = e.GetPosition(_list);
-        _originOffset = ScrollOffsetY;
-        _panelOrigin = _list.ItemsPanelRoot?.TranslatePoint(default, _list) ?? default;
-        _baseSelection.Clear();
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            _baseSelection.AddRange(_pressSelection);
-        }
+        _active = false;
+        _additive = (e.Modifiers & KeyModifiers.Control) != 0;
+        _originX = e.PointerX - box.X;
+        _originY = e.PointerY - box.Y;
+        _originScrollY = _scrollOffsetY();
+        _lastPointerX = _originX;
+        _lastPointerY = _originY;
     }
 
-    private void OnPointerPressedPreview(object? sender, PointerPressedEventArgs e)
-    {
-        _pressSelection.Clear();
-        if (!e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed
-            || !e.KeyModifiers.HasFlag(KeyModifiers.Control)
-            || _list.SelectedItems is not { } selected)
-        {
-            return;
-        }
-
-        foreach (object? item in selected)
-        {
-            if (item is not null)
-            {
-                _pressSelection.Add(item);
-            }
-        }
-    }
-
-    /// <summary>按下位置是否落在列表自己的滚动条里(含滑块、轨道与两端按钮)。</summary>
-    /// <remarks>
-    /// 滚动条长在 <see cref="ListBox" /> 的模板内,它的 PointerPressed 照样冒泡到列表,
-    /// 而框选是以 handledEventsToo 挂在列表上的 —— 不在这里拦掉,拖滚动条就会顺带拉出一个选区。
-    /// 这不是各视图的 start policy 能表达的事(滚动条在任何面板里都不是框选面),
-    /// 所以拦在公共入口,三处调用方一起受益。
-    /// </remarks>
-    private static bool IsWithinScrollBar(object? source)
-    {
-        for (var current = source as Visual; current is not null; current = current.GetVisualParent())
-        {
-            if (current is ScrollBar)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    internal static bool IsDndSurface(object? source)
-    {
-        for (var current = source as Visual; current is not null; current = current.GetVisualParent())
-        {
-            if (current is Control control && control.Classes.Contains("dnd-surface"))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    internal static bool IsDndSurface(object? source, Visual? hitRoot, Point position)
-    {
-        if (IsDndSurface(source))
-        {
-            return true;
-        }
-
-        if (hitRoot is null)
-        {
-            return false;
-        }
-
-        foreach (Control control in hitRoot.GetVisualDescendants().OfType<Control>())
-        {
-            if (!control.Classes.Contains("dnd-surface") || !control.IsVisible)
-            {
-                continue;
-            }
-
-            Point? topLeft = control.TranslatePoint(new(), hitRoot);
-            if (topLeft is { } point
-                && new Rect(point, control.Bounds.Size).Contains(position))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    private void OnPointerMove(RoutedEvent e)
     {
         if (!_pointerDown)
         {
             return;
         }
-        Point current = e.GetPosition(_list);
+        LayoutRect box = _arena.GetBoxModel(_listNode).BorderBox;
+        float curX = e.PointerX - box.X;
+        float curY = e.PointerY - box.Y;
         if (!_active)
         {
-            if (Math.Abs(current.X - _origin.X) < Threshold && Math.Abs(current.Y - _origin.Y) < Threshold)
+            if (MathF.Abs(curX - _originX) < Threshold && MathF.Abs(curY - _originY) < Threshold)
             {
                 return;
             }
             _active = true;
-            e.Pointer.Capture(_list);
-            _overlay.IsVisible = true;
         }
-        Update(current);
+        _lastPointerX = curX;
+        _lastPointerY = curY;
+        UpdateSelection(box, curX, curY);
 
-        // 拖出上下边界就持续滚动,否则一屏之外的行永远框不到。
-        double overshoot = current.Y < 0
-            ? current.Y
-            : current.Y > _list.Bounds.Height ? current.Y - _list.Bounds.Height : 0;
-        SetAutoScroll(overshoot, current);
+        double overshoot = curY < 0f
+            ? curY
+            : curY > box.Height ? curY - box.Height : 0d;
+        UpdateAutoScroll(overshoot);
     }
 
-    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    private void OnPointerUp(RoutedEvent e)
     {
-        _pointerDown = false;
-        if (!_active)
-        {
-            return;
-        }
+        bool wasActive = _active;
         End();
-        e.Pointer.Capture(null);
-
-        // 框选拖动不该再被当成一次点击落到行上(否则松手瞬间选中集会被那一行顶掉)。
-        e.Handled = true;
-    }
-
-    /// <summary>画出矩形,并把它覆盖到的行同步进选中集。</summary>
-    private void Update(Point current)
-    {
-        double originY = _origin.Y + _originOffset - ScrollOffsetY;
-        double left = Math.Max(Math.Min(_origin.X, current.X), 0);
-        double top = Math.Max(Math.Min(originY, current.Y), 0);
-        double right = Math.Min(Math.Max(_origin.X, current.X), _list.Bounds.Width);
-        double bottom = Math.Min(Math.Max(originY, current.Y), _list.Bounds.Height);
-        _overlay.Margin = new(left, top, 0, 0);
-        _overlay.Width = Math.Max(right - left, 0);
-        _overlay.Height = Math.Max(bottom - top, 0);
-
-        ApplySelection(SweptIndices(current));
-    }
-
-    /// <summary>
-    /// 矩形覆盖到的项下标。命中判定走内容坐标(视口坐标 + 滚动偏移),这样滚动过程中已划过的行不会掉出来。
-    /// </summary>
-    private IEnumerable<int> SweptIndices(Point current)
-    {
-        double scrolled = ScrollOffsetY - _originOffset;
-
-        // 格子面板(上传选择框的图标 / 列表两种视图)横竖都要看:几何由面板按下标给出。
-        // 换算到面板坐标用按下那一刻记下的面板位置加上之后滚过的距离 —— 自动滚动时偏移刚改、
-        // 布局还没跟上,这时去问面板的实时位置拿到的是旧的。
-        if (_list.ItemsPanelRoot is VirtualizingTilePanel tiles)
+        if (wasActive)
         {
-            return tiles.IndicesInRect(
-                new(_origin.X - _panelOrigin.X, _origin.Y - _panelOrigin.Y),
-                new(current.X - _panelOrigin.X, current.Y - _panelOrigin.Y + scrolled));
+            e.PreventDefault();
+            e.StopPropagation();
+        }
+    }
+
+    private void OnPointerCancel(RoutedEvent e) => End();
+
+    private void UpdateSelection(LayoutRect box, float curX, float curY)
+    {
+        double currentScroll = _scrollOffsetY();
+        double originY = _originY + _originScrollY - currentScroll;
+        float left = MathF.Max(MathF.Min(_originX, curX), 0f);
+        float top = MathF.Max(MathF.Min((float)originY, curY), 0f);
+        float right = MathF.Min(MathF.Max(_originX, curX), box.Width);
+        float bottom = MathF.Min(MathF.Max((float)originY, curY), box.Height);
+
+        if (!_overlayNode.IsNone && _arena.IsAlive(_overlayNode))
+        {
+            StyleResolver.SetInlineStyle(_arena, _overlayNode, new StyleDeclaration
+            {
+                Width = MathF.Max(0f, right - left),
+                Height = MathF.Max(0f, bottom - top),
+                TranslateX = left,
+                TranslateY = top,
+                Opacity = 0.22f,
+            });
         }
 
+        double rh = _rowHeight();
+        if (rh <= 0)
+        {
+            rh = FallbackRowHeight;
+        }
         (int first, int last) = MarqueeSelectionMath.RowsInBand(
-            _origin.Y + _originOffset,
-            current.Y + ScrollOffsetY,
-            RowHeight(),
-            _list.ItemCount
-        );
-        return first < 0 ? [] : Enumerable.Range(first, last - first + 1);
+            _originY + _originScrollY,
+            curY + currentScroll,
+            rh,
+            _itemCount());
+
+        int[] indices = first < 0 ? [] : [.. Enumerable.Range(first, last - first + 1)];
+        IReadOnlyList<int> resolved = _customSweep is not null ? _customSweep(indices, _additive) : indices;
+        _applySelection(resolved, _additive);
     }
 
-    private void ApplySelection(IEnumerable<int> indices)
+    private void UpdateAutoScroll(double overshoot)
     {
-        if (_list.SelectedItems is not { } selection)
-        {
-            return;
-        }
-        var swept = new List<object>();
-        foreach (int i in indices)
-        {
-            object? item = _list.ItemsView[i];
-            if (item is not null && _canSelect(item))
-            {
-                swept.Add(item);
-            }
-        }
-        var target = new HashSet<object>(MarqueeSelectionMath.MergeSelection(_baseSelection, swept));
-
-        // 逐项增删而不是清空重建:清空会让绑定过去的选中集合抖动一次,
-        // 列表跟着重画,拖动过程中肉眼可见地闪。
-        for (int i = selection.Count - 1; i >= 0; i--)
-        {
-            if (selection[i] is { } existing && !target.Contains(existing))
-            {
-                selection.RemoveAt(i);
-            }
-        }
-        foreach (object item in target)
-        {
-            if (!selection.Contains(item))
-            {
-                selection.Add(item);
-            }
-        }
-    }
-
-    /// <summary>实测行高(取第一个已实现的容器),取不到时用兜底值。</summary>
-    private double RowHeight()
-    {
-        foreach (Control container in _list.GetRealizedContainers())
-        {
-            if (container.Bounds.Height > 0)
-            {
-                return container.Bounds.Height;
-            }
-        }
-        return FallbackRowHeight;
-    }
-
-    private double ScrollOffsetY => _list.Scroll?.Offset.Y ?? 0;
-
-    private void SetAutoScroll(double overshoot, Point current)
-    {
-        _autoScrollPointer = current;
-        if (overshoot == 0)
+        if (overshoot == 0d || _setScrollOffsetY is null || _maxScrollOffsetY is null)
         {
             StopAutoScroll();
             return;
         }
-
-        // 越界越多滚得越快,但压在一行的量级上,免得一冲到底。
-        _autoScrollDelta = Math.Clamp(overshoot / 2, -RowHeight(), RowHeight());
-        if (_autoScroll is not null)
+        double rh = Math.Max(FallbackRowHeight, _rowHeight());
+        _autoScrollDelta = Math.Clamp(overshoot / 2d, -rh, rh);
+        _autoScrollTimer ??= VelaUiDispatcher.StartPeriodic(TimeSpan.FromMilliseconds(30), () =>
         {
-            return;
-        }
-        _autoScroll = new(TimeSpan.FromMilliseconds(30), DispatcherPriority.Background, (_, _) =>
-        {
-            if (_list.Scroll is not { } scroll)
+            if (!_active || !_arena.IsAlive(_listNode))
             {
+                StopAutoScroll();
                 return;
             }
-            double y = Math.Clamp(
-                scroll.Offset.Y + _autoScrollDelta,
-                0,
-                Math.Max(scroll.Extent.Height - scroll.Viewport.Height, 0)
-            );
-            scroll.Offset = scroll.Offset.WithY(y);
-            Update(_autoScrollPointer);
+            double next = Math.Clamp(_scrollOffsetY() + _autoScrollDelta, 0d, Math.Max(0d, _maxScrollOffsetY()));
+            _setScrollOffsetY(next);
+            UpdateSelection(_arena.GetBoxModel(_listNode).BorderBox, _lastPointerX, _lastPointerY);
         });
-        _autoScroll.Start();
     }
 
     private void StopAutoScroll()
     {
-        _autoScroll?.Stop();
-        _autoScroll = null;
+        _autoScrollTimer?.Dispose();
+        _autoScrollTimer = null;
+    }
+
+    private void HideOverlay()
+    {
+        if (!_overlayNode.IsNone && _arena.IsAlive(_overlayNode))
+        {
+            StyleResolver.SetInlineStyle(_arena, _overlayNode, new StyleDeclaration
+            {
+                Width = 0f,
+                Height = 0f,
+                Opacity = 0f,
+            });
+        }
     }
 }

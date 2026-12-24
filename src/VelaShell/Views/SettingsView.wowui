@@ -1,0 +1,235 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "SettingsView"
+@using System.Collections.Generic;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Services;
+@using VelaShell.Views.Settings;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SettingsView() {
+  return (
+    <div class="set-window" class:set-window-inset={UseWindowInset} onKeyDown={HandleRootKeyDown}>
+      <div class="set-card">
+        <div class="set-root">
+          <div class="set-sidebar">
+            <div class="set-sidebar-header" onPointerDown={BeginHeaderDrag}>
+              <LucideIcon PathData={SettingsIcon} Size={14d} Fill={AccentColor} />
+              <text class="set-sidebar-title">{SettingsTitle}</text>
+            </div>
+            <scroll-view class="set-nav-scroll">
+              <div class="set-nav-list">
+                @for (var item in NavItems; key: item.Index) {
+                  <button class="set-nav-item"
+                          class:set-nav-item-active={item.IsSelected}
+                          tabindex="0"
+                          onClick={() => SelectSectionIndex(item.Index)}>
+                    <LucideIcon PathData={item.Icon} Size={14d} Fill={item.IsSelected ? AccentColor : IconColor} />
+                    <text class="set-nav-label" class:set-nav-label-active={item.IsSelected}>{item.Name}</text>
+                  </button>
+                }
+              </div>
+            </scroll-view>
+          </div>
+
+          <div class="set-main">
+            <scroll-view ref={_contentScrollNode} class="set-content-scroll">
+              <div class="set-content-body">
+                <SettingsPageHost ref={_pageHost} />
+              </div>
+            </scroll-view>
+
+            <div class="set-footer">
+              <ArcButton Text={RestoreDefaultsLabel}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Medium}
+                         OnClick={HandleResetToDefaults} />
+              <div class="set-footer-actions">
+                <ArcButton Text={CancelLabel}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Medium}
+                           OnClick={HandleCancel} />
+                <ArcTooltip Text={SaveSettingsTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Text={SaveLabel}
+                             Variant={ArcButtonVariant.Primary}
+                             Size={ArcControlSize.Medium}
+                             OnClick={HandleSave} />
+                </ArcTooltip>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.set-card {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 0px;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+}
+
+.set-root {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.set-window-inset {
+  padding: 16px;
+}
+
+.set-window-inset .set-card {
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusOuter};
+  box-shadow: {token.ShadowFloating};
+}
+
+.set-window-inset .set-root {
+  border-radius: 7px;
+}
+
+.set-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  flex-shrink: 0;
+  background: {token.SurfaceMuted};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.set-sidebar-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 16px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.set-sidebar-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-nav-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.set-nav-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 9px 8px;
+  gap: 2px;
+}
+
+.set-nav-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 32px;
+  padding: 0px 10px;
+  gap: 8px;
+  border-radius: 4px;
+  border-width: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.set-nav-label {
+  flex-grow: 1;
+  min-width: 0px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightRegular};
+  color: {token.TextSecondary};
+}
+
+.set-nav-label-active {
+  color: {token.Accent};
+  font-weight: {token.WeightMedium};
+}
+
+.set-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.SurfaceRaised};
+}
+
+.set-content-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.set-content-body {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 24px 28px;
+}
+
+.set-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0px 28px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  background: {token.SurfaceRaised};
+  flex-shrink: 0;
+}
+
+.set-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

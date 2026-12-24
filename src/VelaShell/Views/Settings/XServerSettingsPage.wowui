@@ -1,0 +1,464 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "XServerSettingsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component XServerSettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      @if (EngineSelectable) {
+        <div class="xs-group">
+          <text class="set-section-title">{EngineSectionTitle}</text>
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{EngineLabel}</text>
+              <text class="set-row-desc">{EngineDesc}</text>
+            </div>
+            <div class="xs-select-md">
+              <SettingsIndexSelect Options={EngineOptions}
+                                   Value={EngineIndex}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={OnEngineIndexChanged} />
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (UsesBuiltIn) {
+        <div class="xs-note-box">
+          <text class="set-row-desc">{BuiltInNote}</text>
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      @if (UsesVcXsrv) {
+        <div class="xs-group">
+          <text class="set-section-title">{ProgramSectionTitle}</text>
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{ExecutableLabel}</text>
+              <text class="set-row-desc">{DetectionText}</text>
+            </div>
+            <div class="xs-inline-row">
+              <div class="xs-input-md">
+                <ArcInput Value={ExecutablePath}
+                          Placeholder={ExecutableAutoPlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnExecutablePathChanged} />
+              </div>
+              <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseExecutable} />
+            </div>
+          </div>
+
+          @if (!ExecutableFound) {
+            <div class="xs-note-box">
+              <text class="set-row-desc">{InstallHint}</text>
+              <div class="xs-code-row">
+                <text class="xs-code-accent">winget install marha.VcXsrv</text>
+                <ArcButton Text={CopyLabel} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} Icon={ArcIconName.Copy} OnClick={HandleCopyInstallCmd} />
+              </div>
+              <text class="set-row-desc">{InstallHintManual}</text>
+            </div>
+          }
+
+          <div class="set-sep" />
+        </div>
+      }
+
+      <text class="set-section-title">{DisplaySectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DisplayNumberLabel}</text>
+          <text class="set-row-desc">{DisplayNumberDesc}</text>
+        </div>
+        <div class="xs-select-md">
+          <SettingsIndexSelect Options={DisplayNumberOptions}
+                               Value={DisplayNumberIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnDisplayNumberIndexChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{WindowModeLabel}</text>
+          <text class="set-row-desc">{WindowModeDesc}</text>
+        </div>
+        <div class="xs-select-md">
+          <SettingsIndexSelect Options={WindowModeOptions}
+                               Value={WindowModeIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnWindowModeIndexChanged} />
+        </div>
+      </div>
+
+      @if (UsesBuiltIn) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{CompositingManagerLabel}</text>
+            <text class="set-row-desc">{CompositingManagerDesc}</text>
+          </div>
+          <ArcSwitch Checked={CompositingManager} Size={ArcControlSize.Small} OnChange={OnCompositingManagerChanged} />
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ShowSourceLabel}</text>
+            <text class="set-row-desc">{ShowSourceDesc}</text>
+          </div>
+          <ArcSwitch Checked={ShowWindowSource} Size={ArcControlSize.Small} OnChange={OnShowWindowSourceChanged} />
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{ClipboardSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ClipboardLabel}</text>
+          <text class="set-row-desc">{ClipboardDesc}</text>
+        </div>
+        <ArcSwitch Checked={ClipboardEnabled} Size={ArcControlSize.Small} OnChange={OnClipboardEnabledChanged} />
+      </div>
+
+      <div class="set-row" class:set-row-disabled={!ClipboardEnabled}>
+        <div class="set-row-info">
+          <text class="set-row-label">{CopyOnSelectionLabel}</text>
+          <text class="set-row-desc">{CopyOnSelectionDesc}</text>
+        </div>
+        <ArcSwitch Checked={CopyOnSelection}
+                   Disabled={!ClipboardEnabled}
+                   Size={ArcControlSize.Small}
+                   OnChange={OnCopyOnSelectionChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{KeyboardSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{KeyboardLayoutLabel}</text>
+          <text class="set-row-desc">{KeyboardLayoutDesc}</text>
+        </div>
+        <div class="xs-select-lg">
+          <SettingsIndexSelect Options={KeyboardLayoutOptions}
+                               Value={KeyboardLayoutIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnKeyboardLayoutIndexChanged} />
+        </div>
+      </div>
+
+      @if (!UsesVcXsrv) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{HostInputMethodLabel}</text>
+            <text class="set-row-desc">{HostInputMethodDesc}</text>
+          </div>
+          <ArcSwitch Checked={UseHostInputMethod} Size={ArcControlSize.Small} OnChange={OnUseHostInputMethodChanged} />
+        </div>
+      }
+
+      @if (UsesBuiltIn) {
+        <div class="xs-group">
+          <div class="set-sep" />
+          <text class="set-section-title">{SecuritySectionTitle}</text>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{RestrictForwardedLabel}</text>
+              <text class="set-row-desc">{RestrictForwardedDesc}</text>
+            </div>
+            <ArcSwitch Checked={RestrictForwardedClients} Size={ArcControlSize.Small} OnChange={OnRestrictForwardedChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{DisplayPerSessionLabel}</text>
+              <text class="set-row-desc">{DisplayPerSessionDesc}</text>
+            </div>
+            <ArcSwitch Checked={DisplayPerSession} Size={ArcControlSize.Small} OnChange={OnDisplayPerSessionChanged} />
+          </div>
+
+          @if (TcpSelectable) {
+            <div class="set-row">
+              <div class="set-row-info">
+                <text class="set-row-label">{ListenTcpLabel}</text>
+                <text class="set-row-desc">{ListenTcpDesc}</text>
+              </div>
+              <ArcSwitch Checked={ListenTcpOnUnix} Size={ArcControlSize.Small} OnChange={OnListenTcpChanged} />
+            </div>
+          }
+        </div>
+      }
+
+      @if (!UsesVcXsrv) {
+        <div class="set-sep" />
+      }
+
+      @if (UsesVcXsrv) {
+        <div class="xs-group">
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{KeyboardModelLabel}</text>
+              <text class="set-row-desc">{KeyboardModelDesc}</text>
+            </div>
+            <div class="xs-select-lg">
+              <SettingsIndexSelect Options={KeyboardModelOptions}
+                                   Value={KeyboardModelIndex}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={OnKeyboardModelIndexChanged} />
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{KeyHookLabel}</text>
+              <text class="set-row-desc">{KeyHookDesc}</text>
+            </div>
+            <ArcSwitch Checked={KeyHook} Size={ArcControlSize.Small} OnChange={OnKeyHookChanged} />
+          </div>
+
+          <div class="set-sep" />
+
+          <text class="set-section-title">{ExtensionsSectionTitle}</text>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{NativeOpenGlLabel}</text>
+              <text class="set-row-desc">{NativeOpenGlDesc}</text>
+            </div>
+            <ArcSwitch Checked={NativeOpenGl} Size={ArcControlSize.Small} OnChange={OnNativeOpenGlChanged} />
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{DisableAccessControlLabel}</text>
+              <text class="set-row-desc">{DisableAccessControlDesc}</text>
+            </div>
+            <ArcSwitch Checked={DisableAccessControl} Size={ArcControlSize.Small} OnChange={OnDisableAccessControlChanged} />
+          </div>
+
+          <div class="set-sep" />
+
+          <text class="set-section-title">{AdvancedSectionTitle}</text>
+
+          <div class="set-row-info">
+            <text class="set-row-label">{ExtraArgumentsLabel}</text>
+            <text class="set-row-desc">{ExtraArgumentsDesc}</text>
+          </div>
+
+          <div class="xs-extra-row">
+            <div class="xs-extra-input">
+              <ArcInput Value={ExtraArguments}
+                        Placeholder="-dpi auto -nounixkill"
+                        Size={ArcControlSize.Small}
+                        OnChange={OnExtraArgumentsChanged} />
+            </div>
+            <ArcButton Text={HelpLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleHelpClick} />
+          </div>
+
+          <div class="xs-preview-block">
+            <div class="xs-code-row">
+              <text class="set-row-desc">{CommandPreviewLabel}</text>
+              <ArcButton Text={CopyLabel} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} Icon={ArcIconName.Copy} OnClick={HandleCopyCommandPreview} />
+            </div>
+            <div class="xs-note-box">
+              <text class="xs-code-text">{CommandPreview}</text>
+            </div>
+          </div>
+
+          <div class="set-sep" />
+        </div>
+      }
+
+      <text class="set-section-title">{StartupSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{StartOnLaunchLabel}</text>
+          <text class="set-row-desc">{StartOnLaunchDesc}</text>
+        </div>
+        <ArcSwitch Checked={StartOnLaunch} Size={ArcControlSize.Small} OnChange={OnStartOnLaunchChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AutoStartForX11Label}</text>
+          <text class="set-row-desc">{AutoStartForX11Desc}</text>
+        </div>
+        <ArcSwitch Checked={AutoStartForX11Forwarding} Size={ArcControlSize.Small} OnChange={OnAutoStartForX11Changed} />
+      </div>
+
+      @if (UsesVcXsrv) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ShowTrayIconLabel}</text>
+            <text class="set-row-desc">{ShowTrayIconDesc}</text>
+          </div>
+          <ArcSwitch Checked={ShowTrayIcon} Size={ArcControlSize.Small} OnChange={OnShowTrayIconChanged} />
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.xs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-disabled {
+  opacity: 0.55;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.xs-note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  background: {token.Surface};
+}
+
+.xs-code-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.xs-code-accent {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
+
+.xs-code-text {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.xs-inline-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.xs-input-md {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.xs-select-md {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.xs-select-lg {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+.xs-extra-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.xs-extra-input {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.xs-preview-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+</style>

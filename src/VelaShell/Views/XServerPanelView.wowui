@@ -1,0 +1,232 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "XServerPanelView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component XServerPanelView(
+  XServerToggleViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-xserver-card">
+      <div class="vela-xs-header">
+        <div class="vela-xs-title-group">
+          <LucideIcon IconKey="Icon.xorg" Size={12} Fill={AccentColor} />
+          <text class="vela-xs-title">{PanelTitle}</text>
+          <text class="vela-xs-display">{DisplayAddress}</text>
+          @if (HasClients) {
+            <ArcBadge Count={ClientCount} Status={ArcStatus.Info} Pill={true} />
+          }
+        </div>
+        <ArcTooltip Text={CloseTip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-xs-icon-btn" tabindex="0" onClick={ClosePanel}>
+            <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+          </button>
+        </ArcTooltip>
+      </div>
+
+      @if (!HasClients) {
+        <div class="vela-xs-empty">
+          <text class="vela-xs-empty-text">{EmptyText}</text>
+        </div>
+      } @else {
+        <ArcScrollArea MaxHeightPx={280f}>
+          <div class="vela-xs-list">
+            @for (var entry in ClientRows; key: entry.Key) {
+              <div class="vela-xs-row">
+                <div class="vela-xs-row-top">
+                  <div class="vela-xs-row-left">
+                    <text class="vela-xs-name">{entry.Client.Name}</text>
+                    @if (entry.Client.HoldsServerGrab) {
+                      <ArcBadge Text={GrabbingText} Status={ArcStatus.Warning} Variant={ArcBadgeVariant.Solid} />
+                    }
+                    <ArcBadge Text={entry.Client.Source} Status={ArcStatus.Info} />
+                  </div>
+                  <ArcTooltip Text={DisconnectTip} Placement={OverlayPlacement.Left}>
+                    <button class="vela-xs-icon-btn" tabindex="0" onClick={() => DisconnectClient(entry.Client)}>
+                      <LucideIcon IconKey="Icon.unplug" Size={12} Foreground={ErrorColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+
+                <div class="vela-xs-row-meta">
+                  <ArcBadge Text={entry.Client.Trusted ? TrustedText : UntrustedText}
+                            Status={entry.Client.Trusted ? ArcStatus.Default : ArcStatus.Info}
+                            Variant={ArcBadgeVariant.Outline} />
+                  <text class="vela-xs-desc">{entry.Client.Stats}</text>
+                </div>
+
+                @if (!string.IsNullOrEmpty(entry.Client.Detail)) {
+                  <text class="vela-xs-desc">{entry.Client.Detail}</text>
+                }
+                @if (entry.Client.Retained) {
+                  <text class="vela-xs-warn">{RetainedText}</text>
+                }
+              </div>
+            }
+          </div>
+        </ArcScrollArea>
+      }
+
+      <div class="vela-xs-footer">
+        <ArcTooltip Text={BreakGrabsTip} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={BreakGrabsText}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={BreakGrabs} />
+        </ArcTooltip>
+        <ArcButton Text={StopServerText}
+                   Variant={ArcButtonVariant.Danger}
+                   Size={ArcControlSize.Small}
+                   Icon={ArcIconName.Square}
+                   OnClick={StopServer} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-xserver-card {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
+  overflow: hidden;
+}
+
+.vela-xs-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-xs-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-xs-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-xs-display {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-xs-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-xs-empty {
+  padding: 10px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-xs-empty-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-xs-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-xs-row {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  gap: 4px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-xs-row-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vela-xs-row-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-xs-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-xs-row-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-xs-desc {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-xs-warn {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Warning};
+}
+
+.vela-xs-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  gap: 8px;
+}
+</style>

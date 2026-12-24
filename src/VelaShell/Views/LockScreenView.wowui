@@ -1,0 +1,262 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "LockScreenView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component LockScreenView(
+  MainWindowViewModel? ViewModel = null
+) {
+  return (
+    <div ref={_rootNode} class="vela-lockscreen" tabindex="0" onKeyDown={HandleKeyDown}>
+      @if (FormModel is null) {
+        <div class="vela-ls-checking">
+          <CircularProgressRing Size={24} StrokeThickness={2} IsIndeterminate={true} />
+          <text class="vela-ls-hint">{CheckingText}</text>
+        </div>
+      } @else {
+        <div class="vela-ls-card">
+          <div class="vela-ls-icon-circle">
+            <LucideIcon IconKey="Icon.lock" Size={22} Foreground={AccentColor} />
+          </div>
+
+          <text class="vela-ls-title">{FormModel?.LockScreenTitle ?? string.Empty}</text>
+          <text class="vela-ls-desc">{FormModel?.LockScreenDescription ?? string.Empty}</text>
+
+          @if (FormModel?.HasProblem == true) {
+            <text class="vela-ls-warn">{FormModel?.ProblemText ?? string.Empty}</text>
+          }
+
+          @if (FormModel?.ShowsQuickUnlockButton == true) {
+            <ArcButton Text={FormModel?.QuickUnlockButtonText ?? string.Empty}
+                       Variant={ArcButtonVariant.Primary}
+                       Icon={ArcIconName.Key}
+                       Block={true}
+                       Disabled={FormModel?.IsBusy == true}
+                       OnClick={StartQuickUnlock} />
+            <text class="vela-ls-hint">{OrUsePasswordText}</text>
+          }
+
+          @if (FormModel?.ShowsLockScreenPassword == true) {
+            <div class="vela-ls-field">
+              <text class="vela-ls-label">{FormModel?.PasswordLabel ?? string.Empty}</text>
+              <ArcPasswordField Value={PasswordInput}
+                                Disabled={FormModel?.IsBusy == true}
+                                OnChange={HandlePasswordChange}
+                                OnSubmit={HandlePasswordSubmit} />
+            </div>
+          }
+
+          @if (FormModel?.ShowsLockScreenRecoveryInput == true) {
+            <div class="vela-ls-field">
+              <text class="vela-ls-label">{RecoveryCodeLabel}</text>
+              <ArcInput Value={FormModel?.RecoveryCodeInput ?? string.Empty}
+                        Disabled={FormModel?.IsBusy == true}
+                        OnChange={HandleRecoveryChange}
+                        OnSubmit={HandleRecoverySubmit} />
+            </div>
+          }
+
+          @if (FormModel?.ShowsNewPassword == true) {
+            <div class="vela-ls-field">
+              <text class="vela-ls-label">{NewPasswordLabel}</text>
+              <ArcPasswordField Value={NewPasswordInput}
+                                Disabled={FormModel?.IsBusy == true}
+                                OnChange={HandleNewPasswordChange} />
+              <text class="vela-ls-label">{ConfirmPasswordLabel}</text>
+              <ArcPasswordField Value={ConfirmPasswordInput}
+                                Disabled={FormModel?.IsBusy == true}
+                                OnChange={HandleConfirmPasswordChange}
+                                OnSubmit={HandlePasswordSubmit} />
+              @if (FormModel?.IsWeak == true) {
+                <text class="vela-ls-warn">{StrengthHintText}</text>
+              }
+              <text class="vela-ls-hint">{AsciiNoteText}</text>
+            </div>
+          }
+
+          @if (FormModel?.IsBusy == true) {
+            <div class="vela-ls-busy">
+              <CircularProgressRing Size={13} StrokeThickness={2} IsIndeterminate={true} />
+              <text class="vela-ls-hint">{BusyText}</text>
+            </div>
+          }
+
+          @if (!string.IsNullOrEmpty(FormModel?.ErrorText)) {
+            <text class="vela-ls-error">{FormModel?.ErrorText ?? string.Empty}</text>
+          }
+
+          <div class="vela-ls-actions">
+            @if (FormModel?.ShowsLockScreenSecondary == true) {
+              <div class="vela-ls-action-slot">
+                <ArcButton Text={FormModel?.LockScreenSecondaryText ?? string.Empty}
+                           Variant={ArcButtonVariant.Outline}
+                           Block={true}
+                           Disabled={FormModel?.IsBusy == true}
+                           OnClick={SecondaryClick} />
+              </div>
+            }
+            @if (FormModel?.IsDestructive == true) {
+              <div class="vela-ls-action-slot">
+                <ArcButton Text={FormModel?.ConfirmText ?? string.Empty}
+                           Variant={ArcButtonVariant.Danger}
+                           Block={true}
+                           Disabled={FormModel?.CanConfirm != true}
+                           OnClick={ConfirmClick} />
+              </div>
+            }
+            @if (FormModel?.ShowsLockScreenConfirm == true) {
+              <div class="vela-ls-action-slot">
+                <ArcButton Text={FormModel?.ConfirmText ?? string.Empty}
+                           Variant={ArcButtonVariant.Primary}
+                           Icon={ArcIconName.LockOpen}
+                           Block={true}
+                           Disabled={FormModel?.CanConfirm != true}
+                           OnClick={ConfirmClick} />
+              </div>
+            }
+          </div>
+
+          @if (FormModel?.ShowsUnlockLinks == true) {
+            <div class="vela-ls-links">
+              @if (FormModel?.ShowsLockScreenRecoveryLink == true) {
+                <ArcButton Text={FormModel?.RecoveryToggleText ?? string.Empty}
+                           Variant={ArcButtonVariant.Link}
+                           Size={ArcControlSize.Small}
+                           OnClick={ToggleRecoveryClick} />
+              }
+              <ArcButton Text={ForgotText}
+                         Variant={ArcButtonVariant.Link}
+                         Size={ArcControlSize.Small}
+                         OnClick={ForgotClick} />
+            </div>
+          }
+
+          @if (FormModel?.ShowsQuickUnlockSetupHint == true) {
+            <text class="vela-ls-hint">{FormModel?.QuickUnlockSetupHint ?? string.Empty}</text>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-lockscreen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  inset: 0px;
+  z-index: 100;
+  background: {token.Background};
+}
+
+.vela-ls-checking {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-ls-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 380px;
+  padding: 28px 28px 24px 28px;
+  gap: 12px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSurface};
+  box-shadow: {token.ShadowFloating};
+}
+
+.vela-ls-icon-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: {token.RadiusPill};
+  background: {token.AccentSubtle};
+}
+
+.vela-ls-title {
+  align-self: center;
+  font-size: {token.TypeLG};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-ls-desc {
+  align-self: center;
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.vela-ls-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vela-ls-label {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-ls-hint {
+  align-self: center;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-ls-warn {
+  align-self: center;
+  font-size: {token.TypeXS};
+  color: {token.Warning};
+}
+
+.vela-ls-error {
+  align-self: center;
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.vela-ls-busy {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.vela-ls-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-ls-action-slot {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.vela-ls-links {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+</style>

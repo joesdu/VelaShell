@@ -1,0 +1,181 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiTeamConsoleView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TeamConsoleView() {
+  return (
+    <div class="ai-team-root">
+      <div class="ai-team-header">
+        <div class="ai-team-header-left">
+          <div class="ai-team-logo">
+            <ArcIcon Name={ArcIconName.Users} Size={17f} />
+          </div>
+          <div class="ai-team-titles">
+            <div class="ai-team-title-row">
+              <text class="ai-team-title">{HeaderTitle}</text>
+              <ArcBadge Text={PhaseLabel} Status={PhaseStatus} Dot={true} />
+            </div>
+            <text class="ai-team-sub">{SubtitleText}</text>
+          </div>
+        </div>
+        <div class="ai-team-spark-wrap">
+          <ArcSparkline Values={TeamTelemetryValues} WidthPx={140f} HeightPx={28f} Status={ArcStatus.Info} />
+          <text class="ai-team-stat-meta">{TotalTokensLabel}</text>
+        </div>
+      </div>
+
+      <scroll-view class="ai-team-scroll">
+        <div class="ai-team-body">
+          <div class="ai-team-metrics">
+            <ArcMetricCard Label={MembersStatLabel} Value={MembersCountText} Icon={ArcIconName.Users} />
+            <ArcMetricCard Label={TasksStatLabel} Value={TasksProgressText} Icon={ArcIconName.ListChecks} />
+            <ArcMetricCard Label={MessagesStatLabel} Value={MessagesCountText} Icon={ArcIconName.MessageSquare} />
+            <ArcMetricCard Label={TokensStatLabel} Value={TotalTokensLabel} Icon={ArcIconName.Zap} />
+          </div>
+
+          <div class="ai-team-grid">
+            <ArcCard Title={TopologyTitle} Compact={true}>
+              <path ref={_graphCanvasNode}
+                    class="ai-team-graph-canvas"
+                    style:width={GraphCanvasWidthPx}
+                    style:height={GraphCanvasHeightPx} />
+              <div class="ai-team-roster">
+                @for (var m in MemberCards; key: m.Name) {
+                  <ArcAgentStatus AgentName={m.Name}
+                                  Phase={m.Phase}
+                                  ActivityText={m.Activity}
+                                  Compact={true}
+                                  OnClick={() => SelectMember(m.Name)} />
+                }
+              </div>
+            </ArcCard>
+
+            <ArcCard Title={PlanTitle} Compact={true}>
+              <ArcAgentPlan Title={GoalText} Steps={PlanSteps} Compact={true} />
+            </ArcCard>
+          </div>
+
+          <ArcCard Title={TimelineTitle} Compact={true}>
+            <ArcAgentTimeline Events={TraceEvents} Compact={true} />
+          </ArcCard>
+
+          @if (!string.IsNullOrEmpty(SelectedMemberSummary)) {
+            <ArcCard Title={SelectedMemberTitle} Compact={true}>
+              <ArcMarkdown Content={SelectedMemberSummary} />
+            </ArcCard>
+          }
+        </div>
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-team-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-team-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space3} {token.Space4};
+  gap: {token.Space3};
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.ai-team-header-left,
+.ai-team-title-row,
+.ai-team-spark-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-team-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: {token.RadiusControl};
+  background: {token.Accent};
+  color: {token.AccentForeground};
+}
+
+.ai-team-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-team-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-team-sub,
+.ai-team-stat-meta {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-team-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.ai-team-body {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-team-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: {token.Space2};
+}
+
+.ai-team-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: {token.Space3};
+}
+
+.ai-team-graph-canvas {
+  display: flex;
+  border-radius: {token.RadiusControl};
+  background: {token.SurfaceMuted};
+}
+
+.ai-team-roster {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space2};
+}
+</style>

@@ -1,0 +1,544 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<AuthenticationResult>
+@stylekey "AuthenticationDialogView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AuthenticationDialogView(
+  AuthenticationDialogViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-auth-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-auth-header">
+        <div class="vela-auth-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-auth-header-icon">
+            <LucideIcon IconKey="Icon.shield" Size={15d} />
+          </div>
+          <text class="vela-auth-title">{HeaderTitle}</text>
+        </div>
+        <button class="vela-auth-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-auth-info">
+        <div class="vela-auth-info-icon">
+          <LucideIcon IconKey="Icon.server" Size={14d} />
+        </div>
+        <div class="vela-auth-info-text">
+          <text class="vela-auth-target">{TargetText}</text>
+          @if (IsStep1 && !string.IsNullOrEmpty(FingerprintText)) {
+            <text class="vela-auth-sub">{FingerprintText}</text>
+          }
+          @if (IsStep2 && !string.IsNullOrEmpty(UsernameLine)) {
+            <text class="vela-auth-sub">{UsernameLine}</text>
+          }
+        </div>
+      </div>
+
+      @if (HasSharedCredentialNotice) {
+        <div class="vela-auth-notice">
+          <div class="vela-auth-notice-icon">
+            <LucideIcon IconKey="Icon.triangle-alert" Size={13d} />
+          </div>
+          <text class="vela-auth-notice-text">{SharedCredentialNotice}</text>
+        </div>
+      }
+
+      @if (HasUnreadableSecretNotice) {
+        <div class="vela-auth-notice">
+          <div class="vela-auth-notice-icon">
+            <LucideIcon IconKey="Icon.triangle-alert" Size={13d} />
+          </div>
+          <text class="vela-auth-notice-text">{UnreadableSecretNotice}</text>
+        </div>
+      }
+
+      <scroll-view class="vela-auth-scroll">
+        <div class="vela-auth-body">
+          <div class="vela-auth-steps">
+            <div class="vela-auth-dot vela-auth-dot-active">
+              @if (IsStep2) {
+                <div class="vela-auth-dot-check">
+                  <LucideIcon IconKey="Icon.check" Size={10d} />
+                </div>
+              } @else {
+                <text class="vela-auth-dot-text">1</text>
+              }
+            </div>
+            <div class="vela-auth-line" class:vela-auth-line-active={IsStep2} />
+            <div class="vela-auth-dot" class:vela-auth-dot-active={IsStep2}>
+              <text class="vela-auth-dot-text" class:vela-auth-dot-text-muted={!IsStep2}>2</text>
+            </div>
+            <text class="vela-auth-step-label">{IsStep1 ? Loc("Auth_EnterUsername") : Loc("Auth_SelectMethod")}</text>
+          </div>
+
+          @if (IsStep1) {
+            <div class="vela-auth-field">
+              <text class="vela-auth-label">{Loc("Username")}</text>
+              <ArcInput ref={_usernameInput}
+                        Value={Username}
+                        Placeholder="root"
+                        PrefixIcon={ArcIconName.User}
+                        Size={ArcControlSize.Medium}
+                        OnChange={HandleUsernameChange}
+                        OnSubmit={HandleStep1Submit} />
+            </div>
+          } @else {
+            <div class="vela-auth-step2">
+              @if (ShowsMethodSelector) {
+                <ArcSegmentedControl Options={MethodOptions}
+                                     SelectedIndex={MethodIndex}
+                                     Block={true}
+                                     Size={ArcControlSize.Medium}
+                                     OnIndexChange={HandleMethodIndexChange} />
+              }
+
+              @if (IsTailscaleMethod) {
+                <text class="vela-auth-hint">{Loc("Profile_TailscaleAuthHint")}</text>
+              }
+
+              @if (IsPasswordMethod) {
+                <div class="vela-auth-field">
+                  <text class="vela-auth-label">{Loc("Password")}</text>
+                  <ArcPasswordField ref={_passwordInput}
+                                    Value={Password}
+                                    Visible={ShowPassword}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandlePasswordChange}
+                                    OnVisibleChange={HandleShowPasswordChange}
+                                    OnSubmit={HandleStep2Submit} />
+                </div>
+
+                @if (ShowRememberPassword) {
+                  <div class="vela-auth-remember-row">
+                    <ArcCheckbox Checked={RememberPassword}
+                                 Label={Loc("Profile_RememberPassword")}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={HandleRememberPasswordChange} />
+                    <div class="vela-auth-aes-badge">
+                      <LucideIcon IconKey="Icon.lock" Size={10d} />
+                      <text class="vela-auth-aes-text">{Loc("Auth_AesBadge")}</text>
+                    </div>
+                  </div>
+                }
+              }
+
+              @if (ShowsKeyFields) {
+                <div class="vela-auth-key-group">
+                  @if (IsCertificateMethod) {
+                    <div class="vela-auth-field">
+                      <text class="vela-auth-label">{Loc("Profile_CertificateFile")}</text>
+                      <div class="vela-auth-browse-row">
+                        <div class="vela-auth-browse-input">
+                          <ArcInput Value={CertificatePath}
+                                    Placeholder="~/.ssh/id_ed25519-cert.pub"
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleCertificatePathChange} />
+                        </div>
+                        <ArcButton Text={Loc("BrowseKeyFile")}
+                                   Variant={ArcButtonVariant.Outline}
+                                   Size={ArcControlSize.Medium}
+                                   OnClick={HandleBrowseCertificate} />
+                      </div>
+                    </div>
+                  }
+
+                  <div class="vela-auth-field">
+                    <text class="vela-auth-label">{Loc("Profile_PrivateKeyFile")}</text>
+                    <div class="vela-auth-browse-row">
+                      <div class="vela-auth-browse-input">
+                        <ArcInput Value={PrivateKeyPath}
+                                  Placeholder="~/.ssh/id_ed25519"
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandlePrivateKeyPathChange} />
+                      </div>
+                      <ArcButton Text={Loc("BrowseKeyFile")}
+                                 Variant={ArcButtonVariant.Outline}
+                                 Size={ArcControlSize.Medium}
+                                 OnClick={HandleBrowsePrivateKey} />
+                    </div>
+                  </div>
+
+                  <div class="vela-auth-field">
+                    <text class="vela-auth-label">{Loc("Profile_PassphraseOptional")}</text>
+                    <ArcPasswordField Value={PrivateKeyPassphrase}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={HandlePassphraseChange}
+                                      OnSubmit={HandleStep2Submit} />
+                  </div>
+                </div>
+              }
+
+              @if (CanUpdateSharedCredential) {
+                <ArcCheckbox Checked={UpdateSharedCredential}
+                             Label={UpdateSharedCredentialText}
+                             Size={ArcControlSize.Small}
+                             OnChange={HandleUpdateSharedCredentialChange} />
+              }
+
+              @if (IsTemporaryProfile) {
+                <div class="vela-auth-temp-save">
+                  <ArcCheckbox Checked={SaveAsConnection}
+                               Label={Loc("Auth_SaveAsConnection")}
+                               Description={Loc("Auth_SaveAsConnectionHint")}
+                               Size={ArcControlSize.Small}
+                               OnChange={HandleSaveAsConnectionChange} />
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-auth-footer">
+        <div class="vela-auth-footer-left">
+          @if (IsStep2) {
+            <ArcButton Text={Loc("Auth_Back")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.ArrowLeft}
+                       OnClick={HandleBack} />
+          }
+        </div>
+        <div class="vela-auth-footer-right">
+          @if (IsStep1) {
+            <ArcButton Text={Loc("Cancel")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleCancel} />
+            <ArcButton Text={Loc("Auth_Next")}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Medium}
+                       IconTrailing={ArcIconName.ArrowRight}
+                       OnClick={HandleNext} />
+          } @else {
+            <ArcButton Text={Loc("Cancel")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleCancel} />
+            <ArcButton Text={Loc("Auth_Login")}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.Key}
+                       OnClick={HandleLogin} />
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-auth-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-auth-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-auth-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-auth-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-auth-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-auth-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-auth-info {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-auth-info-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-auth-info-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-auth-target {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-auth-sub {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-auth-notice {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 20px;
+  background: {token.WarningSubtle};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-auth-notice-icon {
+  display: flex;
+  align-items: center;
+  padding: 1px 0px 0px 0px;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-auth-notice-text {
+  flex-grow: 1;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-auth-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-auth-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 14px;
+}
+
+.vela-auth-steps {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-auth-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: {token.RadiusPill};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.vela-auth-dot-active {
+  background: {token.Accent};
+  border-color: {token.Accent};
+}
+
+.vela-auth-dot-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.AccentForeground};
+}
+
+.vela-auth-dot-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.AccentForeground};
+}
+
+.vela-auth-dot-text-muted {
+  color: {token.TextMuted};
+}
+
+.vela-auth-line {
+  width: 40px;
+  height: 2px;
+  background: {token.BorderStrong};
+}
+
+.vela-auth-line-active {
+  background: {token.Accent};
+}
+
+.vela-auth-step-label {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-auth-step2 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vela-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vela-auth-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-auth-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-auth-remember-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-auth-aes-badge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+  border-radius: {token.RadiusControl};
+  flex-shrink: 0;
+}
+
+.vela-auth-aes-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-auth-key-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vela-auth-browse-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-auth-browse-input {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-auth-temp-save {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-auth-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-auth-footer-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.vela-auth-footer-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

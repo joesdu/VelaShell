@@ -1,0 +1,89 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "SessionTreeFilterBox"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using WowUI.Controls;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionTreeFilterBox(
+  SessionTreeViewModel? ViewModel = null,
+  bool InRail = false
+) {
+  return (
+    <div class="vela-tree-filter" class:vela-tree-filter-rail={InRail}
+         class:vela-tree-filter-focus={IsInputFocused} onKeyDown={HandleKeyDown}>
+      <LucideIcon IconKey="Icon.search" Size={11} Foreground={ChromeTheme.Tokens.Value.TextMuted} />
+      <div class="vela-tree-filter-editor">
+        <ArcInput ref={_input} Value={FilterText} Placeholder={PlaceholderText}
+                  Variant={ArcFieldVariant.Borderless} Size={ArcControlSize.Small}
+                  OnChange={HandleChange} OnSubmit={HandleSubmit} />
+      </div>
+      @if (IsFiltering) {
+        <ArcTooltip Text={ClearTip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-tree-filter-clear" tabindex="0" onClick={HandleClear}>
+            <LucideIcon IconKey="Icon.x" Size={10} Foreground={ChromeTheme.Tokens.Value.TextTertiary} />
+          </button>
+        </ArcTooltip>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-tree-filter {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 8px 8px 0px 8px;
+  padding: 0px 4px 0px 8px;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  flex-shrink: 0;
+  background: {token.Background};
+  border-radius: 4px;
+  border-width: 1px;
+  border-color: {token.TextSecondary};
+
+  &.vela-tree-filter-rail {
+    margin: 0px 6px 6px 6px;
+  }
+
+  &:hover {
+    border-color: {token.Foreground};
+  }
+
+  &.vela-tree-filter-focus {
+    border-color: {token.Accent};
+  }
+}
+
+.vela-tree-filter-editor {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-tree-filter-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+</style>

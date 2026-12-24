@@ -1,0 +1,189 @@
+using System.Text;
+using VelaShell.Core.Localization;
+using VelaShell.Localization;
+using VelaShell.Services;
+using VelaShell.Terminal.Rendering;
+using VelaShell.Tests.TestSupport;
+using VelaShell.ViewModels;
+using VelaShell.Views;
+using WowUI.Core;
+using WowUI.Platform.Abstractions;
+using WowUI.Rendering.Abstractions;
+using InputModifiers = WowUI.Core.KeyModifiers;
+
+namespace VelaShell.Tests.Views;
+
+/// <summary>
+/// 终端标签页视图（<see cref="TerminalTabView" />）无头测试：
+/// 验证 <see cref="VelaTerminalControl" /> 挂载、行内搜索栏开关与命中跳转、幽灵补全文本与侧栏上下文菜单模型。
+/// </summary>
+[TestClass]
+[TestCategory("WowUI")]
+[TestCategory("TerminalUI")]
+public sealed class TerminalTabViewWowUiTests
+{
+    [TestMethod]
+    public void TerminalTabView_MountsVelaTerminalControl_AndRendersFrame() => HeadlessUi.RunOnUi(session =>
+    {
+        var terminal = new VelaTerminalControl();
+        var vm = new TerminalTabViewModel(terminal) { Title = "local" };
+        var view = new TerminalTabView(vm);
+        session.Mount(view);
+
+        terminal.Feed(Encoding.UTF8.GetBytes("hello velashell\r\nready> "));
+        FrameMetrics frame = session.RenderFrame();
+
+        Assert.IsFalse(terminal.RootNode.IsNone, "VelaTerminalControl 应挂载到终端容器节点下。");
+        Assert.IsTrue(session.Arena.IsAlive(terminal.RootNode));
+        Assert.AreSame(view, TerminalTabView.FindMounted(vm));
+        Assert.IsGreaterThan(0, frame.ActiveNodes);
+        Assert.IsGreaterThan(0, frame.DrawCommands);
+    });
+
+    [TestMethod]
+    public void InlineSearchBar_OpensFindsMatchesNavigatesAndClosesOnEscape() => HeadlessUi.RunOnUi(session =>
+    {
+        var terminal = new VelaTerminalControl();
+        var vm = new TerminalTabViewModel(terminal) { Title = "search-test" };
+        var view = new TerminalTabView(vm);
+        session.Mount(view);
+
+        terminal.Feed(Encoding.UTF8.GetBytes("alpha beta\r\nalpha gamma\r\nalpha delta\r\n"));
+        _ = session.RenderFrame();
+
+        Assert.IsFalse(view.SearchBarVisible);
+        view.OpenSearch();
+        _ = session.RenderFrame();
+        Assert.IsTrue(view.SearchBarVisible);
+
+        // 找到搜索框的 Input 节点并键入查询串。
+        NodeId inputNode = FindFirstInputNode(session.Arena, view.RootNode);
+        Assert.IsFalse(inputNode.IsNone, "打开搜索栏后可视树中应存在搜索输入框节点。");
+
+        session.Arena.DispatchEvent(new RoutedEvent(EventKind.TextInput, inputNode)
+        {
+            Text = "alpha",
+            IsIncrementalTextInput = false
+        });
+        view.RunSearchForTest(jumpToHit: true);
+        _ = session.RenderFrame();
+
+        Assert.AreEqual("alpha", view.SearchQuery);
+        Assert.AreEqual("1/3", view.SearchCountText);
+
+        view.MoveHitForTest(+1);
+        _ = session.RenderFrame();
+        Assert.AreEqual("2/3", view.SearchCountText);
+
+        view.MoveHitForTest(+1);
+        _ = session.RenderFrame();
+        Assert.AreEqual("3/3", view.SearchCountText);
+
+        // 越过末条回绕到第一条并给出回绕提示。
+        view.MoveHitForTest(+1);
+        _ = session.RenderFrame();
+        Assert.AreEqual("1/3", view.SearchCountText);
+        Assert.IsFalse(string.IsNullOrEmpty(view.SearchWrapNoticeText));
+
+        // 向上回绕到最后一条。
+        view.MoveHitForTest(-1);
+        _ = session.RenderFrame();
+        Assert.AreEqual("3/3", view.SearchCountText);
+
+        // Escape 关闭行内搜索栏。
+        session.Arena.DispatchEvent(new RoutedEvent(EventKind.KeyDown, view.RootNode)
+        {
+            KeyCode = (ushort)VirtualKey.Escape,
+            Modifiers = InputModifiers.None
+        });
+        _ = session.RenderFrame();
+        Assert.IsFalse(view.SearchBarVisible);
+    });
+
+    [TestMethod]
+    public void GhostText_SetAndClear_UpdatesTerminalAndAcceptWritesCompletion() => HeadlessUi.RunOnUi(session =>
+    {
+        var terminal = new VelaTerminalControl();
+        List<byte[]> written = [];
+        terminal.UserInput += bytes => written.Add(bytes);
+
+        var vm = new TerminalTabViewModel(terminal) { Title = "ghost-test" };
+        var view = new TerminalTabView(vm);
+        session.Mount(view);
+
+        terminal.Feed(Encoding.UTF8.GetBytes("git st"));
+        _ = session.RenderFrame();
+
+        Assert.IsFalse(terminal.HasGhost);
+        terminal.SetGhostSuggestion("git status");
+        _ = session.RenderFrame();
+
+        Assert.IsTrue(terminal.HasGhost);
+        Assert.AreEqual("atus", terminal.CurrentGhostRemainder());
+
+        terminal.ClearGhostSuggestion();
+        _ = session.RenderFrame();
+        Assert.IsFalse(terminal.HasGhost);
+        Assert.IsNull(terminal.CurrentGhostRemainder());
+
+        // 通过视图测试入口接受候选，将剩余补全写入终端输入。
+        view.AcceptSuggestionForTest(new CommandSuggestion("git status", "git status", "history"));
+        string combined = string.Concat(written.Select(b => Encoding.UTF8.GetString(b)));
+        Assert.Contains("atus", combined);
+    });
+
+    [TestMethod]
+    public void GutterContextMenuModel_ExposesTogglesAndUpdatesOptions() => HeadlessUi.RunOnUi(session =>
+    {
+        var terminal = new VelaTerminalControl
+        {
+            ShowLineNumber = false,
+            ShowLineTimestamp = false,
+            ShowFoldGuideLine = false,
+            ShowFoldMarker = false,
+            GutterBlank = false
+        };
+        var vm = new TerminalTabViewModel(terminal) { Title = "gutter-test" };
+        var view = new TerminalTabView(vm);
+        session.Mount(view);
+
+        int optionsChangedCount = 0;
+        terminal.GutterOptionsChanged += (_, _, _, _, _) => optionsChangedCount++;
+
+        GutterContextMenuModel model = terminal.BuildGutterContextMenu(absRow: -1, screenRow: 0, x: 12f, y: 24f);
+        Assert.IsNotEmpty(model.Items, "侧栏上下文菜单模型应包含默认开关项。");
+        Assert.AreEqual(5, model.Items.Count(item => item.Kind == GutterMenuItemKind.Toggle));
+
+        GutterMenuItem lineNumberItem = model.Items.First(item => item.Header == terminal.GutterMenu.LineNumber);
+        Assert.IsFalse(lineNumberItem.IsChecked);
+
+        lineNumberItem.Invoke();
+        Assert.IsTrue(lineNumberItem.IsChecked);
+        Assert.IsTrue(terminal.ShowLineNumber);
+        Assert.AreEqual(1, optionsChangedCount);
+        Assert.IsGreaterThan(0, session.RenderFrame().DrawCommands);
+    });
+
+    private static NodeId FindFirstInputNode(NodeArena arena, NodeId root)
+    {
+        if (root.IsNone || !arena.IsAlive(root))
+        {
+            return NodeId.None;
+        }
+        if (arena.GetTag(root) == ElementTag.Input)
+        {
+            return root;
+        }
+        NodeId child = arena.GetTopology(root).FirstChild;
+        while (!child.IsNone && arena.IsAlive(child))
+        {
+            NodeId found = FindFirstInputNode(arena, child);
+            if (!found.IsNone)
+            {
+                return found;
+            }
+            child = arena.GetTopology(child).NextSibling;
+        }
+        return NodeId.None;
+    }
+}

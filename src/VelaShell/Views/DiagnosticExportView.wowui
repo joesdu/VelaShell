@@ -1,0 +1,206 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<IReadOnlyList<DiagnosticLogOption>>
+@stylekey "DiagnosticExportView"
+@using System.Collections.Generic;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Infrastructure.Diagnostics;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DiagnosticExportView(
+  DiagnosticExportViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-de-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-de-header">
+        <div class="vela-de-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-de-header-icon">
+            <LucideIcon IconKey="Icon.file-down" Size={15d} />
+          </div>
+          <text class="vela-de-title">{Loc("DiagBundle_PickTitle")}</text>
+        </div>
+        <button class="vela-de-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-de-scroll">
+        <div class="vela-de-body">
+          <text class="vela-de-hint">{Loc("DiagBundle_PickSummary")}</text>
+
+          @if (HasItems) {
+            <div class="vela-de-list">
+              @for (var item in ExportItems; key: item.Index) {
+                <div class="vela-de-item">
+                  <div class="vela-de-item-row">
+                    <ArcCheckbox Checked={item.IsChecked}
+                                 Label={item.Label}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={(bool val) => HandleItemToggle(item.Index, val)} />
+                    <text class="vela-de-size">{item.Size}</text>
+                  </div>
+                  <text class="vela-de-item-hint">{item.Hint}</text>
+                </div>
+              }
+            </div>
+          } @else {
+            <text class="vela-de-hint">{Loc("DiagBundle_PickNone")}</text>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-de-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={Loc("DiagBundle_PickConfirm")}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Icon={ArcIconName.Download}
+                   OnClick={HandleConfirm} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-de-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-de-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-de-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-de-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-de-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-de-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-de-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-de-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.vela-de-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-de-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  gap: 10px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-de-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vela-de-item-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-de-size {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-de-item-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+  padding: 0px 0px 0px 24px;
+}
+
+.vela-de-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

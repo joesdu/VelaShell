@@ -1,12 +1,11 @@
 using System.Collections.ObjectModel;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Notifications;
 using VelaShell.Core.Resources;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -36,7 +35,7 @@ public class NotificationPanelViewModel : ReactiveObject, IDisposable, IDraggabl
     // 可空:无存储的宿主(单元测试)不提供,此时面板位置只在本次运行内保持。
     private readonly IAppDataStore? _dataStore;
 
-    private readonly DispatcherTimer? _relativeTimeTimer;
+    private readonly IDisposable? _relativeTimeTimer;
 
     /// <summary>在浏览器里打开外链。</summary>
     private readonly Func<string, Task>? _urlOpener;
@@ -70,15 +69,10 @@ public class NotificationPanelViewModel : ReactiveObject, IDisposable, IDraggabl
         Reload();
 
         // 「5 分钟前」会随时间变成「1 小时前」,每分钟刷一次即可;
-        // 无 Avalonia 应用(单元测试)时没有计时器。
-        if (Application.Current is not null)
+        // 无附着 UI 调度器(单元测试)时没有计时器。
+        if (VelaUiDispatcher.Current is not null)
         {
-            _relativeTimeTimer = new()
-            {
-                Interval = TimeSpan.FromMinutes(1)
-            };
-            _relativeTimeTimer.Tick += (_, _) => RefreshRelativeTimes();
-            _relativeTimeTimer.Start();
+            _relativeTimeTimer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromMinutes(1), RefreshRelativeTimes);
         }
     }
 
@@ -198,7 +192,7 @@ public class NotificationPanelViewModel : ReactiveObject, IDisposable, IDraggabl
     /// <summary>释放面板资源:停表并退订消息中心。</summary>
     public void Dispose()
     {
-        _relativeTimeTimer?.Stop();
+        _relativeTimeTimer?.Dispose();
         _center.Changed -= OnCenterChanged;
         GC.SuppressFinalize(this);
     }
@@ -286,12 +280,12 @@ public class NotificationPanelViewModel : ReactiveObject, IDisposable, IDraggabl
     /// </summary>
     private void OnCenterChanged()
     {
-        if (Application.Current is null)
+        if (VelaUiDispatcher.Current is null)
         {
             Reload();
             return;
         }
-        Dispatcher.UIThread.Post(Reload);
+        VelaUiDispatcher.Post(Reload);
     }
 
     /// <summary>按当前筛选重建列表。</summary>

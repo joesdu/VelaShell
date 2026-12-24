@@ -1,0 +1,472 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaTraceRouteWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TraceRouteWindow() {
+  return (
+    <div class="vela-trace-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.map-pinned"
+                         Title={HeaderLabelText}
+                         ShowMinMax={true}
+                         WindowController={WindowController} />
+
+      <div class="vela-trace-toolbar">
+        <text class="vela-trace-label">{TargetLabel}</text>
+        <div class="vela-trace-target-box">
+          <ArcInput Value={TargetText}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleTargetChanged}
+                    OnSubmit={HandleStartSubmit} />
+        </div>
+        <button class="vela-trace-tool-btn" tabindex="0" onClick={HandleStart}>
+          <text class="vela-trace-tool-text">{StartLabel}</text>
+        </button>
+        <button class="vela-trace-tool-btn"
+                class:vela-trace-tool-disabled={!IsRunning}
+                tabindex="0"
+                onClick={HandleStop}>
+          <text class="vela-trace-tool-text">{StopLabel}</text>
+        </button>
+        <div class="vela-trace-checks">
+          <ArcCheckbox Checked={Continuous}
+                       Label={ContinuousLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleContinuousChanged} />
+          <ArcCheckbox Checked={AutoRotate}
+                       Label={AutoRotateLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleAutoRotateChanged} />
+        </div>
+      </div>
+
+      <div class="vela-trace-split">
+        <div class="vela-trace-map-pane">
+          <div ref={_mapHost} class="vela-trace-map-host" />
+          @if (GeoDatabaseMissing) {
+            <div class="vela-trace-geo-banner">
+              <text class="vela-trace-geo-desc">{MapNeedsDatabaseText}</text>
+              <div class="vela-trace-geo-actions">
+                <button class="vela-trace-tool-btn vela-trace-tool-compact" tabindex="0" onClick={HandleOpenDatabaseUrl}>
+                  <text class="vela-trace-tool-text">{GeoDownloadLabel}</text>
+                </button>
+                <button class="vela-trace-tool-btn vela-trace-tool-compact" tabindex="0" onClick={HandlePickDatabase}>
+                  <text class="vela-trace-tool-text">{GeoPickLabel}</text>
+                </button>
+              </div>
+              <text class="vela-trace-geo-url">{GeoDatabaseUrlText}</text>
+              @if (!string.IsNullOrEmpty(GeoDatabaseStatusText)) {
+                <text class="vela-trace-geo-err">{GeoDatabaseStatusText}</text>
+              }
+            </div>
+          } @else {
+            <div class="vela-trace-geo-attr-wrap">
+              <div class="vela-trace-geo-attr-pill">
+                <text class="vela-trace-geo-attr">{GeoAttributionText}</text>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="vela-trace-table-pane">
+          <div class="vela-trace-col-head">
+            <div class="vela-trace-c-ttl">
+              <text class="vela-trace-col-label">#</text>
+            </div>
+            <div class="vela-trace-c-host">
+              <text class="vela-trace-col-label">{ColHostText}</text>
+            </div>
+            <div class="vela-trace-c-loc">
+              <text class="vela-trace-col-label">{ColLocationText}</text>
+            </div>
+            <div class="vela-trace-c-num">
+              <text class="vela-trace-col-label">{ColLossText}</text>
+            </div>
+            <div class="vela-trace-c-num">
+              <text class="vela-trace-col-label">{ColAvgText}</text>
+            </div>
+            <div class="vela-trace-c-last">
+              <text class="vela-trace-col-label">{ColLastText}</text>
+            </div>
+          </div>
+
+          <scroll-view class="vela-trace-hop-scroll">
+            <div class="vela-trace-hop-rows">
+              @for (var item in HopItems; key: item.Key) {
+                <div class="vela-trace-hop-row">
+                  <div class="vela-trace-c-ttl">
+                    <text class="vela-trace-cell-ttl">{item.TtlText}</text>
+                  </div>
+                  <div class="vela-trace-c-host">
+                    <ArcTooltip Text={item.HostTooltip} Placement={OverlayPlacement.Top}>
+                      <text class="vela-trace-cell-host"
+                            class:vela-trace-cell-quiet={item.Hop.IsQuiet}>{item.Hop.Host}</text>
+                    </ArcTooltip>
+                    @if (!string.IsNullOrEmpty(item.Hop.ExtraAddresses)) {
+                      <div class="vela-trace-extra-badge">
+                        <text class="vela-trace-extra-text">{item.Hop.ExtraAddresses}</text>
+                      </div>
+                    }
+                  </div>
+                  <div class="vela-trace-c-loc">
+                    <ArcTooltip Text={LocationHintText} Placement={OverlayPlacement.Top}>
+                      <text class="vela-trace-cell-loc">{item.Hop.LocationText}</text>
+                    </ArcTooltip>
+                  </div>
+                  <div class="vela-trace-c-num">
+                    <text class="vela-trace-cell-num"
+                          class:vela-trace-cell-suspect={item.Hop.IsSuspect}>{item.Hop.Loss}</text>
+                  </div>
+                  <div class="vela-trace-c-num">
+                    <text class="vela-trace-cell-num">{item.Hop.Average}</text>
+                  </div>
+                  <div class="vela-trace-c-last">
+                    <text class="vela-trace-cell-num">{item.Hop.Last}</text>
+                  </div>
+                </div>
+              }
+            </div>
+          </scroll-view>
+        </div>
+      </div>
+
+      <div class="vela-trace-footer">
+        <text class="vela-trace-status">{StatusText}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-trace-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Background};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-trace-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-trace-label {
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-trace-target-box {
+  width: 240px;
+  flex-shrink: 0;
+}
+
+.vela-trace-tool-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0px 10px;
+  background: transparent;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-trace-tool-compact {
+  height: 24px;
+  padding: 0px 8px;
+}
+
+.vela-trace-tool-disabled {
+  opacity: 0.45;
+}
+
+.vela-trace-tool-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-trace-checks {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin: 0px 0px 0px 4px;
+  flex-shrink: 0;
+}
+
+.vela-trace-split {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-trace-map-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 9;
+  min-width: 310px;
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+  min-height: 0px;
+  background: {token.Background};
+}
+
+.vela-trace-map-host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-trace-geo-banner {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 6px;
+  background: {token.SurfaceMuted};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-trace-geo-desc {
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-trace-geo-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-trace-geo-url {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  color: {token.TextMuted};
+}
+
+.vela-trace-geo-err {
+  font-size: 10px;
+  color: {token.Danger};
+}
+
+.vela-trace-geo-attr-wrap {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  padding: 0px 6px 6px 6px;
+  background: {token.Background};
+  flex-shrink: 0;
+}
+
+.vela-trace-geo-attr-pill {
+  padding: 3px 6px;
+  background: {token.SurfaceRaised};
+  border-radius: {token.RadiusXS};
+}
+
+.vela-trace-geo-attr {
+  font-size: 10px;
+  color: {token.Foreground};
+}
+
+.vela-trace-table-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 11;
+  min-width: 520px;
+  max-width: 844px;
+  min-height: 0px;
+}
+
+.vela-trace-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 22px;
+  padding: 0px 20px 0px 12px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-trace-col-label {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-trace-hop-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-trace-hop-rows {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-trace-hop-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 20px 1px 12px;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-trace-c-ttl {
+  width: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.vela-trace-c-host {
+  flex-grow: 3;
+  max-width: 280px;
+  min-width: 0px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0px 6px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-trace-c-loc {
+  flex-grow: 2;
+  min-width: 0px;
+  display: flex;
+  align-items: center;
+  padding: 0px 10px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-trace-c-num {
+  width: 58px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0px 10px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-trace-c-last {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.vela-trace-cell-ttl {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-trace-cell-host {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Foreground};
+  overflow: hidden;
+
+  &.vela-trace-cell-quiet {
+    color: {token.TextMuted};
+  }
+}
+
+.vela-trace-extra-badge {
+  padding: 0px 4px;
+  background: {token.ControlTrackHover};
+  border-radius: {token.RadiusSM};
+  flex-shrink: 0;
+}
+
+.vela-trace-extra-text {
+  font-size: 9px;
+  color: {token.TextMuted};
+}
+
+.vela-trace-cell-loc {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-trace-cell-num {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-trace-cell-suspect {
+    color: {token.Danger};
+  }
+}
+
+.vela-trace-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 12px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-trace-status {
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+</style>

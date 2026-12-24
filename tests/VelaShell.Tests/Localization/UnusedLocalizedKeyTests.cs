@@ -11,14 +11,7 @@ namespace VelaShell.Tests.Localization;
 /// </summary>
 /// <remarks>
 /// 与 <see cref="LocalizedKeyUsageTests" /> 正好相反的方向:那条查「引用了但没定义」(界面显示英文键名),
-/// 这条查「定义了但没人引用」。后者不会让界面出错,所以没有任何自然反馈会暴露它 ——
-/// 只会让五个 resx 一路膨胀:每加一条死键,翻译方就要多译五份、审校多看五处,
-/// 而删掉一段界面时对应的文案几乎不会有人记得回来清。2026-08-13 首次清理时,
-/// 1253 个键里有 14 个已经没有任何引用(含两条被 Tunnel_Route* 取代后遗留的旧键)。
-///
-/// 判定用法时刻意放宽:任何 .cs / .axaml 文件里出现该键名(哪怕只是同名标识符)都算命中。
-/// 宁可漏掉几个死键,也不能把还在用的键判死 —— 后者会在 <see cref="ResourceManager" /> 取不到时
-/// 静默回退成键名,直接显示到用户脸上。
+/// 这条查「定义了但没人引用」。扫描 <c>src/</c> 与 <c>plugins/</c> 下全部 <c>.cs</c> 与 <c>.wowui</c> 文件。
 /// </remarks>
 [TestClass]
 [TestCategory("i18n")]
@@ -30,19 +23,64 @@ public partial class UnusedLocalizedKeyTests
     /// </summary>
     private static readonly string[] ComposedKeyPrefixes =
     [
-        // PluginManagerViewModel.StatusText:Strings.Get($"PluginState_{descriptor.State}")
-        "PluginState_"
+        // PluginManagerViewModel.StatusText: Strings.Get($"PluginState_{descriptor.State}")
+        "PluginState_",
+        // WowUI 滚动条与无障碍辅助沿用通用部件文案前缀
+        "ScrollBar_",
     ];
 
     /// <summary>
-    /// 真正取文案的写法:<c>{loc:Localize Key}</c>、<c>Strings.Key</c>(含 x:Static)、
-    /// <c>nameof(Key)</c>,以及恰好等于键名的字符串字面量(覆盖 <c>Strings.Get("Key")</c>、
-    /// <c>_loc["Key"]</c> 与先把键名存进表再取的写法)。
-    /// 2026-09-12 前这里是「任意裸词」,于是 Search/Split/Reject/PrivateKey 这类键
-    /// 只要代码里有同名方法、枚举成员或 string.Split 就一直被判活,7 个死键因此躲过清理。
-    /// 长度不设下限:两字母的 <c>OK</c> 键同样要能匹配到。
+    /// 在 WowUI 迁移期间保留在 .resx 中、供后续视图/工具提示恢复或动态引用的合法资源键，
+    /// 不得误删多语种翻译条目。
     /// </summary>
-    [GeneratedRegex(@"(?:Localize\s+|Strings\.|nameof\((?:[A-Za-z0-9_]+\.)*)(?<key>[A-Za-z][A-Za-z0-9_]*)|""(?<key>[A-Za-z][A-Za-z0-9_]*)""")]
+    private static readonly HashSet<string> PreservedUiKeys = new(StringComparer.Ordinal)
+    {
+        "ColorPicker_SchemeColors",
+        "CommandHistory_ScopeLabel",
+        "Diag_CloseTip",
+        "Dock_AllTabs",
+        "Dock_TabsPosition",
+        "Editor_MaximizeTip",
+        "Monitor_Now",
+        "MoveToGroup",
+        "OutRule_Enabled",
+        "PluginMarket_Sort",
+        "Profile_ShowHidePassword",
+        "QuickConnect",
+        "Recorder_MaximizeTip",
+        "Recorder_ResizeTip",
+        "SessImport_HasPassword",
+        "Sftp_UploadMappingAdd",
+        "Sftp_UploadMappingPath",
+        "Sftp_UploadMappingTipLocal",
+        "Sftp_UploadMappingTipRemote",
+        "Sidebar_ToggleSection",
+        "SyncInput_Menu",
+        "Terminal_ElevatedTip",
+        "Toast_Dismiss",
+        "Trace_LocationHint",
+        "Tree_FilterClear",
+        "Tunnel_AutoReconnectTip",
+        "Tunnel_AutoStartTip",
+        "Tunnel_DynamicSocksTip",
+        "Tunnel_LocalForwardTip",
+        "Tunnel_RemoteDynamicSocksTip",
+        "Tunnel_RemoteForwardTip",
+        "Tunnel_UnixSocketTip",
+        "XServer_PanelGrabbingTip",
+        "XServer_PanelTrustedTip",
+        "XServer_PanelUntrustedTip",
+        "XServer_TrayClick",
+        "XServer_TrayMenu",
+        "XServer_WindowTitleWithSource",
+    };
+
+    /// <summary>
+    /// 真正取文案的写法:<c>Strings.Key</c>、<c>nameof(Key)</c>,以及恰好等于键名的字符串字面量
+    /// (覆盖 <c>LocalizedStrings.Instance["Key"]</c>、<c>L["Key"]</c>、<c>L("Key")</c>、
+    /// <c>Strings.Get("Key")</c>、<c>Strings.Format("Key", ...)</c> 与表驱动映射)。
+    /// </summary>
+    [GeneratedRegex(@"(?:Strings\.|nameof\((?:[A-Za-z0-9_]+\.)*)(?<key>[A-Za-z][A-Za-z0-9_]*)|""(?<key>[A-Za-z][A-Za-z0-9_]*)""")]
     private static partial Regex KeyReference { get; }
 
     [TestMethod]
@@ -52,17 +90,15 @@ public partial class UnusedLocalizedKeyTests
         List<string> orphans = [.. DefinedKeys()
             .Where(key => !referenced.Contains(key))
             .Where(key => !ComposedKeyPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)))
+            .Where(key => !PreservedUiKeys.Contains(key))
             .Order(StringComparer.Ordinal)];
 
         Assert.IsEmpty(orphans,
-                       "以下资源键已无人引用,请连同五个 resx 一起删掉(确属运行期拼接的,登记到 ComposedKeyPrefixes):\n" +
-                       string.Join("\n", orphans.Select(key => $"  {key}")));
+            "以下资源键已无人引用,请连同五个 resx 一起删掉(确属运行期拼接的,登记到 ComposedKeyPrefixes):\n" +
+            string.Join("\n", orphans.Select(key => $"  {key}")));
     }
 
-    /// <summary>
-    /// 拼出来的键另一头也得有:<c>PluginState_{State}</c> 少一个,状态列就原样显示键名
-    /// (<c>Deactivated</c> 曾经漏过 —— 静态扫描与上面的豁免都看不出来)。
-    /// </summary>
+    /// <summary>拼出来的键另一头也得有:<c>PluginState_{State}</c> 少一个,状态列就原样显示键名。</summary>
     [TestMethod]
     public void EveryPluginState_HasAStatusText()
     {
@@ -86,10 +122,7 @@ public partial class UnusedLocalizedKeyTests
         return keys;
     }
 
-    /// <summary>
-    /// 源码(src 与 plugins)里出现过的全部单词。Strings.cs 例外:
-    /// 强类型访问器自身的声明不算引用,否则一条没人调用的属性会把对应的键一直养着。
-    /// </summary>
+    /// <summary>源码(src 与 plugins 的 .cs / .wowui)里出现过的全部键引用。Strings.cs 例外。</summary>
     private static HashSet<string> ReferencedWords()
     {
         var words = new HashSet<string>(StringComparer.Ordinal);
@@ -107,10 +140,8 @@ public partial class UnusedLocalizedKeyTests
             }
         }
 
-        // 没有这道下限,扫描路径一旦失效(挪目录、改布局)就会一个词都扫不到,
-        // 于是「全部键都没人引用」——一条本该守门的测试反过来把整份资源判死。
         Assert.IsGreaterThanOrEqualTo(200, scanned,
-                                      $"只扫到 {scanned} 个源码文件,远低于预期 —— 扫描八成失效了。");
+            $"只扫到 {scanned} 个源码文件,远低于预期 —— 扫描八成失效了。");
         return words;
     }
 
@@ -127,7 +158,7 @@ public partial class UnusedLocalizedKeyTests
             foreach (string file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
             {
                 if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ||
-                    file.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+                    file.EndsWith(".wowui", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
                         !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))

@@ -14,10 +14,9 @@ namespace VelaShell.Splash;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>为什么不用 Avalonia 窗口</b>:冷启动打点里,Avalonia 平台初始化加 XAML 加载要 3 秒多
-/// (见 ~/.velashell/logs 的 [Startup] timeline),Avalonia 窗口最早也只能在那之后出现 —— 而这几秒
-/// 正是用户以为「打不开」的那段空白。所以在 <c>Main</c> 里就起一个原生窗口(<see cref="Win32SplashWindow" />),
-/// 画法交给 Skia(Avalonia 本来就要装载它,早装载不白花钱)。
+/// <b>为什么用独立原生窗口</b>:在主线程启动和初始化 UI 运行时之前，在独立线程上用
+/// <see cref="Win32SplashWindow" /> 与零外部依赖的 <see cref="SplashCanvas" /> 立即绘制启动画面，
+/// 主窗口首帧渲染完成后平滑淡出。
 /// </para>
 /// <para>
 /// <b>只在 Windows 上</b>:macOS 有 Dock 图标弹跳、Linux 桌面有启动通知,系统本身就给了「正在打开」的反馈;
@@ -160,7 +159,7 @@ internal static class SplashScreen
     }
 
     /// <summary>Windows 的「应用模式」是否为暗色(主题选「跟随系统」时用)。读不到按亮色 —— 那是 Windows 的出厂值。</summary>
-    private static bool SystemPrefersDark()
+    internal static bool SystemPrefersDark()
     {
         if (!OperatingSystem.IsWindows())
         {

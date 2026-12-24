@@ -1,0 +1,293 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<bool>
+@stylekey "ReleaseNotesDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ReleaseNotesDialog() {
+  return (
+    <div class="vela-rn-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-rn-header">
+        <div class="vela-rn-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-rn-header-icon">
+            <LucideIcon IconKey="Icon.history" Size={15d} />
+          </div>
+          <text class="vela-rn-title">{Loc("SetAbout_Changelog")}</text>
+        </div>
+        <button class="vela-rn-close" tabindex="-1" onClick={HandleClose}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      @if (HasReleaseHeader) {
+        <div class="vela-rn-release-banner">
+          <div class="vela-rn-version-row">
+            <text class="vela-rn-version">{VersionText}</text>
+            <div class="vela-rn-version-badge">
+              <text class="vela-rn-version-badge-text">{VersionBadgeText}</text>
+            </div>
+          </div>
+          @if (!string.IsNullOrEmpty(PublishedText)) {
+            <text class="vela-rn-published">{PublishedText}</text>
+          }
+        </div>
+      }
+
+      <div class="vela-rn-content">
+        @if (!string.IsNullOrEmpty(CheckStatusText)) {
+          <text class="vela-rn-check-status">{CheckStatusText}</text>
+        }
+
+        @if (IsLoading) {
+          <div class="vela-rn-center">
+            <CircularProgressRing Size={20d} IsIndeterminate={true} />
+            <text class="vela-rn-status">{Loc("Loading")}</text>
+          </div>
+        } @else if (HasMarkdownBody) {
+          <scroll-view class="vela-rn-scroll">
+            <div class="vela-rn-md-wrap">
+              <ArcMarkdown Content={MarkdownBody} />
+            </div>
+          </scroll-view>
+        } @else if (!string.IsNullOrEmpty(StatusText)) {
+          <div class="vela-rn-center">
+            <text class="vela-rn-status">{StatusText}</text>
+          </div>
+        }
+      </div>
+
+      <div class="vela-rn-footer">
+        @if (!string.IsNullOrEmpty(UpdateStatusText) || ShowDownloadNotice) {
+          <div class="vela-rn-footer-notes">
+            @if (!string.IsNullOrEmpty(UpdateStatusText)) {
+              <text class="vela-rn-footer-note">{UpdateStatusText}</text>
+            }
+            @if (ShowDownloadNotice) {
+              <text class="vela-rn-footer-note">{Loc("ReleaseNotes_DownloadContinues")}</text>
+            }
+          </div>
+        }
+        <div class="vela-rn-footer-bar">
+          <ArcButton Text={Loc("ReleaseNotes_ViewOnGitHub")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     Icon={ArcIconName.ExternalLink}
+                     Disabled={!CanOpenGitHub}
+                     OnClick={HandleGitHubClick} />
+          <div class="vela-rn-footer-actions">
+            @if (ShowUpdateButton) {
+              <ArcButton Text={UpdateButtonText}
+                         Variant={ArcButtonVariant.Primary}
+                         Size={ArcControlSize.Medium}
+                         Disabled={!CanClickUpdate}
+                         OnClick={HandleUpdateClick} />
+            }
+            @if (ShowRetryButton) {
+              <ArcButton Text={Loc("ReleaseNotes_Retry")}
+                         Variant={ArcButtonVariant.Primary}
+                         Size={ArcControlSize.Medium}
+                         OnClick={HandleRetryClick} />
+            }
+            <ArcButton Text={Loc("Close")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleClose} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-rn-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-rn-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rn-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-rn-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-rn-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-rn-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-rn-release-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 28px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rn-version-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.vela-rn-version {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-rn-version-badge {
+  display: flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: {token.AccentSubtle};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-rn-version-badge-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-rn-published {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-rn-content {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 12px 24px 12px 28px;
+  gap: 8px;
+}
+
+.vela-rn-check-status {
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.vela-rn-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-rn-md-wrap {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0px;
+}
+
+.vela-rn-center {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  gap: 8px;
+}
+
+.vela-rn-status {
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.vela-rn-footer {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rn-footer-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 20px 0px 20px;
+}
+
+.vela-rn-footer-note {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-rn-footer-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0px 20px;
+  gap: 12px;
+}
+
+.vela-rn-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

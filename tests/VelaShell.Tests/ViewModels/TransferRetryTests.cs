@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
@@ -25,11 +24,6 @@ namespace VelaShell.Tests.ViewModels;
 public sealed class TransferRetryTests
 {
     private const string RemoteFile = "/data/a.bin";
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TransferRetryTests).Assembly);
 
     [TestMethod]
     public Task ATransientFailure_IsRetriedWithBackoff_UntilItGoesThrough() => OnUi(async () =>
@@ -779,7 +773,7 @@ public sealed class TransferRetryTests
         };
     }
 
-    private static Task OnUi(Func<Task> body) => _session.RunOnUiAsync(body);
+    private static Task OnUi(Func<Task> body) => ViewModelUiHost.RunOnUiAsync(body);
 
     private static RemoteFileInfo Remote(long size) => new()
     {

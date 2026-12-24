@@ -1,0 +1,311 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaRemoteSearchWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component RemoteSearchWindow() {
+  return (
+    <div class="vela-rsearch-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.search"
+                         Title={TitleText}
+                         Subtitle={ServerNameText}
+                         ShowMinMax={true}
+                         WindowController={WindowController} />
+
+      <div class="vela-rsearch-criteria">
+        <div class="vela-rsearch-field">
+          <text class="vela-rsearch-label">{RootLabel}</text>
+          <ArcInput Value={RootText}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleRootChanged}
+                    OnSubmit={HandleSubmitSearch} />
+        </div>
+        <div class="vela-rsearch-row2">
+          <div class="vela-rsearch-field-half">
+            <text class="vela-rsearch-label">{NameLabel}</text>
+            <ArcInput Value={NamePatternText}
+                      Placeholder={NamePlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleNameChanged}
+                      OnSubmit={HandleSubmitSearch} />
+          </div>
+          <div class="vela-rsearch-field-half">
+            <text class="vela-rsearch-label">{ContentLabel}</text>
+            <ArcInput Value={ContentPatternText}
+                      Placeholder={ContentPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleContentChanged}
+                      OnSubmit={HandleSubmitSearch} />
+          </div>
+        </div>
+        <div class="vela-rsearch-actions-row">
+          <ArcCheckbox Checked={IgnoreCase}
+                       Label={IgnoreCaseLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleIgnoreCaseChanged} />
+          @if (!IsSearching) {
+            <button class="vela-rsearch-btn-accent" tabindex="0" onClick={HandleStartSearch}>
+              <LucideIcon IconKey="Icon.search" Size={12d} Foreground={AccentColor} />
+              <text class="vela-rsearch-btn-accent-text">{StartLabel}</text>
+            </button>
+          } @else {
+            <button class="vela-rsearch-btn-outline" tabindex="0" onClick={HandleStopSearch}>
+              <LucideIcon IconKey="Icon.square" Size={12d} Foreground={DangerColor} />
+              <text class="vela-rsearch-btn-outline-text">{StopLabel}</text>
+            </button>
+          }
+        </div>
+      </div>
+
+      <scroll-view class="vela-rsearch-scroll">
+        <div class="vela-rsearch-list">
+          @for (var item in ResultItems; key: item.Key) {
+            <div class="vela-rsearch-item"
+                 class:vela-rsearch-item-selected={item.IsSelected}
+                 onClick={() => SelectResult(item.Result)}
+                 onDoubleClick={() => HandleReveal(item.Result)}>
+              <div class="vela-rsearch-item-icon">
+                <LucideIcon IconKey={item.Result.IsDirectory ? "Icon.folder" : "Icon.file"}
+                            Size={14d}
+                            Foreground={item.Result.IsDirectory ? AccentColor : TertiaryColor} />
+              </div>
+              <div class="vela-rsearch-item-info">
+                <text class="vela-rsearch-item-name">{item.Result.Name}</text>
+                <text class="vela-rsearch-item-dir">{item.Result.Directory}</text>
+              </div>
+              <ArcTooltip Text={RevealTipText} Placement={OverlayPlacement.Left}>
+                <button class="vela-rsearch-reveal-btn"
+                        tabindex="0"
+                        onClick={(RoutedEvent e) => HandleRevealClick(e, item.Result)}>
+                  <LucideIcon IconKey="Icon.folder-open" Size={13d} Foreground={AccentColor} />
+                </button>
+              </ArcTooltip>
+            </div>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-rsearch-status-bar">
+        @if (IsSearching) {
+          <div class="vela-rsearch-progress">
+            <ArcProgress Indeterminate={true} Size={ArcControlSize.Small} />
+          </div>
+        }
+        <text class="vela-rsearch-status" class:vela-rsearch-status-warn={IsStatusWarning}>{StatusText}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-rsearch-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-rsearch-criteria {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  gap: 10px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rsearch-field,
+.vela-rsearch-field-half {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-rsearch-field-half {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-rsearch-row2 {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.vela-rsearch-label {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-rsearch-actions-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-rsearch-btn-accent {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0px 8px;
+  gap: 6px;
+  background: {token.AccentSubtle};
+  border-width: 1px;
+  border-color: {token.Accent};
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rsearch-btn-accent-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-rsearch-btn-outline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0px 8px;
+  gap: 6px;
+  background: transparent;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rsearch-btn-outline-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-rsearch-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-rsearch-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-rsearch-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 14px;
+  gap: 10px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-rsearch-item-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-rsearch-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vela-rsearch-item-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-rsearch-item-name {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-rsearch-item-dir {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-rsearch-reveal-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-rsearch-status-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  padding: 0px 14px;
+  gap: 10px;
+  background: transparent;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rsearch-progress {
+  width: 54px;
+  flex-shrink: 0;
+}
+
+.vela-rsearch-status {
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+
+  &.vela-rsearch-status-warn {
+    color: {token.Warning};
+  }
+}
+</style>

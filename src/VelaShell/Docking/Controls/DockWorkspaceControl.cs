@@ -1,80 +1,63 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
+using VelaShell.Controls.Themes;
 using VelaShell.Docking.Model;
+using VelaShell.Themes;
+using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Docking.Controls;
 
 /// <summary>
-/// 终端工作区控件:按 <see cref="DockWorkspace" /> 的布局树渲染 —— 分栏 = Grid
-/// (star 尺寸 ↔ Proportion,分割条拖完回写比例),标签组 = <see cref="DockGroupControl" />。
-/// 结构变化(拆分/折叠/根更换)整树重建;文档视图按文档缓存,重建只是重新收养,
-/// 终端控件全程只构建一次(取代原 Dock.Controls.Recycling)。
+/// 终端工作区控件（<see cref="ArcComponentBase" />）：
+/// 递归渲染 <see cref="DockWorkspace" /> 布局树（<see cref="DockSplit" /> → 水平 / 垂直弹性分栏 + 可拖拽 5px 分割条，
+/// 拖动实时回写 <see cref="DockNode.Proportion" />，双击均分；<see cref="DockGroup" /> → <see cref="DockGroupControl" />）。
+/// 按文档缓存 <see cref="WowComponent" />，切换标签或分屏重建仅重新收养而不重建底层终端控件。
 /// </summary>
-public sealed class DockWorkspaceControl : Panel
+public sealed class DockWorkspaceControl : ArcComponentBase
 {
-    /// <summary><see cref="Workspace" /> 的 Avalonia 样式属性,承载待渲染的停靠布局树。</summary>
-    public static readonly StyledProperty<DockWorkspace?> WorkspaceProperty =
-        AvaloniaProperty.Register<DockWorkspaceControl, DockWorkspace?>(nameof(Workspace));
-
-    private readonly Dictionary<DockDocument, Control> _views = [];
+    private readonly Dictionary<DockDocument, WowComponent> _views = [];
     private readonly List<DockSplit> _observedSplits = [];
     private readonly List<DockGroupControl> _groupControls = [];
+    private readonly List<(DockNode Node, NodeId WrapperNode, bool Horizontal)> _observedTracks = [];
+    private readonly List<IDisposable> _treeDisposables = [];
+
+    private DockWorkspace? _workspace;
     private Action<DockGroup>? _newTabRequested;
+    private Action<DockGroup, NodeId>? _newTabMenuRequested;
+    private string? _newTabToolTip;
+    private WowComponent? _emptyWorkspaceContent;
+    private Func<WowComponent>? _emptyWorkspaceContentFactory;
+    private NodeId _treeHostNode = NodeId.None;
 
-    /// <summary>
-    /// 已渲染的分栏轨道:节点 → 它那条 Column/RowDefinition。
-    /// 用来让<b>代码改比例</b>也能立刻反映到界面上 —— 比例是构建时读一次的,
-    /// 而程序性布局(如插件面板落位)总是"先动树、再定比例",顺序注定晚一步,
-    /// 没有这层订阅就只能看到均分的结果。
-    /// </summary>
-    private readonly List<(DockNode Node, DefinitionBase Definition, bool Horizontal)> _observedTracks = [];
-
-    static DockWorkspaceControl()
+    /// <summary>构造工作区控件，并初始化拖拽控制器与拖拽指示覆盖层。</summary>
+    public DockWorkspaceControl()
     {
-        WorkspaceProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, e) => control.OnWorkspaceChanged(e));
-        EmptyWorkspaceContentProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNoSessionActions());
-        EmptyWorkspaceContentTemplateProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNoSessionActions());
-        NewTabToolTipProperty.Changed.AddClassHandler<DockWorkspaceControl>((control, _) => control.RefreshNewTabButtons());
+        DragController = new DockDragController(this);
+        Overlay = new DockDropOverlay();
     }
 
-    private void RefreshNoSessionActions()
+    /// <summary>当前渲染的停靠布局树；更换后重新构建整棵布局树并清理旧视图缓存。</summary>
+    public DockWorkspace? Workspace
     {
-        foreach (DockGroupControl groupControl in _groupControls)
+        get => _workspace;
+        set
         {
-            groupControl.RefreshNoSessionActions();
+            if (ReferenceEquals(_workspace, value))
+            {
+                return;
+            }
+            DetachWorkspace();
+            _workspace = value;
+            AttachWorkspace();
+            Rebuild();
         }
     }
 
-    /// <summary>构造工作区控件,并初始化其标签拖拽控制器。</summary>
-    public DockWorkspaceControl() => DragController = new DockDragController(this);
-
-    /// <summary>当前渲染的停靠布局树;赋值后整树重建视图。</summary>
-    public DockWorkspace? Workspace
-    {
-        get => GetValue(WorkspaceProperty);
-        set => SetValue(WorkspaceProperty, value);
-    }
-
-    /// <summary>
-    /// 某个窗格标签条上的「+」被按下:请宿主在这一格里新开一个会话。参数是那一格。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 停靠层不认识「会话」—— 终端、SFTP、插件文档都由宿主来造,所以这里只报「哪一格要一个新标签」,
-    /// 怎么新建交给订阅方(主窗口接的是与 <c>Ctrl+T</c> 同一条命令)。
-    /// </para>
-    /// <para>
-    /// 触发之前已把那一格设为活动窗格(它有标签时激活其选中的那个),新文档于是按
-    /// <see cref="DockWorkspace.AddDocument" /> 的落点规则(空窗格 &gt; 活动窗格 &gt; 主组)落进这一格。
-    /// </para>
-    /// <para>
-    /// 没人订阅时「+」不显示:一枚点了什么也不发生的按钮,比没有更糟。
-    /// </para>
-    /// </remarks>
+    /// <summary>某个窗格标签条上的「+」被按下时触发，参数为目标标签组。</summary>
     public event Action<DockGroup>? NewTabRequested
     {
         add
@@ -89,27 +72,8 @@ public sealed class DockWorkspaceControl : Panel
         }
     }
 
-    /// <summary>有没有人接「+」;没有时各窗格不显示它。</summary>
-    internal bool CanRequestNewTab => _newTabRequested is not null;
-
-    /// <summary>「+」被按下(鼠标或键盘):先让这一格成为活动窗格,再请宿主新建。</summary>
-    internal void RequestNewTab(DockGroup group)
-    {
-        if (Workspace is { } workspace && group.ActiveDocument is { } active)
-        {
-            workspace.ActivateDocument(active);
-        }
-        _newTabRequested?.Invoke(group);
-    }
-
-    /// <summary>
-    /// 「+」旁边那枚窄「▾」被按下:请宿主在锚点(这枚「▾」)处弹出新建菜单,菜单里开出的标签落进参数那一格。
-    /// </summary>
-    /// <remarks>
-    /// 与 <see cref="NewTabRequested" /> 同一个分工:停靠层不知道菜单里有什么(本地 shell、新建连接……),
-    /// 只报「哪一格、锚在哪」。触发之前同样先把那一格设为活动窗格。没人订阅时「▾」不显示。
-    /// </remarks>
-    public event Action<DockGroup, Control>? NewTabMenuRequested
+    /// <summary>某个窗格标签条上的「▾」新建菜单钮被按下时触发，参数为目标标签组与锚点 <see cref="NodeId" />。</summary>
+    public event Action<DockGroup, NodeId>? NewTabMenuRequested
     {
         add
         {
@@ -123,299 +87,109 @@ public sealed class DockWorkspaceControl : Panel
         }
     }
 
-    /// <summary>有没有人接「▾」;没有时各窗格不显示它。</summary>
+    /// <summary>右键菜单请求打开同步输入频道管理窗口时触发。</summary>
+    public event Action? OpenChannelManagerRequested;
+
+    /// <summary>标签就地重命名完成或取消后触发，供宿主恢复终端键盘焦点。</summary>
+    public event Action? TabRenameCompleted;
+
+    /// <summary>「+」按钮的悬停提示与无障碍名称；为 null 时使用本地化的「新建标签页」。</summary>
+    public string? NewTabToolTip
+    {
+        get => _newTabToolTip;
+        set
+        {
+            if (string.Equals(_newTabToolTip, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _newTabToolTip = value;
+            RefreshNewTabButtons();
+        }
+    }
+
+    /// <summary>整个工作区为空时展示的自定义快捷入口组件（直接实例）。</summary>
+    public WowComponent? EmptyWorkspaceContent
+    {
+        get => _emptyWorkspaceContent;
+        set
+        {
+            if (ReferenceEquals(_emptyWorkspaceContent, value))
+            {
+                return;
+            }
+            _emptyWorkspaceContent = value;
+            RefreshNoSessionActions();
+        }
+    }
+
+    /// <summary>整个工作区为空时按需构造快捷入口组件的工厂委托。</summary>
+    public Func<WowComponent>? EmptyWorkspaceContentFactory
+    {
+        get => _emptyWorkspaceContentFactory;
+        set
+        {
+            if (ReferenceEquals(_emptyWorkspaceContentFactory, value))
+            {
+                return;
+            }
+            _emptyWorkspaceContentFactory = value;
+            RefreshNoSessionActions();
+        }
+    }
+
+    /// <summary>标签拖拽状态机。</summary>
+    internal DockDragController DragController { get; }
+
+    /// <summary>铺满工作区的拖拽放置区域 / 插入线指示覆盖层。</summary>
+    internal DockDropOverlay Overlay { get; }
+
+    /// <summary>当前可视树中的全部标签组控件（供拖拽命中测试）。</summary>
+    internal IReadOnlyList<DockGroupControl> GroupControls => _groupControls;
+
+    /// <summary>当前已挂载的 <see cref="NodeArena" />（供拖拽控制器使用）。</summary>
+    internal NodeArena? ActiveArena => MountedArena;
+
+    /// <summary>是否有订阅方处理新建标签请求。</summary>
+    internal bool CanRequestNewTab => _newTabRequested is not null;
+
+    /// <summary>是否有订阅方处理新建标签下拉菜单请求。</summary>
     internal bool CanRequestNewTabMenu => _newTabMenuRequested is not null;
 
-    /// <summary>「▾」被按下(鼠标或键盘):先让这一格成为活动窗格,再请宿主在锚点处弹菜单。</summary>
-    internal void RequestNewTabMenu(DockGroup group, Control anchor)
+    /// <summary>解析当前空工作区快捷入口组件。</summary>
+    internal WowComponent? ResolveEmptyWorkspaceContent() =>
+        _emptyWorkspaceContent ?? _emptyWorkspaceContentFactory?.Invoke();
+
+    /// <summary>触发新建标签请求：先激活目标组中的活动文档，再通知宿主。</summary>
+    internal void RequestNewTab(DockGroup group)
     {
         if (Workspace is { } workspace && group.ActiveDocument is { } active)
         {
             workspace.ActivateDocument(active);
         }
-        _newTabMenuRequested?.Invoke(group, anchor);
+        _newTabRequested?.Invoke(group);
     }
 
-    private Action<DockGroup, Control>? _newTabMenuRequested;
-
-    /// <summary>
-    /// 整个工作区一个标签都没有时,在「还没有打开任何会话」下面显示的内容(宿主给的快捷入口);
-    /// null = 只显示停靠层自带的一行提示。配合 <see cref="EmptyWorkspaceContentTemplate" /> 使用。
-    /// </summary>
-    public static readonly StyledProperty<object?> EmptyWorkspaceContentProperty =
-        AvaloniaProperty.Register<DockWorkspaceControl, object?>(nameof(EmptyWorkspaceContent));
-
-    /// <summary>
-    /// 「+」的提示文字;null = 停靠层自带的「新建标签页」。宿主把「+」换成别的动作(如直接开默认本地终端)时用它说清楚会发生什么。
-    /// </summary>
-    public static readonly StyledProperty<string?> NewTabToolTipProperty =
-        AvaloniaProperty.Register<DockWorkspaceControl, string?>(nameof(NewTabToolTip));
-
-    /// <inheritdoc cref="NewTabToolTipProperty" />
-    public string? NewTabToolTip
+    /// <summary>触发新建标签下拉菜单请求：先激活目标组中的活动文档，再通知宿主与锚点节点。</summary>
+    internal void RequestNewTabMenu(DockGroup group, NodeId anchorNode)
     {
-        get => GetValue(NewTabToolTipProperty);
-        set => SetValue(NewTabToolTipProperty, value);
+        if (Workspace is { } workspace && group.ActiveDocument is { } active)
+        {
+            workspace.ActivateDocument(active);
+        }
+        _newTabMenuRequested?.Invoke(group, anchorNode);
     }
 
-    /// <summary>画 <see cref="EmptyWorkspaceContent" /> 用的模板。</summary>
-    public static readonly StyledProperty<Avalonia.Controls.Templates.IDataTemplate?> EmptyWorkspaceContentTemplateProperty =
-        AvaloniaProperty.Register<DockWorkspaceControl, Avalonia.Controls.Templates.IDataTemplate?>(nameof(EmptyWorkspaceContentTemplate));
+    /// <summary>通知宿主打开同步频道管理器。</summary>
+    internal void RequestOpenChannelManager() => OpenChannelManagerRequested?.Invoke();
 
-    /// <inheritdoc cref="EmptyWorkspaceContentProperty" />
-    public object? EmptyWorkspaceContent
+    /// <summary>通知宿主标签就地重命名已结束。</summary>
+    internal void NotifyTabRenameCompleted() => TabRenameCompleted?.Invoke();
+
+    /// <summary>文档视图缓存：每个文档仅创建一次，文档离开工作区时才释放销毁。</summary>
+    internal WowComponent? ViewFor(DockDocument document)
     {
-        get => GetValue(EmptyWorkspaceContentProperty);
-        set => SetValue(EmptyWorkspaceContentProperty, value);
-    }
-
-    /// <inheritdoc cref="EmptyWorkspaceContentTemplateProperty" />
-    public Avalonia.Controls.Templates.IDataTemplate? EmptyWorkspaceContentTemplate
-    {
-        get => GetValue(EmptyWorkspaceContentTemplateProperty);
-        set => SetValue(EmptyWorkspaceContentTemplateProperty, value);
-    }
-
-    private void RefreshNewTabButtons()
-    {
-        foreach (DockGroupControl groupControl in _groupControls)
-        {
-            groupControl.RefreshNewTabButton();
-        }
-    }
-
-    internal DockDragController DragController { get; }
-
-    internal DockDropOverlay Overlay { get; } = new() { IsHitTestVisible = false, ZIndex = 100 };
-
-    /// <summary>当前可视树里的标签组控件(拖拽命中测试用)。</summary>
-    internal IReadOnlyList<DockGroupControl> GroupControls => _groupControls;
-
-    private void OnWorkspaceChanged(AvaloniaPropertyChangedEventArgs e)
-    {
-        if (e.OldValue is DockWorkspace oldWorkspace)
-        {
-            oldWorkspace.PropertyChanged -= OnWorkspaceModelChanged;
-            oldWorkspace.DocumentRemoved -= OnDocumentRemoved;
-            _views.Clear();
-        }
-        if (e.NewValue is DockWorkspace newWorkspace)
-        {
-            newWorkspace.PropertyChanged += OnWorkspaceModelChanged;
-            newWorkspace.DocumentRemoved += OnDocumentRemoved;
-        }
-        Rebuild();
-    }
-
-    private void OnWorkspaceModelChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        // 最大化只换渲染的起点,与换根同样是"整树重建"这一件事。
-        if (e.PropertyName is nameof(DockWorkspace.Root) or nameof(DockWorkspace.MaximizedGroup))
-        {
-            Rebuild();
-        }
-    }
-
-    private void OnDocumentRemoved(DockDocument document) => _views.Remove(document);
-
-    private void OnSplitChildrenChanged(object? sender, NotifyCollectionChangedEventArgs e) => Rebuild();
-
-    /// <summary>某个分栏子节点的比例被改了(代码改的;拖分割条走的是另一条路,见 SaveProportions)。</summary>
-    private void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(DockNode.Proportion) || sender is not DockNode node)
-        {
-            return;
-        }
-        foreach ((DockNode tracked, DefinitionBase definition, bool horizontal) in _observedTracks)
-        {
-            if (!ReferenceEquals(tracked, node))
-            {
-                continue;
-            }
-            var length = new GridLength(WeightOf(node), GridUnitType.Star);
-            if (horizontal)
-            {
-                ((ColumnDefinition)definition).Width = length;
-            }
-            else
-            {
-                ((RowDefinition)definition).Height = length;
-            }
-            return;
-        }
-    }
-
-    /// <summary>比例 → star 权重;NaN 表示与兄弟均分,下限防止一栏被压到看不见。</summary>
-    private static double WeightOf(DockNode node)
-        => double.IsNaN(node.Proportion) ? 1 : Math.Max(node.Proportion, 0.05);
-
-    private void Rebuild()
-    {
-        foreach (DockSplit split in _observedSplits)
-        {
-            split.Children.CollectionChanged -= OnSplitChildrenChanged;
-        }
-        foreach ((DockNode node, _, _) in _observedTracks)
-        {
-            node.PropertyChanged -= OnNodeChanged;
-        }
-        _observedTracks.Clear();
-        _observedSplits.Clear();
-        _groupControls.Clear();
-        // 先清空:旧的组控件在脱离可视树时释放对缓存视图的引用,新宿主才能收养。
-        Children.Clear();
-        if (Workspace is not { } workspace)
-        {
-            return;
-        }
-        // 最大化的窗格直接当根渲染:布局树一动不动,其余窗格的视图留在缓存里等着被收养回来。
-        Children.Add(BuildNode(workspace, workspace.MaximizedGroup ?? workspace.Root));
-        Children.Add(Overlay);
-    }
-
-    private Control BuildNode(DockWorkspace workspace, DockNode node) => node switch
-    {
-        DockGroup group => BuildGroup(workspace, group),
-        DockSplit split => BuildSplit(workspace, split),
-        _ => new Panel()
-    };
-
-    private DockGroupControl BuildGroup(DockWorkspace workspace, DockGroup group)
-    {
-        var control = new DockGroupControl { DataContext = group };
-        control.Initialize(workspace, this, ViewFor);
-        _groupControls.Add(control);
-        return control;
-    }
-
-    private Grid BuildSplit(DockWorkspace workspace, DockSplit split)
-    {
-        split.Children.CollectionChanged += OnSplitChildrenChanged;
-        _observedSplits.Add(split);
-
-        var grid = new Grid();
-        bool horizontal = split.Orientation == DockOrientation.Horizontal;
-        var tracks = new List<(DefinitionBase Definition, DockNode Node)>();
-        int trackIndex = 0;
-        for (int i = 0; i < split.Children.Count; i++)
-        {
-            if (i > 0)
-            {
-                AddSplitterTrack(grid, horizontal, trackIndex,
-                                 () => SaveProportions(tracks, horizontal),
-                                 () => ResetProportions(tracks));
-                trackIndex++;
-            }
-            DockNode child = split.Children[i];
-            double weight = WeightOf(child);
-            if (horizontal)
-            {
-                var definition = new ColumnDefinition(weight, GridUnitType.Star) { MinWidth = 100 };
-                grid.ColumnDefinitions.Add(definition);
-                tracks.Add((definition, child));
-                _observedTracks.Add((child, definition, true));
-            }
-            else
-            {
-                var definition = new RowDefinition(weight, GridUnitType.Star) { MinHeight = 60 };
-                grid.RowDefinitions.Add(definition);
-                tracks.Add((definition, child));
-                _observedTracks.Add((child, definition, false));
-            }
-            child.PropertyChanged += OnNodeChanged;
-            Control view = BuildNode(workspace, child);
-            if (horizontal)
-            {
-                Grid.SetColumn(view, trackIndex);
-            }
-            else
-            {
-                Grid.SetRow(view, trackIndex);
-            }
-            grid.Children.Add(view);
-            trackIndex++;
-        }
-        return grid;
-    }
-
-    /// <summary>
-    /// 5px 分割条轨道:1px 主题线 + 透明 GridSplitter(与主窗口侧栏/文件面板分割条同款,
-    /// 视觉轻、抓取区宽)。拖动结束把 star 值回写为各子节点的 Proportion;
-    /// 双击复位为均分 —— 拖歪一条缝之后,没有这一下就只能靠手再瞄准一次。
-    /// </summary>
-    private static void AddSplitterTrack(
-        Grid grid,
-        bool horizontal,
-        int trackIndex,
-        Action onDragCompleted,
-        Action onReset)
-    {
-        var line = new Border();
-        line.Bind(Border.BackgroundProperty, line.GetResourceObservable("VelaBorderPrimary"));
-        var splitter = new GridSplitter
-        {
-            Background = Brushes.Transparent,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            ResizeDirection = horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows
-        };
-        splitter.DragCompleted += (_, _) => onDragCompleted();
-        splitter.DoubleTapped += (_, e) =>
-        {
-            onReset();
-            e.Handled = true;
-        };
-        if (horizontal)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(5, GridUnitType.Pixel));
-            line.Width = 1;
-            line.HorizontalAlignment = HorizontalAlignment.Center;
-            Grid.SetColumn(line, trackIndex);
-            Grid.SetColumn(splitter, trackIndex);
-        }
-        else
-        {
-            grid.RowDefinitions.Add(new RowDefinition(5, GridUnitType.Pixel));
-            line.Height = 1;
-            line.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetRow(line, trackIndex);
-            Grid.SetRow(splitter, trackIndex);
-        }
-        grid.Children.Add(line);
-        grid.Children.Add(splitter);
-    }
-
-    /// <summary>
-    /// 把这一条分栏的子节点恢复成均分。写回模型的 NaN 即可 ——
-    /// 轨道订阅了 Proportion(见 <see cref="OnNodeChanged" />),界面自己跟上。
-    /// </summary>
-    private static void ResetProportions(List<(DefinitionBase Definition, DockNode Node)> tracks)
-    {
-        foreach ((_, DockNode node) in tracks)
-        {
-            node.Proportion = double.NaN;
-        }
-    }
-
-    private static void SaveProportions(List<(DefinitionBase Definition, DockNode Node)> tracks, bool horizontal)
-    {
-        foreach ((DefinitionBase definition, DockNode node) in tracks)
-        {
-            GridLength length = horizontal
-                                    ? ((ColumnDefinition)definition).Width
-                                    : ((RowDefinition)definition).Height;
-            if (length.IsStar)
-            {
-                node.Proportion = length.Value;
-            }
-        }
-    }
-
-    /// <summary>文档视图缓存:每个文档只构建一次,文档离开工作区时释放。</summary>
-    internal Control? ViewFor(DockDocument document)
-    {
-        if (_views.TryGetValue(document, out Control? view))
+        if (_views.TryGetValue(document, out WowComponent? view))
         {
             return view;
         }
@@ -426,5 +200,471 @@ public sealed class DockWorkspaceControl : Panel
             return view;
         }
         return null;
+    }
+
+    /// <inheritdoc />
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+        AttachArena(arena);
+
+        NodeId root = ctx.CreateElement(ElementTag.Div, "DockWorkspaceControl");
+        NodeId treeHost = ctx.CreateElement(ElementTag.Div, "DockWorkspaceControl.TreeHost");
+        ctx.AttachChild(root, treeHost);
+        _treeHostNode = treeHost;
+
+        ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
+        rootExt.Position = PositionType.Relative;
+        rootExt.SetOverflow(OverflowMode.Hidden);
+
+        ref ExtendedLayoutStyle hostExt = ref LayoutStyleTable.Edit(arena, treeHost);
+        hostExt.SetOverflow(OverflowMode.Hidden);
+        hostExt.MinWidth = LayoutLength.Px(0f);
+        hostExt.MinHeight = LayoutLength.Px(0f);
+
+        StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration
+        {
+            FlexGrow = 1f,
+            WidthLength = CssLength.Percent(100f),
+            HeightLength = CssLength.Percent(100f),
+            Background = VelaShellDesignTokens.ResolveTokens(arena).BgPage,
+        });
+        StyleResolver.SetInlineStyle(arena, treeHost, new StyleDeclaration
+        {
+            FlexGrow = 1f,
+            WidthLength = CssLength.Percent(100f),
+            HeightLength = CssLength.Percent(100f),
+        });
+
+        ctx.MountChild(Overlay, root, ref disposables);
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            DragController.Cancel();
+            ClearRenderedTree(arena);
+            DisposeAllCachedViews(arena);
+            DetachWorkspace();
+            _treeHostNode = NodeId.None;
+        }));
+
+        BindConfigThemeIfPresent(arena, root, ref disposables);
+        Rebuild();
+        return root;
+    }
+
+    /// <inheritdoc />
+    protected override void RegisterOwnStyleSheet(
+        NodeArena arena,
+        in ResolvedTheme theme,
+        StyleSheetCache cache,
+        ArcConfigProvider? config)
+    {
+        if (!RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            StyleResolver.SetInlineStyle(arena, RootNode, new StyleDeclaration
+            {
+                FlexGrow = 1f,
+                WidthLength = CssLength.Percent(100f),
+                HeightLength = CssLength.Percent(100f),
+                Background = VelaShellDesignTokens.ResolveTokens(arena).BgPage,
+            });
+        }
+    }
+
+    private void AttachWorkspace()
+    {
+        if (_workspace is null)
+        {
+            return;
+        }
+        _workspace.PropertyChanged += OnWorkspaceModelChanged;
+        _workspace.DocumentRemoved += OnDocumentRemoved;
+    }
+
+    private void DetachWorkspace()
+    {
+        if (_workspace is null)
+        {
+            return;
+        }
+        _workspace.PropertyChanged -= OnWorkspaceModelChanged;
+        _workspace.DocumentRemoved -= OnDocumentRemoved;
+        DisposeAllCachedViews(MountedArena);
+    }
+
+    private void OnWorkspaceModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DockWorkspace.Root) or nameof(DockWorkspace.MaximizedGroup))
+        {
+            Rebuild();
+        }
+    }
+
+    private void OnDocumentRemoved(DockDocument document)
+    {
+        if (!_views.Remove(document, out WowComponent? cached))
+        {
+            return;
+        }
+        if (MountedArena is { } arena && !cached.RootNode.IsNone && arena.IsAlive(cached.RootNode))
+        {
+            cached.Unmount(arena);
+        }
+        cached.Dispose();
+    }
+
+    private void OnSplitChildrenChanged(object? sender, NotifyCollectionChangedEventArgs e) => Rebuild();
+
+    private void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(DockNode.Proportion)
+            || sender is not DockNode node
+            || MountedArena is not { } arena)
+        {
+            return;
+        }
+        for (int i = 0; i < _observedTracks.Count; i++)
+        {
+            (DockNode tracked, NodeId wrapperNode, _) = _observedTracks[i];
+            if (!ReferenceEquals(tracked, node))
+            {
+                continue;
+            }
+            if (arena.IsAlive(wrapperNode))
+            {
+                ApplyTrackWeight(arena, wrapperNode, WeightOf(node));
+            }
+            return;
+        }
+    }
+
+    private static float WeightOf(DockNode node) =>
+        double.IsNaN(node.Proportion) ? 1f : MathF.Max((float)node.Proportion, 0.05f);
+
+    private void Rebuild()
+    {
+        if (MountedArena is not { } arena || _treeHostNode.IsNone || !arena.IsAlive(_treeHostNode))
+        {
+            return;
+        }
+
+        ClearRenderedTree(arena);
+
+        if (_workspace is not { } workspace)
+        {
+            return;
+        }
+
+        DockNode rootModel = workspace.MaximizedGroup ?? workspace.Root;
+        BuildNode(arena, workspace, rootModel, _treeHostNode);
+    }
+
+    private void ClearRenderedTree(NodeArena arena)
+    {
+        for (int i = 0; i < _observedSplits.Count; i++)
+        {
+            _observedSplits[i].Children.CollectionChanged -= OnSplitChildrenChanged;
+        }
+        for (int i = 0; i < _observedTracks.Count; i++)
+        {
+            _observedTracks[i].Node.PropertyChanged -= OnNodeChanged;
+        }
+        _observedSplits.Clear();
+        _observedTracks.Clear();
+
+        for (int i = _treeDisposables.Count - 1; i >= 0; i--)
+        {
+            _treeDisposables[i].Dispose();
+        }
+        _treeDisposables.Clear();
+
+        for (int i = _groupControls.Count - 1; i >= 0; i--)
+        {
+            _groupControls[i].Unmount(arena);
+            _groupControls[i].Dispose();
+        }
+        _groupControls.Clear();
+
+        if (!_treeHostNode.IsNone && arena.IsAlive(_treeHostNode))
+        {
+            NodeId child = arena.GetTopology(_treeHostNode).FirstChild;
+            while (!child.IsNone)
+            {
+                NodeId next = arena.GetTopology(child).NextSibling;
+                if (arena.IsAlive(child))
+                {
+                    arena.DestroySubtree(child);
+                }
+                child = next;
+            }
+        }
+    }
+
+    private void BuildNode(NodeArena arena, DockWorkspace workspace, DockNode node, NodeId parentNode)
+    {
+        switch (node)
+        {
+            case DockGroup group:
+                BuildGroup(arena, workspace, group, parentNode);
+                break;
+            case DockSplit split:
+                BuildSplit(arena, workspace, split, parentNode);
+                break;
+        }
+    }
+
+    private void BuildGroup(NodeArena arena, DockWorkspace workspace, DockGroup group, NodeId parentNode)
+    {
+        var control = new DockGroupControl();
+        control.Initialize(group, workspace, this, ViewFor);
+        control.Mount(arena, parentNode);
+        _groupControls.Add(control);
+    }
+
+    private void BuildSplit(NodeArena arena, DockWorkspace workspace, DockSplit split, NodeId parentNode)
+    {
+        split.Children.CollectionChanged += OnSplitChildrenChanged;
+        _observedSplits.Add(split);
+
+        bool horizontal = split.Orientation == DockOrientation.Horizontal;
+        NodeId splitNode = arena.CreateNode(ElementTag.Div, horizontal ? "DockSplit.H" : "DockSplit.V");
+        arena.AppendChild(parentNode, splitNode);
+
+        ref ExtendedLayoutStyle splitExt = ref LayoutStyleTable.Edit(arena, splitNode);
+        splitExt.FlexDirection = horizontal ? FlexDirection.Row : FlexDirection.Column;
+        splitExt.AlignItems = AlignItems.Stretch;
+        splitExt.SetOverflow(OverflowMode.Hidden);
+        splitExt.MinWidth = LayoutLength.Px(0f);
+        splitExt.MinHeight = LayoutLength.Px(0f);
+
+        StyleResolver.SetInlineStyle(arena, splitNode, new StyleDeclaration
+        {
+            IsFlexRow = horizontal,
+            FlexGrow = 1f,
+            WidthLength = CssLength.Percent(100f),
+            HeightLength = CssLength.Percent(100f),
+        });
+
+        var tracks = new List<(DockNode Node, NodeId WrapperNode)>(split.Children.Count);
+
+        for (int i = 0; i < split.Children.Count; i++)
+        {
+            if (i > 0)
+            {
+                AddSplitterHandle(arena, splitNode, horizontal, tracks, i - 1, i);
+            }
+
+            DockNode child = split.Children[i];
+            NodeId wrapper = arena.CreateNode(ElementTag.Div, $"DockSplit.Cell[{i}]");
+            arena.AppendChild(splitNode, wrapper);
+
+            ref ExtendedLayoutStyle cellExt = ref LayoutStyleTable.Edit(arena, wrapper);
+            cellExt.FlexBasis = LayoutLength.Px(0f);
+            cellExt.MinWidth = horizontal ? LayoutLength.Px(VelaShellDesignTokens.PaneMinWidth) : LayoutLength.Px(0f);
+            cellExt.MinHeight = horizontal ? LayoutLength.Px(0f) : LayoutLength.Px(VelaShellDesignTokens.PaneMinHeight);
+            cellExt.SetOverflow(OverflowMode.Hidden);
+
+            ApplyTrackWeight(arena, wrapper, WeightOf(child));
+
+            child.PropertyChanged += OnNodeChanged;
+            _observedTracks.Add((child, wrapper, horizontal));
+            tracks.Add((child, wrapper));
+
+            BuildNode(arena, workspace, child, wrapper);
+        }
+    }
+
+    private void AddSplitterHandle(
+        NodeArena arena,
+        NodeId splitNode,
+        bool horizontal,
+        List<(DockNode Node, NodeId WrapperNode)> tracks,
+        int leftIndex,
+        int rightIndex)
+    {
+        NodeId handle = arena.CreateNode(ElementTag.Div, "DockSplit.Splitter");
+        NodeId line = arena.CreateNode(ElementTag.Div, "DockSplit.SplitterLine");
+        arena.AppendChild(handle, line);
+        arena.AppendChild(splitNode, handle);
+        arena.SetBoundaries(line, NodeBoundaryFlags.IgnoreHitTest);
+
+        ref ExtendedLayoutStyle handleExt = ref LayoutStyleTable.Edit(arena, handle);
+        handleExt.HasFlexShrink = true;
+        handleExt.FlexShrink = 0f;
+        handleExt.JustifyContent = JustifyContent.Center;
+        handleExt.AlignItems = AlignItems.Stretch;
+
+        VelaThemeTokens tokens = VelaShellDesignTokens.ResolveTokens(arena);
+        if (horizontal)
+        {
+            StyleResolver.SetInlineStyle(arena, handle, new StyleDeclaration
+            {
+                IsFlexRow = true,
+                Width = VelaShellDesignTokens.SplitterThickness,
+                JustifyContent = (byte)JustifyContent.Center,
+                AlignItems = (byte)AlignItems.Stretch,
+            });
+            StyleResolver.SetInlineStyle(arena, line, new StyleDeclaration
+            {
+                Width = VelaShellDesignTokens.SplitterLineThickness,
+                Background = tokens.BorderPrimary,
+            });
+        }
+        else
+        {
+            StyleResolver.SetInlineStyle(arena, handle, new StyleDeclaration
+            {
+                IsFlexRow = false,
+                Height = VelaShellDesignTokens.SplitterThickness,
+                JustifyContent = (byte)JustifyContent.Center,
+                AlignItems = (byte)AlignItems.Stretch,
+            });
+            StyleResolver.SetInlineStyle(arena, line, new StyleDeclaration
+            {
+                Height = VelaShellDesignTokens.SplitterLineThickness,
+                Background = tokens.BorderPrimary,
+            });
+        }
+
+        bool dragging = false;
+        int pointerId = 0;
+        float startPos = 0f;
+        float startLeftPx = 0f;
+        float startRightPx = 0f;
+        float totalPairWeight = 2f;
+
+        void OnPointerDown(RoutedEvent evt)
+        {
+            if (evt.PointerButton != 0 || rightIndex >= tracks.Count)
+            {
+                return;
+            }
+            NodeId leftWrap = tracks[leftIndex].WrapperNode;
+            NodeId rightWrap = tracks[rightIndex].WrapperNode;
+            if (!arena.IsAlive(leftWrap) || !arena.IsAlive(rightWrap))
+            {
+                return;
+            }
+            LayoutRect leftBox = arena.GetBoxModel(leftWrap).BorderBox;
+            LayoutRect rightBox = arena.GetBoxModel(rightWrap).BorderBox;
+            startLeftPx = horizontal ? leftBox.Width : leftBox.Height;
+            startRightPx = horizontal ? rightBox.Width : rightBox.Height;
+            if (startLeftPx + startRightPx <= 1f)
+            {
+                return;
+            }
+
+            // 锁定整排的初始比例，避免其它兄弟在 NaN 与明确值之间跳变。
+            for (int k = 0; k < tracks.Count; k++)
+            {
+                if (double.IsNaN(tracks[k].Node.Proportion))
+                {
+                    tracks[k].Node.Proportion = 1d;
+                }
+            }
+            totalPairWeight = WeightOf(tracks[leftIndex].Node) + WeightOf(tracks[rightIndex].Node);
+            startPos = horizontal ? evt.PointerX : evt.PointerY;
+            pointerId = evt.PointerId;
+            dragging = true;
+            arena.SetPointerCapture(handle, pointerId);
+            evt.StopPropagation();
+        }
+
+        void OnPointerMove(RoutedEvent evt)
+        {
+            if (!dragging || evt.PointerId != pointerId || rightIndex >= tracks.Count)
+            {
+                return;
+            }
+            float delta = (horizontal ? evt.PointerX : evt.PointerY) - startPos;
+            float minPane = horizontal ? VelaShellDesignTokens.PaneMinWidth : VelaShellDesignTokens.PaneMinHeight;
+            float pairPx = startLeftPx + startRightPx;
+            float nextLeftPx = Math.Clamp(startLeftPx + delta, minPane, MathF.Max(minPane, pairPx - minPane));
+            float ratio = Math.Clamp(nextLeftPx / pairPx, 0.05f, 0.95f);
+
+            tracks[leftIndex].Node.Proportion = totalPairWeight * ratio;
+            tracks[rightIndex].Node.Proportion = totalPairWeight * (1f - ratio);
+            evt.StopPropagation();
+        }
+
+        void EndDrag(RoutedEvent evt)
+        {
+            if (!dragging || evt.PointerId != pointerId)
+            {
+                return;
+            }
+            dragging = false;
+            if (arena.IsAlive(handle) && arena.HasPointerCapture(handle, pointerId))
+            {
+                arena.ReleasePointerCapture(handle, pointerId);
+            }
+            evt.StopPropagation();
+        }
+
+        void OnLostCapture(RoutedEvent _) => dragging = false;
+
+        void OnDoubleClick(RoutedEvent evt)
+        {
+            for (int k = 0; k < tracks.Count; k++)
+            {
+                tracks[k].Node.Proportion = double.NaN;
+            }
+            evt.StopPropagation();
+        }
+
+        arena.AddEventListener(handle, EventKind.PointerDown, OnPointerDown);
+        arena.AddEventListener(handle, EventKind.PointerMove, OnPointerMove);
+        arena.AddEventListener(handle, EventKind.PointerUp, EndDrag);
+        arena.AddEventListener(handle, EventKind.PointerCancel, EndDrag);
+        arena.AddEventListener(handle, EventKind.LostPointerCapture, OnLostCapture);
+        arena.AddEventListener(handle, EventKind.DoubleClick, OnDoubleClick);
+
+        _treeDisposables.Add(new ActionDisposable(() =>
+        {
+            if (!arena.IsAlive(handle)) return;
+            arena.RemoveEventListener(handle, EventKind.PointerDown, OnPointerDown);
+            arena.RemoveEventListener(handle, EventKind.PointerMove, OnPointerMove);
+            arena.RemoveEventListener(handle, EventKind.PointerUp, EndDrag);
+            arena.RemoveEventListener(handle, EventKind.PointerCancel, EndDrag);
+            arena.RemoveEventListener(handle, EventKind.LostPointerCapture, OnLostCapture);
+            arena.RemoveEventListener(handle, EventKind.DoubleClick, OnDoubleClick);
+        }));
+    }
+
+    private static void ApplyTrackWeight(NodeArena arena, NodeId wrapperNode, float weight)
+    {
+        StyleResolver.SetInlineStyle(arena, wrapperNode, new StyleDeclaration
+        {
+            FlexGrow = weight,
+        });
+    }
+
+    private void RefreshNewTabButtons()
+    {
+        for (int i = 0; i < _groupControls.Count; i++)
+        {
+            _groupControls[i].RefreshNewTabButton();
+        }
+    }
+
+    private void RefreshNoSessionActions()
+    {
+        for (int i = 0; i < _groupControls.Count; i++)
+        {
+            _groupControls[i].RefreshNoSessionActions();
+        }
+    }
+
+    private void DisposeAllCachedViews(NodeArena? arena)
+    {
+        foreach (WowComponent view in _views.Values)
+        {
+            if (arena is not null && !view.RootNode.IsNone && arena.IsAlive(view.RootNode))
+            {
+                view.Unmount(arena);
+            }
+            view.Dispose();
+        }
+        _views.Clear();
     }
 }

@@ -1,29 +1,33 @@
 using System.Globalization;
-using Avalonia.Data.Converters;
+using WowUI.Core;
 
 namespace VelaShell.Converters;
 
-/// <summary>把分组深度转换为树行左内边距。</summary>
-public sealed class DepthToIndentConverter : IValueConverter
+/// <summary>把分组深度转换为树行左内边距（<see cref="EdgeInsets" />）。</summary>
+public static class DepthToIndentConverter
 {
-    /// <summary>供 XAML 绑定使用的共享实例。</summary>
-    public static readonly DepthToIndentConverter Instance = new();
+    /// <summary>计算分组树行的左缩进内边距。</summary>
+    public static EdgeInsets ForGroup(int depth, float step = 16f) =>
+        new(0f, 0f, 0f, 11f + (Math.Max(0, depth) * step));
 
-    /// <summary>把分组深度转换为分组或会话行的左内边距。</summary>
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    /// <summary>计算会话树行的内边距。</summary>
+    public static EdgeInsets ForSession(int level)
     {
-        if (parameter is string { } mode && string.Equals(mode, "session", StringComparison.OrdinalIgnoreCase))
-        {
-            double left = value is int level and > 0 ? 36 + (level - 1) * 16 : 12;
-            return new Avalonia.Thickness(left, 0, 20, 0);
-        }
-        int depth = value is int groupDepth ? Math.Max(0, groupDepth) : 0;
-        double step = parameter is string text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
-            ? parsed
-            : 16;
-        return new Avalonia.Thickness(11 + depth * step, 0, 0, 0);
+        float left = level > 0 ? 36f + ((level - 1) * 16f) : 12f;
+        return new EdgeInsets(0f, 20f, 0f, left);
     }
 
-    /// <summary>该转换只用于显示，不支持反向转换。</summary>
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    /// <summary>按模式参数计算树行内边距（<c>"session"</c> 表示会话行，数字字符串表示分组步长）。</summary>
+    public static EdgeInsets Convert(int depth, string? parameter = null)
+    {
+        if (string.Equals(parameter, "session", StringComparison.OrdinalIgnoreCase))
+        {
+            return ForSession(depth);
+        }
+        float step = parameter is not null
+            && float.TryParse(parameter, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)
+            ? parsed
+            : 16f;
+        return ForGroup(depth, step);
+    }
 }

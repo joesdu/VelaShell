@@ -1,0 +1,246 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaDirectoryBookmarksWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DirectoryBookmarksWindow() {
+  return (
+    <div class="vela-bm-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.star"
+                         Title={TitleText}
+                         ShowMinMax={false}
+                         WindowController={WindowController} />
+
+      <div class="vela-bm-hint-bar">
+        <text class="vela-bm-hint">{ManageHintText}</text>
+      </div>
+
+      <scroll-view class="vela-bm-scroll">
+        @if (!HasBookmarks) {
+          <div class="vela-bm-empty-wrap">
+            <text class="vela-bm-empty-text">{NoItemsText}</text>
+          </div>
+        } @else {
+          <div class="vela-bm-list">
+            @for (var item in BookmarkItems; key: item.Key) {
+              <div class="vela-bm-row"
+                   class:vela-bm-row-selected={item.IsSelected}
+                   onClick={() => SelectBookmark(item.Bookmark)}
+                   onDoubleClick={() => HandleApply(item.Bookmark)}>
+                <div class="vela-bm-info">
+                  <text class="vela-bm-name">{item.Bookmark.Name}</text>
+                  <text class="vela-bm-path">{item.Bookmark.LocalPath}</text>
+                  <text class="vela-bm-path">{item.Bookmark.RemotePath}</text>
+                </div>
+                <div class="vela-bm-row-actions">
+                  <ArcTooltip Text={ApplyTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-bm-action" tabindex="0" onClick={() => HandleApply(item.Bookmark)}>
+                      <LucideIcon IconKey="Icon.play" Size={13d} Foreground={AccentColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={EditTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-bm-action" tabindex="0" onClick={() => HandleEdit(item.Bookmark)}>
+                      <LucideIcon IconKey="Icon.pencil" Size={13d} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={DeleteTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-bm-action" tabindex="0" onClick={() => HandleDelete(item.Bookmark)}>
+                      <LucideIcon IconKey="Icon.trash-2" Size={13d} Foreground={DangerColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      <div class="vela-bm-footer">
+        @if (HasError) {
+          <text class="vela-bm-error">{ErrorMessageText}</text>
+        } @else {
+          <text class="vela-bm-footer-hint">{ManageHintText}</text>
+        }
+        <button class="vela-bm-btn-primary" tabindex="0" onClick={HandleAdd}>
+          <LucideIcon IconKey="Icon.star" Size={12d} Foreground={AccentForegroundColor} />
+          <text class="vela-bm-btn-primary-text">{AddLabel}</text>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-bm-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-bm-hint-bar {
+  display: flex;
+  flex-direction: row;
+  padding: 10px 14px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-bm-hint {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-bm-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-bm-empty-wrap {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space8};
+}
+
+.vela-bm-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-bm-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-bm-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  gap: 6px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-bm-row-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-bm-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 3px;
+}
+
+.vela-bm-name {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-bm-path {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-bm-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-bm-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.Surface};
+  }
+}
+
+.vela-bm-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0px 14px;
+  gap: 12px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-bm-footer-hint {
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-bm-error {
+  font-size: 10px;
+  color: {token.Danger};
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-bm-btn-primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 12px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Accent};
+  background: {token.Accent};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.AccentStrong};
+  }
+}
+
+.vela-bm-btn-primary-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.AccentForeground};
+}
+</style>

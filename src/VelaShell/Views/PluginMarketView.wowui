@@ -1,0 +1,385 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "PluginMarketView"
+@using System;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Infrastructure.Plugins.Market;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component PluginMarketView(
+  PluginMarketViewModel? ViewModel = null,
+  Action? OnInstallRequested = null
+) {
+  return (
+    <div class="vela-pm-root">
+      <div class="vela-pm-toolbar">
+        <div class="vela-pm-search-box">
+          <ArcInput Value={Query}
+                    Placeholder={SearchHint}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleQueryChange}
+                    OnSubmit={HandleSearchSubmit} />
+        </div>
+        <div class="vela-pm-sort-box">
+          <VelaSelectInt Options={SortOptions}
+                         Value={SortIndex}
+                         Size={ArcControlSize.Small}
+                         OnChange={HandleSortChange} />
+        </div>
+        <ArcButton Text={SearchText}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Small}
+                   Disabled={!CanBrowse}
+                   OnClick={HandleSearchClick} />
+      </div>
+
+      <ArcResizablePanels Orientation={ArcSplitOrientation.Horizontal}
+                          SplitRatio={0.4f}
+                          MinRatio={0.25f}
+                          MaxRatio={0.65f}
+                          ContainerSizePx={800f}>
+        <div slot="first" class="vela-pm-catalog">
+          <div class="vela-pm-catalog-body">
+            @if (IsLoading) {
+              <div class="vela-pm-center">
+                <CircularProgressRing Size={24} StrokeThickness={2.5} IsIndeterminate={true} />
+              </div>
+            } @else if (HasSearchError) {
+              <div class="vela-pm-error-box">
+                <text class="vela-pm-error-text">{SearchError}</text>
+                <ArcButton Text={RetryText}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleRetrySearchClick} />
+              </div>
+            } @else if (IsEmpty) {
+              <div class="vela-pm-center">
+                <text class="vela-pm-muted">{EmptyText}</text>
+              </div>
+            } @else {
+              <ArcScrollArea>
+                <div class="vela-pm-list">
+                  @for (var entry in Entries; key: entry.Id) {
+                    <button class="vela-pm-item"
+                            class:vela-pm-item-selected={IsEntrySelected(entry)}
+                            tabindex="0"
+                            onClick={() => SelectEntry(entry)}>
+                      <text class="vela-pm-item-title">{entry.DisplayName}</text>
+                      <text class="vela-pm-item-summary">{entry.Summary}</text>
+                      <div class="vela-pm-item-meta">
+                        <text class="vela-pm-item-author">{entry.Author}</text>
+                        <text class="vela-pm-item-ver">{entry.LatestVersion}</text>
+                      </div>
+                    </button>
+                  }
+                </div>
+              </ArcScrollArea>
+            }
+          </div>
+
+          <div class="vela-pm-pager">
+            <ArcButton Text={PreviousText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanPrevious}
+                       OnClick={HandlePreviousClick} />
+            <text class="vela-pm-page-text">{PageText}</text>
+            <ArcButton Text={NextText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanNext}
+                       OnClick={HandleNextClick} />
+          </div>
+        </div>
+
+        <div slot="second" class="vela-pm-detail">
+          @if (IsLoadingDetail) {
+            <div class="vela-pm-center">
+              <CircularProgressRing Size={24} StrokeThickness={2.5} IsIndeterminate={true} />
+            </div>
+          } @else if (HasDetailError) {
+            <div class="vela-pm-error-box">
+              <text class="vela-pm-error-text">{DetailError}</text>
+              <ArcButton Text={RetryText}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         OnClick={HandleRetryDetailClick} />
+            </div>
+          } @else if (ShowDetailPlaceholder) {
+            <div class="vela-pm-center">
+              <text class="vela-pm-muted">{SelectPromptText}</text>
+            </div>
+          } @else if (HasDetail) {
+            <div class="vela-pm-detail-content">
+              <ArcScrollArea>
+                <div class="vela-pm-detail-scroll">
+                  <text class="vela-pm-detail-name">{DetailDisplayName}</text>
+                  <text class="vela-pm-detail-id">{DetailId}</text>
+                  <text class="vela-pm-detail-summary">{DetailSummary}</text>
+                  <div class="vela-pm-meta-row">
+                    <text class="vela-pm-meta-text">{VersionText}</text>
+                    <text class="vela-pm-meta-text">{SizeText}</text>
+                  </div>
+                  <text class="vela-pm-meta-text">{AuthorText}</text>
+                  <text class="vela-pm-meta-text">{LicenseText}</text>
+                  <div class="vela-pm-markdown">
+                    <ArcMarkdown Content={Description} />
+                  </div>
+                </div>
+              </ArcScrollArea>
+
+              <div class="vela-pm-detail-footer">
+                @if (!string.IsNullOrEmpty(StateText)) {
+                  <text class="vela-pm-state-text">{StateText}</text>
+                }
+                <div class="vela-pm-footer-btns">
+                  <ArcButton Text={InstallText}
+                             Variant={ArcButtonVariant.Primary}
+                             Size={ArcControlSize.Small}
+                             Pill={true}
+                             Disabled={!CanInstall}
+                             OnClick={HandleInstallClick} />
+                  <ArcButton Text={OpenWebText}
+                             Variant={ArcButtonVariant.Outline}
+                             Size={ArcControlSize.Small}
+                             OnClick={HandleOpenWebClick} />
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </ArcResizablePanels>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-pm-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  gap: 10px;
+  background: {token.Surface};
+  color: {token.Foreground};
+}
+
+.vela-pm-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-pm-search-box {
+  display: flex;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-pm-sort-box {
+  display: flex;
+  min-width: 110px;
+  flex-shrink: 0;
+}
+
+.vela-pm-catalog {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 220px;
+  height: 100%;
+  padding: 6px;
+  gap: 8px;
+}
+
+.vela-pm-catalog-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-pm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.vela-pm-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: transparent;
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-pm-item-selected {
+  background: {token.AccentSubtle};
+  border-color: {token.Accent};
+}
+
+.vela-pm-item-title {
+  color: {token.Foreground};
+  font-size: 14px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-pm-item-summary {
+  color: {token.TextSecondary};
+  font-size: 12px;
+}
+
+.vela-pm-item-meta {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-pm-item-author,
+.vela-pm-item-ver {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-pm-pager {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-pm-page-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+}
+
+.vela-pm-detail {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 260px;
+  height: 100%;
+  padding: 10px 14px;
+}
+
+.vela-pm-detail-content {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  gap: 10px;
+}
+
+.vela-pm-detail-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0px 8px 10px 0px;
+}
+
+.vela-pm-detail-name {
+  color: {token.Foreground};
+  font-size: 20px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-pm-detail-id {
+  color: {token.TextMuted};
+  font-size: 12px;
+}
+
+.vela-pm-detail-summary {
+  color: {token.TextSecondary};
+  font-size: 12px;
+}
+
+.vela-pm-meta-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vela-pm-meta-text {
+  color: {token.TextSecondary};
+  font-size: 12px;
+}
+
+.vela-pm-markdown {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0px 0px 0px;
+}
+
+.vela-pm-detail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+  padding: 10px 0px 0px 0px;
+}
+
+.vela-pm-state-text {
+  color: {token.TextSecondary};
+  font-size: 12px;
+}
+
+.vela-pm-footer-btns {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-pm-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 14px;
+}
+
+.vela-pm-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  flex-grow: 1;
+}
+
+.vela-pm-error-text {
+  color: {token.Danger};
+  font-size: 12px;
+}
+
+.vela-pm-muted {
+  color: {token.TextMuted};
+  font-size: 12px;
+}
+</style>

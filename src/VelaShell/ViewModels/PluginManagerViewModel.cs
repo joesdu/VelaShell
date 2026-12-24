@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using VelaShell.Core.Logging;
@@ -10,7 +8,9 @@ using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
 using VelaShell.PluginSdk.Ui;
 using VelaShell.PluginSdk.Versioning;
+using VelaShell.Services;
 using VelaShell.Services.Plugins;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.ViewModels;
 
@@ -77,9 +77,11 @@ public sealed class PluginRowViewModel(PluginDescriptor descriptor, bool hasTerm
     /// <summary>插件目录:图标从这里读(见 <see cref="PluginIconFile" />)。</summary>
     internal string Directory => descriptor.Directory;
 
+    /// <summary>插件自带的图标在宿主图片注册表中的稳定键。</summary>
+    public ImageKey IconKey => PluginIconCache.KeyFor(Directory);
+
     /// <summary>插件自带的图标;没带、读不出来或还没读到时为 <see langword="null" />,显示 <see cref="Initial" />。</summary>
-    /// <remarks>位图归 <see cref="PluginIconCache" />,这里只借来显示,不释放。</remarks>
-    public Bitmap? Icon
+    public DecodedImage? Icon
     {
         get;
         internal set
@@ -532,7 +534,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         {
             if (e.PropertyName is nameof(PluginMarketViewModel.OperationNotice) or nameof(PluginMarketViewModel.IsDownloading)) UpdateHasStatus();
         };
-        _onChanged = () => Dispatcher.UIThread.Post(() => _ = ReloadAsync());
+        _onChanged = () => VelaUiDispatcher.Post(() => _ = ReloadAsync());
         // 等待调试器的隔离插件:把 pid 摆到管理页上。它同时进日志、落 pid 文件,
         // 但开发者此刻多半正开着这个页面,让他去翻日志属于本可以省掉的一步。
         _onDebugAttach = (pluginId, pid) =>
@@ -599,11 +601,11 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
         if (_gate is null || _disposed || Interlocked.CompareExchange(ref _refreshingPermissions, 1, 0) != 0) return;
         try
         {
-            PluginRowViewModel[] rows = await Dispatcher.UIThread.InvokeAsync(() => Plugins.ToArray());
+            PluginRowViewModel[] rows = await VelaUiDispatcher.InvokeAsync(() => Plugins.ToArray());
             foreach (PluginRowViewModel row in rows)
             {
                 bool granted = await _gate.HasGrantAsync(row.Id).ConfigureAwait(false);
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                await VelaUiDispatcher.InvokeAsync(() =>
                 {
                     if (!_disposed && Plugins.Contains(row)) row.HasTerminalGrant = granted;
                 });
@@ -648,14 +650,14 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     {
         if (Interlocked.Exchange(ref _statusRefreshQueued, 1) == 0)
         {
-            Dispatcher.UIThread.Post(() =>
+            VelaUiDispatcher.Post(() =>
             {
                 Volatile.Write(ref _statusRefreshQueued, 0);
                 if (!_disposed)
                 {
                     RefreshPluginStatuses();
                 }
-            }, DispatcherPriority.Background); // 让输入先走:插件不停地报,也不会把窗口点不动。
+            });
         }
     }
 
@@ -799,7 +801,7 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
     }
 
     private void SetNotice(string text, bool error = false) =>
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             IsNoticeError = error;
             Notice = text;
@@ -865,18 +867,18 @@ public sealed class PluginManagerViewModel : ReactiveObject, IDisposable
             // 放在列表换完之后:已经不在的插件的图标会在这里释放,不能还有行显示着它。
             _icons.Refresh(_allRows.Select(r => (r.Id, r.Directory)));
         }
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             Apply();
         }
         else
         {
-            await Dispatcher.UIThread.InvokeAsync(Apply);
+            await VelaUiDispatcher.InvokeAsync(Apply);
         }
     }
 
     /// <summary>某个插件目录的图标读出来了、换了或没了(UI 线程)。</summary>
-    private void OnIconChanged(string directory, Bitmap? icon)
+    private void OnIconChanged(string directory, DecodedImage? icon)
     {
         foreach (PluginRowViewModel row in _allRows.Where(r => r.Directory == directory))
         {

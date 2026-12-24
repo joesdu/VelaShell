@@ -1,0 +1,405 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaSshConnectionInfoWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SshConnectionInfoWindow() {
+  return (
+    <div class="vela-sshinfo-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.info"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        @if (!string.IsNullOrEmpty(SessionNameText)) {
+          <ArcTooltip Text={SessionNameText} Placement={OverlayPlacement.Bottom}>
+            <div class="vela-sshinfo-session-badge">
+              <div class="vela-sshinfo-dot"
+                   class:vela-sshinfo-dot-up={HasDetails}
+                   class:vela-sshinfo-dot-down={IsUnavailable} />
+              <text class="vela-sshinfo-session-name">{SessionNameText}</text>
+            </div>
+          </ArcTooltip>
+        }
+        <ArcTooltip ref={_copyTooltip} Text={CopyTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-sshinfo-title-action"
+                  tabindex="0"
+                  state:disabled={!HasDetails}
+                  onClick={HandleCopy}>
+            <LucideIcon IconKey={IsCopied ? "Icon.circle-check" : "Icon.copy"}
+                        Size={12d}
+                        Foreground={IsCopied ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip ref={_refreshTooltip} Text={RefreshTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-sshinfo-title-action"
+                  tabindex="0"
+                  onClick={HandleRefresh}>
+            <LucideIcon IconKey="Icon.refresh-cw"
+                        Size={12d}
+                        Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      @if (!string.IsNullOrEmpty(SubtitleText)) {
+        <div class="vela-sshinfo-subtitle-bar" onPointerDown={BeginHeaderDrag}>
+          <text class="vela-sshinfo-subtitle">{SubtitleText}</text>
+        </div>
+      }
+
+      <scroll-view class="vela-sshinfo-scroll">
+        <div class="vela-sshinfo-content">
+          @if (IsUnavailable) {
+            <div class="vela-sshinfo-card">
+              <text class="vela-sshinfo-empty">{UnavailableText}</text>
+            </div>
+          }
+
+          @for (var sec in SectionItems; key: sec.Key) {
+            <div class="vela-sshinfo-card">
+              <text class="vela-sshinfo-block-title">{sec.Title}</text>
+              <div class="vela-sshinfo-fields">
+                @for (var field in sec.Fields; key: field.Key) {
+                  <div class="vela-sshinfo-field-row">
+                    <text class="vela-sshinfo-field-label">{field.Label}</text>
+                    <text class="vela-sshinfo-field-value">{field.Value}</text>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          @if (HasDetails) {
+            <div class="vela-sshinfo-card">
+              <text class="vela-sshinfo-block-title">{ChannelsTitleText}</text>
+              <div class="vela-sshinfo-ch-header">
+                <text class="vela-sshinfo-col-id">#</text>
+                <text class="vela-sshinfo-col-type">{ColTypeText}</text>
+                <text class="vela-sshinfo-col-state">{ColStateText}</text>
+                <text class="vela-sshinfo-col-age">{ColAgeText}</text>
+                <text class="vela-sshinfo-col-bytes">{ColSentText}</text>
+                <text class="vela-sshinfo-col-bytes">{ColReceivedText}</text>
+              </div>
+              @if (HasNoChannels) {
+                <text class="vela-sshinfo-no-channels">{NoChannelsText}</text>
+              } @else {
+                @for (var ch in ChannelItems; key: ch.Key) {
+                  <div class="vela-sshinfo-ch-row">
+                    <text class="vela-sshinfo-cell-id">{ch.Id}</text>
+                    <text class="vela-sshinfo-cell-type">{ch.Type}</text>
+                    <text class="vela-sshinfo-cell-state">{ch.Phase}</text>
+                    <text class="vela-sshinfo-cell-age">{ch.Age}</text>
+                    <text class="vela-sshinfo-cell-bytes">{ch.Sent}</text>
+                    <text class="vela-sshinfo-cell-bytes">{ch.Received}</text>
+                  </div>
+                }
+              }
+            </div>
+          }
+
+          @if (HasRoute) {
+            <div class="vela-sshinfo-card vela-sshinfo-route-card">
+              <text class="vela-sshinfo-block-title">{RouteTitleText}</text>
+              <div class="vela-sshinfo-route-list">
+                @for (var hop in RouteItems; key: hop.Key) {
+                  <div class="vela-sshinfo-hop-row">
+                    <text class="vela-sshinfo-hop-index">{hop.IndexText}</text>
+                    <div class="vela-sshinfo-hop-body">
+                      <div class="vela-sshinfo-hop-top">
+                        <text class="vela-sshinfo-field-value">{hop.Target}</text>
+                        @if (hop.IsDown) {
+                          <text class="vela-sshinfo-hop-down">{HopDownText}</text>
+                        }
+                      </div>
+                      <text class="vela-sshinfo-hop-summary">{hop.Summary}</text>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-sshinfo-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-sshinfo-session-badge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  margin: 0px 4px 0px 0px;
+  max-width: 240px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.vela-sshinfo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: {token.RadiusPill};
+  background: {token.TextMuted};
+  flex-shrink: 0;
+
+  &.vela-sshinfo-dot-up {
+    background: {token.Success};
+  }
+
+  &.vela-sshinfo-dot-down {
+    background: {token.Danger};
+  }
+}
+
+.vela-sshinfo-session-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  min-width: 0px;
+}
+
+.vela-sshinfo-title-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.vela-sshinfo-subtitle-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 20px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-subtitle {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-sshinfo-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-sshinfo-content {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 20px 20px;
+  gap: 12px;
+}
+
+.vela-sshinfo-card {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  gap: 4px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+}
+
+.vela-sshinfo-route-card {
+  gap: 6px;
+}
+
+.vela-sshinfo-block-title {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+  margin: 0px 0px 4px 0px;
+}
+
+.vela-sshinfo-empty {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-sshinfo-no-channels {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-sshinfo-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-sshinfo-field-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.vela-sshinfo-field-label {
+  width: 190px;
+  flex-shrink: 0;
+  margin: 0px 12px 0px 0px;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-sshinfo-field-value {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Foreground};
+}
+
+.vela-sshinfo-ch-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0px 0px 2px 0px;
+}
+
+.vela-sshinfo-ch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 22px;
+}
+
+.vela-sshinfo-col-id,
+.vela-sshinfo-col-type,
+.vela-sshinfo-col-state,
+.vela-sshinfo-col-age,
+.vela-sshinfo-col-bytes {
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-sshinfo-cell-id,
+.vela-sshinfo-cell-type,
+.vela-sshinfo-cell-state,
+.vela-sshinfo-cell-age,
+.vela-sshinfo-cell-bytes {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+}
+
+.vela-sshinfo-col-id,
+.vela-sshinfo-cell-id {
+  width: 40px;
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-col-type,
+.vela-sshinfo-cell-type {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-sshinfo-col-state,
+.vela-sshinfo-cell-state {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-col-age,
+.vela-sshinfo-cell-age {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-col-bytes,
+.vela-sshinfo-cell-bytes {
+  width: 90px;
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-route-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-sshinfo-hop-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.vela-sshinfo-hop-index {
+  width: 24px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-sshinfo-hop-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-sshinfo-hop-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sshinfo-hop-down {
+  font-size: 10px;
+  color: {token.Danger};
+  flex-shrink: 0;
+}
+
+.vela-sshinfo-hop-summary {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+</style>

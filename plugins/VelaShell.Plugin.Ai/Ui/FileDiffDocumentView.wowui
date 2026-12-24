@@ -1,0 +1,172 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiFileDiffDocumentView"
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component FileDiffDocumentView() {
+  return (
+    <div class="ai-fdiff-root">
+      <div class="ai-fdiff-toolbar">
+        <div class="ai-fdiff-title-group">
+          <ArcIcon Name={ArcIconName.FileCode} Size={15f} />
+          <text class="ai-fdiff-path">{DocumentPathText}</text>
+          @if (IsDirty) {
+            <ArcBadge Text="●" Status={ArcStatus.Info} />
+          }
+          @if (!string.IsNullOrEmpty(LocationText)) {
+            <text class="ai-fdiff-loc">{LocationText}</text>
+          }
+          <ArcBadge Text={AddedLabel} Status={ArcStatus.Success} />
+          <ArcBadge Text={RemovedLabel} Status={ArcStatus.Danger} />
+        </div>
+
+        <div class="ai-fdiff-actions">
+          @if (CanLoadFull) {
+            <ArcButton Text={LoadFullLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={IsBusy} OnClick={HandleLoadFull} />
+          }
+          @if (CanRevert) {
+            <ArcButton Text={RevertLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} Disabled={IsBusy} OnClick={HandleRevert} />
+          }
+          @if (CanSave) {
+            <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} Disabled={IsBusy || !IsDirty} OnClick={HandleSave} />
+          }
+          <ArcButton Icon={ArcIconName.ChevronUp} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={NavigatePrevious} />
+          <ArcButton Icon={ArcIconName.ChevronDown} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={NavigateNext} />
+          <ArcButton Text={SideBySideLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={IsSideBySide ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                     OnClick={SelectSideBySide} />
+          <ArcButton Text={InlineLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={!IsSideBySide ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                     OnClick={SelectInline} />
+          <ArcButton Text="␠"
+                     Size={ArcControlSize.Small}
+                     Variant={IgnoreWhitespace ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                     OnClick={ToggleIgnoreWhitespace} />
+        </div>
+      </div>
+
+      @if (IsConflictShown) {
+        <div class="ai-fdiff-conflict">
+          <ArcAlert Status={ArcStatus.Warning} Title={ConflictMessage} />
+          <div class="ai-fdiff-conflict-actions">
+            <ArcButton Text={OverwriteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={HandleOverwrite} />
+            <ArcButton Text={ReloadLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ReloadFromDisk} />
+          </div>
+        </div>
+      }
+
+      @if (!string.IsNullOrEmpty(StatusText)) {
+        <text class="ai-fdiff-status">{StatusText}</text>
+      }
+
+      <scroll-view class="ai-fdiff-body">
+        <div class="ai-fdiff-content">
+          <ArcDiffEditor OriginalCode={OriginalContent}
+                         ModifiedCode={ModifiedContent}
+                         OriginalTitle={OriginalHeaderTitle}
+                         ModifiedTitle={ModifiedHeaderTitle}
+                         Language={DetectedLanguage}
+                         InlineMode={!IsSideBySide}
+                         Compact={true} />
+
+          @if (CanEdit && IsSideBySide) {
+            <ArcCard Title={EditorCardTitle} Compact={true}>
+              <ArcTextarea Value={ModifiedContent}
+                           Rows={10}
+                           Disabled={IsBusy}
+                           OnChange={OnDraftEdited} />
+            </ArcCard>
+          }
+        </div>
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-fdiff-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-fdiff-toolbar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.ai-fdiff-title-group,
+.ai-fdiff-actions,
+.ai-fdiff-conflict-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-fdiff-path {
+  font-family: monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-fdiff-loc {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-fdiff-conflict {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  background: {token.WarningSubtle};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Warning};
+}
+
+.ai-fdiff-status {
+  padding: {token.Space1} {token.Space3};
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-fdiff-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow: auto;
+  min-height: 0px;
+}
+
+.ai-fdiff-content {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space3};
+  gap: {token.Space3};
+}
+</style>

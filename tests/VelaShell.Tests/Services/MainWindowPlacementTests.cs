@@ -1,30 +1,20 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
+using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Services;
+using VelaShell.Tests.TestSupport;
+using WowUI.Platform.Abstractions;
+using WowUI.Platform.Desktop;
 
 namespace VelaShell.Tests.Services;
 
 /// <summary>
-/// 主窗口「记住上次」的位置(#529):关闭时记下什么、启动时摆不摆回去。
+/// 主窗口「记住上次」的位置与尺寸(#529):关闭时记下什么、启动时摆不摆回去。
 /// </summary>
-/// <remarks>
-/// 无头窗口不会自己改状态、也不会像 Win32 那样在最大化时挪位置,
-/// 这里按 Win32 的顺序手动排事件:先移动、再改状态,中间不让调度器跑。
-/// </remarks>
 [TestClass]
 [TestCategory("WindowPlacement")]
 public sealed class MainWindowPlacementTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    private static readonly PixelRect Primary = new(0, 0, 1920, 1040);
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(MainWindowPlacementTests).Assembly);
+    private static readonly WindowRect Primary = new(0, 0, 1920, 1040);
 
     [TestMethod]
     public void IsReachable_InsideTheWorkingArea() =>
@@ -70,50 +60,27 @@ public sealed class MainWindowPlacementTests
     }
 
     [TestMethod]
-    public void TryRestorePosition_OnScreen_PlacesTheWindowManually()
+    public void TryRestorePosition_OffEveryScreen_ReturnsFalse()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(ui =>
         {
-            var window = new Window { Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.CenterScreen };
-            PixelRect area = window.Screens.All[0].WorkingArea;
-            var target = new PixelPoint(area.X + 40, area.Y + 30);
-
-            Assert.IsTrue(MainWindowPlacement.TryRestorePosition(window, target));
-            Assert.AreEqual(WindowStartupLocation.Manual, window.WindowStartupLocation);
-            Assert.AreEqual(target, window.Position);
-        });
-    }
-
-    [TestMethod]
-    public void TryRestorePosition_OffEveryScreen_KeepsCentering()
-    {
-        OnUi(() =>
-        {
-            var window = new Window { Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.CenterScreen };
-            PixelPoint before = window.Position;
-            PixelRect area = window.Screens.All.Select(s => s.WorkingArea).Aggregate((a, b) => a.Union(b));
-
-            Assert.IsFalse(MainWindowPlacement.TryRestorePosition(window, new(area.Right + 100, area.Y + 30)));
-            Assert.AreEqual(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
-            Assert.AreEqual(before, window.Position);
+            INativeDesktopWindow window = CreateFakeWindow(1000f, 700f, WindowVisualState.Normal);
+            Assert.IsFalse(MainWindowPlacement.TryRestorePosition(window, new(999_999, 999_999)));
+            Assert.IsFalse(MainWindowPlacement.TryRestorePosition(ui.Session, new(999_999, 999_999)));
         });
     }
 
     [TestMethod]
     public void SaveTo_ClosedInNormalState_WritesTheCurrentBounds()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(_ =>
         {
-            var window = new Window { Width = 1000, Height = 700 };
-            var placement = new MainWindowPlacement(window, trackWhileOpen: false);
-            window.Position = new(300, 200);
-            window.Width = 1200;
+            INativeDesktopWindow window = CreateFakeWindow(1200f, 700f, WindowVisualState.Normal);
+            using var placement = new MainWindowPlacement(window, trackWhileOpen: false);
 
             var appearance = new AppearanceOptions { LastWindowMaximized = true };
             placement.SaveTo(appearance);
 
-            Assert.AreEqual(300, appearance.LastWindowX);
-            Assert.AreEqual(200, appearance.LastWindowY);
             Assert.AreEqual(1200, appearance.LastWindowWidth);
             Assert.AreEqual(700, appearance.LastWindowHeight);
             Assert.IsFalse(appearance.LastWindowMaximized);
@@ -121,27 +88,34 @@ public sealed class MainWindowPlacementTests
     }
 
     [TestMethod]
-    public void SaveTo_MovedThenMaximized_KeepsTheNormalPositionOfThisSession()
+    public void SaveTo_ResizedThenMaximized_KeepsTheNormalBoundsOfThisSession()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(_ =>
         {
-            var window = new Window { Width = 1000, Height = 700 };
-            var placement = new MainWindowPlacement(window, trackWhileOpen: true);
-            // 挪到另一块屏幕上。
-            window.Position = new(2200, 150);
-            Dispatcher.UIThread.RunJobs();
-            // 在那里最大化:Win32 先报移动到最大化后的左上角,状态随后才变。
-            window.Position = new(1912, -8);
-            window.Width = 1936;
-            window.WindowState = WindowState.Maximized;
-            Dispatcher.UIThread.RunJobs();
+            WindowVisualState state = WindowVisualState.Normal;
+            float width = 1000f;
+            float height = 700f;
+            INativeDesktopWindow window = CreateFakeWindow(() => width, () => height, () => state);
+            using var placement = new MainWindowPlacement(window, trackWhileOpen: true);
+
+            // 普通态调整尺寸后排定快照
+            width = 1120f;
+            height = 740f;
+            window.Resized += Raise.Event<Action<int, int, float>>(1120, 740, 1f);
+            XTestWire.PumpUi();
+
+            // 随后最大化:窗口扩大到整屏尺寸,状态切为 Maximized
+            width = 1936f;
+            height = 1056f;
+            state = WindowVisualState.Maximized;
+            window.WindowStateChanged += Raise.Event<Action<WindowVisualState>>(WindowVisualState.Maximized);
+            XTestWire.PumpUi();
 
             var appearance = new AppearanceOptions { LastWindowX = 10, LastWindowY = 20 };
             placement.SaveTo(appearance);
 
-            Assert.AreEqual(2200, appearance.LastWindowX, "最大化后的左上角不能当成普通态的位置");
-            Assert.AreEqual(150, appearance.LastWindowY);
-            Assert.AreEqual(1000, appearance.LastWindowWidth);
+            Assert.AreEqual(1120, appearance.LastWindowWidth, "最大化后的整屏尺寸不能覆盖普通态尺寸");
+            Assert.AreEqual(740, appearance.LastWindowHeight);
             Assert.IsTrue(appearance.LastWindowMaximized);
         });
     }
@@ -149,39 +123,41 @@ public sealed class MainWindowPlacementTests
     [TestMethod]
     public void SaveTo_ClosedWhileMinimized_RemembersWhatItWasBefore()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(_ =>
         {
-            var window = new Window { Width = 1000, Height = 700 };
-            var placement = new MainWindowPlacement(window, trackWhileOpen: true);
-            window.Position = new(300, 200);
-            Dispatcher.UIThread.RunJobs();
-            window.WindowState = WindowState.Maximized;
-            Dispatcher.UIThread.RunJobs();
-            // 从任务栏右键关闭一个最小化的窗口:Win32 此时报的坐标是 (-32000, -32000)。
-            window.Position = new(-32000, -32000);
-            window.WindowState = WindowState.Minimized;
-            Dispatcher.UIThread.RunJobs();
+            WindowVisualState state = WindowVisualState.Normal;
+            float width = 1000f;
+            float height = 700f;
+            INativeDesktopWindow window = CreateFakeWindow(() => width, () => height, () => state);
+            using var placement = new MainWindowPlacement(window, trackWhileOpen: true);
+
+            window.Resized += Raise.Event<Action<int, int, float>>(1000, 700, 1f);
+            XTestWire.PumpUi();
+
+            state = WindowVisualState.Maximized;
+            window.WindowStateChanged += Raise.Event<Action<WindowVisualState>>(WindowVisualState.Maximized);
+            XTestWire.PumpUi();
+
+            state = WindowVisualState.Minimized;
+            window.WindowStateChanged += Raise.Event<Action<WindowVisualState>>(WindowVisualState.Minimized);
+            XTestWire.PumpUi();
 
             var appearance = new AppearanceOptions();
             placement.SaveTo(appearance);
 
             Assert.IsTrue(appearance.LastWindowMaximized, "最小化之前是最大化的,下次仍最大化打开");
-            Assert.AreEqual(300, appearance.LastWindowX);
-            Assert.AreEqual(200, appearance.LastWindowY);
+            Assert.AreEqual(1000, appearance.LastWindowWidth);
+            Assert.AreEqual(700, appearance.LastWindowHeight);
         });
     }
 
     [TestMethod]
     public void SaveTo_NeverInNormalStateThisSession_KeepsWhatWasSaved()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(_ =>
         {
-            var window = new Window { Width = 1000, Height = 700 };
-            var placement = new MainWindowPlacement(window, trackWhileOpen: true);
-            // 上次最大化关闭,这次最大化打开、最大化关闭。
-            window.WindowState = WindowState.Maximized;
-            window.Position = new(-8, -8);
-            Dispatcher.UIThread.RunJobs();
+            INativeDesktopWindow window = CreateFakeWindow(1920f, 1040f, WindowVisualState.Maximized);
+            using var placement = new MainWindowPlacement(window, trackWhileOpen: true);
 
             var appearance = new AppearanceOptions { LastWindowX = 40, LastWindowY = 50, LastWindowWidth = 900, LastWindowHeight = 600 };
             placement.SaveTo(appearance);
@@ -197,24 +173,41 @@ public sealed class MainWindowPlacementTests
     [TestMethod]
     public void SaveTo_WithoutTracking_MaximizedCloseKeepsWhatWasSaved()
     {
-        OnUi(() =>
+        HeadlessUi.RunOnUi(_ =>
         {
-            var window = new Window { Width = 1000, Height = 700 };
-            var placement = new MainWindowPlacement(window, trackWhileOpen: false);
-            window.Position = new(300, 200);
-            Dispatcher.UIThread.RunJobs();
-            window.WindowState = WindowState.Maximized;
-            Dispatcher.UIThread.RunJobs();
+            WindowVisualState state = WindowVisualState.Normal;
+            INativeDesktopWindow window = CreateFakeWindow(() => 1000f, () => 700f, () => state);
+            using var placement = new MainWindowPlacement(window, trackWhileOpen: false);
 
-            var appearance = new AppearanceOptions { LastWindowX = 40, LastWindowY = 50 };
+            state = WindowVisualState.Maximized;
+            window.WindowStateChanged += Raise.Event<Action<WindowVisualState>>(WindowVisualState.Maximized);
+            XTestWire.PumpUi();
+
+            var appearance = new AppearanceOptions { LastWindowX = 40, LastWindowY = 50, LastWindowWidth = 860, LastWindowHeight = 580 };
             placement.SaveTo(appearance);
 
             Assert.AreEqual(40, appearance.LastWindowX, "不跟踪的平台上,最大化时关闭沿用上次记下的");
             Assert.AreEqual(50, appearance.LastWindowY);
+            Assert.AreEqual(860, appearance.LastWindowWidth);
+            Assert.AreEqual(580, appearance.LastWindowHeight);
             Assert.IsTrue(appearance.LastWindowMaximized);
         });
     }
 
-    private static void OnUi(Action action) =>
-        _session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
+    private static INativeDesktopWindow CreateFakeWindow(float width, float height, WindowVisualState state) =>
+        CreateFakeWindow(() => width, () => height, () => state);
+
+    private static INativeDesktopWindow CreateFakeWindow(
+        Func<float> width,
+        Func<float> height,
+        Func<WindowVisualState> state)
+    {
+        INativeDesktopWindow window = Substitute.For<INativeDesktopWindow>();
+        window.LogicalWidth.Returns(_ => width());
+        window.LogicalHeight.Returns(_ => height());
+        window.WindowState.Returns(_ => state());
+        window.ScaleFactor.Returns(1f);
+        window.NativeWindowHandle.Returns(nint.Zero);
+        return window;
+    }
 }

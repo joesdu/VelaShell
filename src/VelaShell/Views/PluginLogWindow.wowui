@@ -1,0 +1,192 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaPluginLogWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component PluginLogWindow() {
+  return (
+    <div ref={_rootNode} class="vela-plog-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar ref={_titleBar}
+                         Title={TitleText}
+                         IconKey="Icon.file-text"
+                         ShowMinMax={true}
+                         ShowClose={true}
+                         WindowController={WindowController}
+                         OnCloseClick={Close}>
+        <ArcTooltip Text={RefreshLabel} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-plog-title-btn"
+                  tabindex="-1"
+                  state:disabled={IsLoading}
+                  onClick={HandleRefresh}>
+            <LucideIcon IconKey="Icon.refresh-cw" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={OpenFolderLabel} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-plog-title-btn"
+                  tabindex="-1"
+                  state:disabled={!CanOpenFolder}
+                  onClick={HandleOpenFolder}>
+            <LucideIcon IconKey="Icon.folder-open" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-plog-subtitle-bar" onPointerDown={HandleSubtitlePointerDown}>
+        <text class="vela-plog-subtitle">{SubtitleText}</text>
+        <div class="vela-plog-tools">
+          <div class="vela-plog-filter-box">
+            <ArcInput Value={FilterText}
+                      Placeholder={FilterPlaceholder}
+                      PrefixIcon={ArcIconName.Search}
+                      AllowClear={true}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleFilterChanged} />
+          </div>
+          <ArcSwitch Checked={AutoScroll}
+                     Label="Tail"
+                     Size={ArcControlSize.Small}
+                     OnChange={HandleAutoScrollChanged} />
+          <ArcTooltip Text={CopyLabel} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Icon={ArcIconName.Copy}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       Disabled={IsDisplayEmpty}
+                       OnClick={HandleCopy} />
+          </ArcTooltip>
+          <ArcTooltip Text={ClearLabel} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Icon={ArcIconName.Eraser}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       Disabled={IsDisplayEmpty}
+                       OnClick={HandleClear} />
+          </ArcTooltip>
+        </div>
+      </div>
+
+      <div class="vela-plog-body">
+        @if (IsDisplayEmpty) {
+          <div class="vela-plog-empty-wrap">
+            <LucideIcon IconKey="Icon.file-text" Size={28d} Foreground={MutedColor} />
+            <text class="vela-plog-empty-text">{EmptyText}</text>
+          </div>
+        } @else {
+          <ArcScrollArea Orientation={ArcScrollOrientation.Both}
+                         ScrollOffsetY={ScrollOffsetY}
+                         OnScroll={HandleScroll}>
+            <div class="vela-plog-code-wrap">
+              <ArcCodeBlock Code={DisplayedLogText}
+                            Language="log"
+                            Title={TitleText}
+                            ShowLineNumbers={false}
+                            ShowCopyButton={true}
+                            Compact={true}
+                            OnCopied={HandleCodeCopied} />
+            </div>
+          </ArcScrollArea>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-plog-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Surface};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-plog-title-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.SurfaceRaised};
+    color: {token.Foreground};
+  }
+}
+
+.vela-plog-subtitle-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 14px;
+  gap: {token.Space3};
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-plog-subtitle {
+  flex-grow: 1;
+  min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-plog-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+  flex-shrink: 0;
+}
+
+.vela-plog-filter-box {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.vela-plog-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  padding: 12px 14px 14px 14px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+}
+
+.vela-plog-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: {token.Space6};
+}
+
+.vela-plog-empty-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-plog-code-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+</style>

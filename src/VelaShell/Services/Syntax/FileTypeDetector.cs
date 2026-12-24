@@ -14,7 +14,7 @@ public static class FileTypeDetector
     /// <summary>扩展名(小写,含点)→ 语法定义名。</summary>
     private static readonly Dictionary<string, string> ByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
-        // 运维日常:AvaloniaEdit 未内置,由本项目的 xshd 提供。
+        // 运维日常:由本项目的嵌入 xshd 提供。
         [".sh"] = SyntaxNames.Shell,
         [".bash"] = SyntaxNames.Shell,
         [".zsh"] = SyntaxNames.Shell,
@@ -55,7 +55,7 @@ public static class FileTypeDetector
         [".tfvars"] = SyntaxNames.Hcl,
         [".hcl"] = SyntaxNames.Hcl,
 
-        // 以下由 AvaloniaEdit 内置定义提供(名称须与其 Name 一致)。
+        // 以下由内置语言语法定义提供。
         [".json"] = "Json",
         [".jsonc"] = "Json",
         [".json5"] = "Json",
@@ -116,8 +116,7 @@ public static class FileTypeDetector
         [".php"] = "PHP",
         [".patch"] = "Patch",
         [".diff"] = "Patch",
-        // .tex 刻意不映射:AvaloniaEdit 12 内置的 TeX 定义自身是坏的(加载即抛 "Could not find main RuleSet"),
-        // 映射过去只会在编辑器里静默退化成纯文本 —— 不如直接说"不认识"。
+        // .tex 暂不映射，默认按纯文本处理。
         [".vb"] = "VB",
     };
 
@@ -311,7 +310,7 @@ public static class FileTypeDetector
     }
 }
 
-/// <summary>本项目自带的语法定义名(AvaloniaEdit 未内置的那些)。</summary>
+/// <summary>本项目自带的嵌入 xshd 语法定义名。</summary>
 public static class SyntaxNames
 {
     /// <summary>Shell / Bash 脚本。</summary>

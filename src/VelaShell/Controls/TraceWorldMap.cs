@@ -1,303 +1,533 @@
 using System.Collections;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.Styling;
-using Avalonia.Threading;
+using System.Reflection;
+using VelaShell.Controls.Themes;
+using VelaShell.Core.Resources;
+using VelaShell.Services;
+using VelaShell.Themes;
 using VelaShell.ViewModels;
+using WowUI.Controls;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls;
 
 /// <summary>
-/// 链路追踪的点阵地球仪。球体、陆地点阵和路线弧线都在控件内绘制，避免引入外部地图运行时。
+/// 链路追踪的点阵地球仪：基于 WowUI <see cref="ElementTag.Path" /> + <see cref="VectorPath" />
+/// 与 <see cref="VelaThemeTokens" />（<c>TraceLand</c> / <c>TraceBorder</c> / <c>TraceLine</c> / <c>TraceLineDim</c> / <c>TraceLabelBg</c>）
+/// 绘制 3D 投影球体、陆地点阵、抬升弧线、脉冲圈与跃点标注，支持指针惯性拖拽与滚轮旋转。
 /// </summary>
-/// <remarks>
-/// 地理位置来自离线归属地库，只绘制确实拿到经纬度的跃点。球体的旋转和路线头部动画用于表达
-/// 路由仍在持续采样，同时让推断位置与确定的网络拓扑保持视觉上的区别。
-/// </remarks>
-public sealed class TraceWorldMap : Control
+public sealed class TraceWorldMap : WowComponent
 {
-    /// <summary>跃点集合属性。</summary>
-    public static readonly StyledProperty<IEnumerable?> HopsProperty = AvaloniaProperty.Register<TraceWorldMap, IEnumerable?>(nameof(Hops));
+    /// <summary>默认画布宽度（像素）。</summary>
+    public const double DefaultWidth = 480d;
 
-    /// <summary>数据版本属性。</summary>
-    public static readonly StyledProperty<int> RevisionProperty = AvaloniaProperty.Register<TraceWorldMap, int>(nameof(Revision));
+    /// <summary>默认画布高度（像素）。</summary>
+    public const double DefaultHeight = 320d;
 
-    /// <summary>控制地球仪是否自动旋转。</summary>
-    public static readonly StyledProperty<bool> AutoRotateProperty = AvaloniaProperty.Register<TraceWorldMap, bool>(nameof(AutoRotate), true);
-
-    private static readonly Lazy<IReadOnlyList<double[]>> CountryRings = new(() => LoadRings("avares://VelaShell/Assets/world-countries.txt"));
-
+    private static readonly Lazy<IReadOnlyList<double[]>> CountryRings = new(LoadRings);
     private static readonly Lazy<SurfaceDot[]> Surface = new(() => BuildSurface(CountryRings.Value));
-    private readonly List<Point>[] _dotBuckets = [.. Enumerable.Range(0, 16).Select(_ => new List<Point>())];
+
+    private readonly List<Point2D>[] _dotBuckets = [.. Enumerable.Range(0, 16).Select(_ => new List<Point2D>())];
     private readonly Dictionary<(int From, int To), RouteArc> _arcs = [];
-    private readonly DispatcherTimer _animationTimer;
+    private readonly List<(NodeId PillNode, NodeId TextNode)> _labelPool = [];
     private readonly TimeProvider _clock;
+
+    private IEnumerable? _hops;
+    private Signal<IEnumerable?>? _hopsSig;
+
+    private int _revision;
+    private Signal<int>? _revisionSig;
+
+    private bool _autoRotate = true;
+    private Signal<bool>? _autoRotateSig;
+
+    private double _width = DefaultWidth;
+    private Signal<double>? _widthSig;
+
+    private double _height = DefaultHeight;
+    private Signal<double>? _heightSig;
+
     private long _lastFrameTicks;
     private double _yaw;
-    private double _pitch = 0.28;
+    private double _pitch = 0.28d;
     private double _yawVelocity;
     private double _pitchVelocity;
-    private IPointer? _dragPointer;
-    private Point _lastPointer;
+    private bool _dragging;
+    private int _dragPointerId;
+    private float _lastPointerX;
+    private float _lastPointerY;
     private long _lastMoveTicks;
 
-    static TraceWorldMap()
-    {
-        AffectsRender<TraceWorldMap>(HopsProperty, RevisionProperty);
-        ClipToBoundsProperty.OverrideDefaultValue<TraceWorldMap>(true);
-    }
+    private NodeArena? _mountedArena;
+    private NodeId _pathNode = NodeId.None;
+    private NodeId _labelsHostNode = NodeId.None;
+    private NodeId _emptyHintNode = NodeId.None;
+    private IDisposable? _animationTimer;
 
     /// <summary>创建带有连续动画刷新的点阵地球仪。</summary>
     public TraceWorldMap() : this(TimeProvider.System) { }
 
-    internal TraceWorldMap(TimeProvider clock)
-    {
-        _clock = clock;
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
-        ResourcesChanged += (_, _) => InvalidateVisual();
-        _animationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
-        _animationTimer.Tick += AnimationTimer_Tick;
-    }
+    internal TraceWorldMap(TimeProvider clock) => _clock = clock;
 
-    /// <summary>当前链路中可以带有或不带归属地的跃点集合。</summary>
+    /// <summary>当前链路中的跃点集合（元素为 <see cref="TraceHopViewModel" />）。</summary>
     public IEnumerable? Hops
     {
-        get => GetValue(HopsProperty);
-        set => SetValue(HopsProperty, value);
+        get => _hopsSig is not null ? _hopsSig.Value : _hops;
+        set
+        {
+            if (_hopsSig is not null) _hopsSig.Value = value;
+            _hops = value;
+        }
     }
 
     /// <summary>是否自动旋转地球仪。</summary>
     public bool AutoRotate
     {
-        get => GetValue(AutoRotateProperty);
-        set => SetValue(AutoRotateProperty, value);
+        get => _autoRotateSig is not null ? _autoRotateSig.Value : _autoRotate;
+        set
+        {
+            if (_autoRotateSig is not null) _autoRotateSig.Value = value;
+            _autoRotate = value;
+        }
     }
 
     /// <summary>每轮追踪结果的版本号。</summary>
     public int Revision
     {
-        get => GetValue(RevisionProperty);
-        set => SetValue(RevisionProperty, value);
+        get => _revisionSig is not null ? _revisionSig.Value : _revision;
+        set
+        {
+            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revision = value;
+        }
+    }
+
+    /// <summary>画布逻辑宽度（未撑满父容器时的回退宽度）。</summary>
+    public double Width
+    {
+        get => _widthSig is not null ? _widthSig.Value : _width;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
+            if (_widthSig is not null) _widthSig.Value = safe;
+            _width = safe;
+        }
+    }
+
+    /// <summary>画布逻辑高度（未撑满父容器时的回退高度）。</summary>
+    public double Height
+    {
+        get => _heightSig is not null ? _heightSig.Value : _height;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
+            if (_heightSig is not null) _heightSig.Value = safe;
+            _height = safe;
+        }
     }
 
     /// <inheritdoc />
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
-        base.OnAttachedToVisualTree(e);
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        _mountedArena = arena;
+        InitializeSignals(scheduler);
+
+        NodeId root = ctx.CreateElement(ElementTag.Div, "TraceWorldMap");
+        NodeId pathNode = ctx.CreateElement(ElementTag.Path, "TraceWorldMap.Canvas");
+        NodeId labelsHost = ctx.CreateElement(ElementTag.Div, "TraceWorldMap.Labels");
+        NodeId emptyHint = ctx.CreateText(root, string.Empty, "TraceWorldMap.EmptyHint");
+
+        ctx.AttachChild(root, pathNode);
+        ctx.AttachChild(root, labelsHost);
+
+        _pathNode = pathNode;
+        _labelsHostNode = labelsHost;
+        _emptyHintNode = emptyHint;
+
+        arena.SetBoundaries(pathNode, NodeBoundaryFlags.IgnoreHitTest);
+        arena.SetBoundaries(labelsHost, NodeBoundaryFlags.IgnoreHitTest);
+        arena.SetBoundaries(emptyHint, NodeBoundaryFlags.IgnoreHitTest);
+
+        ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
+        rootExt.Position = PositionType.Relative;
+        rootExt.SetOverflow(OverflowMode.Hidden);
+
+        ConfigureAbsoluteFill(arena, pathNode);
+        ConfigureAbsoluteFill(arena, labelsHost);
+
+        ref ExtendedLayoutStyle hintExt = ref LayoutStyleTable.Edit(arena, emptyHint);
+        hintExt.Position = PositionType.Absolute;
+        hintExt.InsetLeft = LayoutLength.Px(12f);
+        hintExt.InsetBottom = LayoutLength.Px(8f);
+
+        Action<RoutedEvent> onDown = HandlePointerDown;
+        Action<RoutedEvent> onMove = HandlePointerMove;
+        Action<RoutedEvent> onUp = HandlePointerUp;
+        Action<RoutedEvent> onCancel = HandlePointerCancel;
+        Action<RoutedEvent> onLostCapture = _ => _dragging = false;
+        Action<RoutedEvent> onScroll = HandleScroll;
+
+        arena.AddEventListener(root, EventKind.PointerDown, onDown);
+        arena.AddEventListener(root, EventKind.PointerMove, onMove);
+        arena.AddEventListener(root, EventKind.PointerUp, onUp);
+        arena.AddEventListener(root, EventKind.PointerCancel, onCancel);
+        arena.AddEventListener(root, EventKind.LostPointerCapture, onLostCapture);
+        arena.AddEventListener(root, EventKind.Scroll, onScroll);
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            _animationTimer?.Dispose();
+            _animationTimer = null;
+            _dragging = false;
+            if (arena.IsAlive(root))
+            {
+                arena.RemoveEventListener(root, EventKind.PointerDown, onDown);
+                arena.RemoveEventListener(root, EventKind.PointerMove, onMove);
+                arena.RemoveEventListener(root, EventKind.PointerUp, onUp);
+                arena.RemoveEventListener(root, EventKind.PointerCancel, onCancel);
+                arena.RemoveEventListener(root, EventKind.LostPointerCapture, onLostCapture);
+                arena.RemoveEventListener(root, EventKind.Scroll, onScroll);
+            }
+            if (arena.IsAlive(pathNode))
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, pathNode);
+            }
+            _labelPool.Clear();
+            _pathNode = NodeId.None;
+            _labelsHostNode = NodeId.None;
+            _emptyHintNode = NodeId.None;
+            _mountedArena = null;
+            ClearSignals();
+        }));
+
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(root))
+            {
+                return;
+            }
+            _ = Hops;
+            _ = Revision;
+            _ = AutoRotate;
+            VelaThemeTokens tokens = VelaShellDesignTokens.ResolveTokens(arena);
+            StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration
+            {
+                FlexGrow = 1f,
+                WidthLength = CssLength.Percent(100f),
+                HeightLength = CssLength.Percent(100f),
+                Background = tokens.BgPage,
+            });
+            RenderFrame();
+        }, scheduler));
+
         _lastFrameTicks = _clock.GetTimestamp();
-        _animationTimer.Start();
+        _animationTimer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromMilliseconds(33), AnimationTick, _clock);
+
+        return root;
     }
 
     /// <inheritdoc />
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override void Dispose(bool disposing)
     {
-        _dragPointer?.Capture(null);
-        _animationTimer.Stop();
-        base.OnDetachedFromVisualTree(e);
+        try
+        {
+            if (disposing)
+            {
+                _animationTimer?.Dispose();
+                _animationTimer = null;
+            }
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                ClearSignals();
+            }
+        }
     }
 
-    private void AnimationTimer_Tick(object? sender, EventArgs e)
+    private void AnimationTick()
     {
         long now = _clock.GetTimestamp();
-        double delta = Math.Min(0.12, _clock.GetElapsedTime(_lastFrameTicks, now).TotalSeconds);
+        double delta = Math.Min(0.12d, _clock.GetElapsedTime(_lastFrameTicks, now).TotalSeconds);
         _lastFrameTicks = now;
         if (!AutoRotate)
         {
-            _yawVelocity = _pitchVelocity = 0;
+            _yawVelocity = 0d;
+            _pitchVelocity = 0d;
         }
-        else if (_dragPointer is null)
+        else if (!_dragging)
         {
-            Rotate(delta * (0.12 + _yawVelocity), delta * _pitchVelocity);
-            double damping = Math.Exp(-delta * 5);
+            Rotate(delta * (0.12d + _yawVelocity), delta * _pitchVelocity);
+            double damping = Math.Exp(-delta * 5d);
             _yawVelocity *= damping;
             _pitchVelocity *= damping;
         }
-        InvalidateVisual();
+        RenderFrame();
     }
 
     private void Rotate(double yaw, double pitch)
     {
         _yaw = Math.IEEERemainder(_yaw + yaw, Math.Tau);
-        _pitch = Math.Clamp(_pitch + pitch, -Math.PI / 2, Math.PI / 2);
+        _pitch = Math.Clamp(_pitch + pitch, -Math.PI / 2d, Math.PI / 2d);
     }
 
-    /// <inheritdoc />
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    private void HandlePointerDown(RoutedEvent evt)
     {
-        base.OnPointerPressed(e);
-        if (_dragPointer is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (_dragging || evt.PointerButton != 0)
         {
             return;
         }
-        _lastPointer = e.GetPosition(this);
+        _dragging = true;
+        _dragPointerId = evt.PointerId;
+        _lastPointerX = evt.PointerX;
+        _lastPointerY = evt.PointerY;
         _lastMoveTicks = _clock.GetTimestamp();
-        _yawVelocity = _pitchVelocity = 0;
-        _dragPointer = e.Pointer;
-        e.Pointer.Capture(this);
-        e.Handled = true;
+        _yawVelocity = 0d;
+        _pitchVelocity = 0d;
+        if (_mountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            arena.SetPointerCapture(RootNode, evt.PointerId);
+        }
+        evt.StopPropagation();
     }
 
-    /// <inheritdoc />
-    protected override void OnPointerMoved(PointerEventArgs e)
+    private void HandlePointerMove(RoutedEvent evt)
     {
-        base.OnPointerMoved(e);
-        if (e.Pointer != _dragPointer)
+        if (!_dragging || evt.PointerId != _dragPointerId)
         {
             return;
         }
-        Point position = e.GetPosition(this);
-        Vector delta = position - _lastPointer;
-        double radius = GlobeRadius(Bounds.Size);
+        float dx = evt.PointerX - _lastPointerX;
+        float dy = evt.PointerY - _lastPointerY;
+        ResolveSize(out float w, out float h);
+        double radius = GlobeRadius(w, h);
         long now = _clock.GetTimestamp();
-        double seconds = Math.Max(0.016, _clock.GetElapsedTime(_lastMoveTicks, now).TotalSeconds);
-        Rotate(-delta.X / radius, delta.Y / radius);
-        _yawVelocity = Math.Clamp(-delta.X / radius / seconds, -4, 4);
-        _pitchVelocity = Math.Clamp(delta.Y / radius / seconds, -4, 4);
-        _lastPointer = position;
+        double seconds = Math.Max(0.016d, _clock.GetElapsedTime(_lastMoveTicks, now).TotalSeconds);
+        Rotate(-dx / radius, dy / radius);
+        _yawVelocity = Math.Clamp(-dx / radius / seconds, -4d, 4d);
+        _pitchVelocity = Math.Clamp(dy / radius / seconds, -4d, 4d);
+        _lastPointerX = evt.PointerX;
+        _lastPointerY = evt.PointerY;
         _lastMoveTicks = now;
-        InvalidateVisual();
-        e.Handled = true;
+        RenderFrame();
+        evt.StopPropagation();
     }
 
-    /// <inheritdoc />
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    private void HandlePointerUp(RoutedEvent evt)
     {
-        base.OnPointerReleased(e);
-        if (e.Pointer == _dragPointer)
+        if (!_dragging || evt.PointerId != _dragPointerId)
         {
-            if (_clock.GetElapsedTime(_lastMoveTicks).TotalSeconds > 0.12)
-            {
-                _yawVelocity = _pitchVelocity = 0;
-            }
-            e.Pointer.Capture(null);
-            e.Handled = true;
+            return;
+        }
+        if (_clock.GetElapsedTime(_lastMoveTicks).TotalSeconds > 0.12d)
+        {
+            _yawVelocity = 0d;
+            _pitchVelocity = 0d;
+        }
+        _dragging = false;
+        if (_mountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            arena.ReleasePointerCapture(RootNode, evt.PointerId);
+        }
+        evt.StopPropagation();
+    }
+
+    private void HandlePointerCancel(RoutedEvent evt)
+    {
+        if (!_dragging)
+        {
+            return;
+        }
+        _dragging = false;
+        if (_mountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            arena.ReleasePointerCapture(RootNode, evt.PointerId);
         }
     }
 
-    /// <inheritdoc />
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    private void HandleScroll(RoutedEvent evt)
     {
-        base.OnPointerCaptureLost(e);
-        if (e.Pointer == _dragPointer)
-        {
-            _dragPointer = null;
-        }
+        double sx = MathF.Abs(evt.DeltaX) > 4f ? MathF.Sign(evt.DeltaX) : evt.DeltaX;
+        double sy = MathF.Abs(evt.DeltaY) > 4f ? MathF.Sign(evt.DeltaY) : evt.DeltaY;
+        Rotate(-0.14d * sx, -0.14d * sy);
+        _yawVelocity = 0d;
+        _pitchVelocity = 0d;
+        RenderFrame();
+        evt.PreventDefault();
+        evt.StopPropagation();
     }
 
-    /// <inheritdoc />
-    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    private void RenderFrame()
     {
-        base.OnPointerWheelChanged(e);
-        Rotate(-0.14 * e.Delta.X, -0.14 * e.Delta.Y);
-        _yawVelocity = _pitchVelocity = 0;
-        InvalidateVisual();
-        e.Handled = true;
-    }
-
-    private static double GlobeRadius(Size size) => Math.Max(1, Math.Min(size.Width, size.Height) * 0.445);
-
-    /// <inheritdoc />
-    public override void Render(DrawingContext context)
-    {
-        Rect full = new(Bounds.Size);
-        if (full.Width <= 0 || full.Height <= 0)
+        if (_mountedArena is not { } arena
+            || _pathNode.IsNone
+            || !arena.IsAlive(_pathNode))
         {
             return;
         }
 
-        IBrush background = Brush("VelaBgPage");
-        IBrush land = Brush("VelaTextSecondary");
-        IBrush border = Brush("VelaTraceBorder");
-        IBrush muted = Brush("VelaTextMuted");
-        IBrush route = Brush("VelaAccent");
-        IBrush error = Brush("VelaError");
-        IBrush labelBrush = Brush("VelaTextSecondary");
-        IBrush labelBg = Brush("VelaTraceLabelBg");
-
-        context.FillRectangle(background, full);
-
-        double radius = GlobeRadius(full.Size);
-        var camera = new Projection(_yaw, _pitch, full.Center, radius);
-        using (context.PushOpacity(0.04))
+        ResolveSize(out float width, out float height);
+        if (width <= 1f || height <= 1f)
         {
-            context.DrawEllipse(land, null, full.Center, radius, radius);
+            return;
         }
-        using (context.PushOpacity(0.48))
-        {
-            context.DrawEllipse(null, new Pen(border, 1), full.Center, radius, radius);
-        }
-        DrawSurface(context, camera, radius, land, muted);
+
+        VelaThemeTokens tokens = VelaShellDesignTokens.ResolveTokens(arena);
+        var layers = new List<VectorPathLayer>(32);
+
+        float cx = width * 0.5f;
+        float cy = height * 0.5f;
+        float radius = (float)GlobeRadius(width, height);
+        var camera = new Projection(_yaw, _pitch, new Point2D(cx, cy), radius);
+
+        // 1) 球体底影与边界圆环
+        VectorPath globeCircle = VectorPath.CreateCircleArc(cx, cy, radius, 0f, 360f);
+        layers.Add(new VectorPathLayer(
+            Path: globeCircle,
+            ViewBoxWidth: width,
+            ViewBoxHeight: height,
+            FillRgba: tokens.TraceLand.WithAlpha(0.18f).Packed,
+            UseCurrentColorForFill: false,
+            StrokeRgba: tokens.TraceBorder.WithAlpha(0.48f).Packed,
+            UseCurrentColorForStroke: false,
+            StrokeWidth: 1f));
+
+        // 2) 海洋 + 陆地点阵（按深度分 8 级批处理）
+        AppendSurfaceLayers(layers, camera, width, height, radius, tokens.TextSecondary, tokens.TextMuted);
 
         List<TraceHopViewModel> located = LocatedHops();
         if (located.Count == 0)
         {
             _arcs.Clear();
-            DrawEmptyHint(context, full, muted, Core.Resources.Strings.Get("Trace_MapNoData"));
+            VectorPathTable.For(arena).Set(arena, _pathNode, new NodeVectorPathSpec(layers.ToArray()));
+            UpdateEmptyHint(arena, tokens, Strings.Get("Trace_MapNoData"));
+            HideAllLabels(arena);
             return;
         }
 
-        List<ProjectedHop> projected = [];
+        UpdateEmptyHint(arena, tokens, string.Empty);
+
+        List<ProjectedHop> projected = new(located.Count);
         for (int i = 0; i < located.Count; i++)
         {
             TraceHopViewModel hop = located[i];
-            SphereVector location = ToVector(new(hop.Latitude, hop.Longitude));
-            projected.Add(new(camera.Project(location), hop, location));
+            SphereVector location = ToVector(new GeoPoint(hop.Latitude, hop.Longitude));
+            projected.Add(new ProjectedHop(camera.Project(location), hop, location));
         }
 
-        DrawRoutes(context, projected, camera, route);
-        DrawHops(context, projected, route, background, error);
-        DrawLabels(context, full, projected, labelBrush, labelBg);
+        // 3) 跃点弧线 + 飞行光点 + 脉冲圈
+        AppendRouteLayers(layers, projected, camera, width, height, tokens.TraceLine, tokens.TraceLineDim);
+
+        // 4) 跃点圆点标记
+        AppendHopLayers(layers, projected, width, height, tokens.TraceLine, tokens.BgPage, tokens.Error);
+
+        VectorPathTable.For(arena).Set(arena, _pathNode, new NodeVectorPathSpec(layers.ToArray()));
+
+        // 5) 跃点标注文本（带碰撞避让）
+        UpdateHopLabels(arena, width, height, projected, tokens);
     }
 
-    private void DrawSurface(DrawingContext context, Projection camera, double radius, IBrush land, IBrush sea)
+    private void AppendSurfaceLayers(
+        List<VectorPathLayer> layers,
+        Projection camera,
+        float width,
+        float height,
+        float radius,
+        ColorRgba land,
+        ColorRgba sea)
     {
-        foreach (List<Point> bucket in _dotBuckets)
+        for (int i = 0; i < _dotBuckets.Length; i++)
         {
-            bucket.Clear();
+            _dotBuckets[i].Clear();
         }
-        foreach (SurfaceDot dot in Surface.Value)
+        SurfaceDot[] dots = Surface.Value;
+        for (int i = 0; i < dots.Length; i++)
         {
-            SpherePoint point = camera.Project(dot.Location);
-            if (point.Depth > 0)
+            SurfaceDot dot = dots[i];
+            SpherePoint pt = camera.Project(dot.Location);
+            if (pt.Depth > 0d)
             {
-                int level = Math.Min(7, (int)(point.Depth * 8));
-                _dotBuckets[level * 2 + (dot.IsLand ? 1 : 0)].Add(point.Position);
+                int level = Math.Min(7, (int)(pt.Depth * 8d));
+                _dotBuckets[(level * 2) + (dot.IsLand ? 1 : 0)].Add(pt.Position);
             }
         }
-        double scale = radius / 195;
+
+        float scale = radius / 195f;
         for (int level = 0; level < 8; level++)
         {
-            double half = 0.62 * scale;
-            using (context.PushOpacity(0.025 + level * 0.026))
+            List<Point2D> seaDots = _dotBuckets[level * 2];
+            if (seaDots.Count > 0)
             {
-                foreach (Point point in _dotBuckets[level * 2])
+                float half = 0.62f * scale;
+                var builder = new VectorPathBuilder(seaDots.Count * 5);
+                for (int i = 0; i < seaDots.Count; i++)
                 {
-                    context.FillRectangle(sea, new Rect(point.X - half, point.Y - half, 2 * half, 2 * half));
+                    float x = (float)seaDots[i].X;
+                    float y = (float)seaDots[i].Y;
+                    builder.MoveTo(x - half, y - half)
+                           .LineTo(x + half, y - half)
+                           .LineTo(x + half, y + half)
+                           .LineTo(x - half, y + half)
+                           .Close();
                 }
+                layers.Add(new VectorPathLayer(
+                    Path: builder.Build(),
+                    ViewBoxWidth: width,
+                    ViewBoxHeight: height,
+                    FillRgba: sea.WithAlpha((float)(0.025d + (level * 0.026d))).Packed,
+                    UseCurrentColorForFill: false));
             }
-            double size = (0.76 + level * 0.045) * scale;
-            using (context.PushOpacity(0.06 + level * 0.075))
+
+            List<Point2D> landDots = _dotBuckets[(level * 2) + 1];
+            if (landDots.Count > 0)
             {
-                foreach (Point point in _dotBuckets[level * 2 + 1])
+                float size = (float)((0.76d + (level * 0.045d)) * scale);
+                var builder = new VectorPathBuilder(landDots.Count * 5);
+                for (int i = 0; i < landDots.Count; i++)
                 {
-                    context.DrawEllipse(land, null, point, size, size);
+                    float x = (float)landDots[i].X;
+                    float y = (float)landDots[i].Y;
+                    AddDiamondOrSquare(builder, x, y, size);
                 }
+                layers.Add(new VectorPathLayer(
+                    Path: builder.Build(),
+                    ViewBoxWidth: width,
+                    ViewBoxHeight: height,
+                    FillRgba: land.WithAlpha((float)(0.06d + (level * 0.075d))).Packed,
+                    UseCurrentColorForFill: false));
             }
         }
     }
 
-    private void DrawRoutes(DrawingContext context, List<ProjectedHop> hops, Projection camera, IBrush bright)
+    private void AppendRouteLayers(
+        List<VectorPathLayer> layers,
+        List<ProjectedHop> hops,
+        Projection camera,
+        float width,
+        float height,
+        ColorRgba lineColor,
+        ColorRgba dimColor)
     {
         var active = new HashSet<(int, int)>();
-        var flightPen = new Pen(bright, 1.65);
+        var frontArc = new VectorPathBuilder(64);
+        var midArc = new VectorPathBuilder(32);
+        var backArc = new VectorPathBuilder(32);
+        var headHalo = new VectorPathBuilder(16);
+        var headCore = new VectorPathBuilder(16);
         long now = _clock.GetTimestamp();
+
         for (int i = 1; i < hops.Count; i++)
         {
-            ProjectedHop from = hops[i - 1], to = hops[i];
-            if (SphereVector.Dot(from.Location, to.Location) >= 1 - 1e-12)
+            ProjectedHop from = hops[i - 1];
+            ProjectedHop to = hops[i];
+            if (SphereVector.Dot(from.Location, to.Location) >= 1d - 1e-12d)
             {
                 continue;
             }
@@ -307,108 +537,163 @@ public sealed class TraceWorldMap : Control
             {
                 _arcs[key] = arc = new RouteArc(from.Location, to.Location, now);
             }
-            double time = _clock.GetElapsedTime(arc.StartTicks, now).TotalSeconds % (arc.FlightSeconds + 1.5);
-            double head = Math.Clamp(time / arc.FlightSeconds, 0, 1);
-            head *= head * (3 - 2 * head);
-            double tail = Math.Clamp((time - arc.FlightSeconds - 0.28) / 0.55, 0, 1);
+
+            double time = _clock.GetElapsedTime(arc.StartTicks, now).TotalSeconds % (arc.FlightSeconds + 1.5d);
+            double head = Math.Clamp(time / arc.FlightSeconds, 0d, 1d);
+            head *= head * (3d - (2d * head));
+            double tail = Math.Clamp((time - arc.FlightSeconds - 0.28d) / 0.55d, 0d, 1d);
+
             SpherePoint lifted = from.Sphere;
             int segments = arc.Lifted.Length - 1;
-            double headIndex = head * segments, tailIndex = tail * segments;
+            double headIndex = head * segments;
+            double tailIndex = tail * segments;
             for (int j = 1; j <= segments; j++)
             {
                 SpherePoint nextLifted = camera.Project(arc.Lifted[j]);
-                double start = Math.Max(0, tailIndex - j + 1);
-                double end = Math.Min(1, headIndex - j + 1);
+                double start = Math.Max(0d, tailIndex - j + 1d);
+                double end = Math.Min(1d, headIndex - j + 1d);
                 if (start < end)
                 {
-                    Vector segment = nextLifted.Position - lifted.Position;
-                    using (context.PushOpacity(FlightOpacity(nextLifted.Depth)))
-                    {
-                        context.DrawLine(flightPen, lifted.Position + segment * start, lifted.Position + segment * end);
-                    }
+                    float sx = (float)(lifted.Position.X + ((nextLifted.Position.X - lifted.Position.X) * start));
+                    float sy = (float)(lifted.Position.Y + ((nextLifted.Position.Y - lifted.Position.Y) * start));
+                    float ex = (float)(lifted.Position.X + ((nextLifted.Position.X - lifted.Position.X) * end));
+                    float ey = (float)(lifted.Position.Y + ((nextLifted.Position.Y - lifted.Position.Y) * end));
+
+                    VectorPathBuilder bucket = nextLifted.Depth >= 0d
+                        ? frontArc
+                        : nextLifted.Depth >= -0.15d ? midArc : backArc;
+                    bucket.MoveTo(sx, sy).LineTo(ex, ey);
                 }
                 lifted = nextLifted;
             }
+
             if (time < arc.FlightSeconds)
             {
                 int j = Math.Min((int)headIndex, segments - 1);
-                SphereVector a = arc.Lifted[j], b = arc.Lifted[j + 1];
-                SpherePoint point = camera.Project(a + (b - a) * (headIndex - j));
-                using (context.PushOpacity(FlightOpacity(point.Depth) * 0.18))
-                {
-                    context.DrawEllipse(bright, null, point.Position, 4.5, 4.5);
-                }
-                using (context.PushOpacity(FlightOpacity(point.Depth)))
-                {
-                    context.DrawEllipse(bright, null, point.Position, 2.3, 2.3);
-                }
+                SphereVector a = arc.Lifted[j];
+                SphereVector b = arc.Lifted[j + 1];
+                SpherePoint point = camera.Project(a + ((b - a) * (headIndex - j)));
+                AddOctagon(headHalo, (float)point.Position.X, (float)point.Position.Y, 4.5f);
+                AddOctagon(headCore, (float)point.Position.X, (float)point.Position.Y, 2.3f);
             }
-            DrawRing(context, from.Sphere, flightPen, time / 0.72);
-            DrawRing(context, to.Sphere, flightPen, (time - arc.FlightSeconds) / 0.95);
+
+            AppendPulseRing(layers, from.Sphere, width, height, lineColor, time / 0.72d);
+            AppendPulseRing(layers, to.Sphere, width, height, lineColor, (time - arc.FlightSeconds) / 0.95d);
         }
-        foreach ((int From, int To) key in _arcs.Keys.Where(key => !active.Contains(key)).ToArray())
+
+        foreach ((int From, int To) key in _arcs.Keys.Where(k => !active.Contains(k)).ToArray())
         {
             _arcs.Remove(key);
         }
+
+        AddStrokedIfNotEmpty(layers, backArc.Build(), width, height, dimColor.WithAlpha(0.28f), 1.4f);
+        AddStrokedIfNotEmpty(layers, midArc.Build(), width, height, dimColor.WithAlpha(0.6f), 1.55f);
+        AddStrokedIfNotEmpty(layers, frontArc.Build(), width, height, lineColor.WithAlpha(0.92f), 1.65f);
+        AddFilledIfNotEmpty(layers, headHalo.Build(), width, height, lineColor.WithAlpha(0.18f));
+        AddFilledIfNotEmpty(layers, headCore.Build(), width, height, lineColor.WithAlpha(0.95f));
     }
 
-    private static double FlightOpacity(double depth) => depth >= 0 ? 0.92 : depth >= -0.15 ? 0.48 : 0.16;
-
-    private static void DrawRing(DrawingContext context, SpherePoint point, Pen pen, double phase)
+    private static void AppendPulseRing(
+        List<VectorPathLayer> layers,
+        SpherePoint point,
+        float width,
+        float height,
+        ColorRgba color,
+        double phase)
     {
-        if (point.Depth <= 0 || phase is < 0 or >= 1)
+        if (point.Depth <= 0d || phase is < 0d or >= 1d)
         {
             return;
         }
-        double radius = 3 + 8 * (1 - Math.Pow(1 - phase, 3));
-        using (context.PushOpacity((1 - phase) * (0.3 + 0.55 * point.Depth)))
-        {
-            context.DrawEllipse(null, pen, point.Position, radius, radius);
-        }
+        float r = (float)(3d + (8d * (1d - Math.Pow(1d - phase, 3d))));
+        float alpha = (float)((1d - phase) * (0.3d + (0.55d * point.Depth)));
+        VectorPath ring = VectorPath.CreateCircleArc((float)point.Position.X, (float)point.Position.Y, r, 0f, 360f);
+        layers.Add(new VectorPathLayer(
+            Path: ring,
+            ViewBoxWidth: width,
+            ViewBoxHeight: height,
+            FillRgba: 0u,
+            UseCurrentColorForFill: false,
+            StrokeRgba: color.WithAlpha(alpha).Packed,
+            UseCurrentColorForStroke: false,
+            StrokeWidth: 1.5f));
     }
 
-    private static void DrawHops(DrawingContext context, IReadOnlyList<ProjectedHop> hops, IBrush route, IBrush background, IBrush error)
+    private static void AppendHopLayers(
+        List<VectorPathLayer> layers,
+        IReadOnlyList<ProjectedHop> hops,
+        float width,
+        float height,
+        ColorRgba routeColor,
+        ColorRgba background,
+        ColorRgba errorColor)
     {
         for (int i = 0; i < hops.Count; i++)
         {
             ProjectedHop hop = hops[i];
-            if (hop.Sphere.Depth <= 0)
+            if (hop.Sphere.Depth <= 0d)
             {
                 continue;
             }
-            IBrush color = hop.Hop.IsSuspect ? error : route;
+            ColorRgba color = hop.Hop.IsSuspect ? errorColor : routeColor;
+            float alpha = (float)(0.38d + (0.62d * hop.Sphere.Depth));
             bool endpoint = i == 0 || hop.Hop.IsTarget;
-            using (context.PushOpacity(0.38 + 0.62 * hop.Sphere.Depth))
+            float x = (float)hop.Sphere.Position.X;
+            float y = (float)hop.Sphere.Position.Y;
+
+            if (endpoint)
             {
-                if (endpoint)
-                {
-                    context.DrawEllipse(background, new Pen(color, 1), hop.Sphere.Position, 4.8, 4.8);
-                }
-                context.DrawEllipse(color, null, hop.Sphere.Position, 2.6, 2.6);
+                VectorPath halo = VectorPath.CreateCircleArc(x, y, 4.8f, 0f, 360f);
+                layers.Add(new VectorPathLayer(
+                    Path: halo,
+                    ViewBoxWidth: width,
+                    ViewBoxHeight: height,
+                    FillRgba: background.WithAlpha(alpha).Packed,
+                    UseCurrentColorForFill: false,
+                    StrokeRgba: color.WithAlpha(alpha).Packed,
+                    UseCurrentColorForStroke: false,
+                    StrokeWidth: 1f));
             }
+
+            VectorPath core = VectorPath.CreateCircleArc(x, y, 2.6f, 0f, 360f);
+            layers.Add(new VectorPathLayer(
+                Path: core,
+                ViewBoxWidth: width,
+                ViewBoxHeight: height,
+                FillRgba: color.WithAlpha(alpha).Packed,
+                UseCurrentColorForFill: false));
         }
     }
 
-    private void DrawLabels(
-        DrawingContext context,
-        Rect panel,
+    private void UpdateHopLabels(
+        NodeArena arena,
+        float width,
+        float height,
         IReadOnlyList<ProjectedHop> hops,
-        IBrush textBrush,
-        IBrush background)
+        VelaThemeTokens tokens)
     {
-        List<Rect> taken = [];
+        if (_labelsHostNode.IsNone || !arena.IsAlive(_labelsHostNode))
+        {
+            return;
+        }
+
+        List<LayoutRect> taken = [];
+        int used = 0;
+        VelaThemeState? themeState = VelaThemeState.TryGet(arena) ?? VelaUiHost.ThemeState;
+        string? fontFamily = themeState?.UiFontFamily.Value;
+
         for (int index = 0; index < hops.Count; index++)
         {
             ProjectedHop projected = hops[index];
-            if (projected.Sphere.Depth < 0.04)
+            if (projected.Sphere.Depth < 0.04d)
             {
                 continue;
             }
 
             int last = index;
             while (last + 1 < hops.Count
-                && hops[last + 1].Sphere.Depth >= 0.04
-                && Distance(hops[last + 1].Sphere.Position, projected.Sphere.Position) < 10)
+                && hops[last + 1].Sphere.Depth >= 0.04d
+                && Distance(hops[last + 1].Sphere.Position, projected.Sphere.Position) < 10d)
             {
                 last++;
             }
@@ -420,63 +705,154 @@ public sealed class TraceWorldMap : Control
             string latency = hops[last].Hop.Average is { Length: > 0 } and not "-"
                 ? $"  {hops[last].Hop.Average}ms"
                 : string.Empty;
-            DrawLabel(
-                context,
-                panel,
-                taken,
-                projected.Sphere.Position,
-                $"{number}  {place}{latency}",
-                textBrush,
-                background,
-                projected.Hop.IsTarget || index == 0 ? 4.8 : 3.2);
+            string labelText = $"{number}  {place}{latency}";
+
+            float estW = MathF.Min(220f, (labelText.Length * 6.2f) + 10f);
+            float estH = 16f;
+            float gap = (projected.Hop.IsTarget || index == 0 ? 4.8f : 3.2f) + 5f;
+            float ax = (float)projected.Sphere.Position.X;
+            float ay = (float)projected.Sphere.Position.Y;
+
+            LayoutRect[] candidates =
+            [
+                new(ax + gap, ay - (estH * 0.5f), estW, estH),
+                new(ax - gap - estW, ay - (estH * 0.5f), estW, estH),
+                new(ax - (estW * 0.5f), ay - gap - estH, estW, estH),
+                new(ax - (estW * 0.5f), ay + gap, estW, estH)
+            ];
+
+            for (int c = 0; c < candidates.Length; c++)
+            {
+                LayoutRect box = candidates[c];
+                if (box.X < 2f || box.Right > width - 2f || box.Y < 2f || box.Bottom > height - 2f)
+                {
+                    continue;
+                }
+                bool overlaps = false;
+                for (int t = 0; t < taken.Count; t++)
+                {
+                    if (Intersects(taken[t], box))
+                    {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps)
+                {
+                    continue;
+                }
+
+                PlaceLabel(arena, used++, box, labelText, tokens, fontFamily);
+                taken.Add(new LayoutRect(box.X - 2f, box.Y - 2f, box.Width + 4f, box.Height + 4f));
+                break;
+            }
+
             index = last;
+        }
+
+        for (int i = used; i < _labelPool.Count; i++)
+        {
+            NodeId pill = _labelPool[i].PillNode;
+            if (arena.IsAlive(pill))
+            {
+                StyleResolver.SetInlineStyle(arena, pill, new StyleDeclaration { Opacity = 0f });
+            }
         }
     }
 
-    private void DrawLabel(
-        DrawingContext context,
-        Rect panel,
-        List<Rect> taken,
-        Point anchor,
+    private void PlaceLabel(
+        NodeArena arena,
+        int slotIndex,
+        LayoutRect box,
         string text,
-        IBrush brush,
-        IBrush background,
-        double radius)
+        VelaThemeTokens tokens,
+        string? fontFamily)
     {
-        var label = new FormattedText(
-            text,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            UiTypeface(),
-            10,
-            brush);
-        double gap = radius + 5;
-        Point[] candidates =
-        [
-            new(anchor.X + gap, anchor.Y - (label.Height / 2)),
-            new(anchor.X - gap - label.Width, anchor.Y - (label.Height / 2)),
-            new(anchor.X - (label.Width / 2), anchor.Y - gap - label.Height),
-            new(anchor.X - (label.Width / 2), anchor.Y + gap)
-        ];
-        foreach (Point candidate in candidates)
+        while (_labelPool.Count <= slotIndex)
         {
-            Rect box = new(candidate.X, candidate.Y, label.Width, label.Height);
-            if (box.X < panel.X || box.Right > panel.Right || box.Y < panel.Y || box.Bottom > panel.Bottom)
-            {
-                continue;
-            }
-            if (taken.Any(existing => existing.Intersects(box)))
-            {
-                continue;
-            }
-            if (label.BuildGeometry(candidate) is { } outline)
-            {
-                context.DrawGeometry(null, new Pen(background, 2.5), outline);
-            }
-            context.DrawText(label, candidate);
-            taken.Add(box.Inflate(2));
+            NodeId pill = arena.CreateNode(ElementTag.Div, "TraceWorldMap.LabelPill");
+            NodeId textNode = arena.CreateNode(ElementTag.Text, "TraceWorldMap.LabelText");
+            arena.SetBoundaries(pill, NodeBoundaryFlags.IgnoreHitTest);
+            arena.SetBoundaries(textNode, NodeBoundaryFlags.IgnoreHitTest);
+            ref ExtendedLayoutStyle pExt = ref LayoutStyleTable.Edit(arena, pill);
+            pExt.Position = PositionType.Absolute;
+            arena.AppendChild(pill, textNode);
+            arena.AppendChild(_labelsHostNode, pill);
+            _labelPool.Add((pill, textNode));
+        }
+
+        (NodeId pillNode, NodeId txtNode) = _labelPool[slotIndex];
+        if (!arena.IsAlive(pillNode) || !arena.IsAlive(txtNode))
+        {
             return;
         }
+
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, pillNode);
+        ext.InsetLeft = LayoutLength.Px(MathF.Round(box.X));
+        ext.InsetTop = LayoutLength.Px(MathF.Round(box.Y));
+
+        StyleResolver.SetInlineStyle(arena, pillNode, new StyleDeclaration
+        {
+            Background = tokens.TraceLabelBg,
+            BorderRadius = 3f,
+            Padding = EdgeInsets.Symmetric(1f, 4f),
+            Opacity = 1f,
+        });
+
+        arena.SetText(txtNode, text);
+        var txtDecl = new StyleDeclaration
+        {
+            FontSize = 10f,
+            Color = tokens.TextSecondary,
+        };
+        if (!string.IsNullOrWhiteSpace(fontFamily))
+        {
+            txtDecl.FontFamily = fontFamily;
+        }
+        StyleResolver.SetInlineStyle(arena, txtNode, txtDecl);
+    }
+
+    private void HideAllLabels(NodeArena arena)
+    {
+        for (int i = 0; i < _labelPool.Count; i++)
+        {
+            NodeId pill = _labelPool[i].PillNode;
+            if (arena.IsAlive(pill))
+            {
+                StyleResolver.SetInlineStyle(arena, pill, new StyleDeclaration { Opacity = 0f });
+            }
+        }
+    }
+
+    private void UpdateEmptyHint(NodeArena arena, VelaThemeTokens tokens, string text)
+    {
+        if (_emptyHintNode.IsNone || !arena.IsAlive(_emptyHintNode))
+        {
+            return;
+        }
+        arena.SetText(_emptyHintNode, text);
+        StyleResolver.SetInlineStyle(arena, _emptyHintNode, new StyleDeclaration
+        {
+            FontSize = 11f,
+            Color = tokens.TextMuted,
+            Opacity = string.IsNullOrEmpty(text) ? 0f : 1f,
+        });
+    }
+
+    private void ResolveSize(out float width, out float height)
+    {
+        if (_mountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            LayoutRect box = arena.GetBoxModel(RootNode).BorderBox;
+            if (box.Width > 1f && box.Height > 1f)
+            {
+                width = box.Width;
+                height = box.Height;
+                return;
+            }
+        }
+        width = (float)Width;
+        height = (float)Height;
     }
 
     private List<TraceHopViewModel> LocatedHops()
@@ -496,75 +872,92 @@ public sealed class TraceWorldMap : Control
         return result;
     }
 
-    private sealed class RouteArc
+    private static void ConfigureAbsoluteFill(NodeArena arena, NodeId node)
     {
-        public RouteArc(SphereVector from, SphereVector to, long now)
-        {
-            From = from;
-            To = to;
-            StartTicks = now;
-            double angle = Math.Acos(Math.Clamp(SphereVector.Dot(from, to), -1, 1));
-            FlightSeconds = 1 + angle * 0.34;
-            double height = Math.Min(0.04 + angle * 0.08, angle * 0.24);
-            for (int i = 0; i < Lifted.Length; i++)
-            {
-                double t = i / (double)(Lifted.Length - 1);
-                Lifted[i] = Slerp(from, to, t) * (1 + height * Math.Sin(Math.PI * t));
-            }
-        }
-
-        public SphereVector From { get; }
-        public SphereVector To { get; }
-        public long StartTicks { get; }
-        public double FlightSeconds { get; }
-        public SphereVector[] Lifted { get; } = new SphereVector[57];
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, node);
+        ext.Position = PositionType.Absolute;
+        ext.SetInset(LayoutLength.Px(0f));
     }
 
-    private readonly struct Projection(double yaw, double pitch, Point center, double radius)
-    {
-        private readonly (double Sin, double Cos) _yaw = Math.SinCos(yaw);
-        private readonly (double Sin, double Cos) _pitch = Math.SinCos(pitch);
+    private static double GlobeRadius(double width, double height) =>
+        Math.Max(1d, Math.Min(width, height) * 0.445d);
 
-        public SpherePoint Project(SphereVector v)
-        {
-            double x = v.X * _yaw.Cos - v.Z * _yaw.Sin;
-            double z = v.X * _yaw.Sin + v.Z * _yaw.Cos;
-            double y = v.Y * _pitch.Cos - z * _pitch.Sin;
-            return new(new(center.X + radius * x, center.Y - radius * y), z * _pitch.Cos + v.Y * _pitch.Sin);
-        }
+    private static void AddDiamondOrSquare(VectorPathBuilder builder, float x, float y, float r)
+    {
+        builder.MoveTo(x, y - r)
+               .LineTo(x + r, y)
+               .LineTo(x, y + r)
+               .LineTo(x - r, y)
+               .Close();
     }
 
-    private static SphereVector ToVector(GeoPoint point)
+    private static void AddOctagon(VectorPathBuilder builder, float cx, float cy, float r)
     {
-        double latitude = point.Latitude * Math.PI / 180;
-        double longitude = point.Longitude * Math.PI / 180;
-        double cosLatitude = Math.Cos(latitude);
-        return new(-cosLatitude * Math.Cos(longitude), Math.Sin(latitude), cosLatitude * Math.Sin(longitude));
+        float d = r * 0.7071f;
+        builder.MoveTo(cx + r, cy)
+               .LineTo(cx + d, cy + d)
+               .LineTo(cx, cy + r)
+               .LineTo(cx - d, cy + d)
+               .LineTo(cx - r, cy)
+               .LineTo(cx - d, cy - d)
+               .LineTo(cx, cy - r)
+               .LineTo(cx + d, cy - d)
+               .Close();
     }
 
-    private static SphereVector Slerp(SphereVector start, SphereVector end, double amount)
+    private static void AddStrokedIfNotEmpty(
+        List<VectorPathLayer> layers,
+        VectorPath path,
+        float width,
+        float height,
+        ColorRgba stroke,
+        float strokeWidth)
     {
-        double dot = Math.Clamp(SphereVector.Dot(start, end), -1, 1);
-        if (dot > 0.9995)
-        {
-            return SphereVector.Normalize(start + ((end - start) * amount));
-        }
-        double angle = Math.Acos(dot);
-        double sine = Math.Sin(angle);
-        if (Math.Abs(sine) < 0.0001)
-        {
-            return SphereVector.Normalize(start + ((end - start) * amount));
-        }
-        double first = Math.Sin((1 - amount) * angle) / sine;
-        double second = Math.Sin(amount * angle) / sine;
-        return SphereVector.Normalize((start * first) + (end * second));
+        if (path.VerbCount == 0) return;
+        layers.Add(new VectorPathLayer(
+            Path: path,
+            ViewBoxWidth: width,
+            ViewBoxHeight: height,
+            FillRgba: 0u,
+            UseCurrentColorForFill: false,
+            StrokeRgba: stroke.Packed,
+            UseCurrentColorForStroke: false,
+            StrokeWidth: strokeWidth,
+            StrokeCap: VectorStrokeCap.Round,
+            StrokeJoin: VectorStrokeJoin.Round));
+    }
+
+    private static void AddFilledIfNotEmpty(
+        List<VectorPathLayer> layers,
+        VectorPath path,
+        float width,
+        float height,
+        ColorRgba fill)
+    {
+        if (path.VerbCount == 0) return;
+        layers.Add(new VectorPathLayer(
+            Path: path,
+            ViewBoxWidth: width,
+            ViewBoxHeight: height,
+            FillRgba: fill.Packed,
+            UseCurrentColorForFill: false));
+    }
+
+    private static bool Intersects(LayoutRect a, LayoutRect b) =>
+        a.X < b.Right && a.Right > b.X && a.Y < b.Bottom && a.Bottom > b.Y;
+
+    private static double Distance(Point2D first, Point2D second)
+    {
+        double x = first.X - second.X;
+        double y = first.Y - second.Y;
+        return Math.Sqrt((x * x) + (y * y));
     }
 
     private static SurfaceDot[] BuildSurface(IReadOnlyList<double[]> rings)
     {
         List<SurfaceDot> points = [];
-        const double step = 2;
-        for (double latitude = -90 + step / 2; latitude < 90; latitude += step)
+        const double step = 2d;
+        for (double latitude = -90d + (step / 2d); latitude < 90d; latitude += step)
         {
             List<double> intersections = [];
             foreach (double[] ring in rings)
@@ -577,7 +970,7 @@ public sealed class TraceWorldMap : Control
                     double lat1 = ring[(index * 2) + 1];
                     double lon2 = ring[next * 2];
                     double lat2 = ring[(next * 2) + 1];
-                    if (Math.Abs(lat2 - lat1) < 0.000001 || latitude < Math.Min(lat1, lat2) || latitude >= Math.Max(lat1, lat2))
+                    if (Math.Abs(lat2 - lat1) < 0.000001d || latitude < Math.Min(lat1, lat2) || latitude >= Math.Max(lat1, lat2))
                     {
                         continue;
                     }
@@ -588,16 +981,16 @@ public sealed class TraceWorldMap : Control
             }
 
             intersections.Sort();
-            int columns = Math.Max(1, (int)Math.Round(360 / step * Math.Cos(latitude * Math.PI / 180)));
+            int columns = Math.Max(1, (int)Math.Round(360d / step * Math.Cos(latitude * Math.PI / 180d)));
             int crossingIndex = 0;
             for (int column = 0; column < columns; column++)
             {
-                double longitude = -180 + (column + 0.5) * 360 / columns;
+                double longitude = -180d + ((column + 0.5d) * 360d / columns);
                 while (crossingIndex < intersections.Count && intersections[crossingIndex] <= longitude)
                 {
                     crossingIndex++;
                 }
-                points.Add(new(ToVector(new(latitude, longitude)), (crossingIndex & 1) != 0));
+                points.Add(new SurfaceDot(ToVector(new GeoPoint(latitude, longitude)), (crossingIndex & 1) != 0));
             }
         }
         return [.. points];
@@ -605,16 +998,20 @@ public sealed class TraceWorldMap : Control
 
     private static double NormalizeLongitude(double longitude)
     {
-        double value = (longitude + 180) % 360;
-        return (value < 0 ? value + 360 : value) - 180;
+        double value = (longitude + 180d) % 360d;
+        return (value < 0d ? value + 360d : value) - 180d;
     }
 
-    private static List<double[]> LoadRings(string uri)
+    private static List<double[]> LoadRings()
     {
         try
         {
-            using Stream stream = Avalonia.Platform.AssetLoader.Open(new(uri));
-            using StreamReader reader = new(stream);
+            using Stream? stream = OpenWorldCountriesStream();
+            if (stream is null)
+            {
+                return [];
+            }
+            using var reader = new StreamReader(stream);
             List<double[]> rings = [];
             while (reader.ReadLine() is { } line)
             {
@@ -645,70 +1042,126 @@ public sealed class TraceWorldMap : Control
             }
             return rings;
         }
-        catch (Exception ex) when (ex is IOException or FileNotFoundException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return [];
         }
     }
 
-    private Typeface UiTypeface()
+    private static Stream? OpenWorldCountriesStream()
     {
-        return this.TryFindResource("VelaUiFont", ActualThemeVariant, out object? value) && value is FontFamily family
-            ? new Typeface(family)
-            : Typeface.Default;
+        Assembly asm = typeof(TraceWorldMap).Assembly;
+        foreach (string name in asm.GetManifestResourceNames())
+        {
+            if (name.EndsWith("world-countries.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                return asm.GetManifestResourceStream(name);
+            }
+        }
+        string[] candidates =
+        [
+            Path.Combine(AppContext.BaseDirectory, "Assets", "world-countries.txt"),
+            Path.Combine(AppContext.BaseDirectory, "world-countries.txt"),
+        ];
+        foreach (string path in candidates)
+        {
+            if (File.Exists(path))
+            {
+                return File.OpenRead(path);
+            }
+        }
+        return null;
     }
 
-    private IBrush Brush(string key)
+    private static SphereVector ToVector(GeoPoint point)
     {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush)
+        double latitude = point.Latitude * Math.PI / 180d;
+        double longitude = point.Longitude * Math.PI / 180d;
+        double cosLatitude = Math.Cos(latitude);
+        return new SphereVector(-cosLatitude * Math.Cos(longitude), Math.Sin(latitude), cosLatitude * Math.Sin(longitude));
+    }
+
+    private static SphereVector Slerp(SphereVector start, SphereVector end, double amount)
+    {
+        double dot = Math.Clamp(SphereVector.Dot(start, end), -1d, 1d);
+        if (dot > 0.9995d)
         {
-            return brush;
+            return SphereVector.Normalize(start + ((end - start) * amount));
+        }
+        double angle = Math.Acos(dot);
+        double sine = Math.Sin(angle);
+        if (Math.Abs(sine) < 0.0001d)
+        {
+            return SphereVector.Normalize(start + ((end - start) * amount));
+        }
+        double first = Math.Sin((1d - amount) * angle) / sine;
+        double second = Math.Sin(amount * angle) / sine;
+        return SphereVector.Normalize((start * first) + (end * second));
+    }
+
+    private void InitializeSignals(ReactiveScheduler scheduler)
+    {
+        _hopsSig = new Signal<IEnumerable?>(_hops, scheduler);
+        _revisionSig = new Signal<int>(_revision, scheduler);
+        _autoRotateSig = new Signal<bool>(_autoRotate, scheduler);
+        _widthSig = new Signal<double>(_width, scheduler);
+        _heightSig = new Signal<double>(_height, scheduler);
+    }
+
+    private void ClearSignals()
+    {
+        _hopsSig = null;
+        _revisionSig = null;
+        _autoRotateSig = null;
+        _widthSig = null;
+        _heightSig = null;
+    }
+
+    private sealed class RouteArc
+    {
+        public RouteArc(SphereVector from, SphereVector to, long now)
+        {
+            From = from;
+            To = to;
+            StartTicks = now;
+            double angle = Math.Acos(Math.Clamp(SphereVector.Dot(from, to), -1d, 1d));
+            FlightSeconds = 1d + (angle * 0.34d);
+            double height = Math.Min(0.04d + (angle * 0.08d), angle * 0.24d);
+            for (int i = 0; i < Lifted.Length; i++)
+            {
+                double t = i / (double)(Lifted.Length - 1);
+                Lifted[i] = Slerp(from, to, t) * (1d + (height * Math.Sin(Math.PI * t)));
+            }
         }
 
-        bool light = ActualThemeVariant == ThemeVariant.Light;
-        return key switch
-        {
-            "VelaBgPage" or "VelaTraceLabelBg" => light ? Brushes.WhiteSmoke : Brushes.Black,
-            "VelaTraceBorder" => Brushes.SlateGray,
-            "VelaTextMuted" => light ? Brushes.DimGray : Brushes.Gray,
-            "VelaAccent" => light ? Brushes.Teal : Brushes.Cyan,
-            "VelaError" => light ? Brushes.Firebrick : Brushes.Red,
-            "VelaTextSecondary" => light ? Brushes.DarkSlateGray : Brushes.LightGray,
-            _ => Brushes.Transparent
-        };
+        public SphereVector From { get; }
+        public SphereVector To { get; }
+        public long StartTicks { get; }
+        public double FlightSeconds { get; }
+        public SphereVector[] Lifted { get; } = new SphereVector[57];
     }
 
-    private void DrawEmptyHint(DrawingContext context, Rect bounds, IBrush brush, string text)
+    private readonly struct Projection(double yaw, double pitch, Point2D center, double radius)
     {
-        var formatted = new FormattedText(
-            text,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            UiTypeface(),
-            11,
-            brush)
+        private readonly (double Sin, double Cos) _yaw = Math.SinCos(yaw);
+        private readonly (double Sin, double Cos) _pitch = Math.SinCos(pitch);
+
+        public SpherePoint Project(SphereVector v)
         {
-            MaxTextWidth = Math.Max(1, bounds.Width - 24)
-        };
-        context.DrawText(
-            formatted,
-            new(12, Math.Max(0, bounds.Bottom - formatted.Height - 8)));
+            double x = (v.X * _yaw.Cos) - (v.Z * _yaw.Sin);
+            double z = (v.X * _yaw.Sin) + (v.Z * _yaw.Cos);
+            double y = (v.Y * _pitch.Cos) - (z * _pitch.Sin);
+            return new SpherePoint(
+                new Point2D(center.X + (radius * x), center.Y - (radius * y)),
+                (z * _pitch.Cos) + (v.Y * _pitch.Sin));
+        }
     }
 
-    private static double Distance(Point first, Point second)
-    {
-        double x = first.X - second.X;
-        double y = first.Y - second.Y;
-        return Math.Sqrt((x * x) + (y * y));
-    }
-
+    private readonly record struct Point2D(double X, double Y);
     private readonly record struct SurfaceDot(SphereVector Location, bool IsLand);
-
     private readonly record struct GeoPoint(double Latitude, double Longitude);
-
     private readonly record struct ProjectedHop(SpherePoint Sphere, TraceHopViewModel Hop, SphereVector Location);
-
-    private readonly record struct SpherePoint(Point Position, double Depth);
+    private readonly record struct SpherePoint(Point2D Position, double Depth);
 
     private readonly record struct SphereVector(double X, double Y, double Z)
     {
@@ -718,13 +1171,11 @@ public sealed class TraceWorldMap : Control
         public static SphereVector Normalize(SphereVector value)
         {
             double length = Math.Sqrt(Dot(value, value));
-            return length < 0.000001 ? new(0, 0, 1) : value * (1 / length);
+            return length < 0.000001d ? new SphereVector(0d, 0d, 1d) : value * (1d / length);
         }
 
         public static SphereVector operator +(SphereVector left, SphereVector right) => new(left.X + right.X, left.Y + right.Y, left.Z + right.Z);
-
         public static SphereVector operator -(SphereVector left, SphereVector right) => new(left.X - right.X, left.Y - right.Y, left.Z - right.Z);
-
         public static SphereVector operator *(SphereVector value, double scale) => new(value.X * scale, value.Y * scale, value.Z * scale);
     }
 }

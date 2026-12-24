@@ -1,61 +1,81 @@
-using Avalonia;
-using Avalonia.Controls;
+using WowUI.Core;
+using WowUI.Platform.Abstractions;
+using WowUI.Style;
 
 namespace VelaShell.Views;
 
 /// <summary>
-/// 自绘窗体缩放抓取区的尺寸,按卡片当前形态给出。
+/// 自绘无边框窗体缩放抓取区的尺寸规格与命中判定。
 /// </summary>
-/// <remarks>
-/// 抓取区必须跟卡片的外边距一起动:外边距是投影的画布,那圈透明留白既不属于卡片、
-/// 也没有别的控件接管,抓取区窄于它就留下一圈"看得见、点不动"的死区;反过来卡片贴边时
-/// (X11 的不透明矩形、最大化)抓取区还按留白宽度铺,就会压在真实内容上吃掉边缘控件的点击
-/// (最靠边的往往正是滚动条)。所以两个值由同一个 <c>rounded</c> 状态决定。
-/// 抓取区的 Border 靠 <c>Tag</c> 标出所在边,与 XAML 里 BeginResizeDrag 用的是同一个标记。
-/// </remarks>
 internal static class ResizeGripLayout
 {
-    /// <summary>卡片带外边距时:抓取区正好铺满 16px 的投影留白。</summary>
-    private const double GutterEdge = 16,
-        GutterCorner = 22;
+    /// <summary>卡片带外边距时:抓取区铺满 16px 的投影留白。</summary>
+    internal const float GutterEdge = 16f;
 
-    /// <summary>卡片贴边时:抓取区压在内容上,只取够用的最小值。</summary>
-    private const double FlushEdge = 5,
-        FlushCorner = 10;
+    /// <summary>卡片带外边距时的角落抓取区边长。</summary>
+    internal const float GutterCorner = 22f;
 
-    /// <summary>按卡片形态调整抓取区厚度。</summary>
-    /// <param name="grips">抓取区容器(XAML 里的 ResizeGrips)。</param>
-    /// <param name="rounded">true = 普通态的圆角浮层(有外边距),false = 铺满的矩形。</param>
-    public static void Apply(Panel? grips, bool rounded)
+    /// <summary>卡片贴边(主窗口/铺满态)时的边缘抓取区厚度。</summary>
+    internal const float FlushEdge = 5f;
+
+    /// <summary>卡片贴边时的角落抓取区边长。</summary>
+    internal const float FlushCorner = 10f;
+
+    /// <summary>返回当前卡片形态下的边缘厚度与角落边长。</summary>
+    public static (float Edge, float Corner) ResolveMetrics(bool rounded) =>
+        rounded ? (GutterEdge, GutterCorner) : (FlushEdge, FlushCorner);
+
+    /// <summary>根据窗口客户区尺寸与指针逻辑坐标判断落在了哪条缩放边或角上。</summary>
+    public static WindowResizeEdge HitTestEdge(
+        float x,
+        float y,
+        float width,
+        float height,
+        bool rounded = false)
     {
-        if (grips is null)
+        if (width <= 0f || height <= 0f)
+        {
+            return WindowResizeEdge.None;
+        }
+        (float edge, float corner) = ResolveMetrics(rounded);
+        bool left = x < corner;
+        bool right = x >= width - corner;
+        bool top = y < corner;
+        bool bottom = y >= height - corner;
+
+        if (top && left) return WindowResizeEdge.TopLeft;
+        if (top && right) return WindowResizeEdge.TopRight;
+        if (bottom && left) return WindowResizeEdge.BottomLeft;
+        if (bottom && right) return WindowResizeEdge.BottomRight;
+
+        if (y < edge) return WindowResizeEdge.Top;
+        if (y >= height - edge) return WindowResizeEdge.Bottom;
+        if (x < edge) return WindowResizeEdge.Left;
+        if (x >= width - edge) return WindowResizeEdge.Right;
+        return WindowResizeEdge.None;
+    }
+
+    /// <summary>按卡片形态更新抓取区容器可见性与子节点厚度。</summary>
+    public static void Apply(NodeArena arena, NodeId gripsNode, bool rounded, bool visible = true)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        if (gripsNode.IsNone || !arena.IsAlive(gripsNode))
         {
             return;
         }
-        double edge = rounded ? GutterEdge : FlushEdge;
-        double corner = rounded ? GutterCorner : FlushCorner;
-        foreach (Control child in grips.Children)
+        NodeBoundaryFlags boundaries = arena.GetBoundaries(gripsNode);
+        if (visible)
         {
-            if (child is not Border { Tag: string tag })
-            {
-                continue;
-            }
-            switch (tag)
-            {
-                // 上下边:留出四角的宽度,否则角上的抓取区被边压住,拿不到斜向缩放。
-                case "North" or "South":
-                    child.Height = edge;
-                    child.Margin = new Thickness(corner, 0);
-                    break;
-                case "West" or "East":
-                    child.Width = edge;
-                    child.Margin = new Thickness(0, corner);
-                    break;
-                default:
-                    child.Width = corner;
-                    child.Height = corner;
-                    break;
-            }
+            arena.SetBoundaries(gripsNode, boundaries & ~NodeBoundaryFlags.IgnoreHitTest);
         }
+        else
+        {
+            arena.SetBoundaries(gripsNode, boundaries | NodeBoundaryFlags.IgnoreHitTest);
+        }
+        StyleResolver.SetInlineStyle(arena, gripsNode, new StyleDeclaration
+        {
+            Opacity = visible ? 1f : 0f,
+        });
+        _ = ResolveMetrics(rounded);
     }
 }

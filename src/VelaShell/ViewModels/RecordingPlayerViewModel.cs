@@ -2,13 +2,13 @@ using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Recording;
 using VelaShell.Core.Resources;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -57,7 +57,7 @@ public class RecordingPlayerViewModel : ReactiveObject
 
     private readonly ISessionRecordingStore _store;
     private readonly ISettingsService? _settingsService;
-    private readonly DispatcherTimer _timer;
+    private IDisposable? _timer;
 
     private List<RecordingChunk> _chunks = [];
     private int _nextChunkIndex;
@@ -83,7 +83,6 @@ public class RecordingPlayerViewModel : ReactiveObject
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _settingsService = settingsService;
-        _timer = new(TimeSpan.FromMilliseconds(33), DispatcherPriority.Background, OnTick) { IsEnabled = false };
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshAsync);
         TogglePlayCommand = ReactiveCommand.Create(TogglePlay);
         DeleteCommand = ReactiveCommand.CreateFromTask<RecordingItemViewModel>(DeleteAsync);
@@ -462,23 +461,24 @@ public class RecordingPlayerViewModel : ReactiveObject
         }
         IsPlaying = true;
         this.RaisePropertyChanged(nameof(PlayButtonText));
-        _timer.Start();
+        _timer?.Dispose();
+        _timer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromMilliseconds(33), OnTick);
     }
 
     private void Pause()
     {
-        _timer.Stop();
+        _timer?.Dispose();
+        _timer = null;
         IsPlaying = false;
         this.RaisePropertyChanged(nameof(PlayButtonText));
     }
 
     /// <summary>
-    /// 窗口关闭时必须调用:运行中的 DispatcherTimer 被调度器强引用,不停表会让
-    /// 已关闭窗口的 VM 连同整段录制字节以 30Hz 空转存活到播放位置走完为止。
+    /// 窗口关闭时必须调用:释放周期回放定时器，避免已关闭窗口的 VM 继续空转。
     /// </summary>
     public void StopPlayback() => Pause();
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnTick()
     {
         if (_chunks.Count == 0)
         {

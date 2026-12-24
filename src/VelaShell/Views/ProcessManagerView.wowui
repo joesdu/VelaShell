@@ -1,0 +1,625 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaProcessManagerView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ProcessManagerView() {
+  return (
+    <div class="vela-proc-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.activity"
+                         Title={HeaderHostText}
+                         ShowMinMax={true}
+                         WindowController={WindowController} />
+
+      <div class="vela-proc-toolbar">
+        <div class="vela-proc-search">
+          <ArcInput Value={SearchText}
+                    Placeholder={SearchPlaceholder}
+                    PrefixIcon={ArcIconName.Search}
+                    AllowClear={true}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleSearchChanged} />
+        </div>
+
+        <div class="vela-proc-toolbar-right">
+          <ArcCheckbox Checked={ShowTree}
+                       Label={TreeViewLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleShowTreeChanged} />
+          <ArcCheckbox Checked={ShowKernelThreads}
+                       Label={ShowKernelThreadsLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleShowKernelThreadsChanged} />
+
+          <ArcDropdownMenu Items={SpeedMenuItems} Placement={OverlayPlacement.BottomRight}>
+            <button class="vela-proc-tool-btn" tabindex="0">
+              <text class="vela-proc-tool-label">{SpeedPrefixText}</text>
+              <text class="vela-proc-tool-accent">{SpeedLabelText}</text>
+              <LucideIcon IconKey="Icon.chevron-down" Size={9d} Foreground={MutedColor} />
+            </button>
+          </ArcDropdownMenu>
+
+          <ArcTooltip Text="F5" Placement={OverlayPlacement.Bottom}>
+            <button class="vela-proc-tool-btn" tabindex="0" onClick={HandleRefresh}>
+              <LucideIcon IconKey="Icon.refresh-cw" Size={11d} Foreground={SecondaryColor} />
+              <text class="vela-proc-tool-label">{RefreshLabel}</text>
+            </button>
+          </ArcTooltip>
+
+          <ArcTooltip Text="Delete" Placement={OverlayPlacement.Bottom}>
+            <button class="vela-proc-tool-btn vela-proc-tool-danger"
+                    class:vela-proc-tool-disabled={!HasSelectedProcess}
+                    tabindex="0"
+                    onClick={HandleEndTask}>
+              <text class="vela-proc-tool-danger-text">{EndTaskLabel}</text>
+            </button>
+          </ArcTooltip>
+        </div>
+      </div>
+
+      <div class="vela-proc-gauges-bar">
+        <div class="vela-proc-gauge-item">
+          <text class="vela-proc-gauge-label">{ColCpuText}</text>
+          <div class="vela-proc-gauge-val-box">
+            <text class="vela-proc-gauge-val">{CpuSummaryText}</text>
+          </div>
+          <MeterBar Value={CpuPercent}
+                    Width={150d}
+                    Height={10d}
+                    Radius={5d}
+                    FillColor={GaugeCpuColor}
+                    WarnColor={GaugeWarnColor}
+                    CritColor={GaugeCritColor} />
+        </div>
+
+        <div class="vela-proc-gauge-item">
+          <text class="vela-proc-gauge-label">{ColMemoryText}</text>
+          <div class="vela-proc-gauge-val-box">
+            <text class="vela-proc-gauge-val">{MemoryPercentSummaryText}</text>
+          </div>
+          <MeterBar Value={MemoryPercent}
+                    Width={150d}
+                    Height={10d}
+                    Radius={5d}
+                    FillColor={GaugeMemColor}
+                    WarnColor={GaugeWarnColor}
+                    CritColor={GaugeCritColor} />
+          <text class="vela-proc-gauge-mem">{MemorySummaryText}</text>
+        </div>
+      </div>
+
+      @if (HasSelectedProcess) {
+        <div class="vela-proc-selbar">
+          <button class="vela-proc-tool-btn" tabindex="0" onClick={HandleEndTree}>
+            <text class="vela-proc-tool-label">{EndTreeLabel}</text>
+          </button>
+          <button class="vela-proc-tool-btn vela-proc-tool-danger" tabindex="0" onClick={HandleForceEnd}>
+            <text class="vela-proc-tool-danger-text">{ForceEndLabel}</text>
+          </button>
+          <ArcDropdownMenu Items={PriorityMenuItems} Placement={OverlayPlacement.BottomLeft}>
+            <button class="vela-proc-tool-btn" tabindex="0">
+              <text class="vela-proc-tool-label">{SetPriorityLabel}</text>
+              <LucideIcon IconKey="Icon.chevron-down" Size={9d} Foreground={MutedColor} />
+            </button>
+          </ArcDropdownMenu>
+          <button class="vela-proc-tool-btn" tabindex="0" onClick={HandleCopyCommand}>
+            <LucideIcon IconKey="Icon.copy" Size={11d} Foreground={SecondaryColor} />
+            <text class="vela-proc-tool-label">{CopyCommandLabel}</text>
+          </button>
+        </div>
+      }
+
+      <div class="vela-proc-col-head">
+        <button class="vela-proc-h-btn vela-proc-w-name" tabindex="0" onClick={() => HandleSort("name")}>
+          <text class="vela-proc-h-text">{ColNameText}</text>
+          @if (!string.IsNullOrEmpty(NameSortGlyph)) {
+            <text class="vela-proc-h-glyph">{NameSortGlyph}</text>
+          }
+        </button>
+        <button class="vela-proc-h-btn vela-proc-h-num vela-proc-w-pid" tabindex="0" onClick={() => HandleSort("pid")}>
+          <text class="vela-proc-h-text">{ColPidText}</text>
+          @if (!string.IsNullOrEmpty(PidSortGlyph)) {
+            <text class="vela-proc-h-glyph">{PidSortGlyph}</text>
+          }
+        </button>
+        <button class="vela-proc-h-btn vela-proc-w-user" tabindex="0" onClick={() => HandleSort("user")}>
+          <text class="vela-proc-h-text">{ColUserText}</text>
+          @if (!string.IsNullOrEmpty(UserSortGlyph)) {
+            <text class="vela-proc-h-glyph">{UserSortGlyph}</text>
+          }
+        </button>
+        <ArcTooltip Text={CpuNormalisedTip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-proc-h-btn vela-proc-h-num vela-proc-w-cpu" tabindex="0" onClick={() => HandleSort("cpu")}>
+            <text class="vela-proc-h-text">{ColCpuText}</text>
+            @if (!string.IsNullOrEmpty(CpuSortGlyph)) {
+              <text class="vela-proc-h-glyph">{CpuSortGlyph}</text>
+            }
+          </button>
+        </ArcTooltip>
+        <button class="vela-proc-h-btn vela-proc-h-num vela-proc-w-mem" tabindex="0" onClick={() => HandleSort("mem")}>
+          <text class="vela-proc-h-text">{ColMemoryText}</text>
+          @if (!string.IsNullOrEmpty(MemSortGlyph)) {
+            <text class="vela-proc-h-glyph">{MemSortGlyph}</text>
+          }
+        </button>
+        <button class="vela-proc-h-btn vela-proc-h-num vela-proc-w-thr" tabindex="0" onClick={() => HandleSort("threads")}>
+          <text class="vela-proc-h-text">{ColThreadsText}</text>
+          @if (!string.IsNullOrEmpty(ThreadsSortGlyph)) {
+            <text class="vela-proc-h-glyph">{ThreadsSortGlyph}</text>
+          }
+        </button>
+        <button class="vela-proc-h-btn vela-proc-w-state" tabindex="0" onClick={() => HandleSort("state")}>
+          <text class="vela-proc-h-text">{ColStateText}</text>
+          @if (!string.IsNullOrEmpty(StateSortGlyph)) {
+            <text class="vela-proc-h-glyph">{StateSortGlyph}</text>
+          }
+        </button>
+        <button class="vela-proc-h-btn vela-proc-h-num vela-proc-w-time" tabindex="0" onClick={() => HandleSort("time")}>
+          <text class="vela-proc-h-text">{ColTimeText}</text>
+          @if (!string.IsNullOrEmpty(TimeSortGlyph)) {
+            <text class="vela-proc-h-glyph">{TimeSortGlyph}</text>
+          }
+        </button>
+        <div class="vela-proc-w-cmd">
+          <text class="vela-proc-h-text">{ColCommandText}</text>
+        </div>
+      </div>
+
+      <scroll-view class="vela-proc-scroll">
+        @if (IsUnavailable) {
+          <div class="vela-proc-empty-wrap">
+            <div class="vela-proc-empty-card">
+              <text class="vela-proc-empty-title">{UnavailableText}</text>
+              <text class="vela-proc-empty-hint">{UnavailableHintText}</text>
+            </div>
+          </div>
+        } @else {
+          <div class="vela-proc-rows">
+            @for (var item in ProcessItems; key: item.Key) {
+              <div class="vela-proc-row"
+                   class:vela-proc-row-selected={item.IsSelected}
+                   tabindex="0"
+                   onClick={() => SelectProcess(item.Row)}>
+                <div class="vela-proc-cell-box vela-proc-w-name">
+                  @if (ShowTree) {
+                    @if (item.IndentPx > 0f) {
+                      <div class="vela-proc-indent" style:width={item.IndentPx} />
+                    }
+                    @if (item.Row.HasChildren) {
+                      <button class="vela-proc-expander" tabindex="-1" onClick={(RoutedEvent e) => HandleToggleExpand(e, item.Row)}>
+                        <text class="vela-proc-expander-glyph">{item.Row.ExpanderGlyph}</text>
+                      </button>
+                    } @else {
+                      <div class="vela-proc-leaf-pad" />
+                    }
+                  }
+                  <text class="vela-proc-cell-name">{item.Row.Name}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-pid">
+                  <text class="vela-proc-num-text">{item.Row.PidText}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-w-user">
+                  <text class="vela-proc-text">{item.Row.User}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-cpu">
+                  <text class="vela-proc-num-text">{item.Row.CpuText}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-mem">
+                  <text class="vela-proc-num-text">{item.Row.MemoryText}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-thr">
+                  <text class="vela-proc-num-text">{item.ThreadsText}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-w-state">
+                  <text class="vela-proc-text">{item.Row.State}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-time">
+                  <text class="vela-proc-num-text">{item.Row.ElapsedText}</text>
+                </div>
+                <div class="vela-proc-cell-box vela-proc-w-cmd">
+                  <text class="vela-proc-cmd-text">{item.Row.CommandLine}</text>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      <div class="vela-proc-footer">
+        <text class="vela-proc-foot-meta">{CountSummaryText}</text>
+        @if (!string.IsNullOrEmpty(StatusMessageText)) {
+          <text class="vela-proc-foot-msg">{StatusMessageText}</text>
+        }
+        <text class="vela-proc-foot-meta">{CoresSummaryText}</text>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-proc-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Background};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-proc-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-proc-search {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+.vela-proc-toolbar-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-proc-tool-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 8px;
+  gap: 6px;
+  background: transparent;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-proc-tool-danger {
+  border-color: {token.Danger};
+}
+
+.vela-proc-tool-disabled {
+  opacity: 0.45;
+}
+
+.vela-proc-tool-label {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-proc-tool-accent {
+  font-size: 11px;
+  color: {token.Accent};
+}
+
+.vela-proc-tool-danger-text {
+  font-size: 11px;
+  color: {token.Danger};
+}
+
+.vela-proc-gauges-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 12px;
+  gap: 24px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-proc-gauge-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 18px;
+}
+
+.vela-proc-gauge-label {
+  min-width: 34px;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-proc-gauge-val-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 46px;
+  margin: 0px 8px;
+}
+
+.vela-proc-gauge-val {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.Foreground};
+}
+
+.vela-proc-gauge-mem {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+  margin: 0px 0px 0px 10px;
+}
+
+.vela-proc-selbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 12px;
+  gap: 8px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-proc-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 20px 0px 12px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-proc-h-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 100%;
+  gap: 3px;
+  background: transparent;
+  padding: 0px 8px 0px 0px;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-proc-h-num {
+  justify-content: flex-end;
+  padding: 0px 12px 0px 0px;
+}
+
+.vela-proc-h-text {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-proc-h-glyph {
+  font-size: 10px;
+  color: {token.Accent};
+}
+
+.vela-proc-w-name {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-pid {
+  width: 72px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-user {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-cpu {
+  width: 64px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-mem {
+  width: 90px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-thr {
+  width: 58px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-state {
+  width: 58px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-time {
+  width: 92px;
+  flex-shrink: 0;
+}
+
+.vela-proc-w-cmd {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-proc-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-proc-empty-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 32px;
+}
+
+.vela-proc-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.vela-proc-empty-title {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+}
+
+.vela-proc-empty-hint {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-proc-rows {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-proc-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-height: 22px;
+  padding: 1px 20px 1px 12px;
+  background: transparent;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-proc-row-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-proc-cell-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 0px 8px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-proc-cell-num {
+  justify-content: flex-end;
+  padding: 0px 12px 0px 0px;
+}
+
+.vela-proc-indent {
+  flex-shrink: 0;
+  height: 1px;
+}
+
+.vela-proc-expander {
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.vela-proc-expander-glyph {
+  font-size: 9px;
+  color: {token.TextMuted};
+}
+
+.vela-proc-leaf-pad {
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.vela-proc-cell-name {
+  font-size: 11px;
+  color: {token.Foreground};
+  overflow: hidden;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-proc-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+}
+
+.vela-proc-num-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+}
+
+.vela-proc-cmd-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-proc-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0px 12px;
+  gap: 16px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-proc-foot-meta {
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-proc-foot-msg {
+  font-size: 10px;
+  color: {token.TextSecondary};
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+</style>

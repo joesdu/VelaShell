@@ -1,174 +1,643 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
+using VelaShell.Controls.Themes;
+using WowUI.Core;
+using WowUI.Lucide.Icons;
+using WowUI.Lucide.Icons.Catalog;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls.Controls;
 
 /// <summary>
-/// 以设计稿中的方式渲染一个 lucide 图标:基于 24×24 描边几何路径绘制,
-/// 使用 2px 圆头/圆角画笔,并等比缩放到控件尺寸。Avalonia 的
-/// <c>PathIcon</c> 会填充几何路径,这会破坏描边风格的图标集 —— 本控件默认改用描边方式。
-/// 几何数据存放在 <c>Themes/Icons.axaml</c> 中,以 <c>Icon.&lt;lucide-name&gt;</c> 为键。
+/// 基于 WowUI <see cref="ElementTag.Path" /> + <see cref="VectorPathTable" /> 的矢量图标控件:
+/// 默认按 lucide 24×24 视框 + 2px 圆头/圆角描边渲染;置了 <see cref="Fill" /> 则改为实心填充(品牌 / 插件图标);
+/// 置了 <see cref="Glyph" />(或 <see cref="IconKey" /> 指向 <see cref="VelaTabLogos" />)则逐层绘制多色品牌 logo。
+/// 同时兼容 <see cref="VelaIcons" /> 键名与 <see cref="WowUI.Lucide.Icons.LucideIconData" />。
 /// </summary>
-/// <remarks>
-/// <para>
-/// <see cref="Fill" /> 与 <see cref="ViewBoxSize" /> 两个口子是为**插件带来的品牌图标**开的:
-/// 那些 logo 通常是实心填充、而且视图框不是 24 —— 用描边去画一个实心 logo,得到的是它的
-/// 轮廓线,一团糊。宿主自己的图标集一律不碰这两个属性,保持 lucide 的描边语言。
-/// </para>
-/// <para>
-/// <see cref="Glyph" /> 是第三种画法:多色 logo(标签页图标里的系统 / 数据库 / 云厂商),一层层各自上色。
-/// 置了它就只画它,<see cref="Data" /> / <see cref="Fill" /> / <see cref="ViewBoxSize" /> 都不看。
-/// </para>
-/// </remarks>
-public class LucideIcon : Control
+public class LucideIcon : WowComponent
 {
-    /// <summary>lucide 路径几何(以其原生 24×24 视图框为准)。</summary>
-    public static readonly StyledProperty<Geometry?> DataProperty =
-        AvaloniaProperty.Register<LucideIcon, Geometry?>(nameof(Data));
+    /// <summary>lucide 图标默认的原生视框边长(24×24)。</summary>
+    public const double DefaultViewBoxSize = 24d;
 
-    /// <summary>描边画刷(对应设计中的图标填充令牌)。</summary>
-    public static readonly StyledProperty<IBrush?> ForegroundProperty =
-        AvaloniaProperty.Register<LucideIcon, IBrush?>(nameof(Foreground));
+    /// <summary>lucide 图标默认的描边线宽(2px / 24 视框)。</summary>
+    public const double DefaultStrokeWidth = 2d;
 
-    /// <summary>填充画刷;非空时改为填充而不描边(实心品牌图标用)。</summary>
-    public static readonly StyledProperty<IBrush?> FillProperty =
-        AvaloniaProperty.Register<LucideIcon, IBrush?>(nameof(Fill));
+    /// <summary>未显式指定尺寸时的默认边长(12px,与 DESIGN.md 一致)。</summary>
+    public const double DefaultSize = 12d;
 
-    /// <summary>几何数据的原生视图框边长;lucide 恒为 24。</summary>
-    public static readonly StyledProperty<double> ViewBoxSizeProperty =
-        AvaloniaProperty.Register<LucideIcon, double>(nameof(ViewBoxSize), 24d);
+    private VectorPath? _data;
+    private Signal<VectorPath?>? _dataSig;
 
-    /// <summary>多色图形;非空时只画它(见 <see cref="ColorGlyph" />)。</summary>
-    public static readonly StyledProperty<ColorGlyph?> GlyphProperty =
-        AvaloniaProperty.Register<LucideIcon, ColorGlyph?>(nameof(Glyph));
+    private string? _pathData;
+    private Signal<string?>? _pathDataSig;
+    private string? _cachedPathSource;
+    private VectorPath? _cachedParsedPath;
+    private VectorFillRule _cachedParsedFillRule = VectorFillRule.NonZero;
 
-    static LucideIcon() =>
-        AffectsRender<LucideIcon>(DataProperty, ForegroundProperty, FillProperty, ViewBoxSizeProperty, GlyphProperty);
+    private string? _iconKey;
+    private Signal<string?>? _iconKeySig;
+
+    private LucideIconData? _lucideData;
+    private Signal<LucideIconData?>? _lucideDataSig;
+
+    private ColorGlyph? _glyph;
+    private Signal<ColorGlyph?>? _glyphSig;
+
+    private ColorRgba? _foreground;
+    private Signal<ColorRgba?>? _foregroundSig;
+
+    private ColorRgba? _fill;
+    private Signal<ColorRgba?>? _fillSig;
+
+    private double _viewBoxSize = DefaultViewBoxSize;
+    private Signal<double>? _viewBoxSizeSig;
+
+    private double _strokeWidth = DefaultStrokeWidth;
+    private Signal<double>? _strokeWidthSig;
+
+    private double _size = DefaultSize;
+    private Signal<double>? _sizeSig;
+
+    private double? _width;
+    private Signal<double?>? _widthSig;
+
+    private double? _height;
+    private Signal<double?>? _heightSig;
+
+    private string? _className;
+    private Signal<string?>? _classNameSig;
+
+    private Action? _onClick;
+    private Signal<Action?>? _onClickSig;
+
+    /// <summary>要绘制的矢量路径几何(按 <see cref="ViewBoxSize" /> 缩放)。</summary>
+    public VectorPath? Data
+    {
+        get => _dataSig is not null ? _dataSig.Value : _data;
+        set
+        {
+            if (_dataSig is not null) _dataSig.Value = value;
+            _data = value;
+        }
+    }
+
+    /// <summary>SVG 路径文本(<c>d="..."</c>,兼容 <c>F0</c>/<c>F1</c> 前缀);未设 <see cref="Data" /> 时按需解析并缓存。</summary>
+    public string? PathData
+    {
+        get => _pathDataSig is not null ? _pathDataSig.Value : _pathData;
+        set
+        {
+            if (_pathDataSig is not null) _pathDataSig.Value = value;
+            _pathData = value;
+        }
+    }
 
     /// <summary>
-    /// 多色图形(品牌 / 系统 logo)。**置了它就只画它**:各层用自己的颜色,没给颜色的层用 <see cref="Foreground" />;
-    /// 视框取图形自带的,不看 <see cref="ViewBoxSize" />。
+    /// 图标键名:支持 <see cref="VelaIcons" />(<c>"Icon.terminal"</c> / <c>"terminal"</c>)、
+    /// <see cref="VelaTabLogos" />(<c>"Icon.logo-ubuntu"</c> / <c>"logo-ubuntu"</c>)及
+    /// <see cref="LucideIconCatalog" /> 全部 lucide 名称。
+    /// </summary>
+    public string? IconKey
+    {
+        get => _iconKeySig is not null ? _iconKeySig.Value : _iconKey;
+        set
+        {
+            if (_iconKeySig is not null) _iconKeySig.Value = value;
+            _iconKey = value;
+        }
+    }
+
+    /// <summary>直接引用 <c>WowUI.Lucide.Icons</c> 的强类型图标数据(零目录查找,原生 AOT 可裁剪)。</summary>
+    public LucideIconData? LucideData
+    {
+        get => _lucideDataSig is not null ? _lucideDataSig.Value : _lucideData;
+        set
+        {
+            if (_lucideDataSig is not null) _lucideDataSig.Value = value;
+            _lucideData = value;
+        }
+    }
+
+    /// <summary>
+    /// 多色图形(品牌 / 系统 logo)。置了它就只画它:各层用自己的颜色,没给颜色的层用 <see cref="Foreground" /> 或继承 CSS <c>color</c>。
     /// </summary>
     public ColorGlyph? Glyph
     {
-        get => GetValue(GlyphProperty);
-        set => SetValue(GlyphProperty, value);
+        get => _glyphSig is not null ? _glyphSig.Value : _glyph;
+        set
+        {
+            if (_glyphSig is not null) _glyphSig.Value = value;
+            _glyph = value;
+        }
     }
 
-    /// <summary>要绘制的 lucide 路径几何(以其原生 24×24 视图框为准)。</summary>
-    public Geometry? Data
+    /// <summary>描边颜色(也是多色 logo 无色图层的回退色);为 <c>null</c> 时继承父级 CSS <c>color</c>。</summary>
+    public ColorRgba? Foreground
     {
-        get => GetValue(DataProperty);
-        set => SetValue(DataProperty, value);
+        get => _foregroundSig is not null ? _foregroundSig.Value : _foreground;
+        set
+        {
+            if (_foregroundSig is not null) _foregroundSig.Value = value;
+            _foreground = value;
+        }
     }
 
-    /// <summary>描边画刷(对应设计中的图标填充令牌)。</summary>
-    public IBrush? Foreground
+    /// <summary>填充颜色;非空时改为实心填充而不描边(插件实心品牌图标与 <c>Icon.xorg</c> 用)。</summary>
+    public ColorRgba? Fill
     {
-        get => GetValue(ForegroundProperty);
-        set => SetValue(ForegroundProperty, value);
+        get => _fillSig is not null ? _fillSig.Value : _fill;
+        set
+        {
+            if (_fillSig is not null) _fillSig.Value = value;
+            _fill = value;
+        }
     }
 
-    /// <summary>
-    /// 填充画刷。**置了它就不再描边** —— 实心图标(插件的品牌 logo)与描边图标是两种画法,
-    /// 同时上会让实心块再套一圈 2px 轮廓,比只描边更糟。
-    /// </summary>
-    public IBrush? Fill
-    {
-        get => GetValue(FillProperty);
-        set => SetValue(FillProperty, value);
-    }
-
-    /// <summary>
-    /// 几何数据的原生视图框边长,默认 24(lucide)。品牌 logo 的视图框往往是 1024 之类,
-    /// 按 24 缩放会把它放大四十多倍 —— 那种"图标没显示"的现象,原因通常在这里。
-    /// <para>非正数按 24 处理:一个写错的值不该让整个标签栏的图标消失。</para>
-    /// </summary>
+    /// <summary>几何数据的原生视图框边长,默认 24(非正数或非有限值自动回退到 24)。</summary>
     public double ViewBoxSize
     {
-        get => GetValue(ViewBoxSizeProperty);
-        set => SetValue(ViewBoxSizeProperty, value);
+        get => _viewBoxSizeSig is not null ? _viewBoxSizeSig.Value : _viewBoxSize;
+        set
+        {
+            if (_viewBoxSizeSig is not null) _viewBoxSizeSig.Value = value;
+            _viewBoxSize = value;
+        }
     }
 
-    /// <summary>测量控件尺寸,在无约束时回退到设计稿的默认图标大小。</summary>
-    protected override Size MeasureOverride(Size availableSize)
+    /// <summary>描边线宽(按 24×24 视框计,默认 2)。</summary>
+    public double StrokeWidth
     {
-        // 无约束时默认使用设计稿中最常见的图标尺寸。
-        double w = double.IsFinite(Width) ? Width : 12;
-        double h = double.IsFinite(Height) ? Height : 12;
-        return new(w, h);
+        get => _strokeWidthSig is not null ? _strokeWidthSig.Value : _strokeWidth;
+        set
+        {
+            if (_strokeWidthSig is not null) _strokeWidthSig.Value = value;
+            _strokeWidth = value;
+        }
     }
 
-    private readonly PenCache _pens = new();
-
-    /// <summary>使用当前前景画刷绘制图标几何(置了 <see cref="Fill" /> 则改为填充)。</summary>
-    public override void Render(DrawingContext context)
+    /// <summary>未设 <see cref="Width" />/<see cref="Height" /> 时的默认正方形边长(默认 12)。</summary>
+    public double Size
     {
-        if (Glyph is { } glyph)
+        get => _sizeSig is not null ? _sizeSig.Value : _size;
+        set
         {
-            RenderGlyph(context, glyph);
-            return;
+            if (_sizeSig is not null) _sizeSig.Value = value;
+            _size = value;
         }
-        Geometry? geometry = Data;
-        IBrush? fill = Fill;
-        IBrush? brush = fill ?? Foreground;
-        if (geometry is null || brush is null)
+    }
+
+    /// <summary>可选显式宽度(像素)。</summary>
+    public double? Width
+    {
+        get => _widthSig is not null ? _widthSig.Value : _width;
+        set
         {
-            return;
+            if (_widthSig is not null) _widthSig.Value = value;
+            _width = value;
         }
-        double w = Bounds.Width, h = Bounds.Height;
-        if (w <= 0 || h <= 0)
+    }
+
+    /// <summary>可选显式高度(像素)。</summary>
+    public double? Height
+    {
+        get => _heightSig is not null ? _heightSig.Value : _height;
+        set
         {
-            return;
+            if (_heightSig is not null) _heightSig.Value = value;
+            _height = value;
+        }
+    }
+
+    /// <summary>可选附加到矢量节点的空格分隔 CSS 类名。</summary>
+    public string? ClassName
+    {
+        get => _classNameSig is not null ? _classNameSig.Value : _className;
+        set
+        {
+            if (_classNameSig is not null) _classNameSig.Value = value;
+            _className = value;
+        }
+    }
+
+    /// <summary>可选点击回调。</summary>
+    public Action? OnClick
+    {
+        get => _onClickSig is not null ? _onClickSig.Value : _onClick;
+        set
+        {
+            if (_onClickSig is not null) _onClickSig.Value = value;
+            _onClick = value;
+        }
+    }
+
+    /// <summary>按当前属性解析实际渲染用的 <see cref="NodeVectorPathSpec" />;无可绘制内容时返回 null。</summary>
+    public NodeVectorPathSpec? ResolveVectorPathSpec()
+    {
+        ResolveDimensions(out float width, out float height);
+        ColorRgba? foreground = Foreground;
+        ColorRgba? fill = Fill;
+        float viewBox = ResolveSafeViewBox(ViewBoxSize);
+        float strokeWidth = ResolveSafeStrokeWidth(StrokeWidth);
+
+        if (Glyph is { } explicitGlyph)
+        {
+            NodeVectorPathSpec glyphSpec = explicitGlyph.ToVectorPathSpec(foreground, width, height);
+            return glyphSpec.Layers.Length > 0 ? glyphSpec : null;
         }
 
-        // 从原生视图框等比缩放,并在边界内居中。画笔随变换一起缩放,
-        // 因此描边在任何尺寸下都保持 lucide 2/24 的粗细比例。
-        double box = ViewBoxSize is > 0 and < double.PositiveInfinity ? ViewBoxSize : 24d;
-        double scale = Math.Min(w, h) / box;
-        var offset = new Point((w - box * scale) / 2, (h - box * scale) / 2);
-
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
+        if (Data is { VerbCount: > 0 } explicitPath)
         {
-            if (fill is not null)
+            return BuildSinglePathSpec(explicitPath, viewBox, width, height, foreground, fill, strokeWidth, VectorFillRule.NonZero);
+        }
+
+        string? pathData = PathData;
+        if (!string.IsNullOrWhiteSpace(pathData))
+        {
+            VectorPath parsed = GetOrParsePathData(pathData, out VectorFillRule fillRule);
+            return parsed.VerbCount > 0
+                ? BuildSinglePathSpec(parsed, viewBox, width, height, foreground, fill, strokeWidth, fillRule)
+                : null;
+        }
+
+        if (LucideData is { } lucide)
+        {
+            return BuildLucideDataSpec(lucide, width, height, foreground, fill, strokeWidth);
+        }
+
+        string? key = IconKey;
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            if (VelaTabLogos.TryGet(key, out ColorGlyph? tabLogo))
             {
-                // 实心图标:只填充。再描一圈边等于给每个色块套上 2px 轮廓,比不描更糟。
-                context.DrawGeometry(fill, null, geometry);
+                NodeVectorPathSpec logoSpec = tabLogo.ToVectorPathSpec(foreground, width, height);
+                return logoSpec.Layers.Length > 0 ? logoSpec : null;
+            }
+
+            if (VelaIcons.TryGetVectorPath(key, out VectorPath? builtIn) && builtIn.VerbCount > 0)
+            {
+                if (VelaIcons.IsFilledIcon(key))
+                {
+                    ColorRgba? solidFill = fill ?? foreground;
+                    return BuildFilledPathSpec(builtIn, viewBox, width, height, solidFill, VectorFillRule.NonZero);
+                }
+                return BuildSinglePathSpec(builtIn, viewBox, width, height, foreground, fill, strokeWidth, VectorFillRule.NonZero);
+            }
+
+            string? shortName = VelaIcons.StripKeyPrefix(key);
+            if (shortName is not null && LucideIconCatalog.TryGet(shortName, out LucideIconData? catalogIcon))
+            {
+                return BuildLucideDataSpec(catalogIcon, width, height, foreground, fill, strokeWidth);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>解析当前控件的有效渲染宽高(像素)。</summary>
+    public void ResolveDimensions(out float width, out float height)
+    {
+        double? w = Width;
+        double? h = Height;
+        double fallback = double.IsFinite(Size) && Size >= 0d ? Size : DefaultSize;
+        bool hasW = w.HasValue && double.IsFinite(w.Value) && w.Value >= 0d;
+        bool hasH = h.HasValue && double.IsFinite(h.Value) && h.Value >= 0d;
+
+        if (hasW && hasH)
+        {
+            width = (float)w!.Value;
+            height = (float)h!.Value;
+        }
+        else if (hasW)
+        {
+            width = (float)w!.Value;
+            height = width;
+        }
+        else if (hasH)
+        {
+            height = (float)h!.Value;
+            width = height;
+        }
+        else
+        {
+            width = (float)fallback;
+            height = (float)fallback;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        InitializeSignals(scheduler);
+
+        string debugName = !string.IsNullOrWhiteSpace(_iconKey) ? $"LucideIcon:{_iconKey}" : "LucideIcon";
+        NodeId node = ctx.CreateElement(ElementTag.Path, debugName);
+
+        // 先登记信号与矢量表清理(LIFO:析构时先停 Effect 再清空状态)。
+        disposables.Add(new ActionDisposable(ClearSignals));
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (arena.IsAlive(node))
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, node);
+            }
+        }));
+
+        // 响应式尺寸与前景色。
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(node))
+            {
                 return;
             }
-            // 画笔按 (颜色, 线宽, 端点, 拐角) 复用:图标在工具栏/会话树/文件浏览器里成百上千个,
-            // 每个每次重绘都新建一支可变 Pen(框架还要再快照一次)纯属白扔。
-            IPen pen = _pens.Get(brush, 2, PenLineCap.Round, PenLineJoin.Round);
-            context.DrawGeometry(null, pen, geometry);
+            ResolveDimensions(out float w, out float h);
+            var decl = new StyleDeclaration
+            {
+                Width = w,
+                Height = h,
+            };
+            ColorRgba? fg = Foreground;
+            if (fg.HasValue)
+            {
+                decl.Color = fg.Value;
+            }
+            StyleResolver.SetInlineStyle(arena, node, decl);
+        }, scheduler));
+
+        // 响应式矢量路径同步。
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(node))
+            {
+                return;
+            }
+            NodeVectorPathSpec? spec = ResolveVectorPathSpec();
+            if (spec is { Layers.Length: > 0 })
+            {
+                VectorPathTable.For(arena).Set(arena, node, spec);
+            }
+            else
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, node);
+            }
+        }, scheduler));
+
+        // 响应式 CSS 类名同步。
+        ushort[]? prevClasses = null;
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(node))
+            {
+                return;
+            }
+            if (prevClasses is not null)
+            {
+                for (int i = 0; i < prevClasses.Length; i++)
+                {
+                    arena.ToggleClass(node, prevClasses[i], false);
+                }
+                prevClasses = null;
+            }
+            string? cls = ClassName;
+            if (string.IsNullOrWhiteSpace(cls))
+            {
+                return;
+            }
+            string[] parts = cls.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+            {
+                return;
+            }
+            prevClasses = new ushort[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                ushort atom = CssAtomRegistry.Intern(parts[i]);
+                prevClasses[i] = atom;
+                arena.ToggleClass(node, atom, true);
+            }
+        }, scheduler));
+
+        // 响应式点击事件绑定。
+        Action<RoutedEvent> clickHandler = _ => _onClick?.Invoke();
+        bool clickAttached = false;
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (clickAttached && arena.IsAlive(node))
+            {
+                arena.RemoveEventListener(node, EventKind.Click, clickHandler);
+                clickAttached = false;
+            }
+        }));
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(node))
+            {
+                return;
+            }
+            bool hasClick = OnClick is not null;
+            if (hasClick && !clickAttached)
+            {
+                arena.AddEventListener(node, EventKind.Click, clickHandler);
+                clickAttached = true;
+            }
+            else if (!hasClick && clickAttached)
+            {
+                arena.RemoveEventListener(node, EventKind.Click, clickHandler);
+                clickAttached = false;
+            }
+        }, scheduler));
+
+        return node;
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                ClearSignals();
+            }
         }
     }
 
-    /// <summary>
-    /// 画多色图形:按长边等比缩进控件并居中(logo 的视框不一定是正方形,拉满会压扁),逐层填充。
-    /// </summary>
-    private void RenderGlyph(DrawingContext context, ColorGlyph glyph)
+    private VectorPath GetOrParsePathData(string pathData, out VectorFillRule fillRule)
     {
-        double w = Bounds.Width, h = Bounds.Height;
-        double boxW = glyph.ViewBoxWidth, boxH = glyph.ViewBoxHeight;
-        if (w <= 0 || h <= 0 || !(boxW > 0) || !(boxH > 0) || !double.IsFinite(boxW) || !double.IsFinite(boxH))
+        if (string.Equals(_cachedPathSource, pathData, StringComparison.Ordinal) && _cachedParsedPath is not null)
         {
+            fillRule = _cachedParsedFillRule;
+            return _cachedParsedPath;
+        }
+        VectorPath parsed = VelaIcons.ParseSvgPath(pathData, out fillRule);
+        _cachedPathSource = pathData;
+        _cachedParsedPath = parsed;
+        _cachedParsedFillRule = fillRule;
+        return parsed;
+    }
+
+    private static NodeVectorPathSpec BuildSinglePathSpec(
+        VectorPath path,
+        float viewBoxSize,
+        float targetWidth,
+        float targetHeight,
+        ColorRgba? foreground,
+        ColorRgba? fill,
+        float strokeWidth,
+        VectorFillRule fillRule)
+    {
+        if (fill.HasValue)
+        {
+            // 置了 Fill 就只填充不描边(实心品牌图标)。
+            return BuildFilledPathSpec(path, viewBoxSize, targetWidth, targetHeight, fill, fillRule);
+        }
+
+        ComputeFittedSquareViewBox(viewBoxSize, targetWidth, targetHeight, out float fittedW, out float fittedH, out float offsetX, out float offsetY);
+        bool useCurrentColor = !foreground.HasValue;
+        uint strokeRgba = foreground?.Packed ?? 0u;
+
+        return new NodeVectorPathSpec(new VectorPathLayer(
+            Path: path,
+            ViewBoxWidth: fittedW,
+            ViewBoxHeight: fittedH,
+            FillRgba: 0u,
+            UseCurrentColorForFill: false,
+            StrokeRgba: strokeRgba,
+            UseCurrentColorForStroke: useCurrentColor,
+            StrokeWidth: strokeWidth,
+            FillRule: fillRule,
+            StrokeCap: VectorStrokeCap.Round,
+            StrokeJoin: VectorStrokeJoin.Round,
+            ViewBoxX: offsetX,
+            ViewBoxY: offsetY));
+    }
+
+    private static NodeVectorPathSpec BuildFilledPathSpec(
+        VectorPath path,
+        float viewBoxSize,
+        float targetWidth,
+        float targetHeight,
+        ColorRgba? fill,
+        VectorFillRule fillRule)
+    {
+        ComputeFittedSquareViewBox(viewBoxSize, targetWidth, targetHeight, out float fittedW, out float fittedH, out float offsetX, out float offsetY);
+        bool useCurrentColor = !fill.HasValue;
+        uint fillRgba = fill?.Packed ?? 0u;
+
+        return new NodeVectorPathSpec(new VectorPathLayer(
+            Path: path,
+            ViewBoxWidth: fittedW,
+            ViewBoxHeight: fittedH,
+            FillRgba: fillRgba,
+            UseCurrentColorForFill: useCurrentColor,
+            StrokeRgba: 0u,
+            UseCurrentColorForStroke: false,
+            StrokeWidth: 0f,
+            FillRule: fillRule,
+            ViewBoxX: offsetX,
+            ViewBoxY: offsetY));
+    }
+
+    private static NodeVectorPathSpec? BuildLucideDataSpec(
+        LucideIconData lucide,
+        float targetWidth,
+        float targetHeight,
+        ColorRgba? foreground,
+        ColorRgba? fill,
+        float strokeWidth)
+    {
+        if (fill.HasValue)
+        {
+            VectorPath path = lucide.StrokePath;
+            return path.VerbCount > 0
+                ? BuildFilledPathSpec(path, LucideIconData.ViewBoxSize, targetWidth, targetHeight, fill, VectorFillRule.NonZero)
+                : null;
+        }
+
+        NodeVectorPathSpec spec = lucide.BuildSpec(
+            strokeWidth: strokeWidth,
+            strokeColor: foreground,
+            fillColor: null,
+            strokeCap: VectorStrokeCap.Round,
+            strokeJoin: VectorStrokeJoin.Round);
+        return spec.Layers.Length > 0 ? spec : null;
+    }
+
+    private static void ComputeFittedSquareViewBox(
+        float box,
+        float targetWidth,
+        float targetHeight,
+        out float fittedW,
+        out float fittedH,
+        out float offsetX,
+        out float offsetY)
+    {
+        if (targetWidth > 0f && targetHeight > 0f && MathF.Abs(targetWidth - targetHeight) > 0.01f)
+        {
+            float aspect = targetWidth / targetHeight;
+            if (aspect >= 1f)
+            {
+                fittedH = box;
+                fittedW = box * aspect;
+            }
+            else
+            {
+                fittedW = box;
+                fittedH = box / aspect;
+            }
+            offsetX = -(fittedW - box) * 0.5f;
+            offsetY = -(fittedH - box) * 0.5f;
             return;
         }
-        double scale = Math.Min(w / boxW, h / boxH);
-        var offset = new Point((w - boxW * scale) / 2, (h - boxH * scale) / 2);
-        IBrush? foreground = Foreground;
+        fittedW = box;
+        fittedH = box;
+        offsetX = 0f;
+        offsetY = 0f;
+    }
 
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
-        {
-            foreach (ColorGlyphLayer layer in glyph.Layers)
-            {
-                // 只填不描:与插件的实心图标同一个道理,描边会给每个色块套一圈轮廓。
-                if (layer.Data is { } data && (layer.Fill ?? foreground) is { } brush)
-                {
-                    context.DrawGeometry(brush, null, data);
-                }
-            }
-        }
+    private static float ResolveSafeViewBox(double value) =>
+        value is > 0d and < double.PositiveInfinity ? (float)value : (float)DefaultViewBoxSize;
+
+    private static float ResolveSafeStrokeWidth(double value) =>
+        double.IsFinite(value) && value >= 0d ? (float)value : (float)DefaultStrokeWidth;
+
+    private void InitializeSignals(ReactiveScheduler scheduler)
+    {
+        _dataSig = new Signal<VectorPath?>(_data, scheduler);
+        _pathDataSig = new Signal<string?>(_pathData, scheduler);
+        _iconKeySig = new Signal<string?>(_iconKey, scheduler);
+        _lucideDataSig = new Signal<LucideIconData?>(_lucideData, scheduler);
+        _glyphSig = new Signal<ColorGlyph?>(_glyph, scheduler);
+        _foregroundSig = new Signal<ColorRgba?>(_foreground, scheduler);
+        _fillSig = new Signal<ColorRgba?>(_fill, scheduler);
+        _viewBoxSizeSig = new Signal<double>(_viewBoxSize, scheduler);
+        _strokeWidthSig = new Signal<double>(_strokeWidth, scheduler);
+        _sizeSig = new Signal<double>(_size, scheduler);
+        _widthSig = new Signal<double?>(_width, scheduler);
+        _heightSig = new Signal<double?>(_height, scheduler);
+        _classNameSig = new Signal<string?>(_className, scheduler);
+        _onClickSig = new Signal<Action?>(_onClick, scheduler);
+    }
+
+    private void ClearSignals()
+    {
+        _dataSig = null;
+        _pathDataSig = null;
+        _iconKeySig = null;
+        _lucideDataSig = null;
+        _glyphSig = null;
+        _foregroundSig = null;
+        _fillSig = null;
+        _viewBoxSizeSig = null;
+        _strokeWidthSig = null;
+        _sizeSig = null;
+        _widthSig = null;
+        _heightSig = null;
+        _classNameSig = null;
+        _onClickSig = null;
     }
 }

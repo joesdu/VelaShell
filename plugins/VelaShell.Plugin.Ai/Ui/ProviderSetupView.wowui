@@ -1,0 +1,241 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiProviderSetupView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ProviderSetupView() {
+  return (
+    <div class="ai-setup-root">
+      <div class="ai-setup-sidebar">
+        <div class="ai-setup-sidebar-head">
+          <text class="ai-setup-sidebar-title">{EndpointsTitle}</text>
+          <ArcBadge Text={EndpointCountText} Status={ArcStatus.Default} />
+        </div>
+        <scroll-view class="ai-setup-list">
+          @for (var row in CatalogRows; key: row.Entry.Id) {
+            <button class="ai-setup-entry"
+                    class:ai-setup-entry-active={row.IsActive}
+                    tabindex="0"
+                    onClick={() => SelectCatalog(row.Entry.Id)}>
+              <div class="ai-setup-mono">
+                <text class="ai-setup-mono-text">{row.Entry.Monogram}</text>
+              </div>
+              <div class="ai-setup-entry-body">
+                <text class="ai-setup-entry-name">{row.DisplayName}</text>
+                <ArcBadge Text={row.StatusText} Status={row.StatusTone} Dot={true} />
+              </div>
+            </button>
+          }
+        </scroll-view>
+      </div>
+
+      <scroll-view class="ai-setup-main">
+        <div class="ai-setup-editor">
+          <div class="ai-setup-header">
+            <ArcButton Text={BackLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Ghost}
+                       Icon={ArcIconName.ArrowLeft}
+                       OnClick={HandleBack} />
+            <text class="ai-setup-title">{ActiveDisplayName}</text>
+          </div>
+
+          <ProviderProxyNotice Title={NoticeTitle} NoticeText={NoticeBody} />
+
+          <ArcCard Title={ConnectionSectionTitle} Compact={true}>
+            <div class="ai-setup-field">
+              <text class="ai-setup-label">{NameLabel}</text>
+              <ArcInput Value={NameValue} Size={ArcControlSize.Small} OnChange={OnNameChanged} />
+            </div>
+
+            <div class="ai-setup-field">
+              <text class="ai-setup-label">{BaseUrlLabel}</text>
+              <ArcInput Value={BaseUrlValue} Size={ArcControlSize.Small} OnChange={OnBaseUrlChanged} />
+            </div>
+
+            <div class="ai-setup-field">
+              <text class="ai-setup-label">{ProtocolLabel}</text>
+              <div class="ai-setup-btn-row">
+                <ArcButton Text="OpenAI Chat" Size={ArcControlSize.Small} Variant={ProtocolIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(0)} />
+                <ArcButton Text="OpenAI Responses" Size={ArcControlSize.Small} Variant={ProtocolIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(1)} />
+                <ArcButton Text="Anthropic" Size={ArcControlSize.Small} Variant={ProtocolIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(2)} />
+                <ArcButton Text="OpenAI Images" Size={ArcControlSize.Small} Variant={ProtocolIndex == 3 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(3)} />
+              </div>
+            </div>
+
+            <div class="ai-setup-field">
+              <text class="ai-setup-label">{ApiKeyLabel}</text>
+              <ArcPasswordField Value={ApiKeyValue} Placeholder={ApiKeyPlaceholder} OnChange={OnApiKeyChanged} />
+            </div>
+
+            <div class="ai-setup-btn-row">
+              <ArcButton Text={PrimaryActionLabel}
+                         Size={ArcControlSize.Small}
+                         Variant={ArcButtonVariant.Primary}
+                         Disabled={IsSaving}
+                         OnClick={HandleSave} />
+              @if (CanAddAnother) {
+                <ArcButton Text={AddAnotherLabel}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Outline}
+                           OnClick={StartNewProvider} />
+              }
+            </div>
+
+            @if (!string.IsNullOrEmpty(ProgressText)) {
+              <text class="ai-setup-progress">{ProgressText}</text>
+            }
+          </ArcCard>
+        </div>
+      </scroll-view>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-setup-root {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-setup-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 228px;
+  flex-shrink: 0;
+  min-height: 0px;
+  padding: {token.Space3};
+  gap: {token.Space2};
+  background: {token.Surface};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-setup-sidebar-head,
+.ai-setup-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-setup-header {
+  justify-content: flex-start;
+}
+
+.ai-setup-sidebar-title,
+.ai-setup-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-setup-list {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+  gap: 4px;
+}
+
+.ai-setup-entry {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: {token.Space2};
+  gap: {token.Space2};
+  border-width: {token.EdgeWidth};
+  border-color: transparent;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.Foreground};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.ai-setup-entry-active {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+  }
+}
+
+.ai-setup-mono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: {token.RadiusSM};
+  background: {token.SurfaceMuted};
+  flex-shrink: 0;
+}
+
+.ai-setup-mono-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+}
+
+.ai-setup-entry-body,
+.ai-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0px;
+}
+
+.ai-setup-entry-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ai-setup-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-width: 0px;
+  min-height: 0px;
+}
+
+.ai-setup-editor {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-setup-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-setup-btn-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-setup-progress {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+</style>

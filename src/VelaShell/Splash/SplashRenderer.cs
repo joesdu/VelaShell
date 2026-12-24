@@ -1,16 +1,13 @@
-using SkiaSharp;
 using VelaShell.Core.Models;
 using VelaShell.Splash.Designs;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
 
 namespace VelaShell.Splash;
 
 /// <summary>
-/// 把一套启动画面样式画到 Skia 画布上:裁出圆角卡片、交给设计稿画内容、最后描边。
+/// 把一套启动画面样式画到 <see cref="SplashCanvas" /> 上:裁出圆角卡片、交给设计稿画内容、最后描边。
 /// </summary>
-/// <remarks>
-/// 画布坐标一律是 600 × 340 的逻辑单位(DIP),缩放由调用方定:启动画面窗口按显示器 DPI 放大,
-/// 设置页预览按控件大小缩小。同一份绘制代码两处共用,预览看到的就是启动时看到的。
-/// </remarks>
 internal sealed class SplashRenderer : IDisposable
 {
     /// <summary>卡片宽度(逻辑单位)。</summary>
@@ -47,50 +44,44 @@ internal sealed class SplashRenderer : IDisposable
     public SplashPalette Palette { get; }
 
     /// <summary>创建一个渲染器。</summary>
-    /// <param name="style">样式(<see cref="SplashStyles" />)。</param>
-    /// <param name="palette">配色。</param>
-    /// <param name="strings">文案。</param>
-    /// <param name="resources">字体与图片;所有权移交给渲染器。</param>
-    /// <returns>渲染器,调用方负责释放。</returns>
     public static SplashRenderer Create(string style, SplashPalette palette, SplashStrings strings, SplashResources resources) =>
         new(SplashStyles.Normalize(style), palette, strings, resources);
 
     /// <summary>在 (0,0)–(600,340) 画出整张卡片。</summary>
-    /// <param name="canvas">画布(调用方已设好缩放与平移)。</param>
-    /// <param name="frame">这一帧的状态。</param>
-    public void Render(SKCanvas canvas, SplashFrame frame)
+    public void Render(SplashCanvas canvas, SplashFrame frame)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(frame);
-        var card = new SKRect(0, 0, Width, Height);
+        var card = new SplashRect(0, 0, Width, Height);
         canvas.Save();
-        using (var clip = new SKRoundRect(card, CornerRadius, CornerRadius))
-        {
-            canvas.ClipRoundRect(clip, SKClipOperation.Intersect, antialias: true);
-            _design.Render(canvas, frame);
-        }
+        canvas.ClipRoundRect(card, CornerRadius);
+        _design.Render(canvas, frame);
         canvas.Restore();
-        // 描边画在裁剪之外:半像素内缩的 1 px 线整条都在,圆角处也不会被裁成虚线。
-        using var border = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = _design.BorderColor };
-        canvas.DrawRoundRect(new SKRect(0.5f, 0.5f, Width - 0.5f, Height - 0.5f), CornerRadius - 0.5f, CornerRadius - 0.5f, border);
+        canvas.StrokeRoundRect(new SplashRect(0.5f, 0.5f, Width - 1f, Height - 1f), CornerRadius - 0.5f, 1f, _design.BorderColor);
     }
 
-    /// <summary>
-    /// 卡片投影(DESIGN.md §4.5 的窗口阴影口径:一层大而淡的环境影 + 一层贴边的接触影)。
-    /// 只有原生启动画面窗口要画 —— 它是分层窗口,系统不给它阴影。
-    /// </summary>
-    /// <param name="canvas">画布(与 <see cref="Render" /> 同一坐标系)。</param>
-    /// <param name="isDark">暗色主题下影子更重,亮色主题压淡一些。</param>
-    public static void DrawShadow(SKCanvas canvas, bool isDark)
+    /// <summary>离屏渲染指定像素尺寸的一帧并返回 <see cref="DecodedImage" />（供设置页 <c>SplashPreview</c> 直接使用）。</summary>
+    public DecodedImage RenderToImage(SplashFrame frame, int pixelWidth, int pixelHeight)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        int w = Math.Max(1, pixelWidth);
+        int h = Math.Max(1, pixelHeight);
+        var canvas = new SplashCanvas(w, h);
+        canvas.Clear(default);
+        canvas.Save();
+        float scale = MathF.Min(w / Width, h / Height);
+        canvas.Scale(scale);
+        Render(canvas, frame);
+        canvas.Restore();
+        return canvas.ToDecodedImage();
+    }
+
+    /// <summary>卡片投影(两层窗口阴影)。</summary>
+    public static void DrawShadow(SplashCanvas canvas, bool isDark)
     {
         ArgumentNullException.ThrowIfNull(canvas);
-        using var paint = new SKPaint { IsAntialias = true };
-        paint.Color = SKColors.Black.WithAlpha((byte)(isDark ? 110 : 70));
-        paint.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 12);
-        canvas.DrawRoundRect(new SKRect(0, 8, Width, Height + 8), CornerRadius, CornerRadius, paint);
-        paint.Color = SKColors.Black.WithAlpha((byte)(isDark ? 60 : 40));
-        paint.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 2);
-        canvas.DrawRoundRect(new SKRect(0, 1, Width, Height + 1), CornerRadius, CornerRadius, paint);
+        canvas.DrawSoftShadow(new SplashRect(0, 8, Width, Height), CornerRadius, 12f, new ColorRgba(0, 0, 0, (byte)(isDark ? 110 : 70)));
+        canvas.DrawSoftShadow(new SplashRect(0, 1, Width, Height), CornerRadius, 2f, new ColorRgba(0, 0, 0, (byte)(isDark ? 60 : 40)));
     }
 
     /// <inheritdoc />
@@ -102,133 +93,152 @@ internal sealed class SplashRenderer : IDisposable
 }
 
 /// <summary>
-/// 一套启动画面样式的画法。坐标为 600 × 340 的逻辑单位,背景要自己铺满,描边色交给
-/// <see cref="BorderColor" />,由 <see cref="SplashRenderer" /> 统一描。
+/// 一套启动画面样式的画法。坐标为 600 × 340 的逻辑单位。
 /// </summary>
-/// <remarks>构造。</remarks>
 internal abstract class SplashDesign(SplashPalette palette, SplashStrings strings, SplashResources resources) : IDisposable
 {
-    private readonly Dictionary<(SKImage Image, int Width, int Height), SKImage> _scaled = [];
+    private readonly Dictionary<(long ContentId, int Width, int Height), DecodedImage> _scaled = [];
 
-    /// <summary>配色。</summary>
     protected SplashPalette Palette { get; } = palette;
-
-    /// <summary>文案。</summary>
     protected SplashStrings Text { get; } = strings;
-
-    /// <summary>字体与图片。</summary>
     protected SplashResources Resources { get; } = resources;
 
-    /// <summary>通用填充画笔(抗锯齿)。用前设好颜色;改了别的属性要自己复原。</summary>
-    protected SKPaint Fill { get; } = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
-
     /// <summary>卡片描边色。</summary>
-    public abstract SKColor BorderColor { get; }
+    public abstract ColorRgba BorderColor { get; }
 
     /// <summary>画一帧。</summary>
-    /// <param name="canvas">画布(已裁成圆角卡片)。</param>
-    /// <param name="frame">这一帧的状态。</param>
-    public abstract void Render(SKCanvas canvas, SplashFrame frame);
+    public abstract void Render(SplashCanvas canvas, SplashFrame frame);
 
     /// <summary>填一个纯色矩形。</summary>
-    protected void FillRect(SKCanvas canvas, float left, float top, float width, float height, SKColor color)
-    {
-        Fill.Color = color;
-        canvas.DrawRect(left, top, width, height, Fill);
-    }
+    protected static void FillRect(SplashCanvas canvas, float left, float top, float width, float height, ColorRgba color) =>
+        canvas.FillRect(left, top, width, height, color);
 
-    /// <summary>
-    /// 把图片画进目标矩形。缩小时先按画布当前的像素缩放预先缩好一份(逐级减半再三次插值)并缓存 ——
-    /// 直接把 1024² 的 Logo 每帧缩到 64 px,既慢又会出锯齿。
-    /// </summary>
-    protected void DrawImage(SKCanvas canvas, SKImage? image, SKRect dest, SKBlendMode blend = SKBlendMode.SrcOver)
+    /// <summary>把图片画进目标矩形（按画布像素缩放预先逐级下采样并缓存）。</summary>
+    protected void DrawImage(SplashCanvas canvas, DecodedImage? image, SplashRect dest, SplashBlendMode blend = SplashBlendMode.SrcOver)
     {
         if (image is null)
         {
             return;
         }
-        float scale = Math.Max(0.01f, canvas.TotalMatrix.ScaleX);
-        int width = Math.Max(1, (int)Math.Round(dest.Width * scale));
-        int height = Math.Max(1, (int)Math.Round(dest.Height * scale));
-        if (!_scaled.TryGetValue((image, width, height), out SKImage? scaled))
+        float scale = canvas.CurrentScale;
+        int width = Math.Max(1, (int)MathF.Round(dest.Width * scale));
+        int height = Math.Max(1, (int)MathF.Round(dest.Height * scale));
+        var key = (image.ContentId, width, height);
+        if (!_scaled.TryGetValue(key, out DecodedImage? scaled))
         {
             if (_scaled.Count >= 16)
             {
-                // 预览控件被拖着改大小时每个尺寸都会缓存一份,封个顶。
-                foreach (SKImage stale in _scaled.Values)
-                {
-                    stale.Dispose();
-                }
                 _scaled.Clear();
             }
             scaled = Downscale(image, width, height);
-            _scaled[(image, width, height)] = scaled;
+            _scaled[key] = scaled;
         }
-        using var paint = new SKPaint { IsAntialias = true, BlendMode = blend };
-        canvas.DrawImage(scaled, dest, new SKSamplingOptions(SKFilterMode.Linear), paint);
+        canvas.DrawImage(scaled, dest, blend);
     }
 
     /// <summary>按 0–1 的不透明度调一个颜色的 alpha。</summary>
-    protected static SKColor WithOpacity(SKColor color, double opacity) =>
-        color.WithAlpha((byte)Math.Clamp(Math.Round(color.Alpha * opacity), 0, 255));
+    protected static ColorRgba WithOpacity(ColorRgba color, double opacity) =>
+        new(color.R, color.G, color.B, (byte)Math.Clamp(Math.Round(color.A * opacity), 0, 255));
 
     /// <summary>两色线性插值(含 alpha)。</summary>
-    protected static SKColor Mix(SKColor from, SKColor to, double t)
+    protected static ColorRgba Mix(ColorRgba from, ColorRgba to, double t)
     {
         t = Math.Clamp(t, 0, 1);
-        return new SKColor(
-            (byte)Math.Round(from.Red + (to.Red - from.Red) * t),
-            (byte)Math.Round(from.Green + (to.Green - from.Green) * t),
-            (byte)Math.Round(from.Blue + (to.Blue - from.Blue) * t),
-            (byte)Math.Round(from.Alpha + (to.Alpha - from.Alpha) * t));
+        return new ColorRgba(
+            (byte)Math.Round(from.R + ((to.R - from.R) * t)),
+            (byte)Math.Round(from.G + ((to.G - from.G) * t)),
+            (byte)Math.Round(from.B + ((to.B - from.B) * t)),
+            (byte)Math.Round(from.A + ((to.A - from.A) * t)));
     }
 
     /// <summary>方波闪烁(光标):周期 <paramref name="periodMs" />,前半亮后半灭。</summary>
     protected static bool BlinkOn(double elapsedMs, double periodMs = 1060) => elapsedMs % periodMs < periodMs / 2;
 
     /// <inheritdoc />
-    public virtual void Dispose()
+    public virtual void Dispose() => _scaled.Clear();
+
+    private static DecodedImage Downscale(DecodedImage source, int targetW, int targetH)
     {
-        foreach (SKImage image in _scaled.Values)
+        DecodedImage current = source;
+        while (current.Width / 2 >= targetW && current.Height / 2 >= targetH)
         {
-            image.Dispose();
+            current = ResizeHalf(current);
         }
-        _scaled.Clear();
-        Fill.Dispose();
+        if (current.Width == targetW && current.Height == targetH)
+        {
+            return current;
+        }
+        return ResizeBilinear(current, targetW, targetH);
     }
 
-    private static SKImage Downscale(SKImage source, int width, int height)
+    private static DecodedImage ResizeHalf(DecodedImage source)
     {
-        SKImage current = source;
-        bool owned = false;
-        // 逐级减半:三次插值只看 4×4 邻域,一步缩十几倍会丢细节、出锯齿。
-        while (current.Width / 2 >= width && current.Height / 2 >= height)
+        int dstW = Math.Max(1, source.Width / 2);
+        int dstH = Math.Max(1, source.Height / 2);
+        int srcW = source.Width;
+        ReadOnlySpan<byte> src = source.Rgba8888Pixels;
+        byte[] dst = new byte[dstW * dstH * 4];
+        for (int y = 0; y < dstH; y++)
         {
-            SKImage half = Resize(current, current.Width / 2, current.Height / 2, new SKSamplingOptions(SKFilterMode.Linear));
-            if (owned)
+            int sy = y * 2;
+            int row0 = sy * srcW * 4;
+            int row1 = Math.Min(sy + 1, source.Height - 1) * srcW * 4;
+            int dRow = y * dstW * 4;
+            for (int x = 0; x < dstW; x++)
             {
-                current.Dispose();
+                int sx = x * 2;
+                int x0 = sx * 4;
+                int x1 = Math.Min(sx + 1, srcW - 1) * 4;
+                int o = dRow + (x * 4);
+                dst[o] = (byte)((src[row0 + x0] + src[row0 + x1] + src[row1 + x0] + src[row1 + x1] + 2) >> 2);
+                dst[o + 1] = (byte)((src[row0 + x0 + 1] + src[row0 + x1 + 1] + src[row1 + x0 + 1] + src[row1 + x1 + 1] + 2) >> 2);
+                dst[o + 2] = (byte)((src[row0 + x0 + 2] + src[row0 + x1 + 2] + src[row1 + x0 + 2] + src[row1 + x1 + 2] + 2) >> 2);
+                dst[o + 3] = (byte)((src[row0 + x0 + 3] + src[row0 + x1 + 3] + src[row1 + x0 + 3] + src[row1 + x1 + 3] + 2) >> 2);
             }
-            current = half;
-            owned = true;
         }
-        SKImage result = Resize(current, width, height, new SKSamplingOptions(SKCubicResampler.Mitchell));
-        if (owned)
-        {
-            current.Dispose();
-        }
-        return result;
+        return new DecodedImage(dstW, dstH, dst, source.IsPremultiplied, source.SourceFormat);
     }
 
-    private static SKImage Resize(SKImage source, int width, int height, SKSamplingOptions sampling)
+    private static DecodedImage ResizeBilinear(DecodedImage source, int dstW, int dstH)
     {
-        var info = new SKImageInfo(width, height, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
-        using var bitmap = new SKBitmap(info);
-        using (SKPixmap pixmap = bitmap.PeekPixels())
+        int srcW = source.Width;
+        int srcH = source.Height;
+        ReadOnlySpan<byte> src = source.Rgba8888Pixels;
+        byte[] dst = new byte[dstW * dstH * 4];
+        float scaleX = (float)srcW / dstW;
+        float scaleY = (float)srcH / dstH;
+        for (int y = 0; y < dstH; y++)
         {
-            source.ScalePixels(pixmap, sampling);
+            float sy = ((y + 0.5f) * scaleY) - 0.5f;
+            int y0 = Math.Clamp((int)MathF.Floor(sy), 0, srcH - 1);
+            int y1 = Math.Clamp(y0 + 1, 0, srcH - 1);
+            float fy = Math.Clamp(sy - y0, 0f, 1f);
+            float iy = 1f - fy;
+            for (int x = 0; x < dstW; x++)
+            {
+                float sx = ((x + 0.5f) * scaleX) - 0.5f;
+                int x0 = Math.Clamp((int)MathF.Floor(sx), 0, srcW - 1);
+                int x1 = Math.Clamp(x0 + 1, 0, srcW - 1);
+                float fx = Math.Clamp(sx - x0, 0f, 1f);
+                float ix = 1f - fx;
+
+                int i00 = ((y0 * srcW) + x0) * 4;
+                int i10 = ((y0 * srcW) + x1) * 4;
+                int i01 = ((y1 * srcW) + x0) * 4;
+                int i11 = ((y1 * srcW) + x1) * 4;
+
+                float w00 = ix * iy;
+                float w10 = fx * iy;
+                float w01 = ix * fy;
+                float w11 = fx * fy;
+
+                int o = ((y * dstW) + x) * 4;
+                dst[o] = (byte)Math.Clamp((int)MathF.Round((src[i00] * w00) + (src[i10] * w10) + (src[i01] * w01) + (src[i11] * w11)), 0, 255);
+                dst[o + 1] = (byte)Math.Clamp((int)MathF.Round((src[i00 + 1] * w00) + (src[i10 + 1] * w10) + (src[i01 + 1] * w01) + (src[i11 + 1] * w11)), 0, 255);
+                dst[o + 2] = (byte)Math.Clamp((int)MathF.Round((src[i00 + 2] * w00) + (src[i10 + 2] * w10) + (src[i01 + 2] * w01) + (src[i11 + 2] * w11)), 0, 255);
+                dst[o + 3] = (byte)Math.Clamp((int)MathF.Round((src[i00 + 3] * w00) + (src[i10 + 3] * w10) + (src[i01 + 3] * w01) + (src[i11 + 3] * w11)), 0, 255);
+            }
         }
-        bitmap.SetImmutable();
-        return SKImage.FromBitmap(bitmap);
+        return new DecodedImage(dstW, dstH, dst, source.IsPremultiplied, source.SourceFormat);
     }
 }

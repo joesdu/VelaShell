@@ -1,11 +1,12 @@
 using System.Text;
-using Avalonia.Input;
 using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Ssh;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -126,7 +127,7 @@ public sealed class TerminalTabOutputTriggerTests
         Assert.IsTrue(_vm.TryRerunCommand("ls"));
 
         _terminal.Received(1).WriteInput(Arg.Any<byte[]>());
-        _terminal.Received(1).WriteKeyInput(Key.Enter, KeyModifiers.None);
+        _terminal.Received(1).WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         _terminal.DidNotReceive().WriteBackgroundInput(Arg.Any<byte[]>(), Arg.Any<bool>());
     }
 
@@ -135,7 +136,7 @@ public sealed class TerminalTabOutputTriggerTests
     {
         _terminal.DidNotReceive().WriteInput(Arg.Any<byte[]>());
         _terminal.DidNotReceive().WriteTextInput(Arg.Any<string>());
-        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
         _terminal.DidNotReceive().WritePasteInput(Arg.Any<string>());
     }
 

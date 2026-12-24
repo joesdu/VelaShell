@@ -1,0 +1,551 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "SidebarView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SidebarView(
+  SidebarViewModel? ViewModel = null,
+  bool RailOnRight = false
+) {
+  return (
+    <div class="vela-sidebar-root" style:font-family={ChromeTheme.UiMonoFontFamily.Value}>
+      @if (IsCollapsed) {
+        <div class="vela-rail" class:vela-rail-right={RailOnRight}>
+          <div class="vela-rail-top">
+            <ArcTooltip Text={ToggleSidebarTip} Placement={OverlayPlacement.Right}>
+              <button class="vela-sb-icon-btn" tabindex="0" onClick={ExpandSidebar}>
+                <LucideIcon IconKey="Icon.panel-left" Size={13} Foreground={AccentColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+
+          <div class="vela-rail-mid">
+            <ArcPopover Open={IsRailSessionsOpen} OnOpenChange={SetRailSessionsOpen}
+                        Placement={RailOnRight ? OverlayPlacement.LeftTop : OverlayPlacement.RightTop}
+                        PopupWidth={248f} PopupHeight={420f}>
+              <ArcTooltip Text={ExplorerTitle} Placement={RailOnRight ? OverlayPlacement.Left : OverlayPlacement.Right}>
+                <button class="vela-sb-icon-btn" tabindex="0">
+                  <LucideIcon IconKey="Icon.folder-tree" Size={13} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+              <div slot="content" class="vela-rail-popup">
+                <SessionTreeFilterBox ViewModel={SessionTree} InRail={true} />
+                <ArcScrollArea MaxHeightPx={360f}>
+                  <SessionTreeView ViewModel={SessionTree} InRail={true} />
+                </ArcScrollArea>
+              </div>
+            </ArcPopover>
+            <ArcTooltip Text={SessionsTip} Placement={OverlayPlacement.Right}>
+              <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestNewConnection}>
+                <LucideIcon IconKey="Icon.plus" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+
+          <div class="vela-rail-bottom">
+            <ArcTooltip Text={NotificationsTip} Placement={OverlayPlacement.Right}>
+              <button class="vela-sb-icon-btn" tabindex="0" onClick={ToggleNotifications}>
+                <LucideIcon IconKey="Icon.bell" Size={13} Foreground={TertiaryColor} />
+                @if (HasUnreadNotifications) {
+                  <div class="vela-sidebar-unread" />
+                }
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={PluginsTip} Placement={OverlayPlacement.Right}>
+              <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestPlugins}>
+                <LucideIcon IconKey="Icon.plug" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={SettingsTip} Placement={OverlayPlacement.Right}>
+              <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestSettings}>
+                <LucideIcon IconKey="Icon.settings" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+        </div>
+      } @else {
+        <div class="vela-sidebar-full">
+          <div class="vela-sidebar-toolbar">
+            <text class="vela-sidebar-heading" style:font-size={ChromeTheme.FontSize11}>{ExplorerTitle}</text>
+            <div class="vela-sidebar-tools">
+              <ArcTooltip Text={SessionsTip} Placement={OverlayPlacement.Bottom}>
+                <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestNewConnection}>
+                  <LucideIcon IconKey="Icon.plus" Size={13} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+              <ArcDropdownMenu Items={MoreMenuItems} Placement={OverlayPlacement.BottomRight}>
+                <ArcTooltip Text={MoreTip} Placement={OverlayPlacement.Bottom}>
+                  <button class="vela-sb-icon-btn" tabindex="0">
+                    <LucideIcon IconKey="Icon.ellipsis" Size={13} Foreground={TertiaryColor} />
+                  </button>
+                </ArcTooltip>
+              </ArcDropdownMenu>
+              <ArcTooltip Text={ToggleSidebarTip} Placement={OverlayPlacement.Bottom}>
+                <button class="vela-sb-icon-btn" tabindex="0" onClick={CollapseSidebar}>
+                  <LucideIcon IconKey="Icon.panel-left" Size={13} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+            </div>
+          </div>
+
+          <div class="vela-sidebar-sections" ref={_sectionsNode}>
+            <div class="vela-sidebar-tree-section">
+              <SessionTreeFilterBox ViewModel={SessionTree} />
+              <div class="vela-sidebar-tree-wrap">
+                <ArcScrollArea>
+                  <SessionTreeView ViewModel={SessionTree} />
+                </ArcScrollArea>
+                @if (IsTreeLoading) {
+                  <div class="vela-sidebar-loading">
+                    <div class="vela-sidebar-loading-mask" />
+                    <div class="vela-sidebar-loading-card">
+                      <CircularProgressRing Size={18} StrokeThickness={2} IsIndeterminate={true} />
+                      <text class="vela-sidebar-loading-text" style:font-size={ChromeTheme.FontSize12}
+                            style:font-family={ChromeTheme.UiFontFamily.Value}>{LoadingSessionsText}</text>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+
+            @if (IsQuickCommandsVisible) {
+              @if (QuickCommandsExpanded) {
+                <div class="vela-sidebar-splitter" onPointerDown={(RoutedEvent e) => StartResize(e, false)}
+                     onPointerMove={ResizeSection} onPointerUp={EndResize} onPointerCancel={EndResize}>
+                  <div class="vela-sidebar-divider" />
+                </div>
+              }
+              <div class="vela-sidebar-sub-section" style:height={QuickCommandsHeightPx}>
+                <div class="vela-sidebar-sec-header">
+                  <button class="vela-sidebar-sec-toggle" tabindex="0" onClick={ToggleQuickCommands}>
+                    <LucideIcon IconKey={QuickCommandsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                                Size={12}
+                                Foreground={TertiaryColor} />
+                    <text class="vela-sidebar-heading" style:font-size={ChromeTheme.FontSize11}>{QuickCommandsTitle}</text>
+                  </button>
+                </div>
+                @if (QuickCommandsExpanded) {
+                  <QuickCommandsView ViewModel={QuickCommands} />
+                }
+              </div>
+            }
+
+            @if (RecentConnectionsExpanded) {
+              <div class="vela-sidebar-splitter" onPointerDown={(RoutedEvent e) => StartResize(e, true)}
+                   onPointerMove={ResizeSection} onPointerUp={EndResize} onPointerCancel={EndResize}>
+                <div class="vela-sidebar-divider" />
+              </div>
+            }
+            <div class="vela-sidebar-sub-section" style:height={RecentConnectionsHeightPx}>
+              <div class="vela-sidebar-sec-header">
+                <button class="vela-sidebar-sec-toggle" tabindex="0" onClick={ToggleRecentConnections}>
+                  <LucideIcon IconKey={RecentConnectionsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                              Size={12}
+                              Foreground={TertiaryColor} />
+                  <text class="vela-sidebar-heading" style:font-size={ChromeTheme.FontSize11}>{RecentConnectionsTitle}</text>
+                </button>
+                <div class="vela-sidebar-sec-tools">
+                  <ArcTooltip Text={ClearRecentTip} Placement={OverlayPlacement.Top}>
+                    <button class="vela-sb-icon-btn" tabindex="0" onClick={ClearRecentConnections}>
+                      <LucideIcon IconKey="Icon.trash-2" Size={13} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={RefreshRecentTip} Placement={OverlayPlacement.Top}>
+                    <button class="vela-sb-icon-btn" tabindex="0" onClick={RefreshRecentConnections}>
+                      <LucideIcon IconKey="Icon.history" Size={13} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+              @if (RecentConnectionsExpanded) {
+                <ArcScrollArea>
+                  <div class="vela-recent-list">
+                    @for (var item in RecentItems; key: item.Key) {
+                      <ArcTooltip Text={item.Item.Tooltip} Placement={OverlayPlacement.Right}>
+                        <div class="vela-recent-row"
+                             tabindex="0"
+                             onDoubleClick={() => ConnectRecent(item.Item)}>
+                          <LucideIcon IconKey="Icon.timer" Size={12} Foreground={TertiaryColor} />
+                          <div class="vela-recent-copy">
+                            <text class="vela-recent-name" style:font-size={ChromeTheme.FontSize11}>{item.Item.DisplayName}</text>
+                            <text style:font-size={ChromeTheme.FontSize9} style:color={ChromeTheme.Tokens.Value.TextMuted}>{item.Item.RelativeTime}</text>
+                          </div>
+                        </div>
+                      </ArcTooltip>
+                    }
+                  </div>
+                </ArcScrollArea>
+              }
+            </div>
+          </div>
+
+          <div class="vela-sidebar-footer">
+            <div class="vela-sidebar-identity">
+              @if (HasActiveIdentity) {
+                <div class="vela-identity-avatar">
+                  <LucideIcon IconKey="Icon.user" Size={12} Foreground={AccentColor} />
+                </div>
+                <text class="vela-identity-text" style:font-size={ChromeTheme.FontSize11}>{ActiveIdentity}</text>
+              }
+            </div>
+            <div class="vela-sidebar-footer-actions">
+              <ArcTooltip Text={NotificationsTip} Placement={OverlayPlacement.Top}>
+                <button class="vela-sb-icon-btn" tabindex="0" onClick={ToggleNotifications}>
+                  <LucideIcon IconKey="Icon.bell" Size={13} Foreground={TertiaryColor} />
+                  @if (HasUnreadNotifications) {
+                    <div class="vela-sidebar-unread" />
+                  }
+                </button>
+              </ArcTooltip>
+              <ArcTooltip Text={PluginsTip} Placement={OverlayPlacement.Top}>
+                <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestPlugins}>
+                  <LucideIcon IconKey="Icon.plug" Size={13} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+              <ArcTooltip Text={SettingsTip} Placement={OverlayPlacement.Top}>
+                <button class="vela-sb-icon-btn" tabindex="0" onClick={RequestSettings}>
+                  <LucideIcon IconKey="Icon.settings" Size={13} Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-sidebar-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceMuted};
+  overflow: hidden;
+  position: relative;
+}
+
+.vela-sidebar-full {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.vela-sidebar-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sidebar-heading {
+  font-weight: {token.WeightMedium};
+  letter-spacing: 1px;
+  color: {token.TextSecondary};
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vela-sidebar-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-sb-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  position: relative;
+  padding: 0px;
+  cursor: pointer;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-sidebar-unread {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: {token.RadiusPill};
+  background: {token.Accent};
+}
+
+.vela-sidebar-sections {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-sidebar-tree-section {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-height: 80px;
+  overflow: hidden;
+}
+
+.vela-sidebar-tree-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  position: relative;
+}
+
+.vela-sidebar-loading {
+  display: flex;
+  position: absolute;
+  inset: 0px;
+  align-items: center;
+  justify-content: center;
+}
+
+.vela-sidebar-loading-mask {
+  position: absolute;
+  inset: 0px;
+  background: {token.SurfaceRaised};
+  opacity: 0.9;
+}
+
+.vela-sidebar-loading-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 16px;
+  gap: 10px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-sidebar-loading-text {
+  color: {token.TextSecondary};
+}
+
+.vela-sidebar-splitter {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 5px;
+  flex-shrink: 0;
+  cursor: row-resize;
+}
+
+.vela-sidebar-divider {
+  height: 1px;
+  background: {token.Border};
+}
+
+.vela-sidebar-sub-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 36px;
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+.vela-sidebar-sec-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  gap: 4px;
+  padding: 0px 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sidebar-sec-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  height: 24px;
+  padding: 0px 4px;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-sidebar-sec-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.vela-recent-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-recent-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  height: 32px;
+  padding: 0px 20px 0px 12px;
+  gap: 8px;
+  cursor: pointer;
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-recent-copy {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 1px;
+}
+
+.vela-recent-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: {token.TextSecondary};
+}
+
+.vela-sidebar-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0px 12px;
+  gap: 8px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sidebar-identity {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 8px;
+}
+
+.vela-identity-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: {token.RadiusPill};
+  background: {token.AccentSubtle};
+  flex-shrink: 0;
+}
+
+.vela-identity-text {
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: {token.TextSecondary};
+}
+
+.vela-sidebar-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 40px;
+  height: 100%;
+  position: relative;
+}
+
+.vela-rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 36px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rail-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-grow: 1;
+  padding: 8px 0px 0px 0px;
+  gap: 6px;
+}
+
+.vela-rail-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px 0px;
+  gap: 6px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-rail-popup {
+  display: flex;
+  flex-direction: column;
+  min-height: 0px;
+  overflow: hidden;
+}
+</style>

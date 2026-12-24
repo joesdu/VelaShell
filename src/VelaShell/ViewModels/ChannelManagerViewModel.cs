@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
@@ -9,6 +7,7 @@ using VelaShell.Docking.Model;
 using VelaShell.Localization;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
+using WowUI.Core;
 
 namespace VelaShell.ViewModels;
 
@@ -188,7 +187,7 @@ public sealed class ChannelManagerViewModel : ReactiveObject, IDisposable
     {
         if (_queued || _disposed) return;
         _queued = true;
-        Dispatcher.UIThread.Post(() => { if (_queued && !_disposed) Refresh(); });
+        VelaUiDispatcher.Post(() => { if (_queued && !_disposed) Refresh(); });
     }
 
     private void IndexTree()
@@ -394,7 +393,7 @@ public sealed class ChannelManagerRow : ReactiveObject
         Id = id;
         Name = name;
         Path = parent is null ? name : $"{parent.Path} > {name}";
-        Indent = new Thickness(parent is null ? 0 : parent.Indent.Left + 14, 0, 0, 0);
+        Indent = new EdgeInsets(0f, 0f, 0f, parent is null ? 0f : parent.Indent.Left + 14f);
     }
 
     internal ChannelManagerRow(TerminalTabViewModel tab) { Id = tab.Id; Tab = tab; }
@@ -421,7 +420,7 @@ public sealed class ChannelManagerRow : ReactiveObject
     public string Label { get; internal set => this.RaiseAndSetIfChanged(ref field, value); } = string.Empty;
 
     /// <summary>该行相对于矩阵名称列的缩进。</summary>
-    public Thickness Indent { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public EdgeInsets Indent { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
 
     /// <summary>该终端是否允许移动频道。</summary>
     public bool CanMove { get; private set => this.RaiseAndSetIfChanged(ref field, value); }

@@ -1,0 +1,1877 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
+using VelaShell.Core.OutputRules;
+using VelaShell.Terminal.Emulation;
+using VelaShell.Terminal.Semantics;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
+
+namespace VelaShell.Terminal.Rendering;
+
+public sealed partial class VelaTerminalControl
+{
+    // ---- WowUI NodeArena 节点句柄 --------------------------------------------
+    private NodeArena? _arena;
+    private NodeId _bodyHostNode = NodeId.None;
+    private NodeId _gutterLayerNode = NodeId.None;
+    private NodeId _gutterVectorNode = NodeId.None;
+    private NodeId _mainContentNode = NodeId.None;
+    private NodeId _alternateBandsHostNode = NodeId.None;
+    private NodeId _bellFlashNode = NodeId.None;
+
+    private NodeId _cursorOverlayNode = NodeId.None;
+    private NodeId _cursorShapeNode = NodeId.None;
+    private NodeId _cursorCharNode = NodeId.None;
+    private NodeId _cursorGeoNode = NodeId.None;
+    private NodeId _ghostTextNode = NodeId.None;
+    private NodeId _preeditHostNode = NodeId.None;
+    private NodeId _preeditBgNode = NodeId.None;
+    private NodeId _preeditTextNode = NodeId.None;
+    private NodeId _preeditUnderlineNode = NodeId.None;
+    private NodeId _preeditCaretNode = NodeId.None;
+    private NodeId _preeditCaretCharNode = NodeId.None;
+
+    private readonly List<RowVisualSlot> _mainRowSlots = [];
+    private readonly List<NodeId> _gutterTextPool = [];
+    private readonly List<LayoutRect> _gutterTextRects = [];
+
+    private bool _bodyDirty = true;
+    private bool _overlayDirty = true;
+    private bool _overlayBlinkOnly;
+    private bool _forceBands = true;
+    private LayoutRect _lastArrangedBounds;
+
+    // 缓存的光标合成层位移，供 BlinkTick 零重绘翻转不透明度。
+    private float _cursorTx;
+    private float _cursorTy;
+    private bool _cursorShapeDrawn;
+    private bool _cursorHasInvertedChar;
+    private bool _cursorHasInvertedGeo;
+    private float _preeditCaretTx;
+    private float _preeditCaretTy;
+    private bool _preeditCaretDrawn;
+    private bool _preeditCaretHasInvertedChar;
+
+    // 字体解析缓存（主字体 + 回退链）。
+    private string _primaryFontFamily = "Cascadia Mono";
+    private string[] _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+    private TextParagraphStyle? _gutterTextStyle;
+    private TextParagraphStyle? _plainTextStyle;
+
+    // 行渲染复用缓冲，避免热路径分配。
+    private readonly List<BgRun> _rowBgRuns = [];
+    private readonly List<TextSpanRun> _rowTextSpans = [];
+    private readonly List<VectorPathLayer> _rowPathLayers = [];
+    private readonly StringBuilder _spanTextScratch = new(128);
+    private readonly StringBuilder _plainRowTextScratch = new(128);
+
+    /// <summary>供测试断言光标叠加层节点拓扑与布局边界。</summary>
+    internal NodeId CursorOverlayNodeForTest => _cursorOverlayNode;
+
+    /// <summary>供测试断言正文 RepaintBoundary 节点。</summary>
+    internal NodeId BodyHostNodeForTest => _bodyHostNode;
+
+    /// <summary>整帧发出的背景矩形数量（合批守门用例读它）。</summary>
+    internal int BackgroundRectCountForTest { get; private set; }
+
+    /// <summary>本控件正文（不含叠加层）的累计同步/渲染次数。</summary>
+    internal int BodyRenderCountForTest { get; private set; }
+
+    /// <summary>光标/幽灵/组字叠加层的累计同步/渲染次数。</summary>
+    internal int OverlayRenderCountForTest { get; private set; }
+
+    private readonly record struct BgRun(int StartCol, int EndCol, Rgba Color);
+
+    // ---- 字体族解析 ----------------------------------------------------------
+
+    private void ParseFontFamily(string familyList)
+    {
+        if (string.IsNullOrWhiteSpace(familyList))
+        {
+            _primaryFontFamily = "Cascadia Mono";
+            _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+            InvalidateCachedTextStyles();
+            return;
+        }
+
+        string[] parts = familyList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var normalized = new List<string>(parts.Length);
+        foreach (string raw in parts)
+        {
+            string name = raw;
+            int hash = name.IndexOf('#');
+            if (hash >= 0 && hash + 1 < name.Length)
+            {
+                name = name[(hash + 1)..].Trim();
+            }
+            if (name.Length > 0 && !normalized.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                normalized.Add(name);
+            }
+        }
+
+        if (normalized.Count == 0)
+        {
+            _primaryFontFamily = "Cascadia Mono";
+            _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+        }
+        else
+        {
+            _primaryFontFamily = normalized[0];
+            _fontFallbackChain = normalized.Count > 1 ? [.. normalized.Skip(1)] : ["monospace"];
+        }
+        InvalidateCachedTextStyles();
+    }
+
+    private void InvalidateCachedTextStyles()
+    {
+        _gutterTextStyle = null;
+        _plainTextStyle = null;
+    }
+
+    private TextParagraphStyle GetPlainTextStyle()
+    {
+        if (_plainTextStyle is not null)
+        {
+            return _plainTextStyle;
+        }
+        float lineHeightRatio = FontSize > 0 ? (float)(CellHeightForTest / FontSize) : 1.4f;
+        _plainTextStyle = new TextParagraphStyle
+        {
+            FontFamily = _primaryFontFamily,
+            FontFallbackChain = _fontFallbackChain,
+            FontWeight = 400,
+            FontStyle = TextFontStyle.Normal,
+            LineHeight = lineHeightRatio,
+            MaxLines = 1,
+            Alignment = TextAlignment.Left,
+            BaselineAlignment = TextBaselineAlignment.Middle,
+        }.CreateImmutableSnapshot();
+        return _plainTextStyle;
+    }
+
+    // ---- 节点树搭建 ----------------------------------------------------------
+
+    private NodeId BuildVisualTree(ref ComponentMountContext ctx)
+    {
+        NodeArena arena = ctx.Arena;
+        _arena = arena;
+
+        NodeId root = ctx.CreateElement(ElementTag.Div, "VelaTerminalRoot");
+        arena.SetTabIndex(root, 0);
+        ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
+        rootExt.Position = PositionType.Relative;
+        rootExt.SetOverflow(OverflowMode.Hidden);
+        ref NodeLayoutSpec rootSpec = ref arena.GetLayoutSpec(root);
+        rootSpec.FlexGrow = 1f;
+        rootSpec.FlexShrink = 1f;
+        if (_lastArrangedBounds.Width > 0f && _lastArrangedBounds.Height > 0f)
+        {
+            rootSpec.HasExplicitWidth = true;
+            rootSpec.Width = _lastArrangedBounds.Width;
+            rootSpec.HasExplicitHeight = true;
+            rootSpec.Height = _lastArrangedBounds.Height;
+        }
+
+        // 正文宿主层（RepaintBoundary）：光标闪烁走叠加层合成属性，绝不触发正文重录。
+        _bodyHostNode = ctx.CreateElement(ElementTag.Div, "TerminalBodyHost");
+        arena.SetBoundaries(_bodyHostNode, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle bodyExt = ref LayoutStyleTable.Edit(arena, _bodyHostNode);
+        bodyExt.Position = PositionType.Absolute;
+        bodyExt.SetInset(LayoutLength.Px(0f));
+        ctx.AttachChild(root, _bodyHostNode);
+
+        // 侧栏层（时间戳、行号、命令标记、折叠导引线与方框）。
+        _gutterLayerNode = ctx.CreateElement(ElementTag.Div, "TerminalGutterLayer");
+        arena.SetBoundaries(_gutterLayerNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle gutterExt = ref LayoutStyleTable.Edit(arena, _gutterLayerNode);
+        gutterExt.Position = PositionType.Absolute;
+        ctx.AttachChild(_bodyHostNode, _gutterLayerNode);
+
+        _gutterVectorNode = ctx.CreateElement(ElementTag.Path, "TerminalGutterVector");
+        arena.SetBoundaries(_gutterVectorNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle gutterVecExt = ref LayoutStyleTable.Edit(arena, _gutterVectorNode);
+        gutterVecExt.Position = PositionType.Absolute;
+        ctx.AttachChild(_gutterLayerNode, _gutterVectorNode);
+
+        // 主屏 / 非分带正文行容器。
+        _mainContentNode = ctx.CreateElement(ElementTag.Div, "TerminalContentLayer");
+        arena.SetBoundaries(_mainContentNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle contentExt = ref LayoutStyleTable.Edit(arena, _mainContentNode);
+        contentExt.Position = PositionType.Absolute;
+        ctx.AttachChild(_bodyHostNode, _mainContentNode);
+
+        // 备用屏 4 行独立 RepaintBoundary 分带容器。
+        _alternateBandsHostNode = ctx.CreateElement(ElementTag.Div, "TerminalAlternateBandsHost");
+        arena.SetBoundaries(_alternateBandsHostNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle bandsExt = ref LayoutStyleTable.Edit(arena, _alternateBandsHostNode);
+        bandsExt.Position = PositionType.Absolute;
+        bandsExt.SetInset(LayoutLength.Px(0f));
+        ctx.AttachChild(_bodyHostNode, _alternateBandsHostNode);
+
+        // 视觉 BEL 闪烁覆盖层。
+        _bellFlashNode = ctx.CreateElement(ElementTag.Div, "TerminalBellFlash");
+        arena.SetBoundaries(_bellFlashNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle bellExt = ref LayoutStyleTable.Edit(arena, _bellFlashNode);
+        bellExt.Position = PositionType.Absolute;
+        bellExt.SetInset(LayoutLength.Px(0f));
+        ctx.AttachChild(_bodyHostNode, _bellFlashNode);
+
+        // 光标 / 幽灵文本 / IME 预编辑独立叠加层（永远画在正文之上）。
+        _cursorOverlayNode = ctx.CreateElement(ElementTag.Div, "TerminalCursorOverlay");
+        arena.SetBoundaries(_cursorOverlayNode, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle overlayExt = ref LayoutStyleTable.Edit(arena, _cursorOverlayNode);
+        overlayExt.Position = PositionType.Absolute;
+        overlayExt.SetInset(LayoutLength.Px(0f));
+        overlayExt.SetZIndex(10);
+        ctx.AttachChild(root, _cursorOverlayNode);
+
+        _cursorShapeNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalCursorShape", _cursorOverlayNode);
+        _cursorCharNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Text, "TerminalCursorChar", _cursorOverlayNode);
+        _cursorGeoNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Path, "TerminalCursorGeo", _cursorOverlayNode);
+        _ghostTextNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Text, "TerminalGhostText", _cursorOverlayNode);
+
+        _preeditHostNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalPreeditHost", _cursorOverlayNode);
+        LayoutStyleTable.Edit(arena, _preeditHostNode).SetOverflow(OverflowMode.Hidden);
+        _preeditBgNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalPreeditBg", _preeditHostNode);
+        _preeditTextNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Text, "TerminalPreeditText", _preeditHostNode);
+        _preeditUnderlineNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalPreeditUnderline", _preeditHostNode);
+        _preeditCaretNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalPreeditCaret", _preeditHostNode);
+        _preeditCaretCharNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Text, "TerminalPreeditCaretChar", _preeditHostNode);
+
+        RegisterNodeEvents(arena, root);
+        ApplyRootBackgroundColor(arena, root);
+        _automationPeer.SyncTo(arena, root);
+        _bodyDirty = true;
+        _overlayDirty = true;
+        _forceBands = true;
+        return root;
+    }
+
+    private static NodeId CreateAbsoluteOverlayNode(
+        ref ComponentMountContext ctx,
+        ElementTag tag,
+        string debugName,
+        NodeId parent)
+    {
+        NodeId node = ctx.CreateElement(tag, debugName);
+        ctx.Arena.SetBoundaries(node, NodeBoundaryFlags.IgnoreHitTest);
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(ctx.Arena, node);
+        ext.Position = PositionType.Absolute;
+        ctx.AttachChild(parent, node);
+        return node;
+    }
+
+    private void ClearVisualTreeHandles()
+    {
+        _mainRowSlots.Clear();
+        _gutterTextPool.Clear();
+        _gutterTextRects.Clear();
+        _alternateBands.Clear();
+        _bodyHostNode = NodeId.None;
+        _gutterLayerNode = NodeId.None;
+        _gutterVectorNode = NodeId.None;
+        _mainContentNode = NodeId.None;
+        _alternateBandsHostNode = NodeId.None;
+        _bellFlashNode = NodeId.None;
+        _cursorOverlayNode = NodeId.None;
+        _cursorShapeNode = NodeId.None;
+        _cursorCharNode = NodeId.None;
+        _cursorGeoNode = NodeId.None;
+        _ghostTextNode = NodeId.None;
+        _preeditHostNode = NodeId.None;
+        _preeditBgNode = NodeId.None;
+        _preeditTextNode = NodeId.None;
+        _preeditUnderlineNode = NodeId.None;
+        _preeditCaretNode = NodeId.None;
+        _preeditCaretCharNode = NodeId.None;
+        _arena = null;
+    }
+
+    // ---- 帧管线钩子（由 TerminalPipelineHooks 在每帧调用）-------------------
+
+    internal void OnBeforeFrameLayout()
+    {
+        if (_arena is not { } arena || RootNode.IsNone || !arena.IsAlive(RootNode))
+        {
+            return;
+        }
+
+        // 先尝试从已有 BorderBox、显式尺寸或宿主上下文拿到当前视口尺寸，以便首帧即按正确网格排布。
+        LayoutRect available = ResolveAvailableBounds(arena);
+        if (available.Width > 0f && available.Height > 0f && available != _lastArrangedBounds)
+        {
+            _lastArrangedBounds = available;
+            ApplyLayoutSize(available.Width, available.Height);
+            _bodyDirty = true;
+            _overlayDirty = true;
+            _forceBands = true;
+        }
+
+        ApplyRootBackgroundColor(arena, RootNode);
+
+        if (_bodyDirty)
+        {
+            bool forceBands = _forceBands;
+            _bodyDirty = false;
+            _forceBands = false;
+            SyncBodyNodes(arena, _pipeline, _lastArrangedBounds, forceBands);
+        }
+
+        if (_overlayDirty)
+        {
+            bool blinkOnly = _overlayBlinkOnly;
+            _overlayDirty = false;
+            _overlayBlinkOnly = false;
+            if (blinkOnly)
+            {
+                ApplyCursorBlinkCompositorTransform(arena);
+                OverlayRenderCountForTest++;
+            }
+            else
+            {
+                SyncOverlayNodes(arena, _pipeline);
+                OverlayRenderCountForTest++;
+            }
+        }
+    }
+
+    internal void OnAfterFramePaint()
+    {
+        if (_arena is not { } arena || RootNode.IsNone || !arena.IsAlive(RootNode))
+        {
+            return;
+        }
+
+        LayoutRect laidOut = arena.GetBoxModel(RootNode).BorderBox;
+        if (laidOut.Width > 0f && laidOut.Height > 0f && laidOut != _lastArrangedBounds)
+        {
+            _lastArrangedBounds = laidOut;
+            ApplyLayoutSize(laidOut.Width, laidOut.Height);
+            _bodyDirty = true;
+            _overlayDirty = true;
+            _overlayBlinkOnly = false;
+            _forceBands = true;
+            arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
+            arena.MarkDirty(_cursorOverlayNode, DirtyFlags.Paint);
+            _pipeline?.RequestFrame();
+        }
+    }
+
+    private LayoutRect ResolveAvailableBounds(NodeArena arena)
+    {
+        LayoutRect box = arena.GetBoxModel(RootNode).BorderBox;
+        if (box.Width > 0f && box.Height > 0f)
+        {
+            return box;
+        }
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(RootNode);
+        if (spec.HasExplicitWidth && spec.HasExplicitHeight && spec.Width > 0f && spec.Height > 0f)
+        {
+            return new(0f, 0f, spec.Width, spec.Height);
+        }
+        NodeId parent = arena.GetTopology(RootNode).Parent;
+        if (!parent.IsNone && arena.IsAlive(parent))
+        {
+            LayoutRect parentBox = arena.GetBoxModel(parent).ContentBox;
+            if (parentBox.Width > 0f && parentBox.Height > 0f)
+            {
+                return parentBox;
+            }
+            ref NodeLayoutSpec parentSpec = ref arena.GetLayoutSpec(parent);
+            if (parentSpec.HasExplicitWidth && parentSpec.HasExplicitHeight && parentSpec.Width > 0f && parentSpec.Height > 0f)
+            {
+                return new(0f, 0f, parentSpec.Width, parentSpec.Height);
+            }
+        }
+        if (_context is { ViewportWidth: > 0f, ViewportHeight: > 0f })
+        {
+            return new(0f, 0f, _context.ViewportWidth, _context.ViewportHeight);
+        }
+        return _lastArrangedBounds;
+    }
+
+    private void ApplyRootBackgroundColor(NodeArena arena, NodeId root)
+    {
+        Rgba bg = Emulator.Palette.DefaultBackground;
+        uint packed = BackgroundOpacity >= 0.999
+            ? bg.Packed
+            : new Rgba((byte)Math.Round(bg.A * BackgroundOpacity), bg.R, bg.G, bg.B).Packed;
+        ref NodeVisualStyle visual = ref arena.GetVisualStyle(root);
+        if (visual.BackgroundRgba != packed)
+        {
+            visual.BackgroundRgba = packed;
+            arena.MarkDirty(root, DirtyFlags.Paint);
+        }
+    }
+
+    // ---- 正文节点同步 --------------------------------------------------------
+
+    private void SyncBodyNodes(NodeArena arena, RenderFramePipeline? pipeline, LayoutRect bounds, bool forceBands)
+    {
+        if (_bodyHostNode.IsNone || !arena.IsAlive(_bodyHostNode))
+        {
+            return;
+        }
+
+        BodyRenderCountForTest++;
+        TerminalScreen screen = Emulator.Screen;
+        TerminalPalette palette = Emulator.Palette;
+        RefreshPixelGrid();
+
+        int rows = screen.Rows;
+        int cols = screen.Columns;
+        BuildScreenRowMap(screen, rows);
+        RefreshSelectionMatches(screen);
+
+        // 同步侧栏。
+        SyncGutterNodes(arena, pipeline, screen, palette, rows);
+
+        // 备用屏增量分带模式 vs 主屏全行模式。
+        SyncAlternateBands(arena, pipeline, bounds, forceBands);
+
+        if (_alternateBands.Count > 0)
+        {
+            HideMainRows(arena, pipeline);
+        }
+        else
+        {
+            BackgroundRectCountForTest = 0;
+            float contentLeft = (float)(ContentPadding + GutterWidth());
+            float contentTop = (float)ContentPadding;
+            float contentWidth = MathF.Max(0f, (float)(cols * CellWidthForTest));
+            float contentHeight = MathF.Max(0f, (float)(rows * CellHeightForTest));
+            SetAbsoluteNodeRect(arena, _mainContentNode, new(contentLeft, contentTop, contentWidth, contentHeight));
+
+            List<SelectionSpan> spans = SelectionSpans();
+            while (_mainRowSlots.Count < rows)
+            {
+                var slot = new RowVisualSlot();
+                slot.EnsureCreated(arena, _mainContentNode, $"TermRow_{_mainRowSlots.Count}");
+                _mainRowSlots.Add(slot);
+            }
+            for (int sr = rows; sr < _mainRowSlots.Count; sr++)
+            {
+                _mainRowSlots[sr].Hide(arena, pipeline);
+            }
+
+            for (int sr = 0; sr < rows; sr++)
+            {
+                int absRow = _screenToAbs[sr];
+                if (absRow < 0)
+                {
+                    _mainRowSlots[sr].Hide(arena, pipeline);
+                    continue;
+                }
+                TerminalRow line = screen.ViewLine(absRow);
+                double y = sr * CellHeightForTest;
+                SyncRowSlot(arena, pipeline, _mainRowSlots[sr], palette, line, cols, y, 0.0, absRow, spans, contentWidth);
+            }
+        }
+
+        // 视觉 BEL 闪烁覆盖层。
+        uint bellColor = _bellFlashUntil > DateTime.UtcNow ? 0x30FFFFFFu : 0u;
+        ref NodeVisualStyle bellVisual = ref arena.GetVisualStyle(_bellFlashNode);
+        if (bellVisual.BackgroundRgba != bellColor)
+        {
+            bellVisual.BackgroundRgba = bellColor;
+            arena.MarkDirty(_bellFlashNode, DirtyFlags.Paint);
+        }
+
+        arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
+        _automationPeer.SyncTo(arena, RootNode);
+    }
+
+    private void HideMainRows(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        for (int i = 0; i < _mainRowSlots.Count; i++)
+        {
+            _mainRowSlots[i].Hide(arena, pipeline);
+        }
+    }
+
+    /// <summary>
+    /// 同步单个可见行的背景矩形（合批且吸附设备像素）、文本 <see cref="TextSpanRun" /> 与制表符矢量路径。
+    /// </summary>
+    private void SyncRowSlot(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        RowVisualSlot slot,
+        TerminalPalette palette,
+        TerminalRow line,
+        int cols,
+        double contentY,
+        double localOffsetY,
+        int absoluteRow,
+        List<SelectionSpan> spans,
+        float contentWidth)
+    {
+        SemanticKind?[]? semantic = null;
+        short[]? userRules = null;
+        if (SemanticHighlightingEnabled && !Emulator.IsAlternateScreen)
+        {
+            ComputeHighlightColumns(line, cols, out semantic, out userRules);
+        }
+        IReadOnlyList<CompiledOutputRule> userHighlights = OutputRules.Highlights;
+        int rowSpans = CollectRowSpans(spans, absoluteRow, cols);
+        List<(int start, int end, bool current)>? rowSearchSpans = null;
+        _ = _searchHighlights?.TryGetValue(absoluteRow, out rowSearchSpans);
+        List<BufferSearchHit>? rowSelectionMatches = null;
+        _ = _selectionMatchRows?.TryGetValue(absoluteRow, out rowSelectionMatches);
+        bool hasLinks = line.HasLinks;
+
+        _rowBgRuns.Clear();
+        _rowTextSpans.Clear();
+        _rowPathLayers.Clear();
+        _spanTextScratch.Clear();
+        _plainRowTextScratch.Clear();
+
+        LayoutRect rowSnapped = _pixels.Snap(new LayoutRect(0f, (float)contentY, contentWidth, (float)CellHeightForTest));
+        float rowLocalY = (float)(rowSnapped.Y + localOffsetY);
+        float rowHeight = MathF.Max(1f, rowSnapped.Height);
+        slot.SetRowRect(arena, new(0f, rowLocalY, contentWidth, rowHeight));
+
+        int bgRunStart = -1;
+        int bgRunEnd = 0;
+        Rgba bgRunColor = default;
+
+        // 文本 run 合并状态。
+        bool hasOpenSpan = false;
+        uint openFg = 0u;
+        uint openBg = 0u;
+        int openWeight = 400;
+        TextFontStyle openFontStyle = TextFontStyle.Normal;
+        TextDecorations openDecorations = TextDecorations.None;
+        bool hasAnyTextOrDecoration = false;
+
+        int selectionMatchIndex = 0;
+        int col = 0;
+        while (col < cols)
+        {
+            TerminalCell cell = line[col];
+            if (cell.IsWideTrailing)
+            {
+                col++;
+                continue;
+            }
+            int width = cell.Rune == 0 ? 1 : Math.Max(1, CharWidth.Of(cell.Rune));
+            bool inverse = (cell.Flags & CellFlags.Inverse) != 0 ^ Emulator.Modes.ReverseVideo;
+            bool bold = (cell.Flags & CellFlags.Bold) != 0;
+            bool italic = (cell.Flags & CellFlags.Italic) != 0;
+            Rgba fg = palette.Resolve(cell.Foreground, false, bold);
+            Rgba bg = palette.Resolve(cell.Background, true, false);
+            if (inverse)
+            {
+                (fg, bg) = (bg, fg);
+            }
+
+            // SGR 2 降低文字与实际底色的对比，不改底色；选区和用户高亮仍可覆盖它。
+            if ((cell.Flags & CellFlags.Dim) != 0)
+            {
+                fg = Blend(fg, bg, 0.5);
+            }
+
+            bool userForeground = false;
+            if (userRules is not null && userRules[col] > 0)
+            {
+                OutputHighlightStyle style = userHighlights[userRules[col] - 1].Style;
+                if (style.HasForeground)
+                {
+                    fg = palette[style.Foreground];
+                    userForeground = true;
+                }
+                if (style.HasBackground)
+                {
+                    bg = palette[style.Background];
+                }
+                bold |= style.Bold;
+            }
+
+            if (rowSelectionMatches is not null)
+            {
+                while (selectionMatchIndex < rowSelectionMatches.Count
+                    && col >= rowSelectionMatches[selectionMatchIndex].StartCol + rowSelectionMatches[selectionMatchIndex].Length)
+                {
+                    selectionMatchIndex++;
+                }
+                if (selectionMatchIndex < rowSelectionMatches.Count
+                    && col >= rowSelectionMatches[selectionMatchIndex].StartCol)
+                {
+                    bg = palette.SearchMatchBackground;
+                }
+            }
+
+            if (IsSelectedColumn(rowSpans, col))
+            {
+                bg = palette.SelectionBackground;
+                if (Math.Abs(SelectionContrast.Brightness(fg) - _selectionFillBrightness) < SelectionContrast.MinForegroundDelta)
+                {
+                    fg = SelectionForeground(fg);
+                }
+            }
+
+            if (rowSearchSpans is not null)
+            {
+                foreach ((int start, int end, bool current) in rowSearchSpans)
+                {
+                    if (col >= start && col < end)
+                    {
+                        bg = current ? palette.SearchCurrentBackground : palette.SearchMatchBackground;
+                        break;
+                    }
+                }
+            }
+
+            bool semanticUnderline = false;
+            if (semantic is not null && !inverse && cell.Foreground.IsDefault && semantic[col] is { } kind)
+            {
+                if (!userForeground)
+                {
+                    fg = SemanticColor(palette, kind);
+                }
+                semanticUnderline = kind is SemanticKind.Url or SemanticKind.IpAddress;
+            }
+
+            if (hasLinks && line.LinkAt(col) != 0)
+            {
+                semanticUnderline = true;
+                if (!inverse && cell.Foreground.IsDefault && !userForeground)
+                {
+                    fg = SemanticColor(palette, SemanticKind.Url);
+                }
+            }
+
+            // ---- 1. 背景矩形合批 ----
+            if (bg.Equals(palette.DefaultBackground))
+            {
+                if (bgRunStart >= 0)
+                {
+                    _rowBgRuns.Add(new(bgRunStart, bgRunEnd, bgRunColor));
+                    bgRunStart = -1;
+                }
+            }
+            else
+            {
+                if (bgRunStart >= 0 && (bg.Packed != bgRunColor.Packed || col != bgRunEnd))
+                {
+                    _rowBgRuns.Add(new(bgRunStart, bgRunEnd, bgRunColor));
+                    bgRunStart = -1;
+                }
+                if (bgRunStart < 0)
+                {
+                    bgRunStart = col;
+                    bgRunColor = bg;
+                }
+                bgRunEnd = col + width;
+            }
+
+            // ---- 2. 几何制表符 / 方块元素 vs 文本 SpanRun ----
+            bool invisible = (cell.Flags & CellFlags.Invisible) != 0;
+            bool isGeometry = !invisible && cell.Rune != 0 && cell.Combining is null && TerminalGeometryGlyphs.IsSupported(cell.Rune);
+            if (isGeometry)
+            {
+                LayoutRect cellSnapped = CellRect(col, width, contentY);
+                var localCell = new LayoutRect(
+                    cellSnapped.X - rowSnapped.X,
+                    cellSnapped.Y - rowSnapped.Y,
+                    cellSnapped.Width,
+                    cellSnapped.Height);
+                TerminalGeometryGlyphs.AppendLayers(
+                    _rowPathLayers,
+                    localCell,
+                    contentWidth,
+                    rowHeight,
+                    _pixels,
+                    cell.Rune,
+                    fg);
+            }
+
+            bool hasUnderline = !invisible && ((cell.Flags & (CellFlags.Underline | CellFlags.DoubleUnderline)) != 0 || semanticUnderline);
+            bool hasStrike = !invisible && (cell.Flags & CellFlags.Strikethrough) != 0;
+            TextDecorations decorations = TextDecorations.None;
+            if (hasUnderline)
+            {
+                decorations |= TextDecorations.Underline;
+            }
+            if (hasStrike)
+            {
+                decorations |= TextDecorations.LineThrough;
+            }
+
+            bool isPrintableGlyph = !invisible && !isGeometry && cell.Rune != 0 && cell.Rune != ' ';
+            if (isPrintableGlyph || decorations != TextDecorations.None)
+            {
+                hasAnyTextOrDecoration = true;
+            }
+
+            uint spanBg = !bg.Equals(palette.DefaultBackground) && bg.A == 0xFF ? bg.Packed : 0u;
+            uint spanFg = fg.Packed;
+            int spanWeight = bold ? 700 : 400;
+            TextFontStyle spanFontStyle = italic ? TextFontStyle.Italic : TextFontStyle.Normal;
+
+            if (hasOpenSpan
+                && (openFg != spanFg || openBg != spanBg || openWeight != spanWeight || openFontStyle != spanFontStyle || openDecorations != decorations))
+            {
+                FlushTextSpan(openFg, openBg, openWeight, openFontStyle, openDecorations);
+                hasOpenSpan = false;
+            }
+
+            if (!hasOpenSpan)
+            {
+                openFg = spanFg;
+                openBg = spanBg;
+                openWeight = spanWeight;
+                openFontStyle = spanFontStyle;
+                openDecorations = decorations;
+                hasOpenSpan = true;
+            }
+
+            if (isPrintableGlyph)
+            {
+                AppendCellText(_spanTextScratch, cell);
+            }
+            else
+            {
+                // 保持等宽列位对齐（空格、不可见格与由矢量层绘制的制表符在文本行占同等宽度）。
+                for (int w = 0; w < width; w++)
+                {
+                    _spanTextScratch.Append(' ');
+                }
+            }
+
+            col += width;
+        }
+
+        if (bgRunStart >= 0)
+        {
+            _rowBgRuns.Add(new(bgRunStart, bgRunEnd, bgRunColor));
+        }
+
+        if (hasOpenSpan)
+        {
+            FlushTextSpan(openFg, openBg, openWeight, openFontStyle, openDecorations);
+        }
+
+        // ---- 落地背景矩形节点 ----
+        slot.SyncBackgroundRects(arena, _rowBgRuns, rowSnapped, contentY, this);
+        BackgroundRectCountForTest += _rowBgRuns.Count;
+
+        // ---- 落地文本节点（仅当本行确有文本或下划线/删除线时发出 DrawText）----
+        if (hasAnyTextOrDecoration)
+        {
+            TrimTrailingPlainSpaces(_rowTextSpans);
+        }
+
+        if (hasAnyTextOrDecoration && _rowTextSpans.Count > 0)
+        {
+            _plainRowTextScratch.Clear();
+            for (int i = 0; i < _rowTextSpans.Count; i++)
+            {
+                _plainRowTextScratch.Append(_rowTextSpans[i].Text);
+            }
+            string plainText = _plainRowTextScratch.ToString();
+            float lineHeightRatio = FontSize > 0 ? (float)(CellHeightForTest / FontSize) : 1.4f;
+            var paragraphStyle = new TextParagraphStyle
+            {
+                FontFamily = _primaryFontFamily,
+                FontFallbackChain = _fontFallbackChain,
+                FontWeight = 400,
+                FontStyle = TextFontStyle.Normal,
+                LineHeight = lineHeightRatio,
+                MaxLines = 1,
+                Alignment = TextAlignment.Left,
+                BaselineAlignment = TextBaselineAlignment.Middle,
+                Spans = _rowTextSpans.ToArray(),
+            }.CreateImmutableSnapshot();
+
+            slot.SyncText(arena, pipeline, plainText, (float)FontSize, palette.DefaultForeground.Packed, paragraphStyle, contentWidth, rowHeight);
+        }
+        else
+        {
+            slot.ClearText(arena, pipeline);
+        }
+
+        // ---- 落地矢量路径节点（制表符与方块元素）----
+        if (_rowPathLayers.Count > 0)
+        {
+            slot.SyncVectorPath(arena, new NodeVectorPathSpec([.. _rowPathLayers]), contentWidth, rowHeight);
+        }
+        else
+        {
+            slot.ClearVectorPath(arena);
+        }
+    }
+
+    private void FlushTextSpan(uint fg, uint bg, int weight, TextFontStyle fontStyle, TextDecorations decorations)
+    {
+        if (_spanTextScratch.Length == 0)
+        {
+            return;
+        }
+        _rowTextSpans.Add(new TextSpanRun(
+            Text: _spanTextScratch.ToString(),
+            ColorRgba: fg,
+            FontSize: (float)FontSize,
+            FontWeight: weight,
+            FontStyle: fontStyle,
+            FontFamily: _primaryFontFamily,
+            BackgroundRgba: bg,
+            Decorations: decorations,
+            DecorationColorRgba: decorations != TextDecorations.None ? fg : 0u));
+        _spanTextScratch.Clear();
+    }
+
+    private static void TrimTrailingPlainSpaces(List<TextSpanRun> spans)
+    {
+        while (spans.Count > 0)
+        {
+            TextSpanRun last = spans[^1];
+            if (last.Decorations != TextDecorations.None || last.BackgroundRgba != 0u)
+            {
+                break;
+            }
+            string trimmed = last.Text.TrimEnd(' ');
+            if (trimmed.Length == 0)
+            {
+                spans.RemoveAt(spans.Count - 1);
+            }
+            else
+            {
+                if (trimmed.Length != last.Text.Length)
+                {
+                    spans[^1] = last with { Text = trimmed };
+                }
+                break;
+            }
+        }
+    }
+
+    private static void AppendCellText(StringBuilder sb, in TerminalCell cell)
+    {
+        if (cell.Rune <= 0xFFFF)
+        {
+            sb.Append((char)cell.Rune);
+        }
+        else
+        {
+            sb.Append(char.ConvertFromUtf32(cell.Rune));
+        }
+        if (cell.Combining is { Length: > 0 } combining)
+        {
+            sb.Append(combining);
+        }
+    }
+
+    // ---- 侧栏同步（时间戳 / 行号 / OSC 133 命令标记 / 折叠列）----------------
+
+    private void SyncGutterNodes(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        TerminalScreen screen,
+        TerminalPalette palette,
+        int rows)
+    {
+        if (!GutterEnabled)
+        {
+            HideGutterNodes(arena, pipeline);
+            return;
+        }
+
+        GutterLayout g = Gutter;
+        float pad = (float)ContentPadding;
+        float gutterW = (float)g.TotalWidth;
+        float gutterH = MathF.Max(1f, (float)(rows * CellHeightForTest));
+        SetAbsoluteNodeRect(arena, _gutterLayerNode, new(pad, pad, gutterW, gutterH));
+
+        Rgba dim = Blend(palette.DefaultForeground, palette.DefaultBackground, 0.45);
+        int cursorAbsoluteRow = screen.ScrollbackCount + screen.CursorY;
+        int lastContentRow = -1;
+        int usedTextNodes = 0;
+
+        Span<char> stampBuffer = stackalloc char[GutterTimeFormat.Length + 3];
+        Span<char> numberBuffer = stackalloc char[GutterLayout.NumberDigits + 16];
+        TextParagraphStyle gutterStyle = _gutterTextStyle ??= GetPlainTextStyle();
+
+        for (int sr = 0; sr < rows; sr++)
+        {
+            int absRow = _screenToAbs[sr];
+            if (absRow < 0)
+            {
+                continue;
+            }
+            TerminalRow line = screen.ViewLine(absRow);
+            if (!ShowsGutterFor(line, absRow, cursorAbsoluteRow))
+            {
+                continue;
+            }
+            lastContentRow = sr;
+            float y = (float)(sr * CellHeightForTest);
+
+            if (ShowLineTimestamp && line.Timestamp is { } ts)
+            {
+                string stamp = new(FormatGutterTimestamp(ts, stampBuffer, ShowLineTimestampMillis));
+                SetGutterTextSlot(
+                    arena,
+                    pipeline,
+                    usedTextNodes++,
+                    stamp,
+                    new(0f, y, (float)g.TimeWidth, (float)CellHeightForTest),
+                    dim.Packed,
+                    gutterStyle);
+            }
+            if (ShowLineNumber)
+            {
+                string num = new(FormatGutterLineNumber(absRow, numberBuffer));
+                SetGutterTextSlot(
+                    arena,
+                    pipeline,
+                    usedTextNodes++,
+                    num,
+                    new((float)g.NumberLeft, y, (float)g.NumberWidth, (float)CellHeightForTest),
+                    dim.Packed,
+                    gutterStyle);
+            }
+        }
+
+        // 隐藏多余的侧栏文本槽位。
+        for (int i = usedTextNodes; i < _gutterTextPool.Count; i++)
+        {
+            NodeId node = _gutterTextPool[i];
+            if (!node.IsNone && arena.IsAlive(node))
+            {
+                arena.SetText(node, null);
+                pipeline?.SetNodeTextStyle(node, null);
+                if (_gutterTextRects[i] != default)
+                {
+                    _gutterTextRects[i] = default;
+                    SetAbsoluteNodeRect(arena, node, default);
+                }
+            }
+        }
+
+        if (lastContentRow < 0)
+        {
+            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+            return;
+        }
+
+        var gutterLayers = new List<VectorPathLayer>(8);
+        double contentBottom = (lastContentRow + 1) * CellHeightForTest;
+
+        // OSC 133 命令标记小三角。
+        if (Emulator.HasPromptMarks)
+        {
+            float left = (float)(Math.Floor(g.CommandMarkLeft + g.CommandMarkWidth * 0.25) + 0.5);
+            float right = (float)(Math.Floor(g.CommandMarkLeft + g.CommandMarkWidth * 0.75) + 0.5);
+            float halfHeight = (float)Math.Max(3, Math.Floor(CellHeightForTest * 0.28));
+
+            for (int sr = 0; sr < rows; sr++)
+            {
+                int absRow = _screenToAbs[sr];
+                if (absRow < 0)
+                {
+                    continue;
+                }
+                TerminalRow line = screen.ViewLine(absRow);
+                if (line.Mark != PromptMark.Prompt)
+                {
+                    continue;
+                }
+                float cy = (float)(Math.Floor(sr * CellHeightForTest + CellHeightForTest / 2) + 0.5);
+                Rgba tint = line.ExitCode is not null and not 0 ? palette[9] : dim;
+                VectorPath triangle = VectorPath.CreateBuilder(4)
+                    .MoveTo(left, cy - halfHeight)
+                    .LineTo(right, cy)
+                    .LineTo(left, cy + halfHeight)
+                    .Close()
+                    .Build();
+                gutterLayers.Add(new VectorPathLayer(
+                    triangle,
+                    ViewBoxWidth: gutterW,
+                    ViewBoxHeight: gutterH,
+                    FillRgba: tint.Packed,
+                    UseCurrentColorForFill: false));
+            }
+        }
+
+        // 折叠列：导引线 + 折叠方框（⊞ / ⊟）。
+        if (ShowFoldMarker || ShowFoldGuideLine)
+        {
+            float cx = (float)(Math.Floor(g.FoldLeft + g.FoldWidth / 2) + 0.5);
+            if (ShowFoldGuideLine)
+            {
+                Rgba lineColor = Blend(dim, palette.DefaultBackground, 0.4);
+                float bottomY = (float)(Math.Floor(contentBottom - CellHeightForTest / 2) + 0.5);
+                float endX = cx + (float)Math.Floor(g.FoldWidth / 2) - 1f;
+                VectorPath guide = VectorPath.CreateBuilder(4)
+                    .MoveTo(cx, 0f)
+                    .LineTo(cx, bottomY)
+                    .LineTo(endX, bottomY)
+                    .Build();
+                gutterLayers.Add(new VectorPathLayer(
+                    guide,
+                    ViewBoxWidth: gutterW,
+                    ViewBoxHeight: gutterH,
+                    FillRgba: 0u,
+                    UseCurrentColorForFill: false,
+                    StrokeRgba: lineColor.Packed,
+                    UseCurrentColorForStroke: false,
+                    StrokeWidth: 1f));
+            }
+
+            if (ShowFoldMarker)
+            {
+                int box = g.FoldBoxSize(CellHeightForTest);
+                int half = (box - 1) / 2;
+                float boxSize = box - 1;
+                for (int sr = 0; sr < rows; sr++)
+                {
+                    int absRow = _screenToAbs[sr];
+                    if (absRow < 0)
+                    {
+                        continue;
+                    }
+                    bool anchor = _foldModel.IsAnchor(screen, absRow);
+                    bool hover = !anchor && absRow == _foldHoverAbs;
+                    if (!anchor && !hover)
+                    {
+                        continue;
+                    }
+
+                    float cy = (float)(Math.Floor(sr * CellHeightForTest + CellHeightForTest / 2) + 0.5);
+                    float left = cx - half;
+                    float top = cy - half;
+                    float right = left + boxSize;
+                    float bottom = top + boxSize;
+
+                    VectorPath boxPath = VectorPath.CreateBuilder(5)
+                        .MoveTo(left, top)
+                        .LineTo(right, top)
+                        .LineTo(right, bottom)
+                        .LineTo(left, bottom)
+                        .Close()
+                        .Build();
+                    gutterLayers.Add(new VectorPathLayer(
+                        boxPath,
+                        ViewBoxWidth: gutterW,
+                        ViewBoxHeight: gutterH,
+                        FillRgba: palette.DefaultBackground.Packed,
+                        UseCurrentColorForFill: false,
+                        StrokeRgba: dim.Packed,
+                        UseCurrentColorForStroke: false,
+                        StrokeWidth: 1f));
+
+                    VectorPathBuilder sign = VectorPath.CreateBuilder(4)
+                        .MoveTo(left + 2f, cy)
+                        .LineTo(right - 2f, cy);
+                    if (anchor)
+                    {
+                        sign.MoveTo(cx, top + 2f)
+                            .LineTo(cx, bottom - 2f);
+                    }
+                    gutterLayers.Add(new VectorPathLayer(
+                        sign.Build(),
+                        ViewBoxWidth: gutterW,
+                        ViewBoxHeight: gutterH,
+                        FillRgba: 0u,
+                        UseCurrentColorForFill: false,
+                        StrokeRgba: dim.Packed,
+                        UseCurrentColorForStroke: false,
+                        StrokeWidth: 1f));
+                }
+            }
+        }
+
+        if (gutterLayers.Count > 0)
+        {
+            SetAbsoluteNodeRect(arena, _gutterVectorNode, new(0f, 0f, gutterW, gutterH));
+            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, new NodeVectorPathSpec([.. gutterLayers]));
+        }
+        else
+        {
+            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+        }
+    }
+
+    private void SetGutterTextSlot(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        int index,
+        string text,
+        LayoutRect rect,
+        uint colorRgba,
+        TextParagraphStyle style)
+    {
+        while (_gutterTextPool.Count <= index)
+        {
+            NodeId node = arena.CreateNode(ElementTag.Text, $"GutterText_{_gutterTextPool.Count}");
+            arena.SetBoundaries(node, NodeBoundaryFlags.IgnoreHitTest);
+            LayoutStyleTable.Edit(arena, node).Position = PositionType.Absolute;
+            arena.InsertBefore(_gutterLayerNode, node, _gutterVectorNode);
+            _gutterTextPool.Add(node);
+            _gutterTextRects.Add(default);
+        }
+        NodeId target = _gutterTextPool[index];
+        if (_gutterTextRects[index] != rect)
+        {
+            _gutterTextRects[index] = rect;
+            SetAbsoluteNodeRect(arena, target, rect);
+        }
+        ref NodeVisualStyle vis = ref arena.GetVisualStyle(target);
+        vis.TextColorRgba = colorRgba;
+        vis.FontSize = (float)FontSize;
+        arena.SetText(target, text);
+        pipeline?.SetNodeTextStyle(target, style);
+    }
+
+    private void HideGutterNodes(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        for (int i = 0; i < _gutterTextPool.Count; i++)
+        {
+            NodeId node = _gutterTextPool[i];
+            if (!node.IsNone && arena.IsAlive(node))
+            {
+                arena.SetText(node, null);
+                pipeline?.SetNodeTextStyle(node, null);
+                if (_gutterTextRects[i] != default)
+                {
+                    _gutterTextRects[i] = default;
+                    SetAbsoluteNodeRect(arena, node, default);
+                }
+            }
+        }
+        if (!_gutterVectorNode.IsNone && arena.IsAlive(_gutterVectorNode))
+        {
+            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+        }
+    }
+
+    // ---- 光标 / 幽灵文本 / IME 预编辑叠加层同步 -----------------------------
+
+    private void SyncOverlayNodes(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        if (_cursorOverlayNode.IsNone || !arena.IsAlive(_cursorOverlayNode))
+        {
+            return;
+        }
+
+        _cursorShapeDrawn = false;
+        _cursorHasInvertedChar = false;
+        _cursorHasInvertedGeo = false;
+        _preeditCaretDrawn = false;
+        _preeditCaretHasInvertedChar = false;
+
+        if (_scrollOffset != 0)
+        {
+            HideNormalCursorAndGhost(arena, pipeline);
+            HidePreeditNodes(arena, pipeline);
+            return;
+        }
+
+        TerminalScreen screen = Emulator.Screen;
+        TerminalPalette palette = Emulator.Palette;
+        RefreshPixelGrid();
+        BuildScreenRowMap(screen, screen.Rows);
+
+        float originX = (float)(ContentPadding + GutterWidth());
+        float originY = (float)ContentPadding;
+
+        if (_preeditRuns is { Length: > 0 })
+        {
+            HideNormalCursorAndGhost(arena, pipeline);
+            SyncPreeditNodes(arena, pipeline, screen, palette, screen.Columns, originX, originY);
+        }
+        else
+        {
+            HidePreeditNodes(arena, pipeline);
+            SyncCursorNodes(arena, pipeline, screen, palette, originX, originY);
+            SyncGhostTextNode(arena, pipeline, screen, palette, screen.Columns, originX, originY);
+        }
+    }
+
+    private void SyncCursorNodes(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        TerminalScreen screen,
+        TerminalPalette palette,
+        float originX,
+        float originY)
+    {
+        if (!Emulator.Modes.CursorVisible)
+        {
+            HideNodeVisual(arena, pipeline, _cursorShapeNode);
+            HideNodeVisual(arena, pipeline, _cursorCharNode);
+            HidePathNode(arena, _cursorGeoNode);
+            return;
+        }
+
+        int cursorAbsolute = screen.TotalRows - screen.Rows + screen.CursorY;
+        int screenRow = ScreenRowForAbsolute(cursorAbsolute);
+        if (screenRow < 0)
+        {
+            HideNodeVisual(arena, pipeline, _cursorShapeNode);
+            HideNodeVisual(arena, pipeline, _cursorCharNode);
+            HidePathNode(arena, _cursorGeoNode);
+            return;
+        }
+
+        double y = screenRow * CellHeightForTest;
+        LayoutRect cellRect = CellRect(screen.CursorX, 1, y);
+        bool blinkVisible = IsCursorCurrentlyVisible();
+        bool solidBlock = ConfigureCursorShapeNode(
+            arena,
+            _cursorShapeNode,
+            cellRect,
+            originX,
+            originY,
+            palette.CursorColor,
+            blinkVisible,
+            out _cursorTx,
+            out _cursorTy);
+        _cursorShapeDrawn = true;
+
+        if (!solidBlock)
+        {
+            HideNodeVisual(arena, pipeline, _cursorCharNode);
+            HidePathNode(arena, _cursorGeoNode);
+            return;
+        }
+
+        // 实心块状光标压住的字形用背景色重绘以保证对比度。
+        TerminalCell cell = screen.GetCell(screen.CursorX, screen.CursorY);
+        if (cell.Rune == 0 || cell.Rune == ' ' || (cell.Flags & CellFlags.Invisible) != 0)
+        {
+            HideNodeVisual(arena, pipeline, _cursorCharNode);
+            HidePathNode(arena, _cursorGeoNode);
+            return;
+        }
+
+        if (cell.Combining is null && TerminalGeometryGlyphs.IsSupported(cell.Rune))
+        {
+            HideNodeVisual(arena, pipeline, _cursorCharNode);
+            var layers = new List<VectorPathLayer>(1);
+            TerminalGeometryGlyphs.AppendLayers(
+                layers,
+                new(0f, 0f, cellRect.Width, cellRect.Height),
+                cellRect.Width,
+                cellRect.Height,
+                _pixels,
+                cell.Rune,
+                palette.DefaultBackground);
+            SetAbsoluteNodeRect(arena, _cursorGeoNode, new(0f, 0f, cellRect.Width, cellRect.Height));
+            VectorPathTable.For(arena).Set(arena, _cursorGeoNode, new NodeVectorPathSpec([.. layers]));
+            StyleResolver.SetInlineTransform(arena, _cursorGeoNode, originX + cellRect.X, originY + cellRect.Y, blinkVisible ? 1f : 0f);
+            _cursorHasInvertedGeo = true;
+        }
+        else
+        {
+            HidePathNode(arena, _cursorGeoNode);
+            SetAbsoluteNodeRect(arena, _cursorCharNode, new(0f, 0f, cellRect.Width, cellRect.Height));
+            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_cursorCharNode);
+            vis.TextColorRgba = palette.DefaultBackground.Packed;
+            vis.FontSize = (float)FontSize;
+            arena.SetText(_cursorCharNode, cell.GetText());
+            pipeline?.SetNodeTextStyle(_cursorCharNode, GetPlainTextStyle());
+            StyleResolver.SetInlineTransform(arena, _cursorCharNode, originX + cellRect.X, originY + cellRect.Y, blinkVisible ? 1f : 0f);
+            _cursorHasInvertedChar = true;
+        }
+    }
+
+    private bool ConfigureCursorShapeNode(
+        NodeArena arena,
+        NodeId node,
+        LayoutRect cellRect,
+        float originX,
+        float originY,
+        Rgba cursorColor,
+        bool visible,
+        out float tx,
+        out float ty)
+    {
+        float opacity = visible ? 1f : 0f;
+        ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
+
+        if (!_hasFocus && CursorStyle is not ("bar" or "underline"))
+        {
+            // 未聚焦块状光标画空心轮廓，使光标位置保持可见且不遮挡文字。
+            tx = originX + cellRect.X;
+            ty = originY + cellRect.Y;
+            SetAbsoluteNodeRect(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height));
+            spec.Border = EdgeInsets.All(1f);
+            vis.BackgroundRgba = 0u;
+            vis.BorderColorRgba = cursorColor.Packed;
+            arena.MarkDirty(node, DirtyFlags.Paint);
+            StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+            return false;
+        }
+
+        Rgba color = _hasFocus
+            ? cursorColor
+            : new((byte)((cursorColor.A * 115 + 127) / 255), cursorColor.R, cursorColor.G, cursorColor.B);
+        spec.Border = EdgeInsets.Zero;
+        vis.BorderColorRgba = 0u;
+        vis.BackgroundRgba = color.Packed;
+
+        switch (CursorStyle)
+        {
+            case "bar":
+                {
+                    LayoutRect bar = _pixels.Snap(new LayoutRect(
+                        cellRect.X,
+                        cellRect.Y,
+                        (float)Math.Max(1.5, CellWidthForTest * 0.15),
+                        cellRect.Height));
+                    tx = originX + bar.X;
+                    ty = originY + bar.Y;
+                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, bar.Width, bar.Height));
+                    arena.MarkDirty(node, DirtyFlags.Paint);
+                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    return false;
+                }
+            case "underline":
+                {
+                    LayoutRect ul = _pixels.Snap(new LayoutRect(
+                        cellRect.X,
+                        cellRect.Bottom - 2f,
+                        cellRect.Width,
+                        2f));
+                    tx = originX + ul.X;
+                    ty = originY + ul.Y;
+                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, ul.Width, ul.Height));
+                    arena.MarkDirty(node, DirtyFlags.Paint);
+                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    return false;
+                }
+            default: // block
+                {
+                    tx = originX + cellRect.X;
+                    ty = originY + cellRect.Y;
+                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height));
+                    arena.MarkDirty(node, DirtyFlags.Paint);
+                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    return true;
+                }
+        }
+    }
+
+    private void ApplyCursorBlinkCompositorTransform(NodeArena arena)
+    {
+        float opacity = IsCursorCurrentlyVisible() ? 1f : 0f;
+        if (_cursorShapeDrawn && !_cursorShapeNode.IsNone && arena.IsAlive(_cursorShapeNode))
+        {
+            StyleResolver.SetInlineTransform(arena, _cursorShapeNode, _cursorTx, _cursorTy, opacity);
+            if (_cursorHasInvertedChar && !_cursorCharNode.IsNone && arena.IsAlive(_cursorCharNode))
+            {
+                StyleResolver.SetInlineTransform(arena, _cursorCharNode, _cursorTx, _cursorTy, opacity);
+            }
+            if (_cursorHasInvertedGeo && !_cursorGeoNode.IsNone && arena.IsAlive(_cursorGeoNode))
+            {
+                StyleResolver.SetInlineTransform(arena, _cursorGeoNode, _cursorTx, _cursorTy, opacity);
+            }
+        }
+        if (_preeditCaretDrawn && !_preeditCaretNode.IsNone && arena.IsAlive(_preeditCaretNode))
+        {
+            StyleResolver.SetInlineTransform(arena, _preeditCaretNode, _preeditCaretTx, _preeditCaretTy, opacity);
+            if (_preeditCaretHasInvertedChar && !_preeditCaretCharNode.IsNone && arena.IsAlive(_preeditCaretCharNode))
+            {
+                StyleResolver.SetInlineTransform(arena, _preeditCaretCharNode, _preeditCaretTx, _preeditCaretTy, opacity);
+            }
+        }
+    }
+
+    private bool IsCursorCurrentlyVisible() =>
+        !(_hasFocus && (CursorBlink || Emulator.Modes.CursorBlink) && !_cursorBlinkVisible);
+
+    private void SyncGhostTextNode(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        TerminalScreen screen,
+        TerminalPalette palette,
+        int cols,
+        float originX,
+        float originY)
+    {
+        string? ghost = CurrentGhostRemainder();
+        if (string.IsNullOrEmpty(ghost) || screen.CursorX >= cols)
+        {
+            HideNodeVisual(arena, pipeline, _ghostTextNode);
+            return;
+        }
+        int cursorAbsolute = screen.TotalRows - screen.Rows + screen.CursorY;
+        int screenRow = ScreenRowForAbsolute(cursorAbsolute);
+        if (screenRow < 0)
+        {
+            HideNodeVisual(arena, pipeline, _ghostTextNode);
+            return;
+        }
+        float x = originX + (float)(screen.CursorX * CellWidthForTest);
+        float y = originY + (float)(screenRow * CellHeightForTest);
+        float maxW = MathF.Max(1f, (float)((cols - screen.CursorX) * CellWidthForTest));
+        float h = (float)CellHeightForTest;
+
+        SetAbsoluteNodeRect(arena, _ghostTextNode, new(x, y, maxW, h));
+        Rgba fg = palette.DefaultForeground with { A = 0x66 };
+        ref NodeVisualStyle vis = ref arena.GetVisualStyle(_ghostTextNode);
+        vis.TextColorRgba = fg.Packed;
+        vis.FontSize = (float)FontSize;
+        arena.SetText(_ghostTextNode, ghost);
+        pipeline?.SetNodeTextStyle(_ghostTextNode, GetPlainTextStyle());
+        pipeline?.SetNodeClip(_ghostTextNode, true);
+    }
+
+    private void SyncPreeditNodes(
+        NodeArena arena,
+        RenderFramePipeline? pipeline,
+        TerminalScreen screen,
+        TerminalPalette palette,
+        int cols,
+        float originX,
+        float originY)
+    {
+        if (_preeditRuns is not { Length: > 0 } runs || screen.CursorX >= cols)
+        {
+            HidePreeditNodes(arena, pipeline);
+            return;
+        }
+        int cursorAbsolute = screen.TotalRows - screen.Rows + screen.CursorY;
+        int screenRow = ScreenRowForAbsolute(cursorAbsolute);
+        if (screenRow < 0)
+        {
+            HidePreeditNodes(arena, pipeline);
+            return;
+        }
+
+        double y = screenRow * CellHeightForTest;
+        float x = (float)(screen.CursorX * CellWidthForTest);
+        float clipWidth = MathF.Max(1f, (float)((cols - screen.CursorX) * CellWidthForTest));
+        float cellHeight = (float)CellHeightForTest;
+        int visibleCols = Math.Max(1, Math.Min(_preeditColumns, cols - screen.CursorX));
+
+        SetAbsoluteNodeRect(arena, _preeditHostNode, new(originX + x, originY + (float)y, clipWidth, cellHeight));
+
+        // 组字底不透明（压在正文之上防止重影）。
+        LayoutRect bgCell = CellRect(screen.CursorX, visibleCols, y);
+        SetAbsoluteNodeRect(arena, _preeditBgNode, new(0f, 0f, bgCell.Width, bgCell.Height));
+        ref NodeVisualStyle bgVis = ref arena.GetVisualStyle(_preeditBgNode);
+        bgVis.BackgroundRgba = palette.DefaultBackground.Packed;
+        arena.MarkDirty(_preeditBgNode, DirtyFlags.Paint);
+
+        // 组字串文本。
+        Rgba fg = palette.DefaultForeground;
+        SetAbsoluteNodeRect(arena, _preeditTextNode, new(0f, 0f, bgCell.Width, cellHeight));
+        ref NodeVisualStyle textVis = ref arena.GetVisualStyle(_preeditTextNode);
+        textVis.TextColorRgba = fg.Packed;
+        textVis.FontSize = (float)FontSize;
+        arena.SetText(_preeditTextNode, PreeditTextForTest);
+        pipeline?.SetNodeTextStyle(_preeditTextNode, GetPlainTextStyle());
+
+        // 下方 2px 下划线。
+        LayoutRect ulRect = _pixels.Snap(new LayoutRect(
+            x,
+            (float)(y + CellHeightForTest - 2.0),
+            (float)(visibleCols * CellWidthForTest),
+            2f));
+        SetAbsoluteNodeRect(arena, _preeditUnderlineNode, new(0f, ulRect.Y - (float)y, ulRect.Width, ulRect.Height));
+        ref NodeVisualStyle ulVis = ref arena.GetVisualStyle(_preeditUnderlineNode);
+        ulVis.BackgroundRgba = fg.Packed;
+        arena.MarkDirty(_preeditUnderlineNode, DirtyFlags.Paint);
+
+        // 组字插入符。
+        if (!Emulator.Modes.CursorVisible || screen.CursorX + PreeditCaretColumnForTest >= cols)
+        {
+            HideNodeVisual(arena, pipeline, _preeditCaretNode);
+            HideNodeVisual(arena, pipeline, _preeditCaretCharNode);
+            return;
+        }
+
+        LayoutRect caretCell = CellRect(screen.CursorX + PreeditCaretColumnForTest, 1, y);
+        LayoutRect localCaretCell = new(caretCell.X - x, caretCell.Y - (float)y, caretCell.Width, caretCell.Height);
+        bool visible = IsCursorCurrentlyVisible();
+        bool isBlock = ConfigureCursorShapeNode(
+            arena,
+            _preeditCaretNode,
+            localCaretCell,
+            0f,
+            0f,
+            palette.CursorColor,
+            visible,
+            out _preeditCaretTx,
+            out _preeditCaretTy);
+        _preeditCaretDrawn = true;
+
+        if (!isBlock)
+        {
+            HideNodeVisual(arena, pipeline, _preeditCaretCharNode);
+            return;
+        }
+
+        foreach ((string text, int column) in runs)
+        {
+            if (column == PreeditCaretColumnForTest)
+            {
+                SetAbsoluteNodeRect(arena, _preeditCaretCharNode, new(0f, 0f, localCaretCell.Width, localCaretCell.Height));
+                ref NodeVisualStyle ccVis = ref arena.GetVisualStyle(_preeditCaretCharNode);
+                ccVis.TextColorRgba = palette.DefaultBackground.Packed;
+                ccVis.FontSize = (float)FontSize;
+                arena.SetText(_preeditCaretCharNode, text);
+                pipeline?.SetNodeTextStyle(_preeditCaretCharNode, GetPlainTextStyle());
+                StyleResolver.SetInlineTransform(arena, _preeditCaretCharNode, _preeditCaretTx, _preeditCaretTy, visible ? 1f : 0f);
+                _preeditCaretHasInvertedChar = true;
+                return;
+            }
+        }
+        HideNodeVisual(arena, pipeline, _preeditCaretCharNode);
+    }
+
+    private void HideNormalCursorAndGhost(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        HideNodeVisual(arena, pipeline, _cursorShapeNode);
+        HideNodeVisual(arena, pipeline, _cursorCharNode);
+        HidePathNode(arena, _cursorGeoNode);
+        HideNodeVisual(arena, pipeline, _ghostTextNode);
+    }
+
+    private void HidePreeditNodes(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        SetAbsoluteNodeRect(arena, _preeditHostNode, default);
+        HideNodeVisual(arena, pipeline, _preeditBgNode);
+        HideNodeVisual(arena, pipeline, _preeditTextNode);
+        HideNodeVisual(arena, pipeline, _preeditUnderlineNode);
+        HideNodeVisual(arena, pipeline, _preeditCaretNode);
+        HideNodeVisual(arena, pipeline, _preeditCaretCharNode);
+    }
+
+    private static void HideNodeVisual(NodeArena arena, RenderFramePipeline? pipeline, NodeId node)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
+        bool changed = vis.BackgroundRgba != 0u || vis.BorderColorRgba != 0u || spec.Width != 0f || spec.Height != 0f;
+        vis.BackgroundRgba = 0u;
+        vis.BorderColorRgba = 0u;
+        spec.Border = EdgeInsets.Zero;
+        arena.SetText(node, null);
+        pipeline?.SetNodeTextStyle(node, null);
+        if (changed)
+        {
+            SetAbsoluteNodeRect(arena, node, default);
+            arena.MarkDirty(node, DirtyFlags.Paint);
+        }
+    }
+
+    private static void HidePathNode(NodeArena arena, NodeId node)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        VectorPathTable.For(arena).Set(arena, node, null);
+    }
+
+    private static void SetAbsoluteNodeRect(NodeArena arena, NodeId node, LayoutRect rect)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
+        spec.HasExplicitWidth = true;
+        spec.Width = MathF.Max(0f, rect.Width);
+        spec.HasExplicitHeight = true;
+        spec.Height = MathF.Max(0f, rect.Height);
+
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, node);
+        ext.Position = PositionType.Absolute;
+        ext.InsetLeft = LayoutLength.Px(rect.X);
+        ext.InsetTop = LayoutLength.Px(rect.Y);
+        ext.Width = LayoutLength.Px(MathF.Max(0f, rect.Width));
+        ext.Height = LayoutLength.Px(MathF.Max(0f, rect.Height));
+    }
+
+    // ---- 行节点池槽位（背景 Div 池 + 文本 Text + 制表符 Path）---------------
+
+    private sealed class RowVisualSlot
+    {
+        private NodeId _rowNode = NodeId.None;
+        private NodeId _bgHostNode = NodeId.None;
+        private NodeId _textNode = NodeId.None;
+        private NodeId _pathNode = NodeId.None;
+        private readonly List<NodeId> _bgNodes = [];
+        private readonly List<LayoutRect> _bgRects = [];
+        private LayoutRect _lastRowRect;
+        private LayoutRect _lastTextRect;
+        private LayoutRect _lastPathRect;
+        private bool _hidden;
+
+        public void EnsureCreated(NodeArena arena, NodeId parent, string name)
+        {
+            if (!_rowNode.IsNone && arena.IsAlive(_rowNode))
+            {
+                return;
+            }
+            _rowNode = arena.CreateNode(ElementTag.Div, name);
+            arena.SetBoundaries(_rowNode, NodeBoundaryFlags.IgnoreHitTest);
+            LayoutStyleTable.Edit(arena, _rowNode).Position = PositionType.Absolute;
+            arena.AppendChild(parent, _rowNode);
+
+            // 顺序决定绘制层序：背景矩形（底层） -> 文本 -> 制表符矢量路径。
+            _bgHostNode = arena.CreateNode(ElementTag.Div, name + "_Bg");
+            arena.SetBoundaries(_bgHostNode, NodeBoundaryFlags.IgnoreHitTest);
+            ref ExtendedLayoutStyle bgExt = ref LayoutStyleTable.Edit(arena, _bgHostNode);
+            bgExt.Position = PositionType.Absolute;
+            bgExt.SetInset(LayoutLength.Px(0f));
+            arena.AppendChild(_rowNode, _bgHostNode);
+
+            _textNode = arena.CreateNode(ElementTag.Text, name + "_Text");
+            arena.SetBoundaries(_textNode, NodeBoundaryFlags.IgnoreHitTest);
+            LayoutStyleTable.Edit(arena, _textNode).Position = PositionType.Absolute;
+            arena.AppendChild(_rowNode, _textNode);
+
+            _pathNode = arena.CreateNode(ElementTag.Path, name + "_Path");
+            arena.SetBoundaries(_pathNode, NodeBoundaryFlags.IgnoreHitTest);
+            LayoutStyleTable.Edit(arena, _pathNode).Position = PositionType.Absolute;
+            arena.AppendChild(_rowNode, _pathNode);
+
+            _lastRowRect = default;
+            _lastTextRect = default;
+            _lastPathRect = default;
+            _hidden = false;
+        }
+
+        public void SetRowRect(NodeArena arena, LayoutRect rect)
+        {
+            _hidden = false;
+            if (_lastRowRect != rect)
+            {
+                _lastRowRect = rect;
+                SetAbsoluteNodeRect(arena, _rowNode, rect);
+            }
+        }
+
+        public void SyncBackgroundRects(
+            NodeArena arena,
+            List<BgRun> runs,
+            LayoutRect rowSnapped,
+            double contentY,
+            VelaTerminalControl owner)
+        {
+            for (int i = 0; i < runs.Count; i++)
+            {
+                BgRun run = runs[i];
+                LayoutRect snapped = owner.CellRect(run.StartCol, run.EndCol - run.StartCol, contentY);
+                var localRect = new LayoutRect(
+                    snapped.X - rowSnapped.X,
+                    snapped.Y - rowSnapped.Y,
+                    snapped.Width,
+                    snapped.Height);
+
+                while (_bgNodes.Count <= i)
+                {
+                    NodeId bgNode = arena.CreateNode(ElementTag.Div, "TermBgRun");
+                    arena.SetBoundaries(bgNode, NodeBoundaryFlags.IgnoreHitTest);
+                    LayoutStyleTable.Edit(arena, bgNode).Position = PositionType.Absolute;
+                    arena.AppendChild(_bgHostNode, bgNode);
+                    _bgNodes.Add(bgNode);
+                    _bgRects.Add(default);
+                }
+
+                NodeId target = _bgNodes[i];
+                if (_bgRects[i] != localRect)
+                {
+                    _bgRects[i] = localRect;
+                    SetAbsoluteNodeRect(arena, target, localRect);
+                }
+                ref NodeVisualStyle vis = ref arena.GetVisualStyle(target);
+                if (vis.BackgroundRgba != run.Color.Packed)
+                {
+                    vis.BackgroundRgba = run.Color.Packed;
+                    arena.MarkDirty(target, DirtyFlags.Paint);
+                }
+            }
+
+            for (int i = runs.Count; i < _bgNodes.Count; i++)
+            {
+                NodeId unused = _bgNodes[i];
+                ref NodeVisualStyle vis = ref arena.GetVisualStyle(unused);
+                if (vis.BackgroundRgba != 0u)
+                {
+                    vis.BackgroundRgba = 0u;
+                    arena.MarkDirty(unused, DirtyFlags.Paint);
+                }
+                if (_bgRects[i] != default)
+                {
+                    _bgRects[i] = default;
+                    SetAbsoluteNodeRect(arena, unused, default);
+                }
+            }
+        }
+
+        public void SyncText(
+            NodeArena arena,
+            RenderFramePipeline? pipeline,
+            string plainText,
+            float fontSize,
+            uint defaultFg,
+            TextParagraphStyle style,
+            float width,
+            float height)
+        {
+            var rect = new LayoutRect(0f, 0f, width, height);
+            if (_lastTextRect != rect)
+            {
+                _lastTextRect = rect;
+                SetAbsoluteNodeRect(arena, _textNode, rect);
+            }
+            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_textNode);
+            vis.FontSize = fontSize;
+            vis.TextColorRgba = defaultFg;
+            arena.SetText(_textNode, plainText);
+            pipeline?.SetNodeTextStyle(_textNode, style);
+            arena.MarkDirty(_textNode, DirtyFlags.Paint);
+        }
+
+        public void ClearText(NodeArena arena, RenderFramePipeline? pipeline)
+        {
+            if (_textNode.IsNone || !arena.IsAlive(_textNode))
+            {
+                return;
+            }
+            if (arena.GetText(_textNode) is not null || pipeline?.GetNodeTextStyle(_textNode) is not null)
+            {
+                arena.SetText(_textNode, null);
+                pipeline?.SetNodeTextStyle(_textNode, null);
+            }
+        }
+
+        public void SyncVectorPath(NodeArena arena, NodeVectorPathSpec spec, float width, float height)
+        {
+            var rect = new LayoutRect(0f, 0f, width, height);
+            if (_lastPathRect != rect)
+            {
+                _lastPathRect = rect;
+                SetAbsoluteNodeRect(arena, _pathNode, rect);
+            }
+            VectorPathTable.For(arena).Set(arena, _pathNode, spec);
+        }
+
+        public void ClearVectorPath(NodeArena arena)
+        {
+            if (_pathNode.IsNone || !arena.IsAlive(_pathNode))
+            {
+                return;
+            }
+            VectorPathTable? table = VectorPathTable.TryGetFor(arena);
+            if (table is not null && table.TryGet(arena, _pathNode, out _))
+            {
+                table.Set(arena, _pathNode, null);
+            }
+        }
+
+        public void Hide(NodeArena arena, RenderFramePipeline? pipeline)
+        {
+            if (_hidden || _rowNode.IsNone || !arena.IsAlive(_rowNode))
+            {
+                return;
+            }
+            _hidden = true;
+            ClearText(arena, pipeline);
+            ClearVectorPath(arena);
+            for (int i = 0; i < _bgNodes.Count; i++)
+            {
+                ref NodeVisualStyle vis = ref arena.GetVisualStyle(_bgNodes[i]);
+                if (vis.BackgroundRgba != 0u)
+                {
+                    vis.BackgroundRgba = 0u;
+                    arena.MarkDirty(_bgNodes[i], DirtyFlags.Paint);
+                }
+                if (_bgRects[i] != default)
+                {
+                    _bgRects[i] = default;
+                    SetAbsoluteNodeRect(arena, _bgNodes[i], default);
+                }
+            }
+        }
+
+        public void ClearPipelineMetadata(RenderFramePipeline? pipeline)
+        {
+            if (pipeline is not null && !_textNode.IsNone)
+            {
+                pipeline.SetNodeTextStyle(_textNode, null);
+            }
+        }
+    }
+
+    // ---- 每管线多终端钩子分发器（支持分屏里多个 VelaTerminalControl 共用同一管线）----
+
+    private sealed class TerminalPipelineHooks
+    {
+        private static readonly ConditionalWeakTable<RenderFramePipeline, TerminalPipelineHooks> Table = new();
+
+        private readonly RenderFramePipeline _pipeline;
+        private readonly List<VelaTerminalControl> _controls = [];
+        private readonly Action? _previousStyleHook;
+        private readonly Action<DisplayList>? _previousOverlayHook;
+        private bool _installed;
+
+        private TerminalPipelineHooks(RenderFramePipeline pipeline)
+        {
+            _pipeline = pipeline;
+            _previousStyleHook = pipeline.StyleRecalcHook;
+            _previousOverlayHook = pipeline.OverlayPaintHook;
+        }
+
+        public static void Attach(RenderFramePipeline pipeline, VelaTerminalControl control)
+        {
+            TerminalPipelineHooks hooks = Table.GetValue(pipeline, static p => new TerminalPipelineHooks(p));
+            if (!hooks._controls.Contains(control))
+            {
+                hooks._controls.Add(control);
+            }
+            hooks.EnsureInstalled();
+        }
+
+        public static void Detach(RenderFramePipeline pipeline, VelaTerminalControl control)
+        {
+            if (Table.TryGetValue(pipeline, out TerminalPipelineHooks? hooks))
+            {
+                hooks._controls.Remove(control);
+            }
+        }
+
+        private void EnsureInstalled()
+        {
+            if (_installed)
+            {
+                return;
+            }
+            _installed = true;
+            _pipeline.StyleRecalcHook = OnStyleRecalc;
+            _pipeline.OverlayPaintHook = OnOverlayPaint;
+        }
+
+        private void OnStyleRecalc()
+        {
+            _previousStyleHook?.Invoke();
+            for (int i = 0; i < _controls.Count; i++)
+            {
+                _controls[i].OnBeforeFrameLayout();
+            }
+        }
+
+        private void OnOverlayPaint(DisplayList displayList)
+        {
+            _previousOverlayHook?.Invoke(displayList);
+            for (int i = 0; i < _controls.Count; i++)
+            {
+                _controls[i].OnAfterFramePaint();
+            }
+        }
+    }
+}

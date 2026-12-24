@@ -1,0 +1,217 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "DonatePage"
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DonatePage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="dn-intro">{IntroText}</text>
+
+      <div class="dn-contribute-card">
+        <text class="dn-contribute-title">{ContributeTitle}</text>
+        <text class="dn-contribute-body">{ContributeBody}</text>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{CoffeeTitle}</text>
+      <text class="set-row-desc">{CoffeeDesc}</text>
+
+      <div class="dn-qr-grid">
+        <div class="dn-qr-card">
+          <ArcQrCode Value={AfdianLink} SizePx={172f} Bordered={true} />
+          <text class="dn-qr-label">{AlipayLabel}</text>
+          <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={AfdianLink}
+                       Variant={ArcButtonVariant.Link}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleOpenAfdianLink} />
+          </ArcTooltip>
+        </div>
+
+        <div class="dn-qr-card">
+          <ArcQrCode Value={AfdianLink} SizePx={172f} Bordered={true} />
+          <text class="dn-qr-label">{WeChatPayLabel}</text>
+          <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={AfdianLink}
+                       Variant={ArcButtonVariant.Link}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleOpenAfdianLink} />
+          </ArcTooltip>
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{InternationalTitle}</text>
+      <text class="set-row-desc">{InternationalDesc}</text>
+
+      <div class="dn-wise-card">
+        <div class="dn-wise-qr">
+          <ArcQrCode Value={WiseLink} SizePx={164f} Bordered={true} />
+          <text class="dn-qr-label">Wise</text>
+        </div>
+        <div class="dn-wise-info">
+          <text class="dn-wise-hint">{WiseHint}</text>
+          <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={WiseLink}
+                       Variant={ArcButtonVariant.Link}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleOpenWiseLink} />
+          </ArcTooltip>
+          <ArcButton Text={CopyWiseButtonText}
+                     Icon={IsWiseCopied ? ArcIconName.Check : ArcIconName.Copy}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleCopyWiseLink} />
+        </div>
+      </div>
+
+      <text class="set-row-desc">{ThanksText}</text>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.dn-intro {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.dn-contribute-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: {token.RadiusPanel};
+  background: {token.SurfaceMuted};
+  border-width: 1px;
+  border-color: {token.Border};
+}
+
+.dn-contribute-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+}
+
+.dn-contribute-body {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.dn-qr-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 16px;
+}
+
+.dn-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-grow: 1;
+  padding: 16px 12px;
+  gap: 10px;
+  border-radius: {token.RadiusPanel};
+  border-width: 1px;
+  border-color: {token.Border};
+  background: {token.Surface};
+}
+
+.dn-qr-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.dn-wise-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 16px;
+  gap: 18px;
+  border-radius: {token.RadiusPanel};
+  border-width: 1px;
+  border-color: {token.Border};
+  background: {token.Surface};
+}
+
+.dn-wise-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dn-wise-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 8px;
+}
+
+.dn-wise-hint {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+</style>

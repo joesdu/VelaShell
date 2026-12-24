@@ -1,4 +1,3 @@
-using Avalonia.Controls;
 using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.Sftp;
@@ -180,7 +179,7 @@ public sealed class WorkspaceIsTheTabSourceOfTruthTests
         vm.FileBrowser.IsVisible = true;
         FileBrowserViewModel browserWhileOnTerminal = vm.FileBrowser;
 
-        DockDocument chat = new PluginDocument("ai.chat", "AI", "velashell.ai", new Border());
+        DockDocument chat = new PluginDocument("ai.chat", "AI", "velashell.ai", new StubWowComponent());
         vm.Layout.AddDocument(chat);
 
         Assert.AreSame(chat, vm.Layout.ActiveDocument);

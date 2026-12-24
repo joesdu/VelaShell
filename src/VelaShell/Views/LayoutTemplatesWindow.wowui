@@ -1,0 +1,273 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaLayoutTemplatesWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component LayoutTemplatesWindow() {
+  return (
+    <div class="vela-lt-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.layout-template"
+                         Title={TitleText}
+                         ShowMinMax={false}
+                         WindowController={WindowController} />
+
+      <div class="vela-lt-hint-bar">
+        <text class="vela-lt-hint">{ManageHintText}</text>
+      </div>
+
+      <scroll-view class="vela-lt-scroll">
+        @if (!HasTemplates) {
+          <div class="vela-lt-empty-wrap">
+            <text class="vela-lt-empty-text">{NoneText}</text>
+          </div>
+        } @else {
+          <div class="vela-lt-list">
+            @for (var item in TemplateItems; key: item.Key) {
+              <div class="vela-lt-row"
+                   class:vela-lt-row-selected={item.IsSelected}
+                   onClick={() => SelectTemplate(item.Item)}
+                   onDoubleClick={() => HandleOpen(item.Item)}>
+                <div class="vela-lt-info">
+                  <text class="vela-lt-name">{item.Item.Name}</text>
+                  <text class="vela-lt-summary">{item.Item.Summary}</text>
+                </div>
+                <div class="vela-lt-row-actions">
+                  <ArcTooltip Text={OpenTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-lt-action" tabindex="0" onClick={() => HandleOpen(item.Item)}>
+                      <LucideIcon IconKey="Icon.play" Size={13d} Foreground={AccentColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={OverwriteTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-lt-action" tabindex="0" onClick={() => HandleOverwrite(item.Item)}>
+                      <LucideIcon IconKey="Icon.save" Size={13d} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={RenameTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-lt-action" tabindex="0" onClick={() => HandleRename(item.Item)}>
+                      <LucideIcon IconKey="Icon.pencil" Size={13d} Foreground={TertiaryColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={DeleteTipText} Placement={OverlayPlacement.Top}>
+                    <button class="vela-lt-action" tabindex="0" onClick={() => HandleDelete(item.Item)}>
+                      <LucideIcon IconKey="Icon.trash-2" Size={13d} Foreground={DangerColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      <div class="vela-lt-footer">
+        <div class="vela-lt-footer-left">
+          <button class="vela-lt-btn-outline" tabindex="0" onClick={HandleExport}>
+            <LucideIcon IconKey="Icon.file-down" Size={12d} Foreground={SecondaryTextColor} />
+            <text class="vela-lt-btn-text">{ExportLabel}</text>
+          </button>
+          <button class="vela-lt-btn-outline" tabindex="0" onClick={HandleImport}>
+            <LucideIcon IconKey="Icon.file-up" Size={12d} Foreground={SecondaryTextColor} />
+            <text class="vela-lt-btn-text">{ImportLabel}</text>
+          </button>
+        </div>
+        <button class="vela-lt-btn-primary" tabindex="0" onClick={HandleSaveCurrent}>
+          <LucideIcon IconKey="Icon.save" Size={12d} Foreground={AccentForegroundColor} />
+          <text class="vela-lt-btn-primary-text">{SaveCurrentLabel}</text>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-lt-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-lt-hint-bar {
+  display: flex;
+  flex-direction: row;
+  padding: 10px 14px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-lt-hint {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-lt-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-lt-empty-wrap {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space8};
+}
+
+.vela-lt-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-lt-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-lt-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  gap: 6px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-lt-row-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-lt-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 3px;
+}
+
+.vela-lt-name {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-lt-summary {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-lt-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-lt-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.Surface};
+  }
+}
+
+.vela-lt-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0px 14px;
+  gap: 12px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-lt-footer-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-lt-btn-outline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 10px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Border};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-lt-btn-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-lt-btn-primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 12px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Accent};
+  background: {token.Accent};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.AccentStrong};
+  }
+}
+
+.vela-lt-btn-primary-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.AccentForeground};
+}
+</style>

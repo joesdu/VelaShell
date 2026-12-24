@@ -1,13 +1,9 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.Infrastructure.Plugins.Market;
-using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.ArcDesign;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -15,12 +11,7 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Plugins")]
 public sealed class PluginMarketTests
 {
-    private static HeadlessUnitTestSession _session = null!;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "vela-market-ui", Guid.NewGuid().ToString("N"));
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(PluginMarketTests).Assembly);
 
     [TestCleanup]
     public void Cleanup()
@@ -73,7 +64,7 @@ public sealed class PluginMarketTests
     }
 
     [TestMethod]
-    public Task Search_IsLazyAndIgnoresAResponseFromThePreviousQuery() => _session.RunOnUiAsync(async () =>
+    public Task Search_IsLazyAndIgnoresAResponseFromThePreviousQuery() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         await using PluginManager manager = Manager();
         var old = new TaskCompletionSource<PluginMarketPage>();
@@ -101,7 +92,7 @@ public sealed class PluginMarketTests
     });
 
     [TestMethod]
-    public Task Detail_SelectionAndCloseRejectLateResults() => _session.RunOnUiAsync(async () =>
+    public Task Detail_SelectionAndCloseRejectLateResults() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         await using PluginManager manager = Manager();
         var old = new TaskCompletionSource<PluginMarketDetail>();
@@ -125,7 +116,8 @@ public sealed class PluginMarketTests
         vm.SelectedEntry = Entry("new");
         Assert.IsTrue(oldToken.IsCancellationRequested);
         old.SetResult(Detail("old"));
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await Task.Yield();
+        ViewModelUiHost.DrainUi(session);
         Assert.AreEqual("new", vm.Detail!.Id);
         Assert.AreEqual("new", vm.DetailDisplayName);
         Assert.AreEqual("new", vm.DetailId);
@@ -134,12 +126,13 @@ public sealed class PluginMarketTests
         vm.Dispose();
         Assert.IsTrue(closedToken.IsCancellationRequested);
         closed.SetResult(Detail("closed"));
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await Task.Yield();
+        ViewModelUiHost.DrainUi(session);
         Assert.IsNull(vm.Detail);
     });
 
     [TestMethod]
-    public Task FailuresRemainRetryableAndCompatibilityUsesTheSelectedStableVersion() => _session.RunOnUiAsync(async () =>
+    public Task FailuresRemainRetryableAndCompatibilityUsesTheSelectedStableVersion() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         await using PluginManager manager = Manager();
         var market = new Market { Search = (_, _, _) => throw new HttpRequestException("offline") };
@@ -172,7 +165,7 @@ public sealed class PluginMarketTests
     });
 
     [TestMethod]
-    public Task CancelDownload_StopsTheRequestAndClearsDeterminateProgress() => _session.RunOnUiAsync(async () =>
+    public Task CancelDownload_StopsTheRequestAndClearsDeterminateProgress() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         await using PluginManager manager = Manager();
         var market = new Market
@@ -185,7 +178,8 @@ public sealed class PluginMarketTests
         };
         using var vm = new PluginMarketViewModel(manager, market, _root);
         Task<string?> download = vm.DownloadAsync(new() { Id = "acme.test", Version = "1.0.0" });
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await Task.Yield();
+        ViewModelUiHost.DrainUi(session);
         Assert.IsTrue(vm.IsDownloading);
         Assert.IsTrue(vm.HasDownloadProgress);
         Assert.AreEqual(50, vm.DownloadProgress);
@@ -193,7 +187,8 @@ public sealed class PluginMarketTests
         Assert.Contains("128 B", vm.TransferSpeedText);
         Assert.Contains("00:04", vm.TransferEtaText);
         vm.CancelDownload();
-        Assert.IsNull(await download);
+        string? cancelled = await download;
+        Assert.IsNull(cancelled);
         Assert.IsFalse(File.Exists(market.DownloadPath + ".partial"));
         Assert.IsFalse(File.Exists(market.DownloadPath + ".lease"));
         Assert.IsFalse(vm.IsDownloading);
@@ -204,46 +199,58 @@ public sealed class PluginMarketTests
     });
 
     [TestMethod]
-    public Task TransferFooter_FollowsDownloadAcrossTabsAndHandlesUnknownSize() => _session.RunOnUiAsync(async () =>
+    public Task TransferFooter_FollowsDownloadAcrossTabsAndHandlesUnknownSize() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         await using PluginManager manager = Manager();
         IProgress<PluginDownloadProgress>? feed = null;
         var market = new Market { Download = (progress, token) => { feed = progress; return Task.Delay(Timeout.InfiniteTimeSpan, token); } };
         using var vm = new PluginManagerViewModel(manager, null, market);
-        var window = new PluginManagerWindow { DataContext = vm, Width = 740, Height = 520 };
-        window.Show();
+        PluginManagerWindow window = session.Mount(new PluginManagerWindow(vm));
         try
         {
             vm.IsPackageBusy = true;
             Task<string?> pending = vm.Store.DownloadAsync(new() { Id = "acme.test", Version = "2.2.0" }, "Remote Desktop");
             feed!.Report(new(4096, null, 1024));
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            Control footer = window.FindControl<Control>("TransferFooter")!;
-            ProgressBar bar = window.FindControl<ProgressBar>("TransferProgressBar")!;
-            Assert.IsTrue(footer.IsEffectivelyVisible);
-            Assert.IsTrue(bar.IsIndeterminate);
+            await Task.Yield();
+            ViewModelUiHost.DrainAndRender(session);
+            List<string> texts = ViewModelUiHost.CollectTexts(session.Arena, window.RootNode);
+            Assert.Contains(vm.Store.TransferTitle, texts);
+            Assert.Contains("v2.2.0", texts);
+            Assert.IsFalse(vm.Store.HasDownloadProgress);
             Assert.Contains("Remote Desktop", vm.Store.TransferTitle);
             Assert.AreEqual("v2.2.0", vm.Store.TransferVersion);
             Assert.Contains("KB", vm.Store.TransferSizeText);
             Assert.IsEmpty(vm.Store.TransferEtaText);
             Assert.IsEmpty(vm.Store.TransferPercentText);
-            window.FindControl<TabControl>("ManagerTabs")!.SelectedIndex = 1;
+
+            ClickMarketTab(session, window);
             feed.Report(new(5120, 10240, 1024));
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            Assert.IsTrue(footer.IsEffectivelyVisible);
-            Assert.IsFalse(bar.IsIndeterminate);
-            Assert.AreEqual(50d, bar.Value);
+            await Task.Yield();
+            ViewModelUiHost.DrainAndRender(session);
+            texts = ViewModelUiHost.CollectTexts(session.Arena, window.RootNode);
+            Assert.Contains(vm.Store.TransferTitle, texts);
+            Assert.Contains(vm.Store.TransferPercentText, texts);
+            Assert.IsTrue(vm.Store.HasDownloadProgress);
+            Assert.AreEqual(50, vm.Store.DownloadProgress);
             Assert.Contains("00:05", vm.Store.TransferEtaText);
+
+            string titleBeforeCancel = vm.Store.TransferTitle;
             vm.Store.CancelDownload();
-            Assert.IsNull(await pending);
-            Dispatcher.UIThread.RunJobs();
-            Assert.IsFalse(footer.IsEffectivelyVisible);
+            string? cancelled = await pending;
+            Assert.IsNull(cancelled);
+            ViewModelUiHost.DrainAndRender(session);
+            Assert.IsFalse(vm.Store.IsDownloading);
+            texts = ViewModelUiHost.CollectTexts(session.Arena, window.RootNode);
+            Assert.DoesNotContain(titleBeforeCancel, texts);
         }
-        finally { window.Close(); }
-    });
+        finally
+        {
+            window.Unmount(session.Arena);
+        }
+    }, width: 740, height: 520);
 
     [TestMethod]
-    public Task Download_KeepsOwnershipThroughConfirmationAndCleansFailures() => _session.RunOnUiAsync(async () =>
+    public Task Download_KeepsOwnershipThroughConfirmationAndCleansFailures() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         await using PluginManager manager = Manager();
         var market = new Market { Download = (_, _) => Task.CompletedTask };
@@ -260,23 +267,25 @@ public sealed class PluginMarketTests
         Assert.IsFalse(File.Exists(path + ".partial"));
         Assert.IsFalse(File.Exists(path + ".lease"));
         market.Download = (_, _) => throw new IOException("interrupted");
-        Assert.IsNull(await vm.DownloadAsync(new() { Id = "acme.test", Version = "1.0.0" }));
+        string? failed = await vm.DownloadAsync(new() { Id = "acme.test", Version = "1.0.0" });
+        Assert.IsNull(failed);
         Assert.IsFalse(File.Exists(market.DownloadPath + ".partial"));
         Assert.IsFalse(File.Exists(market.DownloadPath + ".lease"));
     });
 
     [TestMethod]
-    public Task FailedInstallationReturnsFalseInsteadOfAuthorizingPublisherTrust() => _session.RunOnUiAsync(async () =>
+    public Task FailedInstallationReturnsFalseInsteadOfAuthorizingPublisherTrust() => ViewModelUiHost.RunOnUiAsync(async () =>
     {
         await using PluginManager manager = Manager();
         using var vm = new PluginManagerViewModel(manager, null);
-        Assert.IsFalse(await vm.InstallFromVpxAsync(Path.Combine(_root, "missing.vpx")));
+        bool installed = await vm.InstallFromVpxAsync(Path.Combine(_root, "missing.vpx"));
+        Assert.IsFalse(installed);
     });
 
     [TestMethod]
     [DataRow(740)]
     [DataRow(980)]
-    public Task Window_LoadsStoreOnlyOnEntryAndKeepsInstallActionInsideNarrowLayout(int width) => _session.RunOnUiAsync(async () =>
+    public Task Window_LoadsStoreOnlyOnEntryAndKeepsInstallActionInsideNarrowLayout(int width) => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         await using PluginManager manager = Manager();
         var market = new Market
@@ -289,26 +298,70 @@ public sealed class PluginMarketTests
             })
         };
         using var vm = new PluginManagerViewModel(manager, null, market);
-        var window = new PluginManagerWindow { DataContext = vm, Width = width, Height = 520 };
-        window.Show();
+        PluginManagerWindow window = session.Mount(new PluginManagerWindow(vm));
         try
         {
+            ViewModelUiHost.DrainAndRender(session);
             Assert.AreEqual(0, market.SearchCalls);
-            window.FindControl<TabControl>("ManagerTabs")!.SelectedIndex = 1;
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
+
+            ClickMarketTab(session, window);
+            for (int i = 0; i < 100 && !vm.Store.HasDetail; i++)
+            {
+                ViewModelUiHost.DrainAndRender(session);
+                await Task.Delay(5);
+            }
+            ViewModelUiHost.DrainAndRender(session);
+
             Assert.AreEqual(1, market.SearchCalls);
-            PluginMarketView view = window.GetVisualDescendants().OfType<PluginMarketView>().Single();
-            Button install = view.FindControl<Button>("InstallButton")!;
-            Assert.IsTrue(install.IsEffectivelyVisible);
-            Assert.IsTrue(install.IsEnabled);
-            GridSplitter splitter = view.FindControl<GridSplitter>("MarketSplitter")!;
-            Assert.IsTrue(splitter.IsEffectivelyVisible);
-            Point position = install.TranslatePoint(default, window)!.Value;
-            Assert.IsTrue(position.X >= 0 && position.X + install.Bounds.Width <= window.Bounds.Width);
-            Assert.IsTrue(position.Y >= 0 && position.Y + install.Bounds.Height <= window.Bounds.Height);
-            Assert.IsGreaterThan(150, view.FindControl<ListBox>("CatalogList")!.Bounds.Width);
+            NodeId installText = ViewModelUiHost.NodesAndSelf(session.Arena, window.RootNode)
+                .First(n => session.Arena.GetText(n) == vm.Store.InstallText);
+            NodeId installButton = installText;
+            while (!installButton.IsNone && session.Arena.GetTag(installButton) != ElementTag.Button)
+            {
+                installButton = session.Arena.GetTopology(installButton).Parent;
+            }
+            Assert.IsFalse(installButton.IsNone, "Install text must be inside an interactive button node.");
+            Assert.AreEqual(
+                ElementStateFlags.None,
+                session.Arena.GetState(installButton) & ElementStateFlags.Disabled,
+                "Install button must be enabled.");
+            LayoutRect installBox = session.Arena.GetBoxModel(installButton).BorderBox;
+            Assert.IsGreaterThan(0f, installBox.Width);
+            Assert.IsGreaterThan(0f, installBox.Height);
+            Assert.IsTrue(
+                installBox.X >= 0 && installBox.Right <= width,
+                $"Install button X bounds [{installBox.X}, {installBox.Right}] exceeded window width {width}.");
+            Assert.IsTrue(
+                installBox.Y >= 0 && installBox.Bottom <= 520,
+                $"Install button Y bounds [{installBox.Y}, {installBox.Bottom}] exceeded window height 520.");
+
+            NodeId entryText = ViewModelUiHost.NodesAndSelf(session.Arena, window.RootNode)
+                .First(n => session.Arena.GetText(n) == "acme.plugin");
+            NodeId entryButton = session.Arena.GetTopology(entryText).Parent;
+            Assert.IsGreaterThan(150f, session.Arena.GetBoxModel(entryButton).BorderBox.Width);
         }
-        finally { window.Close(); }
-    });
+        finally
+        {
+            window.Unmount(session.Arena);
+        }
+    }, width: width, height: 520);
+
+    private static void ClickMarketTab(VelaShell.Tests.TestSupport.WowUiTestSession session, PluginManagerWindow window)
+    {
+        string marketLabel = VelaShell.Localization.LocalizedStrings.Instance["PluginManager_Market"];
+        NodeId tabText = ViewModelUiHost.NodesAndSelf(session.Arena, window.RootNode)
+            .First(n => session.Arena.GetText(n) == marketLabel);
+        NodeId tabButton = tabText;
+        while (!tabButton.IsNone && session.Arena.GetTag(tabButton) != ElementTag.Button)
+        {
+            tabButton = session.Arena.GetTopology(tabButton).Parent;
+        }
+        Assert.IsFalse(tabButton.IsNone, "Market tab button must exist.");
+        LayoutRect box = session.Arena.GetBoxModel(tabButton).BorderBox;
+        float cx = box.X + (box.Width * 0.5f);
+        float cy = box.Y + (box.Height * 0.5f);
+        session.Session.Input.OnPointerMoved(cx, cy);
+        session.Session.Input.OnPointerDown(cx, cy);
+        session.Session.Input.OnPointerUp(cx, cy);
+    }
 }

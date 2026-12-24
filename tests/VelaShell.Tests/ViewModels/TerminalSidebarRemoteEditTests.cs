@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Builder;
 using ReactiveUI.Primitives.Concurrency;
@@ -97,9 +96,8 @@ public sealed class TerminalSidebarRemoteEditTests
     [TestMethod]
     public Task ConnectionLoss_EndsTheEditSessions_ButKeepsTheCopies_AndSaysSo() =>
         // 整段跑在 headless 会话的 UI 线程上:提示是从收尾链所在的线程池线程 Post 回 UI 线程推的(MainWindowViewModel.PostWarning),
-        // 测试线程不是调度器那条线程时没人处理这个 Post —— 前面哪条用例先在线程池上碰了 Dispatcher.UIThread,它就绑到一条不泵消息的线程上,
-        // 这里等满 10 秒也看不到提示(与 355fea71 修的「在此处打开终端」用例同一类)。
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TerminalSidebarRemoteEditTests).Assembly).RunOnUiAsync(async () =>
+        // 通过 ViewModelUiHost 泵送 UI 调度器回调,确保浮层在 UI 线程落地。
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             ISftpService sftp = Substitute.For<ISftpService>();
             sftp.GetWorkingDirectoryAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns("/home/u");

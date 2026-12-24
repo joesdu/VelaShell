@@ -1,0 +1,457 @@
+// VelaShell 共享 LESS 样式规则（供各 .wowui 组件按需 @import）。
+// 全部色彩通过 ArcGlobalToken（{token.*}）驱动，不包含任何硬编码色值字面量。
+
+// ─── 布局尺寸变量 ───
+@vela-titlebar-h: 28px;
+@vela-caption-size: 27px;
+@vela-tabbar-h: 36px;
+@vela-tabstrip-row-h: 35px;
+@vela-tab-h: 32px;
+@vela-toolbar-h: 36px;
+@vela-statusbar-h: 24px;
+@vela-sidebar-w: 260px;
+@vela-control-h: 28px;
+@vela-control-compact-h: 24px;
+@vela-field-h: 32px;
+@vela-card-radius: 8px;
+@vela-flyout-radius: 6px;
+@vela-control-radius: 4px;
+@vela-btn-radius: 3px;
+
+// ─── 窗口外框与标题栏 ───
+.window-titlebar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: @vela-titlebar-h;
+  background: {token.SurfaceMuted};
+  border-color: {token.Border};
+}
+
+.window-card {
+  display: flex;
+  flex-direction: column;
+  margin: 16px;
+  border-radius: @vela-card-radius;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  background: {token.SurfaceRaised};
+  box-shadow: {token.ShadowFloating};
+  overflow: hidden;
+}
+
+.window-card-flat {
+  margin: 0px;
+  border-radius: 0px;
+  border-width: 0px;
+  box-shadow: none;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: @vela-caption-size;
+  height: @vela-caption-size;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.caption-close {
+  &:hover {
+    background: {token.Danger};
+    color: {token.AccentForeground};
+  }
+}
+
+.traffic-light-spacer {
+  width: 60px;
+  flex-shrink: 0;
+}
+
+// ─── 全局统一动作按钮（主操作 / 次操作 / 危险操作）───
+.dlg-primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: @vela-control-h;
+  padding: 0px 10px;
+  border-radius: @vela-btn-radius;
+  border-width: 1px;
+  border-color: {token.Accent};
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    color: {token.Foreground};
+  }
+
+  &:active {
+    opacity: 0.8;
+  }
+
+  &:disabled {
+    background: {token.SurfaceRaised};
+    border-color: {token.Border};
+    color: {token.TextMuted};
+  }
+}
+
+.dlg-outline,
+.tool {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: @vela-control-h;
+  padding: 0px 10px;
+  border-radius: @vela-btn-radius;
+  border-width: 1px;
+  border-color: {token.TextMuted};
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:disabled {
+    border-color: {token.Border};
+    color: {token.TextMuted};
+    opacity: 0.45;
+  }
+}
+
+.dlg-danger {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: @vela-control-h;
+  padding: 0px 10px;
+  border-radius: @vela-btn-radius;
+  border-width: 1px;
+  border-color: {token.Danger};
+  background: transparent;
+  color: {token.Danger};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.DangerSubtle};
+    color: {token.Danger};
+  }
+
+  &:disabled {
+    border-color: {token.Border};
+    color: {token.TextMuted};
+  }
+}
+
+.doc-tool,
+.compact-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: @vela-control-compact-h;
+  padding: 0px 6px;
+  border-radius: @vela-btn-radius;
+  border-width: 1px;
+  border-color: {token.TextMuted};
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-width: 0px;
+  border-radius: @vela-btn-radius;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: @vela-btn-radius;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.title-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: @vela-btn-radius;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+// ─── 标签条通用按钮 ───
+.tab-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: @vela-btn-radius;
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+  }
+}
+
+.tab-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0px;
+  border-width: 0px;
+  border-radius: 2px;
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+// ─── 表单与前缀/后缀输入框容器 ───
+.field-label {
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  margin: 0px 0px 5px 0px;
+}
+
+.field-hint {
+  color: {token.TextMuted};
+  font-size: {token.TypeXS};
+}
+
+.field-error {
+  color: {token.Danger};
+  font-size: {token.TypeXS};
+}
+
+.input-affix {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: @vela-field-h;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: @vela-control-radius;
+  background: {token.Surface};
+
+  &:hover {
+    border-color: {token.BorderStrong};
+  }
+}
+
+.seg-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  border-radius: @vela-btn-radius;
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  flex-grow: 1;
+
+  &.active {
+    background: {token.Accent};
+    color: {token.AccentForeground};
+    font-weight: {token.WeightMedium};
+  }
+}
+
+// ─── 会话状态点与检查状态文字 ───
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: {token.Danger};
+  flex-shrink: 0;
+
+  &.connected {
+    background: {token.Success};
+  }
+
+  &.connecting {
+    background: {token.Warning};
+  }
+}
+
+.st-ok {
+  color: {token.Success};
+}
+
+.st-warn {
+  color: {token.Warning};
+}
+
+.st-fail {
+  color: {token.Danger};
+}
+
+.st-muted {
+  color: {token.TextMuted};
+}
+
+.st-running {
+  color: {token.Accent};
+}
+
+// ─── 文件浏览器 / 卡片 / 帮助正文 ───
+.crumb {
+  display: flex;
+  align-items: center;
+  padding: 1px 2px;
+  border-width: 0px;
+  background: transparent;
+  color: {token.Foreground};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Accent};
+  }
+}
+
+.file-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.dc-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 340px;
+
+  &.error {
+    width: 560px;
+  }
+}
+
+.dc-detail {
+  background: transparent;
+  padding: 0px;
+
+  &.error {
+    background: {token.Surface};
+    border-width: 1px;
+    border-color: {token.Border};
+    border-radius: @vela-control-radius;
+    padding: 12px 14px;
+  }
+}
+
+.help-body {
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  line-height: 1.4;
+}
+
+.compact-tabs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-color: {token.BorderStrong};
+}
+
+.compact-tab-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0px 10px;
+  border-radius: @vela-control-radius;
+  background: transparent;
+  color: {token.TextSecondary};
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+
+  &:hover {
+    color: {token.Foreground};
+  }
+
+  &.active {
+    color: {token.Accent};
+  }
+}

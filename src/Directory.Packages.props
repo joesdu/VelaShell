@@ -3,28 +3,33 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Avalonia UI。plugins/ 下的插件只在编译期引用 Avalonia / Avalonia.AvaloniaEdit
-         (运行时回落到宿主这份),那两个版本号必须与这里逐字一致 —— 改这里就得同步改
-         plugins/VelaShell.Plugin.Ai/VelaShell.Plugin.Ai.csproj。 -->
-    <PackageVersion Include="Avalonia" Version="12.2.2" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
-    <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-    <!--<PackageVersion Include="Avalonia.Wayland" Version="12.1.3" />-->
-    <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
-    <PackageVersion Include="ReactiveUI.Avalonia" Version="12.1.9" />
+    <!-- WowUI + ArcDesign: 与宿主、插件、测试共享同一版本。 -->
+    <PackageVersion Include="WowUI.ArcDesign" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Compiler" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Controls" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Core" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Desktop" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.DevTools" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Hosting" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.HotReload" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Layout" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Lucide.Icons" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Mvvm" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Platform.Abstractions" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Platform.Desktop" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Reactive" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Reactive.Rx" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Rendering.Abstractions" Version="$(VelaWowUiVersion)" />
+    <PackageVersion Include="WowUI.Style" Version="$(VelaWowUiVersion)" />
     <!-- Microsoft.Extensions -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),
          Serilog 只在 VelaShell.Infrastructure 装配落盘管道。 -->
-    <PackageVersion Include="ReactiveUI.Binding.Avalonia" Version="12.2.0" />
     <PackageVersion Include="Serilog" Version="4.4.3-dev-02525" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.2-dev-02525" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.1-dev-02525" />
     <!-- 其它 -->
     <PackageVersion Include="ReactiveUI" Version="28.1.0" />
-    <PackageVersion Include="LiveMarkdown.Avalonia" Version="3.2.0" />
     <!-- MMDB 读取器(Apache 2.0)。只是格式读取库,不绑定 MaxMind 的数据 ——
          我们配的是 DB-IP Lite City(CC BY 4.0),同一格式。 -->
     <PackageVersion Include="MaxMind.Db" Version="5.3.0" />

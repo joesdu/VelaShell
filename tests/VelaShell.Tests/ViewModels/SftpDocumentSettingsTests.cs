@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -20,14 +19,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Sftp")]
 public sealed class SftpDocumentSettingsTests
 {
-    /// <summary>
-    /// 不往 UI 线程上派发,但要有 headless 会话:<see cref="MainWindowViewModel" /> 途中会碰 <c>Dispatcher.UIThread</c>
-    /// (理由同 FtpConnectionFlowTests)。
-    /// </summary>
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SftpDocumentSettingsTests).Assembly);
-
     /// <summary>
     /// 改了冲突策略、并发、重试次数之后,开着的文件标签(两种都算,双栏两栏都算)要当场换上新选项,
     /// 不能还按打开那一刻的快照走、要重开标签才生效。

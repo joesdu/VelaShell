@@ -11,8 +11,7 @@ namespace VelaShell.Plugin.Ai.Tests;
 /// 聊天工具条上的短格式,以及"这次失败值不值得重来"的判定。
 /// </summary>
 /// <remarks>
-/// 这几件原先住在一个两千八百行、要整套 Avalonia 与插件上下文才构造得起来的代码隐藏里 ——
-/// 于是连"1000 该显示成 1k 还是 1.0k"这种一眼能验的事,都一条用例都没有。
+/// 这些纯字符串函数独立于 UI 与插件上下文,便于直接做单元测试。
 /// </remarks>
 [TestClass]
 [TestCategory("ChatFormatting")]

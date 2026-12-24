@@ -1,0 +1,331 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "ShortcutsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ShortcutsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-row-desc">{EditHint}</text>
+
+      <div class="sc-toolbar">
+        <div class="sc-search-wrap">
+          <ArcInput Value={ShortcutFilter}
+                    Placeholder={FilterPlaceholder}
+                    AllowClear={true}
+                    PrefixIcon={ArcIconName.Search}
+                    Size={ArcControlSize.Small}
+                    OnChange={OnShortcutFilterChanged} />
+        </div>
+        <text class="sc-count">{ShortcutCountText}</text>
+        @if (HasCustomShortcuts) {
+          <ArcButton Text={ResetAllLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleResetAllShortcuts} />
+        }
+      </div>
+
+      @if (!HasShortcutMatches) {
+        <text class="set-row-desc">{NoMatchLabel}</text>
+      }
+
+      <div class="sc-groups">
+        @for (var group in VisibleGroups; key: group.Id) {
+          <div class="sc-group-card">
+            <button class="sc-group-header" tabindex="0" onClick={() => ToggleGroup(group.Group)}>
+              <ArcIcon Name={group.IsExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={13f} />
+              <text class="sc-group-title">{group.Title}</text>
+              <ArcBadge Text={group.CountText} Status={ArcStatus.Default} />
+            </button>
+
+            @if (group.IsExpanded) {
+              <div class="sc-group-items">
+                @for (var row in group.Rows; key: row.Key) {
+                  <div class="sc-row">
+                    <div class="sc-row-left">
+                      <text class="sc-row-label">{row.Label}</text>
+                      @if (row.HasNote) {
+                        <text class="set-row-desc">{row.Note}</text>
+                      }
+                      @if (row.HasWarning) {
+                        <text class="sc-warn-text">{row.Warning}</text>
+                      }
+                      @if (row.HasMessage) {
+                        <text class="sc-error-text">{row.Message}</text>
+                      }
+                      @if (row.HasPendingReplace) {
+                        <div class="sc-conflict-actions">
+                          <ArcButton Text={ReplaceLabel}
+                                     Variant={ArcButtonVariant.Primary}
+                                     Size={ArcControlSize.Small}
+                                     OnClick={() => HandleConfirmReplace(row.Item)} />
+                          <ArcButton Text={CancelLabel}
+                                     Variant={ArcButtonVariant.Outline}
+                                     Size={ArcControlSize.Small}
+                                     OnClick={() => HandleCancelRecording(row.Item)} />
+                        </div>
+                      }
+                    </div>
+
+                    <div class="sc-row-keys">
+                      @if (row.IsRecording) {
+                        <div class="sc-recorder-wrap">
+                          <ArcShortcutRecorder Shortcut={row.CurrentShortcutText}
+                                               Recording={true}
+                                               Clearable={false}
+                                               Placeholder={RecordPromptLabel}
+                                               Size={ArcControlSize.Small}
+                                               OnChange={(string shortcut) => HandleShortcutCaptured(row.Item, shortcut)}
+                                               OnRecordingChange={(bool rec) => HandleRecordingChanged(row.Item, rec)} />
+                        </div>
+                      } @else if (row.HasKeys) {
+                        <div class="sc-keycap-row">
+                          @for (var cap in row.KeyCaps; key: cap.Key) {
+                            <div class="sc-keycap" class:sc-keycap-custom={row.IsCustomized}>
+                              <text class="sc-keycap-text" class:sc-keycap-text-custom={row.IsCustomized}>{cap.Label}</text>
+                            </div>
+                          }
+                        </div>
+                      } @else if (row.ShowsUnbound) {
+                        <text class="set-row-desc">{UnboundLabel}</text>
+                      }
+                    </div>
+
+                    <div class="sc-row-actions">
+                      @if (row.IsEditable) {
+                        <ArcTooltip Text={EditShortcutTip} Placement={OverlayPlacement.Top}>
+                          <ArcButton Icon={ArcIconName.Pencil}
+                                     Variant={ArcButtonVariant.Ghost}
+                                     Size={ArcControlSize.Small}
+                                     OnClick={() => HandleBeginRecording(row.Item)} />
+                        </ArcTooltip>
+                        @if (!row.IsUnbound) {
+                          <ArcTooltip Text={UnbindShortcutTip} Placement={OverlayPlacement.Top}>
+                            <ArcButton Icon={ArcIconName.X}
+                                       Variant={ArcButtonVariant.Ghost}
+                                       Size={ArcControlSize.Small}
+                                       OnClick={() => HandleUnbindShortcut(row.Item)} />
+                          </ArcTooltip>
+                        }
+                        @if (row.IsCustomized) {
+                          <ArcTooltip Text={ResetShortcutTip} Placement={OverlayPlacement.Top}>
+                            <ArcButton Icon={ArcIconName.RotateCcw}
+                                       Variant={ArcButtonVariant.Ghost}
+                                       Size={ArcControlSize.Small}
+                                       OnClick={() => HandleResetShortcut(row.Item)} />
+                          </ArcTooltip>
+                        }
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <text class="set-row-desc">{ShortcutMacNote}</text>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.sc-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.sc-search-wrap {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.sc-count {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.sc-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-group-card {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+  background: {token.Background};
+}
+
+.sc-group-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-width: 0px;
+  background: {token.Surface};
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.sc-group-title {
+  flex-grow: 1;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.sc-group-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.sc-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+}
+
+.sc-row-left {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.sc-row-label {
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+}
+
+.sc-warn-text {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Warning};
+}
+
+.sc-error-text {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.sc-conflict-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0px 0px 0px;
+}
+
+.sc-row-keys {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sc-recorder-wrap {
+  min-width: 160px;
+  max-width: 220px;
+}
+
+.sc-keycap-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.sc-keycap {
+  padding: 2px 8px;
+  border-radius: {token.RadiusXS};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  background: {token.SurfaceMuted};
+}
+
+.sc-keycap-custom {
+  border-color: {token.Accent};
+  background: {token.AccentSubtle};
+}
+
+.sc-keycap-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.sc-keycap-text-custom {
+  color: {token.Accent};
+}
+
+.sc-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  width: 84px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+</style>

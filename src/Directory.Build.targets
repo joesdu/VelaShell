@@ -4,29 +4,28 @@
 	<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
 
 	<!--
-	  Host-owned Avalonia alignment. The host package versions in this repository are the
-	  release contract; the SDK does not publish an Avalonia pin. Check the resolved
-	  compile references as well as the central package declarations so a transitive
-	  dependency cannot silently select a different shared assembly.
+	  Host-owned WowUI + ArcDesign alignment. The host package versions in this repository are
+	  the release contract. Check resolved compile references against src/Directory.Packages.props
+	  so transitive dependencies stay lockstepped on the same WowUI version.
 	-->
-	<Target Name="VerifyHostAvaloniaVersions" AfterTargets="ResolveAssemblyReferences"
-	        Condition="'$(VelaSkipAvaloniaVersionCheck)' != 'true'">
+	<Target Name="VerifyHostWowUIVersions" AfterTargets="ResolveAssemblyReferences"
+	        Condition="'$(VelaSkipWowUIVersionCheck)' != 'true'">
 		<PropertyGroup>
-			<_VelaHostAvaloniaVersion>@(PackageVersion->WithMetadataValue('Identity','Avalonia')->'%(Version)')</_VelaHostAvaloniaVersion>
-			<_VelaHostAvaloniaEditVersion>@(PackageVersion->WithMetadataValue('Identity','Avalonia.AvaloniaEdit')->'%(Version)')</_VelaHostAvaloniaEditVersion>
+			<_VelaHostWowUICoreVersion>@(PackageVersion->WithMetadataValue('Identity','WowUI.Core')->'%(Version)')</_VelaHostWowUICoreVersion>
+			<_VelaHostWowUIArcVersion>@(PackageVersion->WithMetadataValue('Identity','WowUI.ArcDesign')->'%(Version)')</_VelaHostWowUIArcVersion>
 		</PropertyGroup>
 		<ItemGroup>
-			<_VelaHostAvaloniaRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'Avalonia'" />
-			<_VelaHostAvaloniaEditRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'Avalonia.AvaloniaEdit'" />
+			<_VelaHostWowUICoreRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'WowUI.Core'" />
+			<_VelaHostWowUIArcRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'WowUI.ArcDesign'" />
 		</ItemGroup>
-		<Error Condition="'$(_VelaHostAvaloniaVersion)' == ''"
+		<Error Condition="'$(_VelaHostWowUICoreVersion)' == ''"
 		       Code="VELA1000"
-		       Text="The host must declare its Avalonia version in src/Directory.Packages.props." />
-		<Error Condition="'@(_VelaHostAvaloniaRef)' != '' and '%(_VelaHostAvaloniaRef.NuGetPackageVersion)' != '$(_VelaHostAvaloniaVersion)'"
+		       Text="The host must declare its WowUI.Core version in src/Directory.Packages.props." />
+		<Error Condition="'@(_VelaHostWowUICoreRef)' != '' and '%(_VelaHostWowUICoreRef.NuGetPackageVersion)' != '$(_VelaHostWowUICoreVersion)'"
 		       Code="VELA1000"
-		       Text="The host resolves Avalonia %(_VelaHostAvaloniaRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostAvaloniaVersion)." />
-		<Error Condition="'@(_VelaHostAvaloniaEditRef)' != '' and '%(_VelaHostAvaloniaEditRef.NuGetPackageVersion)' != '$(_VelaHostAvaloniaEditVersion)'"
+		       Text="The host resolves WowUI.Core %(_VelaHostWowUICoreRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostWowUICoreVersion)." />
+		<Error Condition="'@(_VelaHostWowUIArcRef)' != '' and '%(_VelaHostWowUIArcRef.NuGetPackageVersion)' != '$(_VelaHostWowUIArcVersion)'"
 		       Code="VELA1001"
-		       Text="The host resolves AvaloniaEdit %(_VelaHostAvaloniaEditRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostAvaloniaEditVersion)." />
+		       Text="The host resolves WowUI.ArcDesign %(_VelaHostWowUIArcRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostWowUIArcVersion)." />
 	</Target>
 </Project>

@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Layouts;
 using VelaShell.Core.Models;
@@ -23,12 +21,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Docking")]
 public sealed class LayoutDocumentDescriberTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Initialize(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(LayoutDocumentDescriberTests).Assembly);
-
     private static SessionProfile Profile(string name, ConnectionType type = ConnectionType.SSH) =>
         new() { Name = name, Host = $"{name}.example", ConnectionType = type, Username = "root" };
 
@@ -77,7 +69,7 @@ public sealed class LayoutDocumentDescriberTests
     }
 
     [TestMethod]
-    public async Task FileDocumentsWorkspacesAndPanels() => await _session.RunOnUiAsync(() =>
+    public Task FileDocumentsWorkspacesAndPanels() => ViewModelUiHost.RunOnUiAsync(() =>
     {
         ISftpService sftp = Substitute.For<ISftpService>();
         sftp.GetWorkingDirectoryAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult("/"));
@@ -105,7 +97,7 @@ public sealed class LayoutDocumentDescriberTests
         online.Status.Returns(new WorkspaceStatus(ProtocolSessionState.Connected));
         var workspace = new PluginWorkspaceDocument(redis, Guid.NewGuid(), "Redis", offline);
         var connectedWorkspace = new PluginWorkspaceDocument(redis, Guid.NewGuid(), "Redis", online);
-        var panel = new PluginDocument("ai", "AI", "velashell.ai", new TextBlock());
+        var panel = new PluginDocument("ai", "AI", "velashell.ai", new StubWowComponent());
 
         LayoutDocument files = Describe(sftpDocument)!;
         Assert.AreEqual(LayoutDocumentKind.Files, files.Kind, "SSH 配置开的独立 SFTP 记成文件标签,不是终端");
@@ -121,7 +113,6 @@ public sealed class LayoutDocumentDescriberTests
         Assert.IsFalse(LayoutDocumentDescriber.IsLive(workspace), "插件没报已连接的工作台不算在线");
         Assert.IsTrue(LayoutDocumentDescriber.IsLive(connectedWorkspace));
         Assert.IsFalse(LayoutDocumentDescriber.IsLive(panel));
-        return Task.CompletedTask;
     });
 
     [TestMethod]

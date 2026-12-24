@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using ReactiveUI.Primitives;
@@ -21,16 +20,9 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Sftp")]
 public class DualSftpOpenFlowTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(DualSftpOpenFlowTests).Assembly);
-
     [TestMethod]
-    public void BothConnect_OpensOneDualDocument_AndClosingItDisconnectsBoth()
-    {
-        _session.Dispatch(async () =>
+    public Task BothConnect_OpensOneDualDocument_AndClosingItDisconnectsBoth() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, IConnectionWorkflowService workflow, SessionProfile left, SessionProfile right, SshSession leftSession, SshSession rightSession) = Create();
 
@@ -48,14 +40,11 @@ public class DualSftpOpenFlowTests
 
             await workflow.Received(1).DisconnectAsync(leftSession.SessionId, Arg.Any<CancellationToken>());
             await workflow.Received(1).DisconnectAsync(rightSession.SessionId, Arg.Any<CancellationToken>());
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void SecondFails_RollsBackTheFirst_AndOpensNothing()
-    {
-        _session.Dispatch(async () =>
+    public Task SecondFails_RollsBackTheFirst_AndOpensNothing() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, IConnectionWorkflowService workflow, SessionProfile left, SessionProfile right, SshSession leftSession, _) = Create();
             workflow.ConnectProfileAsync(right, Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("host unreachable"));
@@ -67,14 +56,11 @@ public class DualSftpOpenFlowTests
             await workflow.Received(1).DisconnectAsync(leftSession.SessionId, Arg.Any<CancellationToken>());
             ConnectingDocument placeholder = vm.Layout.AllDocuments().OfType<ConnectingDocument>().Single();
             Assert.IsTrue(placeholder.HasError, "失败要留在占位标签的失败卡片上。");
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void SecondCancelled_RollsBackTheFirst_AndRemovesThePlaceholder()
-    {
-        _session.Dispatch(async () =>
+    public Task SecondCancelled_RollsBackTheFirst_AndRemovesThePlaceholder() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, IConnectionWorkflowService workflow, SessionProfile left, SessionProfile right, SshSession leftSession, _) = Create();
             workflow.ConnectProfileAsync(right, Arg.Any<CancellationToken>()).ThrowsAsync(new OperationCanceledException());
@@ -84,25 +70,19 @@ public class DualSftpOpenFlowTests
             Assert.IsNull(document);
             await workflow.Received(1).DisconnectAsync(leftSession.SessionId, Arg.Any<CancellationToken>());
             Assert.IsEmpty(vm.Layout.AllDocuments().OfType<ConnectingDocument>(), "取消是「不连了」,不留失败卡片。");
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void TheSameProfileTwice_IsRejected()
-    {
-        _session.Dispatch(async () =>
+    public Task TheSameProfileTwice_IsRejected() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, _, SessionProfile left, _, _, _) = Create();
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => vm.OpenDualSftpDocumentAsync(left, left));
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void APluginFileProtocolWithStreamedUploads_OpensAsAReceivingPane()
-    {
-        _session.Dispatch(async () =>
+    public Task APluginFileProtocolWithStreamedUploads_OpensAsAReceivingPane() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IProtocolFileSystem bucket = Substitute.For<IProtocolFileSystem, IProtocolStreamUpload>();
             (MainWindowViewModel vm, _, SessionProfile left, SessionProfile s3) = CreateWithPlugin(registry => registry.Register(PluginId, S3Descriptor(), bucket));
@@ -114,14 +94,11 @@ public class DualSftpOpenFlowTests
             Assert.IsNotNull(document.ViewModel.RightFiles.InvokeProtocolAction, "插件栏要带上协议的右键动作。");
             await document.ViewModel.InitialLoadTask;
             await document.ViewModel.CloseAsync();
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void APluginFileProtocolWithoutStreamedUploads_OpensAsASourceOnlyPane()
-    {
-        _session.Dispatch(async () =>
+    public Task APluginFileProtocolWithoutStreamedUploads_OpensAsASourceOnlyPane() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IProtocolFileSystem bucket = Substitute.For<IProtocolFileSystem>();
             (MainWindowViewModel vm, _, SessionProfile left, SessionProfile s3) = CreateWithPlugin(registry => registry.Register(PluginId, S3Descriptor(), bucket));
@@ -130,18 +107,17 @@ public class DualSftpOpenFlowTests
 
             Assert.IsNotNull(document, "不能接收的插件照样能进双栏,只是只能作为源。");
             Assert.IsFalse(document.ViewModel.RightFiles.AcceptsStreamedUploads);
-            Assert.IsFalse(await document.ViewModel.CopyLeftToRightCommand.CanExecute.FirstAsync());
-            Assert.IsTrue(await document.ViewModel.CopyRightToLeftCommand.CanExecute.FirstAsync());
+            bool canLeftToRight = await document.ViewModel.CopyLeftToRightCommand.CanExecute.FirstAsync();
+            bool canRightToLeft = await document.ViewModel.CopyRightToLeftCommand.CanExecute.FirstAsync();
+            Assert.IsFalse(canLeftToRight);
+            Assert.IsTrue(canRightToLeft);
             await document.ViewModel.InitialLoadTask;
             await document.ViewModel.CloseAsync();
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void ATerminalPluginProtocol_IsRefused_AndTheOtherSideIsRolledBack()
-    {
-        _session.Dispatch(async () =>
+    public Task ATerminalPluginProtocol_IsRefused_AndTheOtherSideIsRolledBack() =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IProtocolTerminal telnet = Substitute.For<IProtocolTerminal>();
             (MainWindowViewModel vm, IConnectionWorkflowService workflow, SessionProfile left, SessionProfile plugin) =
@@ -155,22 +131,17 @@ public class DualSftpOpenFlowTests
             ConnectingDocument placeholder = vm.Layout.AllDocuments().OfType<ConnectingDocument>().Single();
             Assert.IsTrue(placeholder.HasError);
             Assert.Contains("Telnet", placeholder.ErrorMessage);
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     [TestMethod]
-    public void SshAndAPluginFileProtocol_AreBothAllowedIntoTheDualPane()
-    {
-        _session.Dispatch(() =>
+    public Task SshAndAPluginFileProtocol_AreBothAllowedIntoTheDualPane() =>
+        ViewModelUiHost.RunOnUiAsync(() =>
         {
             (MainWindowViewModel vm, _, SessionProfile left, SessionProfile s3) = CreateWithPlugin(registry => registry.Register(PluginId, S3Descriptor(), Substitute.For<IProtocolFileSystem>()));
 
             Assert.IsTrue(vm.CanOpenInDualSftp(left));
             Assert.IsTrue(vm.CanOpenInDualSftp(s3));
-            return true;
-        }, CancellationToken.None).GetAwaiter().GetResult();
-    }
+        });
 
     private const string PluginId = "acme.s3";
 

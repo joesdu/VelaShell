@@ -1,8 +1,9 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
+using System.Windows.Input;
+using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
+using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Views;
 
@@ -29,45 +30,32 @@ internal enum FilePaneKeyAction
 }
 
 /// <summary>
-/// 本地栏与远端栏共用的视图内按键,口径照资源管理器:F5 刷新、F2 重命名、Delete 删除(先确认)、
-/// Alt+← / Alt+→ 后退 / 前进,与任务管理器的 F5 / Delete 一致。两栏共用这一份判定,免得两边各写一套、慢慢长歪。
+/// 本地栏与远端栏共用的视图内按键(F5 刷新、F2 重命名、Delete 删除、Alt+← / Alt+→ 后退/前进)。
 /// </summary>
-/// <remarks>
-/// <para>
-/// 这些键只在焦点落在这一栏里时生效,不进全局改键表:全局键位由 <c>Window.KeyBindings</c> 无条件先吃,
-/// 登记成全局的 F5 会让终端里的 mc、htop 再也收不到 F5。F2 / F5 因此列进了
-/// <c>ShortcutGestures</c> 的固定键位,不许再改给全局动作(同 <c>Ctrl+L</c> 的先例)。
-/// </para>
-/// <para>
-/// 焦点在输入框里(路径框、过滤框)时一律不接:Delete 在那里是删字,F2 / F5 也轮不到文件栏。
-/// F2 / Delete 还要焦点在文件列表里 —— 焦点在工具条按钮上按 Delete 删掉一批文件,谁也想不到。
-/// </para>
-/// <para>
-/// Alt+← / Alt+→ 在主窗口上另有一层意思:分屏时在窗格间移焦(<c>MainWindow.OnPaneNavigationKeyDown</c>,走隧道、先于这里)。
-/// 焦点在文件栏里时那一层让路(<see cref="OwnsPaneNavigationKey" />),左右两个方向归文件栏的后退 / 前进;
-/// Alt+↑ / Alt+↓ 照旧移焦。
-/// </para>
-/// </remarks>
 internal static class FilePaneKeys
 {
+    private static readonly ushort ClsFilePaneRoot = CssAtomRegistry.Intern("vela-file-pane-root");
+
     /// <summary>这一按在文件栏里是什么动作。</summary>
-    /// <param name="e">按键事件(挂在文件栏视图上收到的)。</param>
-    /// <param name="list">这一栏的文件列表。</param>
-    public static FilePaneKeyAction Classify(KeyEventArgs e, ListBox list)
+    public static FilePaneKeyAction Classify(
+        RoutedEvent e,
+        NodeArena? arena,
+        NodeId listNode)
     {
         ArgumentNullException.ThrowIfNull(e);
-        ArgumentNullException.ThrowIfNull(list);
-        if (e.Handled || IsInTextBox(e.Source))
+        if (e.IsDefaultPrevented || IsInTextInput(arena, e.Target))
         {
             return FilePaneKeyAction.None;
         }
-        return (e.Key, e.KeyModifiers) switch
+        TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
+        bool focusInList = IsDescendantOrSelf(arena, e.Target, listNode);
+        return (key, e.Modifiers) switch
         {
-            (Key.F5, KeyModifiers.None) => FilePaneKeyAction.Refresh,
-            (Key.F2, KeyModifiers.None) when list.IsKeyboardFocusWithin => FilePaneKeyAction.Rename,
-            (Key.Delete, KeyModifiers.None) when list.IsKeyboardFocusWithin => FilePaneKeyAction.Delete,
-            (Key.Left, KeyModifiers.Alt) => FilePaneKeyAction.Back,
-            (Key.Right, KeyModifiers.Alt) => FilePaneKeyAction.Forward,
+            (TerminalKey.F5, KeyModifiers.None) => FilePaneKeyAction.Refresh,
+            (TerminalKey.F2, KeyModifiers.None) when focusInList => FilePaneKeyAction.Rename,
+            (TerminalKey.Delete, KeyModifiers.None) when focusInList => FilePaneKeyAction.Delete,
+            (TerminalKey.Left, KeyModifiers.Alt) => FilePaneKeyAction.Back,
+            (TerminalKey.Right, KeyModifiers.Alt) => FilePaneKeyAction.Forward,
             _ => FilePaneKeyAction.None,
         };
     }
@@ -75,20 +63,30 @@ internal static class FilePaneKeys
     /// <summary>
     /// 主窗口的 Alt+方向移焦要不要给文件栏让路:焦点在本地栏或远端栏里(输入框除外)时,Alt+← / Alt+→ 归文件栏。
     /// </summary>
-    /// <param name="e">主窗口隧道阶段收到的按键。</param>
-    public static bool OwnsPaneNavigationKey(KeyEventArgs e)
+    public static bool OwnsPaneNavigationKey(NodeArena? arena, NodeId focusedNode, TerminalKey key, KeyModifiers modifiers)
     {
-        ArgumentNullException.ThrowIfNull(e);
-        return e.KeyModifiers == KeyModifiers.Alt
-            && e.Key is Key.Left or Key.Right
-            && e.Source is Visual source
-            && !IsInTextBox(source)
-            && (source.FindAncestorOfType<FileBrowserView>(includeSelf: true) is not null
-                || source.FindAncestorOfType<LocalFilePaneView>(includeSelf: true) is not null);
+        if (modifiers != KeyModifiers.Alt || key is not (TerminalKey.Left or TerminalKey.Right))
+        {
+            return false;
+        }
+        if (arena is null || focusedNode.IsNone || !arena.IsAlive(focusedNode) || IsInTextInput(arena, focusedNode))
+        {
+            return false;
+        }
+        NodeId cur = focusedNode;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (arena.HasClass(cur, ClsFilePaneRoot))
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
     }
 
-    /// <summary>与按钮一样:先问命令能不能执行(没有历史、上一步还在走时不能),能才执行。</summary>
-    public static void Run(System.Windows.Input.ICommand command)
+    /// <summary>与按钮一样:先问命令能不能执行,能才执行。</summary>
+    public static void Run(ICommand command)
     {
         if (command.CanExecute(null))
         {
@@ -96,45 +94,72 @@ internal static class FilePaneKeys
         }
     }
 
-    /// <summary>事件来源是不是在一个输入框里。</summary>
-    internal static bool IsInTextBox(object? source) =>
-        (source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not null;
+    /// <summary>事件目标是不是在一个文本输入框内。</summary>
+    internal static bool IsInTextInput(NodeArena? arena, NodeId target)
+    {
+        if (arena is null || target.IsNone || !arena.IsAlive(target))
+        {
+            return false;
+        }
+        NodeId cur = target;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (arena.GetTag(cur) == ElementTag.Input)
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
+    }
+
+    private static bool IsDescendantOrSelf(NodeArena? arena, NodeId node, NodeId ancestor)
+    {
+        if (arena is null || node.IsNone || ancestor.IsNone || !arena.IsAlive(node) || !arena.IsAlive(ancestor))
+        {
+            return false;
+        }
+        NodeId cur = node;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (cur == ancestor)
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
+    }
 }
 
 /// <summary>两栏过滤框共用的焦点与按键处理。</summary>
 internal static class FilePaneFilter
 {
-    /// <summary>过滤框刚显现(还没参与布局,立刻 Focus 会落空):等到 Loaded 优先级再聚焦并全选。</summary>
-    public static void FocusWhenShown(TextBox box) =>
-        Dispatcher.UIThread.Post(
-            () =>
+    /// <summary>过滤框显现后聚焦并全选。</summary>
+    public static void FocusWhenShown(Func<NodeId> inputNodeProvider, Action? selectAll = null) =>
+        VelaUiDispatcher.Post(() =>
+        {
+            NodeId node = inputNodeProvider();
+            if (!node.IsNone && VelaUiHost.MainContext is { } ctx && ctx.Arena.IsAlive(node))
             {
-                if (box.IsEffectivelyVisible)
-                {
-                    box.Focus();
-                    box.SelectAll();
-                }
-            },
-            DispatcherPriority.Loaded);
+                ctx.Focus.Focus(node, FocusOrigin.Programmatic);
+                selectAll?.Invoke();
+            }
+        });
 
-    /// <summary>
-    /// 过滤框里的 Esc(清空并收起)与回车(过滤留着,焦点交回列表);处理了返回 true。
-    /// 焦点交回列表要等行重新实现出来(清空过滤会整批换行),所以推迟到 Loaded。
-    /// </summary>
-    /// <param name="e">过滤框收到的按键。</param>
-    /// <param name="list">这一栏的文件列表。</param>
-    /// <param name="close">收起过滤框(连带清空)。</param>
-    public static bool HandleKey(KeyEventArgs e, ListBox list, Action close)
+    /// <summary>过滤框里的 Esc(清空并收起)与回车(保留过滤并把焦点交回列表);处理了返回 true。</summary>
+    public static bool HandleKey(RoutedEvent e, Action focusList, Action close)
     {
-        if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Escape or Key.Enter))
+        TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
+        if (e.Modifiers != KeyModifiers.None || key is not (TerminalKey.Escape or TerminalKey.Enter))
         {
             return false;
         }
-        if (e.Key == Key.Escape)
+        if (key == TerminalKey.Escape)
         {
             close();
         }
-        Dispatcher.UIThread.Post(list.FocusSelectedOrFirstRow, DispatcherPriority.Loaded);
+        VelaUiDispatcher.Post(focusList);
         return true;
     }
 }

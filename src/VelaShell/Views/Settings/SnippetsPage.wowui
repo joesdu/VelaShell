@@ -1,0 +1,393 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "SnippetsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SnippetsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="sn-intro">{IntroText}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowInSidebarLabel}</text>
+          <text class="set-row-desc">{ShowInSidebarDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowQuickCommandsPanel} Size={ArcControlSize.Small} OnChange={OnShowQuickCommandsPanelChanged} />
+      </div>
+
+      @if (!string.IsNullOrEmpty(ErrorMessage)) {
+        <ArcAlert Status={ArcStatus.Danger} Description={ErrorMessage} />
+      }
+
+      <div class="sn-hint-bar">
+        <text class="set-row-desc">{ReorderHint}</text>
+        @if (HasBuiltInChanges) {
+          <ArcButton Text={RestoreBuiltInsLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleRestoreAllBuiltIns} />
+        }
+      </div>
+
+      <div class="sn-groups">
+        @for (var group in VisibleGroups; key: group.Key) {
+          <div class="sn-group-card">
+            <div class="sn-group-header">
+              <button class="sn-group-toggle" tabindex="0" onClick={() => ToggleGroup(group.Group)}>
+                <ArcIcon Name={group.IsExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={13f} />
+                <text class="sn-group-name">{group.Name}</text>
+                <ArcBadge Text={group.CountText} Status={ArcStatus.Default} />
+              </button>
+              @if (!group.IsDefault) {
+                <div class="sn-row-actions">
+                  <ArcTooltip Text={DragToReorderTip} Placement={OverlayPlacement.Top}>
+                    <ArcButton Icon={ArcIconName.ArrowUp}
+                               Variant={ArcButtonVariant.Ghost}
+                               Size={ArcControlSize.Small}
+                               Disabled={!group.CanMoveUp}
+                               OnClick={() => HandleMoveGroup(group.Group, -1)} />
+                  </ArcTooltip>
+                  <ArcTooltip Text={DragToReorderTip} Placement={OverlayPlacement.Top}>
+                    <ArcButton Icon={ArcIconName.ArrowDown}
+                               Variant={ArcButtonVariant.Ghost}
+                               Size={ArcControlSize.Small}
+                               Disabled={!group.CanMoveDown}
+                               OnClick={() => HandleMoveGroup(group.Group, 1)} />
+                  </ArcTooltip>
+                </div>
+              }
+            </div>
+
+            @if (group.IsExpanded) {
+              <div class="sn-group-rows">
+                @for (var row in group.Commands; key: row.Key) {
+                  <div class="sn-row">
+                    <div class="sn-row-info">
+                      <text class="sn-cmd-name">{row.Name}</text>
+                      <text class="sn-cmd-text">{row.CommandText}</text>
+                    </div>
+                    <div class="sn-row-actions">
+                      <ArcButton Icon={ArcIconName.ArrowUp}
+                                 Variant={ArcButtonVariant.Ghost}
+                                 Size={ArcControlSize.Small}
+                                 Disabled={!row.CanMoveUp}
+                                 OnClick={() => HandleMoveCommand(group.Group, row.Command, -1)} />
+                      <ArcButton Icon={ArcIconName.ArrowDown}
+                                 Variant={ArcButtonVariant.Ghost}
+                                 Size={ArcControlSize.Small}
+                                 Disabled={!row.CanMoveDown}
+                                 OnClick={() => HandleMoveCommand(group.Group, row.Command, 1)} />
+                      @if (row.IsBuiltInOverride) {
+                        <ArcTooltip Text={RestoreDefaultsTip} Placement={OverlayPlacement.Top}>
+                          <ArcButton Icon={ArcIconName.RotateCcw}
+                                     Variant={ArcButtonVariant.Ghost}
+                                     Size={ArcControlSize.Small}
+                                     OnClick={() => HandleRestoreSnippet(row.Command)} />
+                        </ArcTooltip>
+                      }
+                      <ArcTooltip Text={EditTip} Placement={OverlayPlacement.Top}>
+                        <ArcButton Icon={ArcIconName.Pencil}
+                                   Variant={ArcButtonVariant.Ghost}
+                                   Size={ArcControlSize.Small}
+                                   OnClick={() => HandleEditSnippet(row.Command)} />
+                      </ArcTooltip>
+                      <ArcTooltip Text={DeleteTip} Placement={OverlayPlacement.Top}>
+                        <ArcButton Icon={ArcIconName.Trash2}
+                                   Variant={ArcButtonVariant.Ghost}
+                                   Size={ArcControlSize.Small}
+                                   OnClick={() => HandleDeleteSnippet(row.Command)} />
+                      </ArcTooltip>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="set-sep" />
+
+      @if (IsEditingSnippet) {
+        <ArcCard Title={EditSnippetTitle} Compact={true}>
+          <div class="sn-form">
+            <div class="sn-two-col">
+              <div class="sn-col">
+                <ArcInput Value={NewName}
+                          Placeholder={NamePlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnNewNameChanged} />
+              </div>
+              <div class="sn-col">
+                <ArcCombobox Options={CategoryOptions}
+                             Value={NewCategory}
+                             AllowCustomValue={true}
+                             Placeholder={GroupPlaceholder}
+                             OnChange={OnNewCategoryChanged} />
+              </div>
+            </div>
+            <ArcTextarea Value={NewCommandText}
+                         Placeholder={CommandPlaceholder}
+                         Rows={4}
+                         OnChange={OnNewCommandTextChanged} />
+            <text class="set-row-desc">{MultilineHint}</text>
+            <text class="set-row-desc">{VariablesHint}</text>
+            <ArcSwitch Checked={NewExecuteAfterSend}
+                       Label={ExecuteAfterSendLabel}
+                       Description={ExecuteAfterSendHint}
+                       Size={ArcControlSize.Small}
+                       OnChange={OnNewExecuteAfterSendChanged} />
+            <ArcInput Value={NewDescription}
+                      Placeholder={DescriptionPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnNewDescriptionChanged} />
+            <div class="sn-form-actions">
+              <ArcButton Text={CancelLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleCancelEdit} />
+              <ArcButton Text={SaveLabel} Variant={ArcButtonVariant.Primary} Size={ArcControlSize.Small} OnClick={HandleSaveEdit} />
+            </div>
+          </div>
+        </ArcCard>
+      }
+
+      <ArcCard Title={NewSnippetTitle} Compact={true}>
+        <div class="sn-form">
+          <div class="sn-two-col">
+            <div class="sn-col">
+              <ArcInput Value={NewName}
+                        Placeholder={NamePlaceholder}
+                        Size={ArcControlSize.Small}
+                        OnChange={OnNewNameChanged} />
+            </div>
+            <div class="sn-col">
+              <ArcCombobox Options={CategoryOptions}
+                           Value={NewCategory}
+                           AllowCustomValue={true}
+                           Placeholder={GroupPlaceholder}
+                           OnChange={OnNewCategoryChanged} />
+            </div>
+          </div>
+          <ArcTextarea Value={NewCommandText}
+                       Placeholder={CommandPlaceholder}
+                       Rows={4}
+                       OnChange={OnNewCommandTextChanged} />
+          <text class="set-row-desc">{MultilineHint}</text>
+          <text class="set-row-desc">{VariablesHint}</text>
+          <ArcSwitch Checked={NewExecuteAfterSend}
+                     Label={ExecuteAfterSendLabel}
+                     Description={ExecuteAfterSendHint}
+                     Size={ArcControlSize.Small}
+                     OnChange={OnNewExecuteAfterSendChanged} />
+          <ArcInput Value={NewDescription}
+                    Placeholder={DescriptionPlaceholder}
+                    Size={ArcControlSize.Small}
+                    OnChange={OnNewDescriptionChanged} />
+          <div class="sn-form-actions">
+            <ArcButton Text={AddSnippetLabel} Variant={ArcButtonVariant.Primary} Size={ArcControlSize.Small} OnClick={HandleSaveNew} />
+          </div>
+        </div>
+      </ArcCard>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.sn-intro {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.sn-hint-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sn-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sn-group-card {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+  background: {token.Background};
+}
+
+.sn-group-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background: {token.Surface};
+  padding: 4px 8px;
+  gap: 8px;
+}
+
+.sn-group-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  gap: 8px;
+  padding: 4px;
+  border-width: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+}
+
+.sn-group-name {
+  flex-grow: 1;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.sn-group-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.sn-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  gap: 12px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.sn-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 3px;
+}
+
+.sn-cmd-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.sn-cmd-text {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
+
+.sn-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sn-two-col {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.sn-col {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.sn-form-actions {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -1648,7 +1647,7 @@ public class TunnelPanelViewModelTests
     [TestMethod]
     [TestCategory("TunnelUI")]
     public async Task AutoStartTunnelsAsync_ProfilePausedDuringEarlierStartup_RequiresManualRecovery() =>
-        await HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TunnelPanelViewModelTests).Assembly).RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             SessionProfile second = new() { Name = "second", Host = "10.0.0.2", Username = "root", AuthMethod = AuthMethod.Tailscale };
             IAppDataStore store = Substitute.For<IAppDataStore>();

@@ -1,0 +1,166 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "SecondaryTitleBar"
+@using System;
+@using VelaShell.Controls.Controls;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Platform.Abstractions;
+@using WowUI.Style;
+
+@component SecondaryTitleBar(
+  string Title = "",
+  string? Subtitle = null,
+  string IconKey = "",
+  string? IconPathData = null,
+  double IconViewBoxSize = 24d,
+  bool ShowMinMax = true,
+  bool ShowClose = true,
+  IWindowChromeController? WindowController = null,
+  Action? OnCloseClick = null
+) {
+  return (
+    <div ref={_barNode}
+         class="vela-stb-bar"
+         style:height={TitleBarHeightPx}
+         onPointerDown={HandleBarPointerDown}
+         onPointerMove={HandleBarPointerMove}
+         onPointerUp={HandleBarPointerUp}
+         onPointerCancel={HandleBarPointerUp}
+         onDoubleClick={HandleBarDoubleClick}>
+      <div class="vela-stb-brand">
+        @if (UsesNativeTrafficLights) {
+          <div class="vela-stb-traffic-spacer" />
+        }
+        @if (!string.IsNullOrEmpty(IconPathData)) {
+          <LucideIcon PathData={IconPathData}
+                      ViewBoxSize={IconViewBoxSize}
+                      Size={13d}
+                      Foreground={AccentColor} />
+        } @else if (!string.IsNullOrEmpty(IconKey)) {
+          <LucideIcon IconKey={IconKey}
+                      Size={13d}
+                      Foreground={AccentColor} />
+        }
+        <text class="vela-stb-title">{Title}</text>
+        @if (!string.IsNullOrEmpty(Subtitle)) {
+          <text class="vela-stb-subtitle">{Subtitle}</text>
+        }
+      </div>
+
+      <div class="vela-stb-drag-spacer" />
+
+      <div class="vela-stb-actions">
+        <slot />
+      </div>
+
+      @if (!UsesNativeTrafficLights && (ShowMinMax || ShowClose)) {
+        <div class="vela-stb-captions">
+          @if (ShowMinMax) {
+            <button class="vela-stb-caption" tabindex="-1" onClick={MinimizeClick}>
+              <LucideIcon IconKey="Icon.minus" Size={13d} Foreground={TertiaryColor} />
+            </button>
+            <button ref={_maximizeBtnNode}
+                    class="vela-stb-caption"
+                    class:vela-stb-nc-hover={IsMaximizeNcHovered}
+                    tabindex="-1"
+                    onClick={MaximizeClick}>
+              <LucideIcon IconKey={IsMaximized ? "Icon.copy" : "Icon.square"}
+                          Size={11d}
+                          Foreground={TertiaryColor} />
+            </button>
+          }
+          @if (ShowClose) {
+            <button class="vela-stb-caption vela-stb-caption-close" tabindex="-1" onClick={CloseClick}>
+              <LucideIcon IconKey="Icon.x" Size={13d} Foreground={TertiaryColor} />
+            </button>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-stb-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-stb-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  padding: 0px 10px;
+  flex-shrink: 0;
+  min-width: 0px;
+}
+
+.vela-stb-traffic-spacer {
+  width: 68px;
+  height: 1px;
+  flex-shrink: 0;
+}
+
+.vela-stb-title {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-stb-subtitle {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-stb-drag-spacer {
+  flex-grow: 1;
+  height: 100%;
+  min-width: 12px;
+}
+
+.vela-stb-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin: 0px 8px 0px 0px;
+  flex-shrink: 0;
+}
+
+.vela-stb-captions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.vela-stb-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 27px;
+  background: transparent;
+
+  &:hover,
+  &.vela-stb-nc-hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-stb-caption-close {
+  &:hover {
+    background: {token.Danger};
+    color: {token.AccentForeground};
+  }
+}
+</style>

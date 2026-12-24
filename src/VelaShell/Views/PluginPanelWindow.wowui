@@ -1,0 +1,83 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaPluginPanelWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component PluginPanelWindow() {
+  return (
+    <div ref={_rootNode} class="vela-pp-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar ref={_titleBar}
+                         Title={TitleText}
+                         Subtitle={SubtitleText}
+                         IconKey="Icon.plug"
+                         IconPathData={IconPathData}
+                         IconViewBoxSize={IconViewBoxSize}
+                         ShowMinMax={true}
+                         ShowClose={true}
+                         WindowController={WindowController}
+                         OnCloseClick={Close}>
+        @for (var item in ActionItems; key: item.Index) {
+          <ArcTooltip Text={item.ToolTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-pp-action-btn"
+                    tabindex="-1"
+                    onClick={(RoutedEvent evt) => HandleActionClick(evt, item.Action)}>
+              <LucideIcon PathData={item.IconPathData}
+                          ViewBoxSize={24d}
+                          Size={12d}
+                          Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+        }
+      </SecondaryTitleBar>
+
+      <div ref={_bodyHost} class="vela-pp-body" />
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-pp-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Surface};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-pp-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.SurfaceRaised};
+    color: {token.Foreground};
+  }
+}
+
+.vela-pp-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+}
+</style>

@@ -1,3 +1,5 @@
+using WowUI.ArcDesign;
+
 namespace VelaShell.Plugin.Ai.Ui;
 
 /// <summary>工具的类别:决定工具卡片头部那枚图标与它的提示文案。</summary>
@@ -48,9 +50,8 @@ internal enum ToolKind
 /// 没登记的一律是 <see cref="ToolKind.External" />(插头图标)。
 /// </para>
 /// <para>
-/// 图标几何全部在 <c>AiTheme.axaml</c> 里以 <c>AiIcon.*</c> 内联:隔离进程只下发 <c>Vela*</c> 令牌,
-/// 不能假定宿主的 <c>Icon.*</c> 一定在。新增内置工具时在 <see cref="Kinds" /> 里登记一行,
-/// <c>ToolIconsTests</c> 会核对 <c>AgentToolbox.Catalog</c> 里的每个工具都有类别。
+/// 图标统一通过 <see cref="ArcIconName" /> 映射到内置 Lucide 矢量路径。新增内置工具时在 <see cref="Kinds" /> 里登记一行,
+/// 测试会核对 <c>AgentToolbox.Catalog</c> 里的每个工具都有类别且对应有效图标。
 /// </para>
 /// </remarks>
 internal static class ToolIcons
@@ -150,9 +151,43 @@ internal static class ToolIcons
     /// <param name="toolName">工具名。</param>
     public static bool IsKnown(string toolName) => Kinds.ContainsKey(toolName);
 
-    /// <summary>工具卡片头部的图标资源键(<c>AiTheme.axaml</c> 里的 <c>AiIcon.*</c>)。</summary>
+    /// <summary>工具卡片头部的图标资源键。</summary>
     /// <param name="toolName">工具名。</param>
     public static string IconKey(string toolName) => IconKey(KindOf(toolName));
+
+    /// <summary>类别对应的 ArcDesign Lucide 图标。</summary>
+    public static ArcIconName ArcIcon(string toolName) => ArcIcon(KindOf(toolName));
+
+    /// <summary>类别对应的 ArcDesign Lucide 图标。</summary>
+    public static ArcIconName ArcIcon(ToolKind kind) => kind switch
+    {
+        ToolKind.Read => ArcIconName.FileText,
+        ToolKind.Write => ArcIconName.PenLine,
+        ToolKind.Delete => ArcIconName.Trash2,
+        ToolKind.Rename => ArcIconName.ArrowDownUp,
+        ToolKind.Directory => ArcIconName.FolderOpen,
+        ToolKind.CreateDirectory => ArcIconName.Folder,
+        ToolKind.Search => ArcIconName.Search,
+        ToolKind.TerminalRead => ArcIconName.Terminal,
+        ToolKind.TerminalWrite => ArcIconName.Keyboard,
+        ToolKind.Command => ArcIconName.Terminal,
+        ToolKind.Task => ArcIconName.Clock,
+        ToolKind.Upload => ArcIconName.Upload,
+        ToolKind.Download => ArcIconName.Download,
+        ToolKind.Transfer => ArcIconName.ArrowUpDown,
+        ToolKind.WebSearch => ArcIconName.Globe,
+        ToolKind.WebFetch => ArcIconName.Link,
+        ToolKind.Session => ArcIconName.Server,
+        ToolKind.System => ArcIconName.Activity,
+        ToolKind.SendFile => ArcIconName.Send,
+        ToolKind.Image => ArcIconName.Image,
+        ToolKind.Subagent => ArcIconName.Cpu,
+        ToolKind.Team => ArcIconName.Users,
+        ToolKind.Note => ArcIconName.Sparkles,
+        ToolKind.Skill => ArcIconName.Layers,
+        ToolKind.Memory => ArcIconName.Brain,
+        _ => ArcIconName.Wrench
+    };
 
     /// <summary>类别对应的图标资源键。</summary>
     /// <param name="kind">类别。</param>
@@ -190,6 +225,6 @@ internal static class ToolIcons
     /// <param name="kind">类别。</param>
     public static string LabelKey(ToolKind kind) => "ToolKind" + kind;
 
-    /// <summary>全部类别对应的图标键(给测试核对 AiTheme.axaml 用)。</summary>
+    /// <summary>全部类别对应的图标键。</summary>
     public static IEnumerable<string> AllIconKeys => Enum.GetValues<ToolKind>().Select(IconKey).Distinct();
 }

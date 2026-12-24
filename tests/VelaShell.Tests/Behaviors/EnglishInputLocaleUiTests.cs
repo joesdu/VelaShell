@@ -1,26 +1,16 @@
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Input;
-using Avalonia.Threading;
 using VelaShell.Behaviors;
 using VelaShell.Services;
+using VelaShell.Tests.TestSupport;
+using WowUI.Core;
 
 namespace VelaShell.Tests.Behaviors;
 
 [TestClass]
 [TestCategory("EnglishInputLocaleUi")]
-// 不并行的约束已提升到程序集级(见 ModuleInit.cs):共享 headless UI 线程的是全部 UI 测试,
-// 不止这一个类。
 public sealed class EnglishInputLocaleUiTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(EnglishInputLocaleUiTests).Assembly);
-
     [TestMethod]
-    public void Focus_then_blur_restores_once_even_when_disable_and_detach_follow()
+    public void Focus_then_blur_restores_once_even_when_dispose_follows()
     {
         Func<IInputLocaleSwitcher> originalFactory = EnglishInputLocale.InputLocaleSwitcherFactory;
         var fake = new FakeInputLocaleSwitcher();
@@ -28,48 +18,71 @@ public sealed class EnglishInputLocaleUiTests
 
         try
         {
-            _session.Dispatch(() =>
+            HeadlessUi.RunOnUi(ui =>
             {
-                var focused = new TextBox();
-                var other = new TextBox();
+                NodeArena arena = ui.Arena;
+                NodeId root = ui.Session.Context.Root;
+                NodeId focused = arena.CreateNode(ElementTag.Input, "PasswordInput");
+                NodeId other = arena.CreateNode(ElementTag.Input, "OtherInput");
+                arena.SetTabIndex(focused, 0);
+                arena.SetTabIndex(other, 0);
+                arena.AppendChild(root, focused);
+                arena.AppendChild(root, other);
 
-                // Given: IME is enabled before the English-input-locale behavior attaches
-                InputMethod.SetIsInputMethodEnabled(focused, true);
-                Assert.IsTrue(InputMethod.GetIsInputMethodEnabled(focused),
-                    "IME should be true before behavior attaches");
+                IDisposable attachment = EnglishInputLocale.Attach(arena, focused);
+                Assert.AreEqual(0, fake.SelectCalls);
+                Assert.AreEqual(0, fake.RestoreCalls);
 
-                // When: EnglishInputLocale behavior is enabled
-                EnglishInputLocale.SetEnabled(focused, true);
-
-                // Then: IME is disabled before the control can accept composition.
-                Assert.IsFalse(InputMethod.GetIsInputMethodEnabled(focused),
-                    "EnglishInputLocale.SetEnabled(true) should disable Avalonia IME");
-                var window = new Window
-                {
-                    Content = new StackPanel { Children = { focused, other } },
-                };
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-
-                Assert.IsTrue(focused.Focus());
-                Dispatcher.UIThread.RunJobs();
+                Assert.IsTrue(ui.Session.Context.Focus.Focus(focused, FocusOrigin.Programmatic));
                 Assert.AreEqual(1, fake.SelectCalls);
                 Assert.AreEqual(0, fake.RestoreCalls);
 
-                Assert.IsTrue(other.Focus());
-                Dispatcher.UIThread.RunJobs();
+                Assert.IsTrue(ui.Session.Context.Focus.Focus(other, FocusOrigin.Programmatic));
                 Assert.AreEqual(1, fake.RestoreCalls);
                 Assert.AreEqual(0x0411, fake.RestoredLayout);
 
-                EnglishInputLocale.SetEnabled(focused, false);
+                attachment.Dispose();
+                Assert.AreEqual(1, fake.RestoreCalls, "卸载前已失焦恢复过，不再重复恢复。");
 
-                // Then: IME should be re-enabled after behavior is disabled
-                Assert.IsTrue(InputMethod.GetIsInputMethodEnabled(focused),
-                    "EnglishInputLocale.SetEnabled(false) should re-enable Avalonia IME");
-                window.Close();
-                Dispatcher.UIThread.RunJobs();
-                Assert.AreEqual(1, fake.RestoreCalls);
-            }, CancellationToken.None).GetAwaiter().GetResult();
+                // 卸载后再次聚焦不应再切换输入法
+                Assert.IsTrue(ui.Session.Context.Focus.Focus(focused, FocusOrigin.Programmatic));
+                Assert.AreEqual(1, fake.SelectCalls);
+            });
+        }
+        finally
+        {
+            EnglishInputLocale.InputLocaleSwitcherFactory = originalFactory;
+        }
+    }
+
+    [TestMethod]
+    public void Attaching_to_an_already_focused_node_activates_immediately_and_restores_on_dispose()
+    {
+        Func<IInputLocaleSwitcher> originalFactory = EnglishInputLocale.InputLocaleSwitcherFactory;
+        var fake = new FakeInputLocaleSwitcher();
+        EnglishInputLocale.InputLocaleSwitcherFactory = () => fake;
+
+        try
+        {
+            HeadlessUi.RunOnUi(ui =>
+            {
+                NodeArena arena = ui.Arena;
+                NodeId root = ui.Session.Context.Root;
+                NodeId input = arena.CreateNode(ElementTag.Input, "AlreadyFocused");
+                arena.SetTabIndex(input, 0);
+                arena.AppendChild(root, input);
+
+                Assert.IsTrue(ui.Session.Context.Focus.Focus(input, FocusOrigin.Programmatic));
+
+                using (EnglishInputLocale.Attach(arena, input))
+                {
+                    Assert.AreEqual(1, fake.SelectCalls, "已处于焦点态的节点挂接后应立即切换英文布局。");
+                    Assert.AreEqual(0, fake.RestoreCalls);
+                }
+
+                Assert.AreEqual(1, fake.RestoreCalls, "释放挂接时应自动恢复先前布局。");
+                Assert.AreEqual(0x0411, fake.RestoredLayout);
+            });
         }
         finally
         {

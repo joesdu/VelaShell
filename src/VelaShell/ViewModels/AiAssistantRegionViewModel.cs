@@ -1,5 +1,5 @@
-using Avalonia.Controls;
 using ReactiveUI;
+using WowUI.Core;
 
 namespace VelaShell.ViewModels;
 
@@ -13,8 +13,8 @@ public sealed class AiAssistantRegionViewModel : ReactiveObject
     private double _availableWidth = 900;
     private double _overlayWidth = 900;
 
-    /// <summary>插件创建的原始控件,隐藏期间仍保留。</summary>
-    public Control? Content { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    /// <summary>插件创建的原始组件,隐藏期间仍保留。</summary>
+    public WowComponent? Content { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     /// <summary>插件提供的本地化标题。</summary>
     public string Title { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = "";
     /// <summary>是否显示面板或边条。</summary>
@@ -40,7 +40,7 @@ public sealed class AiAssistantRegionViewModel : ReactiveObject
     /// <summary>面板含拖拽条、边条的显示宽度。</summary>
     public double DisplayWidth => !IsVisible ? 0 : (IsExpanded ? PaneWidth + 5 : 0) + (ShowRail ? RailWidth : 0);
 
-    internal void Attach(Control content, string title)
+    internal void Attach(WowComponent content, string title)
     {
         if (Content is not null) throw new InvalidOperationException("The AI region already has content.");
         Content = content;
@@ -48,7 +48,7 @@ public sealed class AiAssistantRegionViewModel : ReactiveObject
         Activate();
     }
 
-    internal void Detach(Control content)
+    internal void Detach(WowComponent content)
     {
         if (!ReferenceEquals(Content, content)) return;
         Hide();

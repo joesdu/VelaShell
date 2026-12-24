@@ -1,0 +1,592 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "TerminalSettingsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TerminalSettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-section-title">{FontDisplaySectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FontLabel}</text>
+          <text class="set-row-desc">{FontDesc}</text>
+        </div>
+        <div class="set-input-md">
+          <ArcInput Value={TerminalFont} Size={ArcControlSize.Small} OnChange={OnTerminalFontChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FontSizeLabel}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={TerminalFontSize}
+                          Min={8m}
+                          Max={72m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnTerminalFontSizeChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{LineHeightLabel}</text>
+          <text class="set-row-desc">{LineHeightDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={LineHeight}
+                          Min={0.8m}
+                          Max={2.0m}
+                          Step={0.1m}
+                          Precision={1}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnLineHeightChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{PaddingLabel}</text>
+          <text class="set-row-desc">{PaddingDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={Padding}
+                          Min={0m}
+                          Max={40m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnPaddingChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AutoOpenSftpLabel}</text>
+          <text class="set-row-desc">{AutoOpenSftpDesc}</text>
+        </div>
+        <ArcSwitch Checked={AutoOpenFileBrowser} Size={ArcControlSize.Small} OnChange={OnAutoOpenFileBrowserChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowLineTimestampLabel}</text>
+          <text class="set-row-desc">{ShowLineTimestampDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowLineTimestamp} Size={ArcControlSize.Small} OnChange={OnShowLineTimestampChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowLineTimestampMillisLabel}</text>
+          <text class="set-row-desc">{ShowLineTimestampMillisDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowLineTimestampMillis} Size={ArcControlSize.Small} OnChange={OnShowLineTimestampMillisChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowLineNumberLabel}</text>
+          <text class="set-row-desc">{ShowLineNumberDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowLineNumber} Size={ArcControlSize.Small} OnChange={OnShowLineNumberChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowFoldGuideLineLabel}</text>
+          <text class="set-row-desc">{ShowFoldGuideLineDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowFoldGuideLine} Size={ArcControlSize.Small} OnChange={OnShowFoldGuideLineChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowFoldMarkerLabel}</text>
+          <text class="set-row-desc">{ShowFoldMarkerDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowFoldMarker} Size={ArcControlSize.Small} OnChange={OnShowFoldMarkerChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{GutterBlankLabel}</text>
+          <text class="set-row-desc">{GutterBlankDesc}</text>
+        </div>
+        <ArcSwitch Checked={GutterBlank} Size={ArcControlSize.Small} OnChange={OnGutterBlankChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{TypeEncodingSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{TermTypeLabel}</text>
+          <text class="set-row-desc">{TermTypeDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsStringSelect Options={TerminalTypeOptions}
+                                Value={TerminalType}
+                                Size={ArcControlSize.Small}
+                                OnChange={OnTerminalTypeChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{OutputEncodingLabel}</text>
+          <text class="set-row-desc">{OutputEncodingDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsStringSelect Options={EncodingOptions}
+                                Value={TerminalEncoding}
+                                Size={ArcControlSize.Small}
+                                OnChange={OnTerminalEncodingChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{CursorSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CursorStyleLabel}</text>
+          <text class="set-row-desc">{CursorStyleDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={CursorStyleOptions}
+                               Value={CursorStyleIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnCursorStyleChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CursorBlinkLabel}</text>
+        </div>
+        <ArcSwitch Checked={CursorBlink} Size={ArcControlSize.Small} OnChange={OnCursorBlinkChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{BellSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{BellBehaviorLabel}</text>
+          <text class="set-row-desc">{BellBehaviorDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={BellModeOptions}
+                               Value={BellModeIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnBellModeChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{TabFlashAlertLabel}</text>
+          <text class="set-row-desc">{TabFlashAlertDesc}</text>
+        </div>
+        <ArcSwitch Checked={TabFlashAlert} Size={ArcControlSize.Small} OnChange={OnTabFlashAlertChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{RemoteClipboardLabel}</text>
+          <text class="set-row-desc">{RemoteClipboardDesc}</text>
+        </div>
+        <ArcSwitch Checked={AllowRemoteClipboardWrite} Size={ArcControlSize.Small} OnChange={OnAllowRemoteClipboardWriteChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{SessionsSectionTitle}</text>
+
+      <div class="set-field-block">
+        <text class="set-row-label">{StartupCommandLabel}</text>
+        <text class="set-row-desc">{StartupCommandDesc}</text>
+        <ArcInput Value={StartupCommand}
+                  Placeholder={StartupCommandPlaceholder}
+                  Size={ArcControlSize.Small}
+                  OnChange={OnStartupCommandChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ReportWorkingDirectoryLabel}</text>
+          <text class="set-row-desc">{ReportWorkingDirectoryDesc}</text>
+        </div>
+        <ArcSwitch Checked={ReportWorkingDirectory} Size={ArcControlSize.Small} OnChange={OnReportWorkingDirectoryChanged} />
+      </div>
+
+      <div class="set-field-block">
+        <text class="set-row-label">{ShellIntegrationLabel}</text>
+        <text class="set-row-desc">{ShellIntegrationDesc}</text>
+        <div class="set-snippet-head">
+          <text class="set-row-desc">bash</text>
+          <ArcButton Text={CopyLabel} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} Icon={ArcIconName.Copy} OnClick={HandleCopyBashIntegration} />
+        </div>
+        <ArcTextarea Value={ShellIntegrationBash} Rows={5} ReadOnly={true} />
+        <div class="set-snippet-head">
+          <text class="set-row-desc">zsh</text>
+          <ArcButton Text={CopyLabel} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} Icon={ArcIconName.Copy} OnClick={HandleCopyZshIntegration} />
+        </div>
+        <ArcTextarea Value={ShellIntegrationZsh} Rows={5} ReadOnly={true} />
+      </div>
+
+      <div class="set-sep" />
+
+      @if (HasLocalShells) {
+        <div class="set-sub-group">
+          <text class="set-section-title">{LocalShellSectionTitle}</text>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{DefaultLocalShellLabel}</text>
+              <text class="set-row-desc">{DefaultLocalShellDesc}</text>
+            </div>
+            <div class="set-select-lg">
+              <SettingsStringSelect Options={LocalShellOptions}
+                                    Value={SelectedLocalShellId}
+                                    Size={ArcControlSize.Small}
+                                    OnChange={OnSelectedLocalShellChanged} />
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{TabPlusActionLabel}</text>
+              <text class="set-row-desc">{TabPlusActionDesc}</text>
+            </div>
+            <div class="set-select-lg">
+              <SettingsIndexSelect Options={TabPlusActionOptions}
+                                   Value={TabPlusActionIndex}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={OnTabPlusActionChanged} />
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{LocalShellStartupDirLabel}</text>
+              <text class="set-row-desc">{LocalShellStartupDirDesc}</text>
+            </div>
+            <div class="set-inline-row">
+              <div class="set-input-lg">
+                <ArcInput Value={LocalShellStartupDirectory}
+                          Placeholder={HomePathPlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnLocalShellStartupDirChanged} />
+              </div>
+              <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseLocalShellStartupDir} />
+            </div>
+          </div>
+
+          @if (HasWsl) {
+            <div class="set-row">
+              <div class="set-row-info">
+                <text class="set-row-label">{WslStartupDirLabel}</text>
+                <text class="set-row-desc">{WslStartupDirDesc}</text>
+              </div>
+              <div class="set-input-lg">
+                <ArcInput Value={WslStartupDirectory}
+                          Placeholder="~"
+                          Size={ArcControlSize.Small}
+                          OnChange={OnWslStartupDirChanged} />
+              </div>
+            </div>
+          }
+
+          @if (HasElevatedLocalShells) {
+            <div class="set-row">
+              <div class="set-row-info">
+                <text class="set-row-label">{ShowElevatedShellsLabel}</text>
+                <text class="set-row-desc">{ShowElevatedShellsDesc}</text>
+              </div>
+              <ArcSwitch Checked={ShowElevatedLocalShells} Size={ArcControlSize.Small} OnChange={OnShowElevatedLocalShellsChanged} />
+            </div>
+          }
+
+          <div class="set-sep" />
+        </div>
+      }
+
+      <text class="set-section-title">{ScrollSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ScrollOnOutputLabel}</text>
+          <text class="set-row-desc">{ScrollOnOutputDesc}</text>
+        </div>
+        <ArcSwitch Checked={ScrollOnOutput} Size={ArcControlSize.Small} OnChange={OnScrollOnOutputChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ScrollOnKeystrokeLabel}</text>
+        </div>
+        <ArcSwitch Checked={ScrollOnKeystroke} Size={ArcControlSize.Small} OnChange={OnScrollOnKeystrokeChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AlternateScrollLabel}</text>
+          <text class="set-row-desc">{AlternateScrollDesc}</text>
+        </div>
+        <ArcSwitch Checked={AlternateScroll} Size={ArcControlSize.Small} OnChange={OnAlternateScrollChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ScrollbackLinesLabel}</text>
+          <text class="set-row-desc">{ScrollbackDesc}</text>
+        </div>
+        <div class="set-num-md">
+          <ArcNumberField Value={ScrollbackLines}
+                          Min={100m}
+                          Max={200000m}
+                          Step={1000m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnScrollbackLinesChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{SelectionSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CopyOnSelectLabel}</text>
+          <text class="set-row-desc">{CopyOnSelectDesc}</text>
+        </div>
+        <ArcSwitch Checked={CopyOnSelect} Size={ArcControlSize.Small} OnChange={OnCopyOnSelectChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{RightClickPasteLabel}</text>
+          <text class="set-row-desc">{RightClickPasteDesc}</text>
+        </div>
+        <ArcSwitch Checked={RightClickPaste} Size={ArcControlSize.Small} OnChange={OnRightClickPasteChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{TrimCopyWhitespaceLabel}</text>
+        </div>
+        <ArcSwitch Checked={TrimTrailingWhitespaceOnCopy} Size={ArcControlSize.Small} OnChange={OnTrimTrailingWhitespaceChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DoubleClickSelectWordLabel}</text>
+        </div>
+        <ArcSwitch Checked={DoubleClickSelectsWord} Size={ArcControlSize.Small} OnChange={OnDoubleClickSelectsWordChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{InputSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ConfirmMultilinePasteLabel}</text>
+          <text class="set-row-desc">{ConfirmMultilinePasteDesc}</text>
+        </div>
+        <ArcSwitch Checked={ConfirmMultilinePaste} Size={ArcControlSize.Small} OnChange={OnConfirmMultilinePasteChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DirectoryCompletionLabel}</text>
+          <text class="set-row-desc">{DirectoryCompletionDesc}</text>
+        </div>
+        <ArcSwitch Checked={DirectoryCompletion} Size={ArcControlSize.Small} OnChange={OnDirectoryCompletionChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ImeSupportLabel}</text>
+          <text class="set-row-desc">{ImeSupportDesc}</text>
+        </div>
+        <ArcSwitch Checked={ImeSupport} Size={ArcControlSize.Small} OnChange={OnImeSupportChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{LocalEchoLabel}</text>
+          <text class="set-row-desc">{LocalEchoDesc}</text>
+        </div>
+        <ArcSwitch Checked={LocalEcho} Size={ArcControlSize.Small} OnChange={OnLocalEchoChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CtrlCCopyLabel}</text>
+          <text class="set-row-desc">{CtrlCCopyDesc}</text>
+        </div>
+        <ArcSwitch Checked={CtrlCCopiesWhenSelected} Size={ArcControlSize.Small} OnChange={OnCtrlCCopiesChanged} />
+      </div>
+
+      @if (IsMacOSHost) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{MacOptionKeyLabel}</text>
+            <text class="set-row-desc">{MacOptionKeyDesc}</text>
+          </div>
+          <div class="set-select-md">
+            <SettingsIndexSelect Options={MacOptionKeyOptions}
+                                 Value={MacOptionKeyIndex}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={OnMacOptionKeyChanged} />
+          </div>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-sub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.set-snippet-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-inline-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.set-input-md {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.set-input-lg {
+  width: 190px;
+  flex-shrink: 0;
+}
+
+.set-select-md {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.set-select-lg {
+  width: 190px;
+  flex-shrink: 0;
+}
+
+.set-num-sm {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.set-num-md {
+  width: 124px;
+  flex-shrink: 0;
+}
+</style>

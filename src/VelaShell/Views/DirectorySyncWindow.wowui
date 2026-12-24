@@ -1,0 +1,595 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaDirectorySyncWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DirectorySyncWindow() {
+  return (
+    <div class="vela-sync-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.folder-sync"
+                         Title={WindowTitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController} />
+
+      <div class="vela-sync-options">
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{LocalDirLabel}</text>
+          <div class="vela-sync-field-grow">
+            <ArcInput Value={LocalPathText}
+                      Size={ArcControlSize.Small}
+                      Disabled={!CanEditOptions}
+                      OnChange={HandleLocalPathChanged} />
+          </div>
+          <ArcButton Text={BrowseLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Outline}
+                     Disabled={!CanEditOptions}
+                     OnClick={HandleBrowseLocal} />
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{RemoteDirLabel}</text>
+          <div class="vela-sync-field-grow">
+            <ArcInput Value={RemotePathText}
+                      Size={ArcControlSize.Small}
+                      Disabled={!CanEditOptions}
+                      OnChange={HandleRemotePathChanged} />
+          </div>
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{DirectionLabel}</text>
+          <div class="vela-sync-seg-group">
+            <button class="vela-sync-seg-btn"
+                    class:vela-sync-seg-active={IsDirectionToRemote}
+                    class:vela-sync-seg-disabled={!CanEditOptions}
+                    tabindex="0"
+                    onClick={() => HandleSetDirection("ToRemote")}>
+              <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionToRemote}>{DirToRemoteLabel}</text>
+            </button>
+            <button class="vela-sync-seg-btn"
+                    class:vela-sync-seg-active={IsDirectionToLocal}
+                    class:vela-sync-seg-disabled={!CanEditOptions}
+                    tabindex="0"
+                    onClick={() => HandleSetDirection("ToLocal")}>
+              <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionToLocal}>{DirToLocalLabel}</text>
+            </button>
+            <button class="vela-sync-seg-btn"
+                    class:vela-sync-seg-active={IsDirectionBoth}
+                    class:vela-sync-seg-disabled={!CanEditOptions}
+                    tabindex="0"
+                    onClick={() => HandleSetDirection("Both")}>
+              <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionBoth}>{DirBothLabel}</text>
+            </button>
+          </div>
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{ModeLabel}</text>
+          <div class="vela-sync-seg-group">
+            <ArcTooltip Text={ModeSyncTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-sync-seg-btn"
+                      class:vela-sync-seg-active={IsModeSynchronize}
+                      class:vela-sync-seg-disabled={!CanEditOptions}
+                      tabindex="0"
+                      onClick={() => HandleSetMode("Synchronize")}>
+                <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeSynchronize}>{ModeSyncLabel}</text>
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={ModeMirrorTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-sync-seg-btn"
+                      class:vela-sync-seg-active={IsModeMirror}
+                      class:vela-sync-seg-disabled={!CanEditOptions || !CanChooseMode}
+                      tabindex="0"
+                      onClick={() => HandleSetMode("Mirror")}>
+                <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeMirror}>{ModeMirrorLabel}</text>
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={ModeTimestampsTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-sync-seg-btn"
+                      class:vela-sync-seg-active={IsModeTimestamps}
+                      class:vela-sync-seg-disabled={!CanEditOptions || !CanChooseMode}
+                      tabindex="0"
+                      onClick={() => HandleSetMode("Timestamps")}>
+                <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeTimestamps}>{ModeTimestampsLabel}</text>
+              </button>
+            </ArcTooltip>
+          </div>
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{CriteriaLabel}</text>
+          <div class="vela-sync-checks">
+            <ArcCheckbox Checked={CompareByTime}
+                         Label={CriteriaTimeLabel}
+                         Size={ArcControlSize.Small}
+                         Disabled={!CanEditOptions || !CanChooseCriteria}
+                         OnChange={HandleCompareByTimeChanged} />
+            <ArcCheckbox Checked={CompareBySize}
+                         Label={CriteriaSizeLabel}
+                         Size={ArcControlSize.Small}
+                         Disabled={!CanEditOptions || !CanChooseCriteria}
+                         OnChange={HandleCompareBySizeChanged} />
+            <ArcTooltip Text={CriteriaChecksumTip} Placement={OverlayPlacement.Bottom}>
+              <ArcCheckbox Checked={CompareByChecksum}
+                           Label={CriteriaChecksumLabel}
+                           Size={ArcControlSize.Small}
+                           Disabled={!CanEditOptions}
+                           OnChange={HandleCompareByChecksumChanged} />
+            </ArcTooltip>
+          </div>
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{OptionsLabel}</text>
+          <div class="vela-sync-checks">
+            <ArcTooltip Text={DeleteExtraneousTip} Placement={OverlayPlacement.Bottom}>
+              <ArcCheckbox Checked={DeleteExtraneous}
+                           Label={DeleteExtraneousLabel}
+                           Size={ArcControlSize.Small}
+                           Disabled={!CanEditOptions || !CanDeleteExtraneous}
+                           OnChange={HandleDeleteExtraneousChanged} />
+            </ArcTooltip>
+            <ArcTooltip Text={ExistingOnlyTip} Placement={OverlayPlacement.Bottom}>
+              <ArcCheckbox Checked={ExistingOnly}
+                           Label={ExistingOnlyLabel}
+                           Size={ArcControlSize.Small}
+                           Disabled={!CanEditOptions}
+                           OnChange={HandleExistingOnlyChanged} />
+            </ArcTooltip>
+          </div>
+        </div>
+
+        <div class="vela-sync-opt-row">
+          <text class="vela-sync-label">{FileMaskLabel}</text>
+          <div class="vela-sync-field-grow">
+            <ArcTooltip Text={FileMaskTip} Placement={OverlayPlacement.Bottom}>
+              <ArcInput Value={FileMaskText}
+                        Placeholder={FileMaskPlaceholder}
+                        Size={ArcControlSize.Small}
+                        Disabled={!CanEditOptions}
+                        OnChange={HandleFileMaskChanged} />
+            </ArcTooltip>
+          </div>
+        </div>
+      </div>
+
+      <div class="vela-sync-col-head">
+        @if (!ShowWatchLog) {
+          <div class="vela-sync-w-check" />
+          <div class="vela-sync-w-action"><text class="vela-sync-col-text">{ColActionText}</text></div>
+          <div class="vela-sync-w-path"><text class="vela-sync-col-text">{ColPathText}</text></div>
+          <div class="vela-sync-w-detail"><text class="vela-sync-col-text">{ColLocalText}</text></div>
+          <div class="vela-sync-w-detail"><text class="vela-sync-col-text">{ColRemoteText}</text></div>
+        } @else {
+          <text class="vela-sync-col-text">{WatchLogHeaderText}</text>
+        }
+      </div>
+
+      <scroll-view class="vela-sync-scroll">
+        @if (ShowEmptyHint) {
+          <div class="vela-sync-empty-wrap">
+            <text class="vela-sync-empty-text">{EmptyHintText}</text>
+          </div>
+        } @else if (ShowWatchLog) {
+          <div class="vela-sync-rows">
+            @for (var entry in WatchLogItems; key: entry.Key) {
+              <div class="vela-sync-watch-row">
+                <text class="vela-sync-watch-line">{entry.Line}</text>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="vela-sync-rows">
+            @for (var row in PreviewItems; key: row.Key) {
+              <div class="vela-sync-row">
+                <div class="vela-sync-w-check">
+                  <ArcCheckbox Checked={row.Item.IsChecked}
+                               Size={ArcControlSize.Small}
+                               Disabled={!CanEditOptions}
+                               OnChange={(bool v) => HandleRowCheckedChanged(row.Item, v)} />
+                </div>
+                <div class="vela-sync-w-action">
+                  <LucideIcon IconKey={row.IconKey} Size={12d} Foreground={row.IconColor} />
+                  <text class="vela-sync-act-text" class:vela-sync-act-delete={row.Item.IsDelete}>{row.Item.KindText}</text>
+                </div>
+                <div class="vela-sync-w-path">
+                  <ArcTooltip Text={row.Item.Path} Placement={OverlayPlacement.Top}>
+                    <text class="vela-sync-c-path">{row.Item.Path}</text>
+                  </ArcTooltip>
+                </div>
+                <div class="vela-sync-w-detail">
+                  <text class="vela-sync-c-detail">{row.Item.LocalDetail}</text>
+                </div>
+                <div class="vela-sync-w-detail">
+                  <text class="vela-sync-c-detail">{row.Item.RemoteDetail}</text>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      @if (HasMessages) {
+        <div class="vela-sync-messages">
+          @if (!string.IsNullOrEmpty(SummaryText)) {
+            <text class="vela-sync-summary">{SummaryText}</text>
+          }
+          @if (!string.IsNullOrEmpty(NoteText)) {
+            <text class="vela-sync-note">{NoteText}</text>
+          }
+          @if (!string.IsNullOrEmpty(ErrorText)) {
+            <text class="vela-sync-error">{ErrorText}</text>
+          }
+        </div>
+      }
+
+      <div class="vela-sync-footer">
+        <div class="vela-sync-status-left">
+          @if (IsBusy) {
+            <div class="vela-sync-progress">
+              <ArcProgress Indeterminate={true} Size={ArcControlSize.Small} />
+            </div>
+          }
+          <text class="vela-sync-status-text">{StatusText}</text>
+        </div>
+        <div class="vela-sync-footer-actions">
+          @if (HasItems) {
+            <ArcButton Text={CheckAllLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanEditOptions}
+                       OnClick={HandleCheckAll} />
+            <ArcButton Text={CheckNoneLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanEditOptions}
+                       OnClick={HandleUncheckAll} />
+          }
+          @if (!IsBusy) {
+            <ArcTooltip Text={KeepUpToDateTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={IsWatching ? StopWatchingLabel : KeepUpToDateLabel}
+                         Size={ArcControlSize.Small}
+                         Variant={ArcButtonVariant.Outline}
+                         OnClick={HandleToggleWatch} />
+            </ArcTooltip>
+            <ArcButton Text={CompareLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanCompare}
+                       OnClick={HandleCompare} />
+            <button class="vela-sync-btn-accent"
+                    class:vela-sync-btn-disabled={!CanSynchronize}
+                    tabindex="0"
+                    onClick={HandleSynchronize}>
+              <LucideIcon IconKey="Icon.folder-sync" Size={13d} Foreground={AccentColor} />
+              <text class="vela-sync-btn-accent-text">{StartSyncLabel}</text>
+            </button>
+          } @else {
+            <ArcButton Text={CancelLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       OnClick={HandleCancel} />
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-sync-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Background};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-sync-options {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-sync-opt-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sync-label {
+  width: 108px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: {token.TextMuted};
+  margin: 0px 6px 0px 0px;
+}
+
+.vela-sync-field-grow {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-sync-seg-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.vela-sync-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0px 12px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-sync-seg-active {
+    background: {token.AccentSubtle};
+  }
+
+  &.vela-sync-seg-disabled {
+    opacity: 0.45;
+  }
+}
+
+.vela-sync-seg-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-sync-seg-text-active {
+    color: {token.Accent};
+    font-weight: {token.WeightSemibold};
+  }
+}
+
+.vela-sync-checks {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.vela-sync-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 14px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-sync-col-text {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-sync-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-sync-empty-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 32px;
+}
+
+.vela-sync-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+  max-width: 520px;
+}
+
+.vela-sync-rows {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.vela-sync-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 14px;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-sync-watch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 14px;
+}
+
+.vela-sync-watch-line {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-sync-w-check {
+  width: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.vela-sync-w-action {
+  width: 170px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0px 10px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-sync-act-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-sync-act-delete {
+    color: {token.Danger};
+  }
+}
+
+.vela-sync-w-path {
+  flex-grow: 1;
+  min-width: 0px;
+  padding: 0px 10px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-sync-c-path {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-sync-w-detail {
+  width: 210px;
+  flex-shrink: 0;
+  padding: 0px 10px 0px 0px;
+  overflow: hidden;
+}
+
+.vela-sync-c-detail {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-sync-messages {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 14px;
+  gap: 4px;
+  background: {token.Background};
+  flex-shrink: 0;
+}
+
+.vela-sync-summary {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-sync-note {
+  font-size: 11px;
+  color: {token.Warning};
+}
+
+.vela-sync-error {
+  font-size: 11px;
+  color: {token.Danger};
+}
+
+.vela-sync-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0px 14px;
+  gap: 12px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-sync-status-left,
+.vela-sync-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sync-status-left {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-sync-progress {
+  width: 54px;
+  flex-shrink: 0;
+}
+
+.vela-sync-status-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+  max-width: 440px;
+  overflow: hidden;
+}
+
+.vela-sync-btn-accent {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0px 10px;
+  gap: 6px;
+  background: {token.AccentSubtle};
+  border-width: 1px;
+  border-color: {token.Accent};
+  border-radius: {token.RadiusSM};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-sync-btn-accent-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-sync-btn-disabled {
+  opacity: 0.45;
+}
+</style>

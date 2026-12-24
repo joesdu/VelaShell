@@ -1,0 +1,151 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "ResourceMonitorView"
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ResourceMonitorView(
+  ResourceMonitorViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-resmon">
+      <div class="vela-resmon-header">
+        <text class="vela-resmon-host">{HostName}</text>
+      </div>
+
+      @if (!IsAvailable) {
+        <text class="vela-resmon-unavailable">{UnavailableText}</text>
+      } @else {
+        <div class="vela-resmon-body">
+          <div class="vela-resmon-metric">
+            <div class="vela-resmon-row">
+              <text class="vela-resmon-label">{CpuLabel}</text>
+              <text class="vela-resmon-value">{CpuText}</text>
+            </div>
+            <ArcProgress Value={CpuPercent}
+                         Max={100f}
+                         Status={CpuStatus}
+                         Size={ArcControlSize.Small} />
+          </div>
+
+          <div class="vela-resmon-metric">
+            <div class="vela-resmon-row">
+              <text class="vela-resmon-label">RAM</text>
+              <text class="vela-resmon-value">{RamText}</text>
+            </div>
+            <ArcProgress Value={RamPercent}
+                         Max={100f}
+                         Status={RamStatus}
+                         Size={ArcControlSize.Small} />
+          </div>
+
+          @for (var disk in DiskRows; key: disk.Key) {
+            <div class="vela-resmon-metric">
+              <div class="vela-resmon-row">
+                <text class="vela-resmon-label">{disk.Row.Label}</text>
+                <text class="vela-resmon-value">{disk.Row.Text}</text>
+              </div>
+              <ArcProgress Value={(float)disk.Row.Percent}
+                           Max={100f}
+                           Status={disk.Status}
+                           Size={ArcControlSize.Small} />
+            </div>
+          }
+
+          <div class="vela-resmon-info">
+            <div class="vela-resmon-row">
+              <text class="vela-resmon-info-label">{OsVersionLabel}</text>
+              <text class="vela-resmon-info-value">{OsVersion}</text>
+            </div>
+            <div class="vela-resmon-row">
+              <text class="vela-resmon-info-label">{KernelLabel}</text>
+              <text class="vela-resmon-info-value">{Kernel}</text>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-resmon {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  padding: 12px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+}
+
+.vela-resmon-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vela-resmon-host {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-resmon-unavailable {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-resmon-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vela-resmon-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-resmon-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-resmon-label {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-resmon-value {
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+}
+
+.vela-resmon-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0px 0px 0px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-resmon-info-label {
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-resmon-info-value {
+  font-size: 10px;
+  color: {token.Foreground};
+}
+</style>

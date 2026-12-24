@@ -1,7 +1,5 @@
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
-using Avalonia.Headless;
-using Avalonia.Threading;
 using NSubstitute;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -13,6 +11,7 @@ using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 using VelaShell.Docking;
 using VelaShell.Presentation.Services;
+using VelaShell.Services;
 using VelaShell.Terminal;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
@@ -756,17 +755,17 @@ public sealed partial class MainWindowSshFeatureTests
     private static async Task PassQueuedReconnectDeadlineAsync()
     {
         var sentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using IDisposable timer = DispatcherTimer.RunOnce(() => sentinel.TrySetResult(), TimeSpan.FromMilliseconds(1400));
+        using IDisposable timer = VelaUiDispatcher.RunOnce(TimeSpan.FromMilliseconds(1400), () => sentinel.TrySetResult());
         await sentinel.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static Task RunOnReconnectUiAsync(Func<Task> body) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(MainWindowSshFeatureTests).Assembly).RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             ISequencer previous = RxSchedulers.MainThreadScheduler;
             try
             {
-                RxSchedulers.MainThreadScheduler = new AvaloniaScheduler(Dispatcher.UIThread);
+                RxSchedulers.MainThreadScheduler = new SynchronizationContextSequencer(SynchronizationContext.Current!);
                 await body();
             }
             finally

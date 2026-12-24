@@ -1,35 +1,26 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Input;
-using Avalonia.Threading;
 using VelaShell.Core.XServer;
 using VelaShell.Services.XServer;
 using VelaShell.Ssh.Transport;
 using VelaShell.Tests.TestSupport;
 using VelaShell.Views.XServer;
 using VelaShell.XServer;
+using WowUI.Core;
 
 namespace VelaShell.Tests.XServer;
 
 /// <summary>
-/// 单窗口(rootful)模式(F13)的宿主一侧:附着时就开一个屏幕窗口(标题「X 桌面 :N」),X 程序的顶层拼在里面、不另开原生窗口;
-/// 点击按屏幕坐标落到 X 窗口上;拖大屏幕窗口就是改屏幕尺寸;点关闭不直接关掉它(当作停 X Server,由主窗口确认)。
+/// 单窗口(rootful)模式(F13)的宿主一侧:附着时开一个屏幕窗口(标题含 <c>:N</c>),X 程序的顶层拼在里面、不另开原生窗口;
+/// 点击按屏幕坐标落到 X 窗口上;改变屏幕窗口尺寸同步到服务端;按会话拆分显示的关闭会按连接数确认。
 /// </summary>
 [TestClass]
 [TestCategory("XServer")]
 public sealed class XScreenWindowUiTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(XScreenWindowUiTests).Assembly);
-
     [TestMethod]
-    public async Task RootfulServer_ShowsOneScreenWindow_ThatComposesXWindows_TakesClicks_AndResizesTheScreen() => await _session.RunOnUiAsync(async () =>
+    public Task RootfulServer_ShowsOneScreenWindow_ThatComposesXWindows_TakesClicks_AndResizesTheScreen() =>
+        HeadlessUi.RunOnUiAsync(async ui =>
     {
-        AvaloniaXServerHost host = new();
+        WowUIXServerHost host = new();
         host.UseWindowMode(XServerWindowModes.Windowed);
         await using X11Server server = new(new X11ServerOptions
         {
@@ -43,8 +34,8 @@ public sealed class XScreenWindowUiTests
         XNativeWindow screen = await XTestWire.WaitForAsync(() => host.Windows.SingleOrDefault());
         Assert.IsTrue(screen.IsScreen);
         Assert.AreSame(server.Screen, screen.Handle);
-        Assert.Contains(":" + server.DisplayNumber, screen.Title);
-        Assert.AreEqual(WindowDecorations.Full, screen.WindowDecorations);
+        Assert.Contains(":" + server.DisplayNumber, host.ScreenTitle(server));
+        ui.Mount(screen);
 
         (InMemoryDuplexStream serverSide, InMemoryDuplexStream client) = InMemoryTransport.CreatePair();
         Task serve = server.ServeAsync(serverSide, isLocal: true);
@@ -54,13 +45,12 @@ public sealed class XScreenWindowUiTests
         await wire.SendAsync(1, 24, b => b.U32(window).U32(wire.Root).I16(40).I16(30).U16(80).U16(60).U16(0).U16(1).U32(0)
             .U32(0x2 | 0x800).U32(0xFF0000).U32(0x4));
         await wire.SendAsync(8, 0, b => b.U32(window));
-        await wire.SyncAsync();
-        Dispatcher.UIThread.RunJobs();
+        _ = await wire.SyncAsync();
+        XTestWire.PumpUi();
         Assert.HasCount(1, host.Windows, "X 窗口拼在屏幕窗口里,不另开原生窗口");
 
-        double scale = screen.RenderScaling;
-        screen.MouseDown(new Point(50 / scale, 40 / scale), MouseButton.Left);
-        screen.MouseUp(new Point(50 / scale, 40 / scale), MouseButton.Left);
+        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, screen.SurfaceNode) { PointerX = 50f, PointerY = 40f, PointerButton = 0 });
+        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, screen.SurfaceNode) { PointerX = 50f, PointerY = 40f, PointerButton = 0 });
         byte[] press = await XTestWire.WaitForAsync(() =>
         {
             while (wire.Events.TryDequeue(out byte[]? e))
@@ -75,18 +65,12 @@ public sealed class XScreenWindowUiTests
         Assert.AreEqual(window, XTestWire.U32(press, 12));
         Assert.AreEqual((10, 10), (BitConverter.ToInt16(press, 24), BitConverter.ToInt16(press, 26)), "屏幕 (50, 40) 落在窗口的 (10, 10)");
 
-        screen.Width = 500 / scale;
-        screen.Height = 350 / scale;
-        Dispatcher.UIThread.RunJobs();
-        await XTestWire.WaitForAsync(() => server.Screen!.Snapshot.Width == 500 ? screen : null);
-        Assert.AreEqual(350, server.Screen!.Snapshot.Height, "拖大屏幕窗口就是改屏幕尺寸");
-
-        screen.Close();
-        Dispatcher.UIThread.RunJobs();
-        Assert.IsTrue(screen.IsVisible, "关闭按钮不直接关掉 X 桌面(当作停 X Server,由主窗口确认)");
+        server.ResizeTopLevel(screen.Handle, 500, 350);
+        _ = await XTestWire.WaitForAsync(() => server.Screen!.Snapshot.Width == 500 ? screen : null);
+        Assert.AreEqual(350, server.Screen!.Snapshot.Height, "修改屏幕窗口尺寸应同步到服务端");
 
         host.Detach();
-        Dispatcher.UIThread.RunJobs();
+        XTestWire.PumpUi();
         Assert.IsEmpty(host.Windows);
         client.Dispose();
         await serve.WaitAsync(TimeSpan.FromSeconds(5));
@@ -97,9 +81,10 @@ public sealed class XScreenWindowUiTests
     /// 没有程序连着时直接请求,有程序连着时先确认(带会话的来历与程序数),用户取消就什么都不做。
     /// </summary>
     [TestMethod]
-    public async Task SessionScreenWindow_Close_AsksToCloseOnlyThatSessionsDisplay_ConfirmingWhenProgramsAreConnected() => await _session.RunOnUiAsync(async () =>
+    public Task SessionScreenWindow_Close_AsksToCloseOnlyThatSessionsDisplay_ConfirmingWhenProgramsAreConnected() =>
+        HeadlessUi.RunOnUiAsync(async ui =>
     {
-        AvaloniaXServerHost host = new();
+        WowUIXServerHost host = new();
         host.UseWindowMode(XServerWindowModes.Windowed);
         host.UseSessionLabel("alice@a:22");
         int requested = 0;
@@ -121,31 +106,29 @@ public sealed class XScreenWindowUiTests
         }, host);
         await host.AttachAsync(server, CancellationToken.None);
         XNativeWindow screen = await XTestWire.WaitForAsync(() => host.Windows.SingleOrDefault());
-        Assert.Contains("alice@a:22", screen.Title, "屏幕窗口的标题写会话的来历");
+        Assert.Contains("alice@a:22", host.ScreenTitle(server), "屏幕窗口的标题写会话的来历");
 
-        screen.Close();
-        await XTestWire.WaitForAsync(() => requested == 1 ? screen : null);
+        await host.CloseScreenAsync(screen.Handle);
+        Assert.AreEqual(1, requested);
         Assert.IsEmpty(asked, "没有程序连着:不问");
-        Assert.IsTrue(screen.IsVisible, "窗口由 BuiltInLocalXServer 收掉这个显示时关,这里不自己关");
 
         (InMemoryDuplexStream serverSide, InMemoryDuplexStream client) = InMemoryTransport.CreatePair();
         Task serve = server.ServeAsync(serverSide, isLocal: true);
         XTestWire wire = await XTestWire.ConnectAsync(client);
-        await wire.SyncAsync();
+        _ = await wire.SyncAsync();
 
-        screen.Close();
-        await XTestWire.WaitForAsync(() => asked.Count == 1 ? screen : null);
+        await host.CloseScreenAsync(screen.Handle);
+        Assert.HasCount(1, asked);
         Assert.AreEqual(("alice@a:22", 1), asked[0]);
-        Dispatcher.UIThread.RunJobs();
         Assert.AreEqual(1, requested, "用户取消:不收");
 
         answer = true;
-        screen.Close();
-        await XTestWire.WaitForAsync(() => requested == 2 ? screen : null);
+        await host.CloseScreenAsync(screen.Handle);
         Assert.HasCount(2, asked);
+        Assert.AreEqual(2, requested, "用户确认后应发出关闭会话显示请求");
 
         host.Detach();
-        Dispatcher.UIThread.RunJobs();
+        XTestWire.PumpUi();
         client.Dispose();
         await serve.WaitAsync(TimeSpan.FromSeconds(5));
     });

@@ -1,13 +1,13 @@
-using Avalonia;
-using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using VelaShell.Terminal.Emulation;
+using WowUI.Core;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
 
 namespace VelaShell.Terminal.Rendering;
 
 /// <summary>
 /// Unicode 制表符（Box Drawing，<c>U+2500–U+257F</c>）与方块元素（Block Elements，<c>U+2580–U+259F</c>）的
-/// 内置几何绘制。
+/// 内置几何矢量构建（输出 WowUI <see cref="VectorPath" /> / <see cref="VectorPathLayer" />）。
 /// <para>
 /// 这些字符如果直接交给字体光栅化，会受字体自身包围盒、行高倍数（<c>LineHeight</c>）、回退字体差异
 /// 与分数 DPI 抗锯齿影响，在相邻单元格之间产生断点或暗色横缝（例如 Copilot CLI / Claude Code 输入框的
@@ -175,38 +175,64 @@ internal static class TerminalGeometryGlyphs
     /// <summary>该码位是否由内置几何路径绘制（Box Drawing 与 Block Elements）。</summary>
     public static bool IsSupported(int rune) => (uint)(rune - 0x2500) <= (0x259F - 0x2500);
 
-    /// <summary>在已对齐设备像素的单元格矩形 <paramref name="cell" /> 内几何绘制该字符。</summary>
+    /// <summary>直接把单个几何字符绘制到 <see cref="DisplayList" />（用于独立测试或覆盖绘制）。</summary>
     public static void Draw(
-        DrawingContext context,
-        Rect cell,
+        DisplayList displayList,
+        LayoutRect cell,
         DevicePixelGrid pixels,
         int rune,
-        Rgba foreground,
-        Func<Rgba, ImmutableSolidColorBrush> brushFor)
+        Rgba foreground)
     {
-        if (cell.Width <= 0 || cell.Height <= 0)
+        if (cell.Width <= 0f || cell.Height <= 0f)
+        {
+            return;
+        }
+        var layers = new List<VectorPathLayer>(1);
+        AppendLayers(layers, new(0f, 0f, cell.Width, cell.Height), cell.Width, cell.Height, pixels, rune, foreground);
+        for (int i = 0; i < layers.Count; i++)
+        {
+            VectorPathLayer layer = layers[i];
+            displayList.DrawPath(cell, in layer);
+        }
+    }
+
+    /// <summary>
+    /// 在指定 viewBox 坐标系内的 <paramref name="cell" /> 矩形中，为给定制表符或方块字符生成
+    /// 一个或多个 <see cref="VectorPathLayer" /> 并追加到 <paramref name="sink" />。
+    /// </summary>
+    public static void AppendLayers(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
+        DevicePixelGrid pixels,
+        int rune,
+        Rgba foreground)
+    {
+        if (cell.Width <= 0f || cell.Height <= 0f)
         {
             return;
         }
         if (rune >= 0x2580)
         {
-            DrawBlockElement(context, cell, pixels, rune, foreground, brushFor);
+            AppendBlockElement(sink, cell, viewBoxWidth, viewBoxHeight, pixels, rune, foreground);
         }
         else
         {
-            DrawBoxDrawing(context, cell, pixels, rune, brushFor(foreground));
+            AppendBoxDrawing(sink, cell, viewBoxWidth, viewBoxHeight, pixels, rune, foreground);
         }
     }
 
     // ---- Block Elements (U+2580–U+259F) -------------------------------------
 
-    private static void DrawBlockElement(
-        DrawingContext context,
-        Rect cell,
+    private static void AppendBlockElement(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         DevicePixelGrid pixels,
         int rune,
-        Rgba foreground,
-        Func<Rgba, ImmutableSolidColorBrush> brushFor)
+        Rgba foreground)
     {
         double scale = pixels.Scale;
         double px = 1.0 / scale;
@@ -220,81 +246,88 @@ internal static class TerminalGeometryGlyphs
             // ░ / ▒ / ▓:25% / 50% / 75% 前景透明度铺满整格，跨 DPI 无摩尔纹。
             int weight = rune - 0x2590; // 1, 2, 3
             byte alpha = (byte)((foreground.A * weight + 2) / 4);
-            context.FillRectangle(brushFor(new(alpha, foreground.R, foreground.G, foreground.B)), cell);
+            Rgba shade = new(alpha, foreground.R, foreground.G, foreground.B);
+            VectorPathBuilder sb = VectorPath.CreateBuilder(5);
+            AddRect(sb, cell.X, cell.Y, cell.Right, cell.Bottom);
+            EmitFill(sink, sb, viewBoxWidth, viewBoxHeight, shade);
             return;
         }
 
-        ImmutableSolidColorBrush brush = brushFor(foreground);
+        VectorPathBuilder builder = VectorPath.CreateBuilder(16);
         if (rune >= 0x2596)
         {
             byte mask = QuadrantMasks[rune - 0x2596];
             if ((mask & 0b0001) != 0)
             {
-                FillPx(context, brush, cell, px, 0, 0, midX, midY);
+                AddPxRect(builder, cell, px, 0, 0, midX, midY);
             }
             if ((mask & 0b0010) != 0)
             {
-                FillPx(context, brush, cell, px, midX, 0, wPx, midY);
+                AddPxRect(builder, cell, px, midX, 0, wPx, midY);
             }
             if ((mask & 0b0100) != 0)
             {
-                FillPx(context, brush, cell, px, 0, midY, midX, hPx);
+                AddPxRect(builder, cell, px, 0, midY, midX, hPx);
             }
             if ((mask & 0b1000) != 0)
             {
-                FillPx(context, brush, cell, px, midX, midY, wPx, hPx);
+                AddPxRect(builder, cell, px, midX, midY, wPx, hPx);
             }
+            EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
             return;
         }
 
         switch (rune)
         {
             case 0x2580: // ▀ 上半格
-                FillPx(context, brush, cell, px, 0, 0, wPx, midY);
+                AddPxRect(builder, cell, px, 0, 0, wPx, midY);
                 break;
             case >= 0x2581 and <= 0x2587: // ▁..▇ 下 1/8..7/8 格
                 {
                     int eighths = rune - 0x2580;
                     int h = Math.Clamp((int)Math.Round(hPx * eighths / 8.0), 1, hPx);
-                    // ▄ (4/8) 固定落在 hPx - midY，与 ▀ (0..midY) 和 ╻/╹ 共享同一中线。
+                    // ▄ (4/8) 固定落在 midY..hPx，与 ▀ (0..midY) 和 ╻/╹ 共享同一中线。
                     int y0 = eighths == 4 ? midY : hPx - h;
-                    FillPx(context, brush, cell, px, 0, y0, wPx, hPx);
+                    AddPxRect(builder, cell, px, 0, y0, wPx, hPx);
                     break;
                 }
             case 0x2588: // █ 满格
-                context.FillRectangle(brush, cell);
+                AddRect(builder, cell.X, cell.Y, cell.Right, cell.Bottom);
                 break;
             case >= 0x2589 and <= 0x258F: // ▉..▏ 左 7/8..1/8 格
                 {
                     int eighths = 0x2590 - rune;
                     int w = Math.Clamp((int)Math.Round(wPx * eighths / 8.0), 1, wPx);
                     int x1 = eighths == 4 ? midX : w;
-                    FillPx(context, brush, cell, px, 0, 0, x1, hPx);
+                    AddPxRect(builder, cell, px, 0, 0, x1, hPx);
                     break;
                 }
             case 0x2590: // ▐ 右半格
-                FillPx(context, brush, cell, px, midX, 0, wPx, hPx);
+                AddPxRect(builder, cell, px, midX, 0, wPx, hPx);
                 break;
             case 0x2594: // ▔ 上 1/8 格
-                FillPx(context, brush, cell, px, 0, 0, wPx, Math.Max(1, (int)Math.Round(hPx / 8.0)));
+                AddPxRect(builder, cell, px, 0, 0, wPx, Math.Max(1, (int)Math.Round(hPx / 8.0)));
                 break;
             case 0x2595: // ▕ 右 1/8 格
                 {
                     int w = Math.Max(1, (int)Math.Round(wPx / 8.0));
-                    FillPx(context, brush, cell, px, wPx - w, 0, wPx, hPx);
+                    AddPxRect(builder, cell, px, wPx - w, 0, wPx, hPx);
                     break;
                 }
         }
+        EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
     }
 
     // ---- Box Drawing (U+2500–U+257F) ----------------------------------------
 
-    private static void DrawBoxDrawing(
-        DrawingContext context,
-        Rect cell,
+    private static void AppendBoxDrawing(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         DevicePixelGrid pixels,
         int rune,
-        ImmutableSolidColorBrush brush)
+        Rgba foreground)
     {
         double scale = pixels.Scale;
         double px = 1.0 / scale;
@@ -334,7 +367,10 @@ internal static class TerminalGeometryGlyphs
         byte encoded = BoxArms[rune - 0x2500];
         if (encoded == 0)
         {
-            DrawSpecialBoxDrawing(context, cell, px, wPx, hPx, lightPx, heavyPx, lightX0, lightX1, lightY0, lightY1, heavyX0, heavyX1, heavyY0, heavyY1, rune, brush);
+            AppendSpecialBoxDrawing(
+                sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, hPx,
+                lightPx, lightX0, lightX1, lightY0, lightY1,
+                heavyX0, heavyX1, heavyY0, heavyY1, rune, foreground);
             return;
         }
 
@@ -346,11 +382,12 @@ internal static class TerminalGeometryGlyphs
         bool hasHoriz = left != None || right != None;
         bool hasVert = up != None || down != None;
 
-        // 用于单线/粗线交汇的垂直、水平中心区间，保证不同粗细相交时角落闭合、不留缺口。
         int vertBandX0 = (up == Heavy || down == Heavy) ? heavyX0 : lightX0;
         int vertBandX1 = (up == Heavy || down == Heavy) ? heavyX1 : lightX1;
         int horizBandY0 = (left == Heavy || right == Heavy) ? heavyY0 : lightY0;
         int horizBandY1 = (left == Heavy || right == Heavy) ? heavyY1 : lightY1;
+
+        VectorPathBuilder builder = VectorPath.CreateBuilder(24);
 
         // ---- 左臂 ----
         if (left == Double)
@@ -363,8 +400,8 @@ internal static class TerminalGeometryGlyphs
                 : right == Double ? midX
                 : up == Double ? dblXRight1
                 : hasVert ? lightX1 : midX;
-            FillPx(context, brush, cell, px, 0, dblYTop0, topEnd, dblYTop1);
-            FillPx(context, brush, cell, px, 0, dblYBot0, botEnd, dblYBot1);
+            AddPxRect(builder, cell, px, 0, dblYTop0, topEnd, dblYTop1);
+            AddPxRect(builder, cell, px, 0, dblYBot0, botEnd, dblYBot1);
         }
         else if (left != None)
         {
@@ -384,7 +421,7 @@ internal static class TerminalGeometryGlyphs
             {
                 x1 = midX;
             }
-            FillPx(context, brush, cell, px, 0, y0, x1, y1);
+            AddPxRect(builder, cell, px, 0, y0, x1, y1);
         }
 
         // ---- 右臂 ----
@@ -398,8 +435,8 @@ internal static class TerminalGeometryGlyphs
                 : left == Double ? midX
                 : up == Double ? dblXLeft0
                 : hasVert ? lightX0 : midX;
-            FillPx(context, brush, cell, px, topStart, dblYTop0, wPx, dblYTop1);
-            FillPx(context, brush, cell, px, botStart, dblYBot0, wPx, dblYBot1);
+            AddPxRect(builder, cell, px, topStart, dblYTop0, wPx, dblYTop1);
+            AddPxRect(builder, cell, px, botStart, dblYBot0, wPx, dblYBot1);
         }
         else if (right != None)
         {
@@ -419,7 +456,7 @@ internal static class TerminalGeometryGlyphs
             {
                 x0 = midX;
             }
-            FillPx(context, brush, cell, px, x0, y0, wPx, y1);
+            AddPxRect(builder, cell, px, x0, y0, wPx, y1);
         }
 
         // ---- 上臂 ----
@@ -433,8 +470,8 @@ internal static class TerminalGeometryGlyphs
                 : down == Double ? midY
                 : left == Double ? dblYBot1
                 : hasHoriz ? lightY1 : midY;
-            FillPx(context, brush, cell, px, dblXLeft0, 0, dblXLeft1, leftEnd);
-            FillPx(context, brush, cell, px, dblXRight0, 0, dblXRight1, rightEnd);
+            AddPxRect(builder, cell, px, dblXLeft0, 0, dblXLeft1, leftEnd);
+            AddPxRect(builder, cell, px, dblXRight0, 0, dblXRight1, rightEnd);
         }
         else if (up != None)
         {
@@ -455,7 +492,7 @@ internal static class TerminalGeometryGlyphs
                 // 独立的半竖线 ╵ / ╹ 停在 midY，与同行的上半块 ▀ 底边像素级平齐。
                 y1 = midY;
             }
-            FillPx(context, brush, cell, px, x0, 0, x1, y1);
+            AddPxRect(builder, cell, px, x0, 0, x1, y1);
         }
 
         // ---- 下臂 ----
@@ -469,8 +506,8 @@ internal static class TerminalGeometryGlyphs
                 : up == Double ? midY
                 : left == Double ? dblYTop0
                 : hasHoriz ? lightY0 : midY;
-            FillPx(context, brush, cell, px, dblXLeft0, leftStart, dblXLeft1, hPx);
-            FillPx(context, brush, cell, px, dblXRight0, rightStart, dblXRight1, hPx);
+            AddPxRect(builder, cell, px, dblXLeft0, leftStart, dblXLeft1, hPx);
+            AddPxRect(builder, cell, px, dblXRight0, rightStart, dblXRight1, hPx);
         }
         else if (down != None)
         {
@@ -491,18 +528,21 @@ internal static class TerminalGeometryGlyphs
                 // 独立的半竖线 ╷ / ╻ 从 midY 起笔，与同行的下半块 ▄ 顶边像素级平齐。
                 y0 = midY;
             }
-            FillPx(context, brush, cell, px, x0, y0, x1, hPx);
+            AddPxRect(builder, cell, px, x0, y0, x1, hPx);
         }
+
+        EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
     }
 
-    private static void DrawSpecialBoxDrawing(
-        DrawingContext context,
-        Rect cell,
+    private static void AppendSpecialBoxDrawing(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         double px,
         int wPx,
         int hPx,
         int lightPx,
-        int heavyPx,
         int lightX0,
         int lightX1,
         int lightY0,
@@ -512,90 +552,84 @@ internal static class TerminalGeometryGlyphs
         int heavyY0,
         int heavyY1,
         int rune,
-        ImmutableSolidColorBrush brush)
+        Rgba foreground)
     {
         switch (rune)
         {
-            // 虚线（2 / 3 / 4 段）：左右或上下各留 0.2 周期空隙，跨单元格拼接时虚线节律均匀。
-            case 0x2504: DrawHorizontalDashes(context, cell, px, wPx, lightY0, lightY1, 3, brush); break; // ┄
-            case 0x2505: DrawHorizontalDashes(context, cell, px, wPx, heavyY0, heavyY1, 3, brush); break; // ┅
-            case 0x2506: DrawVerticalDashes(context, cell, px, hPx, lightX0, lightX1, 3, brush); break;   // ┆
-            case 0x2507: DrawVerticalDashes(context, cell, px, hPx, heavyX0, heavyX1, 3, brush); break;   // ┇
-            case 0x2508: DrawHorizontalDashes(context, cell, px, wPx, lightY0, lightY1, 4, brush); break; // ┈
-            case 0x2509: DrawHorizontalDashes(context, cell, px, wPx, heavyY0, heavyY1, 4, brush); break; // ┉
-            case 0x250A: DrawVerticalDashes(context, cell, px, hPx, lightX0, lightX1, 4, brush); break;   // ┊
-            case 0x250B: DrawVerticalDashes(context, cell, px, hPx, heavyX0, heavyX1, 4, brush); break;   // ┋
-            case 0x254C: DrawHorizontalDashes(context, cell, px, wPx, lightY0, lightY1, 2, brush); break; // ╌
-            case 0x254D: DrawHorizontalDashes(context, cell, px, wPx, heavyY0, heavyY1, 2, brush); break; // ╍
-            case 0x254E: DrawVerticalDashes(context, cell, px, hPx, lightX0, lightX1, 2, brush); break;   // ╎
-            case 0x254F: DrawVerticalDashes(context, cell, px, hPx, heavyX0, heavyX1, 2, brush); break;   // ╏
+            case 0x2504: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, lightY0, lightY1, 3, foreground); break;
+            case 0x2505: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, heavyY0, heavyY1, 3, foreground); break;
+            case 0x2506: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, lightX0, lightX1, 3, foreground); break;
+            case 0x2507: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, heavyX0, heavyX1, 3, foreground); break;
+            case 0x2508: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, lightY0, lightY1, 4, foreground); break;
+            case 0x2509: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, heavyY0, heavyY1, 4, foreground); break;
+            case 0x250A: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, lightX0, lightX1, 4, foreground); break;
+            case 0x250B: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, heavyX0, heavyX1, 4, foreground); break;
+            case 0x254C: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, lightY0, lightY1, 2, foreground); break;
+            case 0x254D: EmitHorizontalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, wPx, heavyY0, heavyY1, 2, foreground); break;
+            case 0x254E: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, lightX0, lightX1, 2, foreground); break;
+            case 0x254F: EmitVerticalDashes(sink, cell, viewBoxWidth, viewBoxHeight, px, hPx, heavyX0, heavyX1, 2, foreground); break;
 
-            // 圆角 ╭ ╮ ╯ ╰：端点对齐邻格 ─ 与 │ 的像素中心线，圆弧半径受限于较短半边。
             case >= 0x256D and <= 0x2570:
-                DrawRoundedCorner(context, cell, px, lightPx, lightX0, lightX1, lightY0, lightY1, rune, brush);
+                AppendRoundedCorner(sink, cell, viewBoxWidth, viewBoxHeight, px, lightPx, lightX0, lightX1, lightY0, lightY1, rune, foreground);
                 break;
 
-            // 对角线 ╱ ╲ ╳：裁剪在单元格内，防止线帽越出格界。
             case >= 0x2571 and <= 0x2573:
-                {
-                    var pen = new ImmutablePen(brush, lightPx * px);
-                    using (context.PushClip(cell))
-                    {
-                        if (rune is 0x2571 or 0x2573)
-                        {
-                            context.DrawLine(pen, new(cell.Right, cell.Top), new(cell.Left, cell.Bottom));
-                        }
-                        if (rune is 0x2572 or 0x2573)
-                        {
-                            context.DrawLine(pen, new(cell.Left, cell.Top), new(cell.Right, cell.Bottom));
-                        }
-                    }
-                    break;
-                }
+                AppendDiagonals(sink, cell, viewBoxWidth, viewBoxHeight, (float)(lightPx * px), rune, foreground);
+                break;
         }
     }
 
-    private static void DrawHorizontalDashes(
-        DrawingContext context,
-        Rect cell,
+    private static void EmitHorizontalDashes(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         double px,
         int wPx,
         int y0,
         int y1,
         int count,
-        ImmutableSolidColorBrush brush)
+        Rgba foreground)
     {
+        VectorPathBuilder builder = VectorPath.CreateBuilder(count * 5);
         double period = (double)wPx / count;
         for (int i = 0; i < count; i++)
         {
             int x0 = (int)Math.Floor((i + 0.2) * period);
             int x1 = Math.Max(x0 + 1, (int)Math.Ceiling((i + 0.8) * period));
-            FillPx(context, brush, cell, px, Math.Clamp(x0, 0, wPx), y0, Math.Clamp(x1, 0, wPx), y1);
+            AddPxRect(builder, cell, px, Math.Clamp(x0, 0, wPx), y0, Math.Clamp(x1, 0, wPx), y1);
         }
+        EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
     }
 
-    private static void DrawVerticalDashes(
-        DrawingContext context,
-        Rect cell,
+    private static void EmitVerticalDashes(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         double px,
         int hPx,
         int x0,
         int x1,
         int count,
-        ImmutableSolidColorBrush brush)
+        Rgba foreground)
     {
+        VectorPathBuilder builder = VectorPath.CreateBuilder(count * 5);
         double period = (double)hPx / count;
         for (int i = 0; i < count; i++)
         {
             int y0 = (int)Math.Floor((i + 0.2) * period);
             int y1 = Math.Max(y0 + 1, (int)Math.Ceiling((i + 0.8) * period));
-            FillPx(context, brush, cell, px, x0, Math.Clamp(y0, 0, hPx), x1, Math.Clamp(y1, 0, hPx));
+            AddPxRect(builder, cell, px, x0, Math.Clamp(y0, 0, hPx), x1, Math.Clamp(y1, 0, hPx));
         }
+        EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
     }
 
-    private static void DrawRoundedCorner(
-        DrawingContext context,
-        Rect cell,
+    private static void AppendRoundedCorner(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
         double px,
         int lightPx,
         int lightX0,
@@ -603,43 +637,96 @@ internal static class TerminalGeometryGlyphs
         int lightY0,
         int lightY1,
         int rune,
-        ImmutableSolidColorBrush brush)
+        Rgba foreground)
     {
-        double cx = cell.Left + (lightX0 + lightX1) * 0.5 * px;
-        double cy = cell.Top + (lightY0 + lightY1) * 0.5 * px;
+        double cx = cell.X + (lightX0 + lightX1) * 0.5 * px;
+        double cy = cell.Y + (lightY0 + lightY1) * 0.5 * px;
         bool goRight = rune is 0x256D or 0x2570;
         bool goDown = rune is 0x256D or 0x256E;
 
-        double hEnd = goRight ? cell.Right : cell.Left;
-        double vEnd = goDown ? cell.Bottom : cell.Top;
+        double hEnd = goRight ? cell.Right : cell.X;
+        double vEnd = goDown ? cell.Bottom : cell.Y;
         double r = Math.Min(Math.Abs(hEnd - cx), Math.Abs(vEnd - cy));
 
         double arcStartX = cx + (goRight ? r : -r);
         double arcEndY = cy + (goDown ? r : -r);
 
-        var geometry = new StreamGeometry();
-        using (StreamGeometryContext g = geometry.Open())
+        VectorPathBuilder builder = VectorPath.CreateBuilder(4);
+        builder.MoveTo((float)hEnd, (float)cy);
+        if (Math.Abs(hEnd - arcStartX) > 1e-6)
         {
-            g.BeginFigure(new(hEnd, cy), isFilled: false);
-            if (Math.Abs(hEnd - arcStartX) > 1e-6)
-            {
-                g.LineTo(new(arcStartX, cy));
-            }
-            g.QuadraticBezierTo(new(cx, cy), new(cx, arcEndY));
-            if (Math.Abs(vEnd - arcEndY) > 1e-6)
-            {
-                g.LineTo(new(cx, vEnd));
-            }
-            g.EndFigure(isClosed: false);
+            builder.LineTo((float)arcStartX, (float)cy);
+        }
+        builder.QuadTo((float)cx, (float)cy, (float)cx, (float)arcEndY);
+        if (Math.Abs(vEnd - arcEndY) > 1e-6)
+        {
+            builder.LineTo((float)cx, (float)vEnd);
         }
 
-        context.DrawGeometry(null, new ImmutablePen(brush, lightPx * px), geometry);
+        VectorPath path = builder.Build();
+        if (path.VerbCount > 0)
+        {
+            sink.Add(new VectorPathLayer(
+                path,
+                ViewBoxWidth: viewBoxWidth,
+                ViewBoxHeight: viewBoxHeight,
+                FillRgba: 0u,
+                UseCurrentColorForFill: false,
+                StrokeRgba: foreground.Packed,
+                UseCurrentColorForStroke: false,
+                StrokeWidth: (float)(lightPx * px),
+                StrokeCap: VectorStrokeCap.Butt,
+                StrokeJoin: VectorStrokeJoin.Miter));
+        }
     }
 
-    private static void FillPx(
-        DrawingContext context,
-        IBrush brush,
-        Rect cell,
+    private static void AppendDiagonals(
+        List<VectorPathLayer> sink,
+        LayoutRect cell,
+        float viewBoxWidth,
+        float viewBoxHeight,
+        float thickness,
+        int rune,
+        Rgba foreground)
+    {
+        // 用精确裁剪在单元格边界内的六边形多边形填充对角线，避免线帽越出格界且无需额外裁剪栈。
+        float x0 = cell.X;
+        float y0 = cell.Y;
+        float x1 = cell.Right;
+        float y1 = cell.Bottom;
+        float w = cell.Width;
+        float h = cell.Height;
+        float len = MathF.Sqrt(w * w + h * h);
+        float dx = MathF.Min(w, thickness * len / (2f * MathF.Max(1e-4f, h)));
+        float dy = MathF.Min(h, thickness * len / (2f * MathF.Max(1e-4f, w)));
+
+        VectorPathBuilder builder = VectorPath.CreateBuilder(14);
+        if (rune is 0x2571 or 0x2573) // ╱: (x1, y0) -> (x0, y1)
+        {
+            builder.MoveTo(x1 - dx, y0)
+                   .LineTo(x1, y0)
+                   .LineTo(x1, y0 + dy)
+                   .LineTo(x0 + dx, y1)
+                   .LineTo(x0, y1)
+                   .LineTo(x0, y1 - dy)
+                   .Close();
+        }
+        if (rune is 0x2572 or 0x2573) // ╲: (x0, y0) -> (x1, y1)
+        {
+            builder.MoveTo(x0, y0 + dy)
+                   .LineTo(x0, y0)
+                   .LineTo(x0 + dx, y0)
+                   .LineTo(x1, y1 - dy)
+                   .LineTo(x1, y1)
+                   .LineTo(x1 - dx, y1)
+                   .Close();
+        }
+        EmitFill(sink, builder, viewBoxWidth, viewBoxHeight, foreground);
+    }
+
+    private static void AddPxRect(
+        VectorPathBuilder builder,
+        LayoutRect cell,
         double px,
         int x0,
         int y0,
@@ -650,7 +737,47 @@ internal static class TerminalGeometryGlyphs
         {
             return;
         }
-        context.FillRectangle(brush, new(cell.Left + x0 * px, cell.Top + y0 * px, (x1 - x0) * px, (y1 - y0) * px));
+        float left = (float)(cell.X + x0 * px);
+        float top = (float)(cell.Y + y0 * px);
+        float right = (float)(cell.X + x1 * px);
+        float bottom = (float)(cell.Y + y1 * px);
+        AddRect(builder, left, top, right, bottom);
+    }
+
+    private static void AddRect(VectorPathBuilder builder, float left, float top, float right, float bottom)
+    {
+        if (right <= left || bottom <= top)
+        {
+            return;
+        }
+        builder.MoveTo(left, top)
+               .LineTo(right, top)
+               .LineTo(right, bottom)
+               .LineTo(left, bottom)
+               .Close();
+    }
+
+    private static void EmitFill(
+        List<VectorPathLayer> sink,
+        VectorPathBuilder builder,
+        float viewBoxWidth,
+        float viewBoxHeight,
+        Rgba color)
+    {
+        VectorPath path = builder.Build();
+        if (path.VerbCount > 0)
+        {
+            sink.Add(new VectorPathLayer(
+                path,
+                ViewBoxWidth: viewBoxWidth,
+                ViewBoxHeight: viewBoxHeight,
+                FillRgba: color.Packed,
+                UseCurrentColorForFill: false,
+                StrokeRgba: 0u,
+                UseCurrentColorForStroke: false,
+                StrokeWidth: 0f,
+                FillRule: VectorFillRule.NonZero));
+        }
     }
 
     private static byte Pack(byte left, byte right, byte up, byte down) =>

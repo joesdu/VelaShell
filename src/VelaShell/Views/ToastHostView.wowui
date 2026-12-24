@@ -1,0 +1,138 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "ToastHostView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ToastHostView(
+  ToastHostViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-toast-host">
+      @if (HasVisibleToasts) {
+        <div class="vela-toast-stack">
+          @for (var row in ToastRows; key: row.Key) {
+            <div class="vela-toast-card" style:font-family={ChromeTheme.UiFontFamily.Value}>
+              <div class="vela-toast-stripe" style:background={row.Stripe} />
+              <text class="vela-toast-message" style:font-size={ChromeTheme.FontSize11}>{row.Message}</text>
+              @if (row.Toast.HasAction) {
+                <button class="vela-toast-action" tabindex="0" onClick={() => InvokeToast(row.Toast)}>
+                  <text class="vela-toast-label" style:font-size={ChromeTheme.FontSize11}>{row.Toast.ActionLabel ?? string.Empty}</text>
+                </button>
+              }
+              <ArcTooltip Text={DismissTip} Placement={OverlayPlacement.Top}>
+                <button class="vela-toast-dismiss" tabindex="0" onClick={() => DismissToast(row.Toast)}>
+                  <LucideIcon IconKey="Icon.x" Size={12} />
+                </button>
+              </ArcTooltip>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-toast-host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  margin: 0px 0px 5px 0px;
+}
+
+.vela-toast-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.vela-toast-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 260px;
+  max-width: 420px;
+  padding: 9px 12px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  background: {token.SurfaceRaised};
+  box-shadow: {token.ShadowFloating};
+}
+
+.vela-toast-stripe {
+  width: 3px;
+  align-self: stretch;
+  flex-shrink: 0;
+  border-radius: {token.RadiusXS};
+  margin: 0px 10px 0px 0px;
+}
+
+.vela-toast-message {
+  flex-grow: 1;
+  flex-shrink: 1;
+  min-width: 0px;
+  color: {token.Foreground};
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.vela-toast-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 24px;
+  margin: 0px 0px 0px 10px;
+  padding: 0px 8px;
+  border-radius: {token.RadiusSM};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: {token.TextMuted};
+  }
+
+  &:focus-visible {
+    border-color: {token.Accent};
+  }
+}
+
+.vela-toast-label {
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-toast-dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0px 0px 0px 6px;
+  padding: 0px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  color: {token.TextMuted};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+
+  &:focus-visible {
+    border-width: 1px;
+    border-color: {token.Accent};
+  }
+}
+</style>

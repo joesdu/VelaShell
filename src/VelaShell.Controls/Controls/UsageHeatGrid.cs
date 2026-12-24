@@ -1,8 +1,10 @@
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media;
+using VelaShell.Controls.Themes;
+using WowUI.Controls;
+using WowUI.Core;
+using WowUI.Layout;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls.Controls;
 
@@ -13,372 +15,454 @@ public enum CoreGridMode
     HeatMap,
 
     /// <summary>迷你折线:每格一条该核心的 60 秒趋势(核心数少时更有信息量)。</summary>
-    Sparkline
+    Sparkline,
 }
 
 /// <summary>
-/// 逻辑处理器网格:一格一个核心,支持热力图与迷你折线两种呈现。整块用一次 Render 直接画完,
-/// 不为每个核心建控件 —— 128 核以上时逐格建控件(尤其逐格一个图表)会让每秒一次的刷新变成卡顿源。
-/// 高度按行数自然增长,外面套 ScrollViewer 即得到设计稿里的垂直滚动。
+/// 逻辑处理器网格:一格一个核心,支持热力图与迷你折线两种呈现。
+/// 所有格子的色块、迷你折线、面积填充、选中描边与标注底片批量合并为少量 <see cref="VectorPathLayer" />,
+/// 避免 128 核以上逐格建控件造成卡顿;文字标签节点按容量池化复用,刷新时零节点重建。
 /// </summary>
-public sealed class UsageHeatGrid : Control
+public sealed class UsageHeatGrid : WowComponent
 {
-    /// <summary>各核心占用率(0-100);顺序由调用方决定(可按核心号或按负载排过序)。</summary>
-    public static readonly StyledProperty<IReadOnlyList<double>?> ValuesProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IReadOnlyList<double>?>(nameof(Values));
+    /// <summary>默认宽度(像素)。</summary>
+    public const double DefaultWidth = 480d;
 
-    /// <summary>呈现方式。</summary>
-    public static readonly StyledProperty<CoreGridMode> ModeProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, CoreGridMode>(nameof(Mode));
+    private const float CellCornerRadius = 3f;
+    private const float Kappa = 0.55228475f;
 
-    /// <summary>各核心的历史序列,与 <see cref="Values" /> 同序;迷你折线模式下使用。</summary>
-    public static readonly StyledProperty<IReadOnlyList<IReadOnlyList<double>>?> HistoriesProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IReadOnlyList<IReadOnlyList<double>>?>(nameof(Histories));
+    /// <summary>一次布局计算的结果:列数、行数与单元格尺寸。</summary>
+    public readonly record struct CellLayout(int Columns, int Rows, double CellWidth, double CellHeight);
 
-    /// <summary>各格的标签,与 <see cref="Values" /> 同序;为空时用 <see cref="LabelPrefix" /> + 下标。</summary>
-    public static readonly StyledProperty<IReadOnlyList<string>?> LabelsProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IReadOnlyList<string>?>(nameof(Labels));
+    private IReadOnlyList<double>? _values;
+    private Signal<IReadOnlyList<double>?>? _valuesSig;
 
-    /// <summary>迷你折线的线色。</summary>
-    public static readonly StyledProperty<IBrush?> LineBrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(LineBrush));
+    private CoreGridMode _mode = CoreGridMode.HeatMap;
+    private Signal<CoreGridMode>? _modeSig;
 
-    /// <summary>迷你折线的面积填充色。</summary>
-    public static readonly StyledProperty<IBrush?> AreaBrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(AreaBrush));
+    private IReadOnlyList<IReadOnlyList<double>>? _histories;
+    private Signal<IReadOnlyList<IReadOnlyList<double>>?>? _historiesSig;
 
-    /// <summary>迷你折线模式下的单元格底色。</summary>
-    public static readonly StyledProperty<IBrush?> CellBackgroundProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(CellBackground));
+    private IReadOnlyList<string>? _labels;
+    private Signal<IReadOnlyList<string>?>? _labelsSig;
 
-    /// <summary>
-    /// 迷你折线模式下压在曲线上的文字底片。曲线面积铺满格子时,直接写字会糊进填充里。
-    /// </summary>
-    public static readonly StyledProperty<IBrush?> LabelBackgroundProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(LabelBackground));
+    private ColorRgba? _lineColor;
+    private Signal<ColorRgba?>? _lineColorSig;
 
-    /// <summary>版本号:视图模型每次刷新后自增以触发重绘(缓冲原地复用)。</summary>
-    public static readonly StyledProperty<int> RevisionProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, int>(nameof(Revision));
+    private ColorRgba? _areaColor;
+    private Signal<ColorRgba?>? _areaColorSig;
 
-    /// <summary>列数;≤ 0 表示按可用宽度与 <see cref="MinCellWidth" /> 自动决定。</summary>
-    public static readonly StyledProperty<int> ColumnsProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, int>(nameof(Columns));
+    private ColorRgba? _cellBackground;
+    private Signal<ColorRgba?>? _cellBackgroundSig;
 
-    /// <summary>单元格最小高度:低于它就宁可滚动,不再压扁。</summary>
-    public static readonly StyledProperty<double> MinCellHeightProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(MinCellHeight), 34);
+    private ColorRgba? _labelBackground;
+    private Signal<ColorRgba?>? _labelBackgroundSig;
 
-    /// <summary>单元格最大高度:核心少时格子会长高填满容器,但不至于变成几块巨砖。</summary>
-    public static readonly StyledProperty<double> MaxCellHeightProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(MaxCellHeight), 120);
+    private int _revision;
+    private Signal<int>? _revisionSig;
 
-    /// <summary>
-    /// 可用高度(通常绑到外层 ScrollViewer 的 Viewport.Height)。给了它才能把格子铺满容器:
-    /// 控件放在 ScrollViewer 里时量到的可用高度是无限大,只能退回最小格高,于是核心少时
-    /// 格子很小、下方一大片空白。
-    /// </summary>
-    public static readonly StyledProperty<double> ViewportHeightProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(ViewportHeight));
+    private int _columns;
+    private Signal<int>? _columnsSig;
 
-    /// <summary>单元格最小宽度,决定自动列数上限。</summary>
-    public static readonly StyledProperty<double> MinCellWidthProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(MinCellWidth), 52);
+    private double _minCellHeight = 34d;
+    private Signal<double>? _minCellHeightSig;
 
-    /// <summary>单元格最大宽度:核心少的机器上不让一两个格子拉成一条横杠。</summary>
-    public static readonly StyledProperty<double> MaxCellWidthProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(MaxCellWidth), 320);
+    private double _maxCellHeight = 120d;
+    private Signal<double>? _maxCellHeightSig;
 
-    /// <summary>单元格间距。</summary>
-    public static readonly StyledProperty<double> CellGapProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, double>(nameof(CellGap), 4);
+    private double _viewportHeight;
+    private Signal<double>? _viewportHeightSig;
 
-    /// <summary>核心号前缀(如 “CPU”)。</summary>
-    public static readonly StyledProperty<string> LabelPrefixProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, string>(nameof(LabelPrefix), "CPU");
+    private double _minCellWidth = 52d;
+    private Signal<double>? _minCellWidthSig;
 
-    /// <summary>当前选中的核心下标;-1 = 未选中。</summary>
-    public static readonly StyledProperty<int> SelectedIndexProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, int>(nameof(SelectedIndex), -1, defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+    private double _maxCellWidth = 320d;
+    private Signal<double>? _maxCellWidthSig;
 
-    /// <summary>选中格的描边色。</summary>
-    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(SelectionBrush));
+    private double _cellGap = 4d;
+    private Signal<double>? _cellGapSig;
 
-    /// <summary>核心号文字颜色。</summary>
-    public static readonly StyledProperty<IBrush?> LabelBrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(LabelBrush));
+    private string _labelPrefix = "CPU";
+    private Signal<string>? _labelPrefixSig;
 
-    /// <summary>色阶第 1 级(&lt;10%)。</summary>
-    public static readonly StyledProperty<IBrush?> Level1BrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(Level1Brush));
+    private int _selectedIndex = -1;
+    private Signal<int>? _selectedIndexSig;
 
-    /// <summary>色阶第 2 级(10-30%)。</summary>
-    public static readonly StyledProperty<IBrush?> Level2BrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(Level2Brush));
+    private ColorRgba? _selectionColor;
+    private Signal<ColorRgba?>? _selectionColorSig;
 
-    /// <summary>色阶第 3 级(30-60%)。</summary>
-    public static readonly StyledProperty<IBrush?> Level3BrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(Level3Brush));
+    private ColorRgba? _labelColor;
+    private Signal<ColorRgba?>? _labelColorSig;
 
-    /// <summary>色阶第 4 级(60-85%)。</summary>
-    public static readonly StyledProperty<IBrush?> Level4BrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(Level4Brush));
+    private ColorRgba? _level1Color;
+    private Signal<ColorRgba?>? _level1ColorSig;
 
-    /// <summary>色阶第 5 级(&gt;85%)。</summary>
-    public static readonly StyledProperty<IBrush?> Level5BrushProperty =
-        AvaloniaProperty.Register<UsageHeatGrid, IBrush?>(nameof(Level5Brush));
+    private ColorRgba? _level2Color;
+    private Signal<ColorRgba?>? _level2ColorSig;
 
-    /// <summary>字体族(与界面字号令牌一致,不要在这里写死)。</summary>
-    public static readonly StyledProperty<FontFamily> FontFamilyProperty =
-        TextBlock.FontFamilyProperty.AddOwner<UsageHeatGrid>();
+    private ColorRgba? _level3Color;
+    private Signal<ColorRgba?>? _level3ColorSig;
 
-    static UsageHeatGrid()
-    {
-        AffectsRender<UsageHeatGrid>(
-            ValuesProperty, RevisionProperty, SelectedIndexProperty, LabelPrefixProperty, ModeProperty,
-            HistoriesProperty, LabelsProperty, LineBrushProperty, AreaBrushProperty, CellBackgroundProperty,
-            SelectionBrushProperty, LabelBrushProperty, LabelBackgroundProperty,
-            Level1BrushProperty, Level2BrushProperty, Level3BrushProperty, Level4BrushProperty, Level5BrushProperty);
-        AffectsMeasure<UsageHeatGrid>(
-            ValuesProperty, RevisionProperty, ColumnsProperty, CellGapProperty, ViewportHeightProperty,
-            MinCellWidthProperty, MaxCellWidthProperty, MinCellHeightProperty, MaxCellHeightProperty);
-    }
+    private ColorRgba? _level4Color;
+    private Signal<ColorRgba?>? _level4ColorSig;
 
-    /// <inheritdoc cref="ValuesProperty" />
-    public IReadOnlyList<double>? Values
-    {
-        get => GetValue(ValuesProperty);
-        set => SetValue(ValuesProperty, value);
-    }
+    private ColorRgba? _level5Color;
+    private Signal<ColorRgba?>? _level5ColorSig;
 
-    /// <inheritdoc cref="ModeProperty" />
-    public CoreGridMode Mode
-    {
-        get => GetValue(ModeProperty);
-        set => SetValue(ModeProperty, value);
-    }
+    private string? _fontFamily;
+    private Signal<string?>? _fontFamilySig;
 
-    /// <inheritdoc cref="HistoriesProperty" />
-    public IReadOnlyList<IReadOnlyList<double>>? Histories
-    {
-        get => GetValue(HistoriesProperty);
-        set => SetValue(HistoriesProperty, value);
-    }
+    private double _width = DefaultWidth;
+    private Signal<double>? _widthSig;
 
-    /// <inheritdoc cref="LabelsProperty" />
-    public IReadOnlyList<string>? Labels
-    {
-        get => GetValue(LabelsProperty);
-        set => SetValue(LabelsProperty, value);
-    }
+    private readonly List<NodeId> _labelNodes = [];
+    private readonly List<NodeId> _valueNodes = [];
+    private NodeArena? _mountedArena;
 
-    /// <inheritdoc cref="LineBrushProperty" />
-    public IBrush? LineBrush
-    {
-        get => GetValue(LineBrushProperty);
-        set => SetValue(LineBrushProperty, value);
-    }
+    /// <summary>绘制网格色块与迷你折线的矢量画布节点。</summary>
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
-    /// <inheritdoc cref="AreaBrushProperty" />
-    public IBrush? AreaBrush
-    {
-        get => GetValue(AreaBrushProperty);
-        set => SetValue(AreaBrushProperty, value);
-    }
-
-    /// <inheritdoc cref="CellBackgroundProperty" />
-    public IBrush? CellBackground
-    {
-        get => GetValue(CellBackgroundProperty);
-        set => SetValue(CellBackgroundProperty, value);
-    }
-
-    /// <inheritdoc cref="LabelBackgroundProperty" />
-    public IBrush? LabelBackground
-    {
-        get => GetValue(LabelBackgroundProperty);
-        set => SetValue(LabelBackgroundProperty, value);
-    }
-
-    /// <inheritdoc cref="RevisionProperty" />
-    public int Revision
-    {
-        get => GetValue(RevisionProperty);
-        set => SetValue(RevisionProperty, value);
-    }
-
-    /// <inheritdoc cref="ColumnsProperty" />
-    public int Columns
-    {
-        get => GetValue(ColumnsProperty);
-        set => SetValue(ColumnsProperty, value);
-    }
-
-    /// <inheritdoc cref="MinCellHeightProperty" />
-    public double MinCellHeight
-    {
-        get => GetValue(MinCellHeightProperty);
-        set => SetValue(MinCellHeightProperty, value);
-    }
-
-    /// <inheritdoc cref="MaxCellHeightProperty" />
-    public double MaxCellHeight
-    {
-        get => GetValue(MaxCellHeightProperty);
-        set => SetValue(MaxCellHeightProperty, value);
-    }
-
-    /// <inheritdoc cref="ViewportHeightProperty" />
-    public double ViewportHeight
-    {
-        get => GetValue(ViewportHeightProperty);
-        set => SetValue(ViewportHeightProperty, value);
-    }
-
-    /// <inheritdoc cref="MinCellWidthProperty" />
-    public double MinCellWidth
-    {
-        get => GetValue(MinCellWidthProperty);
-        set => SetValue(MinCellWidthProperty, value);
-    }
-
-    /// <inheritdoc cref="MaxCellWidthProperty" />
-    public double MaxCellWidth
-    {
-        get => GetValue(MaxCellWidthProperty);
-        set => SetValue(MaxCellWidthProperty, value);
-    }
-
-    /// <inheritdoc cref="CellGapProperty" />
-    public double CellGap
-    {
-        get => GetValue(CellGapProperty);
-        set => SetValue(CellGapProperty, value);
-    }
-
-    /// <inheritdoc cref="LabelPrefixProperty" />
-    public string LabelPrefix
-    {
-        get => GetValue(LabelPrefixProperty);
-        set => SetValue(LabelPrefixProperty, value);
-    }
-
-    /// <inheritdoc cref="SelectedIndexProperty" />
-    public int SelectedIndex
-    {
-        get => GetValue(SelectedIndexProperty);
-        set => SetValue(SelectedIndexProperty, value);
-    }
-
-    /// <inheritdoc cref="SelectionBrushProperty" />
-    public IBrush? SelectionBrush
-    {
-        get => GetValue(SelectionBrushProperty);
-        set => SetValue(SelectionBrushProperty, value);
-    }
-
-    /// <inheritdoc cref="LabelBrushProperty" />
-    public IBrush? LabelBrush
-    {
-        get => GetValue(LabelBrushProperty);
-        set => SetValue(LabelBrushProperty, value);
-    }
-
-    /// <inheritdoc cref="Level1BrushProperty" />
-    public IBrush? Level1Brush
-    {
-        get => GetValue(Level1BrushProperty);
-        set => SetValue(Level1BrushProperty, value);
-    }
-
-    /// <inheritdoc cref="Level2BrushProperty" />
-    public IBrush? Level2Brush
-    {
-        get => GetValue(Level2BrushProperty);
-        set => SetValue(Level2BrushProperty, value);
-    }
-
-    /// <inheritdoc cref="Level3BrushProperty" />
-    public IBrush? Level3Brush
-    {
-        get => GetValue(Level3BrushProperty);
-        set => SetValue(Level3BrushProperty, value);
-    }
-
-    /// <inheritdoc cref="Level4BrushProperty" />
-    public IBrush? Level4Brush
-    {
-        get => GetValue(Level4BrushProperty);
-        set => SetValue(Level4BrushProperty, value);
-    }
-
-    /// <inheritdoc cref="Level5BrushProperty" />
-    public IBrush? Level5Brush
-    {
-        get => GetValue(Level5BrushProperty);
-        set => SetValue(Level5BrushProperty, value);
-    }
-
-    /// <inheritdoc cref="FontFamilyProperty" />
-    public FontFamily FontFamily
-    {
-        get => GetValue(FontFamilyProperty);
-        set => SetValue(FontFamilyProperty, value);
-    }
-
-    /// <summary>按可用宽高把格子铺满容器;放不下时退回最小格高,让外层 ScrollViewer 滚动。</summary>
-    protected override Size MeasureOverride(Size availableSize)
-    {
-        int count = Values?.Count ?? 0;
-        double width = double.IsFinite(availableSize.Width) ? availableSize.Width : 0;
-        if (count == 0)
-        {
-            return new(width, 0);
-        }
-        CellLayout layout = ResolveLayout(width, count);
-        double gap = Math.Max(0, CellGap);
-        double content = (layout.Rows * layout.CellHeight) + ((layout.Rows - 1) * gap);
-        // 内容比容器矮时占满容器高度,好让整块网格在容器里居中 —— 否则会缩在左上角,
-        // 下方一大片空白。
-        return new(width, Math.Max(content, ViewportHeight));
-    }
+    /// <summary>承载核心读数与标签文本的叠加层节点。</summary>
+    public NodeId OverlayNode { get; private set; } = NodeId.None;
 
     /// <summary>最近一次布局算出的列数(测试与排障用)。</summary>
     public int EffectiveColumns { get; private set; }
 
-    /// <summary>最近一次布局算出的单元格尺寸(测试与排障用)。</summary>
-    public Size EffectiveCellSize { get; private set; }
+    /// <summary>最近一次布局算出的单元格尺寸(宽, 高)。</summary>
+    public (double Width, double Height) EffectiveCellSize { get; private set; }
 
-    /// <summary>一次布局的结果:列数、行数与单元格尺寸。</summary>
-    private readonly record struct CellLayout(int Columns, int Rows, double CellWidth, double CellHeight);
+    /// <summary>最近一次布局算出的整体内容高度。</summary>
+    public double EffectiveHeight { get; private set; }
 
-    /// <summary>格子被最大尺寸夹住、整块网格小于容器时的居中偏移。</summary>
-    private Vector GridOffset(CellLayout layout, double gap)
+    /// <summary>点选核心导致 <see cref="SelectedIndex" /> 改变时触发。</summary>
+    public event EventHandler<int>? SelectionChanged;
+
+    /// <summary>各核心占用率(0–100)。</summary>
+    public IReadOnlyList<double>? Values
     {
-        double gridWidth = (layout.Columns * layout.CellWidth) + ((layout.Columns - 1) * gap);
-        double gridHeight = (layout.Rows * layout.CellHeight) + ((layout.Rows - 1) * gap);
-        return new(Math.Max(0, (Bounds.Width - gridWidth) / 2), Math.Max(0, (Bounds.Height - gridHeight) / 2));
+        get => _valuesSig is not null ? _valuesSig.Value : _values;
+        set
+        {
+            if (_valuesSig is not null) _valuesSig.Value = value;
+            _values = value;
+        }
+    }
+
+    /// <summary>呈现方式(热力图 / 迷你折线)。</summary>
+    public CoreGridMode Mode
+    {
+        get => _modeSig is not null ? _modeSig.Value : _mode;
+        set
+        {
+            if (_modeSig is not null) _modeSig.Value = value;
+            _mode = value;
+        }
+    }
+
+    /// <summary>各核心的历史序列,与 <see cref="Values" /> 同序;迷你折线模式下使用。</summary>
+    public IReadOnlyList<IReadOnlyList<double>>? Histories
+    {
+        get => _historiesSig is not null ? _historiesSig.Value : _histories;
+        set
+        {
+            if (_historiesSig is not null) _historiesSig.Value = value;
+            _histories = value;
+        }
+    }
+
+    /// <summary>各格标签,与 <see cref="Values" /> 同序;为空时用 <see cref="LabelPrefix" /> + 下标。</summary>
+    public IReadOnlyList<string>? Labels
+    {
+        get => _labelsSig is not null ? _labelsSig.Value : _labels;
+        set
+        {
+            if (_labelsSig is not null) _labelsSig.Value = value;
+            _labels = value;
+        }
+    }
+
+    /// <summary>迷你折线的线色。</summary>
+    public ColorRgba? LineColor
+    {
+        get => _lineColorSig is not null ? _lineColorSig.Value : _lineColor;
+        set
+        {
+            if (_lineColorSig is not null) _lineColorSig.Value = value;
+            _lineColor = value;
+        }
+    }
+
+    /// <summary>迷你折线的面积填充色。</summary>
+    public ColorRgba? AreaColor
+    {
+        get => _areaColorSig is not null ? _areaColorSig.Value : _areaColor;
+        set
+        {
+            if (_areaColorSig is not null) _areaColorSig.Value = value;
+            _areaColor = value;
+        }
+    }
+
+    /// <summary>迷你折线模式下的单元格底色。</summary>
+    public ColorRgba? CellBackground
+    {
+        get => _cellBackgroundSig is not null ? _cellBackgroundSig.Value : _cellBackground;
+        set
+        {
+            if (_cellBackgroundSig is not null) _cellBackgroundSig.Value = value;
+            _cellBackground = value;
+        }
+    }
+
+    /// <summary>迷你折线模式下压在曲线上的文字底片色。</summary>
+    public ColorRgba? LabelBackground
+    {
+        get => _labelBackgroundSig is not null ? _labelBackgroundSig.Value : _labelBackground;
+        set
+        {
+            if (_labelBackgroundSig is not null) _labelBackgroundSig.Value = value;
+            _labelBackground = value;
+        }
+    }
+
+    /// <summary>版本号:数据原地更新后自增以触发重绘。</summary>
+    public int Revision
+    {
+        get => _revisionSig is not null ? _revisionSig.Value : _revision;
+        set
+        {
+            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revision = value;
+        }
+    }
+
+    /// <summary>列数;≤ 0 表示按可用宽度与 <see cref="MinCellWidth" /> 自动决定。</summary>
+    public int Columns
+    {
+        get => _columnsSig is not null ? _columnsSig.Value : _columns;
+        set
+        {
+            if (_columnsSig is not null) _columnsSig.Value = value;
+            _columns = value;
+        }
+    }
+
+    /// <summary>单元格最小高度。</summary>
+    public double MinCellHeight
+    {
+        get => _minCellHeightSig is not null ? _minCellHeightSig.Value : _minCellHeight;
+        set
+        {
+            if (_minCellHeightSig is not null) _minCellHeightSig.Value = value;
+            _minCellHeight = value;
+        }
+    }
+
+    /// <summary>单元格最大高度。</summary>
+    public double MaxCellHeight
+    {
+        get => _maxCellHeightSig is not null ? _maxCellHeightSig.Value : _maxCellHeight;
+        set
+        {
+            if (_maxCellHeightSig is not null) _maxCellHeightSig.Value = value;
+            _maxCellHeight = value;
+        }
+    }
+
+    /// <summary>外层视口高度(用于核心较少时自适应拉高格子铺满容器)。</summary>
+    public double ViewportHeight
+    {
+        get => _viewportHeightSig is not null ? _viewportHeightSig.Value : _viewportHeight;
+        set
+        {
+            if (_viewportHeightSig is not null) _viewportHeightSig.Value = value;
+            _viewportHeight = value;
+        }
+    }
+
+    /// <summary>单元格最小宽度,决定自动列数上限。</summary>
+    public double MinCellWidth
+    {
+        get => _minCellWidthSig is not null ? _minCellWidthSig.Value : _minCellWidth;
+        set
+        {
+            if (_minCellWidthSig is not null) _minCellWidthSig.Value = value;
+            _minCellWidth = value;
+        }
+    }
+
+    /// <summary>单元格最大宽度。</summary>
+    public double MaxCellWidth
+    {
+        get => _maxCellWidthSig is not null ? _maxCellWidthSig.Value : _maxCellWidth;
+        set
+        {
+            if (_maxCellWidthSig is not null) _maxCellWidthSig.Value = value;
+            _maxCellWidth = value;
+        }
+    }
+
+    /// <summary>单元格间距。</summary>
+    public double CellGap
+    {
+        get => _cellGapSig is not null ? _cellGapSig.Value : _cellGap;
+        set
+        {
+            if (_cellGapSig is not null) _cellGapSig.Value = value;
+            _cellGap = value;
+        }
+    }
+
+    /// <summary>核心号前缀(默认 <c>"CPU"</c>)。</summary>
+    public string LabelPrefix
+    {
+        get => _labelPrefixSig is not null ? _labelPrefixSig.Value : _labelPrefix;
+        set
+        {
+            string safe = value ?? string.Empty;
+            if (_labelPrefixSig is not null) _labelPrefixSig.Value = safe;
+            _labelPrefix = safe;
+        }
+    }
+
+    /// <summary>当前选中的核心下标;-1 = 未选中。</summary>
+    public int SelectedIndex
+    {
+        get => _selectedIndexSig is not null ? _selectedIndexSig.Value : _selectedIndex;
+        set
+        {
+            bool changed = value != _selectedIndex;
+            if (_selectedIndexSig is not null) _selectedIndexSig.Value = value;
+            _selectedIndex = value;
+            if (changed) SelectionChanged?.Invoke(this, value);
+        }
+    }
+
+    /// <summary>选中格的描边色。</summary>
+    public ColorRgba? SelectionColor
+    {
+        get => _selectionColorSig is not null ? _selectionColorSig.Value : _selectionColor;
+        set
+        {
+            if (_selectionColorSig is not null) _selectionColorSig.Value = value;
+            _selectionColor = value;
+        }
+    }
+
+    /// <summary>核心号与百分比文字颜色。</summary>
+    public ColorRgba? LabelColor
+    {
+        get => _labelColorSig is not null ? _labelColorSig.Value : _labelColor;
+        set
+        {
+            if (_labelColorSig is not null) _labelColorSig.Value = value;
+            _labelColor = value;
+        }
+    }
+
+    /// <summary>色阶第 1 级(&lt;10%)。</summary>
+    public ColorRgba? Level1Color
+    {
+        get => _level1ColorSig is not null ? _level1ColorSig.Value : _level1Color;
+        set
+        {
+            if (_level1ColorSig is not null) _level1ColorSig.Value = value;
+            _level1Color = value;
+        }
+    }
+
+    /// <summary>色阶第 2 级(10–30%)。</summary>
+    public ColorRgba? Level2Color
+    {
+        get => _level2ColorSig is not null ? _level2ColorSig.Value : _level2Color;
+        set
+        {
+            if (_level2ColorSig is not null) _level2ColorSig.Value = value;
+            _level2Color = value;
+        }
+    }
+
+    /// <summary>色阶第 3 级(30–60%)。</summary>
+    public ColorRgba? Level3Color
+    {
+        get => _level3ColorSig is not null ? _level3ColorSig.Value : _level3Color;
+        set
+        {
+            if (_level3ColorSig is not null) _level3ColorSig.Value = value;
+            _level3Color = value;
+        }
+    }
+
+    /// <summary>色阶第 4 级(60–85%)。</summary>
+    public ColorRgba? Level4Color
+    {
+        get => _level4ColorSig is not null ? _level4ColorSig.Value : _level4Color;
+        set
+        {
+            if (_level4ColorSig is not null) _level4ColorSig.Value = value;
+            _level4Color = value;
+        }
+    }
+
+    /// <summary>色阶第 5 级(&gt;=85%)。</summary>
+    public ColorRgba? Level5Color
+    {
+        get => _level5ColorSig is not null ? _level5ColorSig.Value : _level5Color;
+        set
+        {
+            if (_level5ColorSig is not null) _level5ColorSig.Value = value;
+            _level5Color = value;
+        }
+    }
+
+    /// <summary>字体族(与界面字体设置一致,为空时跟随环境主题的等宽字体)。</summary>
+    public string? FontFamily
+    {
+        get => _fontFamilySig is not null ? _fontFamilySig.Value : _fontFamily;
+        set
+        {
+            if (_fontFamilySig is not null) _fontFamilySig.Value = value;
+            _fontFamily = value;
+        }
+    }
+
+    /// <summary>容器可用宽度(像素)。</summary>
+    public double Width
+    {
+        get => _widthSig is not null ? _widthSig.Value : _width;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
+            if (_widthSig is not null) _widthSig.Value = safe;
+            _width = safe;
+        }
     }
 
     /// <summary>
-    /// 选一组列数/格子尺寸:在不低于最小尺寸的前提下让单个格子面积最大,并轻微偏好接近 2:1 的
-    /// 宽高比(纯比面积会选出又高又窄的一列)。全都放不下时退回"最密一行 + 最小格高",交给滚动。
+    /// 按给定宽度与核心数计算最佳网格排布:在不低于最小尺寸的前提下让单个格子面积最大,
+    /// 并轻微偏好接近 2:1 的宽高比;全都放不下时退回最密排布 + 最小格高。
     /// </summary>
-    private CellLayout ResolveLayout(double width, int count)
+    public CellLayout ResolveLayout(double width, int count)
     {
-        double gap = Math.Max(0, CellGap);
-        double minWidth = Math.Max(8, MinCellWidth);
+        if (count <= 0)
+        {
+            EffectiveColumns = 0;
+            EffectiveCellSize = (0d, 0d);
+            EffectiveHeight = 0d;
+            return default;
+        }
+
+        double gap = Math.Max(0d, CellGap);
+        double minWidth = Math.Max(8d, MinCellWidth);
         int maxColumns = Columns > 0
-                             ? Math.Min(Columns, count)
-                             : Math.Clamp((int)Math.Floor((width + gap) / (minWidth + gap)), 1, count);
+            ? Math.Min(Columns, count)
+            : Math.Clamp((int)Math.Floor((width + gap) / (minWidth + gap)), 1, count);
         double viewport = ViewportHeight;
 
         CellLayout best = default;
-        double bestScore = -1;
+        double bestScore = -1d;
         for (int columns = 1; columns <= maxColumns; columns++)
         {
-            // 显式指定列数时只认那一档。
             if (Columns > 0 && columns != maxColumns)
             {
                 continue;
@@ -389,252 +473,652 @@ public sealed class UsageHeatGrid : Control
             {
                 continue;
             }
-            cellWidth = Math.Min(cellWidth, MaxCellWidth > 0 ? MaxCellWidth : cellWidth);
+            cellWidth = Math.Min(cellWidth, MaxCellWidth > 0d ? MaxCellWidth : cellWidth);
 
             double cellHeight = MinCellHeight;
-            if (viewport > 0)
+            if (viewport > 0d)
             {
                 cellHeight = (viewport - ((rows - 1) * gap)) / rows;
                 if (cellHeight < MinCellHeight)
                 {
                     continue;
                 }
-                cellHeight = Math.Min(cellHeight, MaxCellHeight > 0 ? MaxCellHeight : cellHeight);
+                cellHeight = Math.Min(cellHeight, MaxCellHeight > 0d ? MaxCellHeight : cellHeight);
             }
-            double aspectPenalty = 1 / (1 + (Math.Abs((cellWidth / cellHeight) - 2) * 0.15));
+            double aspectPenalty = 1d / (1d + (Math.Abs((cellWidth / cellHeight) - 2d) * 0.15));
             double score = cellWidth * cellHeight * aspectPenalty;
-            // 格子被最大尺寸夹住后,加列并不会让单格变小,得分会打平 —— 这时选列多的那档,
-            // 否则少核机器会排成竖着的一列,右边空一大片。
             if (score > bestScore * 1.0001 || (score >= bestScore * 0.9999 && columns > best.Columns))
             {
                 bestScore = Math.Max(bestScore, score);
-                best = new(columns, rows, cellWidth, cellHeight);
+                best = new CellLayout(columns, rows, cellWidth, cellHeight);
             }
         }
-        if (bestScore < 0)
+
+        if (bestScore < 0d)
         {
-            // 一档都放不下:按最密排布 + 最小格高,交给滚动。
             int fallbackRows = (int)Math.Ceiling(count / (double)maxColumns);
-            double fallbackWidth = (width - ((maxColumns - 1) * gap)) / maxColumns;
-            best = new(maxColumns, fallbackRows,
-                Math.Min(fallbackWidth, MaxCellWidth > 0 ? MaxCellWidth : fallbackWidth), MinCellHeight);
+            double fallbackWidth = Math.Max(1d, (width - ((maxColumns - 1) * gap)) / maxColumns);
+            best = new CellLayout(
+                maxColumns,
+                fallbackRows,
+                Math.Min(fallbackWidth, MaxCellWidth > 0d ? MaxCellWidth : fallbackWidth),
+                MinCellHeight);
         }
+
+        double contentHeight = (best.Rows * best.CellHeight) + ((best.Rows - 1) * gap);
         EffectiveColumns = best.Columns;
-        EffectiveCellSize = new(best.CellWidth, best.CellHeight);
+        EffectiveCellSize = (best.CellWidth, best.CellHeight);
+        EffectiveHeight = Math.Max(contentHeight, viewport);
         return best;
     }
 
-    /// <summary>点选核心:落点换算为下标写入 <see cref="SelectedIndex" />(再次点击同一格取消选中)。</summary>
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    /// <summary>按局部坐标命中测试单元格索引;未命中时返回 -1。</summary>
+    public int HitTestCell(double localX, double localY, double containerWidth, double containerHeight)
     {
-        base.OnPointerPressed(e);
         int count = Values?.Count ?? 0;
-        if (count == 0)
+        if (count == 0 || containerWidth <= 0d || containerHeight <= 0d)
         {
-            return;
+            return -1;
         }
-        CellLayout layout = ResolveLayout(Bounds.Width, count);
-        double gap = Math.Max(0, CellGap);
-        if (layout.CellWidth <= 0)
+        CellLayout layout = ResolveLayout(containerWidth, count);
+        if (layout.CellWidth <= 0d || layout.CellHeight <= 0d || layout.Columns <= 0)
         {
-            return;
+            return -1;
         }
-        Point p = e.GetPosition(this) - GridOffset(layout, gap);
-        if (p.X < 0 || p.Y < 0)
+        double gap = Math.Max(0d, CellGap);
+        (double offsetX, double offsetY) = ComputeGridOffset(layout, gap, containerWidth, containerHeight);
+        double px = localX - offsetX;
+        double py = localY - offsetY;
+        if (px < 0d || py < 0d)
         {
-            return;
+            return -1;
         }
-        int column = (int)(p.X / (layout.CellWidth + gap));
-        int row = (int)(p.Y / (layout.CellHeight + gap));
-        int index = (row * layout.Columns) + Math.Clamp(column, 0, layout.Columns - 1);
-        if (index >= 0 && index < count)
+        int column = (int)(px / (layout.CellWidth + gap));
+        int row = (int)(py / (layout.CellHeight + gap));
+        if (column >= layout.Columns || row >= layout.Rows)
         {
-            SelectedIndex = SelectedIndex == index ? -1 : index;
-            e.Handled = true;
+            return -1;
+        }
+        int index = (row * layout.Columns) + column;
+        return index >= 0 && index < count ? index : -1;
+    }
+
+    /// <summary>按占用率(0–100)映射 5 级热力色。</summary>
+    public ColorRgba? ResolveLevelColor(double value, VelaThemeTokens? fallbackTheme = null) =>
+        value switch
+        {
+            < 10d => Level1Color ?? fallbackTheme?.Heat1,
+            < 30d => Level2Color ?? fallbackTheme?.Heat2,
+            < 60d => Level3Color ?? fallbackTheme?.Heat3,
+            < 85d => Level4Color ?? fallbackTheme?.Heat4,
+            _ => Level5Color ?? fallbackTheme?.Heat5,
+        };
+
+    /// <summary>批量构建全部核心单元格、迷你折线与选中框的矢量图层。</summary>
+    public NodeVectorPathSpec BuildVectorPathSpec(float width, float height, VelaThemeTokens? fallbackTheme = null)
+    {
+        IReadOnlyList<double>? values = Values;
+        if (values is not { Count: > 0 } || width <= 1f || height <= 1f)
+        {
+            return new NodeVectorPathSpec([]);
+        }
+
+        int count = values.Count;
+        CellLayout layout = ResolveLayout(width, count);
+        if (layout.CellWidth <= 1d || layout.CellHeight <= 1d)
+        {
+            return new NodeVectorPathSpec([]);
+        }
+
+        double gap = Math.Max(0d, CellGap);
+        (double offsetX, double offsetY) = ComputeGridOffset(layout, gap, width, height);
+        bool sparkline = Mode == CoreGridMode.Sparkline;
+        var layers = new List<VectorPathLayer>(10);
+
+        if (sparkline)
+        {
+            // 1. 迷你折线模式:全部单元格底色合批为一个路径层
+            ColorRgba? cellBg = CellBackground ?? fallbackTheme?.BgSurface;
+            if (cellBg.HasValue)
+            {
+                var bgBuilder = new VectorPathBuilder(count * 8);
+                for (int i = 0; i < count; i++)
+                {
+                    (float x, float y) = CellOrigin(i, layout, gap, offsetX, offsetY);
+                    AppendRoundedRect(bgBuilder, x, y, (float)layout.CellWidth, (float)layout.CellHeight, CellCornerRadius);
+                }
+                layers.Add(CreateFillLayer(bgBuilder.Build(), width, height, cellBg.Value));
+            }
+
+            // 2. 迷你折线面积 + 折线合批
+            IReadOnlyList<IReadOnlyList<double>>? histories = Histories;
+            ColorRgba? areaColor = AreaColor ?? fallbackTheme?.ShellCyanDim;
+            ColorRgba? lineColor = LineColor ?? fallbackTheme?.ShellCyan;
+            if (histories is not null && (areaColor.HasValue || lineColor.HasValue))
+            {
+                var areaBuilder = areaColor.HasValue ? new VectorPathBuilder(count * 16) : null;
+                var lineBuilder = lineColor.HasValue ? new VectorPathBuilder(count * 16) : null;
+
+                for (int i = 0; i < count && i < histories.Count; i++)
+                {
+                    IReadOnlyList<double>? history = histories[i];
+                    if (history is not { Count: >= 2 })
+                    {
+                        continue;
+                    }
+                    (float rx, float ry) = CellOrigin(i, layout, gap, offsetX, offsetY);
+                    float rw = (float)layout.CellWidth;
+                    float rh = (float)layout.CellHeight;
+                    float bottom = ry + rh;
+                    float step = rw / (history.Count - 1);
+
+                    areaBuilder?.MoveTo(rx, bottom);
+                    for (int k = 0; k < history.Count; k++)
+                    {
+                        double sample = double.IsFinite(history[k]) ? Math.Clamp(history[k], 0d, 100d) : 0d;
+                        float px = rx + (k * step);
+                        float py = bottom - (float)(sample / 100d * rh);
+                        if (k == 0)
+                        {
+                            lineBuilder?.MoveTo(px, py);
+                        }
+                        else
+                        {
+                            lineBuilder?.LineTo(px, py);
+                        }
+                        areaBuilder?.LineTo(px, py);
+                    }
+                    areaBuilder?.LineTo(rx + rw, bottom).Close();
+                }
+
+                if (areaBuilder is not null && areaColor.HasValue)
+                {
+                    VectorPath areaPath = areaBuilder.Build();
+                    if (areaPath.VerbCount > 0)
+                    {
+                        layers.Add(CreateFillLayer(areaPath, width, height, areaColor.Value));
+                    }
+                }
+                if (lineBuilder is not null && lineColor.HasValue)
+                {
+                    VectorPath linePath = lineBuilder.Build();
+                    if (linePath.VerbCount > 0)
+                    {
+                        layers.Add(new VectorPathLayer(
+                            Path: linePath,
+                            ViewBoxWidth: width,
+                            ViewBoxHeight: height,
+                            FillRgba: 0u,
+                            UseCurrentColorForFill: false,
+                            StrokeRgba: lineColor.Value.Packed,
+                            UseCurrentColorForStroke: false,
+                            StrokeWidth: 1.2f,
+                            StrokeCap: VectorStrokeCap.Butt,
+                            StrokeJoin: VectorStrokeJoin.Round));
+                    }
+                }
+            }
+        }
+        else
+        {
+            // 热力图模式:按 5 级色阶分桶,最多 5 次 GPU DrawPath 画完全部核心!
+            var levelBuilders = new VectorPathBuilder[5];
+            var levelColors = new ColorRgba?[]
+            {
+                Level1Color ?? fallbackTheme?.Heat1,
+                Level2Color ?? fallbackTheme?.Heat2,
+                Level3Color ?? fallbackTheme?.Heat3,
+                Level4Color ?? fallbackTheme?.Heat4,
+                Level5Color ?? fallbackTheme?.Heat5,
+            };
+
+            for (int i = 0; i < count; i++)
+            {
+                double val = double.IsFinite(values[i]) ? Math.Clamp(values[i], 0d, 100d) : 0d;
+                int bucket = val switch
+                {
+                    < 10d => 0,
+                    < 30d => 1,
+                    < 60d => 2,
+                    < 85d => 3,
+                    _ => 4,
+                };
+                if (!levelColors[bucket].HasValue)
+                {
+                    continue;
+                }
+                levelBuilders[bucket] ??= new VectorPathBuilder(Math.Max(16, count * 2));
+                (float x, float y) = CellOrigin(i, layout, gap, offsetX, offsetY);
+                AppendRoundedRect(levelBuilders[bucket], x, y, (float)layout.CellWidth, (float)layout.CellHeight, CellCornerRadius);
+            }
+
+            for (int b = 0; b < 5; b++)
+            {
+                if (levelBuilders[b] is null || !levelColors[b].HasValue)
+                {
+                    continue;
+                }
+                VectorPath path = levelBuilders[b].Build();
+                if (path.VerbCount > 0)
+                {
+                    layers.Add(CreateFillLayer(path, width, height, levelColors[b]!.Value));
+                }
+            }
+        }
+
+        // 3. 选中格描边
+        int selected = SelectedIndex;
+        ColorRgba? selColor = SelectionColor ?? fallbackTheme?.Accent;
+        if (selected >= 0 && selected < count && selColor.HasValue)
+        {
+            (float sx, float sy) = CellOrigin(selected, layout, gap, offsetX, offsetY);
+            var selBuilder = new VectorPathBuilder(12);
+            AppendRoundedRect(
+                selBuilder,
+                sx + 0.5f,
+                sy + 0.5f,
+                MathF.Max(1f, (float)layout.CellWidth - 1f),
+                MathF.Max(1f, (float)layout.CellHeight - 1f),
+                CellCornerRadius);
+            layers.Add(new VectorPathLayer(
+                Path: selBuilder.Build(),
+                ViewBoxWidth: width,
+                ViewBoxHeight: height,
+                FillRgba: 0u,
+                UseCurrentColorForFill: false,
+                StrokeRgba: selColor.Value.Packed,
+                UseCurrentColorForStroke: false,
+                StrokeWidth: 1f,
+                StrokeCap: VectorStrokeCap.Round,
+                StrokeJoin: VectorStrokeJoin.Round));
+        }
+
+        return new NodeVectorPathSpec(layers.ToArray());
+    }
+
+    /// <inheritdoc />
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        _mountedArena = arena;
+        InitializeSignals(scheduler);
+
+        NodeId root = ctx.CreateElement(ElementTag.Div, "UsageHeatGrid");
+        NodeId canvas = ctx.CreateElement(ElementTag.Path, "UsageHeatGrid.Canvas");
+        NodeId overlay = ctx.CreateElement(ElementTag.Div, "UsageHeatGrid.Labels");
+
+        ctx.AttachChild(root, canvas);
+        ctx.AttachChild(root, overlay);
+
+        CanvasNode = canvas;
+        OverlayNode = overlay;
+
+        arena.SetBoundaries(canvas, NodeBoundaryFlags.IgnoreHitTest);
+        arena.SetBoundaries(overlay, NodeBoundaryFlags.IgnoreHitTest);
+
+        ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
+        rootExt.Position = PositionType.Relative;
+
+        ConfigureAbsoluteFill(arena, canvas);
+        ConfigureAbsoluteFill(arena, overlay);
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            _mountedArena = null;
+            _labelNodes.Clear();
+            _valueNodes.Clear();
+            CanvasNode = NodeId.None;
+            OverlayNode = NodeId.None;
+            ClearSignals();
+        }));
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (arena.IsAlive(canvas))
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, canvas);
+            }
+        }));
+
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(root) || !arena.IsAlive(canvas) || !arena.IsAlive(overlay))
+            {
+                return;
+            }
+            _ = Revision;
+            IReadOnlyList<double>? values = Values;
+            int count = values?.Count ?? 0;
+            float w = (float)Width;
+            CellLayout layout = ResolveLayout(w, count);
+            float h = (float)EffectiveHeight;
+
+            StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration { Width = w, Height = h });
+            StyleResolver.SetInlineStyle(arena, canvas, new StyleDeclaration { Width = w, Height = h });
+            StyleResolver.SetInlineStyle(arena, overlay, new StyleDeclaration { Width = w, Height = h });
+
+            VelaThemeState? themeState = VelaThemeState.TryGet(arena);
+            VelaThemeTokens? theme = themeState?.Tokens.Value;
+            NodeVectorPathSpec spec = BuildVectorPathSpec(w, h, theme);
+            if (spec.Layers.Length > 0)
+            {
+                VectorPathTable.For(arena).Set(arena, canvas, spec);
+            }
+            else
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, canvas);
+            }
+
+            SyncOverlayLabels(arena, overlay, values, layout, w, h, themeState, theme);
+        }, scheduler));
+
+        Action<RoutedEvent> onDown = HandlePointerDown;
+        arena.AddEventListener(root, EventKind.PointerDown, onDown);
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (arena.IsAlive(root))
+            {
+                arena.RemoveEventListener(root, EventKind.PointerDown, onDown);
+            }
+        }));
+
+        return root;
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                ClearSignals();
+            }
         }
     }
 
-    /// <summary>逐格绘制底色与文字。</summary>
-    public override void Render(DrawingContext context)
+    private void SyncOverlayLabels(
+        NodeArena arena,
+        NodeId overlay,
+        IReadOnlyList<double>? values,
+        CellLayout layout,
+        float width,
+        float height,
+        VelaThemeState? themeState,
+        VelaThemeTokens? theme)
     {
-        if (Values is not { Count: > 0 } values || Bounds.Width <= 1)
-        {
-            return;
-        }
-        int count = values.Count;
-        CellLayout layout = ResolveLayout(Bounds.Width, count);
-        int columns = layout.Columns;
-        double gap = Math.Max(0, CellGap);
-        double cellWidth = layout.CellWidth;
-        double cellHeight = layout.CellHeight;
-        if (cellWidth <= 1)
-        {
-            return;
-        }
-
-        // 格子窄到放不下"CPU12"就只留百分比,再窄则纯色块 —— 256 核那一档仍然可读。
+        int count = values?.Count ?? 0;
         bool sparkline = Mode == CoreGridMode.Sparkline;
-        bool showIndex = cellWidth >= 44 && cellHeight >= 30;
-        bool showValue = cellWidth >= 28;
-        // 字号跟着格子走:核心少时格子会长到几百像素,固定 11px 的读数会显得像掉在角落里。
-        double valueSize = sparkline ? 9 : Math.Clamp(Math.Min(cellWidth * 0.22, cellHeight * 0.26), 11, 26);
-        double indexSize = sparkline ? 8 : Math.Clamp(valueSize * 0.72, 8, 15);
-        var typeface = new Typeface(FontFamily ?? FontFamily.Default);
-        IBrush labelBrush = LabelBrush ?? Brushes.Gray;
-        int selected = SelectedIndex;
-        IReadOnlyList<IReadOnlyList<double>>? histories = Histories;
-        IReadOnlyList<string>? labels = Labels;
+        bool showValue = count > 0 && layout.CellWidth >= 28d;
+        bool showIndex = showValue && (sparkline || (layout.CellWidth >= 44d && layout.CellHeight >= 30d));
 
-        Vector offset = GridOffset(layout, gap);
+        int visibleValues = showValue ? count : 0;
+        int visibleLabels = showIndex ? count : 0;
+        EnsurePoolSize(arena, overlay, _valueNodes, visibleValues, "UsageHeatGrid.Value");
+        EnsurePoolSize(arena, overlay, _labelNodes, visibleLabels, "UsageHeatGrid.Label");
+
+        if (!showValue || values is null)
+        {
+            return;
+        }
+
+        double gap = Math.Max(0d, CellGap);
+        (double offsetX, double offsetY) = ComputeGridOffset(layout, gap, width, height);
+        float valueFontSize = sparkline
+            ? 9f
+            : (float)Math.Clamp(Math.Min(layout.CellWidth * 0.22, layout.CellHeight * 0.26), 11d, 26d);
+        float labelFontSize = sparkline
+            ? 8f
+            : (float)Math.Clamp(valueFontSize * 0.72, 8d, 15d);
+        ColorRgba? textColor = LabelColor ?? theme?.TextPrimary;
+        ColorRgba? backdropColor = sparkline ? (LabelBackground ?? theme?.ChartLabelBg) : null;
+        string? fontFamily = FontFamily ?? themeState?.UiMonoFontFamily.Value;
+        IReadOnlyList<string>? customLabels = Labels;
+        string prefix = LabelPrefix;
+
         for (int i = 0; i < count; i++)
         {
-            int row = i / columns;
-            int column = i % columns;
-            double x = offset.X + (column * (cellWidth + gap));
-            double y = offset.Y + (row * (cellHeight + gap));
-            var rect = new Rect(x, y, cellWidth, cellHeight);
-            double value = Math.Clamp(values[i], 0, 100);
-            context.DrawRectangle(sparkline ? CellBackground : LevelBrush(value), null, rect, 3, 3);
-            if (sparkline && histories is not null && i < histories.Count)
-            {
-                DrawSparkline(context, rect, histories[i]);
-            }
-            if (i == selected && SelectionBrush is { } selectionBrush)
-            {
-                context.DrawRectangle(null, _pens.Get(selectionBrush, 1), rect.Deflate(0.5), 3, 3);
-            }
-            if (!showValue)
-            {
-                continue;
-            }
-            string label = labels is not null && i < labels.Count
-                               ? labels[i]
-                               : LabelPrefix + i.ToString(CultureInfo.InvariantCulture);
-            FormattedText text = ShapedText(
-                value.ToString("F0", CultureInfo.InvariantCulture) + "%", typeface, valueSize, labelBrush);
-            FormattedText index = ShapedText(label, typeface, indexSize, labelBrush);
+            (float cx, float cy) = CellOrigin(i, layout, gap, offsetX, offsetY);
+            float cw = (float)layout.CellWidth;
+            float ch = (float)layout.CellHeight;
+            double v = double.IsFinite(values[i]) ? Math.Clamp(values[i], 0d, 100d) : 0d;
+
+            NodeId valNode = _valueNodes[i];
+            arena.SetText(valNode, v.ToString("F0", CultureInfo.InvariantCulture) + "%");
+            ref ExtendedLayoutStyle vExt = ref LayoutStyleTable.Edit(arena, valNode);
+            vExt.Position = PositionType.Absolute;
             if (sparkline)
             {
-                // 折线要占满格子,文字压在左上/右下角,不居中盖住曲线;各垫一层底片保证读得清。
-                var indexAt = new Point(rect.X + 4, rect.Y + 2);
-                var valueAt = new Point(rect.Right - text.Width - 4, rect.Bottom - text.Height - 2);
-                DrawLabelBackdrop(context, indexAt, index.Width, index.Height);
-                DrawLabelBackdrop(context, valueAt, text.Width, text.Height);
-                context.DrawText(index, indexAt);
-                context.DrawText(text, valueAt);
-                continue;
+                vExt.InsetLeft = LayoutLength.Auto;
+                vExt.InsetTop = LayoutLength.Auto;
+                vExt.InsetRight = LayoutLength.Px(MathF.Max(0f, width - (cx + cw) + 3f));
+                vExt.InsetBottom = LayoutLength.Px(MathF.Max(0f, height - (cy + ch) + 2f));
             }
-            double textY = showIndex ? rect.Center.Y - 1 : rect.Center.Y - (text.Height / 2);
-            context.DrawText(text, new(rect.Center.X - (text.Width / 2), textY));
+            else
+            {
+                vExt.InsetRight = LayoutLength.Auto;
+                vExt.InsetBottom = LayoutLength.Auto;
+                vExt.InsetLeft = LayoutLength.Px(cx + 2f);
+                vExt.InsetTop = LayoutLength.Px(showIndex ? cy + (ch * 0.5f) - 1f : cy + ((ch - valueFontSize) * 0.5f));
+            }
+            var valDecl = new StyleDeclaration
+            {
+                FontSize = valueFontSize,
+                FontFamily = fontFamily,
+            };
+            if (textColor.HasValue) valDecl.Color = textColor.Value;
+            if (backdropColor.HasValue)
+            {
+                valDecl.Background = backdropColor.Value;
+                valDecl.BorderRadius = 3f;
+                valDecl.Padding = EdgeInsets.Symmetric(1f, 3f);
+            }
+            StyleResolver.SetInlineStyle(arena, valNode, valDecl);
+
             if (showIndex)
             {
-                context.DrawText(index, new(rect.Center.X - (index.Width / 2), rect.Center.Y - text.Height - 1));
-            }
-        }
-    }
-
-    // ---- 文本塑形缓存 --------------------------------------------------------
-
-    /// <summary>
-    /// 已塑形的读数/标签文本,键为 (文本, 字号)。
-    /// </summary>
-    /// <remarks>
-    /// 每格两条文本(百分比 + 核心号),没有缓存就是每次刷新做 2×核心数 次文本塑形 ——
-    /// 128 核的机器每秒 256 次,而内容其实高度重复:百分比只有 "0%".."100%" 一百来种,
-    /// 核心标签按索引固定不变。字号随格子大小变化,故一并入键;画刷变了(主题切换)整表失效。
-    /// </remarks>
-    private readonly PenCache _pens = new();
-
-    private readonly Dictionary<(string Text, double Size), FormattedText> _textCache = [];
-    private Typeface _textCacheTypeface;
-    private IBrush? _textCacheBrush;
-
-    /// <summary>取一条已塑形的文本;字体/画刷变化时整表重建。</summary>
-    private FormattedText ShapedText(string text, Typeface typeface, double size, IBrush brush)
-    {
-        if (!ReferenceEquals(_textCacheBrush, brush) || _textCacheTypeface != typeface)
-        {
-            _textCache.Clear();
-            _textCacheBrush = brush;
-            _textCacheTypeface = typeface;
-        }
-        if (_textCache.TryGetValue((text, size), out FormattedText? cached))
-        {
-            return cached;
-        }
-
-        // 上限保险丝:自定义标签理论上可以无界(插件下发),满了直接重置。
-        if (_textCache.Count > 512)
-        {
-            _textCache.Clear();
-        }
-        var formatted = new FormattedText(
-            text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, brush);
-        _textCache[(text, size)] = formatted;
-        return formatted;
-    }
-
-    /// <summary>给压在曲线上的文字垫一层底片。</summary>
-    private void DrawLabelBackdrop(DrawingContext context, Point at, double width, double height)
-    {
-        if (LabelBackground is not { } backdrop)
-        {
-            return;
-        }
-        context.DrawRectangle(backdrop, null, new Rect(at.X - 3, at.Y - 1, width + 6, height + 2), 3, 3);
-    }
-
-    /// <summary>在一个格子里画该核心的 60 秒趋势(0-100 定量程,与热力图的读数口径一致)。</summary>
-    private void DrawSparkline(DrawingContext context, Rect rect, IReadOnlyList<double> history)
-    {
-        if (history.Count < 2)
-        {
-            return;
-        }
-        double step = rect.Width / (history.Count - 1);
-        var line = new StreamGeometry();
-        var area = new StreamGeometry();
-        using (StreamGeometryContext lineCtx = line.Open())
-        using (StreamGeometryContext areaCtx = area.Open())
-        {
-            areaCtx.BeginFigure(new(rect.X, rect.Bottom), true);
-            for (int i = 0; i < history.Count; i++)
-            {
-                var point = new Point(
-                    rect.X + (i * step),
-                    rect.Bottom - (Math.Clamp(history[i], 0, 100) / 100 * rect.Height));
-                if (i == 0)
+                string labelText = customLabels is not null && i < customLabels.Count
+                    ? customLabels[i]
+                    : prefix + i.ToString(CultureInfo.InvariantCulture);
+                NodeId lblNode = _labelNodes[i];
+                arena.SetText(lblNode, labelText);
+                ref ExtendedLayoutStyle lExt = ref LayoutStyleTable.Edit(arena, lblNode);
+                lExt.Position = PositionType.Absolute;
+                lExt.InsetRight = LayoutLength.Auto;
+                lExt.InsetBottom = LayoutLength.Auto;
+                if (sparkline)
                 {
-                    lineCtx.BeginFigure(point, false);
+                    lExt.InsetLeft = LayoutLength.Px(cx + 3f);
+                    lExt.InsetTop = LayoutLength.Px(cy + 2f);
                 }
                 else
                 {
-                    lineCtx.LineTo(point);
+                    lExt.InsetLeft = LayoutLength.Px(cx + 2f);
+                    lExt.InsetTop = LayoutLength.Px(MathF.Max(cy + 1f, cy + (ch * 0.5f) - labelFontSize - 2f));
                 }
-                areaCtx.LineTo(point);
+                var lblDecl = new StyleDeclaration
+                {
+                    FontSize = labelFontSize,
+                    FontFamily = fontFamily,
+                };
+                if (textColor.HasValue) lblDecl.Color = textColor.Value;
+                if (backdropColor.HasValue)
+                {
+                    lblDecl.Background = backdropColor.Value;
+                    lblDecl.BorderRadius = 3f;
+                    lblDecl.Padding = EdgeInsets.Symmetric(1f, 3f);
+                }
+                StyleResolver.SetInlineStyle(arena, lblNode, lblDecl);
             }
-            areaCtx.LineTo(new(rect.Right, rect.Bottom));
-            areaCtx.EndFigure(true);
-            lineCtx.EndFigure(false);
-        }
-        if (AreaBrush is { } fill)
-        {
-            context.DrawGeometry(fill, null, area);
-        }
-        if (LineBrush is { } stroke)
-        {
-            context.DrawGeometry(null, _pens.Get(stroke, 1.2, PenLineCap.Flat, PenLineJoin.Round), line);
         }
     }
 
-    /// <summary>按列数摊分可用宽度,并夹到 <see cref="MaxCellWidth" />(核心少时不铺满整行)。</summary>
-
-    private IBrush? LevelBrush(double value) => value switch
+    private static void EnsurePoolSize(NodeArena arena, NodeId parent, List<NodeId> pool, int targetCount, string debugName)
     {
-        < 10 => Level1Brush,
-        < 30 => Level2Brush,
-        < 60 => Level3Brush,
-        < 85 => Level4Brush,
-        _ => Level5Brush
-    };
+        while (pool.Count > targetCount)
+        {
+            int last = pool.Count - 1;
+            NodeId node = pool[last];
+            pool.RemoveAt(last);
+            if (arena.IsAlive(node))
+            {
+                arena.DestroySubtree(node);
+            }
+        }
+        while (pool.Count < targetCount)
+        {
+            NodeId node = arena.CreateNode(ElementTag.Text, debugName);
+            arena.SetBoundaries(node, NodeBoundaryFlags.IgnoreHitTest);
+            arena.AppendChild(parent, node);
+            pool.Add(node);
+        }
+    }
+
+    private void HandlePointerDown(RoutedEvent evt)
+    {
+        if (evt.PointerButton != 0 || _mountedArena is not { } arena || RootNode.IsNone || !arena.IsAlive(RootNode))
+        {
+            return;
+        }
+        LayoutRect box = OverlayPositioner.ComputeNodeViewportRect(arena, RootNode);
+        double w = box.Width > 0f ? box.Width : Width;
+        double h = box.Height > 0f ? box.Height : EffectiveHeight;
+        int hit = HitTestCell(evt.PointerX - box.X, evt.PointerY - box.Y, w, h);
+        if (hit >= 0)
+        {
+            SelectedIndex = SelectedIndex == hit ? -1 : hit;
+            evt.StopPropagation();
+        }
+    }
+
+    private static (double OffsetX, double OffsetY) ComputeGridOffset(
+        CellLayout layout,
+        double gap,
+        double containerWidth,
+        double containerHeight)
+    {
+        double gridWidth = (layout.Columns * layout.CellWidth) + ((layout.Columns - 1) * gap);
+        double gridHeight = (layout.Rows * layout.CellHeight) + ((layout.Rows - 1) * gap);
+        return (Math.Max(0d, (containerWidth - gridWidth) * 0.5),
+                Math.Max(0d, (containerHeight - gridHeight) * 0.5));
+    }
+
+    private static (float X, float Y) CellOrigin(int index, CellLayout layout, double gap, double offsetX, double offsetY)
+    {
+        int row = index / layout.Columns;
+        int col = index % layout.Columns;
+        return ((float)(offsetX + (col * (layout.CellWidth + gap))),
+                (float)(offsetY + (row * (layout.CellHeight + gap))));
+    }
+
+    private static VectorPathLayer CreateFillLayer(VectorPath path, float viewBoxW, float viewBoxH, ColorRgba fill) =>
+        new(
+            Path: path,
+            ViewBoxWidth: viewBoxW,
+            ViewBoxHeight: viewBoxH,
+            FillRgba: fill.Packed,
+            UseCurrentColorForFill: false,
+            StrokeRgba: 0u,
+            UseCurrentColorForStroke: false,
+            StrokeWidth: 0f);
+
+    private static void AppendRoundedRect(VectorPathBuilder builder, float x, float y, float width, float height, float radius)
+    {
+        if (width <= 0.01f || height <= 0.01f)
+        {
+            return;
+        }
+        float r = Math.Clamp(radius, 0f, MathF.Min(width, height) * 0.5f);
+        float x2 = x + width;
+        float y2 = y + height;
+        if (r <= 0.05f)
+        {
+            builder.MoveTo(x, y).LineTo(x2, y).LineTo(x2, y2).LineTo(x, y2).Close();
+            return;
+        }
+        float k = r * Kappa;
+        builder.MoveTo(x + r, y)
+            .LineTo(x2 - r, y)
+            .CubicTo(x2 - r + k, y, x2, y + r - k, x2, y + r)
+            .LineTo(x2, y2 - r)
+            .CubicTo(x2, y2 - r + k, x2 - r + k, y2, x2 - r, y2)
+            .LineTo(x + r, y2)
+            .CubicTo(x + r - k, y2, x, y2 - r + k, x, y2 - r)
+            .LineTo(x, y + r)
+            .CubicTo(x, y + r - k, x + r - k, y, x + r, y)
+            .Close();
+    }
+
+    private static void ConfigureAbsoluteFill(NodeArena arena, NodeId node)
+    {
+        ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, node);
+        ext.Position = PositionType.Absolute;
+        ext.SetInset(LayoutLength.Px(0f));
+    }
+
+    private void InitializeSignals(ReactiveScheduler scheduler)
+    {
+        _valuesSig = new Signal<IReadOnlyList<double>?>(_values, scheduler);
+        _modeSig = new Signal<CoreGridMode>(_mode, scheduler);
+        _historiesSig = new Signal<IReadOnlyList<IReadOnlyList<double>>?>(_histories, scheduler);
+        _labelsSig = new Signal<IReadOnlyList<string>?>(_labels, scheduler);
+        _lineColorSig = new Signal<ColorRgba?>(_lineColor, scheduler);
+        _areaColorSig = new Signal<ColorRgba?>(_areaColor, scheduler);
+        _cellBackgroundSig = new Signal<ColorRgba?>(_cellBackground, scheduler);
+        _labelBackgroundSig = new Signal<ColorRgba?>(_labelBackground, scheduler);
+        _revisionSig = new Signal<int>(_revision, scheduler);
+        _columnsSig = new Signal<int>(_columns, scheduler);
+        _minCellHeightSig = new Signal<double>(_minCellHeight, scheduler);
+        _maxCellHeightSig = new Signal<double>(_maxCellHeight, scheduler);
+        _viewportHeightSig = new Signal<double>(_viewportHeight, scheduler);
+        _minCellWidthSig = new Signal<double>(_minCellWidth, scheduler);
+        _maxCellWidthSig = new Signal<double>(_maxCellWidth, scheduler);
+        _cellGapSig = new Signal<double>(_cellGap, scheduler);
+        _labelPrefixSig = new Signal<string>(_labelPrefix, scheduler);
+        _selectedIndexSig = new Signal<int>(_selectedIndex, scheduler);
+        _selectionColorSig = new Signal<ColorRgba?>(_selectionColor, scheduler);
+        _labelColorSig = new Signal<ColorRgba?>(_labelColor, scheduler);
+        _level1ColorSig = new Signal<ColorRgba?>(_level1Color, scheduler);
+        _level2ColorSig = new Signal<ColorRgba?>(_level2Color, scheduler);
+        _level3ColorSig = new Signal<ColorRgba?>(_level3Color, scheduler);
+        _level4ColorSig = new Signal<ColorRgba?>(_level4Color, scheduler);
+        _level5ColorSig = new Signal<ColorRgba?>(_level5Color, scheduler);
+        _fontFamilySig = new Signal<string?>(_fontFamily, scheduler);
+        _widthSig = new Signal<double>(_width, scheduler);
+    }
+
+    private void ClearSignals()
+    {
+        _valuesSig = null;
+        _modeSig = null;
+        _historiesSig = null;
+        _labelsSig = null;
+        _lineColorSig = null;
+        _areaColorSig = null;
+        _cellBackgroundSig = null;
+        _labelBackgroundSig = null;
+        _revisionSig = null;
+        _columnsSig = null;
+        _minCellHeightSig = null;
+        _maxCellHeightSig = null;
+        _viewportHeightSig = null;
+        _minCellWidthSig = null;
+        _maxCellWidthSig = null;
+        _cellGapSig = null;
+        _labelPrefixSig = null;
+        _selectedIndexSig = null;
+        _selectionColorSig = null;
+        _labelColorSig = null;
+        _level1ColorSig = null;
+        _level2ColorSig = null;
+        _level3ColorSig = null;
+        _level4ColorSig = null;
+        _level5ColorSig = null;
+        _fontFamilySig = null;
+        _widthSig = null;
+    }
 }

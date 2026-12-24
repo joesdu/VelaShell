@@ -6,9 +6,8 @@ namespace VelaShell.Plugin.Ai.Ui;
 /// 聊天面板工具条上那几处短格式:token 计数、时长、单行截断。
 /// </summary>
 /// <remarks>
-/// 从 <c>ChatPanelView</c> 拆出来的一簇(Q-01)。它们是纯字符串函数,却原先住在一个
-/// 两千八百行、要整套 Avalonia 与插件上下文才构造得起来的代码隐藏里 ——
-/// 于是"1000 该显示成 1k 还是 1.0k"这类一眼能验的事,一条用例都没有。
+/// 从 <c>ChatPanelView</c> 拆出来的一簇(Q-01)。它们是纯字符串函数,独立于 UI 组件与插件上下文,
+/// 便于直接对格式规则做单元测试。
 /// </remarks>
 public static class ChatFormatting
 {

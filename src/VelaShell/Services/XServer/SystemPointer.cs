@@ -1,14 +1,12 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Avalonia;
+using VelaShell.XServer;
 
 namespace VelaShell.Services.XServer;
 
 /// <summary>
-/// 挪系统光标、把它关在一块矩形里(X 程序抓着指针时的 WarpPointer 与 confine-to,见 <see cref="AvaloniaXServerHost.PointerWarped" />)。
-/// 坐标一律是物理像素的屏幕坐标。Windows:SetCursorPos / ClipCursor;Linux 的 X11 桌面:另开一条到桌面 X 服务端的连接发 XWarpPointer
-/// (Wayland 不许程序挪指针,XWayland 会忽略;关光标不做 —— 要抓指针,会和 Avalonia 自己的输入打架)。macOS 先不做:
-/// CGWarpMouseCursorPosition 的坐标按点、原点在主显示器左上,与这里的物理像素怎么换要在实机上核对。做不到时返回 false。
+/// 挪系统光标、把它关在一块矩形里(X 程序抓着指针时的 WarpPointer 与 confine-to,见 <see cref="WowUIXServerHost.PointerWarped" />)。
+/// 坐标一律是物理像素的屏幕坐标。
 /// </summary>
 internal static partial class SystemPointer
 {
@@ -32,7 +30,7 @@ internal static partial class SystemPointer
     }
 
     /// <summary>把光标关在 <paramref name="area" /> 里;null = 放开。只有 Windows 做得到。</summary>
-    public static bool Confine(PixelRect? area)
+    public static bool Confine(XRect? area)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -44,7 +42,7 @@ internal static partial class SystemPointer
             {
                 return ClipCursor(0);
             }
-            Rect32 rect = new() { Left = a.X, Top = a.Y, Right = a.Right, Bottom = a.Bottom };
+            Rect32 rect = new() { Left = a.X, Top = a.Y, Right = a.X + a.Width, Bottom = a.Y + a.Height };
             return ClipCursor(ref rect);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)

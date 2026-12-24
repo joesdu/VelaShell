@@ -1,5 +1,4 @@
 using System.Text;
-using Avalonia.Input;
 using NSubstitute;
 using ReactiveUI.Builder;
 using ReactiveUI.Primitives;
@@ -9,7 +8,9 @@ using VelaShell.Core.Models;
 using VelaShell.Docking;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -54,7 +55,7 @@ public class QuickCommandVariablesFlowTests
 
         Send(vm, "查看日志", "kubectl logs -f {{pod}} -n {{ns=default}}", executeAfterSend);
 
-        emulator.Received(executeAfterSend ? 1 : 0).WriteKeyInput(Key.Enter, KeyModifiers.None);
+        emulator.Received(executeAfterSend ? 1 : 0).WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
 
         Assert.AreEqual("查看日志", askedName);
         Assert.HasCount(2, askedTemplate!.Variables);
@@ -72,7 +73,7 @@ public class QuickCommandVariablesFlowTests
 
         Send(vm, "查看日志", "kubectl logs -f {{pod}}", executeAfterSend: true);
 
-        emulator.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        emulator.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
         emulator.DidNotReceive().WriteInput(Arg.Any<byte[]>());
         Assert.IsFalse(focusRequested);
     }
@@ -107,7 +108,7 @@ public class QuickCommandVariablesFlowTests
         tab.ConnectionStatus = SessionStatus.Disconnected;
         answer.SetResult(new Dictionary<string, string> { ["pod"] = "web-1" });
 
-        emulator.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        emulator.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
         emulator.DidNotReceive().WriteInput(Arg.Any<byte[]>());
     }
 

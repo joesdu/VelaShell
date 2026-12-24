@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 namespace VelaShell.Services.XServer;
 
 /// <summary>
-/// 本机的屏保与关显示器(X 程序挂起 / 重置屏保时用,见 <see cref="AvaloniaXServerHost.ScreenSaverSuspensionChanged" />)。
+/// 本机的屏保与关显示器(X 程序挂起 / 重置屏保时用,见 <see cref="WowUIXServerHost.ScreenSaverSuspensionChanged" />)。
 /// Windows 用 SetThreadExecutionState(状态跟着调用的线程走,一律在 UI 线程上调);macOS(IOPMAssertion)与 Linux
 /// (org.freedesktop.ScreenSaver 的 D-Bus 接口)先不做 —— 前者要实机核对,后者宿主还没有 D-Bus 客户端。做不到时返回 false。
 /// </summary>

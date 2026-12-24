@@ -1,27 +1,20 @@
-using System.Globalization;
-using Avalonia.Data.Converters;
-using Avalonia.Media;
-
-// ReSharper disable ReturnTypeCanBeNotNullable
+using VelaShell.Controls.Controls;
+using VelaShell.Themes;
+using WowUI.Style;
 
 namespace VelaShell.Converters;
 
-/// <summary>把 "#RRGGBB" 字符串转换为画刷(设置外观页色板/ANSI 调色板)。</summary>
-public sealed class StringToBrushConverter : IValueConverter
+/// <summary>把 <c>#RGB</c> / <c>#RRGGBB</c> / <c>#AARRGGBB</c> 十六进制颜色字符串转换为 <see cref="ColorRgba" />。</summary>
+public static class StringToBrushConverter
 {
-    /// <summary>可在 XAML 中直接引用的共享单例。</summary>
-    public static readonly StringToBrushConverter Instance = new();
+    /// <summary>尝试解析十六进制颜色字符串。</summary>
+    public static bool TryToColor(string? hex, out ColorRgba color) =>
+        ColorHex.TryParseHex(hex, out color);
 
-    /// <summary>将 "#RRGGBB" 十六进制颜色字符串转换为画刷,解析失败时返回透明画刷。</summary>
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (value is string hex && Color.TryParse(hex, out Color color))
-        {
-            return new SolidColorBrush(color);
-        }
-        return Brushes.Transparent;
-    }
+    /// <summary>解析十六进制颜色字符串，解析失败时返回完全透明色。</summary>
+    public static ColorRgba ToColor(string? hex) =>
+        ColorHex.TryParseHex(hex, out ColorRgba color) ? color : VelaShellDesignTokens.Transparent;
 
-    /// <summary>不支持反向转换,调用即抛出 <see cref="NotSupportedException" />。</summary>
-    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    /// <summary><see cref="ToColor" /> 的兼容别名。</summary>
+    public static ColorRgba Convert(string? hex) => ToColor(hex);
 }

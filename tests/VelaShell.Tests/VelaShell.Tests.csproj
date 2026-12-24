@@ -5,7 +5,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.Core" />
+    <PackageReference Include="WowUI.Controls" />
+    <PackageReference Include="WowUI.Rendering.Abstractions" />
+    <!-- 仅测试进程离屏复绘 WowUI DisplayList，不将桌面上其他窗口截进对照图。 -->
+    <PackageReference Include="WowUI.Rendering.Web" PrivateAssets="all" />
+    <PackageReference Include="WowUI.Platform.Abstractions" />
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -37,24 +44,7 @@
     <Using Include="VelaShell.Infrastructure.Tests.TestSupport" />
   </ItemGroup>
 
-  <!-- 令牌 axaml 以纯文本读入:ThemeTokenApplier 展开出来的 VelaDark / VelaLight
-       必须与这两份编译期缺省逐值一致(见 ThemeTokenApplierTests),否则贴主题之前
-       那一瞬间的界面与贴完之后是两套颜色。 -->
-  <ItemGroup>
-    <Content Include="..\..\src\VelaShell.Controls\Themes\VelaTokens.axaml"
-             Link="Themes\VelaTokens.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\src\VelaShell.Controls\Themes\VelaShellTokens.axaml"
-             Link="Themes\VelaShellTokens.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\src\VelaShell\Themes\DarkTheme.axaml"
-             Link="Themes\DarkTheme.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\src\VelaShell\Themes\LightTheme.axaml"
-             Link="Themes\LightTheme.axaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- 滚动条的滑道色现在也由展开器按主题派生(原先按明暗写死两个 Dracula/Alucard 值,
-         于是具名主题的滚动条槽全顶着别人的颜色);这一份跟着进来,让同一条"缺省不许漂"
-         的核对也罩住它。 -->
-    <Content Include="..\..\src\VelaShell\Themes\ScrollBarThemes.axaml"
-             Link="Themes\ScrollBarThemes.axaml" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- 主题令牌已迁移至强类型 C# `VelaThemeBridge`/`VelaThemeTokens`，不再拷贝旧 `.axaml` 资源文件。 -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VelaShell\VelaShell.csproj" />

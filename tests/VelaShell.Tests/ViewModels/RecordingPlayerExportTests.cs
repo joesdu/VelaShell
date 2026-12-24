@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Avalonia.Headless;
-using Avalonia.Threading;
 using VelaShell.Core.Recording;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
@@ -17,17 +15,11 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("RecorderUI")]
 public sealed class RecordingPlayerExportTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(RecordingPlayerExportTests).Assembly);
-
     [TestMethod]
-    public Task StreamedExport_MatchesTheStringFormat_AndLeavesTheDestinationOpen() => _session.RunOnUiAsync(async () =>
+    public Task StreamedExport_MatchesTheStringFormat_AndLeavesTheDestinationOpen() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         byte[] text = Encoding.UTF8.GetBytes("中\r\n\u001b[31moutput");
-        RecordingPlayerViewModel vm = Load(new StubStore(new RecordingChunk(0, text[..2]), new RecordingChunk(1234, text[2..])));
+        RecordingPlayerViewModel vm = await LoadAsync(session, new StubStore(new RecordingChunk(0, text[..2]), new RecordingChunk(1234, text[2..])));
         string expected = vm.BuildAsciicast();
         using var output = new MemoryStream();
         await vm.WriteAsciicastAsync(output);
@@ -38,10 +30,10 @@ public sealed class RecordingPlayerExportTests
     });
 
     [TestMethod]
-    public Task LargeStreamedExport_AvoidsTheWholeFileStringAllocation() => _session.RunOnUiAsync(async () =>
+    public Task LargeStreamedExport_AvoidsTheWholeFileStringAllocation() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         byte[] payload = Encoding.UTF8.GetBytes(new string('x', 64 * 1024));
-        RecordingPlayerViewModel vm = Load(new StubStore([.. Enumerable.Range(0, 100).Select(i => new RecordingChunk(i, payload))]));
+        RecordingPlayerViewModel vm = await LoadAsync(session, new StubStore([.. Enumerable.Range(0, 100).Select(i => new RecordingChunk(i, payload))]));
         long before = GC.GetAllocatedBytesForCurrentThread();
         _ = vm.BuildAsciicast();
         long wholeFileAllocation = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -91,34 +83,30 @@ public sealed class RecordingPlayerExportTests
     /// 在本地永远看不见,只有法语、德语、俄语用户导出后才发现文件是废的。
     /// </remarks>
     [TestMethod]
-    public void BuildAsciicast_UnderCommaDecimalCulture_EmitsParsableEvents()
+    public Task BuildAsciicast_UnderCommaDecimalCulture_EmitsParsableEvents() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+        try
         {
-            CultureInfo previous = CultureInfo.CurrentCulture;
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            try
-            {
-                RecordingPlayerViewModel viewModel = Load(new StubStore(
-                    new RecordingChunk(1234, "hello"u8.ToArray())));
+            RecordingPlayerViewModel viewModel = await LoadAsync(session, new StubStore(
+                new RecordingChunk(1234, "hello"u8.ToArray())));
 
-                string[] lines = viewModel.BuildAsciicast()
-                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] lines = viewModel.BuildAsciicast()
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-                using var evt = JsonDocument.Parse(lines[1]);
-                Assert.AreEqual(JsonValueKind.Array, evt.RootElement.ValueKind);
-                Assert.AreEqual(3, evt.RootElement.GetArrayLength(), "事件行必须正好是 [时间, 类型, 数据] 三元素。");
-                Assert.AreEqual(1.234, evt.RootElement[0].GetDouble(), 1e-9);
-                Assert.AreEqual("o", evt.RootElement[1].GetString());
-                Assert.AreEqual("hello", evt.RootElement[2].GetString());
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = previous;
-            }
-            return Task.CompletedTask;
-        });
-    }
+            using var evt = JsonDocument.Parse(lines[1]);
+            Assert.AreEqual(JsonValueKind.Array, evt.RootElement.ValueKind);
+            Assert.AreEqual(3, evt.RootElement.GetArrayLength(), "事件行必须正好是 [时间, 类型, 数据] 三元素。");
+            Assert.AreEqual(1.234, evt.RootElement[0].GetDouble(), 1e-9);
+            Assert.AreEqual("o", evt.RootElement[1].GetString());
+            Assert.AreEqual("hello", evt.RootElement[2].GetString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    });
 
     /// <summary>
     /// 一个多字节字符被块边界切开时,导出后仍须是那一个字符。
@@ -128,66 +116,54 @@ public sealed class RecordingPlayerExportTests
     /// 旧的逐块 <c>Encoding.UTF8.GetString</c> 会让两块各解出一个 U+FFFD,原字彻底没了。
     /// </remarks>
     [TestMethod]
-    public void BuildAsciicast_MultiByteCharSplitAcrossChunks_StaysOneCharacter()
+    public Task BuildAsciicast_MultiByteCharSplitAcrossChunks_StaysOneCharacter() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
+        byte[] han = Encoding.UTF8.GetBytes("中");
+        Assert.HasCount(3, han, "前置:这个字在 UTF-8 下就是三个字节。");
+
+        RecordingPlayerViewModel viewModel = await LoadAsync(session, new StubStore(
+            new RecordingChunk(0, han[..2]),
+            new RecordingChunk(10, han[2..])));
+
+        string[] lines = viewModel.BuildAsciicast()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        string decoded = string.Concat(lines.Skip(1).Select(line =>
         {
-            byte[] han = Encoding.UTF8.GetBytes("中");
-            Assert.HasCount(3, han, "前置:这个字在 UTF-8 下就是三个字节。");
+            using var evt = JsonDocument.Parse(line);
+            return evt.RootElement[2].GetString();
+        }));
 
-            RecordingPlayerViewModel viewModel = Load(new StubStore(
-                new RecordingChunk(0, han[..2]),
-                new RecordingChunk(10, han[2..])));
-
-            string[] lines = viewModel.BuildAsciicast()
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-            string decoded = string.Concat(lines.Skip(1).Select(line =>
-            {
-                using var evt = JsonDocument.Parse(line);
-                return evt.RootElement[2].GetString();
-            }));
-
-            Assert.AreEqual("中", decoded);
+        Assert.AreEqual("中", decoded);
             Assert.DoesNotContain("�", decoded, "出现替换字符就说明解码没有跨块延续。");
-            return Task.CompletedTask;
-        });
-    }
+    });
 
     /// <summary>头部尺寸取录制里记的真实值,不是写死的 120×32。</summary>
     [TestMethod]
-    public void BuildAsciicast_Header_UsesTheRecordedTerminalSize()
+    public Task BuildAsciicast_Header_UsesTheRecordedTerminalSize() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
-        {
-            var store = new StubStore(new RecordingChunk(0, "x"u8.ToArray()));
-            store.Recordings[0].Columns = 203;
-            store.Recordings[0].Rows = 57;
+        var store = new StubStore(new RecordingChunk(0, "x"u8.ToArray()));
+        store.Recordings[0].Columns = 203;
+        store.Recordings[0].Rows = 57;
 
-            RecordingPlayerViewModel viewModel = Load(store);
+        RecordingPlayerViewModel viewModel = await LoadAsync(session, store);
 
-            using var header = JsonDocument.Parse(
-                viewModel.BuildAsciicast().Split('\n')[0]);
-            Assert.AreEqual(203, header.RootElement.GetProperty("width").GetInt32());
-            Assert.AreEqual(57, header.RootElement.GetProperty("height").GetInt32());
-            return Task.CompletedTask;
-        });
-    }
+        using var header = JsonDocument.Parse(
+            viewModel.BuildAsciicast().Split('\n')[0]);
+        Assert.AreEqual(203, header.RootElement.GetProperty("width").GetInt32());
+        Assert.AreEqual(57, header.RootElement.GetProperty("height").GetInt32());
+    });
 
     /// <summary>老录制(尺寸字段出现之前录的)缺尺寸时用默认值,不能写出 0×0。</summary>
     [TestMethod]
-    public void BuildAsciicast_Header_FallsBackForRecordingsWithoutASize()
+    public Task BuildAsciicast_Header_FallsBackForRecordingsWithoutASize() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
-        {
-            RecordingPlayerViewModel viewModel = Load(new StubStore(new RecordingChunk(0, "x"u8.ToArray())));
+        RecordingPlayerViewModel viewModel = await LoadAsync(session, new StubStore(new RecordingChunk(0, "x"u8.ToArray())));
 
-            using var header = JsonDocument.Parse(viewModel.BuildAsciicast().Split('\n')[0]);
-            Assert.AreEqual(SessionRecording.DefaultColumns, header.RootElement.GetProperty("width").GetInt32());
-            Assert.AreEqual(SessionRecording.DefaultRows, header.RootElement.GetProperty("height").GetInt32());
-            return Task.CompletedTask;
-        });
-    }
+        using var header = JsonDocument.Parse(viewModel.BuildAsciicast().Split('\n')[0]);
+        Assert.AreEqual(SessionRecording.DefaultColumns, header.RootElement.GetProperty("width").GetInt32());
+        Assert.AreEqual(SessionRecording.DefaultRows, header.RootElement.GetProperty("height").GetInt32());
+    });
 
     /// <summary>
     /// 先选 A 再选 B,若 A 的读取后返回,显示的必须还是 B。
@@ -197,94 +173,83 @@ public sealed class RecordingPlayerExportTests
     /// 直接赋给 <c>_chunks</c>,于是界面高亮着 B、放出来的却是 A 的内容 —— 而且没有任何报错。
     /// </remarks>
     [TestMethod]
-    public void SelectedRecording_LateResultFromThePreviousPick_IsDiscarded()
+    public Task SelectedRecording_LateResultFromThePreviousPick_IsDiscarded() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
-        {
-            var store = new GatedStore();
-            var viewModel = new RecordingPlayerViewModel(store);
-            viewModel.InitializeAsync().GetAwaiter().GetResult();
-            Dispatcher.UIThread.RunJobs();
+        var store = new GatedStore();
+        var viewModel = new RecordingPlayerViewModel(store);
+        await viewModel.InitializeAsync();
+        ViewModelUiHost.DrainUi(session);
 
-            RecordingItemViewModel a = viewModel.Recordings.Single(r => r.Label == "a");
-            RecordingItemViewModel b = viewModel.Recordings.Single(r => r.Label == "b");
+        RecordingItemViewModel a = viewModel.Recordings.Single(r => r.Label == "a");
+        RecordingItemViewModel b = viewModel.Recordings.Single(r => r.Label == "b");
 
-            viewModel.SelectedRecording = a;
-            Dispatcher.UIThread.RunJobs();
-            viewModel.SelectedRecording = b;
-            Dispatcher.UIThread.RunJobs();
+        viewModel.SelectedRecording = a;
+        ViewModelUiHost.DrainUi(session);
+        viewModel.SelectedRecording = b;
+        ViewModelUiHost.DrainUi(session);
 
-            // B 先落地,A 迟到 —— 正是会把 B 顶掉的那个顺序。
-            store.Complete(b.Model.Id, new RecordingChunk(0, "BBB"u8.ToArray()));
-            PumpUntil(() => viewModel.HasSelection);
-            store.Complete(a.Model.Id, new RecordingChunk(0, "AAA"u8.ToArray()));
-            // 迟到的那份没有可等的"生效"信号,只能泵够时间让它有充分机会捣乱。
-            PumpUntil(() => false, iterations: 200);
+        // B 先落地,A 迟到 —— 正是会把 B 顶掉的那个顺序。
+        store.Complete(b.Model.Id, new RecordingChunk(0, "BBB"u8.ToArray()));
+        await PumpUntilAsync(session, () => viewModel.HasSelection);
+        store.Complete(a.Model.Id, new RecordingChunk(0, "AAA"u8.ToArray()));
+        // 迟到的那份没有可等的"生效"信号,只能泵够时间让它有充分机会捣乱。
+        await PumpUntilAsync(session, () => false, iterations: 200);
 
-            Assert.AreSame(b, viewModel.SelectedRecording);
-            Assert.Contains("BBB", viewModel.BuildAsciicast(), "迟到的 A 把 B 的内容覆盖了。");
-            Assert.DoesNotContain("AAA", viewModel.BuildAsciicast());
-            return Task.CompletedTask;
-        });
-    }
+        Assert.AreSame(b, viewModel.SelectedRecording);
+        Assert.Contains("BBB", viewModel.BuildAsciicast(), "迟到的 A 把 B 的内容覆盖了。");
+        Assert.DoesNotContain("AAA", viewModel.BuildAsciicast());
+    });
 
     /// <summary>清空选择要把 HasSelection 通知出去,否则播放/导出按钮停在上一份录制的可用状态。</summary>
     [TestMethod]
-    public void ClearingTheSelection_RaisesHasSelection()
+    public Task ClearingTheSelection_RaisesHasSelection() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
-        OnUi(() =>
+        RecordingPlayerViewModel viewModel = await LoadAsync(session, new StubStore(new RecordingChunk(0, "x"u8.ToArray())));
+        Assert.IsTrue(viewModel.HasSelection, "前置:选中且有块。");
+
+        // 只收具名通知:`PropertyName == null` 是「全部属性都变了」的约定,满足不了下面
+        // 按名字的断言;元素类型也必须是非空 string,否则 MSTest 4.4.1 的
+        // Assert.Contains<T, TCollection>(TCollection : IEnumerable<T>) 会报 CS8631
+        // (CI 带 -warnaserror)。同 StatusBarSelectionTests。
+        var raised = new List<string>();
+        viewModel.PropertyChanged += (_, e) =>
         {
-            RecordingPlayerViewModel viewModel = Load(new StubStore(new RecordingChunk(0, "x"u8.ToArray())));
-            Assert.IsTrue(viewModel.HasSelection, "前置:选中且有块。");
-
-            // 只收具名通知:`PropertyName == null` 是「全部属性都变了」的约定,满足不了下面
-            // 按名字的断言;元素类型也必须是非空 string,否则 MSTest 4.4.1 的
-            // Assert.Contains<T, TCollection>(TCollection : IEnumerable<T>) 会报 CS8631
-            // (CI 带 -warnaserror)。同 StatusBarSelectionTests。
-            var raised = new List<string>();
-            viewModel.PropertyChanged += (_, e) =>
+            if (e.PropertyName is { } name)
             {
-                if (e.PropertyName is { } name)
-                {
-                    raised.Add(name);
-                }
-            };
+                raised.Add(name);
+            }
+        };
 
-            viewModel.SelectedRecording = null;
-            Dispatcher.UIThread.RunJobs();
+        viewModel.SelectedRecording = null;
+        ViewModelUiHost.DrainUi(session);
 
-            Assert.IsFalse(viewModel.HasSelection);
-            Assert.Contains(nameof(RecordingPlayerViewModel.HasSelection), raised);
-            return Task.CompletedTask;
-        });
-    }
+        Assert.IsFalse(viewModel.HasSelection);
+        Assert.Contains(nameof(RecordingPlayerViewModel.HasSelection), raised);
+    });
 
-    private static RecordingPlayerViewModel Load(StubStore store)
+    private static async Task<RecordingPlayerViewModel> LoadAsync(WowUiTestSession session, StubStore store)
     {
         var viewModel = new RecordingPlayerViewModel(store);
-        viewModel.InitializeAsync().GetAwaiter().GetResult();
-        Dispatcher.UIThread.RunJobs();
+        await viewModel.InitializeAsync();
+        ViewModelUiHost.DrainUi(session);
         viewModel.SelectedRecording = viewModel.Recordings[0];
-        Dispatcher.UIThread.RunJobs();
+        await PumpUntilAsync(session, () => viewModel.HasSelection);
         Assert.IsTrue(viewModel.HasSelection, "前置:录制块没能装载进来。");
         return viewModel;
     }
 
-    private static void OnUi(Func<Task> action) =>
-        _session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
-
     /// <summary>
-    /// 边泵调度器边等条件成立。加载的续体走的是 UI 调度器,而本方法自己就跑在 UI 线程上 ——
-    /// 光靠一次 RunJobs 会赶在续体排进队列之前就返回,断言随即打在还没更新的状态上。
+    /// 边泵调度器边等条件成立。加载的续体走的是 UI 调度器,
+    /// 让出并持续排空调度队列直到目标状态落地。
     /// </summary>
-    private static void PumpUntil(Func<bool> done, int iterations = 2_000)
+    private static async Task PumpUntilAsync(WowUiTestSession session, Func<bool> done, int iterations = 2_000)
     {
         for (int i = 0; i < iterations && !done(); i++)
         {
-            Dispatcher.UIThread.RunJobs();
-            Thread.Sleep(1);
+            ViewModelUiHost.DrainUi(session);
+            await Task.Delay(1);
         }
-        Dispatcher.UIThread.RunJobs();
+        ViewModelUiHost.DrainUi(session);
     }
 
     /// <summary>只读的内存录制存储:一条录制、一组固定块,块马上返回。</summary>

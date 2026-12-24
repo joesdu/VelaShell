@@ -1,0 +1,401 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "TransferSettingsPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TransferSettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-section-title">{DefaultPathsSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DownloadDirLabel}</text>
+          <text class="set-row-desc">{DownloadDirDesc}</text>
+        </div>
+        <div class="set-inline-row">
+          <div class="set-input-lg">
+            <ArcInput Value={LocalDownloadDirectory}
+                      Placeholder={DownloadsPathPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={OnLocalDownloadDirectoryChanged} />
+          </div>
+          <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseDownloadDir} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DefaultEditorLabel}</text>
+          <text class="set-row-desc">{DefaultEditorDesc}</text>
+        </div>
+        <div class="set-inline-row">
+          <div class="set-input-lg">
+            <ArcInput Value={DefaultEditorPath}
+                      Placeholder="notepad"
+                      Size={ArcControlSize.Small}
+                      OnChange={OnDefaultEditorPathChanged} />
+          </div>
+          <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseEditor} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{RemoteEditSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DoubleClickActionLabel}</text>
+          <text class="set-row-desc">{DoubleClickActionDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={DoubleClickActionOptions}
+                               Value={DoubleClickActionIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnDoubleClickActionChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AutoUploadOnEditLabel}</text>
+          <text class="set-row-desc">{AutoUploadOnEditDesc}</text>
+        </div>
+        <ArcSwitch Checked={AutoUploadOnEdit} Size={ArcControlSize.Small} OnChange={OnAutoUploadOnEditChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{BehaviorSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{MaxConcurrentLabel}</text>
+          <text class="set-row-desc">{MaxConcurrentDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={MaxConcurrentTransfers}
+                          Min={1m}
+                          Max={16m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnMaxConcurrentTransfersChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{PreserveTimestampsLabel}</text>
+        </div>
+        <ArcSwitch Checked={PreserveTimestamps} Size={ArcControlSize.Small} OnChange={OnPreserveTimestampsChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FsyncAfterUploadLabel}</text>
+          <text class="set-row-desc">{FsyncAfterUploadDesc}</text>
+        </div>
+        <ArcSwitch Checked={FsyncAfterUpload} Size={ArcControlSize.Small} OnChange={OnFsyncAfterUploadChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{NotifyOnCompleteLabel}</text>
+          <text class="set-row-desc">{NotifyOnCompleteDesc}</text>
+        </div>
+        <ArcSwitch Checked={NotifyOnComplete} Size={ArcControlSize.Small} OnChange={OnNotifyOnCompleteChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{ConflictSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FileExistsLabel}</text>
+          <text class="set-row-desc">{FileExistsDesc}</text>
+        </div>
+        <div class="set-select-sm">
+          <SettingsIndexSelect Options={ConflictPolicyOptions}
+                               Value={ConflictPolicyIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnConflictPolicyChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ShowHiddenFilesLabel}</text>
+          <text class="set-row-desc">{ShowHiddenDesc}</text>
+        </div>
+        <ArcSwitch Checked={ShowHiddenFiles} Size={ArcControlSize.Small} OnChange={OnShowHiddenFilesChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FastRecursiveDeleteLabel}</text>
+          <text class="set-row-desc">{FastRecursiveDeleteDesc}</text>
+        </div>
+        <ArcSwitch Checked={UseRecursiveDeleteCommand} Size={ArcControlSize.Small} OnChange={OnUseRecursiveDeleteChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ResumeLabel}</text>
+          <text class="set-row-desc">{ResumeDesc}</text>
+        </div>
+        <ArcSwitch Checked={ResumeEnabled} Size={ArcControlSize.Small} OnChange={OnResumeEnabledChanged} />
+      </div>
+
+      @if (!ResumeEnabled) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{AutoCleanTempLabel}</text>
+            <text class="set-row-desc">{AutoCleanTempDesc}</text>
+          </div>
+          <ArcSwitch Checked={AutoCleanTempFiles} Size={ArcControlSize.Small} OnChange={OnAutoCleanTempFilesChanged} />
+        </div>
+      }
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{MaxRetriesLabel}</text>
+          <text class="set-row-desc">{MaxRetriesDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={TransferMaxRetries}
+                          Min={0m}
+                          Max={10m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnTransferMaxRetriesChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{BandwidthSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{BandwidthEnableLabel}</text>
+          <text class="set-row-desc">{BandwidthEnableDesc}</text>
+        </div>
+        <ArcSwitch Checked={BandwidthLimitEnabled} Size={ArcControlSize.Small} OnChange={OnBandwidthLimitEnabledChanged} />
+      </div>
+
+      @if (BandwidthLimitEnabled) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{UploadLimitLabel}</text>
+            <text class="set-row-desc">{ZeroUnlimitedDesc}</text>
+          </div>
+          <div class="set-inline-row">
+            <div class="set-num-sm">
+              <ArcNumberField Value={UploadLimitMBps}
+                              Min={0m}
+                              Max={10000m}
+                              Step={1m}
+                              Precision={0}
+                              Size={ArcControlSize.Small}
+                              OnChange={OnUploadLimitChanged} />
+            </div>
+            <text class="set-unit">MB/s</text>
+          </div>
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{DownloadLimitLabel}</text>
+            <text class="set-row-desc">{ZeroUnlimitedDesc}</text>
+          </div>
+          <div class="set-inline-row">
+            <div class="set-num-sm">
+              <ArcNumberField Value={DownloadLimitMBps}
+                              Min={0m}
+                              Max={10000m}
+                              Step={1m}
+                              Precision={0}
+                              Size={ArcControlSize.Small}
+                              OnChange={OnDownloadLimitChanged} />
+            </div>
+            <text class="set-unit">MB/s</text>
+          </div>
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{ZModemSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ZModemEnableLabel}</text>
+          <text class="set-row-desc">{ZModemEnableDesc}</text>
+        </div>
+        <ArcSwitch Checked={ZModemEnabled} Size={ArcControlSize.Small} OnChange={OnZModemEnabledChanged} />
+      </div>
+
+      @if (ZModemEnabled) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ZModemEscapeCtrlLabel}</text>
+            <text class="set-row-desc">{ZModemEscapeCtrlDesc}</text>
+          </div>
+          <ArcSwitch Checked={ZModemEscapeAllControl} Size={ArcControlSize.Small} OnChange={OnZModemEscapeAllControlChanged} />
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{LoggingSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{TransferLoggingLabel}</text>
+          <text class="set-row-desc">{TransferLoggingDesc}</text>
+        </div>
+        <ArcSwitch Checked={TransferLogging} Size={ArcControlSize.Small} OnChange={OnTransferLoggingChanged} />
+      </div>
+
+      @if (TransferLogging) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{LogRetentionDaysLabel}</text>
+            <text class="set-row-desc">{LogRetentionDaysDesc}</text>
+          </div>
+          <div class="set-num-sm">
+            <ArcNumberField Value={TransferLogRetentionDays}
+                            Min={1m}
+                            Max={365m}
+                            Step={1m}
+                            Precision={0}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnTransferLogRetentionDaysChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{LogDirectoryLabel}</text>
+          </div>
+          <div class="set-input-lg">
+            <ArcInput Value={LogDirectory} Size={ArcControlSize.Small} OnChange={OnLogDirectoryChanged} />
+          </div>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-inline-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.set-input-lg {
+  width: 190px;
+  flex-shrink: 0;
+}
+
+.set-select-md {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.set-select-sm {
+  width: 150px;
+  flex-shrink: 0;
+}
+
+.set-num-sm {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.set-unit {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

@@ -4,7 +4,6 @@ using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -2829,7 +2828,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
         await copy(message).ConfigureAwait(true);
         ErrorCopied = true;
         _copyFeedbackReset?.Dispose();
-        _copyFeedbackReset = DispatcherTimer.RunOnce(() => ErrorCopied = false, CopyFeedbackDuration);
+        _copyFeedbackReset = VelaUiDispatcher.RunOnce(CopyFeedbackDuration, () => ErrorCopied = false);
     }
 
     /// <summary>
@@ -3544,7 +3543,7 @@ public partial class ConnectionProfileViewModel : ReactiveObject, IDisposable
     /// 协议集合变化 → 重建页签。**必须封送回 UI 线程**:注册表的 Changed 可能在
     /// 发现期的后台线程或惰性激活的线程池线程上触发,直接改 ObservableCollection 会崩。
     /// </summary>
-    private void OnProtocolsChanged() => Dispatcher.UIThread.Post(() =>
+    private void OnProtocolsChanged() => VelaUiDispatcher.Post(() =>
     {
         string? selected = PluginProtocolId;
         LoadPluginProtocols();

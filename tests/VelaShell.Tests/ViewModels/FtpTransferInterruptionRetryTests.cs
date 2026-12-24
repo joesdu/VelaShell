@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Avalonia.Headless;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Models;
 using VelaShell.Infrastructure.Ftp;
@@ -24,12 +23,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("Ftp")]
 public sealed class FtpTransferInterruptionRetryTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(FtpTransferInterruptionRetryTests).Assembly);
-
     /// <summary>上传:服务器只落下前 64 KiB 就回 426;重试接着传(续传开着)或整份重传(关着),结果都与源一致。</summary>
     [TestMethod]
     [DataRow(true)]
@@ -224,7 +217,7 @@ public sealed class FtpTransferInterruptionRetryTests
         public bool Faulted { get; private set; }
 
         /// <summary>连上环回服务器,建一个文件面板(重试照真实设置走,只是退避不真的等),在 UI 线程上跑 <paramref name="action" />。</summary>
-        public Task RunAsync(Func<FileBrowserViewModel, Task> action) => _session.RunOnUiAsync(async () =>
+        public Task RunAsync(Func<FileBrowserViewModel, Task> action) => ViewModelUiHost.RunOnUiAsync(async () =>
         {
             Guid sessionId = await Ftp.OpenSessionAsync(new FtpConnectionInfo
             {

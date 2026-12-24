@@ -1,0 +1,526 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaChannelManagerWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ChannelManagerWindow() {
+  return (
+    <div class="vela-chm-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.link-2"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={SearchPlaceholder} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-chm-title-action"
+                  tabindex="0"
+                  onClick={ToggleSearch}>
+            <LucideIcon IconKey="Icon.search"
+                        Size={12d}
+                        Foreground={ShowSearch ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-chm-top-panel">
+        <div class="vela-chm-heading-row">
+          <text class="vela-chm-heading">{HeadingText}</text>
+          <text class="vela-chm-hint">{MatrixHintText}</text>
+        </div>
+        <div class="vela-chm-chips">
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsAllFilter} tabindex="0" onClick={() => SetFilter(0)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsAllFilter}>{FilterAllText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsNotJoinedFilter} tabindex="0" onClick={() => SetFilter(1)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsNotJoinedFilter}>{FilterNotJoinedText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsAFilter} tabindex="0" onClick={() => SetFilter(2)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsAFilter}>{FilterAText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsBFilter} tabindex="0" onClick={() => SetFilter(3)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsBFilter}>{FilterBText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsCFilter} tabindex="0" onClick={() => SetFilter(4)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsCFilter}>{FilterCText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsDFilter} tabindex="0" onClick={() => SetFilter(5)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsDFilter}>{FilterDText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsEFilter} tabindex="0" onClick={() => SetFilter(6)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsEFilter}>{FilterEText}</text>
+          </button>
+          <button class="vela-chm-chip" class:vela-chm-chip-active={IsFFilter} tabindex="0" onClick={() => SetFilter(7)}>
+            <text class="vela-chm-chip-text" class:vela-chm-chip-text-active={IsFFilter}>{FilterFText}</text>
+          </button>
+        </div>
+        @if (ShowSearch) {
+          <ArcInput Value={SearchText}
+                    Placeholder={SearchPlaceholder}
+                    PrefixIcon={ArcIconName.Search}
+                    AllowClear={true}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleSearchChanged} />
+        }
+      </div>
+
+      <div class="vela-chm-matrix-wrap">
+        <div class="vela-chm-matrix-head">
+          <div class="vela-chm-h-sel">
+            <text class="vela-chm-col-label">{ColSelectionText}</text>
+          </div>
+          <div class="vela-chm-h-term">
+            <text class="vela-chm-col-label">{ColTerminalText}</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorA}>A</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorB}>B</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorC}>C</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorD}>D</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorE}>E</text>
+          </div>
+          <div class="vela-chm-h-ch">
+            <text class="vela-chm-ch-label" style:color={ColorF}>F</text>
+          </div>
+          <div class="vela-chm-h-status">
+            <text class="vela-chm-col-label">{ColStatusText}</text>
+          </div>
+        </div>
+
+        <scroll-view class="vela-chm-scroll">
+          @if (IsEmpty) {
+            <div class="vela-chm-empty-wrap">
+              <text class="vela-chm-empty-text">{EmptyText}</text>
+            </div>
+          } @else {
+            <div class="vela-chm-rows">
+              @for (var item in RowItems; key: item.Key) {
+                <div class="vela-chm-row" class:vela-chm-row-group={item.Row.IsGroup}>
+                  <div class="vela-chm-c-sel">
+                    <ArcCheckbox Checked={item.Row.IsChecked == true}
+                                 Indeterminate={item.Row.IsChecked is null}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={(bool _) => HandleToggleSelection(item.Row)} />
+                  </div>
+                  <div class="vela-chm-c-term">
+                    @if (item.IndentPx > 0f) {
+                      <div class="vela-chm-indent" style:width={item.IndentPx} />
+                    }
+                    <div class="vela-chm-icon-slot">
+                      @if (item.Row.IsGroup) {
+                        <button class="vela-chm-expand"
+                                tabindex="0"
+                                onClick={() => HandleToggleExpand(item.Row)}>
+                          <LucideIcon IconKey={item.Row.IsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                                      Size={12d}
+                                      Foreground={MutedColor} />
+                        </button>
+                      } @else if (!string.IsNullOrEmpty(item.Row.TabIconId)) {
+                        <LucideIcon IconKey={item.Row.TabIconId}
+                                    Size={12d}
+                                    Foreground={PrimaryTextColor} />
+                      }
+                    </div>
+                    <text class="vela-chm-label">{item.Row.Label}</text>
+                  </div>
+
+                  @if (!item.Row.IsGroup) {
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InA} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.A, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InA} />
+                      </button>
+                    </div>
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InB} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.B, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InB} />
+                      </button>
+                    </div>
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InC} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.C, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InC} />
+                      </button>
+                    </div>
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InD} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.D, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InD} />
+                      </button>
+                    </div>
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InE} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.E, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InE} />
+                      </button>
+                    </div>
+                    <div class="vela-chm-c-ch">
+                      <button class="vela-chm-radio" class:vela-chm-radio-on={item.Row.InF} state:disabled={!item.Row.CanMove} tabindex="0" onClick={() => HandleMoveChannel(SyncInputChannel.F, item.Row)}>
+                        <div class="vela-chm-radio-dot" class:vela-chm-radio-dot-on={item.Row.InF} />
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="vela-chm-c-ch" />
+                    <div class="vela-chm-c-ch" />
+                    <div class="vela-chm-c-ch" />
+                    <div class="vela-chm-c-ch" />
+                    <div class="vela-chm-c-ch" />
+                    <div class="vela-chm-c-ch" />
+                  }
+
+                  <div class="vela-chm-c-status">
+                    <text class="vela-chm-status-text">{item.Row.Status}</text>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </scroll-view>
+      </div>
+
+      <div class="vela-chm-footer">
+        <text class="vela-chm-selected-text">{SelectedText}</text>
+        <div class="vela-chm-footer-actions">
+          <div ref={_moveToHost} class="vela-chm-move-select" />
+          <ArcTooltip Text={PauseLabel} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={PauseLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanPause}
+                       OnClick={HandlePause} />
+          </ArcTooltip>
+          <ArcTooltip Text={ResumeLabel} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={ResumeLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanResume}
+                       OnClick={HandleResume} />
+          </ArcTooltip>
+          <ArcTooltip Text={LeaveLabel} Placement={OverlayPlacement.Top}>
+            <ArcButton Text={LeaveLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanLeave}
+                       OnClick={HandleLeave} />
+          </ArcTooltip>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-chm-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-chm-title-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-chm-top-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 12px 14px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.vela-chm-heading-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-chm-heading {
+  font-size: 16px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-chm-hint {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-chm-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-chm-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 27px;
+  padding: 0px 9px;
+  border-radius: 4px;
+  border-width: 1px;
+  border-color: {token.Border};
+  background: {token.SurfaceRaised};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-chm-chip-active {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+  }
+}
+
+.vela-chm-chip-text {
+  font-size: 12px;
+  color: {token.TextSecondary};
+
+  &.vela-chm-chip-text-active {
+    color: {token.Foreground};
+    font-weight: {token.WeightMedium};
+  }
+}
+
+.vela-chm-matrix-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  margin: 0px 14px;
+}
+
+.vela-chm-matrix-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  gap: 4px;
+  background: {token.SurfaceMuted};
+  border-width: 1px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-chm-col-label {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-chm-ch-label {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-chm-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-chm-empty-wrap {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space8};
+}
+
+.vela-chm-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-chm-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-chm-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 30px;
+  gap: 4px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &.vela-chm-row-group {
+    background: {token.SurfaceMuted};
+  }
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-chm-h-sel,
+.vela-chm-c-sel {
+  width: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vela-chm-h-term,
+.vela-chm-c-term {
+  flex-grow: 1;
+  min-width: 0px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.vela-chm-indent {
+  flex-shrink: 0;
+  height: 1px;
+}
+
+.vela-chm-icon-slot {
+  width: 18px;
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vela-chm-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-chm-label {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: {token.Foreground};
+  min-width: 0px;
+  flex-grow: 1;
+}
+
+.vela-chm-h-ch,
+.vela-chm-c-ch {
+  width: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vela-chm-radio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: {token.RadiusPill};
+  border-width: 1px;
+  border-color: {token.TextSecondary};
+  background: transparent;
+
+  &.vela-chm-radio-on {
+    border-color: {token.Accent};
+    border-width: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.vela-chm-radio-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: {token.RadiusPill};
+  background: transparent;
+
+  &.vela-chm-radio-dot-on {
+    background: {token.Accent};
+  }
+}
+
+.vela-chm-h-status,
+.vela-chm-c-status {
+  width: 112px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.vela-chm-status-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-chm-footer {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px 14px 14px;
+  gap: 9px;
+  background: {token.SurfaceRaised};
+  flex-shrink: 0;
+}
+
+.vela-chm-selected-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-chm-footer-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.vela-chm-move-select {
+  width: 148px;
+  flex-shrink: 0;
+}
+</style>

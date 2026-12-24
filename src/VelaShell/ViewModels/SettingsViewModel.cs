@@ -839,7 +839,7 @@ public partial class SettingsViewModel : ReactiveObject
         );
 
     /// <summary>关于页显示的 UI 框架版本(版本取自实际引用的 NuGet 包,见 <see cref="PackageVersions" />)。</summary>
-    public static string AboutFramework => Describe("Avalonia UI", "Avalonia");
+    public static string AboutFramework => Describe("WowUI", "WowUI.Desktop");
 
     /// <summary>关于页显示的 .NET 运行时版本。</summary>
     public static string AboutRuntime =>
@@ -901,10 +901,10 @@ public partial class SettingsViewModel : ReactiveObject
     public DependencyInfo[] AboutDependencies { get; } =
     [
         new(
-            "Avalonia UI",
+            "WowUI + ArcDesign",
             "MIT",
-            "https://github.com/AvaloniaUI/Avalonia",
-            "https://github.com/AvaloniaUI/Avalonia/blob/main/licence.md"
+            "https://github.com/joesdu/wow-ui",
+            "https://github.com/joesdu/wow-ui/blob/main/LICENSE"
         ),
         new(
             SshBackend.Name,
@@ -1412,11 +1412,7 @@ public partial class SettingsViewModel : ReactiveObject
 
     /// <summary>“跟随系统”时以应用实际生效的主题变体解析,其余按选中的具名主题。</summary>
     private UiTheme ActiveUiTheme =>
-        UiThemeCatalog.Resolve(
-            Theme,
-            Avalonia.Application.Current?.ActualThemeVariant
-                != Avalonia.Styling.ThemeVariant.Light
-        );
+        UiThemeCatalog.Resolve(Theme, VelaUiHost.ThemeState.Tokens.Peek().IsDark);
 
     private static string[] BuildSchemeNames(UiTheme theme) =>
         [
@@ -1565,7 +1561,7 @@ public partial class SettingsViewModel : ReactiveObject
     /// 录到一个手势。带不带修饰键、是不是固定键位当场判定,不合格就留在录键状态并说明原因;
     /// 已经绑给别的动作时先问一句,确认替换才改(<see cref="ConfirmShortcutReplace" />)。
     /// </summary>
-    public void ApplyRecordedShortcut(ShortcutItem item, Avalonia.Input.KeyGesture gesture)
+    public void ApplyRecordedShortcut(ShortcutItem item, VelaKeyGesture gesture)
     {
         if (item.BindingId is not { } id)
         {
@@ -1603,7 +1599,7 @@ public partial class SettingsViewModel : ReactiveObject
     public void ConfirmShortcutReplace(ShortcutItem item)
     {
         if (item.BindingId is not { } id
-            || !ShortcutGestures.TryParse(item.PendingGesture, out Avalonia.Input.KeyGesture? gesture))
+            || !ShortcutGestures.TryParse(item.PendingGesture, out VelaKeyGesture? gesture))
         {
             ClearShortcutFeedback(item);
             return;
@@ -1663,7 +1659,7 @@ public partial class SettingsViewModel : ReactiveObject
     }
 
     /// <summary>写入一条改动;与出厂键位相同就等于没改,不留记录。</summary>
-    private static void PutShortcut(Dictionary<string, string> overrides, string id, Avalonia.Input.KeyGesture gesture)
+    private static void PutShortcut(Dictionary<string, string> overrides, string id, VelaKeyGesture gesture)
     {
         if (ShortcutBindings.Find(id) is { } binding && ShortcutGestures.AreSame(binding.Default, gesture))
         {
@@ -2390,7 +2386,7 @@ public partial class SettingsViewModel : ReactiveObject
         appearance?.PropertyChanged += OnAppearanceItemChanged;
     }
 
-    private Avalonia.Threading.DispatcherTimer? _previewDebounce;
+    private IDisposable? _previewDebounce;
 
     /// <summary>用户能逐色改的四项(ANSI 16 色在设置页上是只读色块)。</summary>
     private static readonly string[] TerminalColorProperties =
@@ -2459,17 +2455,12 @@ public partial class SettingsViewModel : ReactiveObject
         {
             return;
         }
-        if (_previewDebounce is null)
+        _previewDebounce?.Dispose();
+        _previewDebounce = VelaUiDispatcher.RunOnce(TimeSpan.FromMilliseconds(50), () =>
         {
-            _previewDebounce = new() { Interval = TimeSpan.FromMilliseconds(50) };
-            _previewDebounce.Tick += (_, _) =>
-            {
-                _previewDebounce.Stop();
-                BroadcastPreview();
-            };
-        }
-        _previewDebounce.Stop();
-        _previewDebounce.Start();
+            _previewDebounce = null;
+            BroadcastPreview();
+        });
     }
 
     /// <summary>
@@ -2499,7 +2490,8 @@ public partial class SettingsViewModel : ReactiveObject
     /// <summary>窗口以任意方式关闭时由视图调用:未保存而预览过 → 回滚到打开时的基线。</summary>
     public void NotifyClosed()
     {
-        _previewDebounce?.Stop();
+        _previewDebounce?.Dispose();
+        _previewDebounce = null;
         if (_saved || !_previewed)
         {
             return;

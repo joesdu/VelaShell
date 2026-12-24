@@ -1,21 +1,18 @@
-using System.Globalization;
-using System.Xml.Linq;
+using VelaShell.Controls.Controls;
+using VelaShell.Controls.Themes;
+using VelaShell.Core.Models;
+using WowUI.ArcDesign;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls.Tests;
 
 /// <summary>
-/// 调色板令牌的两条硬约束(issue #246「快捷指令文字看不清」)。
-/// <para>
-/// 1. <b>通道顺序</b>:Avalonia 的颜色字面量是 <c>#AARRGGBB</c>。把透明度写在末尾
-///    (<c>#644AC922</c>)不会报错,而是被解析成另一个颜色 —— 亮色 <c>VelaBgActive</c>
-///    就这么变成了一片 39% 的绿,与 Alucard 的紫强调毫无关系。这类错拼编译期无感,
-///    只能靠断言"强调色派生令牌的 RGB 必须等于强调色本身"钉死。
-/// </para>
-/// <para>
-/// 2. <b>对比度</b>:正文两档文字(primary / secondary)压在容器底色家族上必须达到
-///    WCAG AA 的 4.5:1。补全弹层的说明文字与来源徽标此前用的是 muted / tertiary,
-///    实测只有 1.76:1 与 3.03:1,小字号 + CJK 基本读不出来。
-/// </para>
+/// 调色板令牌与 <see cref="VelaThemeBridge" /> 的硬约束(覆盖全部 12 套内置主题):
+/// 1. 通道顺序:强调色派生半透明令牌的 RGB 必须等于强调色本身(防止 #AARRGGBB 与 #RRGGBBAA 写反)。
+/// 2. 对比度:正文两档文字(primary / secondary)压在每个容器底色上必须满足 WCAG AA (4.5:1),
+///    实心语义底上的前景文字亦须满足 WCAG AA (4.5:1)。
+/// 3. ArcDesign 桥接与响应式 <see cref="VelaThemeState" /> 一致性。
 /// </summary>
 [TestClass]
 [TestCategory("ThemeTokens")]
@@ -24,186 +21,205 @@ public class ThemeTokenContrastTests
     /// <summary>WCAG AA 对正文(小字号)的最低对比度。</summary>
     private const double MinimumContrast = 4.5;
 
-    private static readonly string[] Variants = ["Dark", "Light"];
-
     /// <summary>容器底色家族:任何正文都可能落在其中之一上。</summary>
     private static readonly string[] Surfaces =
-        ["VelaBgSurface", "VelaBgInput", "VelaBgActive", "VelaBgHover"];
+        ["VelaBgPage", "VelaBgSidebar", "VelaBgTerminal", "VelaBgSurface", "VelaBgInput", "VelaBgActive", "VelaBgHover"];
 
     /// <summary>用于承载正文的两档文字令牌(muted/tertiary 是装饰档,不在此列)。</summary>
     private static readonly string[] BodyText = ["VelaTextPrimary", "VelaTextSecondary"];
 
-    private static readonly Dictionary<string, Dictionary<string, string>> Tokens = Load();
-
-    private static Dictionary<string, Dictionary<string, string>> Load()
-    {
-        var byVariant = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal)
-        {
-            ["Dark"] = [with(StringComparer.Ordinal)],
-            ["Light"] = [with(StringComparer.Ordinal)],
-        };
-        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        foreach (string file in new[] { "VelaTokens.axaml", "VelaShellTokens.axaml" })
-        {
-            string path = Path.Combine(AppContext.BaseDirectory, "Themes", file);
-            Assert.IsTrue(File.Exists(path), $"令牌文件未复制到输出目录:{path}");
-            foreach (XElement dictionary in XDocument.Load(path).Descendants())
-            {
-                string? variant = dictionary.Attribute(x + "Key")?.Value;
-                if (dictionary.Name.LocalName != "ResourceDictionary" || variant is null)
-                {
-                    continue;
-                }
-                if (!byVariant.TryGetValue(variant, out Dictionary<string, string>? bucket))
-                {
-                    continue;
-                }
-                foreach (XElement brush in dictionary.Elements())
-                {
-                    if (
-                        brush.Name.LocalName == "SolidColorBrush"
-                        && brush.Attribute(x + "Key")?.Value is { } key
-                        && brush.Attribute("Color")?.Value is { } color
-                    )
-                    {
-                        bucket[key] = color;
-                    }
-                }
-            }
-        }
-        return byVariant;
-    }
-
-    private static (byte A, byte R, byte G, byte B) Parse(string literal)
-    {
-        string hex = literal.TrimStart('#');
-        Assert.IsTrue(hex.Length is 6 or 8, $"只支持 #RRGGBB / #AARRGGBB,收到 {literal}。");
-        uint packed = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        return hex.Length == 6
-            ? ((byte)0xFF, (byte)(packed >> 16), (byte)(packed >> 8), (byte)packed)
-            : ((byte)(packed >> 24), (byte)(packed >> 16), (byte)(packed >> 8), (byte)packed);
-    }
-
-    private static (byte A, byte R, byte G, byte B) Color(string variant, string key)
-    {
-        Assert.IsTrue(
-            Tokens[variant].TryGetValue(key, out string? literal),
-            $"{variant} 主题缺少令牌 {key}。"
-        );
-        return Parse(literal);
-    }
-
-    /// <summary>半透明令牌压在基底上的实际观感色(令牌本身不透明时原样返回)。</summary>
-    private static (byte R, byte G, byte B) Over(
-        (byte A, byte R, byte G, byte B) top,
-        (byte A, byte R, byte G, byte B) under
-    )
-    {
-        double a = top.A / 255.0;
-        return (
-            (byte)Math.Round((a * top.R) + ((1 - a) * under.R)),
-            (byte)Math.Round((a * top.G) + ((1 - a) * under.G)),
-            (byte)Math.Round((a * top.B) + ((1 - a) * under.B))
-        );
-    }
-
-    private static double Luminance((byte R, byte G, byte B) c)
-    {
-        static double Channel(byte v)
-        {
-            double s = v / 255.0;
-            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
-        }
-        return (0.2126 * Channel(c.R)) + (0.7152 * Channel(c.G)) + (0.0722 * Channel(c.B));
-    }
-
-    private static double Contrast((byte R, byte G, byte B) a, (byte R, byte G, byte B) b)
-    {
-        double la = Luminance(a);
-        double lb = Luminance(b);
-        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
-    }
-
     /// <summary>
-    /// 强调色派生的底色令牌只能改透明度,不能改色相 —— RGB 三通道必须与 VelaAccent 一致。
-    /// 这正是 <c>#644AC922</c>(应为 <c>#22644AC9</c>)那类通道写反的唯一可靠抓手。
+    /// 强调色派生的半透明底色令牌只能改透明度,不能改色相 —— RGB 三通道必须与 VelaAccent 一致。
     /// </summary>
     [TestMethod]
-    public void AccentDerivedTokens_KeepTheAccentHue()
+    public void AccentDerivedTokens_KeepTheAccentHue_AcrossAll12Themes()
     {
-        foreach (string variant in Variants)
+        Assert.AreEqual(12, UiThemeCatalog.All.Length);
+
+        foreach (UiTheme theme in UiThemeCatalog.All)
         {
-            (byte _, byte ar, byte ag, byte ab) = Color(variant, "VelaAccent");
+            VelaThemeTokens tokens = VelaThemeBridge.BuildTokens(theme);
+            ColorRgba accent = tokens.Accent;
+
             foreach (string key in new[] { "VelaAccentDim", "VelaBgActive" })
             {
-                if (!Tokens[variant].TryGetValue(key, out string? literal))
+                Assert.IsTrue(tokens.TryGetColor(key, out ColorRgba derived), $"{theme.Id} 缺少令牌 {key}");
+                if (derived.A == 0xFF)
                 {
-                    continue;
-                }
-                (byte alpha, byte r, byte g, byte b) = Parse(literal);
-                if (alpha == 0xFF)
-                {
-                    continue; // 不透明变体(暗色 VelaBgActive 是中性板岩色)不受此约束。
+                    continue; // 暗色主题的 VelaBgActive 是中性不透明底色,不受此约束。
                 }
                 Assert.AreEqual(
-                    (ar, ag, ab),
-                    (r, g, b),
-                    $"{variant}/{key} = {literal} 的 RGB 与 VelaAccent 不符 —— "
-                        + "多半是把透明度写在了末尾(Avalonia 是 #AARRGGBB)。"
-                );
+                    (accent.R, accent.G, accent.B),
+                    (derived.R, derived.G, derived.B),
+                    $"{theme.Id}/{key} = {ColorHex.ToArgbHex(derived)} 的 RGB 与 VelaAccent({ColorHex.ToHex(accent)}) 不符。");
             }
         }
     }
 
-    /// <summary>正文两档文字压在任一容器底色上都必须达到 WCAG AA 的 4.5:1。</summary>
+    /// <summary>正文两档文字压在任一容器底色上在全部 12 套主题下都必须达到 WCAG AA 的 4.5:1。</summary>
     [TestMethod]
-    public void BodyTextTokens_MeetWcagAaOnEverySurface()
+    public void BodyTextTokens_MeetWcagAaOnEverySurface_AcrossAll12Themes()
     {
         var failures = new List<string>();
-        foreach (string variant in Variants)
+
+        foreach (UiTheme theme in UiThemeCatalog.All)
         {
-            (byte A, byte R, byte G, byte B) page = Color(variant, "VelaBgSurface");
+            VelaThemeTokens tokens = VelaThemeBridge.BuildTokens(theme);
+            ColorRgba backdrop = tokens.BgSurface;
+
             foreach (string surfaceKey in Surfaces)
             {
-                // 半透明底色(亮色 VelaBgActive)按压在弹层底色上取观感色。
-                (byte R, byte G, byte B) surface = Over(Color(variant, surfaceKey), page);
+                Assert.IsTrue(tokens.TryGetColor(surfaceKey, out ColorRgba rawSurface));
+                ColorRgba surface = VelaThemeBridge.AlphaComposite(rawSurface, backdrop);
+
                 foreach (string textKey in BodyText)
                 {
-                    (byte R, byte G, byte B) text = Over(Color(variant, textKey), (0xFF, surface.R, surface.G, surface.B));
-                    double ratio = Contrast(text, surface);
+                    Assert.IsTrue(tokens.TryGetColor(textKey, out ColorRgba rawText));
+                    ColorRgba text = VelaThemeBridge.AlphaComposite(rawText, surface);
+                    double ratio = VelaThemeBridge.ContrastRatio(text, surface);
                     if (ratio < MinimumContrast)
                     {
-                        failures.Add(
-                            $"{variant}: {textKey} 压在 {surfaceKey} 上只有 {ratio:N2}:1"
-                        );
+                        failures.Add($"{theme.Id}: {textKey} 压在 {surfaceKey} 上只有 {ratio:N2}:1");
                     }
                 }
             }
         }
+
         Assert.IsEmpty(
             failures,
-            "以下文字/底色组合达不到 4.5:1:\n  " + string.Join("\n  ", failures)
-        );
+            "以下文字/底色组合达不到 4.5:1:\n  " + string.Join("\n  ", failures));
+    }
+
+    /// <summary>实心语义色(Accent/Error/Warning/Success)上的前景文字在全部 12 套主题下均达到 WCAG AA。</summary>
+    [TestMethod]
+    public void OnSolidForegroundTokens_MeetWcagAa_AcrossAll12ThemesAndCustomAccents()
+    {
+        foreach (UiTheme theme in UiThemeCatalog.All)
+        {
+            VelaThemeTokens tokens = VelaThemeBridge.BuildTokens(theme);
+            Assert.IsGreaterThanOrEqualTo(MinimumContrast, VelaThemeBridge.ContrastRatio(tokens.Accent, tokens.AccentForeground), $"{theme.Id} AccentForeground");
+            Assert.IsGreaterThanOrEqualTo(MinimumContrast, VelaThemeBridge.ContrastRatio(tokens.Error, tokens.ErrorForeground), $"{theme.Id} ErrorForeground");
+            Assert.IsGreaterThanOrEqualTo(MinimumContrast, VelaThemeBridge.ContrastRatio(tokens.Warning, tokens.WarningForeground), $"{theme.Id} WarningForeground");
+            Assert.IsGreaterThanOrEqualTo(MinimumContrast, VelaThemeBridge.ContrastRatio(tokens.StatusConnected, tokens.SuccessForeground), $"{theme.Id} SuccessForeground");
+        }
+
+        // 极端自定义强调色也必须经 OnSolid 自动选出合格前景
+        foreach (string customHex in new[] { "#FFFFFF", "#000000", "#FFFF00", "#1E3A8A", "#FF5555" })
+        {
+            VelaThemeTokens customDark = VelaThemeBridge.BuildTokens(UiThemeCatalog.DefaultDark, customHex);
+            Assert.IsGreaterThanOrEqualTo(
+                MinimumContrast,
+                VelaThemeBridge.ContrastRatio(customDark.Accent, customDark.AccentForeground),
+                $"Custom accent {customHex} failed AA contrast");
+
+            VelaThemeTokens customLight = VelaThemeBridge.BuildTokens(UiThemeCatalog.DefaultLight, customHex);
+            Assert.IsGreaterThanOrEqualTo(
+                MinimumContrast,
+                VelaThemeBridge.ContrastRatio(customLight.Accent, customLight.AccentForeground),
+                $"Custom light accent {customHex} failed AA contrast");
+            Assert.AreEqual((customLight.Accent.R, customLight.Accent.G, customLight.Accent.B),
+                (customLight.BgActive.R, customLight.BgActive.G, customLight.BgActive.B));
+        }
     }
 
     /// <summary>
-    /// 补全弹层的来源徽标(#246):暗色下 tertiary 压在 bg-input 上只有 3.03:1,
-    /// 而 <c>#6272A4</c> 即便配纯黑也只到 4.46:1 —— 这一档天生够不到 AA,
-    /// 徽标只能用 secondary。此测试把"够不到"这件事本身钉住,防止有人把徽标改回去。
+    /// 钉住 VelaDark 下 tertiary / muted 天生够不到 AA 的事实,提醒调用方不许用它们承载正文。
     /// </summary>
     [TestMethod]
     public void DecorativeTextTokens_CannotReachAa_SoTheyMustNotCarryBodyText()
     {
+        VelaThemeTokens dark = VelaThemeTokens.DefaultDark;
+        ColorRgba black = new(0, 0, 0, 255);
         foreach (string textKey in new[] { "VelaTextTertiary", "VelaTextMuted" })
         {
-            (byte _, byte r, byte g, byte b) = Color("Dark", textKey);
-            double best = Contrast((r, g, b), (0, 0, 0)); // 配纯黑 = 该色在暗色下的上限
+            Assert.IsTrue(dark.TryGetColor(textKey, out ColorRgba c));
+            double best = VelaThemeBridge.ContrastRatio(c, black);
             Assert.IsLessThan(
                 MinimumContrast,
                 best,
-                $"Dark/{textKey} 现在配纯黑能到 {best:N2}:1 —— 它已经够得到 AA 了,"
-                    + "本测试的前提失效,请重新评估哪些文字可以用这一档。"
-            );
+                $"Dark/{textKey} 现在配纯黑能到 {best:N2}:1 —— 本测试的前提已失效。");
         }
+    }
+
+    [TestMethod]
+    public void AllTokenKeys_ResolveViaTryGetColor_AndRoundTripToHexDictionary()
+    {
+        VelaThemeTokens tokens = VelaThemeTokens.DefaultDark;
+        IReadOnlyDictionary<string, string> hexDict = tokens.ToHexDictionary();
+        Assert.AreEqual(VelaThemeTokens.AllTokenKeys.Count, hexDict.Count);
+
+        foreach (string key in VelaThemeTokens.AllTokenKeys)
+        {
+            Assert.IsTrue(tokens.TryGetColor(key, out ColorRgba expected), $"TryGetColor failed for {key}");
+            Assert.IsTrue(hexDict.TryGetValue(key, out string? hex), $"ToHexDictionary missing {key}");
+            Assert.IsTrue(ColorHex.TryParseHex(hex, out ColorRgba parsed), $"Invalid hex '{hex}' for {key}");
+            Assert.AreEqual(expected, parsed, $"Round-trip mismatch for {key}");
+        }
+
+        Assert.IsFalse(tokens.TryGetColor("VelaNonExistentToken", out _));
+    }
+
+    [TestMethod]
+    public void DefaultDarkAndLight_MatchCanonicalDesignSystemValues()
+    {
+        VelaThemeTokens dark = VelaThemeTokens.DefaultDark;
+        Assert.AreEqual("#191A21", ColorHex.ToHex(dark.BgPage));
+        Assert.AreEqual("#282A36", ColorHex.ToHex(dark.BgTerminal));
+        Assert.AreEqual("#BD93F9", ColorHex.ToHex(dark.Accent));
+        Assert.AreEqual("#9908080A", ColorHex.ToArgbHex(dark.Scrim));
+        Assert.AreEqual(8, dark.AccentPalette.Length);
+        Assert.AreEqual(6, dark.SyncChannels.Length);
+        Assert.AreEqual(12, dark.TeamColors.Length);
+        Assert.AreEqual(12, dark.TeamColorsDim.Length);
+
+        VelaThemeTokens light = VelaThemeTokens.DefaultLight;
+        Assert.AreEqual("#F2EDDA", ColorHex.ToHex(light.BgPage));
+        Assert.AreEqual("#FFFBEB", ColorHex.ToHex(light.BgTerminal));
+        Assert.AreEqual("#644AC9", ColorHex.ToHex(light.Accent));
+        Assert.AreEqual("#22644AC9", ColorHex.ToArgbHex(light.BgActive));
+        Assert.AreEqual("#99494741", ColorHex.ToArgbHex(light.Scrim));
+    }
+
+    [TestMethod]
+    public void VelaThemeBridge_MapsAll12ThemesToArcDesignAndStateUpdatesAtomically()
+    {
+        var scheduler = new ReactiveScheduler();
+        using var scope = scheduler.EnterScope();
+        var arcProvider = new ArcConfigProvider(ArcThemeConfig.DarkCompact, scheduler);
+        var state = new VelaThemeState(UiThemeCatalog.DefaultDark, arcProvider: arcProvider, scheduler: scheduler);
+
+        int observedChanges = 0;
+        using var effect = new ReactiveEffect(() =>
+        {
+            _ = state.Tokens.Value;
+            _ = arcProvider.Theme.Value;
+            observedChanges++;
+        }, scheduler);
+        Assert.AreEqual(1, observedChanges);
+
+        foreach (UiTheme theme in UiThemeCatalog.All)
+        {
+            VelaArcTheme mapped = state.ApplyTheme(theme);
+            scheduler.FlushFrame();
+
+            ArcGlobalToken arcGlobal = mapped.ResolveArcGlobalToken();
+            Assert.AreEqual(theme.IsDark, arcGlobal.IsDark, $"{theme.Id} IsDark");
+            Assert.AreEqual(mapped.Tokens.BgPage, arcGlobal.Background, $"{theme.Id} Background");
+            Assert.AreEqual(mapped.Tokens.BgTerminal, arcGlobal.Surface, $"{theme.Id} Surface");
+            Assert.AreEqual(mapped.Tokens.BgSurface, arcGlobal.SurfaceRaised, $"{theme.Id} SurfaceRaised");
+            Assert.AreEqual(mapped.Tokens.TextPrimary, arcGlobal.Foreground, $"{theme.Id} Foreground");
+            Assert.AreEqual(mapped.Tokens.Accent, arcGlobal.Accent, $"{theme.Id} Accent");
+            Assert.AreEqual(theme.Id, state.Tokens.Value.ThemeId);
+        }
+
+        // 字号阶梯缩放(基准 13 -> 26 时所有字号翻倍)
+        Assert.AreEqual(13f, state.FontSize13);
+        Assert.AreEqual(11f, state.FontSizeDesc);
+        state.ApplyFontSettings(uiFontSize: 26f, uiFontFamily: "Segoe UI", uiMonoFontFamily: "Cascadia Mono");
+        Assert.AreEqual(26f, state.UiFontSize.Value);
+        Assert.AreEqual(22f, state.FontSize11);
+        Assert.AreEqual(22f, state.FontSizeDesc);
+        Assert.AreEqual("Segoe UI", state.UiFontFamily.Value);
+        Assert.AreEqual("Cascadia Mono", state.UiMonoFontFamily.Value);
     }
 }

@@ -1,0 +1,137 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "LocalPathBar"
+@using System;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component LocalPathBar(
+  LocalFilePaneViewModel? ViewModel = null,
+  Action? OnEditFinished = null
+) {
+  return (
+    <div class="vela-lpb-root">
+      <LucideIcon IconKey="Icon.hard-drive" Size={13} Foreground={TertiaryColor} />
+      <div class="vela-lpb-body">
+        @if (!IsPathEditing) {
+          <div class="vela-lpb-crumbs" onPointerDown={HandlePathAreaPointerDown}>
+            <button class="vela-lpb-crumb" tabindex="0" onClick={HandleRootCrumbClick}>
+              <text class="vela-lpb-crumb-text">{RootBreadcrumbLabel}</text>
+            </button>
+            @for (var seg in Breadcrumbs; key: seg.Path) {
+              <div class="vela-lpb-seg">
+                <button class="vela-lpb-crumb" tabindex="0" onClick={() => HandleBreadcrumbClick(seg.Path)}>
+                  <text class="vela-lpb-crumb-text">{seg.Name}</text>
+                </button>
+                <text class="vela-lpb-sep">{PathSeparator}</text>
+              </div>
+            }
+            <ArcTooltip Text={EditPathTip} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-lpb-edit-btn" tabindex="0" onClick={HandleBeginEditClick}>
+                <LucideIcon IconKey="Icon.pencil" Size={13} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+        } @else {
+          <div ref={_inputWrapNode}
+               class="vela-lpb-input-wrap"
+               onKeyDown={HandlePathEditKeyDown}
+               onBlur={HandlePathEditBlur}>
+            <ArcInput Value={PathEditText}
+                      Placeholder={PathInputHint}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandlePathTextChange}
+                      OnSubmit={HandlePathTextSubmit} />
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-lpb-root {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-lpb-body {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  margin: 0px 8px 0px 0px;
+}
+
+.vela-lpb-crumbs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.vela-lpb-seg {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.vela-lpb-crumb {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-lpb-crumb-text {
+  color: {token.Foreground};
+  font-size: 11px;
+}
+
+.vela-lpb-sep {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-lpb-edit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0px 0px 0px 6px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-lpb-input-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+}
+</style>

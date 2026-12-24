@@ -1,0 +1,164 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiDiffView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component DiffView() {
+  return (
+    <div class="ai-diff-root">
+      <div class="ai-diff-header">
+        <div class="ai-diff-header-left">
+          <ArcIcon Name={ArcIconName.FileCode} Size={13f} />
+          @if (!string.IsNullOrEmpty(HeaderTitle)) {
+            <text class="ai-diff-title">{HeaderTitle}</text>
+          }
+        </div>
+        <div class="ai-diff-header-right">
+          <ArcBadge Text={AddedBadgeText} Status={ArcStatus.Success} />
+          <ArcBadge Text={RemovedBadgeText} Status={ArcStatus.Danger} />
+          @if (!string.IsNullOrEmpty(ActionLabel)) {
+            <ArcButton Text={ActionLabel ?? ""}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       OnClick={TriggerAction} />
+          }
+        </div>
+      </div>
+
+      @if (UseArcDiffEditor) {
+        <ArcDiffEditor OriginalCode={OriginalText}
+                       ModifiedCode={ModifiedText}
+                       OriginalTitle={HeaderTitle}
+                       ModifiedTitle={HeaderTitle}
+                       Language={DetectedLanguage}
+                       InlineMode={true}
+                       Compact={IsCompactMode} />
+      } @else {
+        <div class="ai-diff-rows">
+          @for (var row in RenderedRows; key: row.Key) {
+            @if (row.IsGap) {
+              <button class="ai-diff-gap" tabindex="0" onClick={() => ToggleGap(row.Section, row.HiddenStart, row.HiddenCount)}>
+                <text class="ai-diff-gap-text">{row.Text}</text>
+              </button>
+            } @else {
+              <div class="ai-diff-line"
+                   class:ai-diff-added={row.Kind == DiffLineKind.Added}
+                   class:ai-diff-removed={row.Kind == DiffLineKind.Removed}>
+                @if (ShowLineNumbers) {
+                  <text class="ai-diff-lineno">{row.OldNumText}</text>
+                  <text class="ai-diff-lineno">{row.NewNumText}</text>
+                }
+                <text class="ai-diff-prefix">{row.Prefix}</text>
+                <text class="ai-diff-code">{row.Text}</text>
+              </div>
+            }
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-diff-root {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space1};
+  width: 100%;
+  color: {token.Foreground};
+}
+
+.ai-diff-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-diff-header-left,
+.ai-diff-header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-diff-title {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ai-diff-rows {
+  display: flex;
+  flex-direction: column;
+  border-width: {token.EdgeWidth};
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.ai-diff-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 1px {token.Space2};
+  gap: {token.Space2};
+
+  &.ai-diff-added {
+    background: {token.SuccessSubtle};
+  }
+
+  &.ai-diff-removed {
+    background: {token.DangerSubtle};
+  }
+}
+
+.ai-diff-lineno {
+  min-width: 28px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-diff-prefix {
+  width: 12px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.ai-diff-code {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Foreground};
+}
+
+.ai-diff-gap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 2px {token.Space3};
+  background: {token.SurfaceMuted};
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.AccentSubtle};
+    color: {token.Foreground};
+  }
+}
+
+.ai-diff-gap-text {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+}
+</style>

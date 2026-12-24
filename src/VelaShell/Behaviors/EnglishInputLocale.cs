@@ -1,129 +1,176 @@
-using System.Runtime.CompilerServices;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
+using System.Runtime.InteropServices;
 using VelaShell.Services;
+using WowUI.Core;
 
 namespace VelaShell.Behaviors;
 
-/// <summary>Temporarily selects a loaded English input locale while a control has focus.</summary>
-public static class EnglishInputLocale
+/// <summary>
+/// 在输入节点获得焦点期间临时切换到已加载的英文键盘布局（并在 Windows 上关闭 IME 组字），
+/// 失去焦点或卸载时自动恢复原布局与 IME 状态。
+/// </summary>
+public static partial class EnglishInputLocale
 {
-    private static readonly ConditionalWeakTable<TextBox, BoxState> States = [];
-
     internal static Func<IInputLocaleSwitcher> InputLocaleSwitcherFactory { get; set; } =
         static () => new InputLocaleSwitcher(new WindowsKeyboardLayoutNative());
 
-    /// <summary>Whether the attached <see cref="TextBox" /> selects a loaded English input locale while focused.</summary>
-    public static readonly AttachedProperty<bool> EnabledProperty =
-        AvaloniaProperty.RegisterAttached<TextBox, bool>("Enabled", typeof(EnglishInputLocale));
-
-    static EnglishInputLocale() =>
-        EnabledProperty.Changed.AddClassHandler<TextBox>(OnEnabledChanged);
-
-    /// <summary>Reads whether English input-locale switching is enabled for a text box.</summary>
-    public static bool GetEnabled(TextBox textBox) => textBox.GetValue(EnabledProperty);
-
-    /// <summary>Enables or disables English input-locale switching for a text box.</summary>
-    public static void SetEnabled(TextBox textBox, bool value) => textBox.SetValue(EnabledProperty, value);
-
-    private static BoxState State(TextBox textBox) => States.GetValue(textBox, _ => new());
-
-    private static void OnEnabledChanged(TextBox textBox, AvaloniaPropertyChangedEventArgs e)
+    /// <summary>
+    /// 挂接到指定的 WowUI 节点：监听 <see cref="EventKind.Focus" /> 与 <see cref="EventKind.Blur" />，
+    /// 释放返回的 <see cref="IDisposable" /> 即解除监听并恢复原输入法状态。
+    /// </summary>
+    public static IDisposable Attach(NodeArena arena, NodeId node)
     {
-        if (e.NewValue is true)
+        ArgumentNullException.ThrowIfNull(arena);
+        if (node.IsNone || !arena.IsAlive(node))
         {
-            BoxState state = State(textBox);
-            state.ImeWasEnabled ??= InputMethod.GetIsInputMethodEnabled(textBox);
-            textBox.SetCurrentValue(InputMethod.IsInputMethodEnabledProperty, false);
+            return new ActionDisposable(static () => { });
+        }
 
-            textBox.AddHandler(InputElement.GotFocusEvent, OnGotFocus);
-            textBox.AddHandler(InputElement.LostFocusEvent, OnLostFocus);
-            textBox.AttachedToVisualTree += OnAttachedToVisualTree;
-            textBox.DetachedFromVisualTree += OnDetachedFromVisualTree;
-            if (textBox.IsFocused)
+        var state = new NodeLocaleState(InputLocaleSwitcherFactory());
+
+        void OnFocus(RoutedEvent _) => state.Activate();
+        void OnBlur(RoutedEvent _) => state.Restore();
+
+        arena.AddEventListener(node, EventKind.Focus, OnFocus);
+        arena.AddEventListener(node, EventKind.Blur, OnBlur);
+
+        if ((arena.GetState(node) & ElementStateFlags.Focus) != 0)
+        {
+            state.Activate();
+        }
+
+        return new ActionDisposable(() =>
+        {
+            if (arena.IsAlive(node))
             {
-                SelectEnglishLocale(textBox);
+                arena.RemoveEventListener(node, EventKind.Focus, OnFocus);
+                arena.RemoveEventListener(node, EventKind.Blur, OnBlur);
+            }
+            state.Restore();
+        });
+    }
+
+    private sealed class NodeLocaleState(IInputLocaleSwitcher switcher)
+    {
+        private bool _localeSwitched;
+        private nint _priorLayout;
+        private bool _imeClosed;
+        private bool _priorImeOpen;
+
+        public void Activate()
+        {
+            if (!_localeSwitched && switcher.TrySelectEnglish(out nint prior))
+            {
+                _localeSwitched = true;
+                _priorLayout = prior;
+            }
+            TrySetImeAsciiMode();
+        }
+
+        public void Restore()
+        {
+            RestoreImeMode();
+            if (!_localeSwitched)
+            {
+                return;
+            }
+            _localeSwitched = false;
+            switcher.Restore(_priorLayout);
+            _priorLayout = nint.Zero;
+        }
+
+        private void TrySetImeAsciiMode()
+        {
+            if (!OperatingSystem.IsWindows() || _imeClosed)
+            {
+                return;
+            }
+            try
+            {
+                nint hwnd = GetFocus();
+                if (hwnd == nint.Zero)
+                {
+                    return;
+                }
+                nint himc = ImmGetContext(hwnd);
+                if (himc == nint.Zero)
+                {
+                    return;
+                }
+                try
+                {
+                    bool wasOpen = ImmGetOpenStatus(himc);
+                    if (wasOpen)
+                    {
+                        _priorImeOpen = true;
+                        _imeClosed = ImmSetOpenStatus(himc, false);
+                    }
+                }
+                finally
+                {
+                    _ = ImmReleaseContext(hwnd, himc);
+                }
+            }
+            catch
+            {
+                // IME 切换为非关键增强；不可用时静默回退。
             }
         }
-        else
-        {
-            textBox.RemoveHandler(InputElement.GotFocusEvent, OnGotFocus);
-            textBox.RemoveHandler(InputElement.LostFocusEvent, OnLostFocus);
-            textBox.AttachedToVisualTree -= OnAttachedToVisualTree;
-            textBox.DetachedFromVisualTree -= OnDetachedFromVisualTree;
-            RestorePriorLocale(textBox);
 
-            BoxState state = State(textBox);
-            if (state.ImeWasEnabled is { } wasEnabled)
+        private void RestoreImeMode()
+        {
+            if (!OperatingSystem.IsWindows() || !_imeClosed)
             {
-                textBox.SetCurrentValue(InputMethod.IsInputMethodEnabledProperty, wasEnabled);
-                state.ImeWasEnabled = null;
+                return;
+            }
+            _imeClosed = false;
+            if (!_priorImeOpen)
+            {
+                return;
+            }
+            _priorImeOpen = false;
+            try
+            {
+                nint hwnd = GetFocus();
+                if (hwnd == nint.Zero)
+                {
+                    return;
+                }
+                nint himc = ImmGetContext(hwnd);
+                if (himc == nint.Zero)
+                {
+                    return;
+                }
+                try
+                {
+                    _ = ImmSetOpenStatus(himc, true);
+                }
+                finally
+                {
+                    _ = ImmReleaseContext(hwnd, himc);
+                }
+            }
+            catch
+            {
+                // IME 恢复失败不阻断焦点流转。
             }
         }
     }
 
-    private static void OnGotFocus(object? sender, RoutedEventArgs e)
-    {
-        if (sender is TextBox textBox && GetEnabled(textBox))
-        {
-            SelectEnglishLocale(textBox);
-        }
-    }
+    [LibraryImport("user32.dll", EntryPoint = "GetFocus")]
+    private static partial nint GetFocus();
 
-    private static void OnLostFocus(object? sender, RoutedEventArgs e)
-    {
-        if (sender is TextBox textBox)
-        {
-            RestorePriorLocale(textBox);
-        }
-    }
+    [LibraryImport("imm32.dll", EntryPoint = "ImmGetContext")]
+    private static partial nint ImmGetContext(nint hWnd);
 
-    private static void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
-    {
-        if (sender is TextBox textBox && textBox.IsFocused && GetEnabled(textBox))
-        {
-            SelectEnglishLocale(textBox);
-        }
-    }
+    [LibraryImport("imm32.dll", EntryPoint = "ImmGetOpenStatus")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImmGetOpenStatus(nint hImc);
 
-    private static void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
-    {
-        if (sender is TextBox textBox)
-        {
-            RestorePriorLocale(textBox);
-        }
-    }
+    [LibraryImport("imm32.dll", EntryPoint = "ImmSetOpenStatus")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImmSetOpenStatus(nint hImc, [MarshalAs(UnmanagedType.Bool)] bool fOpen);
 
-    private static void SelectEnglishLocale(TextBox textBox)
-    {
-        BoxState state = State(textBox);
-        if (!state.LocaleSwitched && state.LocaleSwitcher.TrySelectEnglish(out nint priorLayout))
-        {
-            state.LocaleSwitched = true;
-            state.PriorLayout = priorLayout;
-        }
-    }
-
-    private static void RestorePriorLocale(TextBox textBox)
-    {
-        BoxState state = State(textBox);
-        if (!state.LocaleSwitched)
-        {
-            return;
-        }
-
-        state.LocaleSwitched = false;
-        state.LocaleSwitcher.Restore(state.PriorLayout);
-        state.PriorLayout = nint.Zero;
-    }
-
-    private sealed class BoxState
-    {
-        public IInputLocaleSwitcher LocaleSwitcher { get; } = InputLocaleSwitcherFactory();
-        public bool LocaleSwitched;
-        public nint PriorLayout;
-        public bool? ImeWasEnabled;
-    }
+    [LibraryImport("imm32.dll", EntryPoint = "ImmReleaseContext")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImmReleaseContext(nint hWnd, nint hImc);
 }

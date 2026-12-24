@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using VelaShell.Core.Models;
 using VelaShell.Core.Services;
 using VelaShell.Terminal.Emulation;
@@ -20,19 +19,13 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("ThemeTokens")]
 public sealed class TerminalThemePairingTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TerminalThemePairingTests).Assembly);
-
     [TestMethod]
-    public async Task ActiveTheme_PushesItsPairedTerminalScheme() =>
-        await _session.RunOnUiAsync(() =>
+    public Task ActiveTheme_PushesItsPairedTerminalScheme() =>
+        ViewModelUiHost.RunOnUiAsync(() =>
         {
             foreach (UiTheme theme in UiThemeCatalog.All)
             {
-                var control = new VelaTerminalControl();
+                using var control = new VelaTerminalControl();
                 var vm = new MainWindowViewModel(themeService: new ThemeService(theme.Id));
 
                 vm.ApplyTerminalAppearanceToPluginView(control);
@@ -52,7 +45,6 @@ public sealed class TerminalThemePairingTests
                     pushed.Ansi[15],
                     $"{theme.Name}:高亮八色没有下发到 8–15 槽位。");
             }
-            return Task.FromResult(true);
         });
 
     /// <summary>
@@ -60,10 +52,10 @@ public sealed class TerminalThemePairingTests
     /// 换主题再也不跟随(这正是"跟随主题"与"选了具体方案"的分界)。
     /// </summary>
     [TestMethod]
-    public async Task UntouchedAppearance_ProducesNoUserOverrides() =>
-        await _session.RunOnUiAsync(() =>
+    public Task UntouchedAppearance_ProducesNoUserOverrides() =>
+        ViewModelUiHost.RunOnUiAsync(() =>
         {
-            var control = new VelaTerminalControl();
+            using var control = new VelaTerminalControl();
             var vm = new MainWindowViewModel(themeService: new ThemeService("nord"));
 
             vm.ApplyTerminalAppearanceToPluginView(control);
@@ -75,7 +67,6 @@ public sealed class TerminalThemePairingTests
                 ParseHex(UiThemeCatalog.Get("nord").Terminal.Background),
                 control.ThemePalette?.Background,
                 "跟随态下终端背景就是主题配套方案的背景。");
-            return Task.FromResult(true);
         });
 
     private static Rgba ParseHex(string hex)

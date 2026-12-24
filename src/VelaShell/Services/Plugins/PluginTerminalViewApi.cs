@@ -1,6 +1,5 @@
 using System.Text;
 using System.Threading.Channels;
-using Avalonia.Threading;
 using VelaShell.Core.Ssh;
 using VelaShell.PluginSdk.TerminalView;
 using VelaShell.Terminal.Emulation;
@@ -11,11 +10,8 @@ namespace VelaShell.Services.Plugins;
 
 /// <summary>
 /// 终端视图能力(<see cref="ITerminalViewApi" />)的进程内实现:
-/// 每次 <c>Create</c> 交出一个独立的 <see cref="VelaTerminalControl" />,
+/// 每次 <c>Create</c> 交出一个独立的 <see cref="VelaTerminalControl" />(<see cref="WowUI.Core.WowComponent" />),
 /// 外观跟随宿主当前的终端设置。
-/// <para>
-/// 不按插件分实例 —— 它不持有任何每插件状态,交出去的控件归调用方自己管。
-/// </para>
 /// </summary>
 internal sealed class PluginTerminalViewApi(Func<MainWindowViewModel?> mainViewModel) : ITerminalViewApi
 {
@@ -23,17 +19,25 @@ internal sealed class PluginTerminalViewApi(Func<MainWindowViewModel?> mainViewM
 
     public IPluginTerminalView Create(TerminalViewOptions? options = null)
     {
-        Dispatcher.UIThread.VerifyAccess();
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException("ITerminalViewApi.Create must be called on the UI thread.");
+        }
         TerminalViewOptions opts = options ?? new TerminalViewOptions();
         var control = new VelaTerminalControl
         {
-            TerminalType = TerminalTypeExtensions.FromTermName(opts.TerminalType)
+            TerminalType = TerminalTypeExtensions.FromTermName(opts.TerminalType),
+            UiDispatcher = VelaUiDispatcher.Current,
+            Clipboard = VelaUiHost.Clipboard
         };
+        if (VelaUiHost.MainContext is { } ctx && VelaUiHost.MainPipeline is { } pipeline)
+        {
+            control.AttachContext(ctx, pipeline, VelaUiDispatcher.Current, VelaUiHost.Clipboard);
+        }
         if (opts.FollowHostAppearance && mainViewModel() is { } viewModel)
         {
             viewModel.ApplyTerminalAppearanceToPluginView(control);
         }
-        // 这两项在宿主外观之后套用:它们是**这一个**终端的语义,不是用户的偏好。
         control.ScrollbackLines = Math.Max(0, opts.ScrollbackLines);
         control.LocalEchoEnabled = opts.LocalEcho;
         control.PeerEchoesInput = !opts.LocalEcho;
@@ -54,20 +58,8 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
 
     public int Rows => control.Rows;
 
-    /// <summary>
-    /// 待喂给控件的字节。后台线程写、UI 线程取走,<see cref="_pendingGate" /> 保护。
-    /// </summary>
-    /// <remarks>
-    /// <b>合批而不是每块一次 Post。</b>读循环一次最多读 16KB,一条刷屏的命令会在几十毫秒里
-    /// 产出上百块 —— 原先每块都 <c>Dispatcher.Post</c> 一次,就是上百次跨线程调度,每次都
-    /// 唤醒一轮 UI 调度器。SSH 那条桥早就合批了(见 <c>SshTerminalBridge.EnqueueForFeed</c>),
-    /// 插件终端这条路一直是另一套写法。
-    /// </remarks>
     private readonly MemoryStream _pending = new();
-
     private readonly Lock _pendingGate = new();
-
-    /// <summary>已经排了一次 UI 刷新还没跑到;后续的块搭它的便车。0/1。</summary>
     private int _flushScheduled;
 
     public void Feed(ReadOnlySpan<byte> data)
@@ -76,9 +68,7 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         {
             return;
         }
-        // 已经在 UI 线程上就直接喂,不必绕一圈(插件同步写欢迎语走的就是这条)。
-        // 但要先把攒着的排出去,否则这一段会插到它们前面,字节顺序就乱了。
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             FlushPending();
             control.Feed(data);
@@ -90,11 +80,10 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         }
         if (Interlocked.CompareExchange(ref _flushScheduled, 1, 0) == 0)
         {
-            Dispatcher.UIThread.Post(FlushPending);
+            VelaUiDispatcher.Post(FlushPending);
         }
     }
 
-    /// <summary>在 UI 线程上把攒下的字节一次喂给控件。</summary>
     private void FlushPending()
     {
         Interlocked.Exchange(ref _flushScheduled, 0);
@@ -105,13 +94,10 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
             {
                 return;
             }
-            // 一次批次一次拷贝(原先是每块一次),随后清空复用、保住已长起来的容量。
             batch = _pending.ToArray();
             _pending.SetLength(0);
             _pending.Position = 0;
         }
-        // 解析与渲染绝不能压在锁里:那会把后台读线程的入队一起挡住,
-        // 而且控件的回调有机会重入这里。
         if (!_disposed)
         {
             control.Feed(batch);
@@ -124,13 +110,9 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         {
             return;
         }
-        // 按控件当前的会话字符集编码:这个视图的外观(含编码)是跟着宿主设置走的,
-        // 宿主设成 GBK 时再喂 UTF-8 字节,插件打出来的中文自己就是乱码。
         Feed(control.SessionEncoding.GetBytes(text));
     }
 
-    // 清屏 + 清回滚:CSI H(回原点)· CSI 2J(清屏)· CSI 3J(清回滚)。
-    // 走喂字节这条路而不是伸手动内部状态 —— 与远端发来的清屏走完全同一条代码。
     public void Clear() => OnUi(() => control.Feed("\u001b[H\u001b[2J\u001b[3J"u8.ToArray()));
 
     public string GetText(int maxLines = 1000)
@@ -139,7 +121,7 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         {
             return "";
         }
-        return Dispatcher.UIThread.Invoke(() =>
+        return VelaUiDispatcher.InvokeAsync(() =>
         {
             int total = control.TotalLines;
             if (total <= 0)
@@ -153,7 +135,7 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
                 sb.Append(control.GetBufferLine(row).TrimEnd()).Append('\n');
             }
             return sb.ToString();
-        });
+        }).GetAwaiter().GetResult();
     }
 
     public void Resize(int columns, int rows) =>
@@ -165,14 +147,8 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         remove => control.UserInput -= value;
     }
 
-    /// <summary>插件那一侧的 <see cref="Resized" /> 订阅者。<see cref="_gate" /> 保护。</summary>
     private Action<int, int>? _resized;
 
-    /// <remarks>
-    /// SDK 的契约只有行列,像素不往外交。控件事件带的是 <see cref="PtySize" />,
-    /// 所以不能把插件的委托原样挂上去:经一个具名方法转一道,首个订阅者到来时挂、最后一个走时摘,
-    /// 退订因此仍然有效(每次现包一个 lambda 的话,<c>-=</c> 永远摘不掉)。
-    /// </remarks>
     public event Action<int, int>? Resized
     {
         add
@@ -209,10 +185,6 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
 
     private void OnPtySizeChanged(PtySize size) => _resized?.Invoke(size.Columns, size.Rows);
 
-    /// <summary>
-    /// 把这个视图接到一条双工流上。读在后台、渲染回 UI 线程、写回串行化 ——
-    /// 三件容易做错的事在这里做一次,插件不必各做一遍。
-    /// </summary>
     public async Task AttachAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -224,7 +196,6 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
             previous = _attachCts;
             _attachCts = cts;
         }
-        // 同一个视图同一时刻只接一条流:先把上一条断掉,否则两条流会交替往同一块屏幕上画。
         if (previous is not null)
         {
             await previous.CancelAsync().ConfigureAwait(false);
@@ -232,8 +203,6 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         }
 
         CancellationToken token = cts.Token;
-        // 用户按键经一个无界通道串行化后再写回:并发写同一条流会把一次按键的多个字节劈开,
-        // 而 UTF-8 与转义序列都经不起劈。
         var outbound = Channel.CreateUnbounded<byte[]>(new() { SingleReader = true });
         void OnUserInput(byte[] bytes) => outbound.Writer.TryWrite(bytes);
         control.UserInput += OnUserInput;
@@ -278,7 +247,6 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
             }
             catch (IOException)
             {
-                // 远端把连接掐了。这是 exec 会话正常的结束方式之一,不是错误。
                 return;
             }
             if (read <= 0)
@@ -304,18 +272,17 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         }
         catch (IOException)
         {
-            // 对面先走了;入站那一侧会读到 0 并收尾。
         }
     }
 
     private static void OnUi(Action action)
     {
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             action();
             return;
         }
-        Dispatcher.UIThread.Post(action);
+        VelaUiDispatcher.Post(action);
     }
 
     public void Dispose()
@@ -333,8 +300,6 @@ internal sealed class PluginTerminalView(VelaTerminalControl control) : IPluginT
         }
         cts?.Cancel();
         cts?.Dispose();
-        // 还攒着的字节直接丢掉:视图都要销毁了,再喂进去没有意义,
-        // 而留着它等一次永远不会跑的 Post 只是白占内存。
         lock (_pendingGate)
         {
             _pending.SetLength(0);

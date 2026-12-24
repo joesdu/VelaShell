@@ -1,0 +1,599 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "GeneralSettingsPage"
+@using System.Collections.Generic;
+@using VelaShell.Core.Models;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component GeneralSettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-section-title">{StartupSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{LaunchAtStartupLabel}</text>
+          <text class="set-row-desc">{LaunchAtStartupDesc}</text>
+        </div>
+        <ArcSwitch Checked={LaunchAtStartup} Size={ArcControlSize.Small} OnChange={OnLaunchAtStartupChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{RestoreSessionsLabel}</text>
+          <text class="set-row-desc">{RestoreSessionsDesc}</text>
+        </div>
+        <ArcSwitch Checked={RestoreSessionsOnStartup} Size={ArcControlSize.Small} OnChange={OnRestoreSessionsChanged} />
+      </div>
+
+      <div class="set-row" class:set-row-disabled={!RestoreSessionsOnStartup}>
+        <div class="set-row-info">
+          <text class="set-row-label">{RestoreLayoutLabel}</text>
+          <text class="set-row-desc">{RestoreLayoutDesc}</text>
+        </div>
+        <ArcSwitch Checked={RestoreLayoutOnStartup}
+                   Disabled={!RestoreSessionsOnStartup}
+                   Size={ArcControlSize.Small}
+                   OnChange={OnRestoreLayoutChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{MinimizeToTrayLabel}</text>
+          <text class="set-row-desc">{MinimizeToTrayDesc}</text>
+        </div>
+        <ArcSwitch Checked={MinimizeToTray} Size={ArcControlSize.Small} OnChange={OnMinimizeToTrayChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CheckUpdatesOnStartupLabel}</text>
+          <text class="set-row-desc">{CheckUpdatesOnStartupDesc}</text>
+        </div>
+        <ArcSwitch Checked={CheckUpdatesOnStartup} Size={ArcControlSize.Small} OnChange={OnCheckUpdatesOnStartupChanged} />
+      </div>
+
+      @if (CanSelfUpdate) {
+        <div class="set-row" class:set-row-disabled={!CheckUpdatesOnStartup}>
+          <div class="set-row-info">
+            <text class="set-row-label">{AutoDownloadUpdatesLabel}</text>
+            <text class="set-row-desc">{AutoDownloadUpdatesDesc}</text>
+          </div>
+          <ArcSwitch Checked={AutoDownloadUpdates}
+                     Disabled={!CheckUpdatesOnStartup}
+                     Size={ArcControlSize.Small}
+                     OnChange={OnAutoDownloadUpdatesChanged} />
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{MessagesSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{NotifyUpdatesLabel}</text>
+          <text class="set-row-desc">{NotifyUpdatesDesc}</text>
+        </div>
+        <ArcSwitch Checked={NotifyUpdates} Size={ArcControlSize.Small} OnChange={OnNotifyUpdatesChanged} />
+      </div>
+
+      <div class="set-field-block">
+        <text class="set-row-label">{FeedUrlLabel}</text>
+        <text class="set-row-desc">{FeedUrlDesc}</text>
+        <ArcInput Value={FeedUrl}
+                  Placeholder={FeedUrlPlaceholder}
+                  Size={ArcControlSize.Small}
+                  OnChange={OnFeedUrlChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FeedIntervalLabel}</text>
+          <text class="set-row-desc">{FeedIntervalDesc}</text>
+        </div>
+        <div class="set-num-md">
+          <ArcNumberField Value={FeedIntervalHours}
+                          Min={1m}
+                          Max={168m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnFeedIntervalChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AllowPromotionsLabel}</text>
+          <text class="set-row-desc">{AllowPromotionsDesc}</text>
+        </div>
+        <ArcSwitch Checked={AllowPromotions} Size={ArcControlSize.Small} OnChange={OnAllowPromotionsChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{LanguageSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{LanguageLabel}</text>
+          <text class="set-row-desc">{UiLanguageDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={LanguageOptions}
+                               Value={LanguageIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnLanguageIndexChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{ConnectionDefaultsSectionTitle}</text>
+
+      <div class="set-connection-defaults">
+        <div class="set-two-col">
+          <div class="set-field-col">
+            <text class="set-row-label">{DefaultPortLabel}</text>
+            <ArcNumberField Value={DefaultPort}
+                            AriaLabel={DefaultPortLabel}
+                            Min={1m}
+                            Max={65535m}
+                            Step={1m}
+                            Precision={0}
+                            Size={ArcControlSize.Medium}
+                            OnChange={OnDefaultPortChanged} />
+          </div>
+          <div class="set-field-col">
+            <text class="set-row-label">{ConnectTimeoutLabel}</text>
+            <ArcNumberField Value={ConnectTimeoutSeconds}
+                            AriaLabel={ConnectTimeoutLabel}
+                            Min={1m}
+                            Max={600m}
+                            Step={5m}
+                            Precision={0}
+                            Size={ArcControlSize.Medium}
+                            OnChange={OnConnectTimeoutChanged} />
+          </div>
+        </div>
+        <div class="set-two-col">
+          <div class="set-field-col">
+            <text class="set-row-label">{KeepAliveIntervalLabel}</text>
+            <ArcNumberField Value={KeepAliveSeconds}
+                            AriaLabel={KeepAliveIntervalLabel}
+                            Min={0m}
+                            Max={600m}
+                            Step={10m}
+                            Precision={0}
+                            Size={ArcControlSize.Medium}
+                            OnChange={OnKeepAliveChanged} />
+          </div>
+          <div class="set-field-col">
+            <text class="set-row-label">{AntiIdleIntervalLabel}</text>
+            <ArcNumberField Value={AntiIdleSeconds}
+                            AriaLabel={AntiIdleIntervalLabel}
+                            AriaHelpText={AntiIdleIntervalDesc}
+                            Min={0m}
+                            Max={TerminalOverrides.MaxAntiIdleSeconds}
+                            Step={30m}
+                            Precision={0}
+                            Size={ArcControlSize.Medium}
+                            OnChange={OnAntiIdleChanged} />
+          </div>
+        </div>
+        <text class="set-row-desc">{AntiIdleIntervalDesc}</text>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{DataSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{SessionLoggingLabel}</text>
+          <text class="set-row-desc">{SessionLoggingDesc}</text>
+        </div>
+        <ArcSwitch Checked={SessionLogging} Size={ArcControlSize.Small} OnChange={OnSessionLoggingChanged} />
+      </div>
+
+      @if (SessionLogging) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{LogRetentionDaysLabel}</text>
+            <text class="set-row-desc">{LogRetentionDaysDesc}</text>
+          </div>
+          <div class="set-num-sm">
+            <ArcNumberField Value={LogRetentionDays}
+                            Min={1m}
+                            Max={365m}
+                            Step={1m}
+                            Precision={0}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnLogRetentionDaysChanged} />
+          </div>
+        </div>
+      }
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ImportExportLabel}</text>
+          <text class="set-row-desc">{ImportExportDesc}</text>
+        </div>
+        <div class="set-btn-row">
+          <ArcButton Text={ExportLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleExportSettings} />
+          <ArcButton Text={ImportLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleImportSettings} />
+        </div>
+      </div>
+
+      @if (!string.IsNullOrEmpty(ImportExportStatus)) {
+        <text class="set-row-desc">{ImportExportStatus}</text>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{BehaviorSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ConfirmBeforeCloseLabel}</text>
+          <text class="set-row-desc">{ConfirmBeforeCloseDesc}</text>
+        </div>
+        <ArcSwitch Checked={ConfirmBeforeClose} Size={ArcControlSize.Small} OnChange={OnConfirmBeforeCloseChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ConfirmCloseTabLabel}</text>
+          <text class="set-row-desc">{ConfirmCloseTabDesc}</text>
+        </div>
+        <ArcSwitch Checked={ConfirmCloseConnectedTab} Size={ArcControlSize.Small} OnChange={OnConfirmCloseConnectedTabChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{StatusMetricsIntervalLabel}</text>
+          <text class="set-row-desc">{StatusMetricsIntervalDesc}</text>
+        </div>
+        <div class="set-num-interval">
+          <ArcNumberField Value={StatusMetricsIntervalSeconds}
+                          Min={1m}
+                          Max={60m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnStatusMetricsIntervalChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{FollowActiveTerminalLabel}</text>
+          <text class="set-row-desc">{FollowActiveTerminalDesc}</text>
+        </div>
+        <ArcSwitch Checked={FollowActiveTerminalInExplorer} Size={ArcControlSize.Small} OnChange={OnFollowActiveTerminalChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CollapseGroupsLabel}</text>
+          <text class="set-row-desc">{CollapseGroupsDesc}</text>
+        </div>
+        <ArcSwitch Checked={CollapseGroupsByDefault} Size={ArcControlSize.Small} OnChange={OnCollapseGroupsChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{NotifyOnDisconnectLabel}</text>
+          <text class="set-row-desc">{NotifyOnDisconnectDesc}</text>
+        </div>
+        <ArcSwitch Checked={NotifyOnDisconnect} Size={ArcControlSize.Small} OnChange={OnNotifyOnDisconnectChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{SoundOnDisconnectLabel}</text>
+          <text class="set-row-desc">{SoundOnDisconnectDesc}</text>
+        </div>
+        <ArcSwitch Checked={SoundAlerts} Size={ArcControlSize.Small} OnChange={OnSoundAlertsChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AutoReconnectLabel}</text>
+          <text class="set-row-desc">{AutoReconnectDesc}</text>
+        </div>
+        <ArcSwitch Checked={AutoReconnect} Size={ArcControlSize.Small} OnChange={OnAutoReconnectChanged} />
+      </div>
+
+      @if (AutoReconnect) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{MaxRetriesLabel}</text>
+            <text class="set-row-desc">{MaxRetriesDesc}</text>
+          </div>
+          <div class="set-num-sm">
+            <ArcNumberField Value={MaxRetries}
+                            Min={1m}
+                            Max={20m}
+                            Step={1m}
+                            Precision={0}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnMaxRetriesChanged} />
+          </div>
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ReconnectIntervalLabel}</text>
+            <text class="set-row-desc">{ReconnectIntervalDesc}</text>
+          </div>
+          <div class="set-num-sm">
+            <ArcNumberField Value={ReconnectIntervalSeconds}
+                            Min={1m}
+                            Max={300m}
+                            Step={1m}
+                            Precision={0}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnReconnectIntervalChanged} />
+          </div>
+        </div>
+      }
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{PreserveOutputOnSshReconnectLabel}</text>
+          <text class="set-row-desc">{PreserveOutputOnSshReconnectDesc}</text>
+        </div>
+        <ArcSwitch Checked={PreserveOutputOnSshReconnect} Size={ArcControlSize.Small} OnChange={OnPreserveOutputOnSshReconnectChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{PrivacySectionTitle}</text>
+
+      @if (MasterPasswordAvailable) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{MasterPasswordLabel}</text>
+            <text class="set-row-desc">{MasterPasswordDesc}</text>
+            @if (!string.IsNullOrEmpty(MasterPasswordStatusText)) {
+              <text class="set-row-desc">{MasterPasswordStatusText}</text>
+            }
+          </div>
+          <div class="set-btn-row">
+            @if (!MasterPasswordEnabled) {
+              <ArcButton Text={MasterPasswordEnableLabel} Variant={ArcButtonVariant.Primary} Size={ArcControlSize.Small} OnClick={HandleMasterPasswordEnable} />
+            }
+            @if (MasterPasswordLocked) {
+              <ArcButton Text={MasterPasswordUnlockLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleMasterPasswordUnlock} />
+            }
+            @if (MasterPasswordUnlocked) {
+              <ArcButton Text={MasterPasswordLockNowLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleMasterPasswordLockNow} />
+            }
+            @if (MasterPasswordEnabled) {
+              <ArcButton Text={MasterPasswordChangeLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleMasterPasswordChange} />
+              <ArcButton Text={MasterPasswordDisableLabel} Variant={ArcButtonVariant.Danger} Size={ArcControlSize.Small} OnClick={HandleMasterPasswordDisable} />
+            }
+          </div>
+        </div>
+      }
+
+      @if (ShowsQuickUnlock) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{QuickUnlockLabel}</text>
+            <text class="set-row-desc">{QuickUnlockDescription}</text>
+            @if (!string.IsNullOrEmpty(QuickUnlockStatusText)) {
+              <text class="set-row-desc">{QuickUnlockStatusText}</text>
+            }
+          </div>
+          <div class="set-btn-row">
+            @if (CanEnableQuickUnlock) {
+              <ArcButton Text={QuickUnlockEnableLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleQuickUnlockEnable} />
+            }
+            @if (CanDisableQuickUnlock) {
+              <ArcButton Text={QuickUnlockDisableLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleQuickUnlockDisable} />
+            }
+          </div>
+        </div>
+      }
+
+      @if (!string.IsNullOrEmpty(MasterPasswordNotice)) {
+        <text class="set-row-desc">{MasterPasswordNotice}</text>
+      }
+
+      @if (MasterPasswordAvailable) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{AutoLockLabel}</text>
+            <text class="set-row-desc">{AutoLockDesc}</text>
+          </div>
+          <div class="set-num-sm">
+            <ArcNumberField Value={MasterPasswordAutoLockMinutes}
+                            Min={0m}
+                            Max={1440m}
+                            Step={5m}
+                            Precision={0}
+                            Size={ArcControlSize.Small}
+                            OnChange={OnAutoLockMinutesChanged} />
+          </div>
+        </div>
+      }
+
+      @if (SystemLockSupported) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{LockOnSystemLockLabel}</text>
+            <text class="set-row-desc">{LockOnSystemLockDesc}</text>
+          </div>
+          <ArcSwitch Checked={MasterPasswordLockOnSystemLock} Size={ArcControlSize.Small} OnChange={OnLockOnSystemLockChanged} />
+        </div>
+      }
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{RememberPasswordsLabel}</text>
+          <text class="set-row-desc">{RememberPasswordsDesc}</text>
+        </div>
+        <ArcSwitch Checked={RememberPasswords} Size={ArcControlSize.Small} OnChange={OnRememberPasswordsChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ClearHistoryLabel}</text>
+          <text class="set-row-desc">{ClearHistoryDesc}</text>
+        </div>
+        <ArcButton Text={ClearLabel} Variant={ArcButtonVariant.Danger} Size={ArcControlSize.Small} OnClick={HandleClearHistory} />
+      </div>
+
+      @if (!string.IsNullOrEmpty(ClearHistoryStatus)) {
+        <text class="set-row-desc">{ClearHistoryStatus}</text>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-disabled {
+  opacity: 0.55;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.set-connection-defaults {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.set-two-col {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.set-two-col + .set-two-col {
+  margin-top: 6px;
+}
+
+.set-field-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  gap: 5px;
+}
+
+.set-field-col .set-row-label {
+  font-size: {token.TypeXS};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-btn-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.set-select-md {
+  width: 160px;
+  flex-shrink: 0;
+}
+
+.set-num-md {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.set-num-interval {
+  width: 100px;
+  flex-shrink: 0;
+}
+
+.set-num-sm {
+  width: 80px;
+  flex-shrink: 0;
+}
+</style>

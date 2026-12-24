@@ -1,4 +1,3 @@
-using Avalonia;
 using VelaShell.Plugin.Ai.Agent;
 using VelaShell.Plugin.Ai.Ui;
 
@@ -74,9 +73,9 @@ public sealed class TeamConsoleModelTests
             [Member("checker", 2), Member("scout", 0), Member("fixer", 1)],
             [Task("t1", "scout"), Task("t2", "fixer", dependsOn: ["t1"]), Task("t3", "checker", dependsOn: ["t2"], verifies: "t2")]);
 
-        Dictionary<string, Point> at = TeamConsoleModel.Layout(team, out double width, out double height);
+        Dictionary<string, UiPoint> at = TeamConsoleModel.Layout(team, out double width, out double height);
 
-        Point lead = at[TeamConsoleModel.Lead];
+        UiPoint lead = at[TeamConsoleModel.Lead];
         Assert.AreEqual(width / 2, lead.X, 0.01, "主控在正中");
         Assert.AreEqual(height / 2, lead.Y, 60, "主控大致在纵向正中(上下各有一圈成员)");
         Assert.IsLessThan(at["fixer"].X, at["scout"].X, "上游在左");
@@ -108,25 +107,25 @@ public sealed class TeamConsoleModelTests
     public void Layout_SpreadsAnyTeamSizeEvenlyWithoutOverlap(int count)
     {
         TeamMemberInfo[] members = [.. Enumerable.Range(0, count).Select(i => Member("m" + i, i))];
-        Dictionary<string, Point> at = TeamConsoleModel.Layout(Board(members, [.. members.Select((m, i) => Task("t" + i, m.Name))]), out double width, out double height);
+        Dictionary<string, UiPoint> at = TeamConsoleModel.Layout(Board(members, [.. members.Select((m, i) => Task("t" + i, m.Name))]), out double width, out double height);
 
         const double r = TeamConsoleModel.NodeRadius;
         Assert.HasCount(count + 1, at);
         Assert.IsGreaterThanOrEqualTo(TeamConsoleModel.GraphWidth, width);
-        foreach (Point p in at.Values)
+        foreach (UiPoint p in at.Values)
         {
             Assert.IsTrue(p.X - 95 >= 0 && p.X + 95 <= width, $"({p.X:0},{p.Y:0}) 的名字横向不出画布");
             Assert.IsTrue(p.Y - r - 10 >= 0 && p.Y + r + 46 <= height, $"({p.X:0},{p.Y:0}) 纵向不出画布");
         }
-        Point[] all = [.. at.Values];
+        UiPoint[] all = [.. at.Values];
         for (int i = 0; i < all.Length; i++)
         {
-            var node = new Rect(all[i].X - r, all[i].Y - r, r * 2, r * 2);
-            var caption = new Rect(all[i].X - 90, all[i].Y + r + 6, 180, 34);
+            var node = new UiRect(all[i].X - r, all[i].Y - r, r * 2, r * 2);
+            var caption = new UiRect(all[i].X - 90, all[i].Y + r + 6, 180, 34);
             for (int j = 0; j < all.Length; j++)
             {
                 if (i == j) continue;
-                var other = new Rect(all[j].X - r, all[j].Y - r, r * 2, r * 2);
+                var other = new UiRect(all[j].X - r, all[j].Y - r, r * 2, r * 2);
                 Assert.IsFalse(node.Intersects(other), "节点互不重叠");
                 Assert.IsFalse(caption.Intersects(other), "名字不压别的节点");
             }
@@ -152,24 +151,24 @@ public sealed class TeamConsoleModelTests
             Task("t0", "m0"), Task("t1", "m1", dependsOn: ["t0"]), Task("t2", "m2", dependsOn: ["t1"]),
             Task("t3", "m3", dependsOn: ["t1"]), Task("t4", "m4", dependsOn: ["t2", "t3"]), Task("t5", "m5", dependsOn: ["t3"], verifies: "t3")
         ]);
-        Dictionary<string, Point> at = TeamConsoleModel.Layout(team, out _, out _);
+        Dictionary<string, UiPoint> at = TeamConsoleModel.Layout(team, out _, out _);
         TeamEdge[] edges = [.. TeamConsoleModel.Edges(team)];
         const double width = 90;
 
-        Point?[] placed = TeamConsoleModel.PlaceLabels(
+        UiPoint?[] placed = TeamConsoleModel.PlaceLabels(
             [.. edges.Select(e => (TeamConsoleModel.Geometry(e, at), width, e.Kind == "assign"))], at.Values);
 
-        Rect[] boxes = [.. placed.OfType<Point>().Select(p => new Rect(p.X - (width / 2), p.Y - 10, width, 20))];
+        UiRect[] boxes = [.. placed.OfType<UiPoint>().Select(p => new UiRect(p.X - (width / 2), p.Y - 10, width, 20))];
         for (int i = 0; i < edges.Length; i++)
         {
             if (edges[i].Kind != "assign") Assert.IsNotNull(placed[i], $"{edges[i].Key} 的标签放得下");
         }
-        foreach (Rect box in boxes)
+        foreach (UiRect box in boxes)
         {
-            foreach (Point node in at.Values)
+            foreach (UiPoint node in at.Values)
             {
-                Assert.IsFalse(box.Intersects(new Rect(node.X - 42, node.Y - 42, 84, 84)), "标签不压节点");
-                Assert.IsFalse(box.Intersects(new Rect(node.X - 90, node.Y + 50, 180, 34)), "标签不压节点下面的名字");
+                Assert.IsFalse(box.Intersects(new UiRect(node.X - 42, node.Y - 42, 84, 84)), "标签不压节点");
+                Assert.IsFalse(box.Intersects(new UiRect(node.X - 90, node.Y + 50, 180, 34)), "标签不压节点下面的名字");
             }
             Assert.ContainsSingle(other => other.Intersects(box), boxes, "标签之间互不重叠(只和自己相交)");
         }

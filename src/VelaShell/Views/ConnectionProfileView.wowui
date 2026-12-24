@@ -1,0 +1,2024 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<SessionProfile>
+@stylekey "ConnectionProfileView"
+@using VelaShell.Controls;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Models;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ConnectionProfileView(
+  ConnectionProfileViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-cp-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-cp-header">
+        <div class="vela-cp-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-cp-header-icon">
+            <LucideIcon IconKey="Icon.plug" Size={15d} />
+          </div>
+          <text class="vela-cp-title">{Loc("Profile_Title")}</text>
+        </div>
+        <ArcTooltip Text={Loc("Close")} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-cp-close-btn" tabindex="-1" onClick={HandleCancel}>
+            <LucideIcon IconKey="Icon.x" Size={13d} />
+          </button>
+        </ArcTooltip>
+      </div>
+
+      <div class="vela-cp-main">
+        <!-- Left protocol rail -->
+        <div class="vela-cp-rail">
+          <scroll-view class="vela-cp-scroll">
+            <div class="vela-cp-rail-body">
+              <text class="vela-cp-rail-group">{Loc("Profile_ProtocolsBuiltIn")}</text>
+              <button class="vela-cp-proto-btn" class:vela-cp-proto-selected={IsSshSelected} onClick={() => HandleSelectBuiltInProtocol(ConnectionType.SSH)}>
+                <LucideIcon IconKey="Icon.square-terminal" Size={14d} />
+                <text class="vela-cp-proto-name">SSH</text>
+                <text class="vela-cp-proto-kind" class:vela-cp-proto-kind-selected={IsSshSelected}>{Loc("Profile_KindTerminal")}</text>
+              </button>
+              <button class="vela-cp-proto-btn" class:vela-cp-proto-selected={IsSftpSelected} onClick={() => HandleSelectBuiltInProtocol(ConnectionType.SFTP)}>
+                <LucideIcon IconKey="Icon.hard-drive" Size={14d} />
+                <text class="vela-cp-proto-name">SFTP</text>
+                <text class="vela-cp-proto-kind" class:vela-cp-proto-kind-selected={IsSftpSelected}>{Loc("Profile_KindFiles")}</text>
+              </button>
+              <button class="vela-cp-proto-btn" class:vela-cp-proto-selected={IsFtpSelected} onClick={() => HandleSelectBuiltInProtocol(ConnectionType.FTP)}>
+                <LucideIcon IconKey="Icon.hard-drive" Size={14d} />
+                <text class="vela-cp-proto-name">FTP</text>
+                <text class="vela-cp-proto-kind" class:vela-cp-proto-kind-selected={IsFtpSelected}>{Loc("Profile_KindFiles")}</text>
+              </button>
+
+              @if (HasPluginProtocols) {
+                <div class="vela-cp-rail-plugin-head">
+                  <text class="vela-cp-rail-group-inline">{Loc("Plugins")}</text>
+                  <text class="vela-cp-rail-count">{PluginProtocolCountText}</text>
+                </div>
+                @for (var proto in PluginProtocolItems; key: proto.Id) {
+                  <button class="vela-cp-proto-btn" class:vela-cp-proto-selected={proto.IsSelected} onClick={() => HandleSelectPluginProtocol(proto.Id)}>
+                    <LucideIcon IconKey="Icon.plug" Size={14d} />
+                    <text class="vela-cp-proto-name">{proto.DisplayName}</text>
+                  </button>
+                }
+              }
+            </div>
+          </scroll-view>
+
+          @if (CanOpenPluginManager) {
+            <div class="vela-cp-rail-foot">
+              <button class="vela-cp-rail-link" tabindex="0" onClick={HandleOpenPluginManager}>
+                <LucideIcon IconKey="Icon.plug" Size={13d} />
+                <text class="vela-cp-rail-link-text">{Loc("Profile_MoreProtocols")}</text>
+              </button>
+            </div>
+          }
+        </div>
+
+        <!-- Right form or type picker -->
+        <div class="vela-cp-content">
+          @if (IsPickingType) {
+            <scroll-view class="vela-cp-scroll">
+              <div class="vela-cp-picker-body">
+                <text class="vela-cp-picker-heading">{Loc("Profile_PickTypeHeading")}</text>
+                <div class="vela-cp-tile-grid">
+                  @for (var card in TypeCardItems; key: card.Value) {
+                    <button class="vela-cp-type-tile"
+                            class:vela-cp-type-tile-selected={card.IsSelected}
+                            onClick={() => HandleSelectTypeCard(card.Value)}
+                            onDoubleClick={() => HandleConfirmTypeCard(card.Value)}>
+                      @if (!string.IsNullOrEmpty(card.IconPathData)) {
+                        <LucideIcon PathData={card.IconPathData} Size={24d} />
+                      } @else {
+                        <LucideIcon IconKey="Icon.plug" Size={24d} />
+                      }
+                      <text class="vela-cp-type-tile-name" class:vela-cp-type-tile-name-selected={card.IsSelected}>{card.Label}</text>
+                    </button>
+                  }
+                </div>
+              </div>
+            </scroll-view>
+          } @else {
+            <!-- Section tabs -->
+            <div class="vela-cp-tabs">
+              <button class="vela-cp-tab" class:vela-cp-tab-active={IsGeneralSection} onClick={() => HandleSelectSection(ConnectionProfileSection.General)}>
+                <text class="vela-cp-tab-text">{Loc("Profile_SectionGeneral")}</text>
+              </button>
+              @if (ShowTerminalSection) {
+                <button class="vela-cp-tab" class:vela-cp-tab-active={IsTerminalSection} onClick={() => HandleSelectSection(ConnectionProfileSection.Terminal)}>
+                  <text class="vela-cp-tab-text">{Loc("Profile_SectionTerminal")}</text>
+                  @if (IsTerminalSectionModified) {
+                    <span class="vela-cp-mod-dot" />
+                  }
+                </button>
+              }
+              @if (ShowSshOptionsSection) {
+                <button class="vela-cp-tab" class:vela-cp-tab-active={IsSshOptionsSection} onClick={() => HandleSelectSection(ConnectionProfileSection.SshOptions)}>
+                  <text class="vela-cp-tab-text">{Loc("Profile_SshFeatures")}</text>
+                  @if (IsSshOptionsSectionModified) {
+                    <span class="vela-cp-mod-dot" />
+                  }
+                </button>
+              }
+              @if (ShowForwardingSection) {
+                <button class="vela-cp-tab" class:vela-cp-tab-active={IsForwardingSection} onClick={() => HandleSelectSection(ConnectionProfileSection.Forwarding)}>
+                  <text class="vela-cp-tab-text">{Loc("Profile_SectionForwarding")}</text>
+                  @if (IsForwardingSectionModified) {
+                    <span class="vela-cp-mod-dot" />
+                  }
+                </button>
+              }
+              @if (ShowPluginPageTabs) {
+                @for (var page in PluginPageTabItems; key: page.Key) {
+                  <button class="vela-cp-tab" class:vela-cp-tab-active={page.IsSelected} onClick={() => HandleSelectPluginPage(page.Key)}>
+                    <text class="vela-cp-tab-text">{page.Label}</text>
+                  </button>
+                }
+              }
+              @if (ShowAdvancedSection) {
+                <button class="vela-cp-tab" class:vela-cp-tab-active={IsAdvancedSection} onClick={() => HandleSelectSection(ConnectionProfileSection.Advanced)}>
+                  <text class="vela-cp-tab-text">{Loc("Profile_AdvancedOptions")}</text>
+                  @if (HasAdvancedBadge) {
+                    <div class="vela-cp-count-badge">
+                      <text class="vela-cp-count-badge-text">{AdvancedBadge}</text>
+                    </div>
+                  }
+                  @if (IsAdvancedSectionModified) {
+                    <span class="vela-cp-mod-dot" />
+                  }
+                </button>
+              }
+            </div>
+
+            <scroll-view class="vela-cp-scroll">
+              <div class="vela-cp-form">
+                @if (ShowTypeHeader) {
+                  <div class="vela-cp-type-header">
+                    <text class="vela-cp-muted">{Loc("Profile_TypeLabel")}</text>
+                    <text class="vela-cp-type-val">{CurrentTypeLabel}</text>
+                    @if (ShowChangeTypeLink) {
+                      <span class="vela-cp-type-sep-dot" />
+                      <ArcButton Text={Loc("Profile_ChangeType")}
+                                 Variant={ArcButtonVariant.Link}
+                                 Size={ArcControlSize.Small}
+                                 OnClick={HandleChangeType} />
+                    }
+                  </div>
+                }
+
+                <!-- ==================== GENERAL ==================== -->
+                @if (IsGeneralSection) {
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">{Loc("Profile_SecTarget")}</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-col-grow" onBlur={HandleHostBlur}>
+                        <text class="vela-cp-label">{HostLabel}</text>
+                        @if (HostIsText) {
+                          <ArcInput Value={Host}
+                                    Placeholder={HostPlaceholder}
+                                    Status={!string.IsNullOrEmpty(HostError) ? ArcStatus.Danger : ArcStatus.Default}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleHostChange} />
+                        } @else if (HostIsChoice) {
+                          <VelaStringSelect Options={HostSelectOptions}
+                                            Value={SelectedHostChoiceValue}
+                                            Placeholder={HostPlaceholder}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandleHostChoiceChange} />
+                        } @else if (HostIsEditableChoice) {
+                          <div class="vela-cp-inline-row">
+                            <div class="vela-cp-col-grow">
+                              <ArcCombobox Options={HostComboboxOptions}
+                                           Value={Host}
+                                           AllowCustomValue={true}
+                                           Placeholder={HostPlaceholder}
+                                           OnChange={HandleHostEditableChange} />
+                            </div>
+                            @if (HostIsDynamicChoice) {
+                              <ArcTooltip Text={Loc("Profile_RefreshDevices")} Placement={OverlayPlacement.Top}>
+                                <ArcButton Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.RefreshCw}
+                                           OnClick={HandleRefreshHostChoices} />
+                              </ArcTooltip>
+                            }
+                          </div>
+                        }
+                        @if (!string.IsNullOrEmpty(HostError)) {
+                          <text class="vela-cp-error">{HostError}</text>
+                        }
+                      </div>
+
+                      @if (ShowPortField) {
+                        <div class="vela-cp-port-col">
+                          <text class="vela-cp-label">{Loc("Port")}</text>
+                          <ArcNumberField Value={PortDecimal}
+                                          Min={1m}
+                                          Max={65535m}
+                                          Step={1m}
+                                          Precision={0}
+                                          Status={!string.IsNullOrEmpty(PortError) ? ArcStatus.Danger : ArcStatus.Default}
+                                          Size={ArcControlSize.Medium}
+                                          OnChange={HandlePortChange} />
+                          @if (!string.IsNullOrEmpty(PortError)) {
+                            <text class="vela-cp-error">{PortError}</text>
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    @if (ShowJumpHostField) {
+                      <div class="vela-cp-field">
+                        <div class="vela-cp-label-row">
+                          <text class="vela-cp-label">{Loc("Profile_JumpHost")}</text>
+                          <ArcTooltip Text={Loc("Profile_JumpHostHint")} Placement={OverlayPlacement.Top}>
+                            <div class="vela-cp-help-icon">
+                              <LucideIcon IconKey="Icon.info" Size={12d} />
+                            </div>
+                          </ArcTooltip>
+                        </div>
+                        <VelaStringSelect Options={JumpHostSelectOptions}
+                                          Value={SelectedJumpHostValue}
+                                          Size={ArcControlSize.Medium}
+                                          OnChange={HandleJumpHostChange} />
+                      </div>
+                    }
+                  </div>
+
+                  @if (ShowCredentialFields) {
+                    <div class="vela-cp-section">
+                      <div class="vela-cp-sec-head">
+                        <text class="vela-cp-sec-title">{Loc("Profile_SecAuth")}</text>
+                        <div class="vela-cp-sec-rule" />
+                      </div>
+
+                      @if (ShowCredentialSourceSelector) {
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("Profile_CredSource")}</text>
+                          <div class="vela-cp-inline-row">
+                            <div class="vela-cp-col-grow">
+                              <VelaStringSelect Options={CredentialSourceSelectOptions}
+                                                Value={SelectedCredentialSourceValue}
+                                                Size={ArcControlSize.Medium}
+                                                OnChange={HandleCredentialSourceChange} />
+                            </div>
+                            <ArcTooltip Text={Loc("Profile_CredNewTip")} Placement={OverlayPlacement.Top}>
+                              <ArcButton Text={Loc("Profile_CredNew")}
+                                         Variant={ArcButtonVariant.Outline}
+                                         Size={ArcControlSize.Medium}
+                                         Icon={ArcIconName.Plus}
+                                         OnClick={HandleNewSharedCredential} />
+                            </ArcTooltip>
+                          </div>
+                          @if (!string.IsNullOrEmpty(SharedCredentialSummary)) {
+                            <text class="vela-cp-hint">{SharedCredentialSummary}</text>
+                          }
+                          @if (!string.IsNullOrEmpty(CredentialSourceError)) {
+                            <text class="vela-cp-error">{CredentialSourceError}</text>
+                          }
+                        </div>
+                      }
+
+                      <div class="vela-cp-row">
+                        <div class="vela-cp-col-grow">
+                          <text class="vela-cp-label">{UsernameLabel}</text>
+                          <ArcInput Value={Username}
+                                    Placeholder={UsernamePlaceholder}
+                                    Status={!string.IsNullOrEmpty(UsernameError) ? ArcStatus.Danger : ArcStatus.Default}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleUsernameChange} />
+                          @if (!string.IsNullOrEmpty(UsernameError)) {
+                            <text class="vela-cp-error">{UsernameError}</text>
+                          }
+                        </div>
+
+                        @if (IsFtpSelected) {
+                          <div class="vela-cp-ftp-enc-col">
+                            <text class="vela-cp-label">{Loc("Ftp_Encryption")}</text>
+                            <VelaStringSelect Options={FtpEncryptionOptions}
+                                              Value={FtpEncryptionIndexText}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={HandleFtpEncryptionChange} />
+                          </div>
+                        }
+                      </div>
+
+                      @if (ShowAuthMethodSelector) {
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("AuthMethodLabel")}</text>
+                          <ArcSegmentedControl Options={AuthMethodOptions}
+                                               SelectedValue={SelectedAuthMethodValue}
+                                               Block={true}
+                                               Size={ArcControlSize.Small}
+                                               OnChange={HandleAuthMethodChange} />
+                        </div>
+                      }
+
+                      @if (IsFtpSelected) {
+                        <div class="vela-cp-inline-row">
+                          <ArcCheckbox Checked={FtpAnonymous}
+                                       Label={Loc("Ftp_Anonymous")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleFtpAnonymousChange} />
+                          <ArcTooltip Text={Loc("Ftp_PassiveHint")} Placement={OverlayPlacement.Top}>
+                            <ArcCheckbox Checked={FtpPassive}
+                                         Label={Loc("Ftp_Passive")}
+                                         Description="PASV / EPSV"
+                                         Size={ArcControlSize.Small}
+                                         OnChange={HandleFtpPassiveChange} />
+                          </ArcTooltip>
+                        </div>
+                      }
+
+                      @if (ShowFtpPlaintextWarning) {
+                        <ArcAlert Status={ArcStatus.Warning} Description={Loc("Ftp_PlaintextWarn")} ShowIcon={true} />
+                      }
+
+                      @if (ShowInlinePassword) {
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{PasswordLabel}</text>
+                          <ArcPasswordField Value={PasswordText}
+                                            Visible={ShowPassword}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandlePasswordChange}
+                                            OnVisibleChange={HandleShowPasswordChange} />
+                        </div>
+                      }
+
+                      @if (ShowInlineKeyFields) {
+                        <div class="vela-cp-key-group">
+                          @if (IsCertAuth) {
+                            <div class="vela-cp-field">
+                              <text class="vela-cp-label">{Loc("Profile_CertificateFile")}</text>
+                              <div class="vela-cp-inline-row">
+                                <div class="vela-cp-col-grow">
+                                  <ArcInput Value={CertificatePath}
+                                            Placeholder="~/.ssh/id_ed25519-cert.pub"
+                                            Disabled={!RequiresSshAuth}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandleCertificatePathChange} />
+                                </div>
+                                <ArcButton Text={Loc("BrowseKeyFile")}
+                                           Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.FolderOpen}
+                                           Disabled={!RequiresSshAuth}
+                                           OnClick={HandleBrowseCertificate} />
+                              </div>
+                              @if (!string.IsNullOrEmpty(CertificatePathError)) {
+                                <text class="vela-cp-error">{CertificatePathError}</text>
+                              }
+                            </div>
+                          }
+                          <div class="vela-cp-row">
+                            <div class="vela-cp-col-grow">
+                              <text class="vela-cp-label">{Loc("Profile_PrivateKeyFile")}</text>
+                              <div class="vela-cp-inline-row">
+                                <div class="vela-cp-col-grow">
+                                  <ArcInput Value={PrivateKeyPath}
+                                            Placeholder="~/.ssh/id_ed25519"
+                                            Disabled={!RequiresSshAuth}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandlePrivateKeyPathChange} />
+                                </div>
+                                <ArcButton Text={Loc("BrowseKeyFile")}
+                                           Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.FolderOpen}
+                                           Disabled={!RequiresSshAuth}
+                                           OnClick={HandleBrowseKeyFile} />
+                              </div>
+                              @if (!string.IsNullOrEmpty(PrivateKeyPathError)) {
+                                <text class="vela-cp-error">{PrivateKeyPathError}</text>
+                              }
+                            </div>
+                            <div class="vela-cp-pass-col">
+                              <text class="vela-cp-label">{Loc("Profile_PassphraseOptional")}</text>
+                              <ArcPasswordField Value={PrivateKeyPassphrase}
+                                                Disabled={!RequiresSshAuth}
+                                                Size={ArcControlSize.Medium}
+                                                OnChange={HandlePassphraseChange} />
+                            </div>
+                          </div>
+                        </div>
+                      }
+
+                      @if (ShowAgentHint) {
+                        <text class="vela-cp-hint">{Loc("Profile_AgentAuthHint")}</text>
+                      }
+
+                      @if (ShowTailscaleHint) {
+                        <text class="vela-cp-hint">{Loc("Profile_TailscaleAuthHint")}</text>
+                      }
+
+                      @if (ShowKerberosFields) {
+                        <div class="vela-cp-key-group">
+                          <text class="vela-cp-hint">{Loc("Profile_KerberosHint")}</text>
+                          <div class="vela-cp-field">
+                            <text class="vela-cp-label">{Loc("Profile_KerberosServiceHost")}</text>
+                            <ArcInput Value={KerberosServiceHost}
+                                      Placeholder={Loc("Profile_KerberosServiceHostPlaceholder")}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={HandleKerberosServiceHostChange} />
+                          </div>
+                          <ArcCheckbox Checked={KerberosDelegation}
+                                       Label={Loc("Profile_KerberosDelegation")}
+                                       Description={Loc("Profile_KerberosDelegationHint")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleKerberosDelegationChange} />
+                        </div>
+                      }
+
+                      @if (ShowKeyStoreFields) {
+                        <div class="vela-cp-key-group">
+                          <text class="vela-cp-label">{Loc("Profile_KeyStoreKey")}</text>
+                          @if (KeyStoreUnsupportedHere) {
+                            <text class="vela-cp-hint">{Loc("Profile_KeyStoreUnsupported")}</text>
+                          } @else {
+                            <div class="vela-cp-inline-row">
+                              <div class="vela-cp-col-grow">
+                                <VelaStringSelect Options={SystemKeySelectOptions}
+                                                  Value={SelectedSystemKeyValue}
+                                                  Placeholder={Loc("Profile_KeyStorePick")}
+                                                  Size={ArcControlSize.Medium}
+                                                  OnChange={HandleSystemKeyChange} />
+                              </div>
+                              <ArcTooltip Text={Loc("Profile_KeyStoreRefresh")} Placement={OverlayPlacement.Top}>
+                                <ArcButton Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.RefreshCw}
+                                           OnClick={HandleRefreshSystemKeys} />
+                              </ArcTooltip>
+                              <ArcTooltip Text={Loc("Profile_KeyStoreCopyPublicKeyTip")} Placement={OverlayPlacement.Top}>
+                                <ArcButton Text={Loc("Profile_KeyStoreCopyPublicKey")}
+                                           Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.Copy}
+                                           OnClick={HandleCopySystemKeyPublicKey} />
+                              </ArcTooltip>
+                            </div>
+                            @if (!string.IsNullOrEmpty(SelectedSystemKeyDetail)) {
+                              <text class="vela-cp-mono-detail" class:vela-cp-warn-text={SelectedSystemKeyMissing}>{SelectedSystemKeyDetail}</text>
+                            }
+                            @if (HasNoSystemKeys) {
+                              <text class="vela-cp-hint">{Loc("Profile_KeyStoreNoKeys")}</text>
+                            }
+                            <text class="vela-cp-hint">{Loc("Profile_KeyStoreHint")}</text>
+
+                            <div class="vela-cp-field">
+                              <text class="vela-cp-label">{Loc("Profile_KeyStoreCertificate")}</text>
+                              <div class="vela-cp-inline-row">
+                                <div class="vela-cp-col-grow">
+                                  <ArcInput Value={CertificatePath}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandleCertificatePathChange} />
+                                </div>
+                                <ArcButton Text={Loc("BrowseKeyFile")}
+                                           Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.FolderOpen}
+                                           OnClick={HandleBrowseCertificate} />
+                              </div>
+                              @if (!string.IsNullOrEmpty(CertificatePathError)) {
+                                <text class="vela-cp-error">{CertificatePathError}</text>
+                              }
+                              <text class="vela-cp-hint">{Loc("Profile_KeyStoreCertificateHint")}</text>
+                            </div>
+                          }
+                        </div>
+                      }
+
+                      @if (ShowInlinePassword) {
+                        <div class="vela-cp-inline-row">
+                          <ArcCheckbox Checked={RememberPassword}
+                                       Label={Loc("Profile_RememberPassword")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleRememberPasswordChange} />
+                          <text class="vela-cp-mono-muted">{Loc("Profile_AesNote")}</text>
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  @if (ShowPluginGeneralFields) {
+                    <div class="vela-cp-section">
+                      <div class="vela-cp-sec-head">
+                        <text class="vela-cp-sec-title">{PluginSectionTitle}</text>
+                        <div class="vela-cp-sec-rule" />
+                      </div>
+                      @if (IsPluginLoading) {
+                        <text class="vela-cp-muted">…</text>
+                      }
+                      @for (var row in VisiblePluginFields; key: row.Key) {
+                        <div class="vela-cp-field">
+                          @if (!row.IsToggle) {
+                            <text class="vela-cp-label">{row.Label}</text>
+                          }
+                          @if (row.IsText) {
+                            <ArcInput Value={row.Text}
+                                      Placeholder={row.Placeholder}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                          } @else if (row.IsPassword) {
+                            <ArcPasswordField Value={row.Text}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                          } @else if (row.IsChoice) {
+                            <VelaStringSelect Options={row.SelectOptions}
+                                              Value={row.SelectedValue}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string? val) => HandlePluginFieldChoiceChange(row.Key, val)} />
+                          } @else if (row.IsEditableChoice) {
+                            <div class="vela-cp-inline-row">
+                              <div class="vela-cp-col-grow">
+                                <ArcCombobox Options={row.ComboboxOptions}
+                                             Value={row.Text}
+                                             AllowCustomValue={true}
+                                             Placeholder={row.Placeholder}
+                                             OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
+                              </div>
+                              @if (row.IsDynamicChoice) {
+                                <ArcButton Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.RefreshCw}
+                                           OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                              }
+                            </div>
+                          } @else if (row.IsSshSession) {
+                            <VelaStringSelect Options={row.SshSessionOptions}
+                                              Value={row.SelectedSshSessionId}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string? val) => HandlePluginFieldSshSessionChange(row.Key, val)} />
+                          } @else if (row.IsToggle) {
+                            <ArcCheckbox Checked={row.Toggle}
+                                         Label={row.Label}
+                                         Size={ArcControlSize.Small}
+                                         OnChange={(bool val) => HandlePluginFieldToggleChange(row.Key, val)} />
+                          }
+                          @if (row.HasHint) {
+                            <text class="vela-cp-hint">{row.Hint}</text>
+                          }
+                        </div>
+                      }
+                      @for (var grp in VisiblePluginGroups; key: grp.Index) {
+                        <div class="vela-cp-group-box">
+                          <div class="vela-cp-group-head">
+                            <ArcCheckbox Checked={grp.IsChecked == true}
+                                         Indeterminate={grp.IsChecked is null}
+                                         Label={grp.Label}
+                                         Size={ArcControlSize.Small}
+                                         OnChange={(bool _) => HandlePluginGroupToggle(grp.Index)} />
+                            <div class="vela-cp-group-right">
+                              <text class="vela-cp-muted">{grp.SelectionCount}</text>
+                              <ArcButton Text={grp.IsExpanded ? "▾" : "▸"}
+                                         Variant={ArcButtonVariant.Ghost}
+                                         Size={ArcControlSize.Small}
+                                         OnClick={() => HandlePluginGroupExpand(grp.Index)} />
+                            </div>
+                          </div>
+                          @if (grp.IsExpanded) {
+                            <div class="vela-cp-group-children">
+                              @for (var child in grp.Children; key: child.Index) {
+                                <ArcCheckbox Checked={child.IsChecked}
+                                             Label={child.Label}
+                                             Description={child.Hint}
+                                             Size={ArcControlSize.Small}
+                                             OnChange={(bool _) => HandlePluginGroupChildToggle(grp.Index, child.Index)} />
+                              }
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">{Loc("Profile_SecOrganize")}</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_DisplayName")}</text>
+                        <ArcInput Value={Name}
+                                  Placeholder="web-prod-03"
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandleNameChange} />
+                      </div>
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_SessionGroup")}</text>
+                        <ArcCombobox Options={GroupComboboxOptions}
+                                     Value={GroupText}
+                                     AllowCustomValue={true}
+                                     Placeholder={Loc("Profile_GroupPlaceholder")}
+                                     OnChange={HandleGroupChange} />
+                      </div>
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_TagsLabel")}</text>
+                        <ArcInput Value={TagsText}
+                                  Placeholder={Loc("Profile_TagsPlaceholder")}
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandleTagsChange} />
+                      </div>
+                    </div>
+
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-icon-picker-col">
+                        <text class="vela-cp-label">{Loc("Profile_TabIcon")}</text>
+                        <IconPickerField Value={TabIcon}
+                                         DefaultIconKey={TabIconDefaultKey}
+                                         EmptyText={Loc("Profile_TabIconDefault")}
+                                         OnValueChanged={HandleTabIconChange} />
+                      </div>
+                    </div>
+
+                    <div class="vela-cp-field">
+                      <text class="vela-cp-label">{Loc("Profile_Notes")}</text>
+                      <ArcTextarea Value={Notes}
+                                   Placeholder={Loc("Profile_NotesPlaceholder")}
+                                   Rows={3}
+                                   OnChange={HandleNotesChange} />
+                      <text class="vela-cp-hint">{Loc("Profile_NotesHint")}</text>
+                    </div>
+                  </div>
+                }
+
+                <!-- ==================== TERMINAL ==================== -->
+                @if (IsTerminalSection) {
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">{Loc("Profile_SecAfterLogin")}</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_PostAuthCommand")}</text>
+                        <ArcInput Value={PostAuthCommand}
+                                  Placeholder={Loc("Profile_PostAuthCommandPlaceholder")}
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandlePostAuthCommandChange} />
+                      </div>
+                      <div class="vela-cp-delay-col">
+                        <text class="vela-cp-label">{Loc("Profile_PostAuthDelay")}</text>
+                        <ArcNumberField Value={PostAuthCommandDelayDecimal}
+                                        Min={0m}
+                                        Max={MaxPostAuthCommandDelayDecimal}
+                                        Step={1m}
+                                        Precision={0}
+                                        Size={ArcControlSize.Medium}
+                                        OnChange={HandlePostAuthDelayChange} />
+                      </div>
+                    </div>
+                    <text class="vela-cp-hint">{Loc("Profile_PostAuthCommandHint")}</text>
+                  </div>
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">{Loc("Profile_SessionOverrides")}</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <text class="vela-cp-hint">{Loc("Profile_SessionOverridesHint")}</text>
+
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_OverrideEncoding")}</text>
+                        <VelaStringSelect Options={EncodingSelectOptions}
+                                          Value={OverrideEncoding}
+                                          Size={ArcControlSize.Medium}
+                                          OnChange={HandleEncodingChange} />
+                      </div>
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_OverrideTerminalType")}</text>
+                        <VelaStringSelect Options={TerminalTypeSelectOptions}
+                                          Value={OverrideTerminalType}
+                                          Size={ArcControlSize.Medium}
+                                          OnChange={HandleTerminalTypeChange} />
+                      </div>
+                    </div>
+
+                    <div class="vela-cp-row">
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_OverrideTabColor")}</text>
+                        <ColorPickerField Value={OverrideTabColor}
+                                          EmptyText={Loc("Profile_TabColorAuto")}
+                                          ClearText={Loc("Profile_TabColorAuto")}
+                                          OnValueChanged={HandleTabColorChange} />
+                      </div>
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_OverrideStartupDirectory")}</text>
+                        <ArcInput Value={OverrideStartupDirectory}
+                                  Placeholder={Loc("Profile_OverrideStartupDirectoryPlaceholder")}
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandleStartupDirectoryChange} />
+                      </div>
+                    </div>
+
+                    <div class="vela-cp-row vela-cp-intervals">
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_OverrideKeepAlive")}</text>
+                        <ArcNumberField Value={OverrideKeepAliveDecimal}
+                                        Min={FollowGlobalKeepAliveDecimal}
+                                        Max={MaxKeepAliveDecimal}
+                                        Step={10m}
+                                        Precision={0}
+                                        Size={ArcControlSize.Medium}
+                                        OnChange={HandleKeepAliveChange} />
+                        <text class="vela-cp-hint">{Loc("Profile_OverrideKeepAliveHint")}</text>
+                      </div>
+                      <div class="vela-cp-col-grow">
+                        <text class="vela-cp-label">{Loc("Profile_AntiIdle")}</text>
+                        <ArcNumberField ref={AntiIdleField}
+                                        Value={AntiIdleDecimal}
+                                        AriaLabel={Loc("Profile_AntiIdle")}
+                                        AriaHelpText={Loc("Profile_AntiIdleHint")}
+                                        Min={FollowGlobalAntiIdleDecimal}
+                                        Max={MaxAntiIdleDecimal}
+                                        Step={30m}
+                                        Precision={0}
+                                        Size={ArcControlSize.Medium}
+                                        OnChange={HandleAntiIdleChange} />
+                        <text class="vela-cp-hint">{Loc("Profile_AntiIdleHint")}</text>
+                      </div>
+                    </div>
+                  </div>
+                }
+
+                <!-- ==================== SSH OPTIONS ==================== -->
+                @if (IsSshOptionsSection) {
+                  @if (SupportsPostAuthCommand) {
+                    <div class="vela-cp-section">
+                      <div class="vela-cp-sec-head">
+                        <text class="vela-cp-sec-title">{Loc("Profile_SecTransport")}</text>
+                        <div class="vela-cp-sec-rule" />
+                      </div>
+
+                      <div class="vela-cp-field">
+                        <text class="vela-cp-label">{Loc("Profile_TerminalCompression")}</text>
+                        <VelaStringSelect Options={CompressionOptions}
+                                          Value={TerminalCompressionIndexText}
+                                          Size={ArcControlSize.Medium}
+                                          OnChange={HandleCompressionChange} />
+                        <text class="vela-cp-hint">{Loc("Profile_TerminalCompressionHint")}</text>
+                        @if (IsBidirectionalCompression) {
+                          <ArcCheckbox Checked={TerminalCompressionConfirmed}
+                                       Label={Loc("Profile_TerminalCompressionConfirm")}
+                                       Description={Loc("Profile_TerminalCompressionRisk")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleCompressionConfirmChange} />
+                        }
+                      </div>
+
+                      <ArcCheckbox Checked={SshObscureKeystrokeTiming}
+                                   Label={Loc("Profile_SshObscureKeystrokeTiming")}
+                                   Description={Loc("Profile_SshObscureKeystrokeTimingHint")}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={HandleObscureTimingChange} />
+
+                      <div class="vela-cp-field">
+                        <text class="vela-cp-label">{Loc("Profile_SshZModem")}</text>
+                        <div class="vela-cp-narrow-select">
+                          <VelaStringSelect Options={TriStateOverrideOptions}
+                                            Value={SshZModemEnabledIndexText}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandleZModemEnabledChange} />
+                        </div>
+                        <text class="vela-cp-hint">{Loc("Profile_SshZModemHint")}</text>
+                      </div>
+
+                      @if (ShowSshZModemEscapeOption) {
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("Profile_SshZModemEscapeCtrl")}</text>
+                          <div class="vela-cp-narrow-select">
+                            <VelaStringSelect Options={TriStateOverrideOptions}
+                                              Value={SshZModemEscapeIndexText}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={HandleZModemEscapeChange} />
+                          </div>
+                          <text class="vela-cp-hint">{Loc("Profile_SshZModemEscapeCtrlHint")}</text>
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">{Loc("Profile_SecAlgorithms")}</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+
+                    <div class="vela-cp-field">
+                      <div class="vela-cp-inline-row">
+                        <ArcCheckbox Checked={SshLegacyAlgorithms}
+                                     Label={Loc("Profile_SshLegacyAlgorithms")}
+                                     Size={ArcControlSize.Small}
+                                     OnChange={HandleLegacyAlgorithmsChange} />
+                        <ArcBadge Text={Loc("Profile_RiskInsecure")}
+                                  Status={ArcStatus.Warning}
+                                  Variant={ArcBadgeVariant.Outline}
+                                  Icon={ArcIconName.TriangleAlert} />
+                      </div>
+                      <text class="vela-cp-indent-hint">{Loc("Profile_SshLegacyAlgorithmsHint")}</text>
+                    </div>
+
+                    <div class="vela-cp-field">
+                      <ArcCheckbox Checked={SshCustomAlgorithms}
+                                   Label={Loc("Profile_SshCustomAlgorithms")}
+                                   Description={Loc("Profile_SshCustomAlgorithmsHint")}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={HandleCustomAlgorithmsChange} />
+                      @if (SshCustomAlgorithms) {
+                        <div class="vela-cp-indent-group">
+                          <div class="vela-cp-algo-row">
+                            <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindKex")}</text>
+                            <div class="vela-cp-col-grow">
+                              <ArcInput Value={SshKexAlgorithms}
+                                        Placeholder={Loc("Profile_SshAlgoDefault")}
+                                        Size={ArcControlSize.Small}
+                                        OnChange={HandleKexAlgorithmsChange} />
+                            </div>
+                          </div>
+                          <div class="vela-cp-algo-row">
+                            <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindHostKey")}</text>
+                            <div class="vela-cp-col-grow">
+                              <ArcInput Value={SshHostKeyAlgorithms}
+                                        Placeholder={Loc("Profile_SshAlgoDefault")}
+                                        Size={ArcControlSize.Small}
+                                        OnChange={HandleHostKeyAlgorithmsChange} />
+                            </div>
+                          </div>
+                          <div class="vela-cp-algo-row">
+                            <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindEncryption")}</text>
+                            <div class="vela-cp-col-grow">
+                              <ArcInput Value={SshCiphers}
+                                        Placeholder={Loc("Profile_SshAlgoDefault")}
+                                        Size={ArcControlSize.Small}
+                                        OnChange={HandleCiphersChange} />
+                            </div>
+                          </div>
+                          <div class="vela-cp-algo-row">
+                            <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindMac")}</text>
+                            <div class="vela-cp-col-grow">
+                              <ArcInput Value={SshMacs}
+                                        Placeholder={Loc("Profile_SshAlgoDefault")}
+                                        Size={ArcControlSize.Small}
+                                        OnChange={HandleMacsChange} />
+                            </div>
+                          </div>
+                        </div>
+                      }
+                      @if (!string.IsNullOrEmpty(SshAlgorithmsError)) {
+                        <text class="vela-cp-error">{SshAlgorithmsError}</text>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">SSH Agent</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <div class="vela-cp-field">
+                      <text class="vela-cp-label">{Loc("Profile_SshAgentEndpoint")}</text>
+                      <ArcInput Value={SshAgentEndpoint}
+                                Placeholder={SshAgentEndpointPlaceholder}
+                                Size={ArcControlSize.Medium}
+                                OnChange={HandleAgentEndpointChange} />
+                      @if (!string.IsNullOrEmpty(SshAgentEndpointError)) {
+                        <text class="vela-cp-error">{SshAgentEndpointError}</text>
+                      }
+                      <text class="vela-cp-hint">{Loc("Profile_SshAgentEndpointHint")}</text>
+                    </div>
+                  </div>
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">TLS</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <ArcCheckbox Checked={SshTlsTunnel}
+                                 Label={Loc("Profile_SshTlsTunnel")}
+                                 Description={Loc("Profile_SshTlsTunnelHint")}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={HandleTlsTunnelChange} />
+                    @if (SshTlsTunnel) {
+                      <div class="vela-cp-indent-group">
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("Profile_SshTlsServerName")}</text>
+                          <ArcInput Value={SshTlsServerName}
+                                    Placeholder={Loc("Profile_SshTlsServerNamePlaceholder")}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleTlsServerNameChange} />
+                        </div>
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("Profile_SshTlsFingerprint")}</text>
+                          <ArcInput Value={SshTlsCertificateFingerprint}
+                                    Placeholder={Loc("Profile_SshTlsFingerprintPlaceholder")}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandleTlsFingerprintChange} />
+                          @if (!string.IsNullOrEmpty(SshTlsFingerprintError)) {
+                            <text class="vela-cp-error">{SshTlsFingerprintError}</text>
+                          }
+                          <text class="vela-cp-hint">{Loc("Profile_SshTlsFingerprintHint")}</text>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+
+                <!-- ==================== FORWARDING ==================== -->
+                @if (IsForwardingSection) {
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">SSH Agent</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+
+                    <div class="vela-cp-field">
+                      <div class="vela-cp-inline-row">
+                        <ArcCheckbox Checked={SshAgentForwarding}
+                                     Label={Loc("Profile_SshAgentForwarding")}
+                                     Size={ArcControlSize.Small}
+                                     OnChange={HandleAgentForwardingChange} />
+                        <ArcBadge Text={Loc("Profile_RiskTrustedHostsOnly")}
+                                  Status={ArcStatus.Warning}
+                                  Variant={ArcBadgeVariant.Outline}
+                                  Icon={ArcIconName.TriangleAlert} />
+                      </div>
+                      <text class="vela-cp-indent-hint">{Loc("Profile_SshAgentForwardingHint")}</text>
+
+                      @if (SshAgentForwarding) {
+                        <div class="vela-cp-indent-group">
+                          <ArcCheckbox Checked={SshAgentForwardRestrict}
+                                       Label={Loc("Profile_SshAgentForwardRestrict")}
+                                       Description={Loc("Profile_SshAgentForwardRestrictHint")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleAgentForwardRestrictChange} />
+
+                          @if (SshAgentForwardRestrict) {
+                            <div class="vela-cp-indent-group">
+                              @if (HasNoAgentForwardKeyChoices) {
+                                <text class="vela-cp-warn-text">{Loc("Profile_SshAgentForwardNoKeyChoices")}</text>
+                              } @else {
+                                <div class="vela-cp-key-list">
+                                  @for (var keyChoice in AgentForwardKeys; key: keyChoice.Index) {
+                                    <ArcCheckbox Checked={keyChoice.IsSelected}
+                                                 Label={keyChoice.Label}
+                                                 Description={keyChoice.Detail}
+                                                 Size={ArcControlSize.Small}
+                                                 OnChange={(bool val) => HandleAgentForwardKeyToggle(keyChoice.Index, val)} />
+                                  }
+                                </div>
+                              }
+                            </div>
+                          }
+
+                          <ArcCheckbox Checked={SshAgentForwardConfirm}
+                                       Label={Loc("Profile_SshAgentForwardConfirm")}
+                                       Description={Loc("Profile_SshAgentForwardConfirmHint")}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={HandleAgentForwardConfirmChange} />
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="vela-cp-section">
+                    <div class="vela-cp-sec-head">
+                      <text class="vela-cp-sec-title">X11</text>
+                      <div class="vela-cp-sec-rule" />
+                    </div>
+                    <ArcCheckbox Checked={SshX11Forwarding}
+                                 Label={Loc("Profile_SshX11Forwarding")}
+                                 Description={Loc("Profile_SshX11ForwardingHint")}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={HandleX11ForwardingChange} />
+                    @if (SshX11Forwarding) {
+                      <div class="vela-cp-indent-group">
+                        <div class="vela-cp-row">
+                          <div class="vela-cp-col-grow">
+                            <text class="vela-cp-label">{Loc("Profile_SshX11Display")}</text>
+                            <ArcInput Value={SshX11Display}
+                                      Placeholder={SshX11DisplayPlaceholder}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={HandleX11DisplayChange} />
+                          </div>
+                          <div class="vela-cp-x11-trust">
+                            <ArcTooltip Text={Loc("Profile_SshX11TrustedHint")} Placement={OverlayPlacement.Top}>
+                              <ArcCheckbox Checked={SshX11Trusted}
+                                           Label={Loc("Profile_SshX11Trusted")}
+                                           Size={ArcControlSize.Small}
+                                           OnChange={HandleX11TrustedChange} />
+                            </ArcTooltip>
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+
+                <!-- ==================== ADVANCED ==================== -->
+                @if (IsAdvancedSection) {
+                  <div class="vela-cp-section">
+                    @if (IsFtpSelected) {
+                      <div class="vela-cp-field">
+                        <text class="vela-cp-label">{Loc("Ftp_InitialPath")}</text>
+                        <ArcInput Value={FtpInitialRemotePath}
+                                  Placeholder={Loc("Ftp_InitialPathPlaceholder")}
+                                  Size={ArcControlSize.Medium}
+                                  OnChange={HandleFtpInitialPathChange} />
+                        <text class="vela-cp-hint">{Loc("Ftp_InitialPathHint")}</text>
+                      </div>
+                      <div class="vela-cp-field">
+                        <text class="vela-cp-label">{Loc("Ftp_ServerTimeZone")}</text>
+                        <div class="vela-cp-narrow-select">
+                          <VelaStringSelect Options={FtpTimeZoneSelectOptions}
+                                            Value={SelectedFtpTimeZoneValue}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={HandleFtpTimeZoneChange} />
+                        </div>
+                        <text class="vela-cp-hint">{Loc("Ftp_ServerTimeZoneHint")}</text>
+                      </div>
+                    }
+
+                    @if (IsPluginSelected) {
+                      @for (var row in VisiblePluginFields; key: row.Key) {
+                        <div class="vela-cp-field">
+                          @if (!row.IsToggle) {
+                            <text class="vela-cp-label">{row.Label}</text>
+                          }
+                          @if (row.IsText) {
+                            <ArcInput Value={row.Text}
+                                      Placeholder={row.Placeholder}
+                                      Size={ArcControlSize.Medium}
+                                      OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                          } @else if (row.IsPassword) {
+                            <ArcPasswordField Value={row.Text}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                          } @else if (row.IsChoice) {
+                            <VelaStringSelect Options={row.SelectOptions}
+                                              Value={row.SelectedValue}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string? val) => HandlePluginFieldChoiceChange(row.Key, val)} />
+                          } @else if (row.IsEditableChoice) {
+                            <div class="vela-cp-inline-row">
+                              <div class="vela-cp-col-grow">
+                                <ArcCombobox Options={row.ComboboxOptions}
+                                             Value={row.Text}
+                                             AllowCustomValue={true}
+                                             Placeholder={row.Placeholder}
+                                             OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
+                              </div>
+                              @if (row.IsDynamicChoice) {
+                                <ArcButton Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.RefreshCw}
+                                           OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                              }
+                            </div>
+                          } @else if (row.IsSshSession) {
+                            <VelaStringSelect Options={row.SshSessionOptions}
+                                              Value={row.SelectedSshSessionId}
+                                              Size={ArcControlSize.Medium}
+                                              OnChange={(string? val) => HandlePluginFieldSshSessionChange(row.Key, val)} />
+                          } @else if (row.IsToggle) {
+                            <ArcCheckbox Checked={row.Toggle}
+                                         Label={row.Label}
+                                         Size={ArcControlSize.Small}
+                                         OnChange={(bool val) => HandlePluginFieldToggleChange(row.Key, val)} />
+                          }
+                          @if (row.HasHint) {
+                            <text class="vela-cp-hint">{row.Hint}</text>
+                          }
+                        </div>
+                      }
+                      @for (var grp in VisiblePluginGroups; key: grp.Index) {
+                        <div class="vela-cp-group-box">
+                          <div class="vela-cp-group-head">
+                            <ArcCheckbox Checked={grp.IsChecked == true}
+                                         Indeterminate={grp.IsChecked is null}
+                                         Label={grp.Label}
+                                         Size={ArcControlSize.Small}
+                                         OnChange={(bool _) => HandlePluginGroupToggle(grp.Index)} />
+                            <div class="vela-cp-group-right">
+                              <text class="vela-cp-muted">{grp.SelectionCount}</text>
+                              <ArcButton Text={grp.IsExpanded ? "▾" : "▸"}
+                                         Variant={ArcButtonVariant.Ghost}
+                                         Size={ArcControlSize.Small}
+                                         OnClick={() => HandlePluginGroupExpand(grp.Index)} />
+                            </div>
+                          </div>
+                          @if (grp.IsExpanded) {
+                            <div class="vela-cp-group-children">
+                              @for (var child in grp.Children; key: child.Index) {
+                                <ArcCheckbox Checked={child.IsChecked}
+                                             Label={child.Label}
+                                             Description={child.Hint}
+                                             Size={ArcControlSize.Small}
+                                             OnChange={(bool _) => HandlePluginGroupChildToggle(grp.Index, child.Index)} />
+                              }
+                            </div>
+                          }
+                        </div>
+                      }
+                    }
+                  </div>
+                }
+
+                <!-- ==================== PLUGIN CUSTOM PAGE ==================== -->
+                @if (IsPluginPageSection) {
+                  <div class="vela-cp-section">
+                    @for (var row in VisiblePluginFields; key: row.Key) {
+                      <div class="vela-cp-field">
+                        @if (!row.IsToggle) {
+                          <text class="vela-cp-label">{row.Label}</text>
+                        }
+                        @if (row.IsText) {
+                          <ArcInput Value={row.Text}
+                                    Placeholder={row.Placeholder}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                        } @else if (row.IsPassword) {
+                          <ArcPasswordField Value={row.Text}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
+                        } @else if (row.IsChoice) {
+                          <VelaStringSelect Options={row.SelectOptions}
+                                            Value={row.SelectedValue}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={(string? val) => HandlePluginFieldChoiceChange(row.Key, val)} />
+                        } @else if (row.IsEditableChoice) {
+                          <div class="vela-cp-inline-row">
+                            <div class="vela-cp-col-grow">
+                              <ArcCombobox Options={row.ComboboxOptions}
+                                           Value={row.Text}
+                                           AllowCustomValue={true}
+                                           Placeholder={row.Placeholder}
+                                           OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
+                            </div>
+                            @if (row.IsDynamicChoice) {
+                              <ArcButton Variant={ArcButtonVariant.Outline}
+                                         Size={ArcControlSize.Medium}
+                                         Icon={ArcIconName.RefreshCw}
+                                         OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                            }
+                          </div>
+                        } @else if (row.IsSshSession) {
+                          <VelaStringSelect Options={row.SshSessionOptions}
+                                            Value={row.SelectedSshSessionId}
+                                            Size={ArcControlSize.Medium}
+                                            OnChange={(string? val) => HandlePluginFieldSshSessionChange(row.Key, val)} />
+                        } @else if (row.IsToggle) {
+                          <ArcCheckbox Checked={row.Toggle}
+                                       Label={row.Label}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={(bool val) => HandlePluginFieldToggleChange(row.Key, val)} />
+                        }
+                        @if (row.HasHint) {
+                          <text class="vela-cp-hint">{row.Hint}</text>
+                        }
+                      </div>
+                    }
+                    @for (var grp in VisiblePluginGroups; key: grp.Index) {
+                      <div class="vela-cp-group-box">
+                        <div class="vela-cp-group-head">
+                          <ArcCheckbox Checked={grp.IsChecked == true}
+                                       Indeterminate={grp.IsChecked is null}
+                                       Label={grp.Label}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={(bool _) => HandlePluginGroupToggle(grp.Index)} />
+                          <div class="vela-cp-group-right">
+                            <text class="vela-cp-muted">{grp.SelectionCount}</text>
+                            <ArcButton Text={grp.IsExpanded ? "▾" : "▸"}
+                                       Variant={ArcButtonVariant.Ghost}
+                                       Size={ArcControlSize.Small}
+                                       OnClick={() => HandlePluginGroupExpand(grp.Index)} />
+                          </div>
+                        </div>
+                        @if (grp.IsExpanded) {
+                          <div class="vela-cp-group-children">
+                            @for (var child in grp.Children; key: child.Index) {
+                              <ArcCheckbox Checked={child.IsChecked}
+                                           Label={child.Label}
+                                           Description={child.Hint}
+                                           Size={ArcControlSize.Small}
+                                           OnChange={(bool _) => HandlePluginGroupChildToggle(grp.Index, child.Index)} />
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </scroll-view>
+          }
+        </div>
+      </div>
+
+      @if (HasFeedback) {
+        <div class="vela-cp-feedback">
+          @if (HasError) {
+            <div class="vela-cp-feedback-row">
+              <div class="vela-cp-err-icon">
+                <LucideIcon IconKey="Icon.circle-alert" Size={14d} />
+              </div>
+              <text class="vela-cp-feedback-err">{ErrorMessage}</text>
+              <ArcTooltip Text={Loc("Profile_CopyErrorTip")} Placement={OverlayPlacement.Top}>
+                <ArcButton Text={ErrorCopied ? Loc("Profile_ErrorCopied") : Loc("Copy")}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           Icon={ErrorCopied ? ArcIconName.Check : ArcIconName.Copy}
+                           OnClick={HandleCopyError} />
+              </ArcTooltip>
+            </div>
+          }
+          @if (HasAlgorithmRemedy) {
+            <ArcTooltip Text={AlgorithmRemedyTip} Placement={OverlayPlacement.Top}>
+              <ArcButton Text={Loc("SshAlgoFix_ButtonRetest")}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Icon={ArcIconName.TriangleAlert}
+                         OnClick={HandleAllowAlgorithms} />
+            </ArcTooltip>
+          }
+          @if (ShowTestSuccess) {
+            <div class="vela-cp-feedback-row">
+              <div class="vela-cp-ok-icon">
+                <LucideIcon IconKey="Icon.circle-check" Size={14d} />
+              </div>
+              <text class="vela-cp-feedback-ok">{Loc("Profile_TestSuccess")}</text>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="vela-cp-footer">
+        <div class="vela-cp-preview-row">
+          @if (ShowEndpointPreview) {
+            <div class="vela-cp-muted-icon">
+              <LucideIcon IconKey={EndpointPreviewIconKey} Size={12d} />
+            </div>
+            <text class="vela-cp-preview-text">{EndpointPreview}</text>
+          }
+        </div>
+
+        <div class="vela-cp-footer-actions">
+          @if (ShowBackButton) {
+            <ArcButton Text={Loc("Profile_Back")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.ArrowLeft}
+                       OnClick={HandleBack} />
+          }
+          @if (IsPickingType) {
+            <ArcButton Text={Loc("Cancel")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleCancel} />
+            <ArcButton Text={Loc("Profile_Next")}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Medium}
+                       IconTrailing={ArcIconName.ArrowRight}
+                       Disabled={!CanNext}
+                       OnClick={HandleNext} />
+          } @else {
+            <ArcButton Text={Loc("Profile_Test")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.Zap}
+                       Disabled={!CanTest}
+                       OnClick={HandleTest} />
+            <ArcButton Text={Loc("Cancel")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       OnClick={HandleCancel} />
+            <ArcButton Text={Loc("Save")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.Check}
+                       Disabled={!CanSave}
+                       OnClick={HandleSave} />
+            <ArcButton Text={Loc("Connect")}
+                       Variant={ArcButtonVariant.Primary}
+                       Size={ArcControlSize.Medium}
+                       Icon={ArcIconName.Link}
+                       Disabled={!CanConnect}
+                       OnClick={HandleConnect} />
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-cp-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-cp-header {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 48px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  background: {token.SurfaceRaised};
+  flex-shrink: 0;
+}
+
+.vela-cp-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 10px;
+  padding: 0px 12px 0px 20px;
+}
+
+.vela-cp-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-cp-title {
+  font-size: 13px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-cp-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 100%;
+  border-width: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.Danger};
+    color: {token.AccentForeground};
+  }
+}
+
+.vela-cp-main {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-cp-rail {
+  display: flex;
+  flex-direction: column;
+  width: 188px;
+  flex-shrink: 0;
+  background: {token.SurfaceMuted};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+}
+
+.vela-cp-rail-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  gap: 2px;
+}
+
+.vela-cp-rail-group {
+  font-size: 10px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+  padding: 10px 9px 6px 9px;
+}
+
+.vela-cp-rail-plugin-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 9px 6px 9px;
+}
+
+.vela-cp-rail-group-inline {
+  font-size: 10px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+}
+
+.vela-cp-rail-count {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-cp-proto-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0px 9px;
+  border-width: 1px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-cp-proto-selected {
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+
+  &:hover {
+    background: {token.AccentSubtle};
+    color: {token.Accent};
+  }
+}
+
+.vela-cp-proto-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-cp-proto-kind {
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-cp-proto-kind-selected {
+  color: {token.TextSecondary};
+}
+
+.vela-cp-rail-foot {
+  padding: 4px 10px 12px 10px;
+  flex-shrink: 0;
+}
+
+.vela-cp-rail-link {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0px 9px;
+  gap: 8px;
+  border-width: 1px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.TextSecondary};
+  }
+}
+
+.vela-cp-rail-link-text {
+  font-size: 11px;
+}
+
+.vela-cp-content {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.SurfaceRaised};
+}
+
+.vela-cp-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0px 18px;
+  height: 40px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cp-tab {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0px 10px;
+  background: transparent;
+  border-radius: 3px 3px 0px 0px;
+  border-width: 0px 0px 2px 0px;
+  border-color: transparent;
+  color: {token.TextMuted};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.TextSecondary};
+  }
+}
+
+.vela-cp-tab-active {
+  border-color: {token.Accent};
+  color: {token.Foreground};
+
+  &:hover {
+    background: transparent;
+    color: {token.Foreground};
+  }
+}
+
+.vela-cp-tab-text {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+}
+
+.vela-cp-count-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0px 6px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 8px;
+}
+
+.vela-cp-count-badge-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-cp-mod-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: {token.RadiusPill};
+  background: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-cp-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-cp-picker-body {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  gap: 12px;
+}
+
+.vela-cp-picker-heading {
+  font-size: 13px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-cp-tile-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vela-cp-type-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  height: 88px;
+  padding: 0px 8px;
+  gap: 6px;
+  background: transparent;
+  color: {token.TextSecondary};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-cp-type-tile-selected {
+  background: {token.AccentSubtle};
+  border-color: {token.Accent};
+  color: {token.Accent};
+
+  &:hover {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+    color: {token.Accent};
+  }
+}
+
+.vela-cp-type-tile-name {
+  font-size: 11px;
+  color: {token.Foreground};
+}
+
+.vela-cp-type-tile-name-selected {
+  color: {token.Accent};
+  font-weight: {token.WeightMedium};
+}
+
+.vela-cp-form {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  gap: 24px;
+}
+
+.vela-cp-type-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 24px;
+  gap: 8px;
+}
+
+.vela-cp-type-sep-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-cp-type-val {
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-cp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vela-cp-sec-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-cp-sec-title {
+  font-size: 10px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-cp-sec-rule {
+  height: 1px;
+  flex-grow: 1;
+  background: {token.Border};
+}
+
+.vela-cp-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vela-cp-inline-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-cp-col-grow {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 5px;
+}
+
+.vela-cp-intervals .vela-cp-col-grow {
+  flex-basis: 0px;
+}
+
+.vela-cp-intervals .vela-cp-hint {
+  margin-top: 1px;
+  white-space: normal;
+}
+
+.vela-cp-port-col {
+  display: flex;
+  flex-direction: column;
+  width: 112px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.vela-cp-delay-col {
+  display: flex;
+  flex-direction: column;
+  width: 112px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.vela-cp-ftp-enc-col {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.vela-cp-pass-col {
+  display: flex;
+  flex-direction: column;
+  width: 176px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.vela-cp-icon-picker-col {
+  display: flex;
+  flex-direction: column;
+  width: 220px;
+  gap: 5px;
+}
+
+.vela-cp-narrow-select {
+  width: 248px;
+}
+
+.vela-cp-x11-trust {
+  padding: 20px 0px 0px 0px;
+}
+
+.vela-cp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vela-cp-key-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vela-cp-label-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+
+.vela-cp-help-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextMuted};
+}
+
+.vela-cp-label {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-cp-hint {
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-cp-indent-hint {
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+  padding: 0px 0px 0px 26px;
+}
+
+.vela-cp-indent-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0px 0px 0px 26px;
+}
+
+.vela-cp-algo-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-cp-algo-label {
+  width: 88px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-cp-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+}
+
+.vela-cp-group-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+}
+
+.vela-cp-group-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vela-cp-group-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-cp-group-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0px 0px 22px;
+}
+
+.vela-cp-error {
+  font-size: 10px;
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-cp-warn-text {
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.Warning};
+}
+
+.vela-cp-muted {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-cp-mono-muted {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-cp-mono-detail {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-cp-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 20px;
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cp-feedback-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-cp-err-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Danger};
+  flex-shrink: 0;
+}
+
+.vela-cp-ok-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Success};
+  flex-shrink: 0;
+}
+
+.vela-cp-feedback-err {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-cp-feedback-ok {
+  flex-grow: 1;
+  font-size: 11px;
+  color: {token.Success};
+}
+
+.vela-cp-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 16px;
+  padding: 0px 20px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cp-preview-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-cp-muted-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-cp-preview-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-cp-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+</style>

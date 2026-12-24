@@ -1,0 +1,599 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<UploadSelectionResult>
+@stylekey "LocalPathPickerDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component LocalPathPickerDialog() {
+  return (
+    <div class="vela-lp-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-lp-header">
+        <div class="vela-lp-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-lp-header-icon">
+            <LucideIcon IconKey="Icon.upload" Size={15d} />
+          </div>
+          <text class="vela-lp-title">{Loc("Sftp_PickUploadTitle")}</text>
+        </div>
+        <div class="vela-lp-header-right">
+          <ArcSegmentedControl Options={ViewSwitchOptions}
+                               SelectedIndex={IsIconsView ? 1 : 0}
+                               Size={ArcControlSize.Small}
+                               OnIndexChange={HandleViewSwitch} />
+          <button class="vela-lp-close" tabindex="-1" onClick={HandleCancel}>
+            <LucideIcon IconKey="Icon.x" Size={13d} />
+          </button>
+        </div>
+      </div>
+
+      <div class="vela-lp-main">
+        <div class="vela-lp-sidebar">
+          <div class="vela-lp-sidebar-head">
+            <div class="vela-lp-sidebar-title-row">
+              <text class="vela-lp-sidebar-title">{Loc("Sftp_UploadMappings")}</text>
+              @if (CanAddMapping) {
+                <ArcButton Text="+"
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           Disabled={IsRestoring}
+                           OnClick={HandleAddMapping} />
+              }
+            </div>
+            @if (!string.IsNullOrEmpty(UploadTargetText)) {
+              <text class="vela-lp-target">{UploadTargetText}</text>
+            }
+            <text class="vela-lp-hint">{Loc("Sftp_UploadMappingsHint")}</text>
+          </div>
+
+          <scroll-view class="vela-lp-scroll">
+            <div class="vela-lp-mapping-list">
+              @if (Mappings.Count == 0) {
+                <text class="vela-lp-hint">{Loc("Sftp_UploadMappingsEmpty")}</text>
+              } @else {
+                @for (var mapping in Mappings; key: mapping.Id) {
+                  <div class="vela-lp-mapping-card" class:vela-lp-mapping-current={mapping.IsCurrent}>
+                    <button class="vela-lp-mapping-btn" onClick={() => HandleApplyMapping(mapping.Id)}>
+                      @if (mapping.IsCurrent) {
+                        <text class="vela-lp-mapping-badge">{Loc("Sftp_UploadMappingCurrent")}</text>
+                      }
+                      <text class="vela-lp-mapping-remote">{mapping.RemotePath}</text>
+                      <text class="vela-lp-mapping-local">{mapping.LocalPath}</text>
+                    </button>
+                    @if (CanManageMappings) {
+                      <ArcButton Text={Loc("Sftp_UploadMappingDelete")}
+                                 Variant={ArcButtonVariant.Ghost}
+                                 Size={ArcControlSize.Small}
+                                 Disabled={IsRestoring}
+                                 OnClick={() => HandleDeleteMapping(mapping.Id)} />
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </scroll-view>
+        </div>
+
+        <div class="vela-lp-browser">
+          <div class="vela-lp-nav-bar">
+            <ArcButton Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Icon={ArcIconName.ArrowUp}
+                       Disabled={IsRestoring}
+                       OnClick={HandleGoUp} />
+            <div class="vela-lp-path-input">
+              <ArcInput ref={_pathInput}
+                        Value={PathInputText}
+                        Disabled={IsRestoring}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandlePathInputChange}
+                        OnSubmit={HandlePathSubmit} />
+            </div>
+            <ArcButton Text={Loc("Sftp_UploadChooseDirectory")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={IsRestoring}
+                       OnClick={HandleChooseDirectory} />
+            <ArcButton Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Icon={ArcIconName.RefreshCw}
+                       Disabled={IsRestoring}
+                       OnClick={HandleRefresh} />
+          </div>
+
+          @if (IsIconsView) {
+            <div class="vela-lp-col-header">
+              <ArcCheckbox Checked={AllChecked == true}
+                           Indeterminate={AllChecked is null}
+                           Disabled={!CanSelectAll}
+                           Label={Loc("Sftp_UploadSelectAll")}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleSelectAllChange} />
+            </div>
+          } @else {
+            <div class="vela-lp-col-header">
+              <div class="vela-lp-col-check">
+                <ArcCheckbox Checked={AllChecked == true}
+                             Indeterminate={AllChecked is null}
+                             Disabled={!CanSelectAll}
+                             Size={ArcControlSize.Small}
+                             OnChange={HandleSelectAllChange} />
+              </div>
+              <text class="vela-lp-col-name">{Loc("FileName")}</text>
+              <text class="vela-lp-col-size">{Loc("Size")}</text>
+              <text class="vela-lp-col-mod">{Loc("Modified")}</text>
+            </div>
+          }
+
+          @if (!string.IsNullOrEmpty(ErrorBannerText)) {
+            <div class="vela-lp-error-wrap">
+              <ArcAlert Status={ArcStatus.Danger} Description={ErrorBannerText} ShowIcon={true} />
+            </div>
+          }
+
+          <scroll-view class="vela-lp-scroll">
+            @if (IsIconsView) {
+              <div class="vela-lp-tile-grid">
+                @for (var entry in FileEntries; key: entry.FullPath) {
+                  <div class="vela-lp-tile"
+                       class:vela-lp-row-checked={entry.IsChecked}
+                       onDoubleClick={() => HandleEntryDoubleClick(entry.FullPath)}>
+                    @if (!entry.IsParentEntry) {
+                      <div class="vela-lp-tile-check">
+                        <ArcCheckbox Checked={entry.IsChecked}
+                                     Disabled={IsRestoring}
+                                     Size={ArcControlSize.Small}
+                                     OnChange={(bool val) => HandleEntryCheck(entry.FullPath, val)} />
+                      </div>
+                    }
+                    <div class="vela-lp-tile-icon"
+                         class:vela-lp-icon-folder={entry.IsRegularDirectory}
+                         onClick={() => HandleEntryClick(entry.FullPath)}>
+                      <LucideIcon IconKey={entry.IconKey} Size={32d} />
+                    </div>
+                    <text class="vela-lp-tile-name">{entry.DisplayName}</text>
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="vela-lp-list">
+                @for (var entry in FileEntries; key: entry.FullPath) {
+                  <div class="vela-lp-row"
+                       class:vela-lp-row-checked={entry.IsChecked}
+                       onClick={() => HandleEntryClick(entry.FullPath)}
+                       onDoubleClick={() => HandleEntryDoubleClick(entry.FullPath)}>
+                    <div class="vela-lp-col-check">
+                      @if (!entry.IsParentEntry) {
+                        <ArcCheckbox Checked={entry.IsChecked}
+                                     Disabled={IsRestoring}
+                                     Size={ArcControlSize.Small}
+                                     OnChange={(bool val) => HandleEntryCheck(entry.FullPath, val)} />
+                      }
+                    </div>
+                    <div class="vela-lp-row-main">
+                      <div class="vela-lp-row-icon" class:vela-lp-icon-folder={entry.IsRegularDirectory}>
+                        <LucideIcon IconKey={entry.IconKey} Size={13d} />
+                      </div>
+                      <text class="vela-lp-row-name">{entry.DisplayName}</text>
+                    </div>
+                    <text class="vela-lp-row-size">{entry.FormattedSize}</text>
+                    <text class="vela-lp-row-mod">{entry.FormattedModifiedTime}</text>
+                  </div>
+                }
+              </div>
+            }
+          </scroll-view>
+        </div>
+      </div>
+
+      <div class="vela-lp-footer">
+        <text class="vela-lp-summary">{SelectionSummaryText}</text>
+        <div class="vela-lp-footer-actions">
+          <ArcButton Text={Loc("Cancel")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleCancel} />
+          <ArcButton Text={Loc("Upload")}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Medium}
+                     Icon={ArcIconName.Upload}
+                     Disabled={!CanConfirm}
+                     OnClick={HandleConfirm} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-lp-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-lp-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-lp-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-lp-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-lp-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-lp-header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-lp-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-lp-main {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-lp-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  flex-shrink: 0;
+  background: {token.SurfaceMuted};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.vela-lp-sidebar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-lp-sidebar-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vela-lp-sidebar-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-lp-target {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-lp-hint {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-mapping-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vela-lp-mapping-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-lp-mapping-current {
+  border-color: {token.Accent};
+  background: {token.AccentSubtle};
+}
+
+.vela-lp-mapping-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: transparent;
+  align-items: flex-start;
+}
+
+.vela-lp-mapping-badge {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-lp-mapping-remote {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+}
+
+.vela-lp-mapping-local {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-browser {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  background: {token.Surface};
+}
+
+.vela-lp-nav-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  gap: 6px;
+  padding: 0px 16px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-lp-path-input {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-lp-col-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 26px;
+  padding: 0px 16px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-lp-col-check {
+  width: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.vela-lp-col-name {
+  flex-grow: 1;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-col-size {
+  width: 90px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-col-mod {
+  width: 130px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-error-wrap {
+  padding: 8px 16px;
+  flex-shrink: 0;
+}
+
+.vela-lp-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-lp-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-lp-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 28px;
+  padding: 0px 16px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-lp-row-checked {
+  background: {token.AccentSubtle};
+}
+
+.vela-lp-row-main {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-lp-row-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-lp-icon-folder {
+  color: {token.Warning};
+}
+
+.vela-lp-row-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-lp-row-size {
+  width: 90px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-row-mod {
+  width: 130px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-tile-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.vela-lp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 108px;
+  min-height: 96px;
+  padding: 6px;
+  gap: 5px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-lp-tile-check {
+  align-self: flex-start;
+}
+
+.vela-lp-tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+}
+
+.vela-lp-tile-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-lp-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 12px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-lp-summary {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-lp-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

@@ -1,4 +1,4 @@
-using Avalonia.Input;
+using VelaShell.Terminal.Emulation;
 using VelaShell.Views;
 
 namespace VelaShell.Tests.Views;
@@ -79,43 +79,57 @@ public class TileGridMathTests
     [TestMethod]
     public void Navigate_LeftRightStepThroughTheRowAndContinueOnTheNextOne()
     {
-        Assert.AreEqual(4, TileGridMath.Navigate(3, NavigationDirection.Right, 4, 10, 3, wrap: false));
-        Assert.AreEqual(3, TileGridMath.Navigate(4, NavigationDirection.Left, 4, 10, 3, wrap: false));
-        Assert.AreEqual(0, TileGridMath.Navigate(0, NavigationDirection.Left, 4, 10, 3, wrap: false), "走到头原地不动。");
-        Assert.AreEqual(9, TileGridMath.Navigate(0, NavigationDirection.Left, 4, 10, 3, wrap: true));
+        Assert.AreEqual(4, TileGridMath.Navigate(3, TileNavigationDirection.Right, 4, 10, 3, wrap: false));
+        Assert.AreEqual(3, TileGridMath.Navigate(4, TileNavigationDirection.Left, 4, 10, 3, wrap: false));
+        Assert.AreEqual(0, TileGridMath.Navigate(0, TileNavigationDirection.Left, 4, 10, 3, wrap: false), "走到头原地不动。");
+        Assert.AreEqual(9, TileGridMath.Navigate(0, TileNavigationDirection.Left, 4, 10, 3, wrap: true));
     }
 
     [TestMethod]
     public void Navigate_UpDownKeepTheColumn()
     {
-        Assert.AreEqual(6, TileGridMath.Navigate(2, NavigationDirection.Down, 4, 10, 3, wrap: false));
-        Assert.AreEqual(2, TileGridMath.Navigate(6, NavigationDirection.Up, 4, 10, 3, wrap: false));
-        Assert.AreEqual(2, TileGridMath.Navigate(2, NavigationDirection.Up, 4, 10, 3, wrap: false), "第一行再往上原地不动。");
+        Assert.AreEqual(6, TileGridMath.Navigate(2, TileNavigationDirection.Down, 4, 10, 3, wrap: false));
+        Assert.AreEqual(2, TileGridMath.Navigate(6, TileNavigationDirection.Up, 4, 10, 3, wrap: false));
+        Assert.AreEqual(2, TileGridMath.Navigate(2, TileNavigationDirection.Up, 4, 10, 3, wrap: false), "第一行再往上原地不动。");
     }
 
     [TestMethod]
     public void Navigate_DownIntoAShorterLastRow_LandsOnTheLastItem()
     {
         // 4 列 10 项:第三行只有 8、9。从 7 往下,正下方没有格子,落到最后一项(资源管理器同款)。
-        Assert.AreEqual(9, TileGridMath.Navigate(7, NavigationDirection.Down, 4, 10, 3, wrap: false));
-        Assert.AreEqual(9, TileGridMath.Navigate(9, NavigationDirection.Down, 4, 10, 3, wrap: false), "最后一行再往下原地不动。");
+        Assert.AreEqual(9, TileGridMath.Navigate(7, TileNavigationDirection.Down, 4, 10, 3, wrap: false));
+        Assert.AreEqual(9, TileGridMath.Navigate(9, TileNavigationDirection.Down, 4, 10, 3, wrap: false), "最后一行再往下原地不动。");
     }
 
     [TestMethod]
     public void Navigate_PageKeysMoveAScreenfulOfRows()
     {
-        Assert.AreEqual(13, TileGridMath.Navigate(1, NavigationDirection.PageDown, 4, 40, 3, wrap: false));
-        Assert.AreEqual(1, TileGridMath.Navigate(13, NavigationDirection.PageUp, 4, 40, 3, wrap: false));
-        Assert.AreEqual(37, TileGridMath.Navigate(33, NavigationDirection.PageDown, 4, 40, 3, wrap: false), "不足一页时走到同一列的最后一行。");
-        Assert.AreEqual(3, TileGridMath.Navigate(7, NavigationDirection.PageUp, 4, 40, 3, wrap: false));
+        Assert.AreEqual(13, TileGridMath.Navigate(1, TileNavigationDirection.PageDown, 4, 40, 3, wrap: false));
+        Assert.AreEqual(1, TileGridMath.Navigate(13, TileNavigationDirection.PageUp, 4, 40, 3, wrap: false));
+        Assert.AreEqual(37, TileGridMath.Navigate(33, TileNavigationDirection.PageDown, 4, 40, 3, wrap: false), "不足一页时走到同一列的最后一行。");
+        Assert.AreEqual(3, TileGridMath.Navigate(7, TileNavigationDirection.PageUp, 4, 40, 3, wrap: false));
     }
 
     [TestMethod]
     public void Navigate_HomeEndAndUnknownDirections()
     {
-        Assert.AreEqual(0, TileGridMath.Navigate(5, NavigationDirection.First, 4, 10, 3, wrap: false));
-        Assert.AreEqual(9, TileGridMath.Navigate(5, NavigationDirection.Last, 4, 10, 3, wrap: false));
-        Assert.AreEqual(-1, TileGridMath.Navigate(5, (NavigationDirection)999, 4, 10, 3, wrap: false));
-        Assert.AreEqual(-1, TileGridMath.Navigate(0, NavigationDirection.Down, 4, 0, 3, wrap: false));
+        Assert.AreEqual(0, TileGridMath.Navigate(5, TileNavigationDirection.First, 4, 10, 3, wrap: false));
+        Assert.AreEqual(9, TileGridMath.Navigate(5, TileNavigationDirection.Last, 4, 10, 3, wrap: false));
+        Assert.AreEqual(-1, TileGridMath.Navigate(5, (TileNavigationDirection)999, 4, 10, 3, wrap: false));
+        Assert.AreEqual(-1, TileGridMath.Navigate(0, TileNavigationDirection.Down, 4, 0, 3, wrap: false));
+    }
+
+    [TestMethod]
+    public void FromKey_MapsTerminalNavigationKeys()
+    {
+        Assert.AreEqual(TileNavigationDirection.First, TileGridMath.FromKey(TerminalKey.Home));
+        Assert.AreEqual(TileNavigationDirection.Last, TileGridMath.FromKey(TerminalKey.End));
+        Assert.AreEqual(TileNavigationDirection.Left, TileGridMath.FromKey(TerminalKey.Left));
+        Assert.AreEqual(TileNavigationDirection.Right, TileGridMath.FromKey(TerminalKey.Right));
+        Assert.AreEqual(TileNavigationDirection.Up, TileGridMath.FromKey(TerminalKey.Up));
+        Assert.AreEqual(TileNavigationDirection.Down, TileGridMath.FromKey(TerminalKey.Down));
+        Assert.AreEqual(TileNavigationDirection.PageUp, TileGridMath.FromKey(TerminalKey.PageUp));
+        Assert.AreEqual(TileNavigationDirection.PageDown, TileGridMath.FromKey(TerminalKey.PageDown));
+        Assert.AreEqual(TileNavigationDirection.None, TileGridMath.FromKey(TerminalKey.A));
     }
 }

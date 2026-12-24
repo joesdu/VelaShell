@@ -1,0 +1,301 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiContextDetailView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ContextDetailView() {
+  return (
+    <scroll-view class="ai-ctx-scroll">
+      <div class="ai-ctx-root">
+        <div class="ai-ctx-header">
+          <div class="ai-ctx-title-col">
+            <text class="ai-ctx-title">{TitleText}</text>
+            @if (!string.IsNullOrEmpty(ModelName)) {
+              <text class="ai-ctx-model">{ModelName}</text>
+            }
+          </div>
+          <text class="ai-ctx-total">{TotalLabel}</text>
+        </div>
+
+        @if (ShowBar) {
+          <ArcContextWindow Title={TitleText}
+                            MaxTokens={MaxTokensInt}
+                            SystemTokens={SystemTokensInt}
+                            HistoryTokens={HistoryTokensInt}
+                            ToolTokens={ToolTokensInt}
+                            ResponseTokens={ResponseTokensInt}
+                            BarWidthPx={380f}
+                            Compact={false} />
+        }
+
+        @if (!string.IsNullOrEmpty(CaptionText)) {
+          <text class="ai-ctx-caption" class:ai-ctx-warn={NearCompaction}>{CaptionText}</text>
+        }
+        @if (!string.IsNullOrEmpty(WindowWarningText)) {
+          <ArcAlert Status={ArcStatus.Warning} Title={WindowWarningText} />
+        }
+
+        @if (InsightRows.Count > 0) {
+          <div class="ai-ctx-insights">
+            @for (var ins in InsightRows; key: ins.Key) {
+              <ArcAlert Status={ins.Warn ? ArcStatus.Warning : ArcStatus.Info} Description={ins.Text} />
+            }
+          </div>
+        }
+
+        @if (!HasBreakdown) {
+          <text class="ai-ctx-empty">{EmptyBreakdownText}</text>
+        } @else {
+          <div class="ai-ctx-groups">
+            @for (var group in BreakdownGroups; key: group.Key) {
+              <div class="ai-ctx-group">
+                <button class="ai-ctx-group-head" tabindex="0" onClick={() => ToggleGroup(group.Key)}>
+                  <div class="ai-ctx-group-left">
+                    @if (group.Items.Count > 0) {
+                      <ArcIcon Name={group.Expanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={13f} />
+                    }
+                    <text class="ai-ctx-group-title">{group.Title}</text>
+                    @if (!string.IsNullOrEmpty(group.Subtitle)) {
+                      <text class="ai-ctx-group-sub">{group.Subtitle}</text>
+                    }
+                  </div>
+                  <div class="ai-ctx-group-right">
+                    <text class="ai-ctx-group-val">{group.TokensText}</text>
+                    @if (!string.IsNullOrEmpty(group.PercentText)) {
+                      <text class="ai-ctx-group-pct">{group.PercentText}</text>
+                    }
+                  </div>
+                </button>
+                @if (group.Expanded && group.Items.Count > 0) {
+                  <div class="ai-ctx-group-body">
+                    @for (var item in group.Items; key: item.Key) {
+                      <div class="ai-ctx-item-row">
+                        <text class="ai-ctx-item-label" class:ai-ctx-item-head={item.IsHeading}>{item.Label}</text>
+                        @if (!item.IsHeading) {
+                          <text class="ai-ctx-item-val">{item.TokensText}</text>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <div class="ai-ctx-divider" />
+        <div class="ai-ctx-stats">
+          @for (var stat in SessionStats; key: stat.Key) {
+            <div class="ai-ctx-stat">
+              <text class="ai-ctx-stat-label">{stat.Label}</text>
+              <text class="ai-ctx-stat-val">{stat.Value}</text>
+            </div>
+          }
+        </div>
+        <text class="ai-ctx-note">{EstimateNoteText}</text>
+      </div>
+    </scroll-view>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-ctx-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow-y: auto;
+  background: {token.Background};
+}
+
+.ai-ctx-root {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+  color: {token.Foreground};
+}
+
+.ai-ctx-header {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: {token.Space3};
+}
+
+.ai-ctx-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-ctx-title {
+  font-size: {token.TypeLG};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-ctx-model {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-ctx-total {
+  font-family: monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-ctx-caption {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+
+  &.ai-ctx-warn {
+    color: {token.Warning};
+  }
+}
+
+.ai-ctx-insights {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+}
+
+.ai-ctx-empty {
+  font-size: {token.TypeSM};
+  color: {token.TextMuted};
+}
+
+.ai-ctx-groups {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+}
+
+.ai-ctx-group {
+  display: flex;
+  flex-direction: column;
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderSubtle};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.ai-ctx-group-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2} {token.Space3};
+  gap: {token.Space2};
+  background: transparent;
+  color: {token.Foreground};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.ai-ctx-group-left,
+.ai-ctx-group-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-ctx-group-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-ctx-group-sub,
+.ai-ctx-group-pct {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-ctx-group-val {
+  font-family: monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-ctx-group-body {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space2} {token.Space3};
+  gap: 4px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+}
+
+.ai-ctx-item-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-ctx-item-label {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+
+  &.ai-ctx-item-head {
+    font-weight: {token.WeightSemibold};
+    color: {token.TextMuted};
+  }
+}
+
+.ai-ctx-item-val {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+}
+
+.ai-ctx-divider {
+  height: {token.EdgeWidth};
+  background: {token.BorderSubtle};
+}
+
+.ai-ctx-stats {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space4};
+}
+
+.ai-ctx-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-ctx-stat-label {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-ctx-stat-val {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-ctx-note {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+</style>

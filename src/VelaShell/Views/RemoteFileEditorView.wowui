@@ -1,0 +1,405 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaRemoteFileEditorView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component RemoteFileEditorView() {
+  return (
+    <div class="vela-editor-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.file-text"
+                         Title={TitleBarDisplayText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={SearchTipText} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-editor-tb-action" tabindex="0" onClick={ToggleSearch}>
+            <LucideIcon IconKey="Icon.search"
+                        Size={12d}
+                        Foreground={ShowSearch ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={WordWrapLabel} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-editor-tb-action" tabindex="0" onClick={ToggleWordWrap}>
+            <LucideIcon IconKey="Icon.arrow-right-left"
+                        Size={12d}
+                        Foreground={WordWrap ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={ReloadLabel} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-editor-tb-action"
+                  class:vela-editor-tb-disabled={IsReadOnly && !IsLoaded}
+                  tabindex="0"
+                  onClick={HandleReload}>
+            <LucideIcon IconKey="Icon.refresh-cw" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+        <ArcTooltip Text={SaveTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-editor-tb-action"
+                  class:vela-editor-tb-disabled={IsReadOnly || IsSaving}
+                  tabindex="0"
+                  onClick={HandleSave}>
+            <LucideIcon IconKey="Icon.save"
+                        Size={12d}
+                        Foreground={IsDirty ? AccentColor : MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-editor-path-bar" onPointerDown={BeginHeaderDrag}>
+        <text class="vela-editor-path">{RemotePathText}</text>
+        <div class="vela-editor-path-tools">
+          @if (!string.IsNullOrEmpty(SyntaxLabel)) {
+            <div class="vela-editor-syntax-pill">
+              <text class="vela-editor-syntax-text">{SyntaxLabel}</text>
+            </div>
+          }
+          <div ref={_encodingSelectHost} class="vela-editor-select-enc" />
+          <div ref={_eolSelectHost} class="vela-editor-select-eol" />
+          <div class="vela-editor-mode-toggle">
+            <button class="vela-editor-mode-btn"
+                    class:vela-editor-mode-active={!ShowSyntaxPreview}
+                    tabindex="0"
+                    onClick={() => SetSyntaxPreview(false)}>
+              <text class="vela-editor-mode-text" class:vela-editor-mode-text-active={!ShowSyntaxPreview}>Edit</text>
+            </button>
+            <button class="vela-editor-mode-btn"
+                    class:vela-editor-mode-active={ShowSyntaxPreview}
+                    tabindex="0"
+                    onClick={() => SetSyntaxPreview(true)}>
+              <text class="vela-editor-mode-text" class:vela-editor-mode-text-active={ShowSyntaxPreview}>Preview</text>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      @if (ShowSearch) {
+        <div class="vela-editor-search-bar">
+          <div class="vela-editor-search-input">
+            <ArcInput Value={SearchQuery}
+                      Placeholder={SearchPlaceholder}
+                      PrefixIcon={ArcIconName.Search}
+                      AllowClear={true}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleSearchQueryChanged}
+                      OnSubmit={HandleSearchNextSubmit} />
+          </div>
+          <text class="vela-editor-match-count">{MatchCountText}</text>
+          <ArcButton Icon={ArcIconName.ChevronUp}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Outline}
+                     Disabled={MatchLines.Count == 0}
+                     OnClick={HandleSearchPrev} />
+          <ArcButton Icon={ArcIconName.ChevronDown}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Outline}
+                     Disabled={MatchLines.Count == 0}
+                     OnClick={HandleSearchNext} />
+          <ArcButton Icon={ArcIconName.X}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Ghost}
+                     OnClick={CloseSearch} />
+        </div>
+      }
+
+      <div class="vela-editor-body">
+        @if (ShowSyntaxPreview) {
+          <scroll-view class="vela-editor-preview-scroll">
+            <div class="vela-editor-preview-lines">
+              @for (var line in PreviewLines; key: line.LineNumber) {
+                <div class="vela-editor-pline"
+                     class:vela-editor-pline-active={line.IsActive}
+                     class:vela-editor-pline-match={line.HasMatch}
+                     onClick={() => SelectPreviewLine(line.LineNumber)}>
+                  <text class="vela-editor-lineno">{line.LineNumberText}</text>
+                  <div class="vela-editor-tokens">
+                    @for (var tok in line.Tokens; key: tok.Key) {
+                      <text class="vela-editor-tok" style:color={tok.Color}>{tok.Text}</text>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </scroll-view>
+        } @else {
+          <scroll-view class="vela-editor-edit-scroll">
+            <div class="vela-editor-textarea-wrap">
+              <ArcTextarea Value={EditorText}
+                           Rows={34}
+                           AutoResize={true}
+                           ReadOnly={IsReadOnly}
+                           OnChange={HandleTextChanged} />
+            </div>
+          </scroll-view>
+        }
+      </div>
+
+      <div class="vela-editor-footer">
+        <text class="vela-editor-status">{StatusText}</text>
+        <div class="vela-editor-footer-right">
+          <text class="vela-editor-meta">{EncodingLabel}</text>
+          <text class="vela-editor-meta">{LineEndingLabel}</text>
+          <text class="vela-editor-meta">{CaretStatusText}</text>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-editor-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-editor-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-editor-tb-disabled {
+  opacity: 0.45;
+}
+
+.vela-editor-path-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 20px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-editor-path {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-editor-path-tools {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-editor-syntax-pill {
+  padding: 1px 6px;
+  border-radius: {token.RadiusXS};
+  background: {token.AccentSubtle};
+  flex-shrink: 0;
+}
+
+.vela-editor-syntax-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-editor-select-enc {
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.vela-editor-select-eol {
+  width: 74px;
+  flex-shrink: 0;
+}
+
+.vela-editor-mode-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.vela-editor-mode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0px 7px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-editor-mode-active {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-editor-mode-text {
+  font-size: 10px;
+  color: {token.TextSecondary};
+
+  &.vela-editor-mode-text-active {
+    color: {token.Accent};
+    font-weight: {token.WeightSemibold};
+  }
+}
+
+.vela-editor-search-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 20px;
+  gap: 8px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-editor-search-input {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+.vela-editor-match-count {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextSecondary};
+}
+
+.vela-editor-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Surface};
+}
+
+.vela-editor-edit-scroll,
+.vela-editor-preview-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-editor-textarea-wrap {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  flex-grow: 1;
+}
+
+.vela-editor-preview-lines {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0px;
+}
+
+.vela-editor-pline {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 1px 12px;
+  gap: 12px;
+
+  &.vela-editor-pline-active {
+    background: {token.AccentSubtle};
+  }
+
+  &.vela-editor-pline-match {
+    background: {token.WarningSubtle};
+  }
+}
+
+.vela-editor-lineno {
+  width: 44px;
+  flex-shrink: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-editor-tokens {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-editor-tok {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+.vela-editor-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0px 20px;
+  gap: 12px;
+  background: transparent;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-editor-status {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-editor-footer-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.vela-editor-meta {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+</style>

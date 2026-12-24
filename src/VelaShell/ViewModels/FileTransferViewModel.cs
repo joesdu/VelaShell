@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -9,6 +8,7 @@ using VelaShell.Core.Logging;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -780,7 +780,7 @@ public class FileTransferViewModel : ReactiveObject, IDraggablePanel
 
     private void ScheduleAutoHide()
     {
-        _autoHide = DispatcherTimer.RunOnce(() =>
+        _autoHide = VelaUiDispatcher.RunOnce(TimeSpan.FromSeconds(3), () =>
         {
             if (ActiveCount != 0 || _isPointerOver || PausedBatches.Count > 0)
             {
@@ -788,7 +788,7 @@ public class FileTransferViewModel : ReactiveObject, IDraggablePanel
             }
             IsPanelVisible = false;
             _hidePending = false;
-        }, TimeSpan.FromSeconds(3));
+        });
     }
 
     /// <summary>新增一个传输任务;插入列表顶部,使进行中的传输无需滚动即可看到。</summary>

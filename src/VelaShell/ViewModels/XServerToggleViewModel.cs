@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Resources;
 using VelaShell.Core.XServer;
 using VelaShell.Presentation.ViewModels;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -46,8 +46,8 @@ public sealed class XServerToggleViewModel : ReactiveObject
         StopCommand = ReactiveCommand.CreateFromTask(StopFromPanelAsync);
         BreakGrabsCommand = ReactiveCommand.CreateFromTask(BreakGrabsAsync);
         DisconnectCommand = ReactiveCommand.CreateFromTask<XServerClientItemViewModel>(DisconnectAsync);
-        _server?.StateChanged += (_, _) => Dispatcher.UIThread.Post(Refresh);
-        _server?.ServerGrabStalled += (_, notice) => Dispatcher.UIThread.Post(() => ShowGrabStall(notice));
+        _server?.StateChanged += (_, _) => VelaUiDispatcher.Post(Refresh);
+        _server?.ServerGrabStalled += (_, notice) => VelaUiDispatcher.Post(() => ShowGrabStall(notice));
         Refresh();
     }
 

@@ -5,8 +5,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Headless" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="WowUI.Core" />
+    <PackageReference Include="WowUI.Controls" />
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.Hosting" />
+    <PackageReference Include="WowUI.Layout" />
+    <PackageReference Include="WowUI.Platform.Abstractions" />
+    <PackageReference Include="WowUI.Reactive" />
+    <PackageReference Include="WowUI.Rendering.Abstractions" />
+    <PackageReference Include="WowUI.Style" />
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

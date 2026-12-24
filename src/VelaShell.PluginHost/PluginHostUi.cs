@@ -1,21 +1,22 @@
-using Avalonia.Controls;
-using Avalonia.Threading;
+using System.Runtime.InteropServices;
 using VelaShell.PluginSdk.Logging;
 using VelaShell.PluginSdk.Rpc;
 using VelaShell.PluginSdk.Ui;
+using WowUI.Core;
+using WowUI.Desktop;
+using WowUI.Platform.Abstractions;
+using WowUI.Platform.Desktop;
 
 namespace VelaShell.PluginHost;
 
 /// <summary>
-/// 隔离插件的界面能力:UI 在本进程(内建 Avalonia)呈现为**独立卡片窗口**
-/// (<see cref="PluginHostShellWindow" />,与主程序资源监视窗口同规格),插件可用
-/// 全部 Avalonia 能力(AXAML/样式/国际化/第三方组件包)。
+/// 隔离插件的界面能力:UI 在本进程(内建 WowUI + ArcDesign)通过 <see cref="IWowUIWindowManager" />
+/// 呈现为独立无边框卡片窗口(<see cref="PluginHostShellWindow" />)。
 /// </summary>
 /// <remarks>
-/// 隔离模式**不做** dock 内嵌:跨进程窗口收养(SetParent)与 dock 的单宿主
-/// reparenting 有根本张力(切标签反复摘挂跨进程窗口会卡顿、窗口飘出)。因此
-/// <see cref="PanelDisplayMode.Document" /> 与 <see cref="PanelDisplayMode.Window" />
-/// 在隔离模式下都是独立卡片窗口;需要真·dock 标签页请用 <c>inProcess</c> 宿主模式。
+/// 隔离模式不做 dock 内嵌:跨进程窗口收养与 dock 的单宿主 reparenting 有根本张力,
+/// 因此 <see cref="PanelDisplayMode.Document" /> 与 <see cref="PanelDisplayMode.Window" />
+/// 在隔离模式下都是独立窗口;需要停靠标签页请用 <c>inProcess</c> 宿主模式。
 /// 面板数变化上报宿主(空闲回收的"无打开面板"条件)。
 /// <para>
 /// 往消息中心发通知走 <c>ui/notify</c>:宿主握手宣告了(<see cref="HandshakeResponse.SupportsNotifications" />)才支持;
@@ -23,8 +24,13 @@ namespace VelaShell.PluginHost;
 /// 插件管理里的状态同理走 <c>ui/status</c>;按钮的回调留在本进程,点击由 <c>ui/statusAction</c> 通知过来。
 /// </para>
 /// </remarks>
-internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnection rpc, bool supportsNotifications = false,
-    bool supportsPluginStatus = false, CancellationToken shutdown = default)
+internal sealed partial class PluginHostUi(
+    string pluginId,
+    IPluginLogger log,
+    RpcConnection rpc,
+    bool supportsNotifications = false,
+    bool supportsPluginStatus = false,
+    CancellationToken shutdown = default)
     : IUiApi, IDisposable
 {
     private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(30);
@@ -46,7 +52,9 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         _ = rpc.NotifyAsync(PluginRpc.UiSurfaces, new UiSurfacesNotification(count));
     }
 
-    public async Task<IPluginPanel> ShowPanelAsync(PanelOptions options, Func<object> contentFactory,
+    public async Task<IPluginPanel> ShowPanelAsync(
+        PanelOptions options,
+        Func<object> contentFactory,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -55,32 +63,18 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         cancellationToken.ThrowIfCancellationRequested();
         if (Program.IsWorker)
         {
-            // worker 进程不建 Avalonia 派发循环:排进 UIThread 的工作永远等不到执行。
+            // worker 进程不建 WowUI 协调循环:排进 UI 派发器的工作永远等不到执行。
             throw new NotSupportedException("Workers cannot show panels; keep plugin UI in the main process.");
         }
 
         if (options.DisplayMode == PanelDisplayMode.Document)
         {
-            // 隔离插件不做 dock 内嵌 —— 独立卡片窗口稳定且与主程序统一。这是常态,不是异常。
+            // 隔离插件不做 dock 内嵌 —— 独立窗口稳定且与主程序统一。这是常态,不是异常。
             log.Info($"Panel '{options.Title}': shown as a window (isolated plugins use windows; use inProcess for in-dock tabs).");
         }
-        IPluginPanel panel = await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            Control content = RequireControl(contentFactory());
-            // 自绘卡片壳:按平台的卡片外框 + 标题栏 + 三连按钮 + 缩放抓取区,配色用宿主下发的
-            // Vela* 令牌 —— 与主程序资源监视/任务管理器窗口统一。
-            var window = new PluginHostShellWindow(options.Title, pluginId, content, options.TitleActions, options.Icon);
-            // 插件声明的尺寸按 Windows 口径(含卡片外 16px 的投影留白);其它平台没有那圈留白,
-            // 减掉才让卡片的可见尺寸在各平台一致(见 PluginHostShellWindow.SizeReduction)。
-            double inset = window.SizeReduction;
-            window.Width = Math.Max(options.WindowWidth, 280) - inset;
-            window.Height = Math.Max(options.WindowHeight, 200) - inset;
-            window.MinWidth = 280 - inset;
-            window.MinHeight = 200 - inset;
-            var created = new LocalPanel(window, log, pluginId);
-            window.Show();
-            return (IPluginPanel)created;
-        });
+
+        IPluginPanel panel = await PluginHostApp.InvokeOnUiAsync(() => CreatePanelOnUiThread(options, contentFactory), cancellationToken)
+            .ConfigureAwait(false);
         Track(panel);
         return panel;
     }
@@ -89,7 +83,8 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
     public bool SupportsNotifications => supportsNotifications;
 
     /// <inheritdoc />
-    public async Task<PluginNotificationOutcome> PostNotificationAsync(PluginNotification notification,
+    public async Task<PluginNotificationOutcome> PostNotificationAsync(
+        PluginNotification notification,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(notification);
@@ -98,8 +93,11 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             throw new NotSupportedException("This host does not accept plugin notifications.");
         }
         notification.Validate(pluginId);
-        UiNotifyResponse? response = await rpc.RequestAsync<UiNotifyResponse>(PluginRpc.UiNotify,
-            new UiNotifyRequest(notification), NotifyTimeout, cancellationToken).ConfigureAwait(false);
+        UiNotifyResponse? response = await rpc.RequestAsync<UiNotifyResponse>(
+            PluginRpc.UiNotify,
+            new UiNotifyRequest(notification),
+            NotifyTimeout,
+            cancellationToken).ConfigureAwait(false);
         return response?.Outcome ?? PluginNotificationOutcome.Unknown;
     }
 
@@ -123,7 +121,10 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             _statusAction = status?.Action;
         }
         // 取消只放弃等结果,请求照发:本进程已经换成这一份,宿主没收到的话那边的旧按钮就点不动了。
-        await rpc.RequestAsync<object>(PluginRpc.UiStatus, UiStatusRequest.From(status, revision), NotifyTimeout,
+        await rpc.RequestAsync<object>(
+            PluginRpc.UiStatus,
+            UiStatusRequest.From(status, revision),
+            NotifyTimeout,
             CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -167,9 +168,126 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         });
     }
 
-    private static Control RequireControl(object content) =>
-        content as Control
-        ?? throw new ArgumentException("contentFactory must return an Avalonia Control.");
+    private LocalPanel CreatePanelOnUiThread(PanelOptions options, Func<object> contentFactory)
+    {
+        IWowUIWindowManager windowManager = PluginHostApp.WindowManager
+            ?? throw new InvalidOperationException("PluginHost WowUI window manager is not initialized.");
+
+        object? rawContent = contentFactory();
+        WowComponent bodyContent = ResolveBodyComponent(options, rawContent);
+
+        int width = Math.Max((int)Math.Round(options.WindowWidth), 280);
+        int height = Math.Max((int)Math.Round(options.WindowHeight), 200);
+        bool headless = string.Equals(Environment.GetEnvironmentVariable("VELA_PLUGIN_HEADLESS"), "1", StringComparison.Ordinal);
+
+        WowUIDesktopSession? openedSession = null;
+        PluginHostShellWindow? shell = null;
+        bool suppressEscapeClose = false;
+
+        void OnPreInputKeyDown(VirtualKey key, KeyModifiers _)
+        {
+            if (key == VirtualKey.Escape && openedSession is { IsClosed: false } current)
+            {
+                suppressEscapeClose = current.Context.Overlays.HasOpenOverlays || current.Input.DragDrop.IsDragging;
+            }
+        }
+
+        var openOptions = new WowUIWindowOpenOptions
+        {
+            Title = options.Title,
+            Width = width,
+            Height = height,
+            MinWidth = 280f,
+            MinHeight = 200f,
+            CenterOnScreen = true,
+            ChromeMode = WindowChromeMode.Borderless,
+            Headless = headless,
+            ConfigureOptions = sec =>
+            {
+                // ArcWindow 自绘跨平台标题栏按钮,避免 macOS 上与系统红绿灯重叠。
+                sec.UseNativeMacOsTrafficLights = false;
+                sec.ConfigureNativeWindow = native => native.VirtualKeyDown += OnPreInputKeyDown;
+            }
+        };
+
+        WowUIDesktopSession session = windowManager.OpenWindow(
+            _ =>
+            {
+                shell = new PluginHostShellWindow
+                {
+                    Config = PluginHostApp.ThemeProvider,
+                    Title = options.Title,
+                    Subtitle = pluginId,
+                    Icon = options.Icon,
+                    TitleActions = options.TitleActions,
+                    BodyContent = bodyContent,
+                    ActionErrorHandler = (toolTip, ex) =>
+                        log.Error($"Panel title action '{toolTip}' threw (panel '{options.Title}').", ex),
+                    OnRequestClose = () =>
+                    {
+                        if (openedSession is { IsClosed: false } current)
+                        {
+                            windowManager.TryCloseWindow(current, WindowCloseReason.User);
+                        }
+                    }
+                };
+                return shell;
+            },
+            openOptions);
+
+        openedSession = session;
+        shell?.AttachWindowController(session.Window);
+
+        void OnPostInputKeyDown(VirtualKey key, KeyModifiers modifiers)
+        {
+            if (key != VirtualKey.Escape || modifiers != KeyModifiers.None)
+            {
+                return;
+            }
+            bool suppressed = suppressEscapeClose;
+            suppressEscapeClose = false;
+            if (suppressed || session.IsClosed || session.Context.Overlays.HasOpenOverlays)
+            {
+                return;
+            }
+            // 有聚焦节点时 Escape 会沿事件树冒泡到 PluginHostShellWindow(子控件可调用 StopPropagation 拦截);
+            // 无聚焦节点时由窗口级回调兜底关闭。
+            if (session.Context.Focus.FocusedNode.IsNone)
+            {
+                windowManager.TryCloseWindow(session, WindowCloseReason.User);
+            }
+        }
+
+        session.Window.VirtualKeyDown += OnPostInputKeyDown;
+
+        void DetachKeyHooks()
+        {
+            session.Window.VirtualKeyDown -= OnPreInputKeyDown;
+            session.Window.VirtualKeyDown -= OnPostInputKeyDown;
+        }
+
+        var panel = new LocalPanel(session, windowManager, log, pluginId, DetachKeyHooks);
+        PluginHostApp.WakeUiLoop();
+        return panel;
+    }
+
+    private WowComponent ResolveBodyComponent(PanelOptions options, object? content)
+    {
+        if (content is WowComponent component)
+        {
+            return component;
+        }
+
+        string actualType = content?.GetType().FullName ?? "null";
+        log.Warn($"Panel '{options.Title}': contentFactory returned '{actualType}' instead of WowUI.Core.WowComponent; rendering fallback view.");
+        return new PluginFallbackContentComponent
+        {
+            Config = PluginHostApp.ThemeProvider,
+            Heading = options.Title,
+            Details = $"Unsupported panel content type '{actualType}'. Expected WowUI.Core.WowComponent.",
+            Message = content?.ToString() ?? string.Empty
+        };
+    }
 
     private void Track(IPluginPanel panel)
     {
@@ -213,25 +331,47 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
         }
     }
 
-    /// <summary>本进程独立卡片窗口形态的面板句柄。</summary>
+    private static void BringWindowToFront(INativeDesktopWindow window)
+    {
+        if (OperatingSystem.IsWindows() && window.NativeWindowHandle != 0)
+        {
+            _ = SetForegroundWindow(window.NativeWindowHandle);
+        }
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "SetForegroundWindow")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint hWnd);
+
+    /// <summary>本进程独立 WowUI 窗口形态的面板句柄。</summary>
     private sealed class LocalPanel : IPluginPanel
     {
-        private readonly Window _window;
+        private readonly WowUIDesktopSession _session;
+        private readonly IWowUIWindowManager _windowManager;
         private readonly IPluginLogger _log;
         private readonly string _pluginId;
+        private readonly Action _cleanup;
         private int _closed;
 
-        public LocalPanel(Window window, IPluginLogger log, string pluginId)
+        public LocalPanel(
+            WowUIDesktopSession session,
+            IWowUIWindowManager windowManager,
+            IPluginLogger log,
+            string pluginId,
+            Action cleanup)
         {
-            _window = window;
+            _session = session;
+            _windowManager = windowManager;
             _log = log;
             _pluginId = pluginId;
-            window.Closed += (_, _) => NotifyClosed();
+            _cleanup = cleanup;
+            _windowManager.WindowClosed += OnWindowClosed;
+            _session.Window.Destroying += OnWindowDestroying;
         }
 
         public string PanelId { get; } = Guid.NewGuid().ToString("N");
 
-        public bool IsOpen => _closed == 0;
+        public bool IsOpen => Volatile.Read(ref _closed) == 0 && !_session.IsClosed;
 
         public event Action? Closed;
 
@@ -249,11 +389,21 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             }
             try
             {
-                await Dispatcher.UIThread.InvokeAsync(_window.Close).GetTask().ConfigureAwait(false);
+                await PluginHostApp.InvokeOnUiAsync(() =>
+                {
+                    if (!_session.IsClosed)
+                    {
+                        _windowManager.TryCloseWindow(_session, WindowCloseReason.Programmatic);
+                    }
+                }).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // 进程停机:派发循环收摊会取消排队作业,窗口随进程消亡,无需噪声。
+                // 进程停机:协调循环已结束,窗口随进程消亡,补发一次关闭通知即可。
+                NotifyClosed();
+            }
+            catch (InvalidOperationException)
+            {
                 NotifyClosed();
             }
         }
@@ -266,22 +416,40 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             }
             try
             {
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                await PluginHostApp.InvokeOnUiAsync(() =>
                 {
-                    if (_window.WindowState == WindowState.Minimized)
+                    if (_session.IsClosed)
                     {
-                        _window.WindowState = WindowState.Normal;
+                        return;
                     }
-                    _window.Activate();
-                }).GetTask().ConfigureAwait(false);
+                    if (_session.Window.IsMinimized)
+                    {
+                        _session.Window.Restore();
+                    }
+                    BringWindowToFront(_session.Window);
+                }).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 // 插件进程退出:窗口随之消亡,聚焦已无意义。
             }
+            catch (InvalidOperationException)
+            {
+                // UI 运行时尚未启动或已退出。
+            }
         }
 
         public ValueTask DisposeAsync() => new(CloseAsync());
+
+        private void OnWindowClosed(WowUIDesktopSession closedSession)
+        {
+            if (ReferenceEquals(closedSession, _session))
+            {
+                NotifyClosed();
+            }
+        }
+
+        private void OnWindowDestroying() => NotifyClosed();
 
         private void NotifyClosed()
         {
@@ -289,6 +457,18 @@ internal sealed class PluginHostUi(string pluginId, IPluginLogger log, RpcConnec
             {
                 return;
             }
+
+            _windowManager.WindowClosed -= OnWindowClosed;
+            _session.Window.Destroying -= OnWindowDestroying;
+            try
+            {
+                _cleanup();
+            }
+            catch
+            {
+                // 清理失败不影响后续关闭通知。
+            }
+
             if (Closed is { } handlers)
             {
                 _ = Task.Run(() =>

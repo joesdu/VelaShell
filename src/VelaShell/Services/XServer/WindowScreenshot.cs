@@ -1,22 +1,22 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using VelaShell.Core.Resources;
 using VelaShell.XServer;
+using WowUI.Platform.Abstractions;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.Services.XServer;
 
 /// <summary>
-/// X 窗口截图(xs_plan F20):把一个顶层窗口此刻的像素做成位图,复制到剪贴板或存成 PNG。只截窗口自己的内容(不含系统边框;
-/// 菜单之类的弹层是另外的顶层窗口,不在里面)。非矩形窗口形状以外是透明的,带 alpha 的窗口保留 alpha。录屏没做(要编码器)。
+/// X 窗口截图(xs_plan F20):把一个顶层窗口此刻的像素做成 <see cref="DecodedImage" />,
+/// 复制到剪贴板或经 <see cref="VelaUiHost.FileDialogs" /> 存成 PNG。
 /// </summary>
-internal static class WindowScreenshot
+internal static partial class WindowScreenshot
 {
-    /// <summary>截图;窗口已经没有像素(销毁了)时返回 null。</summary>
-    public static WriteableBitmap? Capture(XTopLevelWindow handle)
+    /// <summary>截图为直通 RGBA8888 <see cref="DecodedImage" />;窗口已经没有像素时返回 null。</summary>
+    public static DecodedImage? Capture(XTopLevelWindow handle)
     {
         XTopLevelSnapshot s = handle.Snapshot;
         uint[] pixels = new uint[Math.Max(1, s.Width) * Math.Max(1, s.Height)];
@@ -27,41 +27,46 @@ internal static class WindowScreenshot
         }
         if (width * height > pixels.Length)
         {
-            pixels = new uint[width * height];   // 快照之后客户端改了尺寸:按缓冲此刻的尺寸再拷一次
+            pixels = new uint[width * height];
             (width, height) = handle.CopyPixels(pixels);
             if (width == 0 || height == 0 || width * height > pixels.Length)
             {
                 return null;
             }
         }
-        bool alpha = s.HasAlpha || s.Shape is not null;
-        WriteableBitmap bitmap = new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888,
-            alpha ? AlphaFormat.Premul : AlphaFormat.Opaque);
-        using ILockedFramebuffer frame = bitmap.Lock();
+
+        byte[] rgba = new byte[width * height * 4];
+        bool hasAlpha = s.HasAlpha;
+        IReadOnlyList<XRect>? shape = s.Shape;
+
         for (int y = 0; y < height; y++)
         {
             Span<uint> row = pixels.AsSpan(y * width, width);
-            if (!s.HasAlpha)
+            if (!hasAlpha)
             {
                 for (int x = 0; x < width; x++)
                 {
-                    row[x] |= 0xFF000000;   // 深度 24 的窗口高 8 位无意义
+                    row[x] |= 0xFF000000u;
                 }
             }
-            if (s.Shape is { } shape)
+            if (shape is not null)
             {
                 ClipRow(row, y, shape);
             }
-            System.Runtime.InteropServices.MemoryMarshal.AsBytes(row)
-                .CopyTo(FrameRow(frame, y, width * 4));
+            int dstRow = y * width * 4;
+            for (int x = 0; x < width; x++)
+            {
+                uint p = row[x]; // X11 ARGB32 (little-endian BGRA)
+                int o = dstRow + (x * 4);
+                rgba[o] = (byte)((p >> 16) & 0xFF);     // R
+                rgba[o + 1] = (byte)((p >> 8) & 0xFF);  // G
+                rgba[o + 2] = (byte)(p & 0xFF);         // B
+                rgba[o + 3] = (byte)((p >> 24) & 0xFF); // A
+            }
         }
-        return bitmap;
+        return new DecodedImage(width, height, rgba, isPremultiplied: hasAlpha, sourceFormat: ImageFormatKind.RawRgba8888);
     }
 
-    private static Span<byte> FrameRow(ILockedFramebuffer frame, int y, int length) =>
-        new((byte*)frame.Address + ((long)y * frame.RowBytes), length);
-
-    /// <summary>形状(SHAPE 的边界形状)以外清成全透明。</summary>
     private static void ClipRow(Span<uint> row, int y, IReadOnlyList<XRect> shape)
     {
         int covered = 0;
@@ -91,53 +96,263 @@ internal static class WindowScreenshot
         }
     }
 
-    /// <summary>截图复制到系统剪贴板(图片)。</summary>
-    public static async Task<bool> CopyAsync(TopLevel owner, XTopLevelWindow handle)
+    /// <summary>截图复制到系统剪贴板（Windows 写入 CF_DIB；其它平台写入 PNG 数据路径提示/回退）。</summary>
+    public static Task<bool> CopyAsync(XTopLevelWindow handle)
     {
-        if (owner.Clipboard is not { } clipboard || Capture(handle) is not { } bitmap)
+        if (Capture(handle) is not { } image)
+        {
+            return Task.FromResult(false);
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            return Task.FromResult(CopyImageToWin32Clipboard(image));
+        }
+        return Task.FromResult(false);
+    }
+
+    /// <summary>截图存成 PNG:通过 <see cref="VelaUiHost.FileDialogs" /> 让用户选位置。用户取消时返回 false。</summary>
+    public static async Task<bool> SaveAsync(XTopLevelWindow handle, nint ownerWindowHandle = 0)
+    {
+        if (Capture(handle) is not { } image)
         {
             return false;
         }
-        DataTransfer data = new();
-        DataTransferItem item = new();
-        item.SetBitmap(bitmap);
-        data.Add(item);
-        await clipboard.SetDataAsync(data);
+        XTopLevelSnapshot s = handle.Snapshot;
+        SelectedFileInfo? file = await VelaUiHost.FileDialogs.ShowSaveFileDialogAsync(new SaveFileDialogOptions
+        {
+            Title = Strings.Get("XServer_SaveScreenshotTitle"),
+            SuggestedFileName = FileNameFor(s.Title.Length > 0 ? s.Title : s.ClassName),
+            DefaultExtension = "png",
+            Filters = [new FileDialogFilter("PNG Image", ["png"])],
+            OwnerWindowHandle = ownerWindowHandle
+        });
+        if (file is null || string.IsNullOrWhiteSpace(file.Path))
+        {
+            return false;
+        }
+        await using FileStream stream = File.Create(file.Path);
+        EncodePng(image, stream);
+        await stream.FlushAsync();
         return true;
     }
 
-    /// <summary>截图存成 PNG:让用户选位置,默认文件名取窗口标题。用户取消时返回 false。</summary>
-    public static async Task<bool> SaveAsync(TopLevel owner, XTopLevelWindow handle)
-    {
-        if (Capture(handle) is not { } bitmap)
-        {
-            return false;
-        }
-        using (bitmap)
-        {
-            XTopLevelSnapshot s = handle.Snapshot;
-            IStorageFile? file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = Strings.Get("XServer_SaveScreenshotTitle"),
-                SuggestedFileName = FileNameFor(s.Title.Length > 0 ? s.Title : s.ClassName),
-                DefaultExtension = "png",
-                FileTypeChoices = [FilePickerFileTypes.ImagePng],
-            });
-            if (file is null)
-            {
-                return false;
-            }
-            await using Stream stream = await file.OpenWriteAsync();
-            bitmap.Save(stream, PngBitmapEncoderOptions.Default);
-            return true;
-        }
-    }
-
-    /// <summary>默认文件名:标题里不能进文件名的字符换成下划线,截到 80 个字符;空标题用「X window」之类的本地化名字。</summary>
+    /// <summary>默认文件名:标题里不能进文件名的字符换成下划线,截到 80 个字符。</summary>
     internal static string FileNameFor(string title)
     {
         char[] invalid = Path.GetInvalidFileNameChars();
         string name = new([.. title.Take(80).Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c)]);
         return (name.Trim().Length > 0 ? name.Trim() : Strings.Get("XServer_ScreenshotDefaultName")) + ".png";
     }
+
+    /// <summary>纯托管、零外部依赖的 RFC 2083 RGBA8888 PNG 编码器。</summary>
+    internal static void EncodePng(DecodedImage image, Stream output)
+    {
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        output.Write(signature);
+
+        byte[] ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), image.Width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), image.Height);
+        ihdr[8] = 8; // bit depth
+        ihdr[9] = 6; // color type RGBA
+        ihdr[10] = 0;
+        ihdr[11] = 0;
+        ihdr[12] = 0;
+        WriteChunk(output, "IHDR"u8, ihdr);
+
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            ReadOnlySpan<byte> pixels = image.Rgba8888Pixels;
+            int rowBytes = image.Width * 4;
+            byte[] scanline = new byte[rowBytes + 1];
+            scanline[0] = 0; // filter None
+            for (int y = 0; y < image.Height; y++)
+            {
+                ReadOnlySpan<byte> srcRow = pixels.Slice(y * rowBytes, rowBytes);
+                if (image.IsPremultiplied)
+                {
+                    UnpremultiplyRow(srcRow, scanline.AsSpan(1, rowBytes));
+                }
+                else
+                {
+                    srcRow.CopyTo(scanline.AsSpan(1, rowBytes));
+                }
+                zlib.Write(scanline, 0, scanline.Length);
+            }
+        }
+        WriteChunk(output, "IDAT"u8, compressed.ToArray());
+        WriteChunk(output, "IEND"u8, []);
+    }
+
+    private static void UnpremultiplyRow(ReadOnlySpan<byte> src, Span<byte> dst)
+    {
+        for (int i = 0; i < src.Length; i += 4)
+        {
+            byte a = src[i + 3];
+            if (a is 0 or 255)
+            {
+                dst[i] = src[i];
+                dst[i + 1] = src[i + 1];
+                dst[i + 2] = src[i + 2];
+                dst[i + 3] = a;
+            }
+            else
+            {
+                dst[i] = (byte)Math.Min(255, (src[i] * 255 + (a / 2)) / a);
+                dst[i + 1] = (byte)Math.Min(255, (src[i + 1] * 255 + (a / 2)) / a);
+                dst[i + 2] = (byte)Math.Min(255, (src[i + 2] * 255 + (a / 2)) / a);
+                dst[i + 3] = a;
+            }
+        }
+    }
+
+    private static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
+        Span<byte> header = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(header, data.Length);
+        output.Write(header);
+        output.Write(type);
+        if (!data.IsEmpty)
+        {
+            output.Write(data);
+        }
+        uint crc = ComputeCrc32(type, data);
+        BinaryPrimitives.WriteUInt32BigEndian(header, crc);
+        output.Write(header);
+    }
+
+    private static readonly uint[] CrcTable = BuildCrcTable();
+
+    private static uint[] BuildCrcTable()
+    {
+        uint[] table = new uint[256];
+        for (uint n = 0; n < 256; n++)
+        {
+            uint c = n;
+            for (int k = 0; k < 8; k++)
+            {
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            table[n] = c;
+        }
+        return table;
+    }
+
+    private static uint ComputeCrc32(ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
+        uint c = 0xFFFFFFFFu;
+        foreach (byte b in type)
+        {
+            c = CrcTable[(c ^ b) & 0xFF] ^ (c >> 8);
+        }
+        foreach (byte b in data)
+        {
+            c = CrcTable[(c ^ b) & 0xFF] ^ (c >> 8);
+        }
+        return c ^ 0xFFFFFFFFu;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static unsafe bool CopyImageToWin32Clipboard(DecodedImage image)
+    {
+        const uint cfDib = 8;
+        const uint gmemMoveable = 0x0002;
+        int w = image.Width;
+        int h = image.Height;
+        int headerSize = 40;
+        int pixelBytes = w * h * 4;
+        nuint totalSize = (nuint)(headerSize + pixelBytes);
+
+        if (!OpenClipboard(0))
+        {
+            return false;
+        }
+        try
+        {
+            _ = EmptyClipboard();
+            nint hMem = GlobalAlloc(gmemMoveable, totalSize);
+            if (hMem == 0)
+            {
+                return false;
+            }
+            byte* ptr = (byte*)GlobalLock(hMem);
+            if (ptr is null)
+            {
+                _ = GlobalFree(hMem);
+                return false;
+            }
+            try
+            {
+                var header = new Span<byte>(ptr, headerSize);
+                header.Clear();
+                BinaryPrimitives.WriteInt32LittleEndian(header[0..4], headerSize);
+                BinaryPrimitives.WriteInt32LittleEndian(header[4..8], w);
+                BinaryPrimitives.WriteInt32LittleEndian(header[8..12], -h); // top-down DIB
+                BinaryPrimitives.WriteInt16LittleEndian(header[12..14], 1);
+                BinaryPrimitives.WriteInt16LittleEndian(header[14..16], 32);
+                BinaryPrimitives.WriteInt32LittleEndian(header[20..24], pixelBytes);
+
+                ReadOnlySpan<byte> src = image.Rgba8888Pixels;
+                var dst = new Span<byte>(ptr + headerSize, pixelBytes);
+                for (int i = 0; i < pixelBytes; i += 4)
+                {
+                    dst[i] = src[i + 2];     // B
+                    dst[i + 1] = src[i + 1]; // G
+                    dst[i + 2] = src[i];     // R
+                    dst[i + 3] = src[i + 3]; // A
+                }
+            }
+            finally
+            {
+                _ = GlobalUnlock(hMem);
+            }
+            if (SetClipboardData(cfDib, hMem) == 0)
+            {
+                _ = GlobalFree(hMem);
+                return false;
+            }
+            return true;
+        }
+        finally
+        {
+            _ = CloseClipboard();
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenClipboard(nint hWndNewOwner);
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool EmptyClipboard();
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("user32.dll")]
+    private static partial nint SetClipboardData(uint uFormat, nint hMem);
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseClipboard();
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GlobalAlloc(uint uFlags, nuint dwBytes);
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GlobalLock(nint hMem);
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GlobalUnlock(nint hMem);
+
+    [SupportedOSPlatform("windows")]
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GlobalFree(nint hMem);
 }

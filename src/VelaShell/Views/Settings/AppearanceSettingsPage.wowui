@@ -1,0 +1,552 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "AppearanceSettingsPage"
+@using System.Collections.Generic;
+@using VelaShell.Controls;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AppearanceSettingsPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="set-section-title">{ThemeSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ThemeModeLabel}</text>
+          <text class="set-row-desc">{ThemeModeDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={ThemeOptions}
+                               Value={ThemeIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnThemeIndexChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AccentColorLabel}</text>
+          <text class="set-row-desc">{AccentColorDesc}</text>
+        </div>
+        <div class="set-accent-controls">
+          <ArcButton Text={AccentFollowThemeLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleAccentFollowTheme} />
+          <div class="set-swatch-row">
+            @for (var swatch in AccentSwatches; key: swatch.Index) {
+              <ArcTooltip Text={swatch.Hex} Placement={OverlayPlacement.Top}>
+                <button class="set-accent-dot"
+                        class:set-accent-dot-selected={swatch.IsSelected}
+                        style:background={swatch.Color}
+                        tabindex="0"
+                        onClick={() => SelectAccentSwatch(swatch.Hex)} />
+              </ArcTooltip>
+            }
+          </div>
+          <ArcColorPicker Value={AccentPickerColor}
+                          ShowAlpha={false}
+                          Presets={AccentPresetColors}
+                          OnChange={OnAccentPickerChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{BackgroundImageLabel}</text>
+          <text class="set-row-desc">{BackgroundImageDesc}</text>
+        </div>
+        <div class="set-inline-row">
+          <div class="set-input-lg">
+            <ArcInput Value={BackgroundImagePath}
+                      ReadOnly={true}
+                      Size={ArcControlSize.Small} />
+          </div>
+          <ArcButton Text={BackgroundImageBrowseLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandlePickBackgroundImage} />
+          <ArcButton Text={BackgroundImageClearLabel}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleClearBackgroundImage} />
+        </div>
+      </div>
+
+      @if (HasBackgroundImage) {
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{BackgroundImageOpacityLabel}</text>
+            <text class="set-row-desc">{BackgroundImageOpacityDesc}</text>
+          </div>
+          <div class="set-slider-row">
+            <div class="set-slider-track">
+              <ArcSlider Value={BackgroundImageOpacity}
+                         Min={0.0}
+                         Max={100.0}
+                         Step={1.0}
+                         TrackLengthPx={140f}
+                         OnChange={OnBackgroundImageOpacityChanged} />
+            </div>
+            <text class="set-slider-val">{BackgroundImageOpacityText}</text>
+          </div>
+        </div>
+
+        <div class="set-row">
+          <div class="set-row-info">
+            <text class="set-row-label">{ContentBgOpacityLabel}</text>
+            <text class="set-row-desc">{ContentBgOpacityDesc}</text>
+          </div>
+          <div class="set-slider-row">
+            <div class="set-slider-track">
+              <ArcSlider Value={ContentBackgroundOpacity}
+                         Min={20.0}
+                         Max={100.0}
+                         Step={1.0}
+                         TrackLengthPx={140f}
+                         OnChange={OnContentBackgroundOpacityChanged} />
+            </div>
+            <text class="set-slider-val">{ContentBackgroundOpacityText}</text>
+          </div>
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{RenderSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{HardwareAccelerationLabel}</text>
+          <text class="set-row-desc">{HardwareAccelerationDesc}</text>
+        </div>
+        <ArcSwitch Checked={HardwareAcceleration} Size={ArcControlSize.Small} OnChange={OnHardwareAccelerationChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{FontSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{UiFontLabel}</text>
+          <text class="set-row-desc">{UiFontDesc}</text>
+        </div>
+        <div class="set-input-md">
+          <ArcInput Value={UiFont} Size={ArcControlSize.Small} OnChange={OnUiFontChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{UiFontSizeLabel}</text>
+          <text class="set-row-desc">{UiFontSizeDesc}</text>
+        </div>
+        <div class="set-num-sm">
+          <ArcNumberField Value={UiFontSize}
+                          Min={9m}
+                          Max={24m}
+                          Step={1m}
+                          Precision={0}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnUiFontSizeChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{WindowSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{WindowOpacityLabel}</text>
+          <text class="set-row-desc">{WindowOpacityDesc}</text>
+        </div>
+        <div class="set-slider-row">
+          <div class="set-slider-track">
+            <ArcSlider Value={WindowOpacityPercent}
+                       Min={10.0}
+                       Max={100.0}
+                       Step={1.0}
+                       TrackLengthPx={140f}
+                       OnChange={OnWindowOpacityChanged} />
+          </div>
+          <text class="set-slider-val">{WindowOpacityText}</text>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{SidebarPositionLabel}</text>
+          <text class="set-row-desc">{SidebarPositionDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={SidebarPositionOptions}
+                               Value={SidebarPositionIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnSidebarPositionChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{TabBarPositionLabel}</text>
+          <text class="set-row-desc">{TabBarPositionDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={TabBarPositionOptions}
+                               Value={TabBarPositionIndex}
+                               AriaLabel={TabBarPositionLabel}
+                               AriaHelpText={TabBarPositionDesc}
+                               Size={ArcControlSize.Medium}
+                               OnChange={OnTabBarPositionChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{MultiRowTabsLabel}</text>
+          <text class="set-row-desc">{MultiRowTabsDesc}</text>
+        </div>
+        <ArcSwitch Checked={MultiRowTabs} Size={ArcControlSize.Small} OnChange={OnMultiRowTabsChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{WindowStateLabel}</text>
+          <text class="set-row-desc">{WindowStateDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsIndexSelect Options={WindowStateOptions}
+                               Value={WindowStateIndex}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnWindowStateChanged} />
+        </div>
+      </div>
+
+      @if (IsSplashScreenSupported) {
+        <div class="set-splash-block">
+          <div class="set-row">
+            <div class="set-row-info">
+              <text class="set-row-label">{SplashStyleLabel}</text>
+              <text class="set-row-desc">{SplashStyleDesc}</text>
+            </div>
+            <div class="set-select-md">
+              <SettingsIndexSelect Options={SplashStyleOptions}
+                                   Value={SplashStyleIndex}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={OnSplashStyleChanged} />
+            </div>
+          </div>
+
+          @if (ShowSplashPreview) {
+            <div class="set-splash-preview-wrap">
+              <SplashPreview SplashStyle={SplashStyleValue}
+                             ThemeId={ThemeValue}
+                             AccentColor={AccentColorValue}
+                             Width={518d} />
+            </div>
+          }
+        </div>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{TerminalColorsSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ColorSchemeLabel}</text>
+          <text class="set-row-desc">{ColorSchemeDesc}</text>
+        </div>
+        <div class="set-select-lg">
+          <SettingsIndexSelect Options={ColorSchemeOptions}
+                               Value={ColorSchemeIndex}
+                               Placeholder={ColorSchemePlaceholder}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnColorSchemeChanged} />
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{ForegroundLabel}</text>
+          <text class="set-row-desc">{ForegroundDesc}</text>
+        </div>
+        <ArcColorPicker Value={TerminalForegroundColor}
+                        ShowAlpha={false}
+                        Presets={TerminalSchemeSwatchColors}
+                        OnChange={OnTerminalForegroundChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{BackgroundLabel}</text>
+          <text class="set-row-desc">{BackgroundDesc}</text>
+        </div>
+        <ArcColorPicker Value={TerminalBackgroundColor}
+                        ShowAlpha={false}
+                        Presets={TerminalSchemeSwatchColors}
+                        OnChange={OnTerminalBackgroundChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{CursorColorLabel}</text>
+          <text class="set-row-desc">{CursorColorDesc}</text>
+        </div>
+        <ArcColorPicker Value={CursorColorValue}
+                        ShowAlpha={false}
+                        Presets={TerminalSchemeSwatchColors}
+                        OnChange={OnCursorColorChanged} />
+      </div>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{SelectionColorLabel}</text>
+          <text class="set-row-desc">{SelectionColorDesc}</text>
+        </div>
+        <ArcColorPicker Value={SelectionColorValue}
+                        ShowAlpha={false}
+                        Presets={TerminalSchemeSwatchColors}
+                        OnChange={OnSelectionColorChanged} />
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{AnsiSectionTitle}</text>
+      <div class="set-row-info">
+        <text class="set-row-label">{Ansi16Label}</text>
+        <text class="set-row-desc">{Ansi16Desc}</text>
+      </div>
+
+      <div class="set-ansi-row">
+        <text class="set-ansi-tag">{AnsiNormalLabel}</text>
+        <div class="set-ansi-swatches">
+          @for (var c in AnsiNormalSwatches; key: c.Index) {
+            <ArcTooltip Text={c.Hex} Placement={OverlayPlacement.Top}>
+              <div class="set-ansi-box" style:background={c.Color} />
+            </ArcTooltip>
+          }
+        </div>
+      </div>
+
+      <div class="set-ansi-row">
+        <text class="set-ansi-tag">{AnsiBrightLabel}</text>
+        <div class="set-ansi-swatches">
+          @for (var c in AnsiBrightSwatches; key: c.Index) {
+            <ArcTooltip Text={c.Hex} Placement={OverlayPlacement.Top}>
+              <div class="set-ansi-box" style:background={c.Color} />
+            </ArcTooltip>
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-accent-controls {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-swatch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.set-accent-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.set-accent-dot-selected {
+  border-width: 2px;
+  border-color: {token.Foreground};
+}
+
+.set-inline-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-input-md {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.set-input-lg {
+  width: 200px;
+  flex-shrink: 0;
+}
+
+.set-select-md {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.set-select-lg {
+  width: 160px;
+  flex-shrink: 0;
+}
+
+.set-num-sm {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.set-slider-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-slider-track {
+  width: 164px;
+  flex-shrink: 0;
+}
+
+.set-slider-val {
+  width: 42px;
+  font-size: {token.TypeSM};
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.set-splash-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.set-splash-preview-wrap {
+  max-width: 520px;
+  width: 100%;
+  border-radius: {token.RadiusControl};
+  overflow: hidden;
+  border-width: 1px;
+  border-color: {token.Border};
+}
+
+.set-ansi-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-ansi-tag {
+  width: 48px;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.set-ansi-swatches {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.set-ansi-box {
+  width: 28px;
+  height: 28px;
+  border-radius: {token.RadiusSM};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+</style>

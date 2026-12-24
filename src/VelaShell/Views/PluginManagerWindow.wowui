@@ -1,0 +1,1170 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaPluginManagerWindow"
+@using VelaShell.Controls;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component PluginManagerWindow() {
+  return (
+    <div class="vela-pm-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.plug"
+                         Title={WindowTitle}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        @if (CanCheckUpdates) {
+          <ArcTooltip Text={CheckUpdatesText} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-pm-tb-action"
+                    class:vela-pm-tb-action-disabled={IsPackageBusy}
+                    tabindex="0"
+                    onClick={HandleCheckUpdates}>
+              <LucideIcon IconKey="Icon.refresh-cw" Size={12d} />
+            </button>
+          </ArcTooltip>
+        }
+        @if (CanInstall) {
+          <ArcTooltip Text={InstallText} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-pm-tb-action"
+                    class:vela-pm-tb-action-disabled={IsPackageBusy}
+                    tabindex="0"
+                    onClick={HandleInstallVpx}>
+              <LucideIcon IconKey="Icon.file-up" Size={12d} />
+            </button>
+          </ArcTooltip>
+        }
+      </SecondaryTitleBar>
+
+      <div class="vela-pm-security-bar">
+        <div class="vela-pm-security-icon">
+          <LucideIcon IconKey="Icon.shield" Size={13d} />
+        </div>
+        <text class="vela-pm-security-text">{SecurityTipText}</text>
+      </div>
+
+      <div class="vela-pm-tabs-bar">
+        <button class="vela-pm-tab"
+                class:vela-pm-tab-active={ActiveTabKey == "installed"}
+                tabindex="0"
+                onClick={() => HandleTabChanged("installed")}>
+          <text class="vela-pm-tab-label" class:vela-pm-tab-label-active={ActiveTabKey == "installed"}>{InstalledTabLabel}</text>
+          <div class="vela-pm-tab-indicator" class:vela-pm-tab-indicator-active={ActiveTabKey == "installed"} />
+        </button>
+        @if (CanBrowseMarket) {
+          <button class="vela-pm-tab"
+                  class:vela-pm-tab-active={ActiveTabKey == "market"}
+                  tabindex="0"
+                  onClick={() => HandleTabChanged("market")}>
+            <text class="vela-pm-tab-label" class:vela-pm-tab-label-active={ActiveTabKey == "market"}>{MarketTabLabel}</text>
+            <div class="vela-pm-tab-indicator" class:vela-pm-tab-indicator-active={ActiveTabKey == "market"} />
+          </button>
+        }
+      </div>
+
+      @if (ActiveTabKey == "installed") {
+        <div class="vela-pm-pane">
+          @if (!IsEmpty) {
+            <div class="vela-pm-toolbar">
+              <div class="vela-pm-filter-box">
+                <ArcInput Value={FilterText}
+                          Placeholder={FilterHintText}
+                          PrefixIcon={ArcIconName.Search}
+                          AllowClear={true}
+                          Disabled={IsPackageBusy}
+                          Size={ArcControlSize.Small}
+                          OnChange={HandleFilterChanged} />
+              </div>
+              <text class="vela-pm-summary">{SummaryText}</text>
+              @if (HasUpdates) {
+                <ArcButton Text={UpdateAllText}
+                           Icon={ArcIconName.Download}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Primary}
+                           Disabled={IsPackageBusy}
+                           OnClick={HandleUpdateAll} />
+              }
+            </div>
+          }
+
+          <scroll-view class="vela-pm-scroll">
+            @if (IsEmpty) {
+              <div class="vela-pm-empty-wrap">
+                <div class="vela-pm-empty-icon">
+                  <LucideIcon IconKey="Icon.plug" Size={30d} />
+                </div>
+                <text class="vela-pm-empty-text">{EmptyText}</text>
+              </div>
+            } @else if (HasNoMatches) {
+              <div class="vela-pm-empty-wrap">
+                <div class="vela-pm-empty-icon">
+                  <LucideIcon IconKey="Icon.search" Size={26d} />
+                </div>
+                <text class="vela-pm-empty-text">{NoMatchesText}</text>
+              </div>
+            } @else {
+              <div class="vela-pm-cards">
+                @for (var item in PluginItems; key: item.Key) {
+                  <div class="vela-pm-card">
+                    <div class="vela-pm-avatar" class:vela-pm-avatar-idle={!item.Row.IsOk}>
+                      <text class="vela-pm-avatar-initial">{item.Row.Initial}</text>
+                    </div>
+
+                    <div class="vela-pm-card-main">
+                      <div class="vela-pm-card-row1">
+                        <text class="vela-pm-name">{item.Row.DisplayName}</text>
+                        @if (!string.IsNullOrEmpty(item.Row.Version)) {
+                          <text class="vela-pm-version">{item.Row.Version}</text>
+                        }
+                        @if (item.Row.HasHostMode) {
+                          <ArcTooltip Text={item.Row.HostModeTip} Placement={OverlayPlacement.Top}>
+                            <div class="vela-pm-tag">
+                              <text class="vela-pm-tag-text">{item.Row.HostModeText}</text>
+                            </div>
+                          </ArcTooltip>
+                        }
+                        @if (item.Row.IsDevelopment) {
+                          <div class="vela-pm-tag">
+                            <text class="vela-pm-tag-text vela-pm-tag-mono vela-pm-tag-warn">DEV</text>
+                          </div>
+                        }
+                        @if (item.Row.HasTerminalGrant) {
+                          <ArcTooltip Text={item.Row.GrantBadgeTip} Placement={OverlayPlacement.Top}>
+                            <div class="vela-pm-tag">
+                              <text class="vela-pm-tag-text vela-pm-tag-warn">{item.Row.GrantBadgeText}</text>
+                            </div>
+                          </ArcTooltip>
+                        }
+                      </div>
+
+                      <div class="vela-pm-card-row2">
+                        <span class="vela-pm-dot"
+                              class:vela-pm-dot-ok={item.Row.IsOk}
+                              class:vela-pm-dot-warn={item.Row.IsWarn}
+                              class:vela-pm-dot-err={item.Row.IsErr}
+                              class:vela-pm-dot-idle={item.Row.IsIdle} />
+                        <text class="vela-pm-status-text"
+                              class:vela-pm-warn={item.Row.IsWarn}
+                              class:vela-pm-err={item.Row.IsErr}>{item.Row.StatusText}</text>
+                        <text class="vela-pm-sep">·</text>
+                        <text class="vela-pm-meta-mono">{item.Row.Id}</text>
+                        @if (item.Row.HasAuthor) {
+                          <text class="vela-pm-sep">·</text>
+                          <text class="vela-pm-meta-muted">{item.Row.AuthorText}</text>
+                        }
+                      </div>
+
+                      @if (item.Row.HasPluginStatus) {
+                        <div class="vela-pm-plugin-status">
+                          <ArcTooltip Text={item.Row.PluginStatusText} Placement={OverlayPlacement.Top}>
+                            <text class="vela-pm-pstatus-text"
+                                  class:vela-pm-warn={item.Row.IsPluginStatusWarning}
+                                  class:vela-pm-err={item.Row.IsPluginStatusError}
+                                  class:vela-pm-stale={item.Row.IsPluginStatusStale}>{item.Row.PluginStatusText}</text>
+                          </ArcTooltip>
+                          @if (item.Row.HasPluginStatusAction) {
+                            <ArcButton Text={item.Row.PluginStatusActionText}
+                                       Size={ArcControlSize.Small}
+                                       Variant={ArcButtonVariant.Outline}
+                                       Disabled={!item.Row.CanRunPluginStatusAction || IsPackageBusy}
+                                       OnClick={() => HandlePluginStatusAction(item.Row)} />
+                          }
+                        </div>
+                      }
+
+                      @if (item.Row.HasPublisher) {
+                        <ArcTooltip Text={item.Row.PublisherFingerprint ?? ""} Placement={OverlayPlacement.Top}>
+                          <div class="vela-pm-pub-row">
+                            <div class="vela-pm-pub-icon">
+                              <LucideIcon IconKey="Icon.shield" Size={11d} />
+                            </div>
+                            <text class="vela-pm-pub-text">{item.Row.PublisherShortText}</text>
+                          </div>
+                        </ArcTooltip>
+                      }
+
+                      @if (!string.IsNullOrEmpty(item.Row.Error)) {
+                        <div class="vela-pm-diag-row">
+                          <div class="vela-pm-diag-icon vela-pm-err">
+                            <LucideIcon IconKey="Icon.circle-alert" Size={12d} />
+                          </div>
+                          <text class="vela-pm-err-text">{item.Row.Error}</text>
+                        </div>
+                      }
+
+                      @if (item.Row.IsUpdateBlocked) {
+                        <ArcTooltip Text={item.Row.UpdateBlocker ?? ""} Placement={OverlayPlacement.Top}>
+                          <div class="vela-pm-diag-row">
+                            <div class="vela-pm-diag-icon vela-pm-warn">
+                              <LucideIcon IconKey="Icon.triangle-alert" Size={12d} />
+                            </div>
+                            <text class="vela-pm-warn-text">{item.Row.UpdateBlockedText}</text>
+                          </div>
+                        </ArcTooltip>
+                      }
+                    </div>
+
+                    <div class="vela-pm-card-actions">
+                      @if (item.Row.CanUpdate) {
+                        <ArcButton Text={item.Row.UpdateText}
+                                   Icon={ArcIconName.Download}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Primary}
+                                   Disabled={IsPackageBusy}
+                                   OnClick={() => HandleUpdateRow(item.Row)} />
+                      }
+                      @if (item.Row.HasTerminalGrant) {
+                        <ArcButton Text={item.Row.RevokeText}
+                                   Icon={ArcIconName.Lock}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Outline}
+                                   Disabled={IsPackageBusy}
+                                   OnClick={() => HandleRevoke(item.Row)} />
+                      }
+                      @if (item.Row.CanViewLog) {
+                        <ArcButton Text={item.Row.ViewLogText}
+                                   Icon={ArcIconName.FileText}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Outline}
+                                   OnClick={() => HandleViewLog(item.Row)} />
+                      }
+                      @if (item.Row.CanToggle) {
+                        <ArcButton Text={item.Row.ToggleText}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Outline}
+                                   Disabled={IsPackageBusy}
+                                   OnClick={() => HandleToggle(item.Row)} />
+                      }
+                      @if (item.Row.CanUninstall) {
+                        <ArcButton Text={item.Row.UninstallText}
+                                   Icon={ArcIconName.Trash2}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Danger}
+                                   Disabled={IsPackageBusy}
+                                   OnClick={() => HandleUninstall(item.Row)} />
+                      }
+                      @if (item.Row.CanReload) {
+                        <ArcButton Text={item.Row.ReloadText}
+                                   Size={ArcControlSize.Small}
+                                   Variant={ArcButtonVariant.Outline}
+                                   Disabled={IsPackageBusy}
+                                   OnClick={() => HandleReload(item.Row)} />
+                      }
+                      @if (item.Row.CanToggleNotifications) {
+                        <ArcTooltip Text={item.Row.NotificationsToggleTip} Placement={OverlayPlacement.Top}>
+                          <ArcButton Text={item.Row.NotificationsToggleText}
+                                     Icon={ArcIconName.Bell}
+                                     Size={ArcControlSize.Small}
+                                     Variant={ArcButtonVariant.Outline}
+                                     OnClick={() => HandleToggleNotifications(item.Row)} />
+                        </ArcTooltip>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </scroll-view>
+        </div>
+      } @else {
+        <div class="vela-pm-market-pane">
+          <div class="vela-pm-market-toolbar">
+            <div class="vela-pm-filter-grow">
+              <ArcInput Value={MarketQuery}
+                        Placeholder={MarketSearchHint}
+                        PrefixIcon={ArcIconName.Search}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleMarketQueryChanged}
+                        OnSubmit={HandleMarketSearchSubmit} />
+            </div>
+            <div class="vela-pm-market-sort-box">
+              <VelaStringSelect Options={MarketSortOptions}
+                                Value={MarketSortIndexText}
+                                Size={ArcControlSize.Small}
+                                OnChange={HandleMarketSortSelect} />
+            </div>
+            <ArcButton Text={MarketSearchLabel}
+                       Size={ArcControlSize.Small}
+                       Variant={ArcButtonVariant.Outline}
+                       Disabled={!CanBrowseMarket || MarketIsLoading}
+                       OnClick={HandleMarketSearch} />
+          </div>
+
+          <div class="vela-pm-market-split">
+            <div class="vela-pm-market-left">
+              <scroll-view class="vela-pm-scroll">
+                @if (MarketIsLoading) {
+                  <div class="vela-pm-empty-wrap">
+                    <CircularProgressRing IsIndeterminate={true} Size={24d} StrokeThickness={2.5d} />
+                  </div>
+                } @else if (!string.IsNullOrEmpty(MarketSearchError)) {
+                  <div class="vela-pm-market-error">
+                    <text class="vela-pm-err-text">{MarketSearchError}</text>
+                    <ArcButton Text={MarketRetryLabel}
+                               Size={ArcControlSize.Small}
+                               Variant={ArcButtonVariant.Outline}
+                               OnClick={HandleMarketRetry} />
+                  </div>
+                } @else if (MarketIsEmpty) {
+                  <div class="vela-pm-empty-wrap">
+                    <text class="vela-pm-empty-text">{MarketEmptyText}</text>
+                  </div>
+                } @else {
+                  <div class="vela-pm-market-list">
+                    @for (var entry in MarketEntryItems; key: entry.Key) {
+                      <button class="vela-pm-market-item"
+                              class:vela-pm-market-item-selected={entry.IsSelected}
+                              tabindex="0"
+                              onClick={() => HandleMarketSelect(entry.Entry)}>
+                        <text class="vela-pm-market-item-title">{entry.Entry.DisplayName}</text>
+                        @if (!string.IsNullOrEmpty(entry.Entry.Summary)) {
+                          <text class="vela-pm-market-item-summary">{entry.Entry.Summary}</text>
+                        }
+                        <div class="vela-pm-market-item-meta">
+                          <text class="vela-pm-meta-muted">{entry.Entry.Author ?? ""}</text>
+                          <text class="vela-pm-meta-mono">{entry.Entry.LatestVersion ?? ""}</text>
+                        </div>
+                      </button>
+                    }
+                  </div>
+                }
+              </scroll-view>
+
+              <div class="vela-pm-market-pager">
+                <ArcButton Text={MarketPreviousLabel}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Outline}
+                           Disabled={!MarketCanPrevious}
+                           OnClick={HandleMarketPrevious} />
+                <text class="vela-pm-market-page-text">{MarketPageText}</text>
+                <ArcButton Text={MarketNextLabel}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Outline}
+                           Disabled={!MarketCanNext}
+                           OnClick={HandleMarketNext} />
+              </div>
+            </div>
+
+            <div class="vela-pm-market-divider" />
+
+            <div class="vela-pm-market-right">
+              @if (MarketIsLoadingDetail) {
+                <div class="vela-pm-empty-wrap">
+                  <CircularProgressRing IsIndeterminate={true} Size={24d} StrokeThickness={2.5d} />
+                </div>
+              } @else if (MarketShowDetailPlaceholder) {
+                <div class="vela-pm-empty-wrap">
+                  <text class="vela-pm-empty-text">{MarketSelectHint}</text>
+                </div>
+              } @else if (!string.IsNullOrEmpty(MarketDetailError)) {
+                <div class="vela-pm-market-error">
+                  <text class="vela-pm-err-text">{MarketDetailError}</text>
+                  <ArcButton Text={MarketRetryLabel}
+                             Size={ArcControlSize.Small}
+                             Variant={ArcButtonVariant.Outline}
+                             OnClick={HandleMarketRetryDetail} />
+                </div>
+              } @else if (MarketHasDetail) {
+                <scroll-view class="vela-pm-scroll">
+                  <div class="vela-pm-detail-card">
+                    <text class="vela-pm-detail-name">{MarketDetailDisplayName}</text>
+                    <text class="vela-pm-detail-id">{MarketDetailId}</text>
+                    @if (!string.IsNullOrEmpty(MarketDetailSummary)) {
+                      <text class="vela-pm-detail-summary">{MarketDetailSummary}</text>
+                    }
+                    <div class="vela-pm-detail-meta-row">
+                      @if (!string.IsNullOrEmpty(MarketVersionText)) {
+                        <text class="vela-pm-detail-meta">{MarketVersionText}</text>
+                      }
+                      @if (!string.IsNullOrEmpty(MarketSizeText)) {
+                        <text class="vela-pm-detail-meta">{MarketSizeText}</text>
+                      }
+                    </div>
+                    <text class="vela-pm-detail-meta">{MarketAuthorText}</text>
+                    <text class="vela-pm-detail-meta">{MarketLicenseText}</text>
+                    @if (!string.IsNullOrEmpty(MarketBlockerText)) {
+                      <div class="vela-pm-diag-row">
+                        <div class="vela-pm-diag-icon vela-pm-warn">
+                          <LucideIcon IconKey="Icon.triangle-alert" Size={12d} />
+                        </div>
+                        <text class="vela-pm-warn-text">{MarketBlockerText}</text>
+                      </div>
+                    }
+                    @if (!string.IsNullOrEmpty(MarketDescriptionText)) {
+                      <div class="vela-pm-detail-markdown">
+                        <ArcMarkdown Content={MarketDescriptionText} />
+                      </div>
+                    }
+                  </div>
+                </scroll-view>
+
+                <div class="vela-pm-detail-footer">
+                  @if (!string.IsNullOrEmpty(MarketStateText)) {
+                    <text class="vela-pm-detail-state">{MarketStateText}</text>
+                  }
+                  <div class="vela-pm-detail-btns">
+                    <ArcButton Text={MarketInstallLabel}
+                               Icon={ArcIconName.Download}
+                               Size={ArcControlSize.Small}
+                               Variant={ArcButtonVariant.Primary}
+                               Pill={true}
+                               Disabled={!MarketCanInstall || IsPackageBusy}
+                               OnClick={HandleMarketInstall} />
+                    <ArcButton Text={MarketOpenWebLabel}
+                               Icon={ArcIconName.ExternalLink}
+                               Size={ArcControlSize.Small}
+                               Variant={ArcButtonVariant.Outline}
+                               OnClick={HandleMarketOpenWeb} />
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (ShowFooter) {
+        <div class="vela-pm-footer">
+          @if (IsStoreDownloading) {
+            <div class="vela-pm-transfer">
+              <div class="vela-pm-transfer-top">
+                <div class="vela-pm-transfer-icon">
+                  <LucideIcon IconKey="Icon.download" Size={16d} />
+                </div>
+                <div class="vela-pm-transfer-titles">
+                  <text class="vela-pm-transfer-title">{TransferTitleText}</text>
+                  @if (!string.IsNullOrEmpty(TransferVersionText)) {
+                    <text class="vela-pm-meta-muted">{TransferVersionText}</text>
+                  }
+                </div>
+                @if (!string.IsNullOrEmpty(TransferPercentText)) {
+                  <text class="vela-pm-pct">{TransferPercentText}</text>
+                }
+                <ArcButton Text={CancelDownloadLabel}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Outline}
+                           OnClick={HandleCancelDownload} />
+              </div>
+              <ArcProgress Value={DownloadProgress} Indeterminate={!HasDownloadProgress} Size={ArcControlSize.Small} />
+              <div class="vela-pm-transfer-meta">
+                <text class="vela-pm-meta">{TransferSizeText}</text>
+                @if (!string.IsNullOrEmpty(TransferSpeedText)) {
+                  <text class="vela-pm-meta">{TransferSpeedText}</text>
+                }
+                @if (!string.IsNullOrEmpty(TransferEtaText)) {
+                  <text class="vela-pm-meta">{TransferEtaText}</text>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="vela-pm-notice-row">
+              @if (IsPackageBusy) {
+                <CircularProgressRing IsIndeterminate={true} Size={16d} StrokeThickness={2d} />
+              } @else if (IsNoticeError) {
+                <div class="vela-pm-diag-icon vela-pm-err">
+                  <LucideIcon IconKey="Icon.circle-alert" Size={14d} />
+                </div>
+              }
+              <div class="vela-pm-notice-texts">
+                @if (!string.IsNullOrEmpty(NoticeText)) {
+                  <text class="vela-pm-notice" class:vela-pm-err={IsNoticeError}>{NoticeText}</text>
+                }
+                @if (!string.IsNullOrEmpty(StoreOperationNoticeText)) {
+                  <text class="vela-pm-notice">{StoreOperationNoticeText}</text>
+                }
+              </div>
+              @if (!string.IsNullOrEmpty(NoticeText)) {
+                <ArcTooltip Text={DismissNoticeText} Placement={OverlayPlacement.Left}>
+                  <button class="vela-pm-tb-action" tabindex="0" onClick={HandleDismissNotice}>
+                    <LucideIcon IconKey="Icon.x" Size={11d} />
+                  </button>
+                </ArcTooltip>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-pm-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-pm-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-width: 0px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-pm-tb-action-disabled {
+  opacity: 0.45;
+}
+
+.vela-pm-security-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 9px 14px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-pm-security-icon {
+  display: flex;
+  align-items: center;
+  margin: 1px 0px 0px 0px;
+  color: {token.Warning};
+  flex-shrink: 0;
+}
+
+.vela-pm-security-text {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-pm-tabs-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0px 14px;
+  gap: 6px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-pm-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0px 10px;
+  border-width: 0px;
+  background: transparent;
+  color: {token.TextSecondary};
+
+  &:hover {
+    color: {token.Foreground};
+  }
+}
+
+.vela-pm-tab-active {
+  color: {token.Accent};
+
+  &:hover {
+    color: {token.Accent};
+  }
+}
+
+.vela-pm-tab-label {
+  margin: 8px 0px 6px 0px;
+  font-size: 12px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-pm-tab-label-active {
+  color: {token.Accent};
+}
+
+.vela-pm-tab-indicator {
+  width: 100%;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.vela-pm-tab-indicator-active {
+  background: {token.Accent};
+}
+
+.vela-pm-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-pm-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 10px 20px 0px 14px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.vela-pm-filter-box {
+  width: 240px;
+  flex-shrink: 0;
+}
+
+.vela-pm-filter-grow {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-pm-summary {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-pm-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  gap: 10px;
+  padding: 36px 20px;
+}
+
+.vela-pm-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+}
+
+.vela-pm-empty-text {
+  font-size: 12px;
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.vela-pm-cards {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 20px 14px 14px;
+  gap: 8px;
+}
+
+.vela-pm-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  gap: 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+
+  &:hover {
+    border-color: {token.BorderStrong};
+  }
+}
+
+.vela-pm-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+  flex-shrink: 0;
+
+  &.vela-pm-avatar-idle {
+    background: {token.SurfaceMuted};
+    color: {token.TextMuted};
+  }
+}
+
+.vela-pm-avatar-initial {
+  font-size: 14px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-pm-card-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-pm-card-row1,
+.vela-pm-card-row2,
+.vela-pm-plugin-status,
+.vela-pm-pub-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-pm-name {
+  font-size: 13px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-pm-version {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: {token.SurfaceMuted};
+}
+
+.vela-pm-tag-text {
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-pm-tag-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+}
+
+.vela-pm-tag-warn {
+  color: {token.Warning};
+}
+
+.vela-pm-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-pm-dot-ok {
+  background: {token.Success};
+}
+
+.vela-pm-dot-warn {
+  background: {token.Warning};
+}
+
+.vela-pm-dot-err {
+  background: {token.Danger};
+}
+
+.vela-pm-dot-idle {
+  background: {token.TextMuted};
+}
+
+.vela-pm-status-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-pm-warn { color: {token.Warning}; }
+  &.vela-pm-err { color: {token.Danger}; }
+}
+
+.vela-pm-sep {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-meta-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-meta-muted {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-meta {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-pm-pub-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-pm-pub-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-pstatus-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-pm-warn { color: {token.Warning}; }
+  &.vela-pm-err { color: {token.Danger}; }
+  &.vela-pm-stale { color: {token.TextMuted}; }
+}
+
+.vela-pm-diag-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0px 0px 0px;
+}
+
+.vela-pm-diag-icon {
+  display: flex;
+  align-items: center;
+  margin: 1px 0px 0px 0px;
+  flex-shrink: 0;
+
+  &.vela-pm-warn { color: {token.Warning}; }
+  &.vela-pm-err { color: {token.Danger}; }
+}
+
+.vela-pm-err-text {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-pm-warn-text {
+  flex-grow: 1;
+  min-width: 0px;
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.Warning};
+}
+
+.vela-pm-card-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 390px;
+  flex-shrink: 0;
+}
+
+.vela-pm-market-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 10px 14px;
+  gap: 10px;
+}
+
+.vela-pm-market-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vela-pm-market-sort-box {
+  width: 136px;
+  flex-shrink: 0;
+}
+
+.vela-pm-market-split {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-pm-market-left {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 2;
+  flex-basis: 0px;
+  min-width: 220px;
+  min-height: 0px;
+  padding: 0px 10px 0px 0px;
+}
+
+.vela-pm-market-divider {
+  width: 1px;
+  background: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-pm-market-right {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 3;
+  flex-basis: 0px;
+  min-width: 260px;
+  min-height: 0px;
+  padding: 0px 0px 0px 14px;
+}
+
+.vela-pm-market-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  flex-grow: 1;
+}
+
+.vela-pm-market-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-pm-market-item {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 5px;
+  background: transparent;
+  border-width: 1px;
+  border-color: transparent;
+  border-radius: 4px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-pm-market-item-selected {
+    background: {token.AccentSubtle};
+    border-color: {token.Accent};
+  }
+}
+
+.vela-pm-market-item-title {
+  font-size: 14px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-pm-market-item-summary {
+  font-size: 12px;
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-pm-market-item-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-pm-market-pager {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0px 0px 0px;
+  flex-shrink: 0;
+}
+
+.vela-pm-market-page-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-pm-detail-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 8px 10px 0px;
+  gap: 8px;
+}
+
+.vela-pm-detail-name {
+  font-size: 20px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-pm-detail-id {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: {token.TextMuted};
+}
+
+.vela-pm-detail-summary {
+  font-size: 12px;
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-pm-detail-meta-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vela-pm-detail-meta {
+  font-size: 12px;
+  color: {token.TextSecondary};
+}
+
+.vela-pm-detail-markdown {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0px 0px 0px;
+}
+
+.vela-pm-detail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 0px 0px 0px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-pm-detail-state {
+  font-size: 12px;
+  color: {token.TextSecondary};
+}
+
+.vela-pm-detail-btns {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-pm-footer {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-pm-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vela-pm-transfer-top,
+.vela-pm-notice-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-pm-transfer-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-pm-transfer-titles {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 8px;
+}
+
+.vela-pm-transfer-title {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-pm-transfer-meta {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.vela-pm-pct {
+  font-size: 12px;
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-pm-notice-texts {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 3px;
+}
+
+.vela-pm-notice {
+  font-size: 11px;
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+
+  &.vela-pm-err {
+    color: {token.Danger};
+  }
+}
+</style>

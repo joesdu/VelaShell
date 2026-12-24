@@ -7,6 +7,8 @@
     <AssemblyTitle>VelaShell Plugin Host</AssemblyTitle>
     <Description>VelaShell 隔离插件宿主进程:经命名管道 RPC 连接主程序,在可收集 ALC 中装载并运行单个插件。</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- WowUI.Compiler 为 .wowui 组件生成的 public 成员不带 XML 注释;保留 GenerateDocumentationFile 以维持 IDE0005 校验。 -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <!-- 只依赖 SDK 契约,严禁引用任何 VelaShell.* 主程序工程(设计稿 02 §2 依赖纪律)。 -->
   </PropertyGroup>
 
@@ -34,11 +36,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 隔离插件的完整 UI:本进程内建 Avalonia(与宿主同版,由 CPM 钉住)。
-         插件程序集的 Avalonia 引用经 ALC 回落到本进程这套,保证类型同一。 -->
-    <PackageReference Include="Avalonia" />
-    <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <!-- 隔离插件的完整 UI:本进程内建 WowUI + ArcDesign(与宿主同版,由 CPM 钉住)。
+         插件程序集的 WowUI 引用经 ALC 回落到本进程这套,保证类型同一。 -->
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.Compiler" />
+    <PackageReference Include="WowUI.Lucide.Icons" />
   </ItemGroup>
 
 </Project>

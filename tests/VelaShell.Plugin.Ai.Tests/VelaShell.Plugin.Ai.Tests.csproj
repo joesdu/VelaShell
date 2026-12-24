@@ -5,13 +5,24 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 面板是完整 Avalonia 控件:headless 会话里真装载一次 XAML,
-         Popup/资源引用这类"编译得过、运行才炸"的问题才拦得住。 -->
-    <PackageReference Include="Avalonia.Headless" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
-    <!-- 输入框是 AvaloniaEdit,而插件只在编译期引用它(运行时按 ALC 规则回落到装载方那份)。
-         测试宿主在这里就扮演"装载方":不摆这一条,面板一构造就是 FileNotFoundException。 -->
-    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <!-- WowUI + ArcDesign + headless desktop host: plugins reference WowUI compile-time only;
+         the test project supplies the runtime assemblies just like the host process. -->
+    <PackageReference Include="WowUI.Core" />
+    <PackageReference Include="WowUI.Controls" />
+    <PackageReference Include="WowUI.Style" />
+    <PackageReference Include="WowUI.Layout" />
+    <PackageReference Include="WowUI.Reactive" />
+    <PackageReference Include="WowUI.Rendering.Abstractions" />
+    <PackageReference Include="WowUI.Platform.Abstractions" />
+    <PackageReference Include="WowUI.Platform.Desktop" />
+    <PackageReference Include="WowUI.Hosting" />
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.Lucide.Icons" />
+    <PackageReference Include="WowUI.Compiler">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -29,13 +40,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\VelaShell.Tests\TestSupport\HeadlessUi.cs" Link="TestSupport\HeadlessUi.cs" />
     <Compile Include="../VelaShell.Infrastructure.Tests/Plugins/WorkerTestContext.cs" Link="TestSupport/WorkerTestContext.cs" />
-    <!-- 被测插件(Agent 工具箱/配置存储为纯逻辑,不触碰 Avalonia 类型)。 -->
     <ProjectReference Include="..\..\plugins\VelaShell.Plugin.Ai\VelaShell.Plugin.Ai.csproj" />
     <ProjectReference Include="..\..\src\VelaShell.AgentCore\VelaShell.AgentCore.csproj" />
     <ProjectReference Include="..\VelaShell.Plugin.Ai.StdioFixture\VelaShell.Plugin.Ai.StdioFixture.csproj" />
-    <!-- SDK 测试替身:与全仓一致走 nuget.org 上的正式包。 -->
     <PackageReference Include="VelaShell.PluginSdk.Testing" />
     <ProjectReference Include="..\..\src\VelaShell.Infrastructure\VelaShell.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\VelaShell.PluginHost\VelaShell.PluginHost.csproj" />

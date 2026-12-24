@@ -631,7 +631,7 @@ public sealed class Loc(string locale)
         ["CommandStop"] = ["Stop", "停止", "停止", "停止", "중지"],
         ["CommandStopping"] = ["Stopping", "正在停止", "正在停止", "停止中", "중지 중"],
         ["CommandStopFailed"] = ["Could not stop the task.", "停止任务失败。", "停止任務失敗。", "タスクを停止できませんでした。", "작업을 중지하지 못했습니다."],
-        // 代码块头部两个按钮的提示(LiveMarkdown 模板自带的文案是写死英文,这里覆盖)
+        // 代码块头部两个按钮的提示
         ["Copy"] = ["Copy", "复制", "複製", "コピー", "복사"],
         ["ToggleWrap"] = ["Toggle wrap", "切换自动换行", "切換自動換行", "折り返しの切替", "줄바꿈 전환"],
         ["Error"] = ["Error", "错误", "錯誤", "エラー", "오류"],

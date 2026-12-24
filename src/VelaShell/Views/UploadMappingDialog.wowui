@@ -1,0 +1,333 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<object>
+@stylekey "UploadMappingDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component UploadMappingDialog() {
+  return (
+    <div class="vela-um-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-um-header">
+        <div class="vela-um-header-drag" onPointerDown={BeginHeaderDrag}>
+          <text class="vela-um-title">{Loc("Sftp_UploadMappingBindTitle")}</text>
+        </div>
+        <button class="vela-um-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-um-panes">
+        <div class="vela-um-pane">
+          <text class="vela-um-pane-title">{Loc("Sftp_UploadMappingRemote")}</text>
+          <div class="vela-um-path-row">
+            <div class="vela-um-path-input">
+              <ArcInput Value={RemoteInputPath}
+                        Disabled={!CanBrowse}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleRemoteInputChange}
+                        OnSubmit={HandleRemoteOpenSubmit} />
+            </div>
+            <ArcButton Text={Loc("Sftp_UploadMappingOpen")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleRemoteOpen} />
+          </div>
+          <div class="vela-um-toolbar">
+            <ArcButton Text={Loc("Sftp_UploadMappingParent")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleRemoteParent} />
+            <ArcButton Text={Loc("Refresh")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleRemoteRefresh} />
+            @if (RemoteIsBusy) {
+              <CircularProgressRing Size={14d} IsIndeterminate={true} />
+            }
+          </div>
+          <div class="vela-um-list-box">
+            <scroll-view class="vela-um-scroll">
+              <div class="vela-um-list">
+                @for (var item in RemoteEntries; key: item.FullPath) {
+                  <button class="vela-um-row"
+                          class:vela-um-row-selected={item.IsSelected}
+                          state:disabled={!CanBrowse}
+                          onClick={() => HandleRemoteSelect(item.FullPath)}
+                          onDoubleClick={() => HandleRemoteEnter(item.FullPath)}>
+                    <div class="vela-um-folder-icon">
+                      <LucideIcon IconKey="Icon.folder" Size={14d} />
+                    </div>
+                    <text class="vela-um-row-name">{item.Name}</text>
+                  </button>
+                }
+              </div>
+            </scroll-view>
+          </div>
+          <text class="vela-um-selected">{RemoteSelectedPath}</text>
+          @if (!string.IsNullOrEmpty(RemoteError)) {
+            <text class="vela-um-error">{RemoteError}</text>
+          }
+        </div>
+
+        <div class="vela-um-pane">
+          <text class="vela-um-pane-title">{Loc("Sftp_UploadMappingLocal")}</text>
+          <div class="vela-um-path-row">
+            <div class="vela-um-path-input">
+              <ArcInput Value={LocalInputPath}
+                        Disabled={!CanBrowse}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleLocalInputChange}
+                        OnSubmit={HandleLocalOpenSubmit} />
+            </div>
+            <ArcButton Text={Loc("Sftp_UploadMappingChoose")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleChooseLocalDirectory} />
+          </div>
+          <div class="vela-um-toolbar">
+            <ArcButton Text={Loc("Sftp_UploadMappingParent")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleLocalParent} />
+            <ArcButton Text={Loc("Refresh")}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       Disabled={!CanBrowse}
+                       OnClick={HandleLocalRefresh} />
+            @if (LocalIsBusy) {
+              <CircularProgressRing Size={14d} IsIndeterminate={true} />
+            }
+          </div>
+          <div class="vela-um-list-box">
+            <scroll-view class="vela-um-scroll">
+              <div class="vela-um-list">
+                @for (var item in LocalEntries; key: item.FullPath) {
+                  <button class="vela-um-row"
+                          class:vela-um-row-selected={item.IsSelected}
+                          state:disabled={!CanBrowse}
+                          onClick={() => HandleLocalSelect(item.FullPath)}
+                          onDoubleClick={() => HandleLocalEnter(item.FullPath)}>
+                    <div class="vela-um-folder-icon">
+                      <LucideIcon IconKey="Icon.folder" Size={14d} />
+                    </div>
+                    <text class="vela-um-row-name">{item.Name}</text>
+                  </button>
+                }
+              </div>
+            </scroll-view>
+          </div>
+          <text class="vela-um-selected">{LocalSelectedPath}</text>
+          @if (!string.IsNullOrEmpty(LocalError)) {
+            <text class="vela-um-error">{LocalError}</text>
+          }
+        </div>
+      </div>
+
+      <div class="vela-um-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={Loc("Save")}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Disabled={!CanSaveNow}
+                   OnClick={HandleSave} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-um-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-um-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-um-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-um-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-um-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-um-panes {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+  padding: 16px 20px;
+  gap: 16px;
+}
+
+.vela-um-pane {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  gap: 8px;
+}
+
+.vela-um-pane-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-um-path-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-um-path-input {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-um-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-um-list-box {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  background: {token.Background};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  overflow: hidden;
+}
+
+.vela-um-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-um-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 2px;
+}
+
+.vela-um-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-um-row-selected {
+  background: {token.AccentSubtle};
+}
+
+.vela-um-folder-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.vela-um-row-name {
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.vela-um-selected {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.vela-um-error {
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.vela-um-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

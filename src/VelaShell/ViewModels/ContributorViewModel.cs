@@ -1,19 +1,16 @@
-using Avalonia.Media.Imaging;
 using ReactiveUI;
+using VelaShell.Services;
+using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.ViewModels;
 
 /// <summary>
-/// 关于页贡献者条目(设计 kGwqX,仅保留头像与名称):
-/// 头像从 GitHub 异步拉取,离线/失败时回退为首字母圆形占位;点击跳转 GitHub 主页。
+/// 关于页贡献者条目(仅保留头像与名称):
+/// 头像从 GitHub 异步拉取并解码为 <see cref="DecodedImage" />,离线/失败时回退为首字母圆形占位;点击跳转 GitHub 主页。
 /// </summary>
 public sealed class ContributorViewModel(string handle) : ReactiveObject
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
-
-    // 失败退避(进程内共享):GitHub 不可达时,每次打开设置都重试只会对注定失败的
-    // 网络反复发起连接,在调试器里刷一屏已被捕获的 IOException。失败后 5 分钟内
-    // 不再自动重试;期间用户若配好代理,退避到期后重开设置即可恢复加载。
     private static readonly TimeSpan RetryBackoff = TimeSpan.FromMinutes(5);
     private static DateTime _lastFailureUtc = DateTime.MinValue;
 
@@ -29,8 +26,11 @@ public sealed class ContributorViewModel(string handle) : ReactiveObject
     /// <summary>头像加载失败时的首字母占位。</summary>
     public string Initial => Handle.Length > 0 ? Handle[..1].ToUpperInvariant() : "?";
 
+    /// <summary>头像在宿主图片注册表中的稳定键。</summary>
+    public ImageKey AvatarKey { get; } = ImageKey.FromUri($"velashell://contributor/{handle}");
+
     /// <summary>异步拉取到的 GitHub 头像;加载完成前为 <c>null</c>(此时显示首字母占位)。</summary>
-    public Bitmap? Avatar
+    public DecodedImage? Avatar
     {
         get;
         private set
@@ -53,12 +53,18 @@ public sealed class ContributorViewModel(string handle) : ReactiveObject
         try
         {
             byte[] bytes = await Http.GetByteArrayAsync($"https://avatars.githubusercontent.com/{Handle}?s=72");
-            using var stream = new MemoryStream(bytes);
-            Avatar = new(stream);
+            if (SimdCodecsImageDecoder.Default.TryDecode(bytes, out DecodedImage? decoded, premultiplyAlpha: true)
+                && decoded is not null)
+            {
+                VelaUiDispatcher.Post(() =>
+                {
+                    VelaUiHost.MainPipeline?.Images.Register(AvatarKey, decoded);
+                    Avatar = decoded;
+                });
+            }
         }
         catch
         {
-            // 离线或 GitHub 不可达:保留首字母占位,不影响关于页其余内容;记退避起点。
             _lastFailureUtc = DateTime.UtcNow;
         }
     }

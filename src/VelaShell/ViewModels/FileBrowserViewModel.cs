@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using Avalonia.Controls;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
@@ -10,6 +8,7 @@ using VelaShell.Core.Sftp;
 using VelaShell.Core.Ssh;
 using VelaShell.PluginSdk.Protocols;
 using VelaShell.Services;
+using WowUI.Style;
 
 namespace VelaShell.ViewModels;
 
@@ -52,10 +51,10 @@ public partial class FileBrowserViewModel : ReactiveObject
     public const double MinModifiedWidth = 110;
 
     /// <summary>列间拖拽条的宽度;所属列隐藏时随之塌缩为 0。</summary>
-    private static readonly GridLength SplitterWidth = new(6);
+    private const double SplitterWidth = 6d;
 
     /// <summary>列隐藏时的塌缩宽度。</summary>
-    private static readonly GridLength CollapsedWidth = new(0);
+    private const double CollapsedWidth = 0d;
 
     /// <summary>
     /// 隐藏文件过滤与排序之前的原始目录列举;可见的
@@ -170,7 +169,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     public string ServerDisplayName { get; init; } = string.Empty;
 
     /// <summary>该连接的稳定标识色(与标签页色条同色,见 ConnectionAccent)。</summary>
-    public Avalonia.Media.IBrush? AccentBrush { get; init; }
+    public ColorRgba? AccentBrush { get; init; }
 
     /// <summary>
     /// 是否已成功加载过至少一次目录列表。宿主用它区分"切回缓存面板 → 静默刷新"
@@ -510,7 +509,7 @@ public partial class FileBrowserViewModel : ReactiveObject
         // ErrorMessage 是绑定到界面的属性,必须回 UI 线程改。
         if (_followHintShown)
         {
-            Dispatcher.UIThread.Post(ClearFollowHint);
+            VelaUiDispatcher.Post(ClearFollowHint);
         }
         if (FollowTerminal)
         {
@@ -521,7 +520,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     private void SyncToTerminalPath(string path)
     {
         // OSC 7 事件源自终端 feed 线程;导航须在 UI 线程。目录相同则不折腾。
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             if (_sessionId != Guid.Empty && !string.Equals(path, CurrentPath, StringComparison.Ordinal))
             {
@@ -838,14 +837,14 @@ public partial class FileBrowserViewModel : ReactiveObject
     }
 
     /// <summary>“名称”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength NameColumnWidth
+    public double NameColumnWidth
     {
         get;
         set => this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinNameWidth));
-    } = new(280);
+    } = 280d;
 
     /// <summary>“大小”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength SizeColumnWidth
+    public double SizeColumnWidth
     {
         get;
         set
@@ -853,10 +852,10 @@ public partial class FileBrowserViewModel : ReactiveObject
             this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinSizeWidth));
             this.RaisePropertyChanged(nameof(SizeGridWidth));
         }
-    } = new(100);
+    } = 100d;
 
     /// <summary>“权限”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength PermissionsColumnWidth
+    public double PermissionsColumnWidth
     {
         get;
         set
@@ -864,10 +863,10 @@ public partial class FileBrowserViewModel : ReactiveObject
             this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinPermissionsWidth));
             this.RaisePropertyChanged(nameof(PermissionsGridWidth));
         }
-    } = new(110);
+    } = 110d;
 
     /// <summary>“所有者”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength OwnerColumnWidth
+    public double OwnerColumnWidth
     {
         get;
         set
@@ -875,10 +874,10 @@ public partial class FileBrowserViewModel : ReactiveObject
             this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinOwnerWidth));
             this.RaisePropertyChanged(nameof(OwnerGridWidth));
         }
-    } = new(95);
+    } = 95d;
 
     /// <summary>“用户组”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength GroupColumnWidth
+    public double GroupColumnWidth
     {
         get;
         set
@@ -886,10 +885,10 @@ public partial class FileBrowserViewModel : ReactiveObject
             this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinGroupWidth));
             this.RaisePropertyChanged(nameof(GroupGridWidth));
         }
-    } = new(95);
+    } = 95d;
 
     /// <summary>“类型”列的用户可调宽度(有最小像素下限约束)。</summary>
-    public GridLength TypeColumnWidth
+    public double TypeColumnWidth
     {
         get;
         set
@@ -897,7 +896,7 @@ public partial class FileBrowserViewModel : ReactiveObject
             this.RaiseAndSetIfChanged(ref field, ClampColumnWidth(value, MinTypeWidth));
             this.RaisePropertyChanged(nameof(TypeGridWidth));
         }
-    } = new(100);
+    } = 100d;
 
     // —— 列显示开关(表头右键切换)——————————————————————————————
     // “文件名”列没有开关:它是行的标识,关掉就只剩一排没有主语的元数据。
@@ -1048,51 +1047,51 @@ public partial class FileBrowserViewModel : ReactiveObject
     // —— 表格几何:列关闭时宽度与拖拽条一并塌缩为 0,最小宽度同时放开(否则塌不到 0)——
 
     /// <summary>“大小”列在表格中的实际宽度。</summary>
-    public GridLength SizeGridWidth => ShowSizeColumn ? SizeColumnWidth : CollapsedWidth;
+    public double SizeGridWidth => ShowSizeColumn ? SizeColumnWidth : CollapsedWidth;
 
     /// <summary>“大小”列在表格中的最小宽度。</summary>
     public double SizeGridMinWidth => ShowSizeColumn ? MinSizeWidth : 0;
 
     /// <summary>“大小”列右侧拖拽条的宽度。</summary>
-    public GridLength SizeSplitterWidth => ShowSizeColumn ? SplitterWidth : CollapsedWidth;
+    public double SizeSplitterWidth => ShowSizeColumn ? SplitterWidth : CollapsedWidth;
 
     /// <summary>“权限”列在表格中的实际宽度。</summary>
-    public GridLength PermissionsGridWidth =>
+    public double PermissionsGridWidth =>
         ShowPermissionsColumn ? PermissionsColumnWidth : CollapsedWidth;
 
     /// <summary>“权限”列在表格中的最小宽度。</summary>
     public double PermissionsGridMinWidth => ShowPermissionsColumn ? MinPermissionsWidth : 0;
 
     /// <summary>“权限”列右侧拖拽条的宽度。</summary>
-    public GridLength PermissionsSplitterWidth =>
+    public double PermissionsSplitterWidth =>
         ShowPermissionsColumn ? SplitterWidth : CollapsedWidth;
 
     /// <summary>“所有者”列在表格中的实际宽度。</summary>
-    public GridLength OwnerGridWidth => ShowOwnerColumn ? OwnerColumnWidth : CollapsedWidth;
+    public double OwnerGridWidth => ShowOwnerColumn ? OwnerColumnWidth : CollapsedWidth;
 
     /// <summary>“所有者”列在表格中的最小宽度。</summary>
     public double OwnerGridMinWidth => ShowOwnerColumn ? MinOwnerWidth : 0;
 
     /// <summary>“所有者”列右侧拖拽条的宽度。</summary>
-    public GridLength OwnerSplitterWidth => ShowOwnerColumn ? SplitterWidth : CollapsedWidth;
+    public double OwnerSplitterWidth => ShowOwnerColumn ? SplitterWidth : CollapsedWidth;
 
     /// <summary>“用户组”列在表格中的实际宽度。</summary>
-    public GridLength GroupGridWidth => ShowGroupColumn ? GroupColumnWidth : CollapsedWidth;
+    public double GroupGridWidth => ShowGroupColumn ? GroupColumnWidth : CollapsedWidth;
 
     /// <summary>“用户组”列在表格中的最小宽度。</summary>
     public double GroupGridMinWidth => ShowGroupColumn ? MinGroupWidth : 0;
 
     /// <summary>“用户组”列右侧拖拽条的宽度。</summary>
-    public GridLength GroupSplitterWidth => ShowGroupColumn ? SplitterWidth : CollapsedWidth;
+    public double GroupSplitterWidth => ShowGroupColumn ? SplitterWidth : CollapsedWidth;
 
     /// <summary>“类型”列在表格中的实际宽度。</summary>
-    public GridLength TypeGridWidth => ShowTypeColumn ? TypeColumnWidth : CollapsedWidth;
+    public double TypeGridWidth => ShowTypeColumn ? TypeColumnWidth : CollapsedWidth;
 
     /// <summary>“类型”列在表格中的最小宽度。</summary>
     public double TypeGridMinWidth => ShowTypeColumn ? MinTypeWidth : 0;
 
     /// <summary>“类型”列右侧拖拽条的宽度。</summary>
-    public GridLength TypeSplitterWidth => ShowTypeColumn ? SplitterWidth : CollapsedWidth;
+    public double TypeSplitterWidth => ShowTypeColumn ? SplitterWidth : CollapsedWidth;
 
     /// <summary>加载遮罩是否应显示删除进度条。</summary>
     public bool IsDeleteProgressVisible
@@ -1189,7 +1188,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// <summary>删除选中的单个文件或目录(先弹确认)。</summary>
     public ReactiveCommand<RemoteFileInfoViewModel, RxVoid> DeleteItemCommand { get; }
 
-    /// <summary>「打开」:下载到临时副本后交给内置 AvaloniaEdit 编辑器(保存即上传)。</summary>
+    /// <summary>「打开」:下载到临时副本后交给内置编辑器(保存即上传)。</summary>
     public ReactiveCommand<RemoteFileInfoViewModel, RxVoid> OpenItemCommand { get; }
 
     /// <summary>「使用默认编辑器打开」:下载到 temp 交给设置里配置的编辑器,保存即上传。</summary>
@@ -1263,7 +1262,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// 由视图设置:打开本地路径选择器,返回用户选中的文件与文件夹(可混选、可多选)。
     /// <para>
     /// 用的是应用内的选择器而不是系统对话框:系统对话框在 Windows/Linux 上只能"要么选文件、
-    /// 要么选文件夹"(Avalonia 的 IStorageProvider 也只有 OpenFilePicker / OpenFolderPicker
+    /// 要么选文件夹"(平台原生文件对话框也只有 OpenFile / OpenFolder 两种模式
     /// 两个入口),这正是上传以前被迫拆成两个菜单项的原因。
     /// </para>
     /// </summary>
@@ -1383,7 +1382,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     public Func<string, Task>? OpenLocalFile { get; set; }
 
     /// <summary>
-    /// 由视图设置:打开内置 AvaloniaEdit 编辑器窗口。
+    /// 由视图设置:打开内置编辑器窗口。
     /// (文件, 本地临时路径, 上传回调) —— 编辑器在每次保存后调用此回调。
     /// </summary>
     public Func<
@@ -1422,7 +1421,7 @@ public partial class FileBrowserViewModel : ReactiveObject
     /// 按列键取该列当前的用户可调宽度(视图侧的拖拽与双击自适应用)。
     /// 末列“修改时间”吃 * 宽度、不可调,故不在此列。
     /// </summary>
-    public GridLength GetColumnWidth(string columnKey) =>
+    public double GetColumnWidth(string columnKey) =>
         columnKey switch
         {
             "size" => SizeColumnWidth,
@@ -1439,22 +1438,22 @@ public partial class FileBrowserViewModel : ReactiveObject
         switch (columnKey)
         {
             case "size":
-                SizeColumnWidth = new(pixels);
+                SizeColumnWidth = pixels;
                 break;
             case "permissions":
-                PermissionsColumnWidth = new(pixels);
+                PermissionsColumnWidth = pixels;
                 break;
             case "owner":
-                OwnerColumnWidth = new(pixels);
+                OwnerColumnWidth = pixels;
                 break;
             case "group":
-                GroupColumnWidth = new(pixels);
+                GroupColumnWidth = pixels;
                 break;
             case "type":
-                TypeColumnWidth = new(pixels);
+                TypeColumnWidth = pixels;
                 break;
             default:
-                NameColumnWidth = new(pixels);
+                NameColumnWidth = pixels;
                 break;
         }
     }
@@ -1485,12 +1484,8 @@ public partial class FileBrowserViewModel : ReactiveObject
             _ => MinNameWidth,
         };
 
-    private static GridLength ClampColumnWidth(GridLength value, double min)
-    {
-        // 仅支持像素值的用户可调列宽。
-        double px = value.IsAbsolute ? value.Value : min;
-        return new(Math.Max(min, px));
-    }
+    private static double ClampColumnWidth(double value, double min) =>
+        double.IsFinite(value) ? Math.Max(min, value) : min;
 
     private void RaiseColumnGeometryChanged(
         string widthName,
@@ -1938,14 +1933,18 @@ public partial class FileBrowserViewModel : ReactiveObject
                     // 写进副本旁边的状态标记:崩溃之后消息中心要说得出草稿是哪台机器上的哪个文件。
                     Server = QueueOrigin?.ServerName ?? (string.IsNullOrEmpty(ServerDisplayName) ? null : ServerDisplayName),
                     ProfileId = QueueOrigin?.ProfileId,
-                    OnError = message => Dispatcher.UIThread.Post(() => ErrorMessage = message),
+                    OnError = message => VelaUiDispatcher.Post(() => ErrorMessage = message),
 
                     // 下载与回传都经传输浮窗(进度、限速、可取消)。
                     // 下载由本方法(UI 线程)直接驱动;回传来自 watcher 线程,要切回 UI 线程。
                     DownloadAsync = (local, token) =>
                         RunTransferBatchAsync([new(TransferType.Download, local, remotePath)], token),
                     UploadAsync = (local, remote) =>
-                        Dispatcher.UIThread.InvokeAsync(() => UploadEditedFileAsync(local, remote)),
+                        VelaUiDispatcher.InvokeAsync(async () =>
+                        {
+                            await UploadEditedFileAsync(local, remote);
+                            return true;
+                        }),
                 },
                 ct
             );

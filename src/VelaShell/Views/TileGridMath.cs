@@ -1,28 +1,36 @@
-using Avalonia.Input;
+using VelaShell.Terminal.Emulation;
 
 namespace VelaShell.Views;
+
+/// <summary>平台无关的格子网格键盘导航方向。</summary>
+internal enum TileNavigationDirection
+{
+    None = 0,
+    Next,
+    Previous,
+    First,
+    Last,
+    Left,
+    Right,
+    Up,
+    Down,
+    PageUp,
+    PageDown
+}
 
 /// <summary>
 /// 图标视图(等尺寸格子从左到右、从上到下排)的纯几何:每行几格、哪些格子落在一段高度里、
 /// 一个矩形框中了哪些格子、方向键从哪一格走到哪一格。
-/// <para>
-/// 格子尺寸统一,所以一切都能由下标直接算出来,用不着去问已经实现出来的容器 ——
-/// 与 <see cref="MarqueeSelectionMath" /> 同一个理由:列表是虚拟化的,视口外的格子根本没有容器。
-/// 抽出来也是为了能脱离 UI 单测。
-/// </para>
 /// </summary>
 internal static class TileGridMath
 {
-    /// <summary>宽度 <paramref name="width" /> 里能并排放几格(至少一格:窗口再窄也得把东西排出来)。</summary>
-    /// <param name="width">可用宽度;非有限值时按一格算。</param>
-    /// <param name="tileWidth">格子宽度,必须为正。</param>
+    /// <summary>宽度 <paramref name="width" /> 里能并排放几格(至少一格)。</summary>
     public static int Columns(double width, double tileWidth)
     {
         if (tileWidth <= 0 || !double.IsFinite(width))
         {
             return 1;
         }
-        // 留一点容差:宽度正好是格宽的整数倍时,浮点误差不该让最后一格挤到下一行。
         return Math.Max(1, (int)Math.Floor((width + 0.001) / tileWidth));
     }
 
@@ -48,7 +56,7 @@ internal static class TileGridMath
 
     /// <summary>
     /// 内容坐标里的矩形(两角可任意顺序给出)碰到的格子下标,按下标升序。
-    /// 矩形整个落在格子区域之外(最后一列右边的空白、最后一行下面)时一项都不选。
+    /// 矩形整个落在格子区域之外时一项都不选。
     /// </summary>
     public static IReadOnlyList<int> IndicesInRect(
         double x1, double y1, double x2, double y2,
@@ -79,7 +87,6 @@ internal static class TileGridMath
                 int index = (row * columns) + column;
                 if (index >= count)
                 {
-                    // 最后一行没排满:这一行再往右已经没有格子了。
                     break;
                 }
                 hits.Add(index);
@@ -88,13 +95,24 @@ internal static class TileGridMath
         return hits;
     }
 
+    /// <summary>把 <see cref="TerminalKey" /> 映射为网格导航方向。</summary>
+    public static TileNavigationDirection FromKey(TerminalKey key) => key switch
+    {
+        TerminalKey.Home => TileNavigationDirection.First,
+        TerminalKey.End => TileNavigationDirection.Last,
+        TerminalKey.Left => TileNavigationDirection.Left,
+        TerminalKey.Right => TileNavigationDirection.Right,
+        TerminalKey.Up => TileNavigationDirection.Up,
+        TerminalKey.Down => TileNavigationDirection.Down,
+        TerminalKey.PageUp => TileNavigationDirection.PageUp,
+        TerminalKey.PageDown => TileNavigationDirection.PageDown,
+        _ => TileNavigationDirection.None
+    };
+
     /// <summary>
-    /// 从第 <paramref name="from" /> 格按方向键走到哪一格,规矩照资源管理器:左右逐格走、到行尾接下一行;
-    /// 上下按整行走、保持在同一列;正下方没有格子(最后一行没排满)但下面还有一行时落到最后一项;
-    /// 走不动时原地不动。PageUp / PageDown 一次走 <paramref name="pageRows" /> 行。
+    /// 从第 <paramref name="from" /> 格按方向键走到哪一格,规矩照资源管理器。
     /// </summary>
-    /// <returns>目标下标;方向不归格子管(Tab 之类)时返回 -1。</returns>
-    public static int Navigate(int from, NavigationDirection direction, int columns, int count, int pageRows, bool wrap)
+    public static int Navigate(int from, TileNavigationDirection direction, int columns, int count, int pageRows, bool wrap)
     {
         if (count <= 0 || columns <= 0)
         {
@@ -104,14 +122,14 @@ internal static class TileGridMath
         pageRows = Math.Max(1, pageRows);
         return direction switch
         {
-            NavigationDirection.First => 0,
-            NavigationDirection.Last => count - 1,
-            NavigationDirection.Left or NavigationDirection.Previous => Step(from, -1, count, wrap),
-            NavigationDirection.Right or NavigationDirection.Next => Step(from, 1, count, wrap),
-            NavigationDirection.Up => RowsUp(from, 1, columns),
-            NavigationDirection.Down => RowsDown(from, 1, columns, count),
-            NavigationDirection.PageUp => RowsUp(from, pageRows, columns),
-            NavigationDirection.PageDown => RowsDown(from, pageRows, columns, count),
+            TileNavigationDirection.First => 0,
+            TileNavigationDirection.Last => count - 1,
+            TileNavigationDirection.Left or TileNavigationDirection.Previous => Step(from, -1, count, wrap),
+            TileNavigationDirection.Right or TileNavigationDirection.Next => Step(from, 1, count, wrap),
+            TileNavigationDirection.Up => RowsUp(from, 1, columns),
+            TileNavigationDirection.Down => RowsDown(from, 1, columns, count),
+            TileNavigationDirection.PageUp => RowsUp(from, pageRows, columns),
+            TileNavigationDirection.PageDown => RowsDown(from, pageRows, columns, count),
             _ => -1
         };
     }

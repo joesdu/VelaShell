@@ -1,0 +1,431 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "MainWindow"
+@using System;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Platform.Abstractions;
+@using WowUI.Style;
+
+@component MainWindow(MainWindowViewModel? ViewModel = null) {
+  return (
+    <div ref={_rootNode}
+         class="vela-mw-root"
+         onPointerMove={HandleShellPointerMove}
+         onPointerUp={HandleShellPointerUp}
+         onPointerCancel={HandleShellPointerUp}>
+      @if (HasBackgroundScrim) {
+        <img class="vela-mw-background" src={BackgroundImagePath} fit="cover" style:opacity={BackgroundImageOpacity} />
+        <div class="vela-mw-scrim" style:opacity={ScrimOpacity} />
+      }
+
+      <div class="vela-mw-grid">
+        <TitleBarView ref={_titleBar} ViewModel={ViewModel} WindowController={WindowController} />
+
+        <div class="vela-mw-body">
+          <div class="vela-mw-shell" style:opacity={ContentOpacity}>
+            <div ref={_contentAreaNode} class="vela-mw-content-area">
+              <div class="vela-mw-workspace-row">
+                @if (!SidebarOnRight) {
+                  <div class="vela-mw-sidebar-slot" style:width={SidebarWidthPx}>
+                    <SidebarView ref={_sidebar} ViewModel={SidebarVm} RailOnRight={false} />
+                  </div>
+                  @if (!IsSidebarCollapsed) {
+                    <div class="vela-mw-v-splitter" onPointerDown={HandleSidebarSplitterPointerDown}>
+                      <div class="vela-mw-v-splitter-line" />
+                    </div>
+                  }
+                }
+
+                <div class="vela-mw-main-area">
+                  <div ref={_dockHostNode} class="vela-mw-dock-host" />
+
+                  @if (IsFileBrowserVisible) {
+                    <div class="vela-mw-h-splitter" onPointerDown={HandleFileSplitterPointerDown}>
+                      <div class="vela-mw-h-splitter-line" />
+                    </div>
+                    <div class="vela-mw-file-pane" style:height={FileRowHeightPx}>
+                      <FileBrowserView ViewModel={FileBrowserVm} />
+                    </div>
+                  }
+                </div>
+
+                @if (SidebarOnRight) {
+                  @if (!IsSidebarCollapsed) {
+                    <div class="vela-mw-v-splitter" onPointerDown={HandleSidebarSplitterPointerDown}>
+                      <div class="vela-mw-v-splitter-line" />
+                    </div>
+                  }
+                  <div class="vela-mw-sidebar-slot" style:width={SidebarWidthPx}>
+                    <SidebarView ref={_sidebar} ViewModel={SidebarVm} RailOnRight={true} />
+                  </div>
+                }
+              </div>
+
+              @if (AiReservedWidthPx > 0f) {
+                <div class="vela-mw-ai-spacer" style:width={AiReservedWidthPx} />
+              }
+
+              <div class="vela-mw-ai-overlay">
+                <AiAssistantRegionView ViewModel={AiAssistantVm} />
+              </div>
+            </div>
+
+            <StatusBarView ViewModel={StatusBarVm} />
+
+            @if (IsCommandPaletteOpen) {
+              <div class="vela-mw-palette-layer">
+                <button class="vela-mw-palette-backdrop" tabindex="-1" onClick={HandleCloseCommandPalette} />
+                <div class="vela-mw-palette-host">
+                  <CommandPaletteView ViewModel={CommandPaletteVm} />
+                </div>
+              </div>
+            }
+
+            <div class="vela-mw-menu-anchor">
+              <ArcContextMenu Items={NewTabMenuItems}
+                              Open={NewTabMenuOpen}
+                              AnchorX={NewTabMenuX}
+                              AnchorY={NewTabMenuY}
+                              OnOpenChange={HandleNewTabMenuOpenChange} />
+            </div>
+          </div>
+
+          <div class="vela-mw-transfer-layer" style:opacity={ContentOpacity}>
+            <FileTransferView ViewModel={FileTransferVm} />
+          </div>
+
+          @if (IsTunnelPanelOpen) {
+            <div class="vela-mw-panel-tr-layer" style:opacity={ContentOpacity}>
+              <TunnelPanelView ViewModel={TunnelPanelVm} />
+            </div>
+          }
+
+          @if (IsXServerPanelOpen) {
+            <div class="vela-mw-panel-tr-layer" style:opacity={ContentOpacity}>
+              <XServerPanelView ViewModel={XServerVm} />
+            </div>
+          }
+
+          @if (IsNotificationPanelOpen) {
+            <div class="vela-mw-panel-bl-layer" style:opacity={ContentOpacity}>
+              <NotificationPanelView ViewModel={NotificationPanelVm} />
+            </div>
+          }
+
+          <div class="vela-mw-toasts-layer" style:opacity={ContentOpacity}>
+            <ToastHostView ViewModel={ToastsVm} />
+          </div>
+
+          @if (IsLockScreenVisible) {
+            <div class="vela-mw-lock-layer">
+              <LockScreenView ref={_lockScreen} ViewModel={ViewModel} />
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (ShowResizeGrips) {
+        <div class="vela-mw-grip vela-mw-grip-n" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.Top, e)} />
+        <div class="vela-mw-grip vela-mw-grip-s" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.Bottom, e)} />
+        <div class="vela-mw-grip vela-mw-grip-w" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.Left, e)} />
+        <div class="vela-mw-grip vela-mw-grip-e" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.Right, e)} />
+        <div class="vela-mw-grip vela-mw-grip-nw" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.TopLeft, e)} />
+        <div class="vela-mw-grip vela-mw-grip-ne" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.TopRight, e)} />
+        <div class="vela-mw-grip vela-mw-grip-sw" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.BottomLeft, e)} />
+        <div class="vela-mw-grip vela-mw-grip-se" onPointerDown={(e) => HandleResizeGripPointerDown(WindowResizeEdge.BottomRight, e)} />
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-mw-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.Background};
+  color: {token.Foreground};
+  overflow: hidden;
+}
+
+.vela-mw-background {
+  position: absolute;
+  inset: 0px;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.vela-mw-scrim {
+  pointer-events: none;
+  position: absolute;
+  inset: 0px;
+  background: {token.Background};
+  z-index: 0;
+}
+
+.vela-mw-grid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.vela-mw-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-mw-shell {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-mw-content-area {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-mw-workspace-row {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-mw-sidebar-slot {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.vela-mw-v-splitter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 5px;
+  height: 100%;
+  flex-shrink: 0;
+  background: transparent;
+
+  &:hover {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-mw-v-splitter-line {
+  width: 1px;
+  height: 100%;
+  background: {token.Border};
+}
+
+.vela-mw-main-area {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 400px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-mw-dock-host {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 150px;
+  overflow: hidden;
+}
+
+.vela-mw-h-splitter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 5px;
+  width: 100%;
+  flex-shrink: 0;
+  background: transparent;
+
+  &:hover {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-mw-h-splitter-line {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+}
+
+.vela-mw-file-pane {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-height: 120px;
+  overflow: hidden;
+}
+
+.vela-mw-ai-spacer {
+  flex-shrink: 0;
+  height: 100%;
+}
+
+.vela-mw-ai-overlay {
+  position: absolute;
+  top: 0px;
+  right: 0px;
+  bottom: 0px;
+  z-index: 10;
+  display: flex;
+}
+
+.vela-mw-palette-layer {
+  position: absolute;
+  inset: 0px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.vela-mw-palette-backdrop {
+  position: absolute;
+  inset: 0px;
+  background: {token.Background};
+  opacity: 0.55;
+}
+
+.vela-mw-palette-host {
+  position: relative;
+  z-index: 1;
+  display: flex;
+}
+
+.vela-mw-menu-anchor {
+  position: absolute;
+  width: 0px;
+  height: 0px;
+}
+
+.vela-mw-transfer-layer {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 50;
+}
+
+.vela-mw-panel-tr-layer {
+  position: absolute;
+  top: 8px;
+  right: 48px;
+  z-index: 60;
+}
+
+.vela-mw-panel-bl-layer {
+  position: absolute;
+  left: 12px;
+  bottom: 48px;
+  z-index: 60;
+}
+
+.vela-mw-toasts-layer {
+  position: absolute;
+  right: 16px;
+  bottom: 32px;
+  z-index: 70;
+}
+
+.vela-mw-lock-layer {
+  position: absolute;
+  inset: 0px;
+  z-index: 100;
+  display: flex;
+}
+
+.vela-mw-grip {
+  position: absolute;
+  z-index: 200;
+  background: transparent;
+}
+
+.vela-mw-grip-n {
+  top: 0px;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+}
+
+.vela-mw-grip-s {
+  bottom: 0px;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+}
+
+.vela-mw-grip-w {
+  left: 0px;
+  top: 10px;
+  bottom: 10px;
+  width: 5px;
+}
+
+.vela-mw-grip-e {
+  right: 0px;
+  top: 10px;
+  bottom: 10px;
+  width: 5px;
+}
+
+.vela-mw-grip-nw {
+  top: 0px;
+  left: 0px;
+  width: 10px;
+  height: 10px;
+}
+
+.vela-mw-grip-ne {
+  top: 0px;
+  right: 0px;
+  width: 10px;
+  height: 10px;
+}
+
+.vela-mw-grip-sw {
+  bottom: 0px;
+  left: 0px;
+  width: 10px;
+  height: 10px;
+}
+
+.vela-mw-grip-se {
+  bottom: 0px;
+  right: 0px;
+  width: 10px;
+  height: 10px;
+}
+</style>

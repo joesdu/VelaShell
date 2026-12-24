@@ -1,0 +1,204 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "SessionTreeView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionTreeView(
+  SessionTreeViewModel? ViewModel = null,
+  bool InRail = false
+) {
+  return (
+    <div class="vela-tree-host" style:font-family={ChromeTheme.UiMonoFontFamily.Value}>
+      <div class="vela-tree-list" class:vela-tree-list-padded={!InRail}>
+        @for (var row in TreeRows; key: row.Key) {
+          @if (row.Node.IsGroup) {
+            <div class="vela-tree-group"
+                 class:vela-tree-droptarget={row.Node.IsDropTarget}
+                 style:padding={row.IndentPadding}
+                 tabindex="0"
+                 onClick={() => ToggleGroup(row.Node)}
+                 onPointerDown={(RoutedEvent evt) => HandleGroupPointerDown(row.Node, evt)}>
+              <LucideIcon IconKey={row.Node.IsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                          Size={12}
+                          Foreground={TertiaryColor} />
+              <LucideIcon IconKey="Icon.folder" Size={13} Foreground={row.FolderColor} />
+              <text class="vela-tree-group-name" style:font-size={ChromeTheme.FontSize12}>{row.Node.Name}</text>
+              <text class="vela-tree-group-count" style:font-size={ChromeTheme.FontSize10}>{row.Node.SessionCount}</text>
+            </div>
+          } @else {
+            <ArcTooltip Text={row.Node.NotesTip ?? string.Empty} Placement={OverlayPlacement.Right}>
+              <div class="vela-tree-session"
+                   class:vela-tree-session-selected={row.Node.IsSelected || row.Node.IsMultiMarked}
+                   style:padding={row.IndentPadding}
+                   tabindex="0"
+                   onPointerDown={(RoutedEvent evt) => HandleSessionPointerDown(row.Node, evt)}
+                   onDoubleClick={() => ConnectSession(row.Node)}>
+                @if (row.Node.HasSyncChannel) {
+                  <text class="vela-tree-sync-letter" style:font-size={ChromeTheme.FontSize11} style:color={row.SyncColor}>{row.Node.SyncChannelLetter}</text>
+                }
+                @if (row.Node.IsPinned) {
+                  <LucideIcon IconKey="Icon.pin" Size={11} Foreground={AccentColor} />
+                }
+                <div class="vela-tree-dot" style:background={row.StatusDotColor} />
+                @if (row.Node.HasTabIcon && !string.IsNullOrEmpty(row.Node.TabIconId)) {
+                  <LucideIcon IconKey={row.Node.TabIconId}
+                              Size={12}
+                              Foreground={row.Node.IsSelected || row.Node.IsMultiMarked ? AccentColor : SecondaryColor} />
+                }
+                <text class="vela-tree-session-name" style:font-size={ChromeTheme.FontSize11}
+                      class:vela-tree-session-name-selected={row.Node.IsSelected || row.Node.IsMultiMarked}>{row.Node.Name}</text>
+                @if (row.Node.HasStatusTag) {
+                  <div class="vela-tree-tag" style:background={row.TagFill}>
+                    <text class="vela-tree-tag-label" style:font-size={ChromeTheme.FontSize9} style:color={row.TagText}>{row.Node.StatusTagText}</text>
+                  </div>
+                }
+              </div>
+            </ArcTooltip>
+          }
+        }
+
+        @if (HasNoFilterMatches) {
+          <div class="vela-tree-empty">
+            <text style:font-family={ChromeTheme.UiFontFamily.Value} style:font-size={ChromeTheme.FontSize11}
+                  style:color={ChromeTheme.Tokens.Value.TextMuted}>{NoFilterMatchesText}</text>
+          </div>
+        }
+      </div>
+
+      <div class="vela-tree-menu-anchor">
+        <ArcContextMenu Items={ActiveContextMenuItems}
+                        Open={IsContextMenuOpen}
+                        AnchorX={ContextAnchorX}
+                        AnchorY={ContextAnchorY}
+                        OnOpenChange={HandleContextOpenChange} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-tree-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+}
+
+.vela-tree-menu-anchor {
+  position: absolute;
+  width: 0px;
+  height: 0px;
+}
+
+.vela-tree-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+
+  &.vela-tree-list-padded {
+    padding: 6px 0px 8px 0px;
+  }
+}
+
+.vela-tree-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 30px;
+  gap: 6px;
+  background: transparent;
+  border-width: 1px;
+  border-color: transparent;
+  flex-shrink: 0;
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-tree-droptarget {
+    background: {token.ControlFill};
+    border-color: {token.Accent};
+  }
+}
+
+.vela-tree-group-name {
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vela-tree-group-count {
+  flex-shrink: 0;
+  color: {token.TextMuted};
+}
+
+.vela-tree-session {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 28px;
+  gap: 8px;
+  flex-grow: 1;
+  min-width: 0px;
+  cursor: pointer;
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &.vela-tree-session-selected {
+    background: {token.ControlFill};
+  }
+}
+
+.vela-tree-sync-letter {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.vela-tree-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: {token.RadiusPill};
+  flex-shrink: 0;
+}
+
+.vela-tree-session-name {
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: {token.TextSecondary};
+
+  &.vela-tree-session-name-selected {
+    color: {token.Accent};
+    font-weight: {token.WeightMedium};
+  }
+}
+
+.vela-tree-tag {
+  flex-shrink: 0;
+  border-radius: {token.RadiusXS};
+  padding: 1px 6px;
+}
+
+.vela-tree-tag-label {
+  font-weight: {token.WeightMedium};
+}
+
+.vela-tree-empty {
+  padding: 6px 12px 0px 12px;
+}
+</style>

@@ -1,16 +1,11 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Reflection;
-using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
-using Avalonia.Headless;
-using Avalonia.Logging;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using NSubstitute;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
+using VelaShell.Controls.Themes;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Sftp;
@@ -20,25 +15,22 @@ using VelaShell.Docking.Controls;
 using VelaShell.Infrastructure.Ssh;
 using VelaShell.Presentation.Services;
 using VelaShell.Presentation.ViewModels;
+using VelaShell.Services;
 using VelaShell.Terminal;
 using VelaShell.Tests.TestSupport;
+using VelaShell.Themes;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Core;
+using WowUI.Desktop;
+using WowUI.Platform.Abstractions;
+using WowUI.Style;
 
 namespace VelaShell.Tests.ViewModels;
 
 [TestClass]
 public sealed class StandaloneSftpDocumentBehaviorTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Initialize(TestContext _)
-    {
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(
-            typeof(StandaloneSftpDocumentBehaviorTests).Assembly);
-    }
-
     [TestMethod]
     [TestCategory("Sftp")]
     public async Task TryConnectProfileAsync_SftpProfile_DispatchesStandaloneFlowWithoutTerminal()
@@ -152,7 +144,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
     [DataRow(true)]
     public async Task ConnectedFileTab_ShowsOneSafeInformationalPreviewPerSshConnection(bool dual)
     {
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
             ISshConnectionService ssh = Substitute.For<ISshConnectionService>();
@@ -206,7 +198,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
     [DataRow(true, true)]
     public async Task TailscaleAuthenticationFailureOrCancellation_ClosesSingleAndDualAttemptsWithoutShellOrPasswordRetry(bool dual, bool cancelled)
     {
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             IConnectionWorkflowService workflow = Substitute.For<IConnectionWorkflowService>();
             ISshConnectionService ssh = Substitute.For<ISshConnectionService>();
@@ -405,17 +397,17 @@ public sealed class StandaloneSftpDocumentBehaviorTests
             BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(nameof(MainWindowViewModel), "TrackDocumentSession");
 
-        // 重算经 RxSchedulers.MainThreadScheduler 排队 —— 产品里那是 Avalonia 的调度器,本程序集的
+        // 重算经 RxSchedulers.MainThreadScheduler 排队 —— 产品里走 UI 同步上下文调度器,本程序集的
         // ModuleInit 却设成了就地执行,那样验不出「回到 UI 线程」。这条用例里换成真的,用完还原。
         ISequencer previousScheduler = RxSchedulers.MainThreadScheduler;
         try
         {
-            await _session.RunOnUiAsync(async () =>
+            await ViewModelUiHost.RunOnUiAsync(async ui =>
             {
-                RxSchedulers.MainThreadScheduler = new AvaloniaScheduler(Dispatcher.UIThread);
+                RxSchedulers.MainThreadScheduler = new SynchronizationContextSequencer(SynchronizationContext.Current!);
                 int uiThread = Environment.CurrentManagedThreadId;
                 trackMethod.Invoke(vm, [session.SessionId, profile.Id, SessionStatus.Connected]);
-                Dispatcher.UIThread.RunJobs();
+                ViewModelUiHost.DrainUi(ui);
                 Assert.AreEqual(SessionStatus.Connected, node.Status, "前置:登记之后节点亮起");
                 node.PropertyChanged += OnPropertyChanged;
 
@@ -423,7 +415,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                 await closeStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 await Task.Run(releaseClose.SetResult);
                 await invocation;
-                Dispatcher.UIThread.RunJobs();
+                ViewModelUiHost.DrainUi(ui);
 
                 Assert.AreEqual(SessionStatus.Disconnected, node.Status);
                 Assert.AreNotEqual(uiThread, closeContinuationThread);
@@ -481,7 +473,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
             BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(nameof(MainWindowViewModel), "CloseSftpDocumentCoreAsync");
 
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             int uiThread = Environment.CurrentManagedThreadId;
             var invocation = Task.Run(() => (Task)closeMethod.Invoke(vm, [document])!);
@@ -514,7 +506,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                 await releaseClose.Task;
             });
 
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async ui =>
         {
             var vm = new MainWindowViewModel(workflow, sftpService: sftp);
             var document = new SftpDocument(
@@ -528,19 +520,31 @@ public sealed class StandaloneSftpDocumentBehaviorTests
             vm.Layout.CloseDocument(document);
             await closeStarted.Task;
 
-            var window = new MainWindow { DataContext = vm };
-            var finalClose = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => finalClose.TrySetResult();
-            window.Show();
-            window.Close();
-            await Dispatcher.UIThread.InvokeAsync(() => { });
+            var window = new MainWindow(vm, ui.Session);
+            ui.Mount(window);
+            try
+            {
+                bool closedImmediately = ui.Session.TryClose(WindowCloseReason.User);
+                ViewModelUiHost.DrainUi(ui);
 
-            Assert.IsTrue(window.IsVisible, "The window must remain open while the removed document is still closing.");
-            Assert.IsFalse(finalClose.Task.IsCompleted, "Shutdown must await an already-running document close.");
-            releaseClose.SetResult();
-            await finalClose.Task;
-            await sftp.Received(1).CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
-            await workflow.Received(1).DisconnectAsync(session.SessionId);
+                Assert.IsFalse(closedImmediately, "The window must remain open while the removed document is still closing.");
+                Assert.IsFalse(ui.Session.IsClosed, "Shutdown must await an already-running document close.");
+
+                releaseClose.SetResult();
+                for (int i = 0; i < 500 && !ui.Session.IsClosed; i++)
+                {
+                    ViewModelUiHost.DrainUi(ui);
+                    await Task.Delay(10);
+                }
+
+                Assert.IsTrue(ui.Session.IsClosed, "The window must close once the already-running document close finishes.");
+                await sftp.Received(1).CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
+                await workflow.Received(1).DisconnectAsync(session.SessionId);
+            }
+            finally
+            {
+                window.Unmount(ui.Arena);
+            }
         });
     }
 
@@ -554,8 +558,31 @@ public sealed class StandaloneSftpDocumentBehaviorTests
         SshSession session = CreateSession(profile.Id);
         ConfigureInitialLoad(sftp, session.SessionId);
 
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async ui =>
         {
+            WowUIDesktopApplicationBuilder modalBuilder = WowUIDesktopApplication.CreateSlimBuilder([]);
+            modalBuilder.Window.Headless = true;
+            using WowUIDesktopApplication modalApp = modalBuilder.Build();
+            using WowUIDesktopSession modalSession = modalApp.CreateSession();
+
+            var dialogOpened = new TaskCompletionSource<MessageDialog>(TaskCreationOptions.RunContinuationsAsynchronously);
+            IWowUIWindowManager fakeWindows = Substitute.For<IWowUIWindowManager>();
+            fakeWindows.OpenModal(
+                    Arg.Any<Func<IServiceProvider, WowComponent>>(),
+                    Arg.Any<WowUIDesktopSession?>(),
+                    Arg.Any<WowUIWindowOpenOptions?>())
+                .Returns(call =>
+                {
+                    Func<IServiceProvider, WowComponent> factory = call.ArgAt<Func<IServiceProvider, WowComponent>>(0);
+                    var dialog = (MessageDialog)factory(VelaUiHost.Services!);
+                    dialogOpened.TrySetResult(dialog);
+                    return modalSession;
+                });
+            IWowUIDesktopServices fakeDesktop = Substitute.For<IWowUIDesktopServices>();
+            fakeDesktop.IsRunning.Returns(true);
+            fakeDesktop.Windows.Returns(fakeWindows);
+            VelaUiHost.Attach(VelaUiHost.Services, fakeDesktop, ui.Session, ui.ArcConfig, ui.ThemeState);
+
             var vm = new MainWindowViewModel(workflow, sftpService: sftp);
             vm.Layout.AddDocument(new SftpDocument(
                 new SftpDocumentViewModel(
@@ -564,27 +591,34 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                     workflow,
                     sftp,
                     new TransferOptions())));
-            var window = new MainWindow { DataContext = vm };
+            var window = new MainWindow(vm, ui.Session);
             window.ApplyStartupAppearance(new AppSettings());
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
-            window.Show();
+            ui.Mount(window);
             try
             {
-                window.Close();
-                MessageDialog confirmation = window.OwnedWindows.OfType<MessageDialog>().Single();
+                bool closedImmediately = ui.Session.TryClose(WindowCloseReason.User);
+                Assert.IsFalse(closedImmediately);
+                MessageDialog confirmation = await dialogOpened.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await sftp.DidNotReceive().CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
+
                 confirmation.Close(true);
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                for (int i = 0; i < 500 && !ui.Session.IsClosed; i++)
+                {
+                    ViewModelUiHost.DrainUi(ui);
+                    await Task.Delay(10);
+                }
+
+                Assert.IsTrue(ui.Session.IsClosed);
                 await sftp.Received(1).CloseSessionAsync(session.SessionId, Arg.Any<CancellationToken>());
             }
             finally
             {
-                if (window.IsVisible)
+                if (!ui.Session.IsClosed)
                 {
                     window.ForceClose();
-                    Dispatcher.UIThread.RunJobs();
+                    ViewModelUiHost.DrainUi(ui);
                 }
+                window.Unmount(ui.Arena);
             }
         });
     }
@@ -603,7 +637,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
         var settings = new AppSettings();
         settings.General.RestoreSessionsOnStartup = true;
 
-        await _session.RunOnUiAsync(() =>
+        await ViewModelUiHost.RunOnUiAsync(() =>
         {
             var vm = new MainWindowViewModel(workflow, sftpService: sftp);
             vm.Layout.AddDocument(new TerminalDocument(new TerminalTabViewModel(FakeTerminal.Emulator())
@@ -631,7 +665,6 @@ public sealed class StandaloneSftpDocumentBehaviorTests
             Assert.AreSequenceEqual(
                 [terminalProfile.Id, sftpProfile.Id], settings.General.LastOpenProfileIds, SequenceOrder.InAnyOrder);
             settingsService.Received(1).SaveSettingsAsync(settings);
-            return Task.CompletedTask;
         });
     }
 
@@ -712,7 +745,7 @@ public sealed class StandaloneSftpDocumentBehaviorTests
     [TestCategory("Sftp")]
     public async Task DownloadSelectedAsync_RefreshNotificationsStayOnUiSynchronizationContext()
     {
-        await _session.RunOnUiAsync(async () =>
+        await ViewModelUiHost.RunOnUiAsync(async () =>
         {
             (MainWindowViewModel vm, SessionProfile profile, _, ISftpService sftpService) = CreateConnectedSshViewModel();
             await vm.OpenSftpForProfileAsync(profile);
@@ -758,9 +791,8 @@ public sealed class StandaloneSftpDocumentBehaviorTests
                 document.ViewModel.LocalFiles.PropertyChanged -= OnPropertyChanged;
                 document.ViewModel.LocalFiles.Entries.CollectionChanged -= OnCollectionChanged;
 
-                // 收尾必须留在 Dispatch 体**内部** await。headless 会话只在派发的工作项执行期间
-                // 泵送 Avalonia dispatcher;把 CloseAsync 挪到工作项之外等,它要排空的在途操作
-                // 其续体绑在 UI 线程上,永远不会被执行 —— 实测那样改会让本用例 60s 超时。
+                // 收尾必须留在 UI 泵体**内部** await。无头会话只在泵体执行期间排空 UI 调度器;
+                // 把 CloseAsync 挪到工作项之外等,它要排空的在途操作其续体绑在 UI 线程上,永远不会被执行。
                 await document.ViewModel.CloseAsync();
             }
         });
@@ -832,87 +864,40 @@ public sealed class StandaloneSftpDocumentBehaviorTests
     public async Task SftpTabItem_ForAnFtpDocumentWithoutSshSession_BindsTheStatusDotWithoutErrors()
     {
         // FTP 文档没有 SshSession(它不走 SSH 握手)。标签页曾直接绑 ViewModel.Session.Status,
-        // 于是每开一个 FTP 标签就刷一条
-        // "An error occurred binding 'Fill' to 'ViewModel.Session.Status': 'Value is null.'",
-        // 那颗状态灯还自始至终不上色。状态改由视图模型给出,两个问题一起消失。
+        // 导致状态灯自始至终不上色。状态改由视图模型直接提供(强类型绑定到 SftpDockTabItem.StatusDotColor)。
         ISftpService sftp = Substitute.For<ISftpService>();
         var sessionId = Guid.NewGuid();
         ConfigureInitialLoad(sftp, sessionId);
 
-        await _session.RunOnUiAsync(() =>
+        await ViewModelUiHost.RunOnUiAsync(ui =>
         {
-            var sink = new BindingErrorSink();
-            ILogSink? previous = Logger.Sink;
-            Logger.Sink = sink;
+            var document = new SftpDocument(new SftpDocumentViewModel(
+                CreateFtpProfile(),
+                sessionId,
+                static (_, _) => Task.CompletedTask,
+                sftp,
+                new TransferOptions()));
+            Assert.IsNull(document.ViewModel.Session, "FTP 文档不该有 SSH 会话。");
+            Assert.AreEqual(SessionStatus.Connected, document.ViewModel.Status);
+
+            var tab = new SftpDockTabItem { Document = document };
+            ui.Mount(tab);
             try
             {
-                // 先用一条必错的绑定验明接收器在工作,否则"没有错误"只是空跑。
-                var canary = new TextBlock();
-                canary.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding("Missing.Deeper"));
-                var probe = new Window { Content = canary, DataContext = new object() };
-                probe.Show();
-                Dispatcher.UIThread.RunJobs();
-                probe.Close();
-                Assert.IsNotEmpty(sink.Errors, "绑定错误接收器没有生效,后面的断言会一直是空跑。");
-                sink.Errors.Clear();
+                ViewModelUiHost.DrainAndRender(ui);
+                VelaThemeTokens tokens = VelaShellDesignTokens.ResolveTokens(ui.Arena);
+                ColorRgba expectedDot = VelaShellDesignTokens.StatusDotColor(SessionStatus.Connected, tokens);
+                Assert.IsGreaterThan((byte)0, expectedDot.A, "前置:已连接状态灯颜色应可见。");
 
-                var document = new SftpDocument(new SftpDocumentViewModel(
-                    CreateFtpProfile(),
-                    sessionId,
-                    static (_, _) => Task.CompletedTask,
-                    sftp,
-                    new TransferOptions()));
-                Assert.IsNull(document.ViewModel.Session, "FTP 文档不该有 SSH 会话。");
-                Assert.AreEqual(SessionStatus.Connected, document.ViewModel.Status);
-
-                var tab = new SftpDockTabItem { DataContext = document };
-                var window = new Window { Content = tab };
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                try
-                {
-                    Ellipse dot = tab.GetVisualDescendants().OfType<Ellipse>().First();
-                    Assert.IsNotNull(dot.Fill, "状态灯没有拿到画刷,标签上就是个看不见的点。");
-                }
-                finally
-                {
-                    window.Close();
-                }
+                bool hasStatusDot = ViewModelUiHost.NodesAndSelf(ui.Arena, tab.RootNode)
+                    .Any(node => ui.Arena.GetVisualStyle(node).BackgroundRgba == expectedDot.Packed);
+                Assert.IsTrue(hasStatusDot, "状态灯没有拿到已连接主题色,标签上就是个看不见的点。");
             }
             finally
             {
-                Logger.Sink = previous;
+                tab.Unmount(ui.Arena);
             }
-
-            Assert.IsEmpty(sink.Errors, $"出现了 {sink.Errors.Count} 条绑定错误,例如:{sink.Errors.FirstOrDefault()}");
-            return Task.CompletedTask;
         });
-    }
-
-    /// <summary>只收集绑定相关的告警/错误,供上面的回归测试断言。</summary>
-    private sealed class BindingErrorSink : ILogSink
-    {
-        public List<string> Errors { get; } = [];
-
-        public bool IsEnabled(LogEventLevel level, string area) =>
-            level >= LogEventLevel.Warning && area == LogArea.Binding;
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate)
-        {
-            if (IsEnabled(level, area))
-            {
-                Errors.Add(messageTemplate);
-            }
-        }
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues)
-        {
-            if (IsEnabled(level, area))
-            {
-                Errors.Add(messageTemplate + " | " + string.Join(", ", propertyValues));
-            }
-        }
     }
 
     private static SessionProfile CreateFtpProfile() => new()

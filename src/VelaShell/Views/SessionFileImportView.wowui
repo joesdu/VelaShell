@@ -1,0 +1,477 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<SessionFileImportOutcome>
+@stylekey "SessionFileImportView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Import;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionFileImportView(
+  SessionFileImportViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-sfi-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-sfi-header">
+        <div class="vela-sfi-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-sfi-header-icon">
+            <LucideIcon IconKey="Icon.file-up" Size={15d} />
+          </div>
+          <text class="vela-sfi-title">{TitleText}</text>
+        </div>
+        <button class="vela-sfi-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-sfi-top">
+        <div class="vela-sfi-summary-card">
+          <text class="vela-sfi-headline">{Headline}</text>
+          <text class="vela-sfi-detail">{Detail}</text>
+          <div class="vela-sfi-meta-row">
+            <text class="vela-sfi-mono-muted">{FileName}</text>
+            <text class="vela-sfi-muted">{FormatLabel}</text>
+          </div>
+        </div>
+
+        @if (HasDocumentWarnings) {
+          <div class="vela-sfi-doc-warn">
+            <text class="vela-sfi-detail">{DocumentWarnings}</text>
+          </div>
+        }
+
+        @if (HasEncryptedSecrets) {
+          <div class="vela-sfi-secrets-card">
+            <div class="vela-sfi-secrets-head">
+              <div class="vela-sfi-accent-icon">
+                <LucideIcon IconKey="Icon.key-round" Size={13d} />
+              </div>
+              <text class="vela-sfi-detail">{SecretsStatus}</text>
+            </div>
+            @if (ShowUnlockFields) {
+              <div class="vela-sfi-unlock-row">
+                <div class="vela-sfi-unlock-input">
+                  <ArcPasswordField Value={PassphraseText}
+                                    Placeholder={Loc("SessImport_PassphrasePlaceholder")}
+                                    Size={ArcControlSize.Medium}
+                                    OnChange={HandlePassphraseChange}
+                                    OnSubmit={HandleUnlockSubmit} />
+                </div>
+                <ArcButton Text={Loc("SessImport_Unlock")}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Medium}
+                           Disabled={!CanUnlock}
+                           OnClick={HandleUnlock} />
+              </div>
+            }
+            @if (!string.IsNullOrEmpty(UnlockError)) {
+              <text class="vela-sfi-error">{UnlockError}</text>
+            }
+          </div>
+        }
+
+        <div class="vela-sfi-options-row">
+          <div class="vela-sfi-opt-col">
+            <text class="vela-sfi-label">{Loc("SessImport_ConflictLabel")}</text>
+            <VelaStringSelect Options={ConflictSelectOptions}
+                              Value={SelectedConflictValue}
+                              Size={ArcControlSize.Medium}
+                              OnChange={HandleConflictChange} />
+          </div>
+          <div class="vela-sfi-opt-col">
+            <text class="vela-sfi-label">{Loc("SessImport_TargetLabel")}</text>
+            <VelaStringSelect Options={GroupTargetSelectOptions}
+                              Value={SelectedGroupTargetValue}
+                              Size={ArcControlSize.Medium}
+                              OnChange={HandleGroupTargetChange} />
+          </div>
+        </div>
+
+        <div class="vela-sfi-select-bar">
+          <ArcButton Text={Loc("XImport_SelectAll")}
+                     Variant={ArcButtonVariant.Ghost}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleSelectAll} />
+          <ArcButton Text={Loc("XImport_SelectNone")}
+                     Variant={ArcButtonVariant.Ghost}
+                     Size={ArcControlSize.Small}
+                     OnClick={HandleSelectNone} />
+        </div>
+      </div>
+
+      <div class="vela-sfi-list-wrap">
+        <scroll-view class="vela-sfi-scroll">
+          <div class="vela-sfi-list">
+            @for (var item in PreviewItems; key: item.Index) {
+              <div class="vela-sfi-item">
+                <ArcCheckbox Checked={item.IsSelected}
+                             Disabled={!item.CanSelect}
+                             Size={ArcControlSize.Small}
+                             OnChange={(bool val) => HandleItemSelectedChange(item.Index, val)} />
+                <div class="vela-sfi-item-main">
+                  <div class="vela-sfi-item-head">
+                    <text class="vela-sfi-item-name">{item.Name}</text>
+                    <ArcBadge Text={item.Protocol} Variant={ArcBadgeVariant.Subtle} />
+                    @if (item.HasSecret) {
+                      <div class="vela-sfi-accent-icon">
+                        <LucideIcon IconKey="Icon.key-round" Size={11d} />
+                      </div>
+                    }
+                  </div>
+                  <text class="vela-sfi-item-endpoint">{item.Endpoint}</text>
+                  <text class="vela-sfi-item-status"
+                        class:vela-sfi-status-dup={item.IsDuplicate}
+                        class:vela-sfi-status-err={item.HasError}>{item.StatusText}</text>
+                  @if (item.HasWarning) {
+                    <text class="vela-sfi-item-warn">{item.WarningText}</text>
+                  }
+                </div>
+                <div class="vela-sfi-item-group">
+                  <div class="vela-sfi-muted-icon">
+                    <LucideIcon IconKey="Icon.folder" Size={11d} />
+                  </div>
+                  <text class="vela-sfi-muted">{item.GroupLabel}</text>
+                </div>
+              </div>
+            }
+          </div>
+        </scroll-view>
+      </div>
+
+      @if (!string.IsNullOrEmpty(ErrorMessage)) {
+        <div class="vela-sfi-error-bar">
+          <text class="vela-sfi-error">{ErrorMessage}</text>
+        </div>
+      }
+
+      <div class="vela-sfi-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   Disabled={BlockClose}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={ImportButtonText}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Icon={ArcIconName.Upload}
+                   Disabled={!CanImport}
+                   OnClick={HandleImport} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-sfi-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-sfi-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sfi-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-sfi-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-sfi-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-sfi-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-sfi-top {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 6px 20px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.vela-sfi-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-sfi-headline {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-sfi-detail {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-sfi-meta-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sfi-mono-muted {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-sfi-muted {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-sfi-doc-warn {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Warning};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-sfi-secrets-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-sfi-secrets-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sfi-accent-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-sfi-muted-icon {
+  display: flex;
+  align-items: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.vela-sfi-unlock-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sfi-unlock-input {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-sfi-options-row {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.vela-sfi-opt-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 5px;
+}
+
+.vela-sfi-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-sfi-select-bar {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.vela-sfi-list-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  margin: 0px 20px 12px 20px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.vela-sfi-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-sfi-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 2px;
+}
+
+.vela-sfi-item {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 12px;
+  background: {token.SurfaceRaised};
+  border-radius: {token.RadiusSM};
+}
+
+.vela-sfi-item-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-sfi-item-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-sfi-item-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-sfi-item-endpoint {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-sfi-item-status {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-sfi-status-dup {
+  color: {token.Warning};
+}
+
+.vela-sfi-status-err {
+  color: {token.Danger};
+}
+
+.vela-sfi-item-warn {
+  font-size: {token.TypeXS};
+  color: {token.Warning};
+}
+
+.vela-sfi-item-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-sfi-error-bar {
+  padding: 0px 20px 8px 20px;
+  flex-shrink: 0;
+}
+
+.vela-sfi-error {
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.vela-sfi-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

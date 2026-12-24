@@ -27,7 +27,7 @@ internal static partial class SplashNative
     public const byte AC_SRC_ALPHA = 0x01;
     public const uint DIB_RGB_COLORS = 0;
 
-    /// <summary><c>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2</c>,与 Avalonia 给主窗口设的一致。</summary>
+    /// <summary><c>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2</c>,与主窗口一致。</summary>
     public static readonly nint DpiAwarenessPerMonitorV2 = -4;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -204,6 +204,24 @@ internal static partial class SplashNative
 
     [LibraryImport("gdi32.dll")]
     public static partial int DeleteDC(nint hdc);
+
+    [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFontW(
+        int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,
+        uint bItalic, uint bUnderline, uint bStrikeOut, uint iCharSet,
+        uint iOutPrecision, uint iClipPrecision, uint iQuality, uint iPitchAndFamily, string pszFaceName);
+
+    [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int GetTextExtentPoint32W(nint hdc, string lpString, int c, SIZE* psizl);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int SetBkMode(nint hdc, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial uint SetTextColor(nint hdc, uint color);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int DrawTextW(nint hdc, string lpchText, int cchText, RECT* lprc, uint format);
 
     [LibraryImport("shcore.dll")]
     public static partial int GetDpiForMonitor(nint monitor, int type, uint* dpiX, uint* dpiY);

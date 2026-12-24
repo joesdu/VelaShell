@@ -1,0 +1,214 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiGlobalSettingsView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component GlobalSettingsView() {
+  return (
+    <div class="ai-gset-root">
+      <scroll-view class="ai-gset-scroll">
+        <div class="ai-gset-content">
+          <ArcCard Title={SectionGlobalTitle} Compact={true}>
+            <div class="ai-gset-field">
+              <text class="ai-gset-label">{SystemPromptLabel}</text>
+              <ArcTextarea Value={SystemPromptValue} Rows={4} OnChange={OnSystemPromptChanged} />
+            </div>
+            <ArcSwitch Checked={CompactContextValue} Label={CompactContextLabel} Description={CompactContextHint} Size={ArcControlSize.Small} OnChange={OnCompactContextChanged} />
+            <ArcSwitch Checked={SuggestFollowUpsValue} Label={SuggestFollowUpsLabel} Description={SuggestFollowUpsHint} Size={ArcControlSize.Small} OnChange={OnSuggestFollowUpsChanged} />
+          </ArcCard>
+
+          <ArcCard Title={SectionImageTitle} Compact={true}>
+            <ArcSwitch Checked={ImageEnabledValue} Label={ImageEnabledLabel} Size={ArcControlSize.Small} OnChange={OnImageEnabledChanged} />
+            <div class="ai-gset-field">
+              <text class="ai-gset-label">{ImageModelLabel}</text>
+              <div class="ai-gset-btn-row">
+                @for (var opt in ImageModelChoices; key: opt.Key) {
+                  <ArcButton Text={opt.Label}
+                             Size={ArcControlSize.Small}
+                             Variant={opt.Selected ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                             OnClick={() => SelectImageModel(opt.Id)} />
+                }
+              </div>
+              <text class="ai-gset-hint">{ImageModelHint}</text>
+            </div>
+          </ArcCard>
+
+          <ArcCard Title={SectionWebTitle} Compact={true}>
+            <ArcSwitch Checked={WebEnabledValue} Label={WebEnabledLabel} Description={WebEnabledHint} Size={ArcControlSize.Small} OnChange={OnWebEnabledChanged} />
+            @if (WebEnabledValue) {
+              <div class="ai-gset-field">
+                <text class="ai-gset-label">{WebSearxUrlLabel}</text>
+                <ArcInput Value={WebSearxUrlValue} Size={ArcControlSize.Small} OnChange={OnWebSearxUrlChanged} />
+                <text class="ai-gset-hint">{WebSearxHint}</text>
+              </div>
+              <div class="ai-gset-field">
+                <text class="ai-gset-label">{WebMaxResultsLabel}</text>
+                <ArcInput Value={WebMaxResultsValue} Size={ArcControlSize.Small} OnChange={OnWebMaxResultsChanged} />
+              </div>
+              <ArcSwitch Checked={WebNativeValue} Label={WebNativeLabel} Description={WebNativeHint} Size={ArcControlSize.Small} OnChange={OnWebNativeChanged} />
+              <ArcSwitch Checked={WebPrivateValue} Label={WebPrivateLabel} Description={WebPrivateHint} Size={ArcControlSize.Small} OnChange={OnWebPrivateChanged} />
+              <div class="ai-gset-field">
+                <text class="ai-gset-label">{WebAllowedHostsLabel}</text>
+                <ArcInput Value={WebAllowedHostsValue} Size={ArcControlSize.Small} OnChange={OnWebAllowedHostsChanged} />
+                <text class="ai-gset-hint">{WebAllowedHostsHint}</text>
+              </div>
+            }
+          </ArcCard>
+
+          <ArcCard Title={SectionFailoverTitle} Subtitle={FailoverHint} Compact={true}>
+            <ArcSwitch Checked={FailoverAcrossAccountsValue}
+                       Label={FailoverAcrossAccountsLabel}
+                       Description={FailoverAcrossAccountsHint}
+                       Size={ArcControlSize.Small}
+                       OnChange={OnFailoverAcrossAccountsChanged} />
+
+            <div class="ai-gset-btn-row">
+              @for (var cand in AddableCandidates; key: cand.Id) {
+                <ArcButton Text={cand.Label}
+                           Size={ArcControlSize.Small}
+                           Variant={ArcButtonVariant.Outline}
+                           Icon={ArcIconName.Plus}
+                           OnClick={() => AddFailoverModel(cand.Id)} />
+              }
+              <ArcButton Text={FailoverProbeAllLabel}
+                         Size={ArcControlSize.Small}
+                         Variant={ArcButtonVariant.Secondary}
+                         Disabled={ChainRows.Count == 0}
+                         OnClick={HandleProbeAll} />
+            </div>
+
+            @if (!string.IsNullOrEmpty(FailoverStatusText)) {
+              <text class="ai-gset-hint">{FailoverStatusText}</text>
+            }
+
+            <div class="ai-gset-chain">
+              @for (var row in ChainRows; key: row.ModelId) {
+                <div class="ai-gset-chain-row">
+                  <div class="ai-gset-chain-left">
+                    <ArcBadge Text={row.StatusBadge} Status={row.StatusTone} Dot={true} />
+                    <text class="ai-gset-chain-name">{row.DisplayName}</text>
+                  </div>
+                  <div class="ai-gset-btn-row">
+                    <ArcButton Icon={ArcIconName.ArrowUp} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == 0} OnClick={() => MoveFailover(row.Index, -1)} />
+                    <ArcButton Icon={ArcIconName.ArrowDown} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == ChainRows.Count - 1} OnClick={() => MoveFailover(row.Index, 1)} />
+                    <ArcButton Icon={ArcIconName.Zap} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={() => HandleProbeOne(row.ModelId)} />
+                    <ArcButton Icon={ArcIconName.Trash2} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={() => RemoveFailover(row.ModelId)} />
+                  </div>
+                </div>
+              }
+            </div>
+          </ArcCard>
+        </div>
+      </scroll-view>
+
+      <div class="ai-gset-footer">
+        <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
+        @if (!string.IsNullOrEmpty(StatusText)) {
+          <text class="ai-gset-hint">{StatusText}</text>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-gset-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-gset-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.ai-gset-content {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-gset-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-gset-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-gset-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.ai-gset-btn-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-gset-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-gset-chain-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: {token.Space2};
+  gap: {token.Space2};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderSubtle};
+  border-radius: {token.RadiusControl};
+  background: {token.SurfaceMuted};
+}
+
+.ai-gset-chain-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-gset-chain-name {
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+}
+
+.ai-gset-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space3};
+  padding: {token.Space3} {token.Space4};
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

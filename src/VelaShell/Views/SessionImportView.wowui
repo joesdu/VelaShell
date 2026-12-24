@@ -1,0 +1,401 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<SessionImportOutcome>
+@stylekey "SessionImportView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Import;
+@using VelaShell.Localization;
+@using VelaShell.Presentation.ViewModels;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SessionImportView(
+  SessionImportViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-si-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-si-header">
+        <div class="vela-si-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-si-header-icon">
+            <LucideIcon IconKey="Icon.folder-input" Size={15d} />
+          </div>
+          <text class="vela-si-title">{TitleText}</text>
+        </div>
+        <button class="vela-si-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <div class="vela-si-top">
+        <div class="vela-si-summary-card">
+          <text class="vela-si-headline">{Headline}</text>
+          <text class="vela-si-detail">{Detail}</text>
+        </div>
+
+        @if (HasMasterPasswordWarning) {
+          <div class="vela-si-mp-warn">
+            <text class="vela-si-detail">{MasterPasswordWarning}</text>
+          </div>
+        }
+
+        @if (IsAdvanced) {
+          <div class="vela-si-adv-bar">
+            <ArcCheckbox Checked={SkipExisting}
+                         Label={Loc("XImport_SkipExisting")}
+                         Size={ArcControlSize.Small}
+                         OnChange={HandleSkipExistingChange} />
+            <div class="vela-si-adv-btns">
+              <ArcButton Text={Loc("XImport_SelectAll")}
+                         Variant={ArcButtonVariant.Ghost}
+                         Size={ArcControlSize.Small}
+                         OnClick={HandleSelectAll} />
+              <ArcButton Text={Loc("XImport_SelectNone")}
+                         Variant={ArcButtonVariant.Ghost}
+                         Size={ArcControlSize.Small}
+                         OnClick={HandleSelectNone} />
+            </div>
+          </div>
+        }
+      </div>
+
+      <scroll-view class="vela-si-scroll">
+        <div class="vela-si-sources">
+          @for (var src in SourceCards; key: src.Index) {
+            <div class="vela-si-source-card">
+              <div class="vela-si-source-head">
+                <div class="vela-si-source-info">
+                  <div class="vela-si-source-title-row">
+                    <text class="vela-si-source-name">{src.SourceKey}</text>
+                    @if (src.HasItems) {
+                      <ArcBadge Count={src.ItemCount} Variant={ArcBadgeVariant.Subtle} />
+                    }
+                  </div>
+                  <text class="vela-si-muted">{src.StatusLine}</text>
+                </div>
+                @if (src.ShowSourceActions) {
+                  <div class="vela-si-source-actions">
+                    @if (src.CanBrowse) {
+                      <ArcButton Text={Loc("XImport_Browse")}
+                                 Variant={ArcButtonVariant.Outline}
+                                 Size={ArcControlSize.Small}
+                                 OnClick={() => HandleBrowseSource(src.Index)} />
+                    }
+                    <ArcButton Text={Loc("XImport_Rescan")}
+                               Variant={ArcButtonVariant.Outline}
+                               Size={ArcControlSize.Small}
+                               OnClick={() => HandleRescanSource(src.Index)} />
+                  </div>
+                }
+              </div>
+
+              @if (src.IsExpanded && !string.IsNullOrEmpty(src.SourceText)) {
+                <text class="vela-si-mono-muted">{src.SourceText}</text>
+              }
+
+              @if (src.ShowItems) {
+                <div class="vela-si-items">
+                  @for (var item in src.Items; key: item.Index) {
+                    <div class="vela-si-item">
+                      <ArcCheckbox Checked={item.IsSelected}
+                                   Disabled={!item.CanSelect}
+                                   Size={ArcControlSize.Small}
+                                   OnChange={(bool val) => HandleToggleItem(src.Index, item.Index, val)} />
+                      <div class="vela-si-item-main">
+                        <div class="vela-si-item-head">
+                          <text class="vela-si-item-name">{item.Name}</text>
+                          <ArcBadge Text={item.Protocol} Variant={ArcBadgeVariant.Subtle} />
+                          @if (!string.IsNullOrEmpty(item.ExistsHint)) {
+                            <text class="vela-si-muted">{item.ExistsHint}</text>
+                          }
+                        </div>
+                        <text class="vela-si-mono-muted">{item.Endpoint}</text>
+                        @if (item.HasNotes) {
+                          <text class="vela-si-muted">{item.Notes}</text>
+                        }
+                      </div>
+                      <text class="vela-si-muted">{item.CredentialStatus}</text>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-si-footer">
+        <ArcButton Text={ModeToggleText}
+                   Variant={ArcButtonVariant.Ghost}
+                   Size={ArcControlSize.Small}
+                   OnClick={HandleToggleAdvanced} />
+        <div class="vela-si-footer-right">
+          <ArcButton Text={Loc("XImport_Rescan")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleRescanAll} />
+          <ArcButton Text={Loc("Cancel")}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Medium}
+                     OnClick={HandleCancel} />
+          <ArcButton Text={ImportButtonText}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Medium}
+                     Disabled={!CanImport}
+                     OnClick={HandleImport} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-si-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-si-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-si-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-si-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-si-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-si-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-si-top {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 8px 20px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.vela-si-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-si-headline {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-si-detail {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-si-mp-warn {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Warning};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-si-adv-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-si-adv-btns {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+}
+
+.vela-si-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-si-sources {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 20px 12px 20px;
+  gap: 8px;
+}
+
+.vela-si-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-si-source-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-si-source-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-si-source-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-si-source-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-si-source-actions {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-si-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vela-si-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: {token.SurfaceRaised};
+  border-radius: {token.RadiusSM};
+}
+
+.vela-si-item-main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.vela-si-item-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-si-item-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-si-muted {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-si-mono-muted {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.vela-si-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-si-footer-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+</style>

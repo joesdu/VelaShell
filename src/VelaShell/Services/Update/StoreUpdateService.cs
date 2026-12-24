@@ -94,7 +94,10 @@ internal sealed class StoreUpdateService(string directory, Func<nint, Task<Store
 #if WINDOWS
     private static StoreContext ContextFor(nint owner)
     {
-        Avalonia.Threading.Dispatcher.UIThread.VerifyAccess();
+        if (!VelaUiDispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException("StoreContext must be accessed on the UI thread.");
+        }
         StoreContext context = StoreContext.GetDefault();
         WinRT.Interop.InitializeWithWindow.Initialize(context, owner);
         return context;

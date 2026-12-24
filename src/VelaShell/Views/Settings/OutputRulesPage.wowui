@@ -1,0 +1,602 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "OutputRulesPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component OutputRulesPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <text class="or-intro">{IntroText}</text>
+
+      <ArcAlert Status={ArcStatus.Warning} Description={SafetyNote} />
+
+      <div class="or-list-header">
+        <text class="set-section-title">{ListSectionTitle}</text>
+        <ArcButton Text={AddRuleLabel}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Small}
+                   Disabled={!CanAdd}
+                   OnClick={HandleAddRule} />
+      </div>
+
+      @if (!CanAdd) {
+        <text class="set-row-desc">{LimitText}</text>
+      }
+
+      @if (IsEmpty) {
+        <text class="set-row-desc">{EmptyText}</text>
+      } @else {
+        <div class="or-table">
+          @for (var row in RuleRows; key: row.Key) {
+            <div class="or-rule-row">
+              <ArcCheckbox Checked={row.Enabled}
+                           Size={ArcControlSize.Small}
+                           OnChange={(bool v) => OnRowEnabledChanged(row.Row, v)} />
+              <div class="or-rule-info">
+                <div class="or-rule-title-row">
+                  <text class="or-rule-name">{row.DisplayName}</text>
+                  <ArcBadge Text={row.ActionText} Status={ArcStatus.Info} />
+                  <text class="or-rule-scope">{row.ScopeText}</text>
+                </div>
+                <text class="or-rule-pattern">{row.Pattern}</text>
+                @if (row.HasError) {
+                  <text class="or-error-text">{row.Error}</text>
+                }
+              </div>
+              <div class="or-rule-actions">
+                <ArcTooltip Text={MoveUpTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Icon={ArcIconName.ArrowUp} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleMoveUp(row.Row)} />
+                </ArcTooltip>
+                <ArcTooltip Text={MoveDownTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Icon={ArcIconName.ArrowDown} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleMoveDown(row.Row)} />
+                </ArcTooltip>
+                <ArcTooltip Text={EditTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Icon={ArcIconName.Pencil} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleEditRule(row.Row)} />
+                </ArcTooltip>
+                <ArcTooltip Text={DeleteTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Icon={ArcIconName.Trash2} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleDeleteRule(row.Row)} />
+                </ArcTooltip>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (IsEditing) {
+        <ArcCard Title={EditorTitle} Compact={true}>
+          <div class="or-editor">
+            <div class="or-form-row">
+              <text class="or-form-label">{NameLabel}</text>
+              <div class="or-form-ctrl">
+                <ArcInput Value={DraftName}
+                          Placeholder={NamePlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnDraftNameChanged} />
+              </div>
+            </div>
+
+            <div class="or-form-row">
+              <text class="or-form-label">{PatternLabel}</text>
+              <div class="or-form-ctrl">
+                <ArcInput Value={DraftPattern}
+                          Placeholder={PatternPlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={OnDraftPatternChanged} />
+              </div>
+            </div>
+
+            <div class="or-form-row">
+              <div class="or-form-label" />
+              <div class="or-form-ctrl-col">
+                <ArcCheckbox Checked={DraftCaseSensitive}
+                             Label={CaseSensitiveLabel}
+                             Size={ArcControlSize.Small}
+                             OnChange={OnDraftCaseSensitiveChanged} />
+                <text class="set-row-desc">{PatternDesc}</text>
+              </div>
+            </div>
+
+            <div class="or-form-row">
+              <text class="or-form-label">{ActionLabel}</text>
+              <div class="or-select-md">
+                <SettingsIndexSelect Options={ActionOptions}
+                                     Value={DraftActionIndex}
+                                     Size={ArcControlSize.Small}
+                                     OnChange={OnDraftActionChanged} />
+              </div>
+            </div>
+
+            <div class="or-form-row">
+              <text class="or-form-label">{ScopeLabel}</text>
+              <div class="or-scope-ctrls">
+                <div class="or-select-sm">
+                  <SettingsIndexSelect Options={ScopeOptions}
+                                       Value={DraftScopeIndex}
+                                       Size={ArcControlSize.Small}
+                                       OnChange={OnDraftScopeChanged} />
+                </div>
+                @if (DraftNeedsScopeTarget) {
+                  <div class="or-select-lg">
+                    <SettingsStringSelect Options={ScopeTargetOptions}
+                                          Value={DraftScopeTargetId}
+                                          Placeholder={ScopeTargetPlaceholder}
+                                          Size={ArcControlSize.Small}
+                                          OnChange={OnDraftScopeTargetChanged} />
+                  </div>
+                }
+              </div>
+            </div>
+
+            @if (DraftIsHighlight) {
+              <div class="or-sub-section">
+                <div class="or-form-row">
+                  <text class="or-form-label">{ForegroundLabel}</text>
+                  <div class="or-color-pick">
+                    @if (HasDraftForegroundSwatch) {
+                      <div class="or-swatch" style:background={DraftForegroundSwatch} />
+                    }
+                    <div class="or-select-md">
+                      <SettingsIndexSelect Options={PaletteOptions}
+                                           Value={DraftForegroundIndex}
+                                           Size={ArcControlSize.Small}
+                                           OnChange={OnDraftForegroundChanged} />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="or-form-row">
+                  <text class="or-form-label">{BackgroundLabel}</text>
+                  <div class="or-color-pick">
+                    @if (HasDraftBackgroundSwatch) {
+                      <div class="or-swatch" style:background={DraftBackgroundSwatch} />
+                    }
+                    <div class="or-select-md">
+                      <SettingsIndexSelect Options={PaletteOptions}
+                                           Value={DraftBackgroundIndex}
+                                           Size={ArcControlSize.Small}
+                                           OnChange={OnDraftBackgroundChanged} />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="or-form-row">
+                  <div class="or-form-label" />
+                  <ArcCheckbox Checked={DraftBold}
+                               Label={BoldLabel}
+                               Size={ArcControlSize.Small}
+                               OnChange={OnDraftBoldChanged} />
+                </div>
+
+                <text class="set-row-desc">{HighlightDesc}</text>
+              </div>
+            }
+
+            @if (DraftIsRespond) {
+              <div class="or-sub-section">
+                <div class="or-form-row">
+                  <text class="or-form-label">{ResponseLabel}</text>
+                  <div class="or-form-ctrl">
+                    <ArcInput Value={DraftResponse}
+                              Placeholder={ResponsePlaceholder}
+                              Size={ArcControlSize.Small}
+                              OnChange={OnDraftResponseChanged} />
+                  </div>
+                </div>
+
+                <div class="or-form-row">
+                  <div class="or-form-label" />
+                  <div class="or-form-ctrl-col">
+                    <ArcCheckbox Checked={DraftSendEnter}
+                                 Label={SendEnterLabel}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={OnDraftSendEnterChanged} />
+                    <text class="set-row-desc">{ResponseDesc}</text>
+                  </div>
+                </div>
+
+                <div class="set-row">
+                  <div class="set-row-info">
+                    <text class="set-row-label">{CooldownLabel}</text>
+                    <text class="set-row-desc">{CooldownDesc}</text>
+                  </div>
+                  <div class="set-num-sm">
+                    <ArcNumberField Value={DraftCooldownSeconds}
+                                    Min={1m}
+                                    Max={3600m}
+                                    Step={1m}
+                                    Precision={0}
+                                    Size={ArcControlSize.Small}
+                                    OnChange={OnDraftCooldownChanged} />
+                  </div>
+                </div>
+
+                <div class="set-row">
+                  <div class="set-row-info">
+                    <text class="set-row-label">{MaxPerMinuteLabel}</text>
+                    <text class="set-row-desc">{MaxPerMinuteDesc}</text>
+                  </div>
+                  <div class="set-num-sm">
+                    <ArcNumberField Value={DraftMaxPerMinute}
+                                    Min={1m}
+                                    Max={30m}
+                                    Step={1m}
+                                    Precision={0}
+                                    Size={ArcControlSize.Small}
+                                    OnChange={OnDraftMaxPerMinuteChanged} />
+                  </div>
+                </div>
+
+                <div class="set-row">
+                  <div class="set-row-info">
+                    <text class="set-row-label">{ForwardSyncLabel}</text>
+                    <text class="set-row-desc">{ForwardSyncDesc}</text>
+                  </div>
+                  <ArcSwitch Checked={DraftForwardToSyncChannel}
+                             Size={ArcControlSize.Small}
+                             OnChange={OnDraftForwardSyncChanged} />
+                </div>
+              </div>
+            }
+
+            @if (HasDraftError) {
+              <text class="or-error-text">{DraftError}</text>
+            }
+
+            <div class="or-editor-actions">
+              <ArcButton Text={CancelLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleCancelEdit} />
+              <ArcButton Text={DoneLabel}
+                         Variant={ArcButtonVariant.Primary}
+                         Size={ArcControlSize.Small}
+                         Disabled={HasDraftError}
+                         OnClick={HandleCommitEdit} />
+            </div>
+          </div>
+        </ArcCard>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{TestSectionTitle}</text>
+      <text class="set-row-desc">{TestDesc}</text>
+      <ArcTextarea Value={TestText}
+                   Placeholder={TestPlaceholder}
+                   Rows={4}
+                   OnChange={OnTestTextChanged} />
+
+      @if (!string.IsNullOrEmpty(TestSummary)) {
+        <text class="set-row-desc">{TestSummary}</text>
+      }
+
+      @if (TestPreviewLines.Count > 0) {
+        <div class="or-test-results">
+          @for (var line in TestPreviewLines; key: line.Key) {
+            <div class="or-test-line">
+              <text class="or-test-linenum">{line.LineNumber}</text>
+              <div class="or-test-line-body">
+                <div class="or-test-segments">
+                  @for (var seg in line.Segments; key: seg.Key) {
+                    <div class="or-test-seg"
+                         class:or-test-seg-match={seg.IsMatch}
+                         style:background={seg.Background}>
+                      <text class="or-test-seg-text"
+                            class:or-test-seg-bold={seg.Bold}
+                            style:color={seg.Foreground}>{seg.Text}</text>
+                    </div>
+                  }
+                </div>
+                @if (line.HasRespondNote) {
+                  <text class="or-respond-note">{line.RespondNote}</text>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.or-intro {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.or-list-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.or-table {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.or-rule-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 10px;
+  gap: 10px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.or-rule-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 3px;
+}
+
+.or-rule-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.or-rule-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.or-rule-scope {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.or-rule-pattern {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
+
+.or-rule-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.or-error-text {
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.or-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.or-sub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.or-form-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.or-form-label {
+  width: 120px;
+  flex-shrink: 0;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.or-form-ctrl {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.or-form-ctrl-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: 4px;
+}
+
+.or-scope-ctrls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.or-select-sm {
+  width: 150px;
+}
+
+.or-select-md {
+  width: 200px;
+}
+
+.or-select-lg {
+  width: 220px;
+}
+
+.set-num-sm {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.or-color-pick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.or-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: {token.RadiusXS};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.or-editor-actions {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.or-test-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+}
+
+.or-test-line {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.or-test-linenum {
+  width: 32px;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.or-test-line-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.or-test-segments {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.or-test-seg {
+  padding: 0px 1px;
+  border-radius: 2px;
+}
+
+.or-test-seg-match {
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Accent};
+}
+
+.or-test-seg-text {
+  font-size: {token.TypeXS};
+}
+
+.or-test-seg-bold {
+  font-weight: {token.WeightSemibold};
+}
+
+.or-respond-note {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
+</style>

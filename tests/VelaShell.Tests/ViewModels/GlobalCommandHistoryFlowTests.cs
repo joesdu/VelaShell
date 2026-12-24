@@ -1,17 +1,16 @@
 using System.Text;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
 using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using KeyModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -23,9 +22,6 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("CommandHistory")]
 public sealed class GlobalCommandHistoryFlowTests
 {
-    private static HeadlessUnitTestSession Session =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(GlobalCommandHistoryFlowTests).Assembly);
-
     private static MainWindowViewModel Host() =>
         new(quickCommands: new QuickCommandsViewModel(Substitute.For<IQuickCommandRepository>()))
         {
@@ -34,21 +30,21 @@ public sealed class GlobalCommandHistoryFlowTests
         };
 
     [TestMethod]
-    public Task ShellIntegrationMarks_FillInTheExitCode() => Session.RunOnUiAsync(async () =>
+    public Task ShellIntegrationMarks_FillInTheExitCode() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         using var control = new VelaTerminalControl();
         var profile = new SessionProfile { Name = "web", Host = "web-1", Username = "ops" };
         await using var tab = new TerminalTabViewModel(control, Shell()) { ConnectionStatus = SessionStatus.Connected, Profile = profile };
         MainWindowViewModel host = Host();
         host.TrackCommandRuns(tab);
-        Window window = Show(tab);
+        TerminalTabView view = Mount(session, tab);
         try
         {
             control.Feed(Encoding.UTF8.GetBytes("\e]7;file://web-1/srv/app\e\\"));
             control.WriteTextInput("make test");
             EchoAndSubmit(control, "make test");
             control.Feed(Encoding.UTF8.GetBytes("\r\n\e]133;C\e\\FAIL\r\n\e]133;D;2\e\\"));
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainAndRender(session);
 
             GlobalCommandHistoryEntry entry = host.GlobalCommandHistory.Entries.Single();
             Assert.AreEqual("make test", entry.Command);
@@ -60,12 +56,12 @@ public sealed class GlobalCommandHistoryFlowTests
         }
         finally
         {
-            window.Close();
+            view.Unmount(session.Arena);
         }
-    });
+    }, width: 800, height: 480);
 
     [TestMethod]
-    public Task WithoutShellIntegration_TheCommandIsRecordedWithAnUnknownExitCode() => Session.RunOnUiAsync(async () =>
+    public Task WithoutShellIntegration_TheCommandIsRecordedWithAnUnknownExitCode() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         using var control = new VelaTerminalControl();
         await using var tab = new TerminalTabViewModel(control, Shell())
@@ -76,13 +72,13 @@ public sealed class GlobalCommandHistoryFlowTests
         };
         MainWindowViewModel host = Host();
         host.TrackCommandRuns(tab);
-        Window window = Show(tab);
+        TerminalTabView view = Mount(session, tab);
         try
         {
             control.WriteTextInput("Get-Date");
             EchoAndSubmit(control, "Get-Date");
             control.Feed(Encoding.UTF8.GetBytes("\r\nTuesday\r\n"));
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainAndRender(session);
 
             GlobalCommandHistoryEntry entry = host.GlobalCommandHistory.Entries.Single();
             Assert.AreEqual("PowerShell", entry.Host);
@@ -91,36 +87,36 @@ public sealed class GlobalCommandHistoryFlowTests
         }
         finally
         {
-            window.Close();
+            view.Unmount(session.Arena);
         }
-    });
+    }, width: 800, height: 480);
 
     [TestMethod]
-    public Task LeadingSpace_KeepsTheLineOutOfTheGlobalHistory() => Session.RunOnUiAsync(async () =>
+    public Task LeadingSpace_KeepsTheLineOutOfTheGlobalHistory() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         using var control = new VelaTerminalControl();
         await using var tab = new TerminalTabViewModel(control, Shell()) { ConnectionStatus = SessionStatus.Connected };
         MainWindowViewModel host = Host();
         host.TrackCommandRuns(tab);
-        Window window = Show(tab);
+        TerminalTabView view = Mount(session, tab);
         try
         {
             control.WriteTextInput(" export TOKEN=abc");
             EchoAndSubmit(control, " export TOKEN=abc");
             control.WriteTextInput("whoami");
             EchoAndSubmit(control, "whoami");
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainAndRender(session);
 
             Assert.AreSequenceEqual(["whoami"], [.. host.GlobalCommandHistory.Entries.Select(e => e.Command)]);
         }
         finally
         {
-            window.Close();
+            view.Unmount(session.Arena);
         }
-    });
+    }, width: 800, height: 480);
 
     [TestMethod]
-    public Task CredentialValues_StayOutOfTheGlobalHistory() => Session.RunOnUiAsync(async () =>
+    public Task CredentialValues_StayOutOfTheGlobalHistory() => ViewModelUiHost.RunOnUiAsync(async session =>
     {
         const string mysql = "mysql -uroot -p{{password}} -e 'show databases'";
         const string rendered = "mysql -uroot -pS3cret! -e 'show databases'";
@@ -128,7 +124,7 @@ public sealed class GlobalCommandHistoryFlowTests
         await using var tab = new TerminalTabViewModel(control, Shell()) { ConnectionStatus = SessionStatus.Connected };
         MainWindowViewModel host = Host();
         host.TrackCommandRuns(tab);
-        Window window = Show(tab);
+        TerminalTabView view = Mount(session, tab);
         try
         {
             string? text = await host.ResolveQuickCommandTextAsync(Guid.NewGuid(), "db", mysql, tab);
@@ -137,30 +133,29 @@ public sealed class GlobalCommandHistoryFlowTests
             EchoAndSubmit(control, rendered);
             control.WriteTextInput("ls -la");
             EchoAndSubmit(control, "ls -la");
-            Dispatcher.UIThread.RunJobs();
+            ViewModelUiHost.DrainAndRender(session);
 
             Assert.AreSequenceEqual(["ls -la"], [.. host.GlobalCommandHistory.Entries.Select(e => e.Command)],
                 "填了密码的那一行不进全局历史;别的命令照记");
         }
         finally
         {
-            window.Close();
+            view.Unmount(session.Arena);
         }
-    });
+    }, width: 800, height: 480);
 
     /// <summary>shell 回显这一行(另起一行、带提示符),再按回车。</summary>
     private static void EchoAndSubmit(VelaTerminalControl control, string line)
     {
         control.Feed(Encoding.UTF8.GetBytes("\r\n$ " + line));
-        control.WriteKeyInput(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None);
+        control.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
     }
 
-    private static Window Show(TerminalTabViewModel tab)
+    private static TerminalTabView Mount(WowUiTestSession session, TerminalTabViewModel tab)
     {
-        var window = new Window { Width = 800, Height = 480, Content = new TerminalTabView { DataContext = tab } };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return window;
+        TerminalTabView view = session.Mount(new TerminalTabView(tab));
+        ViewModelUiHost.DrainAndRender(session);
+        return view;
     }
 
     private static IShellStreamWrapper Shell()

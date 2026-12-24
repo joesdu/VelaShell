@@ -17,7 +17,7 @@ namespace VelaShell.Tests.Services;
 [TestCategory("PackageVersions")]
 public partial class PackageVersionsTests
 {
-    /// <summary>版本形如 12.1.0。</summary>
+    /// <summary>版本形如 1.0.0。</summary>
     [GeneratedRegex(@"^\d+\.\d+")]
     private static partial Regex VersionPrefix { get; }
 
@@ -30,26 +30,21 @@ public partial class PackageVersionsTests
         Assert.IsGreaterThan(0, versions.Count, "构建目标 EmbedPackageVersions 应把包版本写进程序集元数据。");
     }
 
-    /// <summary>关于页当前展示的包必须查得到,否则界面会退化成只有名称。</summary>
+    /// <summary>关于页当前展示的 WowUI 框架包必须查得到,否则界面会退化成只有名称。</summary>
     [TestMethod]
-    [DataRow("Avalonia")]
+    [DataRow("WowUI.Desktop")]
+    [DataRow("WowUI.ArcDesign")]
     public void Of_ResolvesPackagesShownOnTheAboutPage(string packageId)
     {
         string? version = PackageVersions.Of(packageId);
 
-        Assert.IsNotNull(version, $"关于页要显示 {packageId} 的版本,应能查到。");
-        Assert.MatchesRegex(VersionPrefix, version, "版本应形如 12.1.0。");
+        Assert.IsNotNull(version, $"关于页与运行期依赖 {packageId} 的版本,应能查到。");
+        Assert.MatchesRegex(VersionPrefix, version, "版本应形如 1.0.0。");
     }
 
     /// <summary>
     /// 按包名查得到「本程序集并不直接引用」的包 —— 守的是「不必为取版本号破坏分层」。
     /// </summary>
-    /// <remarks>
-    /// 原先这里举的例子是 SSH 库。它现在是本仓库的工程(src/VelaShell.Ssh),压根没有包版本可查,
-    /// 版本改由 <c>SshBackend</c> 从程序集元数据交出来
-    /// (见 <see cref="AboutSshLibrary_ShowsTheBackendVersion" />)。
-    /// 换一个同样不被直接引用的包来守同一条性质。
-    /// </remarks>
     [TestMethod]
     public void Of_ResolvesPackages_NotReferencedByThisAssembly()
     {
@@ -65,19 +60,15 @@ public partial class PackageVersionsTests
     public void Read_AssemblyWithoutMetadata_ReturnsEmpty() => Assert.IsEmpty(PackageVersions.Read(typeof(object).Assembly));
 
     /// <summary>
-    /// 关于页真正显示出来的文本 —— 这才是用户看到的东西,也是原先写死、并且已经漂移过的地方
-    /// (曾停留在 "Avalonia UI 12.0.5",而实际引用早已是 12.1.0)。
+    /// 关于页真正显示出来的框架文本 —— 版本取自编译期嵌入的 WowUI.Desktop 包版本。
     /// </summary>
     [TestMethod]
-    public void AboutFramework_ShowsTheReferencedAvaloniaVersion() => Assert.AreEqual($"Avalonia UI {PackageVersions.Of("Avalonia")}", SettingsViewModel.AboutFramework);
+    public void AboutFramework_ShowsTheReferencedWowUiVersion() =>
+        Assert.AreEqual($"WowUI {PackageVersions.Of("WowUI.Desktop")}", SettingsViewModel.AboutFramework);
 
     /// <summary>
-    /// 关于页显示的 SSH 后端 —— 现在是本仓库的工程,版本由 <c>SshBackend</c> 从程序集元数据读出来。
+    /// 关于页显示的 SSH 后端 —— 本仓库的工程,版本由 <c>SshBackend</c> 从程序集元数据读出来。
     /// </summary>
-    /// <remarks>
-    /// 断言「带得出一个版本号」而不是比对某个写死的数字:版本由 CI 的 tag 覆盖,
-    /// 钉死一个就等于每次发版都要回来改一次,而这条真正要守的是「别退化成只有名称」。
-    /// </remarks>
     [TestMethod]
     public void AboutSshLibrary_ShowsTheBackendVersion()
     {
@@ -86,7 +77,7 @@ public partial class PackageVersionsTests
         Assert.AreEqual($"{SshBackend.Name} {SshBackend.Version}", SettingsViewModel.AboutSshLibrary);
     }
 
-    /// <summary>关于页不该再出现写死的版本号 —— 这条盯的就是当初那个漂移。</summary>
+    /// <summary>关于页不该再出现写死的旧框架版本号。</summary>
     [TestMethod]
     public void AboutStrings_ContainNoHardcodedVersion()
     {

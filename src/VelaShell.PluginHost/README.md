@@ -10,13 +10,13 @@
 
 | 文件 | 职责 |
 |------|------|
-| `Program.cs` | 进程入口：读环境变量 → 连管道 → 握手 → 装载插件 → 应答激活/停用 → 随连接断开或父进程退出而终结。主线程跑本进程内建的 Avalonia 派发循环，RPC 与插件逻辑在后台线程。 |
+| `Program.cs` | 进程入口：读环境变量 → 连管道 → 握手 → 装载插件 → 应答激活/停用 → 随连接断开或父进程退出而终结。主线程运行 WowUI + ArcDesign 无窗口协调循环并按需驱动子窗口，RPC 与插件逻辑在后台线程；`VELA_PLUGIN_WORKER_TYPE` 模式下完全不启动 UI。 |
 | `RemotePluginContext.cs` | 隔离侧的 `IPluginContext`：远程能力（会话/远程执行/远程文件/机密/命令/时序/事件）为 RPC 代理，存储、日志、界面在本进程直接执行。 |
 | `RemoteCapabilities.cs` | 各能力接口的 RPC 代理实现，以及把插件日志转发回宿主日志管道的 `RpcLogger`。 |
-| `PluginHostApp.cs` | 本进程的 Avalonia `Application`：只提供 Fluent 基础主题让标准控件有模板可用，明暗跟随宿主（握手快照 + `themeChanged` 事件）。 |
-| `PluginHostUi.cs` | 隔离插件的界面能力：面板呈现为**独立卡片窗口**。`Document` 与 `Window` 两种展示模式在隔离下都落到窗口 —— 跨进程窗口收养（`SetParent`）与 dock 的单宿主 reparenting 有根本张力，切标签反复摘挂会卡顿甚至让窗口飘出。 |
-| `PluginHostShellWindow.cs` | 自绘卡片窗壳（与主程序资源监视/任务管理器同规格）：透明窗口 + 8px 圆角 + 40px 标题栏 + 三连按钮 + 自绘缩放抓取区。纯代码构建 —— 本项目不引用 `VelaShell.Controls`。 |
-| `PluginHostThemeTokens.cs` | 把宿主下发的 `Vela*` 令牌快照注入本进程 `Application` 资源，插件里的 `{DynamicResource VelaXxx}` 在隔离模式下与进程内一样生效，主题切换时宿主重发、自动刷新。 |
+| `PluginHostApp.cs` | 本进程的 WowUI + ArcDesign 运行时协调器：管理共享 `ArcConfigProvider`、UI 线程派发器与 `IWowUIWindowManager`，明暗基底与令牌补丁跟随宿主（握手快照 + `theme/tokens` 通知）。 |
+| `PluginHostUi.cs` | 隔离插件的界面能力：面板通过 `IWowUIWindowManager.OpenWindow(...)` 呈现为独立卡片窗口。`Document` 与 `Window` 两种展示模式在隔离下都落到窗口；需要停靠标签页请用 `inProcess` 宿主模式。 |
+| `PluginHostShellWindow.wowui` / `PluginHostShellWindow.cs` | 基于 `ArcWindow` 与 `ArcGlobalToken` 的无边框窗口壳组件：跨平台标题栏按钮、插件 SVG 图标、标题栏动作按钮（`PanelTitleAction`）、Escape 键关闭，以及非 `WowComponent` 内容的降级视图。 |
+| `PluginHostThemeTokens.cs` | 接收宿主下发的 `ThemeTokensNotification` 快照，将 `Vela*` 令牌映射为 `ArcGlobalTokenPatch` 应用到 `ArcConfigProvider`，并暴露线程安全的 `PluginHostThemeSnapshot` 供隔离 WowUI 插件读取。 |
 
 ## 🔑 核心思路
 
@@ -24,8 +24,8 @@
 - **一进程一插件**：进程即隔离边界，退出即卸载，不存在程序集卸载残留与 ALC 泄漏。
 - **凭据不出主进程**：启动参数（管道名、一次性令牌、插件 id/版本/入口/数据目录）全部经**环境变量**传递，不进命令行 —— 命令行会出现在进程列表里。管道随机命名且仅当前用户可连；握手完成前除 `handshake` 外一切调用拒绝。
 - **父进程守望**：主程序崩溃或被杀（来不及发 deactivate）时，本进程按 `VELA_PARENT_PID` 自行退出，绝不孤儿常驻。
-- **默认软件渲染**：插件面板是轻量界面，不值得每个插件进程各自映射一整套显卡驱动模块（GPU 后端单进程可多占 ~170MB 常驻）。需要 GPU 的插件设 `VELA_PLUGIN_GPU=1` 放开。
-- **完整的 Avalonia**：内建与宿主同版的 Avalonia（版本由 CPM 钉住），插件可用 AXAML、样式、国际化与第三方组件包；插件程序集对 Avalonia 的引用经 ALC 回落到本进程这套，保证类型同一。
+- **按需开窗**：无面板打开时主线程运行无窗口协调会话，不创建 OS 窗口也不初始化 GPU 后端；调用 `ShowPanelAsync` 时再按需打开独立 WowUI 窗口。
+- **完整的 WowUI + ArcDesign**：内建与宿主同版的 `WowUI.Desktop` / `WowUI.ArcDesign` / `WowUI.Compiler` / `WowUI.Lucide.Icons`（版本由 CPM 钉住），插件程序集对 WowUI 的引用经 ALC 回落到本进程这套，保证类型同一。
 
 ## 🔌 启动契约（环境变量）
 
@@ -37,7 +37,7 @@
 | `VELA_PLUGIN_ENTRY` | 插件入口程序集的绝对路径。 |
 | `VELA_PLUGIN_DATA_DIR` | 该插件的私有数据目录。 |
 | `VELA_PARENT_PID` | 主程序 PID，用于父进程守望（可选）。 |
-| `VELA_PLUGIN_GPU` | 置 `1` 启用 GPU 渲染（默认软件渲染）。 |
+| `VELA_PLUGIN_HEADLESS` | 置 `1` 时将面板窗口以 headless 模式打开（测试用，默认原生窗口）。 |
 
 宿主侧对应实现见 [`VelaShell.Infrastructure/Plugins/Isolated/`](../VelaShell.Infrastructure/Plugins/Isolated)（`PluginProcessClient` 拉起进程与握手，`PluginCapabilityRouter` 把 RPC 分发到与进程内插件同一套能力实现）。
 
@@ -45,8 +45,8 @@
 
 ```text
 VelaShell.PluginHost
-   └─► VelaShell.PluginSdk        （唯一的项目引用）
-   └─► Avalonia / Avalonia.Desktop / Avalonia.Themes.Fluent
+   └─► VelaShell.PluginSdk
+   └─► WowUI.Desktop / WowUI.ArcDesign / WowUI.Compiler / WowUI.Lucide.Icons
 ```
 
 - **被引用**：无。它是第二个可执行体，由 [`VelaShell`](../VelaShell) 以 `ProjectReference` 建立构建顺序并随包分发（`VelaShell.PluginHost.exe` 与主程序同目录）。

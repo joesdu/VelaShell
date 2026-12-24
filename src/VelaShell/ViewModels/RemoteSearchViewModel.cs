@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Resources;
@@ -48,12 +47,12 @@ public sealed class RemoteSearchViewModel : ReactiveObject, IDisposable
     /// <summary>为一个文件面板建搜索视图模型。</summary>
     /// <param name="service">远端搜索服务。</param>
     /// <param name="pane">结果在哪个面板里定位;起始的搜索位置是它当前的目录。</param>
-    /// <param name="onUi">把一段改界面状态的动作送回 UI 线程;null = Avalonia 的 UI 线程(单测里同步执行)。</param>
+    /// <param name="onUi">把一段改界面状态的动作送回 UI 线程;null = 宿主 UI 线程(单测里同步执行)。</param>
     public RemoteSearchViewModel(IRemoteSearchService service, FileBrowserViewModel pane, Func<Action, Task>? onUi = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Pane = pane ?? throw new ArgumentNullException(nameof(pane));
-        _onUi = onUi ?? (action => Dispatcher.UIThread.InvokeAsync(action).GetTask());
+        _onUi = onUi ?? VelaUiDispatcher.InvokeAsync;
         Root = pane.CurrentPath;
         StatusText = Strings.Format("Sftp_SearchHint", RemoteSearch.DefaultMaxResults, (int)RemoteSearchService.DefaultTimeLimit.TotalSeconds);
         SearchCommand = ReactiveCommand.CreateFromTask(SearchAsync);

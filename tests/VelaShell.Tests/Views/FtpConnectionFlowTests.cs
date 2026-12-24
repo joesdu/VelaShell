@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -26,15 +25,6 @@ namespace VelaShell.Tests.Views;
 [TestCategory("FtpConnectionFlow")]
 public sealed class FtpConnectionFlowTests
 {
-    /// <summary>
-    /// 本用例不往 UI 线程上派发(理由见测试方法的 remarks),但仍要启动 headless 会话:
-    /// <see cref="MainWindowViewModel" /> 途中会碰 <c>Dispatcher.UIThread</c>,没有 Avalonia 应用
-    /// 就会因测试执行顺序不同而偶发失败。会话本身按程序集缓存,这里拿不拿返回值都一样。
-    /// </summary>
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(FtpConnectionFlowTests).Assembly);
-
     /// <remarks>
     /// 用 <c>await await Dispatch(async …)</c> 而不是在 UI 线程里 <c>GetResult()</c>:
     /// 连接链路全程 <c>ConfigureAwait(true)</c>,续体要回到 UI 线程,在那条线程上同步阻塞等它

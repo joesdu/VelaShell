@@ -11,85 +11,113 @@ namespace VelaShell.Tests.Localization;
 /// </summary>
 /// <remarks>
 /// 这是缺键唯一的兜底:Strings.cs 取不到键时回退成键名本身(GetString(key) ?? key),
-/// 既不抛也不记日志 —— 界面在所有语言下都直接显示英文键名。用户报的 SFTP 面板关闭按钮
-/// 到处显示 "Close" 就是这么来的:{loc:Localize Close} 写了,resx 里却从没加过 Close。
-///
-/// 已有的 LocalizationTests.AllCultures_HaveIdenticalKeySets 管不到这一类:它比的是五种语言
-/// 之间键集是否一致,而 Close 是五个文件里都没有 —— 平价成立,照样漏。那条测的是「翻译齐不齐」,
-/// 这条测的是「引用的键存不存在」。
+/// 既不抛也不记日志 —— 界面在所有语言下都直接显示英文键名。
+/// 迁移到 WowUI 后,视图与代码通过 <c>LocalizedStrings.Instance["Key"]</c>、<c>L["Key"]</c>、
+/// <c>L("Key")</c>、<c>Strings.Get("Key")</c> 与 <c>Strings.Format("Key", ...)</c> 取词。
 /// </remarks>
 [TestClass]
 [TestCategory("i18n")]
 public partial class LocalizedKeyUsageTests
 {
-    /// <summary>XAML 里的位置参数写法 {loc:Localize SomeKey}(LocalizeExtension 的唯一用法)。</summary>
-    [GeneratedRegex(@"\{loc:Localize\s+([A-Za-z0-9_]+)\s*\}")]
-    private static partial Regex XamlKey { get; }
-
-    /// <summary>代码里的字面量取词 Strings.Get("SomeKey");变量传参匹配不到,也不该匹配。</summary>
-    [GeneratedRegex(@"Strings\.Get\(""([A-Za-z0-9_]+)""\)")]
-    private static partial Regex CodeKey { get; }
-
-    /// <summary>XAML 里用 x:Static 直接取 Strings 的静态属性,如 {x:Static res:Strings.Upload}。</summary>
-    [GeneratedRegex(@"\{x:Static\s+\w+:Strings\.\w+\s*\}")]
-    private static partial Regex XamlStaticString { get; }
-
-    [TestMethod]
-    public void EveryLocalizeKeyUsedInXaml_ExistsInResources() => AssertAllKeysDefined("*.axaml", XamlKey, minimumExpected: 100);
-
     /// <summary>
-    /// XAML 取词一律走 {loc:Localize},不许用 x:Static。
+    /// 模板(.wowui)与代码(.cs)中的字面量取词写法:
+    /// <c>LocalizedStrings.Instance["Key"]</c>、<c>L["Key"]</c>、<c>L("Key")</c>、
+    /// <c>Strings.Get("Key")</c>、<c>Strings.Format("Key", ...)</c>。
     /// </summary>
-    /// <remarks>
-    /// x:Static 在视图加载时取一次值就定住了。主窗口只加载一次,切了语言它还停在启动时的语言 ——
-    /// 用户报的「切英文后侧栏的通知 / 插件 / 设置提示、会话右键的连接 / 删除、SFTP 的上传仍是中文」
-    /// 就是这么来的。{loc:Localize} 在换语言时逐条重取。
-    /// </remarks>
-    [TestMethod]
-    public void Xaml_TakesStringsThroughLocalize_NotXStatic()
-    {
-        List<string> offenders = [];
-        foreach (string file in SourceFiles("*.axaml"))
-        {
-            offenders.AddRange(XamlStaticString.Matches(File.ReadAllText(file))
-                                               .Select(match => $"  {Path.GetFileName(file)}: {match.Value}"));
-        }
+    [GeneratedRegex(@"(?:LocalizedStrings\.Instance|L)\[""([A-Za-z0-9_]+)""\]|\b(?:Strings\.(?:Get|Format)|L)\(""([A-Za-z0-9_]+)""")]
+    private static partial Regex LocalizedKeyCall { get; }
 
-        Assert.IsEmpty(offenders,
-                       "以下文案用 x:Static 取词,切换语言后不会刷新,改成 {loc:Localize 键名}:\n" + string.Join("\n", offenders));
-    }
+    /// <summary>旧 Avalonia XAML 遗留的 {loc:Localize ...} 或 {x:Static ...Strings...} 写法。</summary>
+    [GeneratedRegex(@"\{(?:loc:Localize\s+[^}]+|x:Static\s+\w+:Strings\.\w+)\s*\}")]
+    private static partial Regex LegacyXamlLocalizeSyntax { get; }
 
-    /// <summary>XML 注释(可跨行)。</summary>
-    [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
-    private static partial Regex XmlComment { get; }
+    /// <summary>XML / CSS / C# 块注释(可跨行)。</summary>
+    [GeneratedRegex(@"<!--.*?-->|/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex BlockComment { get; }
 
     /// <summary>含汉字的属性值或元素文本。</summary>
     [GeneratedRegex(@"=""([^""]*[一-鿿][^""]*)""|>([^<]*[一-鿿][^<]*)<")]
-    private static partial Regex XamlCjkText { get; }
+    private static partial Regex TemplateCjkText { get; }
 
     /// <summary>语言下拉里用各语言本名列出的条目,任何界面语言下都照原样显示。</summary>
     private static readonly HashSet<string> NativeLanguageNames = ["简体中文", "繁體中文", "日本語"];
 
-    /// <summary>
-    /// XAML 里不许写死中文 —— 写死的不随界面语言变,切到英文照样是中文。
-    /// </summary>
-    /// <remarks>
-    /// 云同步版本历史曾写 <c>TargetNullValue=未知设备</c>:绑定属性里套不了 {loc:Localize},顺手就写死了。
-    /// </remarks>
     [TestMethod]
-    public void Xaml_HasNoHardcodedChineseText()
+    public void EveryLocalizeKeyUsedInWowUiAndCode_ExistsInResources()
     {
-        List<string> offenders = [];
-        foreach (string file in SourceFiles("*.axaml"))
+        HashSet<string> defined = DefinedKeys();
+        Dictionary<string, string> missing = [];
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        int wowuiFiles = 0;
+
+        foreach (string file in SourceFiles("*.wowui").Concat(SourceFiles("*.cs")))
         {
-            string xaml = XmlComment.Replace(File.ReadAllText(file), "");
-            offenders.AddRange(XamlCjkText.Matches(xaml)
-                                          .Select(match => (match.Groups[1].Success ? match.Groups[1] : match.Groups[2]).Value.Trim())
-                                          .Where(text => !NativeLanguageNames.Contains(text))
-                                          .Select(text => $"  {Path.GetFileName(file)}: {text}"));
+            if (Path.GetFileName(file) == "Strings.cs")
+            {
+                continue;
+            }
+            if (file.EndsWith(".wowui", StringComparison.OrdinalIgnoreCase))
+            {
+                wowuiFiles++;
+            }
+            foreach (Match match in LocalizedKeyCall.Matches(File.ReadAllText(file)))
+            {
+                string key = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+                found.Add(key);
+                if (!defined.Contains(key))
+                {
+                    missing.TryAdd(key, Path.GetFileName(file));
+                }
+            }
         }
 
-        Assert.IsEmpty(offenders, "以下 XAML 文案写死了中文,改成 {loc:Localize 键名}(绑定属性里用转换器):\n" + string.Join("\n", offenders));
+        Assert.IsGreaterThanOrEqualTo(50, wowuiFiles, $"只扫到 {wowuiFiles} 个 .wowui 文件,扫描路径可能失效。");
+        Assert.IsGreaterThanOrEqualTo(500, found.Count,
+            $"只在 .wowui / .cs 里扫到 {found.Count} 个本地化键,远低于预期 —— 扫描八成失效了。");
+        Assert.IsEmpty(missing,
+            "以下键被界面引用但资源里没有,会在所有语言下显示成英文键名:\n" +
+            string.Join("\n", missing.Select(entry => $"  {entry.Key}  ({entry.Value})")));
+    }
+
+    /// <summary>WowUI 模板(.wowui)不得残留旧 Avalonia {loc:Localize} 或 {x:Static res:Strings.*} 写法。</summary>
+    [TestMethod]
+    public void WowUi_UsesLocalizedStringsNotLegacyXamlExtensions()
+    {
+        List<string> offenders = [];
+        int scanned = 0;
+        foreach (string file in SourceFiles("*.wowui"))
+        {
+            scanned++;
+            offenders.AddRange(LegacyXamlLocalizeSyntax.Matches(File.ReadAllText(file))
+                .Select(match => $"  {Path.GetFileName(file)}: {match.Value}"));
+        }
+
+        Assert.IsGreaterThanOrEqualTo(50, scanned, $"只扫到 {scanned} 个 .wowui 文件,扫描路径可能失效。");
+        Assert.IsEmpty(offenders,
+            "以下 .wowui 模板残留了旧 XAML 本地化语法,请改用 LocalizedStrings.Instance[\"Key\"] 或代码后置属性:\n"
+            + string.Join("\n", offenders));
+    }
+
+    /// <summary>.wowui 模板里不许写死中文 —— 写死的不随界面语言变,切到英文照样是中文。</summary>
+    [TestMethod]
+    public void WowUi_HasNoHardcodedChineseText()
+    {
+        List<string> offenders = [];
+        int scanned = 0;
+        foreach (string file in SourceFiles("*.wowui"))
+        {
+            scanned++;
+            string text = BlockComment.Replace(File.ReadAllText(file), "");
+            offenders.AddRange(TemplateCjkText.Matches(text)
+                .Select(match => (match.Groups[1].Success ? match.Groups[1] : match.Groups[2]).Value.Trim())
+                .Where(value => !NativeLanguageNames.Contains(value))
+                .Select(value => $"  {Path.GetFileName(file)}: {value}"));
+        }
+
+        Assert.IsGreaterThanOrEqualTo(50, scanned, $"只扫到 {scanned} 个 .wowui 文件,扫描路径可能失效。");
+        Assert.IsEmpty(offenders,
+            "以下 .wowui 模板文案写死了中文,请改用 LocalizedStrings.Instance[\"键名\"]:\n"
+            + string.Join("\n", offenders));
     }
 
     /// <summary>含汉字的字符串字面量(含插值、逐字字符串)。</summary>
@@ -115,14 +143,7 @@ public partial class LocalizedKeyUsageTests
         ["OutputRuleSecretGuard.cs"] = "匹配远端输出里的口令提示原文(密码 / 口令 / 验证码),拦下会对密码提示自动应答的规则;不是界面文案",
     };
 
-    /// <summary>
-    /// C# 里的界面文案不许写死中文。
-    /// </summary>
-    /// <remarks>
-    /// 连接诊断的步骤名、导出报告,捐赠页的「已复制」,路由追踪的 TTL 提示都曾写死在代码里,
-    /// 切到英文照样是中文 —— 资源键与平价测试都管不到没走资源的文案。SSH / X 服务端两个库的中文诊断
-    /// 文本另行跟踪(feature-plan.md「SSH 库仍透传的中文诊断(续)」),不在此列。
-    /// </remarks>
+    /// <summary>C# 里的界面文案不许写死中文。</summary>
     [TestMethod]
     public void Code_HasNoHardcodedChineseText()
     {
@@ -142,7 +163,6 @@ public partial class LocalizedKeyUsageTests
             bool inSuppression = false;
             for (int i = 0; i < lines.Length; i++)
             {
-                // [SuppressMessage(…)] 的分类与理由常写中文且跨行,整段跳过
                 if (lines[i].Contains("SuppressMessage(", StringComparison.Ordinal))
                 {
                     inSuppression = true;
@@ -157,7 +177,7 @@ public partial class LocalizedKeyUsageTests
                     continue;
                 }
                 offenders.AddRange(CjkStringLiteral.Matches(StripComment(lines[i]))
-                                                   .Select(match => $"  {relative}:{i + 1}: {match.Value}"));
+                    .Select(match => $"  {relative}:{i + 1}: {match.Value}"));
             }
         }
 
@@ -205,49 +225,6 @@ public partial class LocalizedKeyUsageTests
         Directory.EnumerateFiles(SourceRoot(), pattern, SearchOption.AllDirectories)
                  .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
                                 !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
-
-    [TestMethod]
-    public void EveryLocalizeKeyUsedInCode_ExistsInResources() => AssertAllKeysDefined("*.cs", CodeKey, minimumExpected: 50);
-
-    /// <summary>
-    /// 扫 src 下所有匹配文件里的键,逐个比对中性资源。
-    /// </summary>
-    /// <param name="filePattern">要扫描的文件通配符(如 *.axaml)。</param>
-    /// <param name="pattern">从文件内容里捞出键名的正则,第 1 个捕获组为键。</param>
-    /// <param name="minimumExpected">
-    /// 至少该扫到多少个键。没有这道下限,一旦扫描路径失效(挪目录、改布局)就一个键都找不到,
-    /// 测试会安静地变成永远通过的空壳 —— 那正是它本该拦住的那种失败。
-    /// </param>
-    private static void AssertAllKeysDefined(string filePattern, Regex pattern, int minimumExpected)
-    {
-        HashSet<string> defined = DefinedKeys();
-        Dictionary<string, string> missing = [];
-        var found = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (string file in Directory.EnumerateFiles(SourceRoot(), filePattern, SearchOption.AllDirectories))
-        {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            foreach (Match match in pattern.Matches(File.ReadAllText(file)))
-            {
-                string key = match.Groups[1].Value;
-                found.Add(key);
-                if (!defined.Contains(key))
-                {
-                    missing.TryAdd(key, Path.GetFileName(file));
-                }
-            }
-        }
-
-        Assert.IsGreaterThanOrEqualTo(minimumExpected, found.Count,
-                                      $"只在 {filePattern} 里扫到 {found.Count} 个键,远低于预期 —— 扫描八成失效了,别让这条测试变成空壳。");
-        Assert.IsEmpty(missing,
-                       "以下键被界面引用但资源里没有,会在所有语言下显示成英文键名:\n" +
-                       string.Join("\n", missing.Select(entry => $"  {entry.Key}  ({entry.Value})")));
-    }
 
     /// <summary>中性(英文)资源里已定义的全部键。</summary>
     private static HashSet<string> DefinedKeys()

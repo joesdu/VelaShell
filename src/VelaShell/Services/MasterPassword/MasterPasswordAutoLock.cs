@@ -1,6 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Microsoft.Extensions.Logging;
 using VelaShell.Core.Data;
 using VelaShell.Core.Logging;
@@ -9,18 +6,11 @@ using VelaShell.Core.Models;
 namespace VelaShell.Services.MasterPassword;
 
 /// <summary>
-/// 主密码的自动锁定(设置 → 常规 → 隐私与安全):VelaShell 的窗口空闲 N 分钟后锁定、系统锁屏时锁定。默认都关(维护者 2026-10-31 定)。
+/// 主密码的自动锁定(设置 → 常规 → 隐私与安全):VelaShell 的窗口空闲 N 分钟后锁定、系统锁屏时锁定。
 /// </summary>
 /// <remarks>
-/// <para>
-/// 「空闲」只看本应用窗口里的键盘、鼠标、滚轮、触摸 —— 在全部顶层窗口上挂隧道路由的类处理器(含已处理的事件),
-/// 设置窗口、对话框里的操作也算。终端里一直在刷的输出不算操作。
-/// </para>
-/// <para>
-/// 检查放在线程池上的定时器里(每 <see cref="CheckInterval" /> 一次):问锁没锁可能要先解析密钥、问系统锁屏是一次系统调用,都不该压 UI 线程。
-/// 锁定 = <see cref="IMasterPasswordService.LockNow" />(清零内存里的密钥),之后的事(会话树重读、状态栏的锁形入口)由各自订阅的
-/// <see cref="IMasterPasswordGate.Locked" /> 去做。解锁的那一刻把空闲计时清零,免得刚解开就因为之前空闲太久又锁上。
-/// </para>
+/// 宿主输入路由在收到指针或键盘事件时调用 <see cref="NotifyUserActivity" />（兼容别名 <see cref="NoteActivity" />），
+/// 由周期定时器每 <see cref="CheckInterval" /> 在后台线程检查空闲时长与系统锁屏状态。
 /// </remarks>
 public sealed class MasterPasswordAutoLock : IDisposable
 {
@@ -33,8 +23,9 @@ public sealed class MasterPasswordAutoLock : IDisposable
     private readonly Func<AppSettings?> _settings;
     private readonly ISystemSessionLockProbe _probe;
     private readonly TimeProvider _time;
-    private readonly CancellationTokenSource _stop = new();
-    private readonly List<IDisposable> _handlers = [];
+    private IDisposable? _timer;
+    private int _checkInFlight;
+    private int _disposed;
     private long _lastActivityTicks;
 
     /// <summary>构造(还没开始;见 <see cref="Start" />)。</summary>
@@ -42,38 +33,37 @@ public sealed class MasterPasswordAutoLock : IDisposable
     /// <param name="settings">取此刻的设置快照(没有时为 null,当作两项都关)。</param>
     /// <param name="probe">系统锁屏状态的读法。</param>
     /// <param name="time">时钟(测试用)。</param>
-    public MasterPasswordAutoLock(IMasterPasswordService masterPassword, Func<AppSettings?> settings,
-        ISystemSessionLockProbe probe, TimeProvider? time = null)
+    public MasterPasswordAutoLock(
+        IMasterPasswordService masterPassword,
+        Func<AppSettings?> settings,
+        ISystemSessionLockProbe probe,
+        TimeProvider? time = null)
     {
         _masterPassword = masterPassword ?? throw new ArgumentNullException(nameof(masterPassword));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _time = time ?? TimeProvider.System;
-        NoteActivity();
+        NotifyUserActivity();
         _masterPassword.Unlocked += OnUnlocked;
     }
 
-    /// <summary>挂上输入监听、起定时器。只调一次(UI 线程上)。</summary>
+    /// <summary>启动周期自动锁定检测定时器（幂等）。</summary>
     public void Start()
     {
-        foreach (RoutedEvent routed in new RoutedEvent[]
-                 {
-                     InputElement.KeyDownEvent, InputElement.PointerPressedEvent, InputElement.PointerMovedEvent,
-                     InputElement.PointerWheelChangedEvent, InputElement.TextInputEvent
-                 })
+        if (Volatile.Read(ref _disposed) != 0 || _timer is not null)
         {
-            _handlers.Add(routed.AddClassHandler(typeof(TopLevel), (_, _) => NoteActivity(),
-                RoutingStrategies.Tunnel, handledEventsToo: true));
+            return;
         }
-        _ = Task.Run(() => LoopAsync(_stop.Token));
+        _timer = VelaUiDispatcher.StartPeriodic(CheckInterval, OnTick, _time);
     }
 
-    /// <summary>记一次用户操作(输入监听调,测试也直接调)。</summary>
-    public void NoteActivity() => Interlocked.Exchange(ref _lastActivityTicks, _time.GetUtcNow().UtcTicks);
+    /// <summary>记录一次用户交互（由宿主窗口输入路由在键盘/指针输入时调用）。</summary>
+    public void NotifyUserActivity() => Interlocked.Exchange(ref _lastActivityTicks, _time.GetUtcNow().UtcTicks);
 
-    /// <summary>
-    /// 检查一次:该锁就锁。主密码没开、已经锁着、两项都关时什么都不做。
-    /// </summary>
+    /// <summary><see cref="NotifyUserActivity" /> 的兼容别名。</summary>
+    public void NoteActivity() => NotifyUserActivity();
+
+    /// <summary>检查一次:该锁就锁。主密码没开、已经锁着、两项都关时什么都不做。</summary>
     /// <returns>这一次锁上了为 true。</returns>
     public bool CheckOnce()
     {
@@ -111,41 +101,43 @@ public sealed class MasterPasswordAutoLock : IDisposable
         return true;
     }
 
-    private async Task LoopAsync(CancellationToken stop)
+    private void OnTick()
     {
-        using PeriodicTimer timer = new(CheckInterval, _time);
-        try
+        if (Volatile.Read(ref _disposed) != 0 || Interlocked.Exchange(ref _checkInFlight, 1) != 0)
         {
-            while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
+            return;
+        }
+        _ = Task.Run(() =>
+        {
+            try
             {
-                try
+                if (Volatile.Read(ref _disposed) == 0)
                 {
                     CheckOnce();
                 }
-                catch (Exception ex)
-                {
-                    Log.LogWarning("Auto-lock check failed: {Error}", ex.Message);
-                }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // 退出。
-        }
+            catch (Exception ex)
+            {
+                Log.LogWarning("Auto-lock check failed: {Error}", ex.Message);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _checkInFlight, 0);
+            }
+        });
     }
 
-    private void OnUnlocked(object? sender, EventArgs e) => NoteActivity();
+    private void OnUnlocked(object? sender, EventArgs e) => NotifyUserActivity();
 
     /// <inheritdoc />
     public void Dispose()
     {
-        _masterPassword.Unlocked -= OnUnlocked;
-        _stop.Cancel();
-        foreach (IDisposable handler in _handlers)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
-            handler.Dispose();
+            return;
         }
-        _handlers.Clear();
-        _stop.Dispose();
+        _masterPassword.Unlocked -= OnUnlocked;
+        _timer?.Dispose();
+        _timer = null;
     }
 }

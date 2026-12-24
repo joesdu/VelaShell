@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -13,9 +12,12 @@ using VelaShell.Infrastructure.Ssh;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Input;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Terminal.ZModem;
+using WowUI.Style;
+using InputModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.ViewModels;
 
@@ -183,10 +185,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     /// 该连接的稳定标识色(标签页色条与 SFTP 面板同色联动,防多标签误操作)。
     /// 本地终端/无配置标签返回透明。Profile 在标签创建时就已赋值,绑定一次性读取即可。
     /// </summary>
-    public Avalonia.Media.IBrush ConnectionAccentBrush =>
+    public ColorRgba ConnectionAccentBrush =>
         Profile is { } profile
-            ? ConnectionAccent.BrushForProfile(profile)
-            : Avalonia.Media.Brushes.Transparent;
+            ? ConnectionAccent.ColorForProfile(profile)
+            : default;
 
     /// <summary>
     /// 插件协议终端(串口 / Telnet …)由插件自报的标签页图标;宿主内建协议为 null。
@@ -230,10 +232,10 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     public string SyncChannelLetter => SyncChannel?.ToString() ?? string.Empty;
 
     /// <summary>频道标识色,未加入频道时透明。</summary>
-    public Avalonia.Media.IBrush SyncChannelBrush =>
+    public ColorRgba SyncChannelBrush =>
         SyncChannel is { } channel
-            ? SyncInputChannels.BrushFor(channel)
-            : Avalonia.Media.Brushes.Transparent;
+            ? SyncInputChannels.ColorFor(channel)
+            : default;
 
     /// <summary>true = 本标签的同步输入已暂停:既不向频道发送,也不接收频道输入。</summary>
     public bool IsSyncPaused
@@ -416,15 +418,15 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             ReportCommandLine(command);
             return;
         }
-        DispatcherTimer.RunOnce(
+        VelaUiDispatcher.RunOnce(
+            TimeSpan.FromMilliseconds(200),
             () =>
             {
                 if (!_disposed && ScreenContains(control, command))
                 {
                     ReportCommandLine(command);
                 }
-            },
-            TimeSpan.FromMilliseconds(200)
+            }
         );
     }
 
@@ -719,7 +721,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     {
         // 时刻在 feed 线程上取:耗时按对端报的先后算,不掺进 UI 线程排队的延迟。
         DateTimeOffset at = DateTimeOffset.UtcNow;
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             if (!_disposed)
             {
@@ -731,7 +733,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     private void OnEmulatorCommandFinished(int? exitCode)
     {
         DateTimeOffset at = DateTimeOffset.UtcNow;
-        Dispatcher.UIThread.Post(() =>
+        VelaUiDispatcher.Post(() =>
         {
             if (!_disposed)
             {
@@ -1222,7 +1224,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
             {
                 // 回车按终端当前模式编(远端开了换行模式 LNM 时是 CR LF),不写死 \r。
                 // 走同一条键入通道,命令补全的行跟踪照常看到「提交了一行」、记进历史。
-                TerminalEmulator.WriteKeyInput(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None);
+                TerminalEmulator.WriteKeyInput(TerminalKey.Enter, InputModifiers.None);
             }
         }
         finally
@@ -1281,7 +1283,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
     {
         AutoResponseNotice = text;
         _autoResponseNoticeReset?.Dispose();
-        _autoResponseNoticeReset = DispatcherTimer.RunOnce(() => AutoResponseNotice = null, AutoResponseNoticeDuration);
+        _autoResponseNoticeReset = VelaUiDispatcher.RunOnce(AutoResponseNoticeDuration, () => AutoResponseNotice = null);
     }
 
     /// <summary>
@@ -1545,13 +1547,13 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         RemoteShellExited = reason == ShellCloseReason.RemoteExited && !idleTimeoutExit;
 
         // 在读线程上触发;将响应式状态变更封送到 UI 线程。
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             MarkDisconnected();
         }
         else
         {
-            Dispatcher.UIThread.Post(() => MarkDisconnected());
+            VelaUiDispatcher.Post(() => MarkDisconnected());
         }
     }
 
@@ -1576,7 +1578,7 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         await copy(DisconnectOverlayDetail).ConfigureAwait(true);
         ErrorCopied = true;
         _copyFeedbackReset?.Dispose();
-        _copyFeedbackReset = DispatcherTimer.RunOnce(() => ErrorCopied = false, CopyFeedbackDuration);
+        _copyFeedbackReset = VelaUiDispatcher.RunOnce(CopyFeedbackDuration, () => ErrorCopied = false);
     }
 
     /// <summary>

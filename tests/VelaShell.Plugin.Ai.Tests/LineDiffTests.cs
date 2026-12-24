@@ -331,27 +331,16 @@ public sealed partial class LineDiffTests
         Assert.AreEqual(ToolKind.External, ToolIcons.KindOf("myserver_search"));
     }
 
-    [GeneratedRegex(@"x:Key=""(AiIcon\.[a-z0-9-]+)""")]
-    private static partial Regex IconKeyDefinition { get; }
-
-    /// <summary>映射里用到的每个图标键都在 AiTheme.axaml 里有几何 —— 拼错一个字母,卡片上那枚图标就是空的。</summary>
+    /// <summary>映射里用到的每个图标都对应有效的内置 ArcDesign Lucide 图标与非空矢量路径。</summary>
     [TestMethod]
-    public void EveryMappedIcon_IsDefinedInAiTheme()
+    public void EveryMappedIcon_ResolvesToABuiltInArcIcon()
     {
-        string theme = File.ReadAllText(FindRepoFile("plugins", "VelaShell.Plugin.Ai", "Ui", "AiTheme.axaml"));
-        HashSet<string> defined = [.. IconKeyDefinition.Matches(theme).Select(m => m.Groups[1].Value)];
-        List<string> missing = [.. ToolIcons.AllIconKeys.Concat(["AiIcon.file", "AiIcon.file-diff", "AiIcon.layers", "AiIcon.x"])
-            .Where(key => !defined.Contains(key))];
-        Assert.IsEmpty(missing, "missing geometries: " + string.Join(", ", missing));
-    }
-
-    private static string FindRepoFile(params string[] parts)
-    {
-        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        foreach (ToolKind kind in Enum.GetValues<ToolKind>())
         {
-            string candidate = Path.Combine([dir.FullName, .. parts]);
-            if (File.Exists(candidate)) return candidate;
+            WowUI.ArcDesign.ArcIconName icon = ToolIcons.ArcIcon(kind);
+            Assert.AreNotEqual(WowUI.ArcDesign.ArcIconName.None, icon, $"ToolKind.{kind} must map to a non-None ArcIconName.");
+            Assert.IsGreaterThan(0, WowUI.ArcDesign.ArcIconCatalog.GetPath(icon).VerbCount,
+                $"ToolKind.{kind} -> ArcIconName.{icon} must have a non-empty vector path.");
         }
-        throw new InvalidOperationException($"Could not find {Path.Combine(parts)} above '{AppContext.BaseDirectory}'.");
     }
 }

@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Models;
@@ -29,11 +28,6 @@ public sealed class DocumentLoginPromptPersistenceTests
     private string _directory = null!;
     private SonnetDbEngine _engine = null!;
     private SonnetDbSessionRepository _repository = null!;
-
-    /// <summary>建文档途中会碰 <c>Dispatcher.UIThread</c>,先把 headless 会话起起来(同 FtpConnectionFlowTests)。</summary>
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(DocumentLoginPromptPersistenceTests).Assembly);
 
     [TestInitialize]
     public void Setup()

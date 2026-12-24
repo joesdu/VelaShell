@@ -1,4 +1,3 @@
-using Avalonia;
 using VelaShell.Plugin.Ai.Agent;
 
 namespace VelaShell.Plugin.Ai.Ui;
@@ -37,13 +36,13 @@ internal sealed record TeamEdge(string From, string To, string Kind, string? Sub
 }
 
 /// <summary>一条边在画布上的几何:二次贝塞尔的三个点,以及标签放哪儿。</summary>
-internal readonly record struct TeamEdgeGeometry(Point Start, Point Control, Point End, Point Label)
+internal readonly record struct TeamEdgeGeometry(UiPoint Start, UiPoint Control, UiPoint End, UiPoint Label)
 {
     /// <summary>曲线上参数 <paramref name="t" />(0–1)处的点。</summary>
-    public Point At(double t)
+    public UiPoint At(double t)
     {
         double u = 1 - t;
-        return new Point(
+        return new UiPoint(
             (u * u * Start.X) + (2 * u * t * Control.X) + (t * t * End.X),
             (u * u * Start.Y) + (2 * u * t * Control.Y) + (t * t * End.Y));
     }
@@ -177,7 +176,7 @@ internal static class TeamConsoleModel
     /// <param name="team">团队快照。</param>
     /// <param name="width">画布宽度(人多时随环放大)。</param>
     /// <param name="height">画布高度。</param>
-    public static Dictionary<string, Point> Layout(TeamBoardSnapshot team, out double width, out double height)
+    public static Dictionary<string, UiPoint> Layout(TeamBoardSnapshot team, out double width, out double height)
     {
         Dictionary<string, int> taskDepth = TaskDepths(team);
         string[] ordered =
@@ -186,7 +185,7 @@ internal static class TeamConsoleModel
                     .Select(t => taskDepth.GetValueOrDefault(t.Id)).DefaultIfEmpty(0).Min()))
                 .OrderBy(m => m.Depth).ThenBy(m => m.index).Select(m => m.Name)
         ];
-        Dictionary<string, Point> positions = [with(StringComparer.Ordinal)];
+        Dictionary<string, UiPoint> positions = [with(StringComparer.Ordinal)];
         int n = ordered.Length;
         width = GraphWidth;
         if (n <= 2)
@@ -198,7 +197,7 @@ internal static class TeamConsoleModel
             int leadSlot = n == 2 ? 1 : 0;
             for (int i = 0, next = 0; i < xs.Length; i++)
             {
-                positions[i == leadSlot ? Lead : ordered[next++]] = new Point(width * xs[i], y);
+                positions[i == leadSlot ? Lead : ordered[next++]] = new UiPoint(width * xs[i], y);
             }
             return positions;
         }
@@ -215,15 +214,15 @@ internal static class TeamConsoleModel
         // 从正上方起等弧长取点;人数是 4 的倍数时错开半步,四角各坐一人、上下左右对称
         double offset = n % 4 == 0 ? step / 2 : 0;
         // 位置从左到右(同一列从上到下)排好,成员按依赖先后依次落座
-        Point[] slots =
+        UiPoint[] slots =
         [
             .. Enumerable.Range(0, n)
                 .Select(k => ring.At(offset + (k * step)))
-                .Select(p => new Point(cx + p.X, cy + p.Y))
+                .Select(p => new UiPoint(cx + p.X, cy + p.Y))
                 .OrderBy(p => Math.Round(p.X, 1)).ThenBy(p => p.Y)
         ];
         for (int i = 0; i < n; i++) positions[ordered[i]] = slots[i];
-        positions[Lead] = new Point(cx, cy);
+        positions[Lead] = new UiPoint(cx, cy);
         return positions;
     }
 
@@ -231,7 +230,7 @@ internal static class TeamConsoleModel
     private sealed class Ring
     {
         private const int Samples = 720;
-        private readonly Point[] _points = new Point[Samples + 1];
+        private readonly UiPoint[] _points = new UiPoint[Samples + 1];
         private readonly double[] _lengths = new double[Samples + 1];
 
         public double Length => _lengths[Samples];
@@ -244,16 +243,16 @@ internal static class TeamConsoleModel
             {
                 double t = (-Math.PI / 2) + (2 * Math.PI * i / Samples);
                 double c = Math.Cos(t), s = Math.Sin(t);
-                ring._points[i] = new Point(rx * Math.Sign(c) * Math.Pow(Math.Abs(c), exponent), ry * Math.Sign(s) * Math.Pow(Math.Abs(s), exponent));
+                ring._points[i] = new UiPoint(rx * Math.Sign(c) * Math.Pow(Math.Abs(c), exponent), ry * Math.Sign(s) * Math.Pow(Math.Abs(s), exponent));
                 if (i == 0) continue;
-                Vector d = ring._points[i] - ring._points[i - 1];
+                UiVector d = ring._points[i] - ring._points[i - 1];
                 ring._lengths[i] = ring._lengths[i - 1] + d.Length;
             }
             return ring;
         }
 
         /// <summary>从正上方顺时针走过 <paramref name="distance" /> 的那一点(超过一圈的取余)。</summary>
-        public Point At(double distance)
+        public UiPoint At(double distance)
         {
             distance %= Length;
             int index = Array.BinarySearch(_lengths, distance);
@@ -261,29 +260,29 @@ internal static class TeamConsoleModel
             index = Math.Clamp(~index, 1, Samples);
             double a = _lengths[index - 1], b = _lengths[index];
             double f = b > a ? (distance - a) / (b - a) : 0;
-            Point p = _points[index - 1], q = _points[index];
-            return new Point(p.X + ((q.X - p.X) * f), p.Y + ((q.Y - p.Y) * f));
+            UiPoint p = _points[index - 1], q = _points[index];
+            return new UiPoint(p.X + ((q.X - p.X) * f), p.Y + ((q.Y - p.Y) * f));
         }
     }
 
     /// <summary>
     /// 一条边的几何。直线会穿过别的节点时往一侧弯(挑第一个让得开的弯度),都让不开就取离得最远的那个。
     /// </summary>
-    public static TeamEdgeGeometry Geometry(TeamEdge edge, IReadOnlyDictionary<string, Point> positions)
+    public static TeamEdgeGeometry Geometry(TeamEdge edge, IReadOnlyDictionary<string, UiPoint> positions)
     {
-        Point p = positions[edge.From], q = positions[edge.To];
-        Point[] others = [.. positions.Where(kv => kv.Key != edge.From && kv.Key != edge.To).Select(kv => kv.Value)];
+        UiPoint p = positions[edge.From], q = positions[edge.To];
+        UiPoint[] others = [.. positions.Where(kv => kv.Key != edge.From && kv.Key != edge.To).Select(kv => kv.Value)];
         TeamEdgeGeometry best = default;
         double bestClearance = double.NegativeInfinity;
         foreach (double curvature in (double[])[0, 0.1, -0.1, 0.16, -0.16, 0.24, -0.24, 0.34, -0.34])
         {
             TeamEdgeGeometry candidate = Curve(p, q, curvature);
             double clearance = double.PositiveInfinity;
-            foreach (Point other in others)
+            foreach (UiPoint other in others)
             {
                 for (int i = 1; i < 10; i++)
                 {
-                    Point at = candidate.At(i / 10.0);
+                    UiPoint at = candidate.At(i / 10.0);
                     clearance = Math.Min(clearance, Math.Sqrt(((at.X - other.X) * (at.X - other.X)) + ((at.Y - other.Y) * (at.Y - other.Y))));
                 }
             }
@@ -297,15 +296,15 @@ internal static class TeamConsoleModel
         return best;
     }
 
-    private static TeamEdgeGeometry Curve(Point p, Point q, double curvature)
+    private static TeamEdgeGeometry Curve(UiPoint p, UiPoint q, double curvature)
     {
         double dx = q.X - p.X, dy = q.Y - p.Y;
         double length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
         double ux = dx / length, uy = dy / length;
         // 起点贴着外环、终点留出箭头
-        var start = new Point(p.X + (ux * (NodeRadius + 8)), p.Y + (uy * (NodeRadius + 8)));
-        var end = new Point(q.X - (ux * (NodeRadius + 12)), q.Y - (uy * (NodeRadius + 12)));
-        var control = new Point(((start.X + end.X) / 2) - (uy * curvature * length), ((start.Y + end.Y) / 2) + (ux * curvature * length));
+        var start = new UiPoint(p.X + (ux * (NodeRadius + 8)), p.Y + (uy * (NodeRadius + 8)));
+        var end = new UiPoint(q.X - (ux * (NodeRadius + 12)), q.Y - (uy * (NodeRadius + 12)));
+        var control = new UiPoint(((start.X + end.X) / 2) - (uy * curvature * length), ((start.Y + end.Y) / 2) + (ux * curvature * length));
         var curve = new TeamEdgeGeometry(start, control, end, default);
         return curve with { Label = curve.At(0.5) };
     }
@@ -319,24 +318,24 @@ internal static class TeamConsoleModel
     /// </summary>
     /// <param name="edges">各连线的几何、标签宽度,以及是不是主控的指派线。</param>
     /// <param name="nodes">各节点的中心。</param>
-    public static Point?[] PlaceLabels(IReadOnlyList<(TeamEdgeGeometry Geometry, double Width, bool Assign)> edges,
-        IReadOnlyCollection<Point> nodes)
+    public static UiPoint?[] PlaceLabels(IReadOnlyList<(TeamEdgeGeometry Geometry, double Width, bool Assign)> edges,
+        IReadOnlyCollection<UiPoint> nodes)
     {
-        var taken = new List<Rect>();
-        foreach (Point node in nodes)
+        var taken = new List<UiRect>();
+        foreach (UiPoint node in nodes)
         {
-            taken.Add(new Rect(node.X - NodeRadius - 8, node.Y - NodeRadius - 8, (NodeRadius + 8) * 2, (NodeRadius + 8) * 2));
+            taken.Add(new UiRect(node.X - NodeRadius - 8, node.Y - NodeRadius - 8, (NodeRadius + 8) * 2, (NodeRadius + 8) * 2));
             // 节点下面的两行字:名字 · 角色、模型 · 用量
-            taken.Add(new Rect(node.X - 95, node.Y + NodeRadius + 4, 190, 42));
+            taken.Add(new UiRect(node.X - 95, node.Y + NodeRadius + 4, 190, 42));
         }
-        var placed = new Point?[edges.Count];
+        var placed = new UiPoint?[edges.Count];
         foreach (int index in Enumerable.Range(0, edges.Count).OrderBy(i => edges[i].Assign))
         {
             (TeamEdgeGeometry geometry, double width, _) = edges[index];
             foreach (double stop in LabelStops)
             {
-                Point center = geometry.At(stop);
-                var box = new Rect(center.X - (width / 2) - 3, center.Y - 13, width + 6, 26);
+                UiPoint center = geometry.At(stop);
+                var box = new UiRect(center.X - (width / 2) - 3, center.Y - 13, width + 6, 26);
                 if (taken.Any(other => other.Intersects(box))) continue;
                 taken.Add(box);
                 placed[index] = center;

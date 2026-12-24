@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Core.Layouts;
@@ -20,9 +19,6 @@ namespace VelaShell.Tests.Services;
 public sealed class AutoSyncWiringTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
-
-    private static HeadlessUnitTestSession Session =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(AutoSyncWiringTests).Assembly);
 
     private static LayoutTemplate Template(string name) => new()
     {
@@ -47,11 +43,14 @@ public sealed class AutoSyncWiringTests
         return sync;
     }
 
-    private static async Task WaitAsync(SemaphoreSlim signal, string what) =>
-        Assert.IsTrue(await signal.WaitAsync(Timeout), $"等不到{what}");
+    private static async Task WaitAsync(SemaphoreSlim signal, string what)
+    {
+        bool signaled = await signal.WaitAsync(Timeout);
+        Assert.IsTrue(signaled, $"等不到{what}");
+    }
 
     [TestMethod]
-    public Task ALayoutTemplateChange_DoesNotMarkTheMainPayloadAsChanged() => Session.RunOnUiAsync(async () =>
+    public Task ALayoutTemplateChange_DoesNotMarkTheMainPayloadAsChanged() => HeadlessUi.RunOnUiAsync(async _ =>
     {
         var reads = new SemaphoreSlim(0);
         IGistSyncService sync = Sync(new SyncSettings(), reads);
@@ -67,7 +66,7 @@ public sealed class AutoSyncWiringTests
     });
 
     [TestMethod]
-    public Task ASettingsSave_StillMarksTheMainPayloadAsChanged() => Session.RunOnUiAsync(async () =>
+    public Task ASettingsSave_StillMarksTheMainPayloadAsChanged() => HeadlessUi.RunOnUiAsync(async _ =>
     {
         var reads = new SemaphoreSlim(0);
         IGistSyncService sync = Sync(new SyncSettings(), reads);
@@ -82,7 +81,7 @@ public sealed class AutoSyncWiringTests
     });
 
     [TestMethod]
-    public Task ALayoutTemplateChange_StillQueuesTheDebouncedSync() => Session.RunOnUiAsync(async () =>
+    public Task ALayoutTemplateChange_StillQueuesTheDebouncedSync() => HeadlessUi.RunOnUiAsync(async _ =>
     {
         var reads = new SemaphoreSlim(0);
         var syncs = new SemaphoreSlim(0);

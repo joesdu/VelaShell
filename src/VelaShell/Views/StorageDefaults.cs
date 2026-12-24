@@ -1,37 +1,27 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Platform.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
+using VelaShell.Services;
 
 namespace VelaShell.Views;
 
 /// <summary>
-/// 文件/文件夹对话框的默认起始目录。
+/// 文件/文件夹对话框(<see cref="WowUI.Platform.Abstractions.IFileDialogService" />)的默认起始目录解析器。
+/// 保证每个对话框都显式给出合理起点,绝不落回系统进程工作目录(如 System32)。
+/// 取不到目录时返回 <see langword="null" />,由平台回退到默认目录。
 /// </summary>
-/// <remarks>
-/// 不指定 <c>SuggestedStartLocation</c> 时,Windows 通用对话框的回落顺序是
-/// per-app MRU → 进程工作目录 → 系统默认库。进程工作目录由外部环境决定:开机自启
-/// (<c>HKCU\...\Run</c>)时 Explorer 会把它设成 <c>C:\Windows\System32</c>,归一之后是应用
-/// 安装目录(商店版的 WindowsApps 还是只读的)—— 两者都不是用户想要的落点(#120)。
-/// 因此每个对话框都显式给出起点,统一由本类提供。
-/// 取不到目录时一律返回 null(等同于不指定,交回系统默认),绝不因此让对话框打不开。
-/// </remarks>
 internal static class StorageDefaults
 {
-    /// <summary>把一个绝对路径转成对话框起始位置;路径为空/不存在/不可访问时返回 null。</summary>
-    public static async Task<IStorageFolder?> FolderAsync(TopLevel? top, string? path)
+    /// <summary>校验绝对目录路径存在且可访问;否则返回 <see langword="null" />。</summary>
+    public static string? ExistingDirectory(string? path)
     {
-        if (top is null || string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path))
         {
             return null;
         }
         try
         {
-            return Directory.Exists(path)
-                ? await top.StorageProvider.TryGetFolderFromPathAsync(path)
-                : null;
+            return Directory.Exists(path) ? path : null;
         }
         catch
         {
@@ -40,32 +30,33 @@ internal static class StorageDefaults
     }
 
     /// <summary>用户主目录。</summary>
-    public static Task<IStorageFolder?> HomeAsync(TopLevel? top) =>
-        FolderAsync(top, UserPathResolver.Home);
+    public static string? HomeDirectory() => ExistingDirectory(UserPathResolver.Home);
 
     /// <summary>
     /// 设置 → 文件传输里配置的下载目录;未配置时跟随系统"下载"文件夹,两者都不可用时退回用户主目录。
     /// </summary>
-    public static async Task<IStorageFolder?> DownloadsAsync(TopLevel? top) =>
-        await FolderAsync(top, UserPathResolver.ResolveOrDownloads(await ConfiguredDownloadDirectoryAsync()))
-        ?? await HomeAsync(top);
+    public static async Task<string?> DownloadsDirectoryAsync()
+    {
+        string? configured = await ConfiguredDownloadDirectoryAsync();
+        string resolved = UserPathResolver.ResolveOrDownloads(configured);
+        return ExistingDirectory(resolved) ?? HomeDirectory();
+    }
 
     /// <summary>密钥目录 <c>~/.ssh</c>;不存在时退回用户主目录。</summary>
-    public static async Task<IStorageFolder?> SshAsync(TopLevel? top) =>
-        await FolderAsync(top, Path.Combine(UserPathResolver.Home, ".ssh")) ?? await HomeAsync(top);
+    public static string? SshDirectory() =>
+        ExistingDirectory(Path.Combine(UserPathResolver.Home, ".ssh")) ?? HomeDirectory();
 
     /// <summary>系统图片库;不存在时退回用户主目录。</summary>
-    public static async Task<IStorageFolder?> PicturesAsync(TopLevel? top) =>
-        await FolderAsync(top, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures))
-        ?? await HomeAsync(top);
+    public static string? PicturesDirectory() =>
+        ExistingDirectory(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures))
+        ?? HomeDirectory();
 
-    /// <summary>从设置服务读下载目录的原始配置值;读不出来返回 null(调用方回退到主目录)。</summary>
+    /// <summary>从设置服务读下载目录的原始配置值;读不出来返回 <see langword="null" />。</summary>
     private static async Task<string?> ConfiguredDownloadDirectoryAsync()
     {
         try
         {
-            if (Application.Current is App { Services: { } services }
-                && services.GetService<ISettingsService>() is { } settingsService)
+            if (VelaUiHost.Services?.GetService<ISettingsService>() is { } settingsService)
             {
                 AppSettings settings = await settingsService.GetSettingsAsync();
                 return settings.Transfer.LocalDownloadDirectory;

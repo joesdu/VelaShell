@@ -1,5 +1,4 @@
 using System.Text;
-using Avalonia.Input;
 using NSubstitute;
 using ReactiveUI.Builder;
 using ReactiveUI.Primitives;
@@ -9,7 +8,9 @@ using VelaShell.Core.Models;
 using VelaShell.Docking;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -57,13 +58,13 @@ public class QuickCommandMultilineFlowTests
         Assert.IsFalse(asked);
         emulator.Received(1).WritePasteInput(Multiline);
         emulator.DidNotReceive().WriteInput(Arg.Any<byte[]>());
-        emulator.Received(executeAfterSend ? 1 : 0).WriteKeyInput(Key.Enter, KeyModifiers.None);
+        emulator.Received(executeAfterSend ? 1 : 0).WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         if (executeAfterSend)
         {
             Received.InOrder(() =>
             {
                 emulator.WritePasteInput(Multiline);
-                emulator.WriteKeyInput(Key.Enter, KeyModifiers.None);
+                emulator.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
             });
         }
     }
@@ -83,7 +84,7 @@ public class QuickCommandMultilineFlowTests
 
         Send(vm, Multiline, executeAfterSend: true);
 
-        emulator.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        emulator.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
         Assert.AreEqual(Multiline, asked);
         emulator.DidNotReceive().WritePasteInput(Arg.Any<string>());
         emulator.DidNotReceive().WriteInput(Arg.Any<byte[]>());
@@ -101,9 +102,9 @@ public class QuickCommandMultilineFlowTests
         Received.InOrder(() =>
         {
             emulator.WritePasteInput(Multiline);
-            emulator.WriteKeyInput(Key.Enter, KeyModifiers.None);
+            emulator.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         });
-        emulator.Received(1).WriteKeyInput(Key.Enter, KeyModifiers.None);
+        emulator.Received(1).WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         emulator.Received(1).WritePasteInput(Multiline);
     }
 
@@ -173,7 +174,7 @@ public class QuickCommandMultilineFlowTests
         var flags = new List<(bool Suppressed, bool Programmatic)>();
         foreach (TerminalTabViewModel tab in vm.TerminalTabs)
         {
-            tab.TerminalEmulator.When(t => t.WriteKeyInput(Key.Enter, KeyModifiers.None))
+            tab.TerminalEmulator.When(t => t.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None))
                 .Do(_ => flags.Add((tab.IsSyncForwardSuppressed, tab.IsProgrammaticInput)));
         }
 
@@ -182,7 +183,7 @@ public class QuickCommandMultilineFlowTests
         foreach (ITerminalEmulator terminal in new[] { first, second })
         {
             terminal.Received(1).WriteInput(Arg.Is<byte[]>(bytes => Encoding.UTF8.GetString(bytes) == "echo ready"));
-            terminal.Received(1).WriteKeyInput(Key.Enter, KeyModifiers.None);
+            terminal.Received(1).WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         }
         Assert.AreSequenceEqual([(true, true), (true, true)], flags);
     }

@@ -1,0 +1,377 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaAuditLogView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AuditLogView() {
+  return (
+    <div class="vela-audit-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.shield"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController}>
+        <ArcTooltip Text={ExportCsvTooltip} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-audit-tb-action"
+                  class:vela-audit-tb-disabled={IsEmpty}
+                  tabindex="0"
+                  onClick={HandleExportCsv}>
+            <LucideIcon IconKey="Icon.download" Size={12d} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+      </SecondaryTitleBar>
+
+      <div class="vela-audit-filters">
+        <div ref={_categorySelectHost} class="vela-audit-select-host" />
+        <div ref={_rangeSelectHost} class="vela-audit-select-host" />
+        @if (IsCustomRange) {
+          <div class="vela-audit-date-range">
+            <div class="vela-audit-date-input">
+              <ArcInput Value={CustomFromText}
+                        Placeholder={RangeFromPlaceholder}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleCustomFromChanged} />
+            </div>
+            <text class="vela-audit-dash">–</text>
+            <div class="vela-audit-date-input">
+              <ArcInput Value={CustomToText}
+                        Placeholder={RangeToPlaceholder}
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleCustomToChanged} />
+            </div>
+          </div>
+        }
+        <div class="vela-audit-only-problems">
+          <ArcCheckbox Checked={OnlyProblems}
+                       Label={OnlyProblemsLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleOnlyProblemsChanged} />
+        </div>
+        <div class="vela-audit-search-box">
+          <ArcInput Value={SearchText}
+                    Placeholder={SearchPlaceholder}
+                    PrefixIcon={ArcIconName.Search}
+                    AllowClear={true}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleSearchChanged} />
+        </div>
+        <div class="vela-audit-filter-right">
+          @if (!string.IsNullOrEmpty(StatusText)) {
+            <text class="vela-audit-status">{StatusText}</text>
+          }
+          <ArcButton Text={RefreshLabel}
+                     Size={ArcControlSize.Small}
+                     Variant={ArcButtonVariant.Outline}
+                     OnClick={HandleRefresh} />
+        </div>
+      </div>
+
+      <div class="vela-audit-table-card">
+        <div class="vela-audit-col-head">
+          <div class="vela-audit-w-time"><text class="vela-audit-h-text">{ColTimeText}</text></div>
+          <div class="vela-audit-w-cat"><text class="vela-audit-h-text">{ColCategoryText}</text></div>
+          <div class="vela-audit-w-act"><text class="vela-audit-h-text">{ColActionText}</text></div>
+          <div class="vela-audit-w-src"><text class="vela-audit-h-text">{ColSourceText}</text></div>
+          <div class="vela-audit-w-sess"><text class="vela-audit-h-text">{ColSessionText}</text></div>
+          <div class="vela-audit-w-detail"><text class="vela-audit-h-text">{ColDetailText}</text></div>
+          <div class="vela-audit-w-open" />
+        </div>
+
+        <scroll-view class="vela-audit-scroll">
+          @if (IsEmpty) {
+            <div class="vela-audit-empty-wrap">
+              <text class="vela-audit-empty-text">{EmptyText}</text>
+            </div>
+          } @else {
+            <div class="vela-audit-rows">
+              @for (var item in RowItems; key: item.Key) {
+                <div class="vela-audit-row">
+                  <div class="vela-audit-w-time">
+                    <text class="vela-audit-c-mono">{item.Row.TimeText}</text>
+                  </div>
+                  <div class="vela-audit-w-cat">
+                    <text class="vela-audit-c-text">{item.Row.CategoryLabel}</text>
+                  </div>
+                  <div class="vela-audit-w-act">
+                    <ArcTooltip Text={item.Row.Action} Placement={OverlayPlacement.Top}>
+                      <text class="vela-audit-c-text" class:vela-audit-problem={item.Row.IsProblem}>{item.Row.ActionLabel}</text>
+                    </ArcTooltip>
+                  </div>
+                  <div class="vela-audit-w-src">
+                    <text class="vela-audit-c-text">{item.Row.SourceLabel}</text>
+                  </div>
+                  <div class="vela-audit-w-sess">
+                    <text class="vela-audit-c-text">{item.Row.SessionName}</text>
+                  </div>
+                  <div class="vela-audit-w-detail">
+                    <text class="vela-audit-c-mono">{item.Row.Detail}</text>
+                  </div>
+                  <div class="vela-audit-w-open">
+                    @if (item.Row.HasProfile) {
+                      <ArcTooltip Text={item.Row.OpenProfileTip} Placement={OverlayPlacement.Top}>
+                        <button class="vela-audit-open-btn"
+                                class:vela-audit-open-disabled={!item.Row.ProfileExists}
+                                tabindex="0"
+                                onClick={() => HandleOpenProfile(item.Row)}>
+                          <LucideIcon IconKey="Icon.external-link" Size={12d} Foreground={TertiaryColor} />
+                        </button>
+                      </ArcTooltip>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </scroll-view>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-audit-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+}
+
+.vela-audit-tb-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-audit-tb-disabled {
+  opacity: 0.45;
+}
+
+.vela-audit-filters {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 20px;
+  gap: 8px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-audit-select-host {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.vela-audit-date-range {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-audit-date-input {
+  width: 124px;
+}
+
+.vela-audit-dash {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-audit-only-problems {
+  margin: 0px 4px;
+  flex-shrink: 0;
+}
+
+.vela-audit-search-box {
+  flex-grow: 1;
+  min-width: 160px;
+}
+
+.vela-audit-filter-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin: 0px 0px 0px 4px;
+  flex-shrink: 0;
+}
+
+.vela-audit-status {
+  font-size: 10px;
+  color: {token.TextMuted};
+}
+
+.vela-audit-table-card {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  margin: 12px 20px 16px 20px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 6px;
+  background: {token.Surface};
+  overflow: hidden;
+  min-height: 0px;
+}
+
+.vela-audit-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 30px;
+  padding: 0px 28px 0px 12px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-audit-h-text {
+  font-size: 10px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextMuted};
+}
+
+.vela-audit-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0px;
+}
+
+.vela-audit-empty-wrap {
+  display: flex;
+  padding: 12px;
+}
+
+.vela-audit-empty-text {
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-audit-rows {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 16px 0px 0px;
+}
+
+.vela-audit-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 12px;
+  overflow: hidden;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-audit-w-time {
+  width: 148px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-cat {
+  width: 72px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-act {
+  width: 172px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-src {
+  width: 84px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-sess {
+  width: 160px;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-detail {
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+  padding: 0px 6px 0px 0px;
+}
+
+.vela-audit-w-open {
+  width: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.vela-audit-c-text {
+  font-size: 11px;
+  color: {token.TextSecondary};
+  overflow: hidden;
+
+  &.vela-audit-problem {
+    color: {token.Danger};
+    font-weight: {token.WeightMedium};
+  }
+}
+
+.vela-audit-c-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: {token.TextMuted};
+  overflow: hidden;
+}
+
+.vela-audit-open-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
+.vela-audit-open-disabled {
+  opacity: 0.4;
+}
+</style>

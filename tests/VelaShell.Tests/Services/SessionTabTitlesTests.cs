@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
@@ -12,6 +11,7 @@ using VelaShell.PluginSdk.Workspaces;
 using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
+using WowUI.Core;
 
 namespace VelaShell.Tests.Services;
 
@@ -22,21 +22,15 @@ namespace VelaShell.Tests.Services;
 [TestCategory("Docking")]
 public sealed class SessionTabTitlesTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
     [ClassInitialize]
-    public static void Init(TestContext _)
-    {
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SessionTabTitlesTests).Assembly);
-        LocalizedStrings.Instance.Attach(new LocalizationService());
-    }
+    public static void Init(TestContext _) => HeadlessUi.EnsureInitialized();
 
     private static LocalShellInfo DeferredShell(string id = "pwsh", string name = "PowerShell", bool elevated = true) =>
         new(id, name, id, Elevated: elevated);
 
     [TestMethod]
     public Task AutoNumbering_FirstUnnumbered_SecondStartsAtTwo_AndClosingNeverRenumbers() =>
-        _session.RunOnUiAsync(async () =>
+        HeadlessUi.RunOnUiAsync(async _ =>
         {
             var vm = new MainWindowViewModel(terminalEmulatorFactory: () => FakeTerminal.Emulator());
             await vm.OpenLocalTerminalAsync(DeferredShell(), workingDirectory: null, deferElevation: true);
@@ -142,7 +136,7 @@ public sealed class SessionTabTitlesTests
 
     [TestMethod]
     public Task CustomTabTitle_SurvivesProfileRename_AndResetRestoresUpdatedBaseAndNumber() =>
-        _session.RunOnUiAsync(async () =>
+        HeadlessUi.RunOnUiAsync(async _ =>
         {
             ISessionRepository repository = Substitute.For<ISessionRepository>();
             var live = new SessionProfile { Name = "edge", Host = "edge.example" };
@@ -205,7 +199,7 @@ public sealed class SessionTabTitlesTests
         var host = new MainWindowViewModel();
         var profile = new SessionProfile { Name = "prod", Host = "prod.example" };
         var connecting = new ConnectingDocument(profile, "SFTP");
-        var pluginPanel = new PluginDocument("ai", "Copilot", "velashell.ai", new Avalonia.Controls.Border());
+        var pluginPanel = new PluginDocument("ai", "Copilot", "velashell.ai", new DummyPanelComponent());
 
         Assert.IsFalse(connecting.CanRename);
         Assert.IsFalse(pluginPanel.CanRename);
@@ -225,5 +219,11 @@ public sealed class SessionTabTitlesTests
         IWorkspaceDocument workspace = Substitute.For<IWorkspaceDocument>();
         workspace.Status.Returns(new WorkspaceStatus(ProtocolSessionState.Connected));
         return new PluginWorkspaceDocument(profile, Guid.NewGuid(), "Redis", workspace);
+    }
+
+    private sealed class DummyPanelComponent : WowComponent
+    {
+        protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables) =>
+            ctx.CreateElement(ElementTag.Div, "DummyPanel");
     }
 }

@@ -1,6 +1,7 @@
-using Avalonia.Media;
+using VelaShell.Controls.Controls;
 using VelaShell.Core.Models;
 using VelaShell.Services;
+using WowUI.Style;
 
 namespace VelaShell.Tests.Services;
 
@@ -21,9 +22,10 @@ public sealed class ConnectionAccentTests
     {
         SessionProfile profile = new() { Terminal = new() { TabColor = "#E05252" } };
 
-        IBrush brush = ConnectionAccent.BrushForProfile(profile);
+        ColorRgba color = ConnectionAccent.ColorForProfile(profile);
 
-        Assert.AreEqual(Color.Parse("#E05252"), ((ISolidColorBrush)brush).Color);
+        Assert.IsTrue(ColorHex.TryParseHex("#E05252", out ColorRgba expected));
+        Assert.AreEqual(expected, color);
     }
 
     [TestMethod]
@@ -34,8 +36,8 @@ public sealed class ConnectionAccentTests
         SessionProfile b = new() { Terminal = new() { TabColor = "#E05252" } };
 
         Assert.AreEqual(
-            ((ISolidColorBrush)ConnectionAccent.BrushForProfile(a)).Color,
-            ((ISolidColorBrush)ConnectionAccent.BrushForProfile(b)).Color);
+            ConnectionAccent.ColorForProfile(a),
+            ConnectionAccent.ColorForProfile(b));
     }
 
     [TestMethod]
@@ -44,8 +46,8 @@ public sealed class ConnectionAccentTests
         SessionProfile profile = new();
 
         Assert.AreEqual(
-            ConnectionAccent.BrushFor(profile.Id).ToString(),
-            ConnectionAccent.BrushForProfile(profile).ToString());
+            ConnectionAccent.ColorFor(profile.Id),
+            ConnectionAccent.ColorForProfile(profile));
     }
 
     [TestMethod]
@@ -55,8 +57,8 @@ public sealed class ConnectionAccentTests
         SessionProfile profile = new() { Terminal = new() { TabColor = "不是颜色" } };
 
         Assert.AreEqual(
-            ConnectionAccent.BrushFor(profile.Id).ToString(),
-            ConnectionAccent.BrushForProfile(profile).ToString());
+            ConnectionAccent.ColorFor(profile.Id),
+            ConnectionAccent.ColorForProfile(profile));
     }
 
     [TestMethod]

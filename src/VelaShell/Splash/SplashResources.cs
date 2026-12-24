@@ -1,71 +1,51 @@
 using System.Globalization;
-using System.Text;
-using SkiaSharp;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
+using static VelaShell.Splash.SplashNative;
 
 namespace VelaShell.Splash;
 
 /// <summary>
-/// 启动画面的字体与图片。
+/// 启动画面的字体与图片资源（零 SkiaSharp / 零 Avalonia 依赖）：
+/// 图片由 <see cref="SimdCodecsImageDecoder" /> 解码为 <see cref="DecodedImage" />，
+/// 文字在 Windows 上通过 GDI <c>CreateFontW</c> 渲染抗锯齿系统字形（自动支持 CJK、希腊字母与盲文点阵），
+/// 在非 Windows 平台回退到内置点阵字形，保证预览跨平台可用。
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>字体用系统字体,不用应用内置的 Inter / Cascadia Mono。</b>内置字体是 Avalonia 资源,
-/// 要等 Avalonia 起来才读得到,而启动画面恰恰是在那之前画的。界面字用 Segoe UI,
-/// 等宽字用系统的 Cascadia Mono(Windows 11 自带),没有就退到 Consolas。
-/// 中日韩文字与盲文点阵(终端开机的转圈符号)由 <see cref="SplashFace" /> 逐字回退到系统里有这个字的字体。
-/// </para>
-/// <para>
-/// 图片:Logo 作为嵌入资源编进程序集(五套样式都要);看板娘插画只有一套样式用到,
-/// 不进程序集,作为松散文件随应用分发(<c>splash/mascot.png</c>),选了那一套才读。
-/// </para>
-/// </remarks>
 internal sealed class SplashResources : IDisposable
 {
-    /// <summary>Logo 的嵌入资源名(见 VelaShell.csproj)。</summary>
     private const string LogoResource = "VelaShell.Splash.logo.png";
-
-    /// <summary>看板娘插画相对应用目录的路径(见 VelaShell.csproj)。</summary>
     internal const string MascotRelativePath = "splash/mascot.png";
 
     private readonly List<IDisposable> _owned = [];
-    private SKImage? _mascot;
+    private DecodedImage? _mascot;
     private bool _mascotLoaded;
 
     private SplashResources(CultureInfo culture)
     {
-        string[] bcp47 = [culture.Name];
-        Ui = Own(new SplashFace(["Segoe UI"], SKFontStyle.Normal, bcp47));
-        UiMedium = Own(new SplashFace(["Segoe UI"], new SKFontStyle(500, 5, SKFontStyleSlant.Upright), bcp47));
-        UiSemibold = Own(new SplashFace(["Segoe UI"], new SKFontStyle(600, 5, SKFontStyleSlant.Upright), bcp47));
-        Mono = Own(new SplashFace(["Cascadia Mono", "Consolas"], SKFontStyle.Normal, bcp47));
-        MonoSemibold = Own(new SplashFace(["Cascadia Mono", "Consolas"], new SKFontStyle(600, 5, SKFontStyleSlant.Upright), bcp47));
-        MonoBold = Own(new SplashFace(["Cascadia Mono", "Consolas"], SKFontStyle.Bold, bcp47));
+        _ = culture;
+        Ui = Own(new SplashFace(["Segoe UI", "Microsoft YaHei"], weight: 400, isMonospace: false));
+        UiMedium = Own(new SplashFace(["Segoe UI", "Microsoft YaHei"], weight: 500, isMonospace: false));
+        UiSemibold = Own(new SplashFace(["Segoe UI", "Microsoft YaHei"], weight: 600, isMonospace: false));
+        Mono = Own(new SplashFace(["Cascadia Mono", "Consolas"], weight: 400, isMonospace: true));
+        MonoSemibold = Own(new SplashFace(["Cascadia Mono", "Consolas"], weight: 600, isMonospace: true));
+        MonoBold = Own(new SplashFace(["Cascadia Mono", "Consolas"], weight: 700, isMonospace: true));
         Logo = LoadLogo();
     }
 
-    /// <summary>界面字(常规)。</summary>
     public SplashFace Ui { get; }
-
-    /// <summary>界面字(中等,500)。</summary>
     public SplashFace UiMedium { get; }
-
-    /// <summary>界面字(半粗,600)。</summary>
     public SplashFace UiSemibold { get; }
-
-    /// <summary>等宽字(常规)。</summary>
     public SplashFace Mono { get; }
-
-    /// <summary>等宽字(半粗,600)。</summary>
     public SplashFace MonoSemibold { get; }
-
-    /// <summary>等宽字(粗,700)。</summary>
     public SplashFace MonoBold { get; }
 
-    /// <summary>应用 Logo(1024²);读不到时为 <see langword="null" />,设计稿跳过不画。</summary>
-    public SKImage? Logo { get; }
+    /// <summary>应用 Logo;读不到时为 <see langword="null" />。</summary>
+    public DecodedImage? Logo { get; }
 
     /// <summary>看板娘插画;第一次访问时才读盘,读不到为 <see langword="null" />。</summary>
-    public SKImage? Mascot
+    public DecodedImage? Mascot
     {
         get
         {
@@ -78,9 +58,7 @@ internal sealed class SplashResources : IDisposable
         }
     }
 
-    /// <summary>按指定界面文化(决定中日韩字形的回退字体)创建资源。</summary>
-    /// <param name="culture">界面文化。</param>
-    /// <returns>资源集合,调用方负责释放。</returns>
+    /// <summary>按指定界面文化创建资源。</summary>
     public static SplashResources Create(CultureInfo culture) => new(culture);
 
     /// <inheritdoc />
@@ -91,8 +69,6 @@ internal sealed class SplashResources : IDisposable
             item.Dispose();
         }
         _owned.Clear();
-        Logo?.Dispose();
-        _mascot?.Dispose();
     }
 
     private T Own<T>(T item) where T : IDisposable
@@ -101,27 +77,42 @@ internal sealed class SplashResources : IDisposable
         return item;
     }
 
-    private static SKImage? LoadLogo()
+    private static DecodedImage? LoadLogo()
     {
         try
         {
             using Stream? stream = typeof(SplashResources).Assembly.GetManifestResourceStream(LogoResource);
-            return stream is null ? null : SKImage.FromEncodedData(stream);
+            if (stream is null)
+            {
+                return null;
+            }
+            using var ms = new MemoryStream(stream.CanSeek ? (int)stream.Length : 0);
+            stream.CopyTo(ms);
+            return SimdCodecsImageDecoder.Default.TryDecode(ms.ToArray(), out DecodedImage? image, premultiplyAlpha: true)
+                ? image
+                : null;
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidDataException or NotSupportedException)
         {
             return null;
         }
     }
 
-    private static SKImage? LoadMascot()
+    private static DecodedImage? LoadMascot()
     {
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, MascotRelativePath);
-            return File.Exists(path) ? SKImage.FromEncodedData(path) : null;
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+            byte[] bytes = File.ReadAllBytes(path);
+            return SimdCodecsImageDecoder.Default.TryDecode(bytes, out DecodedImage? image, premultiplyAlpha: true)
+                ? image
+                : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException)
         {
             return null;
         }
@@ -129,177 +120,360 @@ internal sealed class SplashResources : IDisposable
 }
 
 /// <summary>
-/// 一种字体外观(字族 + 字重),附带逐字回退:主字体里没有的字(中日韩、盲文点阵、符号)
-/// 交给系统里有这个字的字体画。Skia 的 <c>DrawText</c> 自己不做回退,不处理的话这些字就是豆腐块。
+/// 一种启动画面字体外观（字族 + 字重）：负责文本测宽与绘制到 <see cref="SplashCanvas" />。
 /// </summary>
-/// <remarks>
-/// <b>字体对象(<see cref="SKTypeface" />)不归这里释放。</b>Skia 的字体管理器缓存字体,SkiaSharp 又按原生句柄
-/// 只给一个托管包装 —— 两次按同名取字体、两个字各自回退到雅黑,拿到的都是同一个实例,而且与 Avalonia 用的
-/// 也可能是同一个。设置页换样式时是「先建新渲染器、再放旧的」,旧的这边若把字体释放了,新的就在用一个
-/// 已释放的对象。它们本来就由缓存持有、随进程存在;这里只释放自己新建的 <see cref="SKFont" /> 与画笔。
-/// </remarks>
-internal sealed class SplashFace : IDisposable
+internal sealed unsafe class SplashFace : IDisposable
 {
-    private readonly SKTypeface _primary;
-    private readonly SKFontStyle _style;
-    private readonly string[] _bcp47;
-    private readonly Dictionary<int, SKTypeface> _fallbacks = [];
-    private readonly Dictionary<(SKTypeface Typeface, float Size), SKFont> _fonts = [];
-    private readonly Dictionary<string, (SKTypeface Typeface, string Text)[]> _runs = [with(StringComparer.Ordinal)];
-    private readonly SKPaint _paint = new() { IsAntialias = true };
+    private sealed record CachedMask(int Width, int Height, byte[] Alpha, float LogicalWidth);
 
-    /// <summary>按首个可用的字族创建;一个都没有时用系统默认字体。</summary>
-    /// <param name="families">候选字族,按优先级。</param>
-    /// <param name="style">字重与字形。</param>
-    /// <param name="bcp47">界面语言(决定中日韩回退字体的地区字形)。</param>
-    public SplashFace(string[] families, SKFontStyle style, string[] bcp47)
+    private readonly string _family;
+    private readonly int _weight;
+    private readonly bool _isMonospace;
+    private readonly Dictionary<(string Text, int PixelHeight), CachedMask> _masks = [];
+    private readonly Dictionary<int, nint> _hfonts = [];
+    private nint _scratchDc;
+    private bool _disposed;
+
+    public SplashFace(string[] families, int weight, bool isMonospace)
     {
-        _style = style;
-        _bcp47 = bcp47;
-        SKTypeface? chosen = null;
-        foreach (string family in families)
-        {
-            // 系统里没有这个字族时拿到的是默认字体(共享实例,不释放,见类型注释)。
-            var candidate = SKTypeface.FromFamilyName(family, style);
-            if (string.Equals(candidate.FamilyName, family, StringComparison.OrdinalIgnoreCase))
-            {
-                chosen = candidate;
-                break;
-            }
-        }
-        _primary = chosen ?? SKTypeface.FromFamilyName(null, style);
+        _family = families.Length > 0 ? families[0] : "Segoe UI";
+        _weight = weight;
+        _isMonospace = isMonospace;
     }
 
-    /// <summary>量一段文字的宽度。</summary>
+    /// <summary>测量单行文字的逻辑宽度。</summary>
     public float Measure(string text, float size)
     {
-        float width = 0;
-        foreach ((SKTypeface typeface, string run) in Runs(text))
+        if (string.IsNullOrEmpty(text) || size <= 0f)
         {
-            width += Font(typeface, size).MeasureText(run);
+            return 0f;
         }
-        return width;
+        if (OperatingSystem.IsWindows())
+        {
+            int px = Math.Max(8, (int)MathF.Round(size * 2f));
+            return MeasureWin32(text, px) * 0.5f;
+        }
+        return EstimateWidth(text, size, _isMonospace);
     }
 
-    /// <summary>
-    /// 画一段单行文字,以行框顶边定位(与 CSS 的行盒一致:<paramref name="lineHeight" /> 内垂直居中)。
-    /// </summary>
-    /// <param name="canvas">画布。</param>
-    /// <param name="text">文字。</param>
-    /// <param name="x">对齐锚点的横坐标(左对齐为左边、右对齐为右边、居中为中线)。</param>
-    /// <param name="top">行框顶边。</param>
-    /// <param name="size">字号。</param>
-    /// <param name="color">颜色。</param>
-    /// <param name="align">水平对齐。</param>
-    /// <param name="lineHeight">行框高度;不给时取 1.25 倍字号。</param>
-    /// <returns>文字的宽度。</returns>
-    public float Draw(SKCanvas canvas, string text, float x, float top, float size, SKColor color,
-                      SKTextAlign align = SKTextAlign.Left, float lineHeight = 0)
+    /// <summary>以行框顶边定位绘制单行文字，返回文字逻辑宽度。</summary>
+    public float Draw(
+        SplashCanvas canvas,
+        string text,
+        float x,
+        float top,
+        float size,
+        ColorRgba color,
+        SplashTextAlign align = SplashTextAlign.Left,
+        float lineHeight = 0)
     {
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrEmpty(text) || size <= 0f || color.A == 0)
         {
-            return 0;
+            return 0f;
         }
-        float width = Measure(text, size);
+        float scale = canvas.CurrentScale;
+        int pixelHeight = Math.Max(6, (int)MathF.Round(size * scale));
+        CachedMask mask = GetOrRasterize(text, pixelHeight, scale);
+        float width = mask.LogicalWidth;
         float left = align switch
         {
-            SKTextAlign.Right => x - width,
-            SKTextAlign.Center => x - width / 2,
+            SplashTextAlign.Right => x - width,
+            SplashTextAlign.Center => x - (width * 0.5f),
             _ => x
         };
-        float baseline = Baseline(top, size, lineHeight <= 0 ? size * 1.25f : lineHeight);
-        _paint.Color = color;
-        foreach ((SKTypeface typeface, string run) in Runs(text))
-        {
-            SKFont font = Font(typeface, size);
-            canvas.DrawText(run, left, baseline, SKTextAlign.Left, font, _paint);
-            left += font.MeasureText(run);
-        }
+        float boxH = lineHeight <= 0f ? size * 1.25f : lineHeight;
+        float maskLogicalH = mask.Height / scale;
+        float drawTop = top + ((boxH - maskLogicalH) * 0.5f);
+        canvas.BlitAlphaMask(mask.Alpha, mask.Width, mask.Height, left, drawTop, color);
         return width;
     }
 
-    /// <summary>行框里垂直居中时的基线位置(按主字体的度量)。</summary>
-    public float Baseline(float top, float size, float lineHeight)
+    private CachedMask GetOrRasterize(string text, int pixelHeight, float scale)
     {
-        SKFontMetrics metrics = Font(_primary, size).Metrics;
-        float glyphHeight = metrics.Descent - metrics.Ascent;
-        return top + (lineHeight - glyphHeight) / 2 - metrics.Ascent;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        foreach (SKFont font in _fonts.Values)
-        {
-            font.Dispose();
-        }
-        _fonts.Clear();
-        // 字体对象是共享的,不释放(见类型注释)。
-        _fallbacks.Clear();
-        _paint.Dispose();
-    }
-
-    private SKFont Font(SKTypeface typeface, float size)
-    {
-        if (!_fonts.TryGetValue((typeface, size), out SKFont? font))
-        {
-            font = new SKFont(typeface, size)
-            {
-                Edging = SKFontEdging.Antialias,
-                Subpixel = true,
-                Hinting = SKFontHinting.Slight
-            };
-            _fonts[(typeface, size)] = font;
-        }
-        return font;
-    }
-
-    /// <summary>按字形覆盖把文字切成若干段,每段一个字体。结果按文字缓存(启动画面上的文字几乎每帧都一样)。</summary>
-    private (SKTypeface Typeface, string Text)[] Runs(string text)
-    {
-        if (_runs.TryGetValue(text, out (SKTypeface, string)[]? cached))
+        if (_masks.TryGetValue((text, pixelHeight), out CachedMask? cached))
         {
             return cached;
         }
-        List<(SKTypeface, string)> runs = [];
-        StringBuilder current = new();
-        SKTypeface? currentFace = null;
-        foreach (Rune rune in text.EnumerateRunes())
+        if (_masks.Count > 256)
         {
-            SKTypeface face = FaceFor(rune.Value);
-            if (currentFace is not null && !ReferenceEquals(face, currentFace))
-            {
-                runs.Add((currentFace, current.ToString()));
-                current.Clear();
-            }
-            currentFace = face;
-            current.Append(rune);
+            _masks.Clear();
         }
-        if (currentFace is not null && current.Length > 0)
-        {
-            runs.Add((currentFace, current.ToString()));
-        }
-        (SKTypeface, string)[] result = [.. runs];
-        if (_runs.Count > 256)
-        {
-            _runs.Clear();
-        }
-        _runs[text] = result;
-        return result;
+        CachedMask built = OperatingSystem.IsWindows()
+            ? RasterizeWin32(text, pixelHeight, scale)
+            : RasterizeFallback(text, pixelHeight, scale);
+        _masks[(text, pixelHeight)] = built;
+        return built;
     }
 
-    private SKTypeface FaceFor(int codepoint)
+    [SupportedOSPlatform("windows")]
+    private nint EnsureScratchDc()
     {
-        if (codepoint < 0x80 || _primary.ContainsGlyph(codepoint))
+        if (_scratchDc == 0)
         {
-            return _primary;
+            nint screenDc = GetDC(0);
+            _scratchDc = CreateCompatibleDC(screenDc);
+            _ = ReleaseDC(0, screenDc);
         }
-        if (!_fallbacks.TryGetValue(codepoint, out SKTypeface? face))
+        return _scratchDc;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private nint GetFont(int pixelHeight)
+    {
+        if (_hfonts.TryGetValue(pixelHeight, out nint font))
         {
-            // 许多字回退到同一个字体时拿到的是同一个实例(见类型注释),相邻的字因此并成一段来画。
-            face = SKFontManager.Default.MatchCharacter(_primary.FamilyName, _style, _bcp47, codepoint) ?? _primary;
-            _fallbacks[codepoint] = face;
+            return font;
         }
-        return face;
+        // 负高度 = 字符高度（像素），ANTIALIASED_QUALITY = 4
+        font = CreateFontW(
+            -pixelHeight, 0, 0, 0, _weight, 0, 0, 0,
+            1, // DEFAULT_CHARSET
+            0, // OUT_DEFAULT_PRECIS
+            0, // CLIP_DEFAULT_PRECIS
+            4, // ANTIALIASED_QUALITY
+            0, // DEFAULT_PITCH
+            _family);
+        _hfonts[pixelHeight] = font;
+        return font;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private float MeasureWin32(string text, int pixelHeight)
+    {
+        nint dc = EnsureScratchDc();
+        nint font = GetFont(pixelHeight);
+        nint oldFont = SelectObject(dc, font);
+        try
+        {
+            SIZE extent;
+            if (GetTextExtentPoint32W(dc, text, text.Length, &extent) != 0)
+            {
+                return extent.Cx;
+            }
+            return EstimateWidth(text, pixelHeight, _isMonospace);
+        }
+        finally
+        {
+            _ = SelectObject(dc, oldFont);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private CachedMask RasterizeWin32(string text, int pixelHeight, float scale)
+    {
+        nint dc = EnsureScratchDc();
+        nint font = GetFont(pixelHeight);
+        nint oldFont = SelectObject(dc, font);
+        try
+        {
+            SIZE extent;
+            if (GetTextExtentPoint32W(dc, text, text.Length, &extent) == 0 || extent.Cx <= 0 || extent.Cy <= 0)
+            {
+                return RasterizeFallback(text, pixelHeight, scale);
+            }
+            int w = extent.Cx + 2;
+            int h = extent.Cy + 2;
+
+            BITMAPINFOHEADER header = new()
+            {
+                BiSize = (uint)sizeof(BITMAPINFOHEADER),
+                BiWidth = w,
+                BiHeight = -h,
+                BiPlanes = 1,
+                BiBitCount = 32
+            };
+            void* bits;
+            nint dib = CreateDIBSection(dc, &header, DIB_RGB_COLORS, &bits, 0, 0);
+            if (dib == 0 || bits is null)
+            {
+                return RasterizeFallback(text, pixelHeight, scale);
+            }
+            nint oldBmp = SelectObject(dc, dib);
+            try
+            {
+                new Span<byte>(bits, w * h * 4).Clear();
+                _ = SetBkMode(dc, 1); // TRANSPARENT
+                _ = SetTextColor(dc, 0x00FFFFFF); // White
+                RECT rc = new() { Left = 1, Top = 1, Right = w, Bottom = h };
+                _ = DrawTextW(dc, text, text.Length, &rc, 0x00000800 | 0x00000020); // DT_NOPREFIX | DT_SINGLELINE
+
+                byte[] alpha = new byte[w * h];
+                byte* src = (byte*)bits;
+                for (int i = 0; i < w * h; i++)
+                {
+                    int o = i * 4;
+                    // 取 R/G/B 均值作抗锯齿覆盖度
+                    alpha[i] = (byte)((src[o] + src[o + 1] + src[o + 2]) / 3);
+                }
+                return new CachedMask(w, h, alpha, extent.Cx / scale);
+            }
+            finally
+            {
+                _ = SelectObject(dc, oldBmp);
+                _ = DeleteObject(dib);
+            }
+        }
+        finally
+        {
+            _ = SelectObject(dc, oldFont);
+        }
+    }
+
+    private static CachedMask RasterizeFallback(string text, int pixelHeight, float scale)
+    {
+        float cellH = MathF.Max(7f, pixelHeight);
+        float cellW = MathF.Max(4f, cellH * 0.58f);
+        int totalW = Math.Max(1, (int)MathF.Ceiling(text.Length * cellW));
+        int totalH = Math.Max(1, (int)MathF.Ceiling(cellH));
+        byte[] alpha = new byte[totalW * totalH];
+
+        // 简易 5×7 块状占位字形（仅非 Windows 预览回退使用）
+        float pxPerCol = cellW / 6f;
+        float pxPerRow = cellH / 8f;
+        for (int idx = 0; idx < text.Length; idx++)
+        {
+            char ch = text[idx];
+            if (char.IsWhiteSpace(ch))
+            {
+                continue;
+            }
+            ReadOnlySpan<byte> rows = BitmapFont5x7.GetGlyph(ch);
+            float baseX = idx * cellW;
+            for (int r = 0; r < 7; r++)
+            {
+                byte bits = rows[r];
+                if (bits == 0)
+                {
+                    continue;
+                }
+                int y0 = Math.Clamp((int)MathF.Floor(r * pxPerRow), 0, totalH);
+                int y1 = Math.Clamp((int)MathF.Ceiling((r + 1) * pxPerRow), y0 + 1, totalH);
+                for (int c = 0; c < 5; c++)
+                {
+                    if ((bits & (1 << (4 - c))) == 0)
+                    {
+                        continue;
+                    }
+                    int x0 = Math.Clamp((int)MathF.Floor(baseX + (c * pxPerCol)), 0, totalW);
+                    int x1 = Math.Clamp((int)MathF.Ceiling(baseX + ((c + 1) * pxPerCol)), x0 + 1, totalW);
+                    for (int py = y0; py < y1; py++)
+                    {
+                        int rowOffset = py * totalW;
+                        for (int px = x0; px < x1; px++)
+                        {
+                            alpha[rowOffset + px] = 255;
+                        }
+                    }
+                }
+            }
+        }
+        return new CachedMask(totalW, totalH, alpha, totalW / scale);
+    }
+
+    private static float EstimateWidth(string text, float size, bool mono)
+    {
+        float sum = 0f;
+        foreach (char c in text)
+        {
+            if (c >= 0x2E80)
+            {
+                sum += size;
+            }
+            else
+            {
+                sum += size * (mono ? 0.6f : 0.54f);
+            }
+        }
+        return sum;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        _masks.Clear();
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (nint font in _hfonts.Values)
+            {
+                if (font != 0)
+                {
+                    _ = DeleteObject(font);
+                }
+            }
+            _hfonts.Clear();
+            if (_scratchDc != 0)
+            {
+                _ = DeleteDC(_scratchDc);
+                _scratchDc = 0;
+            }
+        }
+    }
+
+    private static class BitmapFont5x7
+    {
+        private static readonly byte[] FallbackBox = [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F];
+        private static readonly byte[] SpaceGlyph = [0, 0, 0, 0, 0, 0, 0];
+        private static readonly byte[] BlockCursor = [0x1C, 0x1C, 0x1C, 0x1C, 0x1C, 0x1C, 0x1C];
+        private static readonly byte[] CheckMark = [0x01, 0x02, 0x04, 0x14, 0x08, 0x00, 0x00];
+        private static readonly byte[] DotSpinner = [0x06, 0x09, 0x09, 0x06, 0x00, 0x00, 0x00];
+
+        public static ReadOnlySpan<byte> GetGlyph(char ch) => ch switch
+        {
+            ' ' => SpaceGlyph,
+            '▌' => BlockCursor,
+            '✓' => CheckMark,
+            >= '\u2800' and <= '\u28FF' => DotSpinner,
+            '>' => [0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10],
+            '_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
+            '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x06],
+            '[' => [0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E],
+            ']' => [0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E],
+            '-' => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+            '/' => [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
+            '@' => [0x0E, 0x11, 0x17, 0x15, 0x17, 0x10, 0x0E],
+            '$' => [0x04, 0x0F, 0x14, 0x0E, 0x05, 0x1E, 0x04],
+            '~' => [0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00],
+            '0' => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+            '1' => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+            '2' => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+            '3' => [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
+            '4' => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+            '5' => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+            '6' => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+            '7' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+            '8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+            '9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+            'A' or 'a' => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+            'B' or 'b' => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+            'C' or 'c' => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+            'D' or 'd' => [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+            'E' or 'e' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+            'F' or 'f' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+            'G' or 'g' => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+            'H' or 'h' => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+            'I' or 'i' => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+            'J' or 'j' => [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C],
+            'K' or 'k' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+            'L' or 'l' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+            'M' or 'm' => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+            'N' or 'n' => [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+            'O' or 'o' => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+            'P' or 'p' => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+            'Q' or 'q' => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+            'R' or 'r' => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+            'S' or 's' => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+            'T' or 't' => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+            'U' or 'u' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+            'V' or 'v' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+            'W' or 'w' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+            'X' or 'x' => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+            'Y' or 'y' => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+            'Z' or 'z' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+            _ => FallbackBox
+        };
     }
 }

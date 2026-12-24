@@ -1,0 +1,183 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "StatusBarView"
+@using VelaShell.Controls;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Presentation.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component StatusBarView(
+  StatusBarViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-statusbar">
+      <div class="vela-sb-left">
+        @if (IsConnected) {
+          <LucideIcon IconKey="Icon.wifi" Size={13} Foreground={ConnectedColor} />
+        }
+        @if (IsMasterPasswordEnabled) {
+          <ArcTooltip Text={MasterPasswordTooltip} Placement={OverlayPlacement.Top}>
+            <button class="vela-sb-btn" tabindex="0" onClick={InvokeMasterPassword}>
+              <LucideIcon IconKey={IsMasterPasswordLocked ? "Icon.lock" : "Icon.lock-open"}
+                          Size={13}
+                          Foreground={IsMasterPasswordLocked ? WarningColor : MutedColor} />
+            </button>
+          </ArcTooltip>
+        }
+        @if (!string.IsNullOrEmpty(ConnectionInfo)) {
+          <CapCenteredTextBlock Text={ConnectionInfo} FontFamily={MonoFont} FontSize={StatusSize} Foreground={SecondaryColor} />
+        }
+        @if (!string.IsNullOrEmpty(Latency)) {
+          <div class="vela-sb-divider" />
+          <div class="vela-sb-metric">
+            <CapCenteredTextBlock Text={LatencyLabel} FontFamily={MonoFont} FontSize={StatusSize} Foreground={TertiaryColor} />
+            <CapCenteredTextBlock Text={Latency} FontFamily={MonoFont} FontSize={StatusSize} Foreground={AccentColor} />
+          </div>
+        }
+        @if (!string.IsNullOrEmpty(PacketLoss)) {
+          <div class="vela-sb-divider" />
+          <div class="vela-sb-metric">
+            <CapCenteredTextBlock Text={PacketLossLabel} FontFamily={MonoFont} FontSize={StatusSize} Foreground={TertiaryColor} />
+            <CapCenteredTextBlock Text={PacketLoss} FontFamily={MonoFont} FontSize={StatusSize} Foreground={AccentColor} />
+          </div>
+        }
+        @if (!string.IsNullOrEmpty(Uptime)) {
+          <div class="vela-sb-divider" />
+          <CapCenteredTextBlock Text={UptimeDisplay} FontFamily={MonoFont} FontSize={StatusSize} Foreground={TertiaryColor} />
+        }
+        @if (!string.IsNullOrEmpty(StatusText)) {
+          <CapCenteredTextBlock Text={StatusText} FontFamily={MonoFont} FontSize={StatusSize} Foreground={SecondaryColor} />
+        }
+      </div>
+
+      <div class="vela-sb-spacer" />
+
+      <div class="vela-sb-right">
+        @if (HasBackgroundActivity) {
+          <ArcPopover Placement={OverlayPlacement.Top}
+                      Title={BackgroundTasksTitle}
+                      Content={BackgroundActivitiesSummary}>
+            <ArcTooltip Text={BackgroundTooltip} Placement={OverlayPlacement.Left}>
+              <button class="vela-sb-btn" tabindex="0">
+                <CircularProgressRing Size={13}
+                                      StrokeThickness={2}
+                                      IsIndeterminate={IsBackgroundIndeterminate}
+                                      Value={BackgroundProgress} />
+                <CapCenteredTextBlock Text={BackgroundSummary} FontFamily={MonoFont} FontSize={StatusSize} Foreground={SecondaryColor} />
+              </button>
+            </ArcTooltip>
+          </ArcPopover>
+          <div class="vela-sb-divider" />
+        }
+
+        <ArcTooltip Text={MetricsTooltip} Placement={OverlayPlacement.Left}>
+          <button class="vela-sb-btn" tabindex="0" state:disabled={!CanOpenMonitor} onClick={OpenResourceMonitor}>
+            <LucideIcon IconKey="Icon.square-activity" Size={13} Foreground={AccentColor} />
+          </button>
+        </ArcTooltip>
+
+        <div class="vela-sb-divider" />
+        <CapCenteredTextBlock Text={TerminalType} FontFamily={MonoFont} FontSize={StatusSize} Foreground={MutedColor} />
+        <div class="vela-sb-divider" />
+        <CapCenteredTextBlock Text={WindowSize} FontFamily={MonoFont} FontSize={StatusSize} Foreground={MutedColor} />
+        <div class="vela-sb-divider" />
+
+        <ArcDropdownMenu Items={EncodingMenuItems}
+                         Placement={OverlayPlacement.Top}>
+          <ArcTooltip Text={ChangeEncodingTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-sb-btn" tabindex="0">
+              <CapCenteredTextBlock Text={EncodingText} FontFamily={MonoFont} FontSize={StatusSize} Foreground={MutedColor} />
+            </button>
+          </ArcTooltip>
+        </ArcDropdownMenu>
+
+        @if (HasSelection) {
+          <div class="vela-sb-divider" />
+          <CapCenteredTextBlock Text={SelectionLabel} FontFamily={MonoFont} FontSize={StatusSize} Foreground={SecondaryColor} />
+        }
+
+        <div class="vela-sb-divider" />
+        <ArcTooltip Text={IssuesLinkTip} Placement={OverlayPlacement.Left}>
+          <button class="vela-sb-btn" tabindex="0" onClick={OpenIssues}>
+            <LucideIcon IconKey="Icon.bug" Size={13} Foreground={AccentColor} />
+            <CapCenteredTextBlock Text={IssuesLinkText} FontFamily={MonoFont} FontSize={StatusSize} Foreground={MutedColor} />
+          </button>
+        </ArcTooltip>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-statusbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 24px;
+  padding: 0px 12px;
+  background: {token.SurfaceMuted};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-sb-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-sb-spacer {
+  flex-grow: 1;
+}
+
+.vela-sb-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.vela-sb-divider {
+  width: 1px;
+  height: 11px;
+  background: {token.BorderStrong};
+  flex-shrink: 0;
+}
+
+.vela-sb-metric {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-sb-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 21px;
+  padding: 0px 4px;
+  gap: 6px;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 4px;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+
+  &:disabled {
+    background: {token.BorderStrong};
+    opacity: 0.55;
+  }
+}
+</style>

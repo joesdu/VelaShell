@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Avalonia.Threading;
 using VelaShell.Infrastructure.Plugins;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Logging;
@@ -95,7 +94,7 @@ internal sealed class HostTerminal(string pluginId, IPluginLogger log,
     public Task<string> GetOutputAsync(string sessionId, int maxLines = 1000, CancellationToken cancellationToken = default)
     {
         (ITerminalEmulator emulator, string _) = ResolveOrThrow(sessionId);
-        return Dispatcher.UIThread.InvokeAsync(() =>
+        return VelaUiDispatcher.InvokeAsync(() =>
         {
             int total = emulator.TotalLines;
             int take = Math.Clamp(maxLines, 1, total);
@@ -105,7 +104,7 @@ internal sealed class HostTerminal(string pluginId, IPluginLogger log,
                 sb.Append(emulator.GetBufferLine(row).TrimEnd()).Append('\n');
             }
             return sb.ToString();
-        }).GetTask();
+        });
     }
 
     public Task<IReadOnlyList<TerminalMatch>> SearchOutputAsync(string sessionId, string pattern, bool isRegex = false,
@@ -125,7 +124,7 @@ internal sealed class HostTerminal(string pluginId, IPluginLogger log,
                 throw new ArgumentException($"Invalid regular expression: {ex.Message}", nameof(pattern));
             }
         }
-        return Dispatcher.UIThread.InvokeAsync<IReadOnlyList<TerminalMatch>>(() =>
+        return VelaUiDispatcher.InvokeAsync<IReadOnlyList<TerminalMatch>>(() =>
         {
             List<TerminalMatch> matches = [];
             int total = emulator.TotalLines;
@@ -141,7 +140,7 @@ internal sealed class HostTerminal(string pluginId, IPluginLogger log,
                 }
             }
             return matches;
-        }).GetTask();
+        });
     }
 
     public async Task WriteAsync(string sessionId, string input, CancellationToken cancellationToken = default)
@@ -160,7 +159,7 @@ internal sealed class HostTerminal(string pluginId, IPluginLogger log,
             log.Warn($"Terminal write to {label} denied by user.");
             throw new PluginPermissionDeniedException($"User denied terminal write for plugin '{pluginId}'.");
         }
-        await Dispatcher.UIThread.InvokeAsync(() => emulator.WriteTextInput(input)).GetTask().ConfigureAwait(false);
+        await VelaUiDispatcher.InvokeAsync(() => emulator.WriteTextInput(input)).ConfigureAwait(false);
     }
 
     private (ITerminalEmulator Emulator, string Label) ResolveOrThrow(string sessionId)

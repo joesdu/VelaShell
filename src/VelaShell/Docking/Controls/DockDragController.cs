@@ -1,105 +1,143 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using VelaShell.Docking.Model;
+using WowUI.Controls;
+using WowUI.Core;
 
 namespace VelaShell.Docking.Controls;
 
 /// <summary>
-/// 标签拖拽状态机(docs/dock-replacement-plan.md §2.5):按下记录 → 位移超阈值进入拖拽 →
-/// 悬停标签条 = 插入线(松手重排/跨组并入),悬停内容区 = 五区高亮(中心并入、四边拆分)→
-/// 松手执行 / Esc 取消。所有落点都在主窗口内 —— 浮动窗口按产品决策不存在。
-/// 采用“松手才执行”的预览式交互(与原 Dock 一致),拖拽过程不动模型,天然可取消。
+/// 标签拖拽状态机：按下记录 → 位移超过阈值进入拖拽 →
+/// 悬停标签条显示 2px 插入线（同组重排 / 跨组并入），悬停窗格内容区显示五区高亮（中心并入 / 四边拆分）→
+/// 松手提交 <see cref="DockWorkspace.DockTo" />，按 <c>Esc</c> 或丢失指针捕获自动取消。
 /// </summary>
 internal sealed class DockDragController(DockWorkspaceControl owner)
 {
-    private const double DragThreshold = 4;
-    private const double EdgeRatio = 0.25;
+    private const float DragThreshold = 4f;
+    private const float EdgeRatio = 0.25f;
 
+    private NodeArena? _arena;
     private DockTabItemBase? _tab;
+    private NodeId _tabNode = NodeId.None;
+    private NodeId _escapeRootNode = NodeId.None;
     private DockDocument? _document;
-    private Point _origin;
+    private int _pointerId;
+    private float _originX;
+    private float _originY;
     private bool _dragging;
     private (DockGroup Group, DockPosition Position, int Index)? _pending;
-    private IPointer? _pointer;
-    private TopLevel? _topLevel;
 
-    public void OnTabPressed(DockTabItemBase tab, PointerPressedEventArgs e)
+    /// <summary>在标签被左键按下时启动拖拽跟踪。</summary>
+    public void OnTabPressed(DockTabItemBase tab, RoutedEvent evt)
     {
-        if (tab.DataContext is not DockDocument document || owner.Workspace is null)
+        ArgumentNullException.ThrowIfNull(tab);
+        ArgumentNullException.ThrowIfNull(evt);
+        if (tab.Document is not { } document
+            || owner.Workspace is null
+            || owner.ActiveArena is not { } arena
+            || tab.RootNode.IsNone
+            || !arena.IsAlive(tab.RootNode))
         {
             return;
         }
+
+        Cleanup();
+
+        _arena = arena;
         _tab = tab;
+        _tabNode = tab.RootNode;
         _document = document;
-        _origin = e.GetPosition(owner);
+        _pointerId = evt.PointerId;
+        _originX = evt.PointerX;
+        _originY = evt.PointerY;
         _dragging = false;
         _pending = null;
-        _pointer = e.Pointer;
-        tab.PointerMoved += OnPointerMoved;
-        tab.PointerReleased += OnPointerReleased;
-        tab.PointerCaptureLost += OnPointerCaptureLost;
+
+        arena.AddEventListener(_tabNode, EventKind.PointerMove, OnPointerMove);
+        arena.AddEventListener(_tabNode, EventKind.PointerUp, OnPointerUp);
+        arena.AddEventListener(_tabNode, EventKind.PointerCancel, OnPointerCancel);
+        arena.AddEventListener(_tabNode, EventKind.LostPointerCapture, OnLostCapture);
     }
 
-    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    /// <summary>取消当前进行中的拖拽并清理所有监听器与覆盖层。</summary>
+    public void Cancel() => Cleanup();
+
+    private void OnPointerMove(RoutedEvent evt)
     {
-        if (_tab is null || _document is null)
+        if (_arena is not { } arena
+            || _tab is null
+            || _document is null
+            || evt.PointerId != _pointerId)
         {
             return;
         }
-        Point position = e.GetPosition(owner);
+
         if (!_dragging)
         {
-            Point delta = position - _origin;
-            if (Math.Abs(delta.X) < DragThreshold && Math.Abs(delta.Y) < DragThreshold)
+            float dx = MathF.Abs(evt.PointerX - _originX);
+            float dy = MathF.Abs(evt.PointerY - _originY);
+            if (dx < DragThreshold && dy < DragThreshold)
             {
                 return;
             }
             _dragging = true;
-            _pointer = e.Pointer;
-            _tab.Classes.Add("dragging");
-            HookEscape();
+            _tab.SetDragging(true);
+            if (arena.IsAlive(_tabNode))
+            {
+                arena.SetPointerCapture(_tabNode, _pointerId);
+            }
+            HookEscape(arena);
         }
-        UpdateDrag(position);
+
+        UpdateDrag(arena, evt.PointerX, evt.PointerY);
+        evt.StopPropagation();
     }
 
-    private void UpdateDrag(Point position)
+    private void UpdateDrag(NodeArena arena, float viewportX, float viewportY)
     {
-        if (owner.Workspace is not { } || _document is null)
+        if (owner.Workspace is null || _document is null || owner.RootNode.IsNone || !arena.IsAlive(owner.RootNode))
         {
             return;
         }
 
-        // 1) 标签条命中:插入线(同组 = 重排,跨组 = 并入到该位置)。
-        foreach (DockGroupControl groupControl in owner.GroupControls)
+        LayoutRect ownerRect = OverlayPositioner.ComputeNodeViewportRect(arena, owner.RootNode);
+        float localX = viewportX - ownerRect.X;
+        float localY = viewportY - ownerRect.Y;
+
+        // 1) 标签条命中：插入线（同组重排 / 跨组并入到指定索引）。
+        IReadOnlyList<DockGroupControl> groups = owner.GroupControls;
+        for (int g = 0; g < groups.Count; g++)
         {
+            DockGroupControl groupControl = groups[g];
             if (groupControl.Group is not { } group)
             {
                 continue;
             }
-            if (BoundsOf(groupControl.TabStripPanel) is { } stripBounds && stripBounds.Contains(position))
+            if (LocalBoundsOf(arena, groupControl.TabStripNode, ownerRect) is { } stripBounds
+                && stripBounds.Contains(localX, localY))
             {
-                // 固定标签只能落在固定区里,普通标签只能落在它之后;插入线也画在真正会落下的位置,
-                // 而不是指针底下那个其实去不了的地方。
-                int index = DockWorkspace.ClampInsertIndex(group, _document, ComputeInsertIndex(groupControl, group, position));
+                int rawIndex = ComputeInsertIndex(arena, groupControl, group, ownerRect, localX, localY);
+                int index = DockWorkspace.ClampInsertIndex(group, _document, rawIndex);
                 _pending = (group, DockPosition.Center, index);
-                owner.Overlay.ShowInsertion(InsertionLine(groupControl, group, index, stripBounds, position));
+                owner.Overlay.ShowInsertion(InsertionLine(arena, groupControl, group, index, stripBounds, ownerRect, localY));
                 return;
             }
         }
 
-        // 2) 内容区命中:五区高亮。
-        foreach (DockGroupControl groupControl in owner.GroupControls)
+        // 2) 窗格内容区命中：五区高亮（Center / Left / Right / Top / Bottom）。
+        for (int g = 0; g < groups.Count; g++)
         {
-            if (groupControl.Group is not { } group || BoundsOf(groupControl) is not { } bounds || !bounds.Contains(position))
+            DockGroupControl groupControl = groups[g];
+            if (groupControl.Group is not { } group)
             {
                 continue;
             }
-            DockPosition dockPosition = RegionAt(bounds, position);
-            _pending = (group, dockPosition, -1);
-            owner.Overlay.ShowRegion(RegionRect(bounds, dockPosition));
-            return;
+            if (LocalBoundsOf(arena, groupControl.RootNode, ownerRect) is { } paneBounds
+                && paneBounds.Contains(localX, localY))
+            {
+                DockPosition dockPosition = RegionAt(paneBounds, localX, localY);
+                _pending = (group, dockPosition, -1);
+                owner.Overlay.ShowRegion(RegionRect(paneBounds, dockPosition));
+                return;
+            }
         }
 
         // 3) 无有效落点。
@@ -107,56 +145,63 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
         owner.Overlay.Hide();
     }
 
-    /// <summary>按四边归一化距离取最近者,都不够近(≥25%)则为中心并入。</summary>
-    private static DockPosition RegionAt(Rect bounds, Point position)
+    /// <summary>按四边归一化距离取最近者，都不够近（≥ 25%）则为中心并入。</summary>
+    internal static DockPosition RegionAt(LayoutRect bounds, float x, float y)
     {
-        double x = (position.X - bounds.X) / bounds.Width;
-        double y = (position.Y - bounds.Y) / bounds.Height;
-        (DockPosition Position, double Distance)[] edges =
-        [
-            (DockPosition.Left, x),
-            (DockPosition.Right, 1 - x),
-            (DockPosition.Top, y),
-            (DockPosition.Bottom, 1 - y)
-        ];
-        (DockPosition nearest, double distance) = edges.MinBy(edge => edge.Distance);
-        return distance < EdgeRatio ? nearest : DockPosition.Center;
+        if (bounds.Width <= 0f || bounds.Height <= 0f)
+        {
+            return DockPosition.Center;
+        }
+        float nx = (x - bounds.X) / bounds.Width;
+        float ny = (y - bounds.Y) / bounds.Height;
+
+        DockPosition nearest = DockPosition.Left;
+        float minDist = nx;
+        if (1f - nx < minDist) { minDist = 1f - nx; nearest = DockPosition.Right; }
+        if (ny < minDist) { minDist = ny; nearest = DockPosition.Top; }
+        if (1f - ny < minDist) { minDist = 1f - ny; nearest = DockPosition.Bottom; }
+
+        return minDist < EdgeRatio ? nearest : DockPosition.Center;
     }
 
-    private static Rect RegionRect(Rect bounds, DockPosition position) => position switch
+    internal static LayoutRect RegionRect(LayoutRect bounds, DockPosition position) => position switch
     {
-        DockPosition.Left => bounds.WithWidth(bounds.Width / 2),
-        DockPosition.Right => new Rect(bounds.X + bounds.Width / 2, bounds.Y, bounds.Width / 2, bounds.Height),
-        DockPosition.Top => bounds.WithHeight(bounds.Height / 2),
-        DockPosition.Bottom => new Rect(bounds.X, bounds.Y + bounds.Height / 2, bounds.Width, bounds.Height / 2),
-        _ => bounds.Deflate(4)
+        DockPosition.Left => new LayoutRect(bounds.X, bounds.Y, bounds.Width * 0.5f, bounds.Height),
+        DockPosition.Right => new LayoutRect(bounds.X + (bounds.Width * 0.5f), bounds.Y, bounds.Width * 0.5f, bounds.Height),
+        DockPosition.Top => new LayoutRect(bounds.X, bounds.Y, bounds.Width, bounds.Height * 0.5f),
+        DockPosition.Bottom => new LayoutRect(bounds.X, bounds.Y + (bounds.Height * 0.5f), bounds.Width, bounds.Height * 0.5f),
+        _ => new LayoutRect(bounds.X + 4f, bounds.Y + 4f, MathF.Max(0f, bounds.Width - 8f), MathF.Max(0f, bounds.Height - 8f)),
     };
 
-    private int ComputeInsertIndex(DockGroupControl groupControl, DockGroup group, Point position)
+    private int ComputeInsertIndex(
+        NodeArena arena,
+        DockGroupControl groupControl,
+        DockGroup group,
+        LayoutRect ownerRect,
+        float localX,
+        float localY)
     {
         bool verticalStrip = group.TabsPosition.IsVertical();
         bool rows = IsMultiRow(group);
         for (int i = 0; i < group.Documents.Count; i++)
         {
-            if (TabBounds(groupControl, i) is not { } rect)
+            if (TabBounds(arena, groupControl, i, ownerRect) is not { } rect)
             {
                 continue;
             }
             if (rows)
             {
-                // 多排:先找指针所在的那一排,排内再按中线比。指针那一排走完了还没命中,
-                // 就插在下一排的开头 —— 与插在这一排末尾是同一个下标。
-                if (position.Y >= rect.Bottom)
+                if (localY >= rect.Bottom)
                 {
                     continue;
                 }
-                if (position.Y < rect.Top)
+                if (localY < rect.Y)
                 {
                     return i;
                 }
             }
-            double middle = verticalStrip ? rect.Center.Y : rect.Center.X;
-            double pointer = verticalStrip ? position.Y : position.X;
+            float middle = verticalStrip ? rect.Y + (rect.Height * 0.5f) : rect.X + (rect.Width * 0.5f);
+            float pointer = verticalStrip ? localY : localX;
             if (pointer < middle)
             {
                 return i;
@@ -165,11 +210,14 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
         return group.Documents.Count;
     }
 
-    /// <summary>
-    /// 插入位置线:落在第 index 个标签的前缘(越界则贴最后一个标签的后缘)。
-    /// 多排时"这一排的末尾"与"下一排的开头"是同一个下标,线画在指针所在的那一排,且只有一排高。
-    /// </summary>
-    private Rect InsertionLine(DockGroupControl groupControl, DockGroup group, int index, Rect stripBounds, Point position)
+    private LayoutRect InsertionLine(
+        NodeArena arena,
+        DockGroupControl groupControl,
+        DockGroup group,
+        int index,
+        LayoutRect stripBounds,
+        LayoutRect ownerRect,
+        float localY)
     {
         bool verticalStrip = group.TabsPosition.IsVertical();
         bool rows = IsMultiRow(group);
@@ -177,45 +225,58 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
         if (count == 0)
         {
             return verticalStrip
-                       ? new Rect(stripBounds.X, stripBounds.Y - 1, stripBounds.Width, 2)
-                       : new Rect(stripBounds.X - 1, stripBounds.Y, 2, stripBounds.Height);
+                ? new LayoutRect(stripBounds.X, stripBounds.Y - 1f, stripBounds.Width, 2f)
+                : new LayoutRect(stripBounds.X - 1f, stripBounds.Y, 2f, stripBounds.Height);
         }
-        bool atRowEnd = rows && index > 0 && index < count
-                        && TabBounds(groupControl, index - 1) is { } previous
-                        && TabBounds(groupControl, index) is { } next
-                        && next.Top >= previous.Bottom - 0.5
-                        && position.Y >= previous.Top && position.Y < previous.Bottom;
+
+        bool atRowEnd = rows
+            && index > 0
+            && index < count
+            && TabBounds(arena, groupControl, index - 1, ownerRect) is { } previous
+            && TabBounds(arena, groupControl, index, ownerRect) is { } next
+            && next.Y >= previous.Bottom - 0.5f
+            && localY >= previous.Y
+            && localY < previous.Bottom;
+
         bool trailing = index >= count || atRowEnd;
         int anchor = trailing ? Math.Min(index, count) - 1 : index;
-        Rect rect = TabBounds(groupControl, anchor) ?? stripBounds;
-        double edge = verticalStrip
-                          ? trailing ? rect.Bottom : rect.Y
-                          : trailing ? rect.Right : rect.X;
+        LayoutRect rect = TabBounds(arena, groupControl, anchor, ownerRect) ?? stripBounds;
+        float edge = verticalStrip
+            ? (trailing ? rect.Bottom : rect.Y)
+            : (trailing ? rect.Right : rect.X);
+
         if (verticalStrip)
         {
-            return new Rect(stripBounds.X, edge - 1, stripBounds.Width, 2);
+            return new LayoutRect(stripBounds.X, edge - 1f, stripBounds.Width, 2f);
         }
         return rows
-                   ? new Rect(edge - 1, rect.Y, 2, rect.Height)
-                   : new Rect(edge - 1, stripBounds.Y, 2, stripBounds.Height);
+            ? new LayoutRect(edge - 1f, rect.Y, 2f, rect.Height)
+            : new LayoutRect(edge - 1f, stripBounds.Y, 2f, stripBounds.Height);
     }
 
-    /// <summary>这条标签条眼下是不是换行成了多排(只有横排的标签条会)。</summary>
     private bool IsMultiRow(DockGroup group) =>
         !group.TabsPosition.IsVertical() && owner.Workspace?.MultiRowTabs == true;
 
-    private Rect? TabBounds(DockGroupControl groupControl, int index) =>
-        groupControl.TabsItemsControl.ContainerFromIndex(index) is { } container ? BoundsOf(container) : null;
-
-    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    private static LayoutRect? TabBounds(NodeArena arena, DockGroupControl groupControl, int index, LayoutRect ownerRect)
     {
+        NodeId tabNode = groupControl.GetTabNodeAt(index);
+        return LocalBoundsOf(arena, tabNode, ownerRect);
+    }
+
+    private void OnPointerUp(RoutedEvent evt)
+    {
+        if (evt.PointerId != _pointerId)
+        {
+            return;
+        }
         if (_dragging && _pending is { } pending && _document is { } document && owner.Workspace is { } workspace)
         {
             int index = pending.Index;
-            if (pending.Position == DockPosition.Center && index >= 0
-                && workspace.FindGroup(document) is { } current && ReferenceEquals(current, pending.Group))
+            if (pending.Position == DockPosition.Center
+                && index >= 0
+                && workspace.FindGroup(document) is { } current
+                && ReferenceEquals(current, pending.Group))
             {
-                // 同组:插入位换算为重排目标位(元素先被摘出,后方位置整体前移一格)。
                 int from = current.Documents.IndexOf(document);
                 if (index > from)
                 {
@@ -223,55 +284,87 @@ internal sealed class DockDragController(DockWorkspaceControl owner)
                 }
             }
             workspace.DockTo(document, pending.Group, pending.Position, index);
+            evt.StopPropagation();
         }
         Cleanup();
     }
 
-    private void OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e) => Cleanup();
+    private void OnPointerCancel(RoutedEvent _) => Cleanup();
 
-    private void HookEscape()
+    private void OnLostCapture(RoutedEvent _) => Cleanup();
+
+    private void HookEscape(NodeArena arena)
     {
-        _topLevel = TopLevel.GetTopLevel(owner);
-        _topLevel?.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        NodeId root = owner.RootNode;
+        while (!root.IsNone && arena.IsAlive(root))
+        {
+            NodeId parent = arena.GetTopology(root).Parent;
+            if (parent.IsNone || !arena.IsAlive(parent))
+            {
+                break;
+            }
+            root = parent;
+        }
+        if (!root.IsNone && arena.IsAlive(root))
+        {
+            _escapeRootNode = root;
+            arena.AddEventListener(root, EventKind.KeyDown, OnEscapeKeyDown, useCapture: true);
+        }
     }
 
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnEscapeKeyDown(RoutedEvent evt)
     {
-        if (e.Key != Key.Escape)
+        if ((VirtualKey)evt.KeyCode != VirtualKey.Escape)
         {
             return;
         }
-        e.Handled = true;
-        _pointer?.Capture(null); // 触发 PointerCaptureLost → Cleanup
+        evt.PreventDefault();
+        evt.StopPropagation();
         Cleanup();
     }
 
     private void Cleanup()
     {
-        if (_tab is { } tab)
+        if (_arena is { } arena)
         {
-            tab.PointerMoved -= OnPointerMoved;
-            tab.PointerReleased -= OnPointerReleased;
-            tab.PointerCaptureLost -= OnPointerCaptureLost;
-            tab.Classes.Remove("dragging");
+            if (!_tabNode.IsNone && arena.IsAlive(_tabNode))
+            {
+                arena.RemoveEventListener(_tabNode, EventKind.PointerMove, OnPointerMove);
+                arena.RemoveEventListener(_tabNode, EventKind.PointerUp, OnPointerUp);
+                arena.RemoveEventListener(_tabNode, EventKind.PointerCancel, OnPointerCancel);
+                arena.RemoveEventListener(_tabNode, EventKind.LostPointerCapture, OnLostCapture);
+                if (arena.HasPointerCapture(_tabNode, _pointerId))
+                {
+                    arena.ReleasePointerCapture(_tabNode, _pointerId);
+                }
+            }
+            if (!_escapeRootNode.IsNone && arena.IsAlive(_escapeRootNode))
+            {
+                arena.RemoveEventListener(_escapeRootNode, EventKind.KeyDown, OnEscapeKeyDown, useCapture: true);
+            }
         }
-        _topLevel?.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
-        _topLevel = null;
+        _tab?.SetDragging(false);
+        _arena = null;
         _tab = null;
+        _tabNode = NodeId.None;
+        _escapeRootNode = NodeId.None;
         _document = null;
         _pending = null;
-        _pointer = null;
         _dragging = false;
         owner.Overlay.Hide();
     }
 
-    /// <summary>把任一控件的边界换算到工作区坐标系;未挂树时返回 null。</summary>
-    private Rect? BoundsOf(Control control)
+    private static LayoutRect? LocalBoundsOf(NodeArena arena, NodeId node, LayoutRect ownerRect)
     {
-        if (control.TranslatePoint(default, owner) is not { } origin)
+        if (node.IsNone || !arena.IsAlive(node))
         {
             return null;
         }
-        return new Rect(origin, control.Bounds.Size);
+        LayoutRect vp = OverlayPositioner.ComputeNodeViewportRect(arena, node);
+        if (vp.Width <= 0f || vp.Height <= 0f)
+        {
+            return null;
+        }
+        return new LayoutRect(vp.X - ownerRect.X, vp.Y - ownerRect.Y, vp.Width, vp.Height);
     }
 }

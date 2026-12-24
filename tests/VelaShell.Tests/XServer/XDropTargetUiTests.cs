@@ -1,31 +1,21 @@
 using System.Text;
-using Avalonia;
-using Avalonia.Headless;
-using Avalonia.Input;
-using Avalonia.Input.Raw;
-using Avalonia.Threading;
 using VelaShell.Services.XServer;
 using VelaShell.Ssh.Transport;
 using VelaShell.Tests.TestSupport;
 using VelaShell.Views.XServer;
 using VelaShell.XServer;
+using WowUI.Core;
 
 namespace VelaShell.Tests.XServer;
 
 /// <summary>
-/// 本机的拖放进 X 窗口(F16):Avalonia 的拖放事件经 <see cref="XDropTarget" /> 转给服务端,服务端替宿主扮演 XDND 的源 ——
+/// 本机的拖放进 X 窗口(F16):WowUI 的拖放事件经 <see cref="XDropTarget" /> 转给服务端,服务端替宿主扮演 XDND 的源 ——
 /// 一个声明了 XdndAware 的 X 程序收得到 Enter / Position,回了接受之后宿主显示「可以放」,松手之后经 XdndSelection 取得到文本。
 /// </summary>
 [TestClass]
 [TestCategory("XServer")]
 public sealed class XDropTargetUiTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(XDropTargetUiTests).Assembly);
-
     [TestMethod]
     public void RemotePaths_BecomeEscapedFileUris_AndTextIsEncodedPerType()
     {
@@ -38,9 +28,9 @@ public sealed class XDropTargetUiTests
     }
 
     [TestMethod]
-    public async Task TextDraggedOntoAnXWindow_ReachesTheXdndTarget() => await _session.RunOnUiAsync(async () =>
+    public Task TextDraggedOntoAnXWindow_ReachesTheXdndTarget() => HeadlessUi.RunOnUiAsync(async ui =>
     {
-        AvaloniaXServerHost host = new();
+        WowUIXServerHost host = new();
         await using X11Server server = new(new X11ServerOptions { ListenTcp = false, UnixSocketPath = "" }, host);
         await host.AttachAsync(server, CancellationToken.None);
         (InMemoryDuplexStream serverSide, InMemoryDuplexStream client) = InMemoryTransport.CreatePair();
@@ -56,50 +46,61 @@ public sealed class XDropTargetUiTests
         await wire.SendAsync(18, 0, b => b.U32(window).U32(aware).U32(4).U8(32).Zero(3).U32(1).U32(5));
         await wire.SendAsync(8, 0, b => b.U32(window));
         XNativeWindow native = await WaitForAsync(() => host.Windows.FirstOrDefault(w => w.Handle.Id == window));
-        Dispatcher.UIThread.RunJobs();
+        ui.Mount(native);
+        XTestWire.PumpUi();
 
-        DataTransfer data = new();
-        DataTransferItem item = new();
-        item.SetText("héllo 拖放");
-        data.Add(item);
-        Point at = new(20, 20);
-        native.DragDrop(at, RawDragEventType.DragEnter, data, DragDropEffects.Copy, RawInputModifiers.None);
+        DragDataTransfer data = DragDataTransfer.CreateInternal(
+            NodeId.None,
+            DragDataTransfer.TextPlainFormat,
+            "héllo 拖放",
+            allowedEffects: DragDropEffect.Copy);
+
+        void DispatchDrag(EventKind kind) =>
+            ui.Arena.DispatchEvent(new RoutedEvent(kind, native.SurfaceNode)
+            {
+                PointerX = 20f,
+                PointerY = 20f,
+                DataTransfer = data
+            });
+
+        DispatchDrag(EventKind.DragEnter);
         byte[] entered = await wire.NextClientMessageAsync(enter);
         uint source = U32(entered, 12);
         Assert.AreEqual(window, U32(entered, 4));
         Assert.AreEqual(plainUtf8, U32(entered, 20), "UTF-8 的纯文本排在第一个");
         Assert.AreEqual(1u, U32(entered, 16) & 1, "多于三种类型:目标去读 XdndTypeList");
-        await wire.NextClientMessageAsync(position);
-        native.DragDrop(at, RawDragEventType.DragOver, data, DragDropEffects.Copy, RawInputModifiers.None);
+        _ = await wire.NextClientMessageAsync(position);
+
+        DispatchDrag(EventKind.DragOver);
         Assert.IsFalse(server.IsDragAccepted, "目标还没表态:不显示「可以放」");
 
-        // 目标接受:回 XdndStatus(之后每来一条位置都回一条)。
         async Task AcceptAsync() => await wire.SendAsync(25, 0, b => b.U32(source).U32(0)
             .U8(33).U8(32).U16(0).U32(source).U32(status).U32(window).U32(1).U32(0).U32(0).U32(copy));
         await AcceptAsync();
-        await wire.NextClientMessageAsync(position);   // 等状态期间那次 DragOver 记下的位置,状态回来之后补发
+        _ = await wire.NextClientMessageAsync(position);
         await AcceptAsync();
-        await wire.SyncAsync();
+        _ = await wire.SyncAsync();
         Assert.IsTrue(server.IsDragAccepted, "目标接受了:宿主据此显示「可以放」");
-        native.DragDrop(at, RawDragEventType.DragOver, data, DragDropEffects.Copy, RawInputModifiers.None);
-        await wire.NextClientMessageAsync(position);
-        await AcceptAsync();
-        await wire.SyncAsync();
 
-        native.DragDrop(at, RawDragEventType.Drop, data, DragDropEffects.Copy, RawInputModifiers.None);
-        await wire.NextClientMessageAsync(position);   // 松手时按最后的位置再报一次,等最后一条状态
+        DispatchDrag(EventKind.DragOver);
+        _ = await wire.NextClientMessageAsync(position);
+        await AcceptAsync();
+        _ = await wire.SyncAsync();
+
+        DispatchDrag(EventKind.Drop);
+        _ = await wire.NextClientMessageAsync(position);
         await AcceptAsync();
         byte[] dropMessage = await wire.NextClientMessageAsync(drop);
         uint time = U32(dropMessage, 20);
 
         await wire.SendAsync(24, 0, b => b.U32(window).U32(selection).U32(utf8).U32(dropped).U32(time));
-        await WaitForAsync(() => wire.Events.FirstOrDefault(e => (e[0] & 0x7F) == 31));   // SelectionNotify
+        _ = await WaitForAsync(() => wire.Events.FirstOrDefault(e => (e[0] & 0x7F) == 31));
         byte[] value = await wire.RequestAsync(20, 1, b => b.U32(window).U32(dropped).U32(0).U32(0).U32(1000));
         Assert.AreEqual("héllo 拖放", Encoding.UTF8.GetString(value, 32, (int)U32(value, 16)));
 
-        XNativeWindow[] all = [.. host.Windows];
         host.Detach();
-        await WaitForAsync(() => all.All(w => !w.IsVisible) ? all : null);
+        XTestWire.PumpUi();
+        Assert.IsEmpty(host.Windows);
         client.Dispose();
         await serve.WaitAsync(TimeSpan.FromSeconds(5));
     });

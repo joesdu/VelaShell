@@ -1,10 +1,11 @@
 using System.Text;
-using Avalonia.Input;
 using NSubstitute;
 using VelaShell.Core.Models;
 using VelaShell.Core.Ssh;
 using VelaShell.Terminal;
+using VelaShell.Terminal.Emulation;
 using VelaShell.ViewModels;
+using WowUI.Core;
 
 namespace VelaShell.Tests.ViewModels;
 
@@ -32,7 +33,7 @@ public sealed class TerminalTabRerunTests
         Received.InOrder(() =>
         {
             _terminal.WriteInput(Arg.Is<byte[]>(b => b.SequenceEqual(Encoding.UTF8.GetBytes("ls -la"))));
-            _terminal.WriteKeyInput(Key.Enter, KeyModifiers.None);
+            _terminal.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         });
     }
 
@@ -46,7 +47,7 @@ public sealed class TerminalTabRerunTests
         Received.InOrder(() =>
         {
             _terminal.WritePasteInput("for i in 1 2; do\necho $i\ndone");
-            _terminal.WriteKeyInput(Key.Enter, KeyModifiers.None);
+            _terminal.WriteKeyInput(TerminalKey.Enter, KeyModifiers.None);
         });
         _terminal.DidNotReceive().WriteInput(Arg.Any<byte[]>());
     }
@@ -60,7 +61,7 @@ public sealed class TerminalTabRerunTests
         var flags = new List<(bool Suppressed, bool Programmatic)>();
         _terminal.When(t => t.WriteInput(Arg.Any<byte[]>()))
             .Do(_ => flags.Add((_vm.IsSyncForwardSuppressed, _vm.IsProgrammaticInput)));
-        _terminal.When(t => t.WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>()))
+        _terminal.When(t => t.WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>()))
             .Do(_ => flags.Add((_vm.IsSyncForwardSuppressed, _vm.IsProgrammaticInput)));
 
         _vm.TryRerunCommand("make");
@@ -76,7 +77,7 @@ public sealed class TerminalTabRerunTests
         Assert.IsFalse(_vm.TryRerunCommand("ls"));
 
         _terminal.DidNotReceive().WriteInput(Arg.Any<byte[]>());
-        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
     }
 
     [TestMethod]
@@ -87,6 +88,6 @@ public sealed class TerminalTabRerunTests
 
         _vm.TrySendCommandText("kubectl get pods");
 
-        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<Key>(), Arg.Any<KeyModifiers>());
+        _terminal.DidNotReceive().WriteKeyInput(Arg.Any<TerminalKey>(), Arg.Any<KeyModifiers>());
     }
 }

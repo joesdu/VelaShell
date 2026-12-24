@@ -1,0 +1,382 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaCommandHistoryWindow"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component CommandHistoryWindow() {
+  return (
+    <div class="vela-cmdhist-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <SecondaryTitleBar IconKey="Icon.history"
+                         Title={TitleText}
+                         ShowMinMax={true}
+                         WindowController={WindowController} />
+
+      <div class="vela-cmdhist-filters">
+        <div class="vela-cmdhist-search">
+          <ArcInput Value={SearchText}
+                    Placeholder={SearchPlaceholder}
+                    PrefixIcon={ArcIconName.Search}
+                    AllowClear={true}
+                    Size={ArcControlSize.Small}
+                    OnChange={HandleSearchChanged}
+                    OnSubmit={HandleSearchSubmit} />
+        </div>
+        <div ref={_scopeHost} class="vela-cmdhist-scope-select" />
+        <ArcCheckbox Checked={OnlyFailed}
+                     Label={OnlyFailedLabel}
+                     Size={ArcControlSize.Small}
+                     OnChange={HandleOnlyFailedChanged} />
+      </div>
+
+      <div class="vela-cmdhist-col-head">
+        <text class="vela-cmdhist-h-time">{ColTimeText}</text>
+        <text class="vela-cmdhist-h-host">{ColHostText}</text>
+        <text class="vela-cmdhist-h-dir">{ColDirText}</text>
+        <text class="vela-cmdhist-h-cmd">{ColCommandText}</text>
+        <div class="vela-cmdhist-h-exit-wrap">
+          <text class="vela-cmdhist-col-label">{ColExitText}</text>
+        </div>
+        <div class="vela-cmdhist-h-dur-wrap">
+          <text class="vela-cmdhist-col-label">{ColDurationText}</text>
+        </div>
+      </div>
+
+      <scroll-view class="vela-cmdhist-scroll">
+        @if (IsEmpty) {
+          <div class="vela-cmdhist-empty-wrap">
+            <text class="vela-cmdhist-empty-text">{EmptyText}</text>
+          </div>
+        } @else {
+          <div class="vela-cmdhist-rows">
+            @for (var item in RowItems; key: item.Key) {
+              <button class="vela-cmdhist-row"
+                      class:vela-cmdhist-row-selected={item.IsSelected}
+                      tabindex="0"
+                      onClick={() => SelectRow(item.Row)}
+                      onDoubleClick={() => InsertRow(item.Row)}>
+                <text class="vela-cmdhist-c-time">{item.Row.Time}</text>
+                <text class="vela-cmdhist-c-host">{item.Row.Host}</text>
+                <text class="vela-cmdhist-c-dir">{item.Row.Directory}</text>
+                <text class="vela-cmdhist-c-cmd">{item.Row.Command}</text>
+                <div class="vela-cmdhist-c-exit-wrap">
+                  <text class="vela-cmdhist-c-exit" class:vela-cmdhist-failed={item.Row.IsFailure}>{item.Row.ExitCode}</text>
+                </div>
+                <div class="vela-cmdhist-c-dur-wrap">
+                  <text class="vela-cmdhist-c-dur">{item.Row.Duration}</text>
+                </div>
+              </button>
+            }
+          </div>
+        }
+      </scroll-view>
+
+      <div class="vela-cmdhist-footer">
+        <text class="vela-cmdhist-status">{StatusText}</text>
+        <div class="vela-cmdhist-footer-actions">
+          <button class="vela-cmdhist-btn-outline"
+                  tabindex="0"
+                  state:disabled={!HasAnyHistory}
+                  onClick={HandleClearAll}>
+            <LucideIcon IconKey="Icon.trash-2" Size={12d} Foreground={DangerColor} />
+            <text class="vela-cmdhist-btn-text">{ClearAllLabel}</text>
+          </button>
+          <button class="vela-cmdhist-btn-outline"
+                  tabindex="0"
+                  state:disabled={!HasSelection}
+                  onClick={HandleCopy}>
+            <LucideIcon IconKey="Icon.copy" Size={12d} Foreground={SecondaryTextColor} />
+            <text class="vela-cmdhist-btn-text">{CopyLabel}</text>
+          </button>
+          <button class="vela-cmdhist-btn-primary"
+                  tabindex="0"
+                  state:disabled={!HasSelection}
+                  onClick={HandleInsert}>
+            <LucideIcon IconKey="Icon.terminal" Size={12d} Foreground={AccentForegroundColor} />
+            <text class="vela-cmdhist-btn-primary-text">{InsertLabel}</text>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-cmdhist-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-cmdhist-filters {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 10px 14px;
+  gap: 12px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cmdhist-search {
+  flex-grow: 1;
+  min-width: 200px;
+}
+
+.vela-cmdhist-scope-select {
+  min-width: 150px;
+  flex-shrink: 0;
+}
+
+.vela-cmdhist-col-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 14px;
+  gap: 10px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cmdhist-col-label,
+.vela-cmdhist-h-time,
+.vela-cmdhist-h-host,
+.vela-cmdhist-h-dir,
+.vela-cmdhist-h-cmd {
+  font-size: 10px;
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+}
+
+.vela-cmdhist-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.vela-cmdhist-empty-wrap {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  padding: {token.Space8};
+}
+
+.vela-cmdhist-empty-text {
+  font-size: 12px;
+  color: {token.TextMuted};
+  max-width: 460px;
+}
+
+.vela-cmdhist-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-cmdhist-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  padding: 5px 14px;
+  gap: 10px;
+  background: transparent;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &.vela-cmdhist-row-selected {
+    background: {token.AccentSubtle};
+  }
+}
+
+.vela-cmdhist-h-time,
+.vela-cmdhist-c-time {
+  width: 128px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-cmdhist-c-time {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-cmdhist-h-host,
+.vela-cmdhist-c-host {
+  width: 140px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-cmdhist-c-host {
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-cmdhist-h-dir,
+.vela-cmdhist-c-dir {
+  width: 170px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.vela-cmdhist-c-dir {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-cmdhist-h-cmd,
+.vela-cmdhist-c-cmd {
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-cmdhist-c-cmd {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Foreground};
+}
+
+.vela-cmdhist-h-exit-wrap,
+.vela-cmdhist-c-exit-wrap {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.vela-cmdhist-c-exit {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+
+  &.vela-cmdhist-failed {
+    color: {token.Danger};
+    font-weight: {token.WeightSemibold};
+  }
+}
+
+.vela-cmdhist-h-dur-wrap,
+.vela-cmdhist-c-dur-wrap {
+  width: 72px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.vela-cmdhist-c-dur {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-cmdhist-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0px 14px;
+  gap: 12px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-cmdhist-status {
+  font-size: 10px;
+  color: {token.TextMuted};
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-cmdhist-footer-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vela-cmdhist-btn-outline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 10px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Border};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.vela-cmdhist-btn-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.vela-cmdhist-btn-primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0px 12px;
+  gap: 6px;
+  border-radius: {token.RadiusControl};
+  border-width: 1px;
+  border-color: {token.Accent};
+  background: {token.Accent};
+
+  &:hover {
+    background: {token.AccentStrong};
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.vela-cmdhist-btn-primary-text {
+  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  color: {token.AccentForeground};
+}
+</style>

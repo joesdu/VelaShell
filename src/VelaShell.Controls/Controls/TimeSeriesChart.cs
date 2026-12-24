@@ -1,362 +1,477 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
+using VelaShell.Controls.Themes;
+using WowUI.Core;
+using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Controls.Controls;
 
 /// <summary>
-/// <see cref="TimeSeriesChart" /> 中的一条曲线,自绘"面积 + 折线"。
-/// 它是图表的真实可视子元素(而不是轻量数据对象):只有进了可视树才能继承 DataContext、
-/// 才能沿逻辑树解析 DynamicResource —— 否则 Values 与颜色全是 null,表现为"网格画得出、线画不出"。
+/// <see cref="TimeSeriesChart" /> 中的一条曲线描述:按时间先后排列的采样序列、折线颜色、可选面积填充与镜像方向。
 /// </summary>
-public sealed class ChartSeries : Control
+public sealed class ChartSeries
 {
     /// <summary>按时间先后排列的采样值;最后一个元素是"现在"。</summary>
-    public static readonly StyledProperty<IReadOnlyList<double>?> ValuesProperty =
-        AvaloniaProperty.Register<ChartSeries, IReadOnlyList<double>?>(nameof(Values));
+    public IReadOnlyList<double>? Values { get; set; }
 
     /// <summary>折线颜色。</summary>
-    public static readonly StyledProperty<IBrush?> StrokeProperty =
-        AvaloniaProperty.Register<ChartSeries, IBrush?>(nameof(Stroke));
+    public ColorRgba? Stroke { get; set; }
 
-    /// <summary>折线下方的面积填充;为 null 时只画线。</summary>
-    public static readonly StyledProperty<IBrush?> FillProperty =
-        AvaloniaProperty.Register<ChartSeries, IBrush?>(nameof(Fill));
+    /// <summary>折线下方的面积填充;为 <c>null</c> 时只画线。</summary>
+    public ColorRgba? Fill { get; set; }
 
     /// <summary>折线粗细,默认 1.5(设计规范)。</summary>
-    public static readonly StyledProperty<double> StrokeThicknessProperty =
-        AvaloniaProperty.Register<ChartSeries, double>(nameof(StrokeThickness), 1.5);
+    public double StrokeThickness { get; set; } = 1.5d;
 
     /// <summary>true = 从中线向下绘制(网络页的上行曲线)。</summary>
-    public static readonly StyledProperty<bool> MirrorProperty =
-        AvaloniaProperty.Register<ChartSeries, bool>(nameof(Mirror));
-
-    static ChartSeries() => AffectsRender<ChartSeries>(ValuesProperty, StrokeProperty, FillProperty, StrokeThicknessProperty, MirrorProperty);
-
-    /// <inheritdoc cref="ValuesProperty" />
-    public IReadOnlyList<double>? Values
-    {
-        get => GetValue(ValuesProperty);
-        set => SetValue(ValuesProperty, value);
-    }
-
-    /// <inheritdoc cref="StrokeProperty" />
-    public IBrush? Stroke
-    {
-        get => GetValue(StrokeProperty);
-        set => SetValue(StrokeProperty, value);
-    }
-
-    /// <inheritdoc cref="FillProperty" />
-    public IBrush? Fill
-    {
-        get => GetValue(FillProperty);
-        set => SetValue(FillProperty, value);
-    }
-
-    /// <inheritdoc cref="StrokeThicknessProperty" />
-    public double StrokeThickness
-    {
-        get => GetValue(StrokeThicknessProperty);
-        set => SetValue(StrokeThicknessProperty, value);
-    }
-
-    /// <inheritdoc cref="MirrorProperty" />
-    public bool Mirror
-    {
-        get => GetValue(MirrorProperty);
-        set => SetValue(MirrorProperty, value);
-    }
-
-    private readonly PenCache _pens = new();
-    private (Size Size, double Maximum, int Capacity, bool Mirrored, bool Mirror)? _geometryKey;
-    private double[] _geometryValues = [];
-    private StreamGeometry? _area;
-    private StreamGeometry? _line;
-
-    /// <summary>按父图表给定的量程绘制自身曲线。</summary>
-    public override void Render(DrawingContext context)
-    {
-        if (Parent is not TimeSeriesChart chart)
-        {
-            return;
-        }
-        double w = Bounds.Width, h = Bounds.Height;
-        if (w <= 1 || h <= 1 || Values is not { Count: > 1 } values)
-        {
-            return;
-        }
-        double max = chart.EffectiveMaximum();
-        if (max <= 0)
-        {
-            return;
-        }
-        int capacity = Math.Max(2, chart.Capacity);
-        bool mirrored = chart.Mirrored;
-        double baseline = mirrored ? h / 2 : h;
-        double span = mirrored ? h / 2 : h;
-        int direction = Mirror ? 1 : -1;
-
-        int count = Math.Min(values.Count, capacity);
-        int skip = values.Count - count;
-        double step = w / (capacity - 1);
-        // 点数不足一屏时靠右对齐:新数据从右侧进入,与 Windows 资源管理器同向。
-        double left = w - ((count - 1) * step);
-
-        // Values is updated in place. Compare the visible samples as well as the
-        // layout, and retain immutable geometries across unrelated repaint work.
-        var key = (Bounds.Size, max, capacity, mirrored, Mirror);
-        bool unchanged = _geometryKey is { } previous && previous == key && _geometryValues.Length == count;
-        for (int i = 0; unchanged && i < count; i++)
-        {
-            unchanged = _geometryValues[i].Equals(values[skip + i]);
-        }
-        if (!unchanged)
-        {
-            _geometryKey = key;
-            if (_geometryValues.Length != count) _geometryValues = new double[count];
-            for (int i = 0; i < count; i++) _geometryValues[i] = values[skip + i];
-            _area = null;
-            _line = null;
-        }
-
-        if (Fill is { } fill)
-        {
-            if (_area is null)
-            {
-                var area = new StreamGeometry();
-                using (StreamGeometryContext ctx = area.Open())
-                {
-                    ctx.BeginFigure(new(left, baseline), true);
-                    for (int i = 0; i < count; i++)
-                    {
-                        double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
-                        ctx.LineTo(new(left + (i * step), baseline + (direction * ratio * span)));
-                    }
-                    ctx.LineTo(new(left + ((count - 1) * step), baseline));
-                    ctx.EndFigure(true);
-                }
-                _area = area;
-            }
-            context.DrawGeometry(fill, null, _area);
-        }
-        if (Stroke is not { } stroke)
-        {
-            return;
-        }
-        if (_line is null)
-        {
-            var line = new StreamGeometry();
-            using (StreamGeometryContext ctx = line.Open())
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    double ratio = Math.Clamp(values[skip + i] / max, 0, 1);
-                    var point = new Point(left + (i * step), baseline + (direction * ratio * span));
-                    if (i == 0)
-                    {
-                        ctx.BeginFigure(point, false);
-                    }
-                    else
-                    {
-                        ctx.LineTo(point);
-                    }
-                }
-                ctx.EndFigure(false);
-            }
-            _line = line;
-        }
-        context.DrawGeometry(null, _pens.Get(stroke, StrokeThickness, PenLineCap.Round, PenLineJoin.Round), _line);
-    }
+    public bool Mirror { get; set; }
 }
 
 /// <summary>
-/// 资源监视窗口的时序图:固定长度的滚动窗口(默认 60 个采样点),每条曲线是一个
-/// <see cref="ChartSeries" /> 子元素。图表本身只画网格与中线,曲线由子元素按声明顺序叠加,
-/// 因此后声明的曲线压在先声明的上面。外框圆角/背景交给包裹它的 Border(便于走主题令牌)。
+/// 资源监视窗口的时序图:固定长度的滚动窗口(默认 60 个采样点),
+/// 使用 <see cref="ElementTag.Path" /> + <see cref="VectorPathTable" /> 一次绘制背景网格、可选镜像中线
+/// 与多条"面积 + 折线"曲线(后声明的曲线压在先声明的上面)。
 /// </summary>
-public sealed class TimeSeriesChart : Panel
+public sealed class TimeSeriesChart : WowComponent
 {
+    /// <summary>默认画布宽度(像素)。</summary>
+    public const double DefaultWidth = 320d;
+
+    /// <summary>默认画布高度(像素)。</summary>
+    public const double DefaultHeight = 120d;
+
+    private IReadOnlyList<ChartSeries>? _series;
+    private Signal<IReadOnlyList<ChartSeries>?>? _seriesSig;
+
+    private int _capacity = 60;
+    private Signal<int>? _capacitySig;
+
+    private double _maximum = 100d;
+    private Signal<double>? _maximumSig;
+
+    private int _gridRows = 4;
+    private Signal<int>? _gridRowsSig;
+
+    private int _gridColumns = 6;
+    private Signal<int>? _gridColumnsSig;
+
+    private ColorRgba? _gridColor;
+    private Signal<ColorRgba?>? _gridColorSig;
+
+    private bool _mirrored;
+    private Signal<bool>? _mirroredSig;
+
+    private ColorRgba? _midlineColor;
+    private Signal<ColorRgba?>? _midlineColorSig;
+
+    private int _revision;
+    private Signal<int>? _revisionSig;
+
+    private double _width = DefaultWidth;
+    private Signal<double>? _widthSig;
+
+    private double _height = DefaultHeight;
+    private Signal<double>? _heightSig;
+
+    /// <summary>按绘制顺序叠加的曲线列表。</summary>
+    public IReadOnlyList<ChartSeries>? Series
+    {
+        get => _seriesSig is not null ? _seriesSig.Value : _series;
+        set
+        {
+            if (_seriesSig is not null) _seriesSig.Value = value;
+            _series = value;
+        }
+    }
+
     /// <summary>X 轴槽位数;曲线点数少于它时靠右对齐,右端即"现在"。</summary>
-    public static readonly StyledProperty<int> CapacityProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, int>(nameof(Capacity), 60);
-
-    /// <summary>Y 轴上限;≤ 0 表示按当前数据自动取值。</summary>
-    public static readonly StyledProperty<double> MaximumProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, double>(nameof(Maximum), 100);
-
-    /// <summary>水平网格的分格数(默认 4 格 = 3 条线);0 = 不画。</summary>
-    public static readonly StyledProperty<int> GridRowsProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, int>(nameof(GridRows), 4);
-
-    /// <summary>垂直网格的分格数(默认 6 格 = 5 条线);0 = 不画。</summary>
-    public static readonly StyledProperty<int> GridColumnsProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, int>(nameof(GridColumns), 6);
-
-    /// <summary>网格线颜色。</summary>
-    public static readonly StyledProperty<IBrush?> GridBrushProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, IBrush?>(nameof(GridBrush));
-
-    /// <summary>true = 以中线为零点上下镜像绘制(网络页的上下行)。</summary>
-    public static readonly StyledProperty<bool> MirroredProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, bool>(nameof(Mirrored));
-
-    /// <summary>中线颜色(仅 <see cref="Mirrored" /> 时绘制)。</summary>
-    public static readonly StyledProperty<IBrush?> MidlineBrushProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, IBrush?>(nameof(MidlineBrush));
-
-    /// <summary>
-    /// 版本号:视图模型每次追加采样后自增,用于触发重绘。历史缓冲是原地复用的,
-    /// 光靠属性变更通知不会触发渲染。
-    /// </summary>
-    public static readonly StyledProperty<int> RevisionProperty =
-        AvaloniaProperty.Register<TimeSeriesChart, int>(nameof(Revision));
-
-    /// <inheritdoc cref="CapacityProperty" />
     public int Capacity
     {
-        get => GetValue(CapacityProperty);
-        set => SetValue(CapacityProperty, value);
+        get => _capacitySig is not null ? _capacitySig.Value : _capacity;
+        set
+        {
+            if (_capacitySig is not null) _capacitySig.Value = value;
+            _capacity = value;
+        }
     }
 
-    /// <inheritdoc cref="MaximumProperty" />
+    /// <summary>Y 轴上限;≤ 0 表示按当前全部曲线峰值自动取值并留 15% 余量。</summary>
     public double Maximum
     {
-        get => GetValue(MaximumProperty);
-        set => SetValue(MaximumProperty, value);
+        get => _maximumSig is not null ? _maximumSig.Value : _maximum;
+        set
+        {
+            if (_maximumSig is not null) _maximumSig.Value = value;
+            _maximum = value;
+        }
     }
 
-    /// <inheritdoc cref="GridRowsProperty" />
+    /// <summary>水平网格的分格数(默认 4 格 = 3 条线);≤ 1 不画。</summary>
     public int GridRows
     {
-        get => GetValue(GridRowsProperty);
-        set => SetValue(GridRowsProperty, value);
+        get => _gridRowsSig is not null ? _gridRowsSig.Value : _gridRows;
+        set
+        {
+            if (_gridRowsSig is not null) _gridRowsSig.Value = value;
+            _gridRows = value;
+        }
     }
 
-    /// <inheritdoc cref="GridColumnsProperty" />
+    /// <summary>垂直网格的分格数(默认 6 格 = 5 条线);≤ 1 不画。</summary>
     public int GridColumns
     {
-        get => GetValue(GridColumnsProperty);
-        set => SetValue(GridColumnsProperty, value);
+        get => _gridColumnsSig is not null ? _gridColumnsSig.Value : _gridColumns;
+        set
+        {
+            if (_gridColumnsSig is not null) _gridColumnsSig.Value = value;
+            _gridColumns = value;
+        }
     }
 
-    /// <inheritdoc cref="GridBrushProperty" />
-    public IBrush? GridBrush
+    /// <summary>网格线颜色;未设时若 Arena 绑定了 <see cref="VelaThemeState" /> 则取 <c>BorderPrimary</c>。</summary>
+    public ColorRgba? GridColor
     {
-        get => GetValue(GridBrushProperty);
-        set => SetValue(GridBrushProperty, value);
+        get => _gridColorSig is not null ? _gridColorSig.Value : _gridColor;
+        set
+        {
+            if (_gridColorSig is not null) _gridColorSig.Value = value;
+            _gridColor = value;
+        }
     }
 
-    /// <inheritdoc cref="MirroredProperty" />
+    /// <summary>true = 以中线为零点上下镜像绘制(网络页的上下行)。</summary>
     public bool Mirrored
     {
-        get => GetValue(MirroredProperty);
-        set => SetValue(MirroredProperty, value);
+        get => _mirroredSig is not null ? _mirroredSig.Value : _mirrored;
+        set
+        {
+            if (_mirroredSig is not null) _mirroredSig.Value = value;
+            _mirrored = value;
+        }
     }
 
-    /// <inheritdoc cref="MidlineBrushProperty" />
-    public IBrush? MidlineBrush
+    /// <summary>中线颜色(仅 <see cref="Mirrored" /> 时绘制);未设时若 Arena 绑定了主题则取 <c>BorderSecondary</c>。</summary>
+    public ColorRgba? MidlineColor
     {
-        get => GetValue(MidlineBrushProperty);
-        set => SetValue(MidlineBrushProperty, value);
+        get => _midlineColorSig is not null ? _midlineColorSig.Value : _midlineColor;
+        set
+        {
+            if (_midlineColorSig is not null) _midlineColorSig.Value = value;
+            _midlineColor = value;
+        }
     }
 
-    /// <inheritdoc cref="RevisionProperty" />
+    /// <summary>版本号:采样缓冲原地追加后自增以触发曲线路径重建。</summary>
     public int Revision
     {
-        get => GetValue(RevisionProperty);
-        set => SetValue(RevisionProperty, value);
+        get => _revisionSig is not null ? _revisionSig.Value : _revision;
+        set
+        {
+            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revision = value;
+        }
+    }
+
+    /// <summary>画布宽度(像素)。</summary>
+    public double Width
+    {
+        get => _widthSig is not null ? _widthSig.Value : _width;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
+            if (_widthSig is not null) _widthSig.Value = safe;
+            _width = safe;
+        }
+    }
+
+    /// <summary>画布高度(像素)。</summary>
+    public double Height
+    {
+        get => _heightSig is not null ? _heightSig.Value : _height;
+        set
+        {
+            double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
+            if (_heightSig is not null) _heightSig.Value = safe;
+            _height = safe;
+        }
     }
 
     /// <summary>
-    /// 实际使用的 Y 轴上限:<see cref="Maximum" /> 为正时直接用它,否则取全部曲线的峰值
-    /// 并留一成余量(顶格的曲线贴着上边缘不好看)。
+    /// 实际使用的 Y 轴上限:<see cref="Maximum" /> 为正时直接用它,否则取全部曲线峰值并留 15% 余量。
     /// </summary>
-    /// <returns>大于 0 的量程。</returns>
     public double EffectiveMaximum()
     {
-        if (Maximum > 0)
+        if (Maximum > 0d && double.IsFinite(Maximum))
         {
             return Maximum;
         }
-        double max = 0;
-        foreach (Control child in Children)
+        double max = 0d;
+        IReadOnlyList<ChartSeries>? seriesList = Series;
+        if (seriesList is not null)
         {
-            if (child is not ChartSeries { Values: { Count: > 0 } values })
+            for (int s = 0; s < seriesList.Count; s++)
             {
-                continue;
-            }
-            foreach (double v in values)
-            {
-                max = Math.Max(max, v);
+                IReadOnlyList<double>? values = seriesList[s]?.Values;
+                if (values is not { Count: > 0 })
+                {
+                    continue;
+                }
+                for (int i = 0; i < values.Count; i++)
+                {
+                    double v = values[i];
+                    if (double.IsFinite(v) && v > max)
+                    {
+                        max = v;
+                    }
+                }
             }
         }
-        return max > 0 ? max * 1.15 : 1;
+        return max > 0d ? max * 1.15 : 1d;
     }
 
-    /// <summary>曲线数据原地更新,靠版本号驱动子元素重绘。</summary>
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    /// <summary>根据当前配置与采样数据构建完整的矢量图层(网格 → 中线 → 各曲线面积与折线)。</summary>
+    public NodeVectorPathSpec BuildVectorPathSpec(float width, float height, VelaThemeTokens? fallbackTheme = null)
     {
-        base.OnPropertyChanged(change);
-        if (change.Property != RevisionProperty
-            && change.Property != MaximumProperty
-            && change.Property != CapacityProperty
-            && change.Property != MirroredProperty
-            && change.Property != GridBrushProperty
-            && change.Property != GridRowsProperty
-            && change.Property != GridColumnsProperty
-            && change.Property != MidlineBrushProperty)
+        if (width <= 1f || height <= 1f || !float.IsFinite(width) || !float.IsFinite(height))
         {
-            return;
+            return new NodeVectorPathSpec([]);
         }
-        foreach (Control child in Children)
+
+        IReadOnlyList<ChartSeries>? seriesList = Series;
+        var layers = new List<VectorPathLayer>((seriesList?.Count ?? 0) * 2 + 2);
+
+        // 1. 水平 / 垂直网格线
+        ColorRgba? gridColor = GridColor ?? fallbackTheme?.BorderPrimary;
+        if (gridColor.HasValue && (GridRows > 1 || GridColumns > 1))
         {
-            child.InvalidateVisual();
+            var gridBuilder = new VectorPathBuilder(Math.Max(8, (GridRows + GridColumns) * 2));
+            for (int i = 1; i < GridRows; i++)
+            {
+                float y = MathF.Round(height * i / GridRows) + 0.5f;
+                gridBuilder.MoveTo(0f, y).LineTo(width, y);
+            }
+            for (int i = 1; i < GridColumns; i++)
+            {
+                float x = MathF.Round(width * i / GridColumns) + 0.5f;
+                gridBuilder.MoveTo(x, 0f).LineTo(x, height);
+            }
+            VectorPath gridPath = gridBuilder.Build();
+            if (gridPath.VerbCount > 0)
+            {
+                layers.Add(new VectorPathLayer(
+                    Path: gridPath,
+                    ViewBoxWidth: width,
+                    ViewBoxHeight: height,
+                    FillRgba: 0u,
+                    UseCurrentColorForFill: false,
+                    StrokeRgba: gridColor.Value.Packed,
+                    UseCurrentColorForStroke: false,
+                    StrokeWidth: 1f,
+                    StrokeCap: VectorStrokeCap.Butt,
+                    StrokeJoin: VectorStrokeJoin.Miter));
+            }
+        }
+
+        // 2. 镜像中线
+        if (Mirrored)
+        {
+            ColorRgba? midColor = MidlineColor ?? fallbackTheme?.BorderSecondary;
+            if (midColor.HasValue)
+            {
+                float midY = MathF.Round(height * 0.5f) + 0.5f;
+                var midBuilder = new VectorPathBuilder(2);
+                midBuilder.MoveTo(0f, midY).LineTo(width, midY);
+                layers.Add(new VectorPathLayer(
+                    Path: midBuilder.Build(),
+                    ViewBoxWidth: width,
+                    ViewBoxHeight: height,
+                    FillRgba: 0u,
+                    UseCurrentColorForFill: false,
+                    StrokeRgba: midColor.Value.Packed,
+                    UseCurrentColorForStroke: false,
+                    StrokeWidth: 1f,
+                    StrokeCap: VectorStrokeCap.Butt,
+                    StrokeJoin: VectorStrokeJoin.Miter));
+            }
+        }
+
+        // 3. 逐曲线叠加面积填充与折线
+        if (seriesList is { Count: > 0 })
+        {
+            double max = EffectiveMaximum();
+            if (max > 0d)
+            {
+                int capacity = Math.Max(2, Capacity);
+                bool mirrored = Mirrored;
+                float baseline = mirrored ? height * 0.5f : height;
+                float span = mirrored ? height * 0.5f : height;
+                float step = width / (capacity - 1);
+
+                for (int s = 0; s < seriesList.Count; s++)
+                {
+                    ChartSeries? series = seriesList[s];
+                    if (series?.Values is not { Count: > 1 } values)
+                    {
+                        continue;
+                    }
+                    int count = Math.Min(values.Count, capacity);
+                    int skip = values.Count - count;
+                    // 点数不足一屏时靠右对齐:新数据从右侧进入。
+                    float left = width - ((count - 1) * step);
+                    float direction = series.Mirror ? 1f : -1f;
+
+                    if (series.Fill is { } fillColor)
+                    {
+                        var areaBuilder = new VectorPathBuilder(count + 3);
+                        areaBuilder.MoveTo(left, baseline);
+                        for (int i = 0; i < count; i++)
+                        {
+                            double raw = double.IsFinite(values[skip + i]) ? values[skip + i] : 0d;
+                            float ratio = (float)Math.Clamp(raw / max, 0d, 1d);
+                            areaBuilder.LineTo(left + (i * step), baseline + (direction * ratio * span));
+                        }
+                        areaBuilder.LineTo(left + ((count - 1) * step), baseline).Close();
+                        layers.Add(new VectorPathLayer(
+                            Path: areaBuilder.Build(),
+                            ViewBoxWidth: width,
+                            ViewBoxHeight: height,
+                            FillRgba: fillColor.Packed,
+                            UseCurrentColorForFill: false,
+                            StrokeRgba: 0u,
+                            UseCurrentColorForStroke: false,
+                            StrokeWidth: 0f));
+                    }
+
+                    if (series.Stroke is { } strokeColor)
+                    {
+                        var lineBuilder = new VectorPathBuilder(count);
+                        for (int i = 0; i < count; i++)
+                        {
+                            double raw = double.IsFinite(values[skip + i]) ? values[skip + i] : 0d;
+                            float ratio = (float)Math.Clamp(raw / max, 0d, 1d);
+                            float px = left + (i * step);
+                            float py = baseline + (direction * ratio * span);
+                            if (i == 0)
+                            {
+                                lineBuilder.MoveTo(px, py);
+                            }
+                            else
+                            {
+                                lineBuilder.LineTo(px, py);
+                            }
+                        }
+                        float strokeW = double.IsFinite(series.StrokeThickness) && series.StrokeThickness > 0d
+                            ? (float)series.StrokeThickness
+                            : 1.5f;
+                        layers.Add(new VectorPathLayer(
+                            Path: lineBuilder.Build(),
+                            ViewBoxWidth: width,
+                            ViewBoxHeight: height,
+                            FillRgba: 0u,
+                            UseCurrentColorForFill: false,
+                            StrokeRgba: strokeColor.Packed,
+                            UseCurrentColorForStroke: false,
+                            StrokeWidth: strokeW,
+                            StrokeCap: VectorStrokeCap.Round,
+                            StrokeJoin: VectorStrokeJoin.Round));
+                    }
+                }
+            }
+        }
+
+        return new NodeVectorPathSpec(layers.ToArray());
+    }
+
+    /// <inheritdoc />
+    protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        NodeArena arena = ctx.Arena;
+        ReactiveScheduler scheduler = ReactiveScheduler.Current;
+        InitializeSignals(scheduler);
+
+        NodeId node = ctx.CreateElement(ElementTag.Path, "TimeSeriesChart");
+
+        disposables.Add(new ActionDisposable(ClearSignals));
+        disposables.Add(new ActionDisposable(() =>
+        {
+            if (arena.IsAlive(node))
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, node);
+            }
+        }));
+
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            if (!arena.IsAlive(node))
+            {
+                return;
+            }
+            _ = Revision;
+            float w = (float)Width;
+            float h = (float)Height;
+            StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration
+            {
+                Width = w,
+                Height = h,
+            });
+
+            VelaThemeTokens? theme = VelaThemeState.TryGet(arena)?.Tokens.Value;
+            NodeVectorPathSpec spec = BuildVectorPathSpec(w, h, theme);
+            if (spec.Layers.Length > 0)
+            {
+                VectorPathTable.For(arena).Set(arena, node, spec);
+            }
+            else
+            {
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, node);
+            }
+        }, scheduler));
+
+        return node;
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing)
+            {
+                ClearSignals();
+            }
         }
     }
 
-    /// <summary>
-    /// 网格与中线画在一个私有子元素里 —— <see cref="Panel" /> 把 Render 封死了(它要画自己的
-    /// Background),只能另起一层。它是第一个子元素,因此永远在曲线下方。
-    /// </summary>
-    public TimeSeriesChart() => Children.Add(new ChartGridLayer());
-}
-
-/// <summary>图表的网格层:只画水平/垂直网格与镜像中线,永远垫在曲线下方。</summary>
-internal sealed class ChartGridLayer : Control
-{
-    private readonly PenCache _pens = new();
-
-    /// <summary>按父图表的配置绘制网格。</summary>
-    public override void Render(DrawingContext context)
+    private void InitializeSignals(ReactiveScheduler scheduler)
     {
-        if (Parent is not TimeSeriesChart chart)
-        {
-            return;
-        }
-        double w = Bounds.Width, h = Bounds.Height;
-        if (w <= 1 || h <= 1)
-        {
-            return;
-        }
-        if (chart.GridBrush is { } grid)
-        {
-            IPen pen = _pens.Get(grid, 1);
-            for (int i = 1; i < chart.GridRows; i++)
-            {
-                double y = Math.Round(h * i / chart.GridRows) + 0.5;
-                context.DrawLine(pen, new(0, y), new(w, y));
-            }
-            for (int i = 1; i < chart.GridColumns; i++)
-            {
-                double x = Math.Round(w * i / chart.GridColumns) + 0.5;
-                context.DrawLine(pen, new(x, 0), new(x, h));
-            }
-        }
-        if (chart.Mirrored && chart.MidlineBrush is { } mid)
-        {
-            double y = Math.Round(h / 2) + 0.5;
-            context.DrawLine(_pens.Get(mid, 1), new(0, y), new(w, y));
-        }
+        _seriesSig = new Signal<IReadOnlyList<ChartSeries>?>(_series, scheduler);
+        _capacitySig = new Signal<int>(_capacity, scheduler);
+        _maximumSig = new Signal<double>(_maximum, scheduler);
+        _gridRowsSig = new Signal<int>(_gridRows, scheduler);
+        _gridColumnsSig = new Signal<int>(_gridColumns, scheduler);
+        _gridColorSig = new Signal<ColorRgba?>(_gridColor, scheduler);
+        _mirroredSig = new Signal<bool>(_mirrored, scheduler);
+        _midlineColorSig = new Signal<ColorRgba?>(_midlineColor, scheduler);
+        _revisionSig = new Signal<int>(_revision, scheduler);
+        _widthSig = new Signal<double>(_width, scheduler);
+        _heightSig = new Signal<double>(_height, scheduler);
+    }
+
+    private void ClearSignals()
+    {
+        _seriesSig = null;
+        _capacitySig = null;
+        _maximumSig = null;
+        _gridRowsSig = null;
+        _gridColumnsSig = null;
+        _gridColorSig = null;
+        _mirroredSig = null;
+        _midlineColorSig = null;
+        _revisionSig = null;
+        _widthSig = null;
+        _heightSig = null;
     }
 }

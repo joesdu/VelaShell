@@ -1,0 +1,578 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "TunnelPanelView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Models;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TunnelPanelView(
+  TunnelPanelViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-tunnel-card"
+         style:translateX={OffsetX}
+         style:translateY={OffsetY}
+         onPointerMove={HandleDragMove}
+         onPointerUp={HandleDragEnd}
+         onPointerCancel={HandleDragEnd}>
+      <div class="vela-tun-header" onPointerDown={HandleDragStart}>
+        <div class="vela-tun-title-group">
+          <LucideIcon IconKey="Icon.route" Size={14} Foreground={AccentColor} />
+          <text class="vela-tun-title">{TitleText}</text>
+          @if (TunnelCount > 0) {
+            <ArcBadge Count={TunnelCount} Status={ArcStatus.Info} Pill={true} />
+          }
+        </div>
+        <div class="vela-tun-header-actions">
+          <ArcTooltip Text={HelpTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tun-icon-btn" tabindex="0" onClick={OpenHelpDialog}>
+              <LucideIcon IconKey="Icon.circle-help" Size={14} Foreground={SecondaryColor} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={CloseTip} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-tun-icon-btn" tabindex="0" onClick={ClosePanel}>
+              <LucideIcon IconKey="Icon.x" Size={14} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+        </div>
+      </div>
+
+      <div class="vela-tun-section">
+        <text class="vela-tun-label">{ServerLabel}</text>
+        <VelaSelectString Options={ServerOptions}
+                          Value={SelectedServerId}
+                          Placeholder={SelectServerPlaceholder}
+                          Size={ArcControlSize.Small}
+                          OnChange={HandleServerChanged} />
+        <div class="vela-tun-status-row">
+          <div class="vela-tun-dot" class:vela-tun-dot-online={IsServerConnected} />
+          <text class="vela-tun-desc">{ServerStatusText}</text>
+        </div>
+      </div>
+
+      @if (TunnelCount == 0) {
+        <div class="vela-tun-section">
+          <text class="vela-tun-desc">{EmptyHint}</text>
+        </div>
+      } @else {
+        <ArcScrollArea MaxHeightPx={280f}>
+          <div class="vela-tun-list">
+            @for (var item in Tunnels; key: item.Id) {
+              <div class="vela-tun-row">
+                <div class="vela-tun-row-head">
+                  <div class="vela-tun-row-title-group">
+                    <div class="vela-tun-dot" class:vela-tun-dot-online={item.IsActive} />
+                    <text class="vela-tun-item-name">{item.Name}</text>
+                    <ArcBadge Text={item.TypeBadge} Status={ArcStatus.Info} />
+                    @if (item.AutoReconnect) {
+                      <ArcBadge Text={AutoBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                    }
+                    @if (item.AutoStart) {
+                      <ArcBadge Text={AutoStartBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                    }
+                  </div>
+                  <div class="vela-tun-row-actions">
+                    <ArcTooltip Text={item.EditToolTip} Placement={OverlayPlacement.Top}>
+                      <button class="vela-tun-icon-btn"
+                              state:disabled={!item.CanEdit}
+                              tabindex={item.CanEdit ? 0 : -1}
+                              onClick={() => EditTunnel(item.Id)}>
+                        <LucideIcon IconKey="Icon.pencil" Size={12} Foreground={TertiaryColor} />
+                      </button>
+                    </ArcTooltip>
+                    @if (item.IsBusy) {
+                      <div class="vela-tun-busy-box">
+                        <CircularProgressRing Size={12} StrokeThickness={1.5} IsIndeterminate={true} />
+                      </div>
+                    } @else if (item.ShowStopButton) {
+                      <ArcTooltip Text={StopTip} Placement={OverlayPlacement.Top}>
+                        <button class="vela-tun-icon-btn" tabindex="0" onClick={() => StopTunnel(item.Id)}>
+                          <LucideIcon IconKey="Icon.square" Size={12} Foreground={TertiaryColor} />
+                        </button>
+                      </ArcTooltip>
+                    } @else if (item.ShowStartButton) {
+                      <ArcTooltip Text={StartTip} Placement={OverlayPlacement.Top}>
+                        <button class="vela-tun-icon-btn" tabindex="0" onClick={() => StartTunnel(item.Id)}>
+                          <LucideIcon IconKey="Icon.play" Size={12} Foreground={ConnectedColor} />
+                        </button>
+                      </ArcTooltip>
+                    }
+                    <ArcTooltip Text={DeleteTip} Placement={OverlayPlacement.Top}>
+                      <button class="vela-tun-icon-btn"
+                              state:disabled={item.IsBusy}
+                              tabindex={item.IsBusy ? -1 : 0}
+                              onClick={() => DeleteTunnel(item.Id)}>
+                        <LucideIcon IconKey="Icon.trash-2" Size={12} Foreground={ErrorColor} />
+                      </button>
+                    </ArcTooltip>
+                  </div>
+                </div>
+
+                <text class="vela-tun-route">{item.DisplayRoute}</text>
+                <text class="vela-tun-desc">{item.EndpointSummary}</text>
+                @if (item.HasPermitText) {
+                  <text class="vela-tun-desc">{item.PermitText}</text>
+                }
+                <text class="vela-tun-desc">{item.StatusText}</text>
+                <text class="vela-tun-desc">{item.StatsText}</text>
+                @if (item.HasTrafficText) {
+                  <text class="vela-tun-desc">{item.TrafficText}</text>
+                }
+                @if (item.HasConnections) {
+                  <button class="vela-tun-conn-toggle" tabindex="0" onClick={() => ToggleConnections(item)}>
+                    <LucideIcon IconKey={item.IsConnectionListExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
+                                Size={10}
+                                Foreground={TertiaryColor} />
+                    <text class="vela-tun-route">{item.ConnectionsToggleText}</text>
+                  </button>
+                }
+                @if (item.IsConnectionListVisible) {
+                  <div class="vela-tun-conn-list">
+                    @for (var conn in GetConnections(item); key: conn.Key) {
+                      <div class="vela-tun-conn-item">
+                        <text class="vela-tun-route">{conn.Row.Route}</text>
+                        <text class="vela-tun-desc">{conn.Row.Detail}</text>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (item.HasHiddenConnections) {
+                  <text class="vela-tun-desc">{item.HiddenConnectionsText}</text>
+                }
+                @if (item.HasError) {
+                  <text class="vela-tun-warn">{item.LastError}</text>
+                }
+              </div>
+            }
+          </div>
+        </ArcScrollArea>
+      }
+
+      <div class="vela-tun-form">
+        <div class="vela-tun-form-head">
+          <LucideIcon IconKey="Icon.circle-plus" Size={13} Foreground={AccentColor} />
+          <text class="vela-tun-form-title">{FormTitle}</text>
+        </div>
+
+        <div class="vela-tun-row-2col">
+          <div class="vela-tun-field-grow">
+            <text class="vela-tun-label">{AliasLabel}</text>
+            <ArcInput Value={NewTunnelName}
+                      Placeholder={AliasPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleNameChange} />
+          </div>
+          <div class="vela-tun-field-type">
+            <text class="vela-tun-label">{TypeLabel}</text>
+            <VelaSelectInt Options={TunnelTypeOptions}
+                           Value={NewTunnelTypeIndex}
+                           Size={ArcControlSize.Small}
+                           OnChange={HandleTypeChanged} />
+          </div>
+        </div>
+
+        <div class="vela-tun-row-2col">
+          @if (IsLocalPortVisible) {
+            <div class="vela-tun-field-port">
+              <text class="vela-tun-label">{LocalPortLabel}</text>
+              <ArcInput Value={LocalPortText}
+                        Placeholder="27017"
+                        Size={ArcControlSize.Small}
+                        Disabled={!IsLocalPortEditable}
+                        OnChange={HandleLocalPortChange} />
+            </div>
+          }
+          @if (IsRemoteTargetVisible) {
+            <div class="vela-tun-field-grow">
+              <text class="vela-tun-label">{RemoteHostLabel}</text>
+              <ArcInput Value={NewRemoteHost}
+                        Placeholder="127.0.0.1"
+                        Size={ArcControlSize.Small}
+                        Disabled={!IsRemoteHostEditable}
+                        OnChange={HandleRemoteHostChange} />
+            </div>
+            <div class="vela-tun-field-port-sm">
+              <text class="vela-tun-label">{PortLabel}</text>
+              <ArcInput Value={RemotePortText}
+                        Placeholder="27017"
+                        Size={ArcControlSize.Small}
+                        Disabled={!IsRemoteEndpointEditable}
+                        OnChange={HandleRemotePortChange} />
+            </div>
+          }
+        </div>
+
+        @if (IsRemoteTargetVisible) {
+          <ArcCheckbox Checked={ForwardToServerLoopback}
+                       Label={LoopbackOptionText}
+                       Disabled={!IsRemoteEndpointEditable}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleLoopbackChange} />
+        }
+
+        @if (IsUnixSocketOptionVisible) {
+          <ArcCheckbox Checked={NewUseUnixSocket}
+                       Label={UnixSocketOptionText}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleUseUnixSocketChange} />
+        }
+
+        @if (IsUnixSocketFormVisible) {
+          <div class="vela-tun-subblock">
+            <text class="vela-tun-label">{LocalSocketLabel}</text>
+            <ArcInput Value={NewLocalSocketPath}
+                      Placeholder={LocalSocketPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleLocalSocketChange} />
+            @if (HasLocalSocketPathError) {
+              <text class="vela-tun-error">{LocalSocketPathError}</text>
+            }
+            <text class="vela-tun-label">{RemoteSocketLabel}</text>
+            <ArcInput Value={NewRemoteSocketPath}
+                      Placeholder="/var/run/docker.sock"
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleRemoteSocketChange} />
+            @if (HasRemoteSocketPathError) {
+              <text class="vela-tun-error">{RemoteSocketPathError}</text>
+            }
+          </div>
+        }
+
+        @if (IsPermitRemoteOpenVisible) {
+          <div class="vela-tun-subblock">
+            <text class="vela-tun-label">{PermitRemoteOpenLabel}</text>
+            <ArcInput Value={NewPermitRemoteOpen}
+                      Placeholder="localhost:8080 *.corp.example:443"
+                      Size={ArcControlSize.Small}
+                      OnChange={HandlePermitChange} />
+            @if (HasPermitRemoteOpenError) {
+              <text class="vela-tun-error">{PermitRemoteOpenError}</text>
+            } @else {
+              <text class="vela-tun-desc">{PermitRemoteOpenHint}</text>
+            }
+          </div>
+        }
+
+        <div class="vela-tun-rate-row">
+          <text class="vela-tun-label">{RateLimitLabel}</text>
+          <div class="vela-tun-field-port">
+            <ArcInput Value={RateLimitText}
+                      Placeholder="0"
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleRateLimitChange} />
+          </div>
+        </div>
+
+        <ArcCheckbox Checked={NewAutoReconnect}
+                     Label={AutoReconnectLabel}
+                     Size={ArcControlSize.Small}
+                     OnChange={HandleAutoReconnectChange} />
+
+        <ArcCheckbox Checked={NewAutoStart}
+                     Label={AutoStartLabel}
+                     Size={ArcControlSize.Small}
+                     OnChange={HandleAutoStartChange} />
+
+        @if (!string.IsNullOrEmpty(ErrorMessage)) {
+          <text class="vela-tun-error">{ErrorMessage}</text>
+        }
+
+        <div class="vela-tun-form-actions">
+          <ArcButton Text={CancelText}
+                     Variant={ArcButtonVariant.Outline}
+                     Size={ArcControlSize.Small}
+                     OnClick={ResetForm} />
+          <ArcButton Text={SubmitButtonText}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Icon={ArcIconName.Plus}
+                     OnClick={CreateTunnel} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-tunnel-card {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
+  overflow: hidden;
+}
+
+.vela-tun-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0px 14px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-tun-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-tun-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-tun-header-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.vela-tun-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.vela-tun-busy-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.vela-tun-section {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  gap: 6px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-tun-status-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-tun-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: {token.RadiusPill};
+  background: {token.Danger};
+  flex-shrink: 0;
+
+  &.vela-tun-dot-online {
+    background: {token.Success};
+  }
+}
+
+.vela-tun-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vela-tun-row {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  gap: 4px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.vela-tun-row-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vela-tun-row-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-tun-row-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.vela-tun-item-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-tun-route {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextSecondary};
+}
+
+.vela-tun-desc {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-tun-warn {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Warning};
+}
+
+.vela-tun-error {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.Danger};
+}
+
+.vela-tun-conn-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  background: transparent;
+}
+
+.vela-tun-conn-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 0px 0px 14px;
+  gap: 4px;
+}
+
+.vela-tun-conn-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vela-tun-form {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 14px 14px;
+  gap: 8px;
+}
+
+.vela-tun-form-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-tun-form-title {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+}
+
+.vela-tun-label {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  color: {token.TextMuted};
+}
+
+.vela-tun-row-2col {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.vela-tun-field-grow {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-tun-field-type {
+  display: flex;
+  flex-direction: column;
+  width: 140px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-tun-field-port {
+  display: flex;
+  flex-direction: column;
+  width: 92px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-tun-field-port-sm {
+  display: flex;
+  flex-direction: column;
+  width: 72px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vela-tun-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-tun-rate-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vela-tun-form-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>

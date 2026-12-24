@@ -1,7 +1,5 @@
-using Avalonia.Headless;
-using Avalonia.Threading;
 using VelaShell.Core.Models;
-using VelaShell.Tests.TestSupport;
+using VelaShell.Services;
 using VelaShell.ViewModels;
 
 namespace VelaShell.Tests.ViewModels;
@@ -10,14 +8,8 @@ namespace VelaShell.Tests.ViewModels;
 [TestCategory("FileTransfer")]
 public sealed class TransferProgressUiTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TransferProgressUiTests).Assembly);
-
     [TestMethod]
-    public async Task ProgressConsumer_LowSpeedFinalFrame_UpdatesOnTheUiThread() => await _session.RunOnUiAsync(async () =>
+    public async Task ProgressConsumer_LowSpeedFinalFrame_UpdatesOnTheUiThread() => await ViewModelUiHost.RunOnUiAsync(async () =>
     {
         Assert.IsNotNull(SynchronizationContext.Current);
         var item = new TransferItemViewModel(new TransferTask
@@ -33,7 +25,7 @@ public sealed class TransferProgressUiTests
         {
             try
             {
-                Assert.IsTrue(Dispatcher.UIThread.CheckAccess());
+                Assert.IsTrue(VelaUiDispatcher.CheckAccess());
                 item.UpdateProgress(value);
                 consumed.SetResult();
             }

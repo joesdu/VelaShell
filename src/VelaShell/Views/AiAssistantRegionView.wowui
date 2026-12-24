@@ -1,0 +1,205 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "AiAssistantRegionView"
+@using VelaShell.Controls;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component AiAssistantRegionView(
+  AiAssistantRegionViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-ai-region"
+         style:width={DisplayWidthPx}
+         onPointerEnter={HandlePointerEnter}
+         onPointerLeave={HandlePointerLeave}
+         onPointerMove={HandleResizeMove}
+         onPointerUp={HandleResizeEnd}
+         onPointerCancel={HandleResizeEnd}>
+      @if (IsRegionVisible) {
+        @if (ShowPane) {
+          <div class="vela-ai-pane-shell">
+            <div class="vela-ai-resize-handle" onPointerDown={HandleResizeStart}>
+              <div class="vela-ai-resize-line" />
+            </div>
+            <div class="vela-ai-pane" style:width={PaneWidthPx}>
+              <div class="vela-ai-header">
+                <div class="vela-ai-title-group">
+                  <LucideIcon IconKey="Icon.sparkles" Size={14} Foreground={AccentColor} />
+                  <text class="vela-ai-title">{TitleText}</text>
+                </div>
+                <div class="vela-ai-actions">
+                  <ArcTooltip Text={PinTip} Placement={OverlayPlacement.Bottom}>
+                    <button class="vela-ai-btn"
+                            class:vela-ai-btn-pinned={IsPinned}
+                            tabindex="0"
+                            onClick={PinClick}>
+                      <LucideIcon IconKey="Icon.pin" Size={12} Foreground={IsPinned ? AccentColor : MutedColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={CollapseTip} Placement={OverlayPlacement.Bottom}>
+                    <button class="vela-ai-btn" tabindex="0" onClick={CollapseClick}>
+                      <LucideIcon IconKey="Icon.chevron-right" Size={12} Foreground={MutedColor} />
+                    </button>
+                  </ArcTooltip>
+                  <ArcTooltip Text={HideTip} Placement={OverlayPlacement.Bottom}>
+                    <button class="vela-ai-btn" tabindex="0" onClick={HideClick}>
+                      <LucideIcon IconKey="Icon.x" Size={12} Foreground={MutedColor} />
+                    </button>
+                  </ArcTooltip>
+                </div>
+              </div>
+              <div class="vela-ai-plugin-host">
+                <ReparentingHost Target={PluginContent} />
+              </div>
+            </div>
+          </div>
+        }
+
+        @if (ShowRail) {
+          <div class="vela-ai-rail">
+            <ArcTooltip Text={TitleText} Placement={OverlayPlacement.Left}>
+              <button class="vela-ai-rail-btn"
+                      tabindex="0"
+                      onPointerEnter={HandleRailHover}
+                      onClick={ExpandClick}>
+                <LucideIcon IconKey="Icon.sparkles" Size={14} Foreground={AccentColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+        }
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-ai-region {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.vela-ai-pane-shell {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 100%;
+}
+
+.vela-ai-resize-handle {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  width: 5px;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.vela-ai-resize-line {
+  width: 1px;
+  background: {token.Border};
+}
+
+.vela-ai-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: {token.SurfaceMuted};
+  border-width: 0px 1px 0px 0px;
+  border-color: {token.Border};
+  overflow: hidden;
+}
+
+.vela-ai-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0px 4px 0px 10px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-ai-title-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0px;
+  flex-grow: 1;
+}
+
+.vela-ai-title {
+  font-size: 12px;
+  color: {token.Foreground};
+}
+
+.vela-ai-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.vela-ai-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover,
+  &.vela-ai-btn-pinned {
+    background: {token.SurfaceRaised};
+  }
+}
+
+.vela-ai-plugin-host {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-ai-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 32px;
+  padding: 4px 0px 0px 0px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 0px 1px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-ai-rail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusSM};
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceRaised};
+  }
+}
+</style>

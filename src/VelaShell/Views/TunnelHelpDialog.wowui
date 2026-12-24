@@ -1,0 +1,207 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<bool>
+@stylekey "TunnelHelpDialog"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TunnelHelpDialog() {
+  return (
+    <div class="vela-th-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-th-header">
+        <div class="vela-th-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-th-header-icon">
+            <LucideIcon IconKey="Icon.circle-help" Size={15d} />
+          </div>
+          <text class="vela-th-title">{Loc("TunnelHelp_Title")}</text>
+        </div>
+        <button class="vela-th-close" tabindex="-1" onClick={HandleClose}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-th-scroll">
+        <div class="vela-th-body">
+          <text class="vela-th-text">{Loc("TunnelHelp_Overview")}</text>
+
+          <div class="vela-th-section">
+            <text class="vela-th-heading">{Loc("TunnelHelp_LocalTitle")}</text>
+            <text class="vela-th-text">{Loc("TunnelHelp_LocalDesc")}</text>
+          </div>
+
+          <div class="vela-th-section">
+            <text class="vela-th-heading">{Loc("TunnelHelp_RemoteTitle")}</text>
+            <text class="vela-th-text">{Loc("TunnelHelp_RemoteDesc")}</text>
+          </div>
+
+          <div class="vela-th-section">
+            <text class="vela-th-heading">{Loc("TunnelHelp_DynamicTitle")}</text>
+            <text class="vela-th-text">{Loc("TunnelHelp_DynamicDesc")}</text>
+          </div>
+
+          <div class="vela-th-section">
+            <text class="vela-th-heading">{Loc("TunnelHelp_RemoteDynamicTitle")}</text>
+            <text class="vela-th-text">{Loc("TunnelHelp_RemoteDynamicDesc")}</text>
+          </div>
+
+          <div class="vela-th-section">
+            <text class="vela-th-heading">{Loc("TunnelHelp_UnixSocketTitle")}</text>
+            <text class="vela-th-text">{Loc("TunnelHelp_UnixSocketDesc")}</text>
+          </div>
+
+          <div class="vela-th-note-card">
+            <text class="vela-th-note-title">127.0.0.1</text>
+            <text class="vela-th-note-body">{Loc("TunnelHelp_LoopbackNote")}</text>
+          </div>
+        </div>
+      </scroll-view>
+
+      <div class="vela-th-footer">
+        <ArcButton Text={Loc("TunnelHelp_Close")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleClose} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-th-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-th-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-th-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-th-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-th-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-th-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-th-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-th-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.vela-th-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vela-th-heading {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-th-text {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-th-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+
+.vela-th-note-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-th-note-body {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-th-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

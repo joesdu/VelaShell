@@ -4,8 +4,6 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
-using Avalonia;
-using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -327,22 +325,6 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         if (themeService is not null)
         {
             themeService.ThemeChanged += _ => RefreshTerminalThemePalette();
-            // 「跟随系统」下系统明暗翻转:主题服务不动,只有实际变体变了,同样要重下发。
-            // 只在有主题服务时才挂:没有它的那些单测会造出成百个视图模型,
-            // 每个都往共用的 Application 上挂一个再也不会摘掉的处理器。
-            if (Application.Current is { } themeHost)
-            {
-                themeHost.ActualThemeVariantChanged += (_, _) =>
-                {
-                    // 只管「跟随系统」这一种情形。选具名主题时变体也会跟着变,那条路上
-                    // ThemeChanged 已经重下发过一次 —— 不判断的话每次跨明暗切主题都要把
-                    // 所有终端标签的设置刷两遍(每个标签一次全量重排 + 重绘)。
-                    if (UiThemeCatalog.Find(_themeService?.CurrentTheme) is null)
-                    {
-                        RefreshTerminalThemePalette();
-                    }
-                };
-            }
         }
         _settingsService = settingsService;
         _sessionRepository = sessionRepository;
@@ -910,27 +892,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// </para>
     /// </remarks>
     public ToastHostViewModel Toasts { get; } = new(
-        // 到期回调要在 UI 线程上撤提示;DispatcherTimer.RunOnce 是本仓一贯的做法
-        // (侧栏动画、认证后命令延迟都用它),返回的定时器停掉即取消。
-        (delay, callback) =>
-        {
-            DispatcherTimer timer = new() { Interval = delay };
-            timer.Tick += (_, _) =>
-            {
-                // DispatcherTimer 被调度器强引用,不停表会一直唤醒窗口(同 TerminalTabView 的处置)。
-                timer.Stop();
-                callback();
-            };
-            timer.Start();
-            return new TimerHandle(timer);
-        });
-
-    /// <summary>把一个 <see cref="DispatcherTimer" /> 包成可释放的取消句柄。</summary>
-    private sealed class TimerHandle(DispatcherTimer timer) : IDisposable
-    {
-        /// <inheritdoc />
-        public void Dispose() => timer.Stop();
-    }
+        (delay, callback) => VelaUiDispatcher.RunOnce(delay, callback));
 
     /// <summary>
     /// 当前打开的全部终端标签,按停靠布局里的顺序。
@@ -1625,7 +1587,11 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 本机探测到的本地 shell(第一次用到时探测一次,只查文件是否存在;Windows / Linux / macOS 以外的系统为空)。
     /// 命令面板、标签栏「▾」菜单、空工作区按钮与本地文件栏右键共用这一份。
     /// </summary>
-    public IReadOnlyList<LocalShellInfo> LocalShells => field ??= LocalShellCatalog.DetectShells();
+    public IReadOnlyList<LocalShellInfo> LocalShells
+    {
+        get => field ??= LocalShellCatalog.DetectShells();
+        internal init;
+    }
 
     /// <summary>
     /// 菜单里的本地 shell(标签栏「▾」、本地文件栏右键共用一份);默认 shell 的「默认」标记随设置更新。
@@ -2461,16 +2427,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         // 周期拉取。计时器按固定的半小时跳,真正拉不拉由 FeedIntervalHours 决定 ——
         // 这样用户在设置里改完间隔,下一跳就生效,不用重启也不用去重设计时器。
-        // 无 Avalonia 应用(单元测试)时不起表。
-        if (Application.Current is null || feed is null)
+        // 无附着 UI 调度器(单元测试)时不起表。
+        if (VelaUiDispatcher.Current is null || feed is null)
         {
             return;
         }
-        _feedTimer = new()
-        {
-            Interval = TimeSpan.FromMinutes(30)
-        };
-        _feedTimer.Tick += (_, _) =>
+        _feedTimer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromMinutes(30), () =>
         {
             AppSettings settings = _latestSettings ?? new();
             var due = TimeSpan.FromHours(Math.Max(1, settings.Notifications.FeedIntervalHours));
@@ -2480,11 +2442,10 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             }
             _lastFeedFetch = DateTime.UtcNow;
             _ = RefreshNotificationSourcesAsync(center, feed, updateService: null);
-        };
-        _feedTimer.Start();
+        });
     }
 
-    private DispatcherTimer? _feedTimer;
+    private IDisposable? _feedTimer;
 
     /// <summary>上次拉取资讯源的时刻,用于按 <c>FeedIntervalHours</c> 判断是否到点。</summary>
     private DateTime _lastFeedFetch = DateTime.UtcNow;
@@ -4494,12 +4455,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         // 先问清楚"接下来会不会自动重连",再决定要报几条 —— 顺序反过来的话,
         // 断线那一条已经推出去了,后面的倒计时只能在它旁边再叠一条同义的。
-        // 无头单元测试在没有 Avalonia 应用的情况下构造此 VM;此处无计时器。
+        // 无头单元测试在没有附着 UI 调度器的情况下构造此 VM;此处无计时器。
         // 本地终端不自动重开:shell 退出(exit)是用户意图,自动拉起会没完没了。
         // 远端 shell 退出同理 —— 在远端敲 exit 和点断开按钮说的是同一句话(#383)。
         int maxRetries = Math.Max(1, settings.General.MaxRetries);
         bool autoReconnectApplies =
-            Application.Current is not null
+            VelaUiDispatcher.Current is not null
             && ReconnectPolicy.ShouldReconnect(
                    settings.General.AutoReconnect,
                    isDisconnected: true,
@@ -4560,7 +4521,8 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             ),
             mergeKey: $"reconnect:{tab.SessionId}"
         );
-        DispatcherTimer.RunOnce(
+        VelaUiDispatcher.RunOnce(
+            TimeSpan.FromSeconds(delaySeconds),
             () =>
             {
                 // 等待期间用户可能已手动重连、关掉标签、主动断开,
@@ -4581,8 +4543,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 {
                     _ = AutoReconnectTabAsync(tab);
                 }
-            },
-            TimeSpan.FromSeconds(delaySeconds)
+            }
         );
     }
 
@@ -4802,7 +4763,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 顺序固定为「先全局、后本条」—— 与用户在两个界面上看到的顺序一致。
     /// </para>
     /// <para>
-    /// 延迟 &gt; 0 时用 <see cref="DispatcherTimer.RunOnce" /> 延后发,而不是 <c>await Task.Delay</c>:
+    /// 延迟 &gt; 0 时用 <see cref="VelaUiDispatcher.RunOnce" /> 延后发,而不是 <c>await Task.Delay</c>:
     /// 握手方法不能因为用户配了 5 秒延迟就把连接流程(刷新最近连接、绑定 SFTP 面板、状态栏)
     /// 一起挂起 5 秒。定时器回调里重新验一遍会话身份 —— 这几秒里标签可能已经断开、被关掉,
     /// 或者已经重连成另一个会话,那时候再把命令灌进去就是灌进了别人的 shell。
@@ -4833,26 +4794,24 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
 
         // 会话 id 在握手里刚被赋值;它就是"还是同一条会话吗"的判据。
         Guid sessionId = tab.SessionId;
-        void Arm() => DispatcherTimer.RunOnce(
+        void Arm() => VelaUiDispatcher.RunOnce(
+            TimeSpan.FromSeconds(delaySeconds),
             () =>
             {
                 if (tab.SessionId == sessionId && tab.ConnectionStatus == SessionStatus.Connected)
                 {
                     tab.SendSilentCommand(command);
                 }
-            },
-            TimeSpan.FromSeconds(delaySeconds)
+            }
         );
 
-        // 整条注入链现在推迟到「对端安静下来」之后才跑,而那一下是在线程池线程上触发的
-        // (见 SendSessionInjections);DispatcherTimer 只能在 UI 线程上挂,所以先编组回去。
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             Arm();
         }
         else
         {
-            Dispatcher.UIThread.Post(Arm);
+            VelaUiDispatcher.Post(Arm);
         }
     }
 
@@ -4894,13 +4853,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         {
             // 注入链跑在对端安静下来之后的线程池线程上(见 SendSessionInjections),浮层提示只能在 UI 线程上推。
             void Warn() => Toasts.Warning(Strings.Get("Sftp_OpenTerminalHereUnsafeDirectory"));
-            if (Dispatcher.UIThread.CheckAccess())
+            if (VelaUiDispatcher.CheckAccess())
             {
                 Warn();
             }
             else
             {
-                Dispatcher.UIThread.Post(Warn);
+                VelaUiDispatcher.Post(Warn);
             }
             return;
         }
@@ -5830,13 +5789,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         string source = FileNoticePreview(ProfileDisplayName(connection.Profile), session.ConnectionInfo, 64);
         string message = $"{source}\n{Strings.Format("SshErr_TailscaleServerMessage", preview)}";
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             Toasts.Info(message);
         }
         else
         {
-            Dispatcher.UIThread.Post(() => Toasts.Info(message));
+            VelaUiDispatcher.Post(() => Toasts.Info(message));
         }
     }
 
@@ -7339,7 +7298,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// 树上只有一个节点,谁都不该按自己那一份覆盖别人的(见 <see cref="RefreshSessionStatus" />)。
     /// </para>
     /// <para>
-    /// 用 <c>RxSchedulers.MainThreadScheduler</c> 而不是裸 <c>Dispatcher.UIThread.Post</c>:
+    /// 用 <c>RxSchedulers.MainThreadScheduler</c> 而不是裸 <c>VelaUiDispatcher.Post</c>:
     /// 与本类其它 VM 更新一致,并且在没有跑 Avalonia 消息循环的宿主(headless 测试)里也能落地
     /// —— 直接 Post 的作业在那种环境下永远不会被执行。
     /// </para>
@@ -7668,8 +7627,17 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     private static UiTheme ActiveUiThemeFor(IThemeService? themeService) =>
         UiThemeCatalog.Resolve(
             themeService?.CurrentTheme,
-            Application.Current?.ActualThemeVariant != Avalonia.Styling.ThemeVariant.Light
+            VelaUiHost.ThemeState.Tokens.Peek().IsDark
         );
+
+    /// <summary>系统明暗切换时由宿主调用，仅在「跟随系统」模式下刷新所有终端标签配色。</summary>
+    public void NotifySystemThemeChanged()
+    {
+        if (UiThemeCatalog.Find(_themeService?.CurrentTheme) is null)
+        {
+            RefreshTerminalThemePalette();
+        }
+    }
 
     private UiTheme ActiveUiTheme => ActiveUiThemeFor(_themeService);
 
@@ -8071,23 +8039,27 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>当前挂着选区计数的控件(切标签时要先摘掉旧的,否则事件会累加)。</summary>
     private VelaTerminalControl? _selectionCounterSource;
 
-    /// <summary>把状态栏的选区计数改挂到当前活动标签的终端控件上。</summary>
+    /// <summary>把状态栏的选区计数与终端网格尺寸改挂到当前活动标签的终端控件上。</summary>
     private void RebindSelectionCounter()
     {
         if (_selectionCounterSource is { } previous)
         {
             previous.SelectionChanged -= OnActiveSelectionChanged;
+            previous.PtySizeChanged -= OnActivePtySizeChanged;
         }
         _selectionCounterSource = ActiveTerminalControl;
         if (_selectionCounterSource is { } current)
         {
             current.SelectionChanged += OnActiveSelectionChanged;
+            current.PtySizeChanged += OnActivePtySizeChanged;
         }
         // 切过去的标签可能本来就带着选区,先同步一次当前值。
         StatusBar.SelectionLength = 0;
     }
 
     private void OnActiveSelectionChanged(int length) => StatusBar.SelectionLength = length;
+
+    private void OnActivePtySizeChanged(PtySize size) => StatusBar.WindowSize = $"{size.Columns}×{size.Rows}";
 
     /// <summary>
     /// 把活动标签的编码当场换掉(状态栏的编码菜单)。
@@ -8137,8 +8109,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             return;
         }
         activity.Changed += () =>
-            Dispatcher.UIThread.Post(() => StatusBar.ApplyBackgroundActivities(activity.Activities),
-                DispatcherPriority.Background);
+            VelaUiDispatcher.Post(() => StatusBar.ApplyBackgroundActivities(activity.Activities));
         StatusBar.ApplyBackgroundActivities(activity.Activities);
     }
 
@@ -8328,7 +8299,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         }
         catch (Exception ex)
         {
-            await Dispatcher.UIThread.InvokeAsync(() => LastConnectionError = ex.Message);
+            await VelaUiDispatcher.InvokeAsync(() => LastConnectionError = ex.Message);
         }
         finally
         {
@@ -8433,13 +8404,13 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>从任意线程推一条警告浮层(收尾链跑在线程池上,浮层只能在 UI 线程上动)。</summary>
     private void PostWarning(string message)
     {
-        if (Dispatcher.UIThread.CheckAccess())
+        if (VelaUiDispatcher.CheckAccess())
         {
             Toasts.Warning(message);
         }
         else
         {
-            Dispatcher.UIThread.Post(() => Toasts.Warning(message));
+            VelaUiDispatcher.Post(() => Toasts.Warning(message));
         }
     }
 

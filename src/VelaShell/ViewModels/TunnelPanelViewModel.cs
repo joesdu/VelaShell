@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Net.Sockets;
 using System.Text;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -11,6 +9,7 @@ using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
 using VelaShell.Core.Tunnels;
 using VelaShell.Presentation.Services;
+using VelaShell.Services;
 
 namespace VelaShell.ViewModels;
 
@@ -70,13 +69,15 @@ public class TunnelPanelViewModel : ReactiveObject, IDisposable, IDraggablePanel
 
     private readonly Lock _deletingTunnelIdsGate = new();
 
-    private readonly DispatcherTimer? _liveTimer;
+    private IDisposable? _liveTimer;
 
     /// <summary>
     /// 面板开着时每秒一拍,只刷流量(速率、连接列表、累计)。5 秒一拍的 <see cref="_liveTimer" /> 管的是存活与自动恢复,
     /// 拿它刷速率的话,读数比实际晚五秒才动 —— 而速率本来就取最近三秒的平均。面板收起时停表,不白白每秒同步一遍。
     /// </summary>
-    private readonly DispatcherTimer? _trafficTimer;
+    private IDisposable? _trafficTimer;
+    private readonly bool _timerSupported;
+    private bool _disposed;
 
     /// <summary>
     /// 把面板外发生的错误报给用户(宿主接的是右下角的错误提示)。启动时自动建立隧道那会儿面板多半没开,
@@ -164,20 +165,11 @@ public class TunnelPanelViewModel : ReactiveObject, IDisposable, IDraggablePanel
         CloseCommand = ReactiveCommand.Create(() => CloseRequested?.Invoke(this, EventArgs.Empty));
 
         // 每 5 秒刷新条目(运行时长/服务侧状态与错误)并核对后台连接是否还活着;
-        // 无 Avalonia 应用(单元测试)时跳过。
-        if (Application.Current is not null)
+        // 无附着 UI 调度器(单元测试)时跳过。
+        _timerSupported = VelaUiDispatcher.Current is not null;
+        if (_timerSupported)
         {
-            _liveTimer = new()
-            {
-                Interval = TimeSpan.FromSeconds(5)
-            };
-            _liveTimer.Tick += (_, _) => RefreshLiveState();
-            _liveTimer.Start();
-            _trafficTimer = new()
-            {
-                Interval = TimeSpan.FromSeconds(1)
-            };
-            _trafficTimer.Tick += (_, _) => RefreshTraffic();
+            _liveTimer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromSeconds(5), RefreshLiveState);
         }
     }
 
@@ -197,11 +189,15 @@ public class TunnelPanelViewModel : ReactiveObject, IDisposable, IDraggablePanel
             if (value)
             {
                 RefreshTraffic();
-                _trafficTimer?.Start();
+                if (_timerSupported && !_disposed && _trafficTimer is null)
+                {
+                    _trafficTimer = VelaUiDispatcher.StartPeriodic(TimeSpan.FromSeconds(1), RefreshTraffic);
+                }
             }
             else
             {
-                _trafficTimer?.Stop();
+                _trafficTimer?.Dispose();
+                _trafficTimer = null;
             }
         }
     }
@@ -673,8 +669,11 @@ public class TunnelPanelViewModel : ReactiveObject, IDisposable, IDraggablePanel
     /// <summary>释放面板资源:停止实时刷新计时器。</summary>
     public void Dispose()
     {
-        _liveTimer?.Stop();
-        _trafficTimer?.Stop();
+        _disposed = true;
+        _liveTimer?.Dispose();
+        _liveTimer = null;
+        _trafficTimer?.Dispose();
+        _trafficTimer = null;
         GC.SuppressFinalize(this);
     }
 

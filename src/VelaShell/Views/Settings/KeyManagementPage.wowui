@@ -1,0 +1,356 @@
+@namespace VelaShell.Views.Settings;
+@inherits SettingsPageBase
+@stylekey "KeyManagementPage"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component KeyManagementPage() {
+  return (
+    <div class="set-page">
+      <div class="set-page-header">
+        <text class="set-page-title">{PageTitle}</text>
+        <text class="set-page-subtitle">{PageSubtitle}</text>
+      </div>
+
+      <div class="km-toolbar">
+        <div class="km-search">
+          <ArcInput Value={SearchQuery}
+                    Placeholder={SearchPlaceholder}
+                    AllowClear={true}
+                    PrefixIcon={ArcIconName.Search}
+                    Size={ArcControlSize.Small}
+                    OnChange={OnSearchQueryChanged} />
+        </div>
+        <div class="km-spacer" />
+        <div class="km-algo">
+          <ArcTooltip Text={AlgorithmLabel} Placement={OverlayPlacement.Top}>
+            <SettingsIndexSelect Options={AlgorithmOptions}
+                                 Value={SelectedAlgorithmIndex}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={OnSelectedAlgorithmChanged} />
+          </ArcTooltip>
+        </div>
+        <ArcButton Text={ImportLabel}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Small}
+                   Disabled={IsBusy}
+                   OnClick={HandleImportKey} />
+        <ArcTooltip Text={GenerateTip} Placement={OverlayPlacement.Top}>
+          <ArcButton Text={GenerateShortLabel}
+                     Variant={ArcButtonVariant.Primary}
+                     Size={ArcControlSize.Small}
+                     Loading={IsBusy}
+                     OnClick={HandleGenerateKey} />
+        </ArcTooltip>
+      </div>
+
+      <div class="km-table">
+        <div class="km-table-head">
+          <text class="km-col-name km-head-text">{NameHeader}</text>
+          <text class="km-col-type km-head-text">{KeyTypeHeader}</text>
+          <text class="km-col-fp km-head-text">{FingerprintHeader}</text>
+          <text class="km-col-actions km-head-text">{ActionsHeader}</text>
+        </div>
+
+        @for (var row in KeyRows; key: row.Key) {
+          <div class="km-table-row">
+            <div class="km-col-name km-name-cell">
+              <div class="km-key-icon">
+                <ArcIcon Name={ArcIconName.Key} Size={13f} />
+              </div>
+              <text class="km-name-text">{row.Name}</text>
+            </div>
+            <text class="km-col-type km-type-text">{row.Type}</text>
+            <text class="km-col-fp km-fp-text">{row.Fingerprint}</text>
+            <div class="km-col-actions km-actions-cell">
+              <ArcTooltip Text={CopyPublicKeyTip} Placement={OverlayPlacement.Top}>
+                <ArcButton Icon={ArcIconName.Copy}
+                           Variant={ArcButtonVariant.Ghost}
+                           Size={ArcControlSize.Small}
+                           OnClick={() => HandleCopyPublicKey(row.Info)} />
+              </ArcTooltip>
+              <ArcTooltip Text={ExportPublicKeyTip} Placement={OverlayPlacement.Top}>
+                <ArcButton Icon={ArcIconName.Download}
+                           Variant={ArcButtonVariant.Ghost}
+                           Size={ArcControlSize.Small}
+                           OnClick={() => HandleExportPublicKey(row.Info)} />
+              </ArcTooltip>
+              <ArcTooltip Text={ExportPrivateKeyTip} Placement={OverlayPlacement.Top}>
+                <ArcButton Icon={ArcIconName.Key}
+                           Variant={ArcButtonVariant.Ghost}
+                           Size={ArcControlSize.Small}
+                           OnClick={() => HandleExportPrivateKey(row.Info)} />
+              </ArcTooltip>
+              <ArcTooltip Text={DeleteKeyTip} Placement={OverlayPlacement.Top}>
+                <ArcButton Icon={ArcIconName.Trash2}
+                           Variant={ArcButtonVariant.Ghost}
+                           Size={ArcControlSize.Small}
+                           OnClick={() => HandleDeleteKey(row.Info)} />
+              </ArcTooltip>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="km-hint-row">
+        <ArcIcon Name={ArcIconName.Info} Size={13f} />
+        <text class="set-row-desc">{StorageHint}</text>
+      </div>
+
+      @if (!string.IsNullOrEmpty(StatusMessage)) {
+        <text class="set-row-desc">{StatusMessage}</text>
+      }
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{DefaultSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{DefaultAuthKeyLabel}</text>
+          <text class="set-row-desc">{DefaultAuthKeyDesc}</text>
+        </div>
+        <div class="set-select-md">
+          <SettingsStringSelect Options={KeyNameOptions}
+                                Value={DefaultKeyName}
+                                AllowClear={true}
+                                Size={ArcControlSize.Small}
+                                OnChange={OnDefaultKeyNameChanged} />
+        </div>
+      </div>
+
+      <div class="set-sep" />
+
+      <text class="set-section-title">{AgentSectionTitle}</text>
+
+      <div class="set-row">
+        <div class="set-row-info">
+          <text class="set-row-label">{AddKeysToAgentLabel}</text>
+          <text class="set-row-desc">{AddKeysToAgentDesc}</text>
+        </div>
+        <ArcSwitch Checked={AddKeysToAgent} Size={ArcControlSize.Small} OnChange={OnAddKeysToAgentChanged} />
+      </div>
+
+      <div class="set-row km-indented" class:set-row-disabled={!AddKeysToAgent}>
+        <div class="set-row-info">
+          <text class="set-row-label">{AgentRestrictDestLabel}</text>
+          <text class="set-row-desc">{AgentRestrictDestDesc}</text>
+        </div>
+        <ArcSwitch Checked={AddKeysToAgentRestrictDestination}
+                   Disabled={!AddKeysToAgent}
+                   Size={ArcControlSize.Small}
+                   OnChange={OnAgentRestrictDestChanged} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.set-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 14px;
+}
+
+.set-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-page-title {
+  font-size: {token.TypeXL};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-page-subtitle {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-section-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.set-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.set-row-disabled {
+  opacity: 0.55;
+}
+
+.km-indented {
+  padding: 0px 0px 0px 20px;
+}
+
+.set-row-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 2px;
+}
+
+.set-row-label {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.set-row-desc {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.set-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.Border};
+  margin: 4px 0px;
+}
+
+.set-select-md {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.km-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.km-search {
+  width: 200px;
+  flex-shrink: 0;
+}
+
+.km-spacer {
+  flex-grow: 1;
+}
+
+.km-algo {
+  width: 160px;
+  flex-shrink: 0;
+}
+
+.km-table {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+  overflow: hidden;
+}
+
+.km-table-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  padding: 0px 12px;
+  gap: 8px;
+  background: {token.Surface};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.km-head-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.TextMuted};
+}
+
+.km-table-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 12px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.km-col-name {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.km-col-type {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.km-col-fp {
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.km-col-actions {
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.km-name-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.km-key-icon {
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.km-name-text {
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+}
+
+.km-type-text {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.km-fp-text {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.km-actions-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.km-hint-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: {token.TextMuted};
+}
+</style>

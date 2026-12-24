@@ -25,7 +25,7 @@ public class HostRegistrationServiceTests
         Assert.AreEqual(VelaPluginApi.SdkVersion, entry.SdkVersion);
         Assert.AreEqual(paths.RootDirectory, entry.DataRoot);
         Assert.AreEqual(paths.UserPluginDirectory, entry.UserPluginRoot);
-        // Avalonia 版本是插件工程必须对齐的那一个值,漏了它工具链就只能靠 SDK 包里的硬编码猜。
+        // UI 框架版本(字段名沿用 SDK 契约 AvaloniaVersion，值来自 WowUI.Desktop 程序集)是插件工程对齐的基线。
         Assert.IsNotNull(entry.AvaloniaVersion);
         Assert.DoesNotContain("+", entry.AvaloniaVersion, "构建元数据后缀应被去掉");
     }

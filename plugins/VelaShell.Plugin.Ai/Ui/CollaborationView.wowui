@@ -1,0 +1,260 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiCollaborationView"
+@using System.Collections.Generic;
+@using VelaShell.Plugin.Ai.Bridge;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component CollaborationView() {
+  return (
+    <div class="ai-collab-root">
+      <scroll-view class="ai-collab-scroll">
+        <div class="ai-collab-content">
+          <ArcCard Title={SectionBridgeTitle} Compact={true}>
+            <ArcSwitch Checked={BridgeEnabled} Label={BridgeEnabledLabel} Description={BridgeEnabledHint} Size={ArcControlSize.Small} OnChange={OnBridgeEnabledChanged} />
+            @if (BridgeEnabled) {
+              <div class="ai-collab-field">
+                <text class="ai-collab-label">{BridgeModeLabel}</text>
+                <div class="ai-collab-row">
+                  <ArcButton Text={ModeChatLabel} Size={ArcControlSize.Small} Variant={BridgeModeIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeMode(0)} />
+                  <ArcButton Text={ModePlanLabel} Size={ArcControlSize.Small} Variant={BridgeModeIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeMode(1)} />
+                  <ArcButton Text={ModeAgentLabel} Size={ArcControlSize.Small} Variant={BridgeModeIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeMode(2)} />
+                </div>
+              </div>
+              <div class="ai-collab-field">
+                <text class="ai-collab-label">{BridgeApprovalLabel}</text>
+                <div class="ai-collab-row">
+                  <ArcButton Text={ApprovalAskLabel} Size={ArcControlSize.Small} Variant={BridgeApprovalIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeApproval(0)} />
+                  <ArcButton Text={ApprovalReadOnlyLabel} Size={ArcControlSize.Small} Variant={BridgeApprovalIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeApproval(1)} />
+                  <ArcButton Text={ApprovalBypassLabel} Size={ArcControlSize.Small} Variant={BridgeApprovalIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectBridgeApproval(2)} />
+                </div>
+              </div>
+              <ArcSwitch Checked={AllowEscalation} Label={EscalationLabel} Description={EscalationHint} Size={ArcControlSize.Small} OnChange={OnEscalationChanged} />
+              <div class="ai-collab-row">
+                <div class="ai-collab-field-col">
+                  <text class="ai-collab-label">{TurnTimeoutLabel}</text>
+                  <ArcInput Value={TurnTimeoutText} Size={ArcControlSize.Small} OnChange={OnTurnTimeoutChanged} />
+                </div>
+                <div class="ai-collab-field-col">
+                  <text class="ai-collab-label">{ApprovalTimeoutLabel}</text>
+                  <ArcInput Value={ApprovalTimeoutText} Size={ArcControlSize.Small} OnChange={OnApprovalTimeoutChanged} />
+                </div>
+                <div class="ai-collab-field-col">
+                  <text class="ai-collab-label">{ConcurrencyLabel}</text>
+                  <ArcInput Value={ConcurrencyText} Size={ArcControlSize.Small} OnChange={OnConcurrencyChanged} />
+                </div>
+              </div>
+
+              <div class="ai-collab-divider" />
+              <div class="ai-collab-section-head">
+                <text class="ai-collab-sub">{SectionChannelsTitle}</text>
+                <div class="ai-collab-row">
+                  <ArcButton Text="+ 飞书/Lark" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(ChannelKind.Feishu)} />
+                  <ArcButton Text="+ 钉钉" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(ChannelKind.DingTalk)} />
+                  <ArcButton Text="+ Telegram" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(ChannelKind.Telegram)} />
+                  <ArcButton Text="+ 企业微信" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(ChannelKind.WeCom)} />
+                </div>
+              </div>
+
+              @if (Channels.Count == 0) {
+                <text class="ai-collab-hint">{NoChannelsHint}</text>
+              } @else {
+                @for (var ch in Channels; key: ch.Id) {
+                  <ArcCard Title={ch.Title} Subtitle={ch.KindLabel} Compact={true}>
+                    <div class="ai-collab-row">
+                      <ArcSwitch Checked={ch.Enabled} Label={BridgeEnabledLabel} Size={ArcControlSize.Small} OnChange={(bool v) => SetChannelEnabled(ch.Id, v)} />
+                      <ArcButton Text={DeleteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={() => RemoveChannel(ch.Id)} />
+                    </div>
+                    <div class="ai-collab-field">
+                      <text class="ai-collab-label">{NameLabel}</text>
+                      <ArcInput Value={ch.Name} Size={ArcControlSize.Small} OnChange={(string v) => SetChannelName(ch.Id, v)} />
+                    </div>
+                    @if (ch.NeedsAppId) {
+                      <div class="ai-collab-field">
+                        <text class="ai-collab-label">App ID</text>
+                        <ArcInput Value={ch.AppId} Size={ArcControlSize.Small} OnChange={(string v) => SetChannelAppId(ch.Id, v)} />
+                      </div>
+                    }
+                    <div class="ai-collab-field">
+                      <text class="ai-collab-label">Secret / Token</text>
+                      <ArcPasswordField Value={ch.Secret} OnChange={(string v) => SetChannelSecret(ch.Id, v)} />
+                    </div>
+                    @if (!string.IsNullOrEmpty(ch.InviteQrUrl)) {
+                      <div class="ai-collab-qr-box">
+                        <ArcQrCode Value={ch.InviteQrUrl} SizePx={128f} Bordered={true} />
+                        <text class="ai-collab-hint">{ch.InviteQrUrl}</text>
+                      </div>
+                    }
+                  </ArcCard>
+                }
+              }
+
+              <div class="ai-collab-divider" />
+              <div class="ai-collab-section-head">
+                <text class="ai-collab-sub">{SectionPairingTitle}</text>
+                <div class="ai-collab-row">
+                  <ArcButton Text={PairSelfLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueSelfPairCode} />
+                  <ArcButton Text={PairGroupLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueGroupPairCode} />
+                </div>
+              </div>
+              @if (!string.IsNullOrEmpty(ActivePairCode)) {
+                <div class="ai-collab-qr-box">
+                  <ArcBadge Text={ActivePairCode} Status={ArcStatus.Info} />
+                  <ArcQrCode Value={ActivePairCode} SizePx={112f} Bordered={true} />
+                </div>
+              }
+            }
+          </ArcCard>
+
+          <ArcCard Title={SectionMcpTitle} Compact={true}>
+            <ArcSwitch Checked={McpEnabled} Label={McpEnabledLabel} Description={McpEnabledHint} Size={ArcControlSize.Small} OnChange={OnMcpEnabledChanged} />
+            @if (McpEnabled) {
+              <div class="ai-collab-row">
+                <div class="ai-collab-field-col">
+                  <text class="ai-collab-label">{McpPortLabel}</text>
+                  <ArcInput Value={McpPortText} Size={ArcControlSize.Small} OnChange={OnMcpPortChanged} />
+                </div>
+                <div class="ai-collab-field-col">
+                  <text class="ai-collab-label">{McpTokenLabel}</text>
+                  <div class="ai-collab-row">
+                    <ArcInput Value={McpTokenText} ReadOnly={true} Size={ArcControlSize.Small} />
+                    <ArcButton Text={CopyLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleCopyToken} />
+                    <ArcButton Text={RotateTokenLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleRotateToken} />
+                  </div>
+                </div>
+              </div>
+
+              <div class="ai-collab-field">
+                <text class="ai-collab-label">{BridgeModeLabel}</text>
+                <div class="ai-collab-row">
+                  <ArcButton Text={ModeChatLabel} Size={ArcControlSize.Small} Variant={McpModeIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectMcpMode(0)} />
+                  <ArcButton Text={ModePlanLabel} Size={ArcControlSize.Small} Variant={McpModeIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectMcpMode(1)} />
+                  <ArcButton Text={ModeAgentLabel} Size={ArcControlSize.Small} Variant={McpModeIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectMcpMode(2)} />
+                </div>
+              </div>
+
+              <div class="ai-collab-row">
+                <ArcSwitch Checked={McpAutoApproveDownloads} Label={McpAutoDownloadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoDownloadsChanged} />
+                <ArcSwitch Checked={McpAutoApproveUploads} Label={McpAutoUploadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoUploadsChanged} />
+              </div>
+
+              <ArcTabs Items={McpFormatTabs} ActiveKey={ActiveMcpFormatTab} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={SelectMcpFormatTab} />
+              <ArcCodeBlock Code={ActiveMcpConfigSnippet} Language={ActiveMcpConfigLanguage} ShowLineNumbers={false} Compact={true} />
+            }
+          </ArcCard>
+        </div>
+      </scroll-view>
+
+      <div class="ai-collab-footer">
+        <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
+        @if (!string.IsNullOrEmpty(StatusText)) {
+          <text class="ai-collab-hint">{StatusText}</text>
+        }
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-collab-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+  background: {token.Background};
+  color: {token.Foreground};
+}
+
+.ai-collab-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  overflow-y: auto;
+  min-height: 0px;
+}
+
+.ai-collab-content {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space4};
+  gap: {token.Space3};
+}
+
+.ai-collab-section-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: {token.Space2};
+}
+
+.ai-collab-sub {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-collab-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-collab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-collab-field-col {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: 4px;
+}
+
+.ai-collab-label {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-collab-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextMuted};
+}
+
+.ai-collab-divider {
+  height: {token.EdgeWidth};
+  background: {token.BorderSubtle};
+}
+
+.ai-collab-qr-box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space3};
+}
+
+.ai-collab-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space3};
+  padding: {token.Space3} {token.Space4};
+  background: {token.Surface};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

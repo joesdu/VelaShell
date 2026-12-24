@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using VelaShell.Core.Models;
 using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
@@ -9,14 +8,8 @@ namespace VelaShell.Tests.Views;
 [TestClass]
 public sealed class UploadPickerSelectionTests
 {
-    private static HeadlessUnitTestSession _session = null!;
-
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        _session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UploadPickerSelectionTests).Assembly);
-
     [TestMethod]
-    public Task ExactMapping_RestoresItsDirectoryAndChecks_AcrossStoreInstances() => _session.RunOnUiAsync(async () =>
+    public Task ExactMapping_RestoresItsDirectoryAndChecks_AcrossStoreInstances() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();
@@ -39,7 +32,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task DifferentConnectionAndChildDirectory_DoNotInheritMappings() => _session.RunOnUiAsync(async () =>
+    public Task DifferentConnectionAndChildDirectory_DoNotInheritMappings() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -62,7 +55,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task ManualNavigation_ClearsChecks_RefreshPreservesExistingAndNewFilesStayUnchecked() => _session.RunOnUiAsync(async () =>
+    public Task ManualNavigation_ClearsChecks_RefreshPreservesExistingAndNewFilesStayUnchecked() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         using LocalFilePaneViewModel browser = UnwatchedLocalFileSystem.NewPane();
@@ -89,7 +82,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task OpeningAnotherMapping_RestoresChecksAndChangesTarget_WithoutChangingSource() => _session.RunOnUiAsync(async () =>
+    public Task OpeningAnotherMapping_RestoresChecksAndChangesTarget_WithoutChangingSource() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();
@@ -115,7 +108,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task UnavailableMapping_FallsBackWithoutEverRewritingTheBinding() => _session.RunOnUiAsync(async () =>
+    public Task UnavailableMapping_FallsBackWithoutEverRewritingTheBinding() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -146,7 +139,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task BrowsingAnotherDirectory_KeepsTheMappingBinding_AndItsOwnChecks() => _session.RunOnUiAsync(async () =>
+    public Task BrowsingAnotherDirectory_KeepsTheMappingBinding_AndItsOwnChecks() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();
@@ -218,7 +211,7 @@ public sealed class UploadPickerSelectionTests
     }
 
     [TestMethod]
-    public Task FailedNavigation_PreservesDirectoryAndChecks_AndTemporaryContextCreatesNoMapping() => _session.RunOnUiAsync(async () =>
+    public Task FailedNavigation_PreservesDirectoryAndChecks_AndTemporaryContextCreatesNoMapping() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -238,7 +231,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task NewPicker_UsesConfiguredDirectory_WhenThereIsNoHistory() => _session.RunOnUiAsync(async () =>
+    public Task NewPicker_UsesConfiguredDirectory_WhenThereIsNoHistory() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         using var browser = new LocalFilePaneViewModel(new TransferOptions { LocalDownloadDirectory = tree.A }, new UnwatchedLocalFileSystem());
@@ -252,7 +245,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task LateMappingNavigation_CannotReplaceTheNewerDirectoryOrItsChecks() => _session.RunOnUiAsync(async () =>
+    public Task LateMappingNavigation_CannotReplaceTheNewerDirectoryOrItsChecks() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var delayed = new TaskCompletionSource<IReadOnlyList<LocalFileSystemEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -312,7 +305,7 @@ public sealed class UploadPickerSelectionTests
     }
 
     [TestMethod]
-    public Task MultipleMappingsForOneRemote_DuplicateBindingPreservesExistingChecks() => _session.RunOnUiAsync(async () =>
+    public Task MultipleMappingsForOneRemote_DuplicateBindingPreservesExistingChecks() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -332,7 +325,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task LastSubmittedMapping_OnlyChoosesAmongTheEntryRemoteBindings_AndBrowsingDoesNotReplaceIt() => _session.RunOnUiAsync(async () =>
+    public Task LastSubmittedMapping_OnlyChoosesAmongTheEntryRemoteBindings_AndBrowsingDoesNotReplaceIt() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();
@@ -381,7 +374,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task UnmappedEntry_IsRecordedOnFirstUpload_EvenWhenAnotherRemoteWasLastSubmitted() => _session.RunOnUiAsync(async () =>
+    public Task UnmappedEntry_IsRecordedOnFirstUpload_EvenWhenAnotherRemoteWasLastSubmitted() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -418,7 +411,7 @@ public sealed class UploadPickerSelectionTests
     /// 手动进子目录再回到映射的本地目录:恢复映射记住的勾选,不能让紧接着的列表刷新把空勾选写回映射。
     /// </summary>
     [TestMethod]
-    public Task LeavingAndReturningToTheMappingDirectory_KeepsItsRememberedChecks() => _session.RunOnUiAsync(async () =>
+    public Task LeavingAndReturningToTheMappingDirectory_KeepsItsRememberedChecks() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -442,7 +435,7 @@ public sealed class UploadPickerSelectionTests
 
     /// <summary>临时连接不套用全局的上次勾选(那是别的连接写的),只回到上次的本地目录。</summary>
     [TestMethod]
-    public Task TemporaryConnection_DoesNotPreCheckAnotherConnectionsFiles() => _session.RunOnUiAsync(async () =>
+    public Task TemporaryConnection_DoesNotPreCheckAnotherConnectionsFiles() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -456,7 +449,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task DeleteActiveMapping_KeepsUploadingToTheShownTarget_AndStaleWritesCannotRecreateIt() => _session.RunOnUiAsync(async () =>
+    public Task DeleteActiveMapping_KeepsUploadingToTheShownTarget_AndStaleWritesCannotRecreateIt() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -515,7 +508,7 @@ public sealed class UploadPickerSelectionTests
     }
 
     [TestMethod]
-    public Task DeletingAMappingDuringItsLoad_InvalidatesTheLocalDirectoryRequest() => _session.RunOnUiAsync(async () =>
+    public Task DeletingAMappingDuringItsLoad_InvalidatesTheLocalDirectoryRequest() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -557,7 +550,7 @@ public sealed class UploadPickerSelectionTests
     }
 
     [TestMethod]
-    public Task MappingOrderAndItemIdentity_SurviveSelectionSavingAndReopening() => _session.RunOnUiAsync(async () =>
+    public Task MappingOrderAndItemIdentity_SurviveSelectionSavingAndReopening() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();
@@ -599,7 +592,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task RemoteFailure_DiscardsPreparedLocalContentsAndKeepsPreviousMapping() => _session.RunOnUiAsync(async () =>
+    public Task RemoteFailure_DiscardsPreparedLocalContentsAndKeepsPreviousMapping() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -638,7 +631,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task MissingLocalDirectory_DoesNotInvokeRemoteNavigation() => _session.RunOnUiAsync(async () =>
+    public Task MissingLocalDirectory_DoesNotInvokeRemoteNavigation() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -658,7 +651,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task NewerMapping_CancelsDelayedRemoteAndKeepsItsOwnChecks() => _session.RunOnUiAsync(async () =>
+    public Task NewerMapping_CancelsDelayedRemoteAndKeepsItsOwnChecks() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var store = new UploadPickerStateStore(new UploadMemoryStore());
@@ -684,7 +677,7 @@ public sealed class UploadPickerSelectionTests
     });
 
     [TestMethod]
-    public Task Closing_CancelsNavigationWithoutWaitingForAnIgnoringBackend() => _session.RunOnUiAsync(async () =>
+    public Task Closing_CancelsNavigationWithoutWaitingForAnIgnoringBackend() => HeadlessUi.RunOnUiAsync(async _session =>
     {
         using var tree = new Tree();
         var disk = new UploadMemoryStore();

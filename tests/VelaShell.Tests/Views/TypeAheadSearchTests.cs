@@ -4,7 +4,7 @@ using VelaShell.Views;
 namespace VelaShell.Tests.Views;
 
 /// <summary>
-/// 键入定位的匹配规则(资源管理器同款)。接线由 <see cref="LocalPathPickerKeyboardUiTests" /> 盯。
+/// 键入定位的匹配规则(资源管理器同款)。接线由 <see cref="FilePaneViewsWowUiTests" /> 盯。
 /// </summary>
 [TestClass]
 public sealed class TypeAheadSearchTests

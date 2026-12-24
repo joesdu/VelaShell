@@ -1,0 +1,826 @@
+using System.Globalization;
+using Microsoft.Extensions.AI;
+using VelaShell.Plugin.Ai.Agent;
+using VelaShell.Plugin.Ai.Chat;
+using VelaShell.Plugin.Ai.Configuration;
+using VelaShell.PluginSdk;
+using VelaShell.PluginSdk.Sessions;
+using VelaShell.PluginSdk.Ui;
+using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Style;
+
+namespace VelaShell.Plugin.Ai.Ui;
+
+/// <summary>顶栏会话选择项。</summary>
+public sealed record SessionNavItem(string Text, bool Connected, string? SessionId = null)
+{
+    public string Key => SessionId ?? "__local__";
+    public bool IsSelected { get; init; }
+}
+
+/// <summary>输入框旁边的本地工作区选择项。</summary>
+public sealed record WorkspaceNavItem(string? Id, string Text, bool IsAdd)
+{
+    public bool CanRemove => !IsAdd && Id is not null;
+}
+
+/// <summary>审批方式选择项。</summary>
+public sealed record ApprovalNavItem(string Text, ArcIconName Icon, ArcStatus Tone);
+
+/// <summary>聊天模式选择项。</summary>
+public sealed record ModeNavItem(string Text, ArcIconName Icon);
+
+/// <summary>
+/// Main AI chat panel built on WowUI + ArcDesign (<see cref="ArcMarkdown"/>, <see cref="ArcTextarea"/>,
+/// <see cref="ArcToolCall"/>, <see cref="ArcReasoningBlock"/>, <see cref="ArcStarterPrompts"/>,
+/// <see cref="ArcContextWindow"/>, <see cref="ArcDiffEditor"/>, <see cref="ArcAgentStatus"/>).
+/// </summary>
+public partial class ChatPanelView
+{
+    internal sealed class ToolCallItem
+    {
+        public required string Id { get; init; }
+        public required string Name { get; init; }
+        public string Arguments { get; set; } = "";
+        public string? Result { get; set; }
+        public ArcAgentStepStatus Status { get; set; } = ArcAgentStepStatus.Running;
+        public int DurationMs { get; set; }
+        public bool Expanded { get; set; }
+        public string? DiffPath { get; set; }
+        public string? DiffBefore { get; set; }
+        public string? DiffAfter { get; set; }
+    }
+
+    internal sealed class MessageItem
+    {
+        public required string Id { get; init; }
+        public required bool IsUser { get; init; }
+        public required string Author { get; set; }
+        public string Content { get; set; } = "";
+        public string Reasoning { get; set; } = "";
+        public double ReasoningSeconds { get; set; }
+        public int ReasoningTokens { get; set; }
+        public bool ReasoningExpanded { get; set; }
+        public bool IsStreaming { get; set; }
+        public string MetaText { get; set; } = "";
+        public string ErrorText { get; set; } = "";
+        public List<ResponseStep> Steps { get; } = [];
+        public IEnumerable<ToolCallItem> ToolCalls => Steps.Select(step => step.Tool).OfType<ToolCallItem>();
+
+        // WowUI's keyed list skips equal items. Only the streaming row needs fresh bindings each frame.
+        public MessageItem ForDisplay() => IsStreaming ? (MessageItem)MemberwiseClone() : this;
+    }
+
+    internal sealed record ResponseStep(string Id, ToolCallItem? Tool, string? SteeringText = null);
+
+    internal sealed record LocalAttachment(string Id, string Name, string Path, byte[] Bytes, string? InlineText = null);
+    internal sealed record HistoryRowItem(string ConversationId, string Title, string GroupLabel, string TimeLabel);
+    internal sealed record SubagentStatusRow(string SubagentId, string Name, ArcAgentPhase Phase, string Activity);
+    internal sealed record ChangedFileChip(string Key, string Label, ChangedFileEntry Entry);
+    internal sealed record PendingApprovalItem(ApprovalRequest Request, TaskCompletionSource<bool> Decision);
+
+    internal sealed class Conversation
+    {
+        public required string SessionKey { get; init; }
+        public string ConversationId { get; set; } = ChatHistoryStore.NewConversationId();
+        public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+        public List<ChatMessage> History { get; } = [];
+        public List<MessageItem> Messages { get; } = [];
+        public HashSet<string> AlwaysApproved { get; } = [with(StringComparer.Ordinal)];
+        public PendingApprovalItem? PendingApproval { get; set; }
+        public ChangedFileList ChangedFiles { get; } = new();
+        public string Draft { get; set; } = "";
+        public string Status { get; set; } = "";
+        public List<LocalAttachment> Attachments { get; } = [];
+        public SteeringQueue SteeringQueue { get; } = new();
+        public List<QueuedDraft> Queued { get; } = [];
+        public Task Preparing { get; set; } = Task.CompletedTask;
+        public CancellationTokenSource? Cts { get; set; }
+        public bool Busy => Cts is not null;
+        public int PersistedCount { get; set; }
+        public int DroppedFromContext { get; set; }
+        public long TotalInputTokens { get; set; }
+        public long TotalOutputTokens { get; set; }
+        public long TotalReasoningTokens { get; set; }
+        public long LastInputTokens { get; set; }
+        public long LastCachedInputTokens { get; set; }
+        public long LastCacheWriteTokens { get; set; }
+        public long TotalCachedInputTokens { get; set; }
+        public long TotalCacheWriteTokens { get; set; }
+        public string ContextSummary { get; set; } = "";
+        public int SummarizedThrough { get; set; }
+        public RunCheckpoint? ResumeCheckpoint { get; set; }
+        public bool ResumeInjectSteps { get; set; }
+        public List<SubagentSnapshot> Subagents { get; } = [];
+    }
+
+    private const int MaxLocalAttachments = 8;
+
+    private readonly IPluginContext _context;
+    private readonly AiSettingsStore _store;
+    private readonly ProviderHealth _health = new();
+    private readonly Loc _loc;
+    private readonly AgentToolbox _toolbox;
+    private readonly McpManager _mcp;
+    private readonly McpApproval _mcpApproval;
+    private readonly ChatHistoryStore _historyStore;
+    private readonly GeneratedImageStore _generatedImages;
+    private readonly Dictionary<string, Conversation> _conversations = [with(StringComparer.Ordinal)];
+    private readonly AsyncLocal<Conversation?> _turnScope = new();
+    private List<LocalAttachment> Attachments => ActiveConversation.Attachments;
+    private readonly List<ChatSessionSummary> _historySessions = [];
+    private readonly Task _initTask;
+    private readonly Action<SessionInfo> _sessionHandler;
+    private IDisposable? _themeSub;
+
+    private AiSettings _settings = new();
+    private List<ResolvedModel> _providers = [];
+    private List<SessionInfo> _sessions = [];
+    private bool _detached;
+
+    private readonly ArcScopedState<string> _inputText = new("");
+    private readonly ArcScopedState<bool> _historyOpen = new(false);
+    private readonly ArcScopedState<string> _historySearch = new("");
+    private readonly ArcScopedState<int> _revision = new(0);
+
+    internal Func<TimeSpan, CancellationToken, Task>? RetryDelayOverride { get; set; }
+
+    internal Conversation ActiveConversation { get; private set; }
+    private Conversation Cur => _turnScope.Value ?? ActiveConversation;
+    private bool IsForeground => _turnScope.Value is null || ReferenceEquals(_turnScope.Value, ActiveConversation);
+
+    public ChatPanelView(IPluginContext context, AiSettingsStore store)
+    {
+        _context = context;
+        _store = store;
+        _loc = new Loc(context.Host.Locale);
+        _historyStore = new ChatHistoryStore(context);
+        _generatedImages = new GeneratedImageStore(context.DataDirectory);
+        _themeSub = AiThemeBridge.Attach(this, context.Theme, out _);
+
+        ActiveConversation = new Conversation { SessionKey = "" };
+        _conversations[""] = ActiveConversation;
+
+        _toolbox = new AgentToolbox(context)
+        {
+            SessionIdProvider = CurrentToolSessionId,
+            UseOpenedSessionAsDefault = false,
+            ApprovalHandler = RequestApprovalAsync,
+            FileChanged = OnToolFileChanged
+        };
+        _mcp = new McpManager(context);
+        _mcpApproval = new McpApproval(RequestApprovalAsync);
+
+        _sessionHandler = session => UiThreadDispatcher.Post(() => { _ = RefreshSessionsAsync(); });
+        context.Events.SessionConnected += _sessionHandler;
+        context.Events.SessionDisconnected += _sessionHandler;
+
+        _initTask = InitAsync();
+    }
+
+    public AiSettings Settings => _settings;
+    public bool IsBusy
+    {
+        get { _ = _revision.Value; return ActiveConversation.Busy; }
+    }
+    public bool IsHistoryOpen => _historyOpen.Value;
+    public string InputText => _inputText.Value;
+    public string StatusText
+    {
+        get { _ = _revision.Value; return ActiveConversation.Status; }
+    }
+    public string HistorySearchText => _historySearch.Value;
+    public string HistorySearchPlaceholder => _loc["HistorySearch"];
+    public string ClearHistoryLabel => _loc["ClearHistory"];
+    public string EmptyHistoryText => _loc["HistoryEmpty"];
+    public string InputPlaceholder => _loc[IsBusy ? "InputPlaceholderBusy" : "InputPlaceholder"];
+    public string SendTip => _loc[IsBusy ? "Stop" : "Send"];
+    public string InterjectedLabel => _loc["Interjected"];
+    public string RemoveAttachmentTip => _loc["RemoveAttachment"];
+    public string EmptyTitle => _loc["Title"];
+    public string EmptySubtitle => NeedsProviderSetup ? _loc["NoProvider"] : _loc["EmptySubtitle"];
+    public string AddProviderLabel => _loc["AddProvider"];
+    public string StartersTitle => _loc["Title"];
+    public string HistoryTip => _loc["History"];
+    public string NewChatTip => _loc["NewChat"];
+    public string CollaborationTip => _loc["Collaboration"];
+    public string SettingsTip => _loc["Settings"];
+    public string ToolsTip => _loc["ToolsNavTools"];
+    public string UsageTip => _loc["ContextDetailTitle"];
+    public string ReasoningTitle => _loc["Thinking"];
+    public string ApproveLabel => _loc["Approve"];
+    public string ApproveAlwaysLabel => _loc["ApproveAlways"];
+    public string RejectLabel => _loc["Reject"];
+    public string ResumeTitle => _loc["ResumeTitle"];
+    public string ResumeContinueLabel => _loc["ResumeContinue"];
+    public string ResumeDismissLabel => _loc["ResumeDismiss"];
+    public bool NeedsProviderSetup
+    {
+        get { _ = _revision.Value; return _providers.Count == 0; }
+    }
+
+    public bool ShowEmptyState
+    {
+        get { _ = _revision.Value; return ActiveConversation.Messages.Count == 0; }
+    }
+
+    internal PendingApprovalItem? PendingApproval
+    {
+        get { _ = _revision.Value; return ActiveConversation.PendingApproval; }
+    }
+    public string PendingApprovalTitle => _loc["ApprovalTitle"];
+    public string PendingApprovalDetail => PendingApproval?.Request.Summary ?? "";
+
+    public bool HasResumeCheckpoint
+    {
+        get { _ = _revision.Value; return ActiveConversation.ResumeCheckpoint is not null; }
+    }
+
+    public string ResumeDetail
+    {
+        get
+        {
+            _ = _revision.Value;
+            if (ActiveConversation.ResumeCheckpoint is not { } cp) return "";
+            return _loc.F("ResumeDetail", cp.UpdatedAt.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture), cp.ToolCalls);
+        }
+    }
+
+    public IReadOnlyList<ArcStarterPrompt> StarterPromptItems =>
+    [
+        new("s1", _loc["Starter1"], _loc["Starter1"], Icon: ArcIconName.Terminal),
+        new("s2", _loc["Starter2"], _loc["Starter2"], Icon: ArcIconName.Activity),
+        new("s3", _loc["Starter3"], _loc["Starter3"], Icon: ArcIconName.Search),
+        new("s4", _loc["Starter4"], _loc["Starter4"], Icon: ArcIconName.Shield)
+    ];
+
+    public IReadOnlyList<SessionNavItem> SessionNavItems
+    {
+        get
+        {
+            _ = _revision.Value;
+            string activeKey = ActiveConversation.SessionKey;
+            var items = new List<SessionNavItem>
+            {
+                new(_loc["LocalChat"], false, null) { IsSelected = string.IsNullOrEmpty(activeKey) }
+            };
+            foreach (SessionInfo s in _sessions)
+            {
+                string label = string.IsNullOrWhiteSpace(s.Username) ? s.Host : $"{s.Username}@{s.Host}";
+                items.Add(new SessionNavItem(label, s.State == SessionState.Connected, s.SessionId)
+                {
+                    IsSelected = string.Equals(activeKey, s.SessionId, StringComparison.Ordinal)
+                });
+            }
+            return items;
+        }
+    }
+
+    public IReadOnlyList<ApprovalNavItem> ApprovalItems =>
+    [
+        new(_loc["ApprovalAsk"], ArcIconName.Shield, ArcStatus.Default),
+        new(_loc["ApprovalReadOnly"], ArcIconName.ShieldCheck, ArcStatus.Warning),
+        new(_loc["ApprovalBypass"], ArcIconName.TriangleAlert, ArcStatus.Danger)
+    ];
+
+    public IReadOnlyList<ModeNavItem> ModeItems =>
+    [
+        new(_loc["ModeChat"], ArcIconName.MessageSquare),
+        new(_loc["ModePlan"], ArcIconName.ListTodo),
+        new(_loc["ModeAgent"], ArcIconName.Zap)
+    ];
+
+    public string CurrentModeLabel
+    {
+        get { _ = _revision.Value; return ModeItems[(int)Math.Clamp((int)_settings.Mode, 0, 2)].Text; }
+    }
+
+    public ArcIconName CurrentModeIcon
+    {
+        get { _ = _revision.Value; return ModeItems[(int)Math.Clamp((int)_settings.Mode, 0, 2)].Icon; }
+    }
+
+    public string CurrentApprovalLabel
+    {
+        get { _ = _revision.Value; return ApprovalItems[(int)Math.Clamp((int)_settings.Approval, 0, 2)].Text; }
+    }
+
+    public ArcIconName CurrentApprovalIcon
+    {
+        get { _ = _revision.Value; return ApprovalItems[(int)Math.Clamp((int)_settings.Approval, 0, 2)].Icon; }
+    }
+
+    public ResolvedModel? ActiveProvider
+    {
+        get
+        {
+            _ = _revision.Value;
+            return _providers.FirstOrDefault(m => m.Id == _settings.ActiveModelId) ?? _providers.FirstOrDefault();
+        }
+    }
+
+    public string ActiveModelLabel => ActiveProvider is { } m ? m.Name : _loc["Model"];
+
+    internal IReadOnlyList<MessageItem> VisibleMessages
+    {
+        get { _ = _revision.Value; return ActiveConversation.Messages; }
+    }
+
+    private IEnumerable<MessageItem> MessageRows => VisibleMessages.Select(m => m.ForDisplay());
+
+    public IReadOnlyList<ArcChatAttachment> ComposerAttachments
+    {
+        get
+        {
+            _ = _revision.Value;
+            var list = new ArcChatAttachment[Attachments.Count];
+            for (int i = 0; i < Attachments.Count; i++)
+            {
+                LocalAttachment a = Attachments[i];
+                list[i] = new ArcChatAttachment(a.Id, a.Name, a.Bytes.Length > 0 ? $"{a.Bytes.Length} B" : null);
+            }
+            return list;
+        }
+    }
+
+    internal IReadOnlyList<HistoryRowItem> HistoryRows
+    {
+        get
+        {
+            _ = _revision.Value;
+            string q = _historySearch.Value.Trim();
+            var rows = new List<HistoryRowItem>();
+            DateTime today = DateTime.Today;
+            foreach (ChatSessionSummary s in _historySessions)
+            {
+                string title = string.IsNullOrWhiteSpace(s.Title) ? s.Id : s.Title;
+                if (q.Length > 0 && !title.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
+                DateTime local = s.UpdatedAt.ToLocalTime().DateTime;
+                string group = local.Date == today ? _loc["Today"]
+                    : local.Date == today.AddDays(-1) ? _loc["Yesterday"]
+                    : _loc["Earlier"];
+                rows.Add(new HistoryRowItem(s.Id, title, group, local.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)));
+            }
+            return rows;
+        }
+    }
+
+    internal IReadOnlyList<SubagentStatusRow> ActiveSubagents
+    {
+        get
+        {
+            _ = _revision.Value;
+            var rows = new List<SubagentStatusRow>();
+            foreach (SubagentSnapshot snap in ActiveConversation.Subagents)
+            {
+                ArcAgentPhase phase = snap.Status switch
+                {
+                    "running" => ArcAgentPhase.Running,
+                    "completed" => ArcAgentPhase.Done,
+                    "failed" or "cancelled" => ArcAgentPhase.Error,
+                    _ => ArcAgentPhase.Idle
+                };
+                rows.Add(new SubagentStatusRow(snap.SubagentId, snap.Role, phase, snap.Activity ?? snap.Status));
+            }
+            return rows;
+        }
+    }
+
+    internal IReadOnlyList<ChangedFileChip> ChangedFiles
+    {
+        get
+        {
+            _ = _revision.Value;
+            return [.. ActiveConversation.ChangedFiles.Entries.Select(e => new ChangedFileChip(ChangedFileList.KeyOf(e.Location, e.Path), Path.GetFileName(e.Path), e))];
+        }
+    }
+
+    public string ChangedFilesSummary
+    {
+        get { _ = _revision.Value; return _loc.F("ChangedFilesCount", ActiveConversation.ChangedFiles.Entries.Count); }
+    }
+
+    public string UsageShortText
+    {
+        get
+        {
+            _ = _revision.Value;
+            long used = ActiveConversation.LastInputTokens;
+            if (used <= 0) return "";
+            int window = ActiveProvider?.MaxInputTokens ?? 0;
+            return window > 0
+                ? $"{ChatFormatting.Compact(used)} / {ChatFormatting.Compact(window)}"
+                : ChatFormatting.Compact(used);
+        }
+    }
+
+    public Task DetachAsync()
+    {
+        Detach();
+        return _mcp.DisposeAsync().AsTask();
+    }
+
+    public void Detach()
+    {
+        if (_detached) return;
+        _detached = true;
+        _context.Events.SessionConnected -= _sessionHandler;
+        _context.Events.SessionDisconnected -= _sessionHandler;
+        foreach (Conversation conv in _conversations.Values)
+        {
+            DiscardTurn(conv);
+        }
+    }
+
+    public void SendExternal(string text)
+        => UiThreadDispatcher.Post(() => _ = SendAsync(text, fromUser: false));
+
+    public void AttachCommandBlock(string name, string body, string question)
+        => UiThreadDispatcher.Post(() =>
+        {
+            if (_detached) return;
+            if (Attachments.Count >= MaxLocalAttachments)
+            {
+                SetStatusSafe(_loc.F("CommandBlockFull", MaxLocalAttachments));
+                return;
+            }
+            Attachments.Add(new LocalAttachment(Guid.NewGuid().ToString("N"), name, "", [], body));
+            if (string.IsNullOrWhiteSpace(_inputText.Peek()))
+            {
+                _inputText.Value = question;
+            }
+            NotifyUiChanged();
+        });
+
+    public static void RememberPanelWidth(int percent)
+    {
+        _ = percent;
+    }
+
+    public void SetMode(ChatMode mode)
+    {
+        _settings.Mode = mode;
+        NotifyUiChanged();
+        _ = PersistSettingsAsync();
+    }
+
+    public void SetApprovalMode(ApprovalMode mode)
+    {
+        _settings.Approval = mode;
+        NotifyUiChanged();
+        _ = PersistSettingsAsync();
+    }
+
+    public void SetInputText(string text) => _inputText.Value = text ?? "";
+
+    public void RemoveAttachment(string id)
+    {
+        Attachments.RemoveAll(a => a.Id == id);
+        NotifyUiChanged();
+    }
+
+    public void StartNewChat()
+    {
+        // A cancelled stream can still be unwinding. Never reuse its history, queue or cancellation source.
+        string key = ActiveConversation.SessionKey;
+        DiscardTurn(ActiveConversation);
+        ActiveConversation = _conversations[key] = new Conversation { SessionKey = key };
+        _inputText.Value = "";
+        _historyOpen.Value = false;
+        NotifyUiChanged();
+    }
+
+    public void SwitchConversation(string sessionKey)
+    {
+        if (!_conversations.TryGetValue(sessionKey, out Conversation? target))
+        {
+            target = new Conversation { SessionKey = sessionKey };
+            _conversations[sessionKey] = target;
+        }
+        ActiveConversation.Draft = _inputText.Peek();
+        ActiveConversation = target;
+        _inputText.Value = target.Draft;
+        _historyOpen.Value = false;
+        NotifyUiChanged();
+    }
+
+    public void ToggleHistory()
+    {
+        bool next = !_historyOpen.Peek();
+        _historyOpen.Value = next;
+        if (next)
+        {
+            _ = RefreshHistoryListAsync();
+        }
+    }
+
+    internal string? CurrentToolSessionId()
+    {
+        string key = Cur.SessionKey;
+        return string.IsNullOrEmpty(key) ? null : key;
+    }
+
+    internal static double? EstimateCost(ResolvedModel model, long input, long cached, long output)
+    {
+        if (model.InputPricePerMillion <= 0 && model.OutputPricePerMillion <= 0)
+        {
+            return null;
+        }
+        double cachedPrice = model.CachedInputPricePerMillion > 0
+            ? model.CachedInputPricePerMillion
+            : model.InputPricePerMillion;
+        cached = Math.Clamp(cached, 0, Math.Max(0, input));
+        long freshInput = Math.Max(0, input - cached);
+        return ((freshInput * model.InputPricePerMillion)
+                + (cached * cachedPrice)
+                + (output * model.OutputPricePerMillion)) / 1_000_000d;
+    }
+
+    internal static string FormatCost(double cost) => "≈" + cost.ToString(
+        cost is > 0 and < 0.01 ? "0.####" : "0.##",
+        CultureInfo.InvariantCulture);
+
+    internal static ChatOptions CreateRequestOptions(ResolvedModel current, string conversationId)
+    {
+        var options = new ChatOptions
+        {
+            MaxOutputTokens = current.MaxTokens,
+            Temperature = current.Temperature,
+            TopP = current.TopP,
+            StopSequences = SplitLines(current.StopSequences)
+        };
+        AiSettingsStore.ApplyReasoning(options, current);
+        AiSettingsStore.ApplyEndpointQuirks(options, current);
+        OpenAiPromptAffinity.Apply(options, current, conversationId);
+        return options;
+    }
+
+    internal static bool HasMeaningfulOutput(List<ChatResponseUpdate> updates)
+    {
+        foreach (ChatResponseUpdate update in updates)
+        {
+            foreach (AIContent content in update.Contents)
+            {
+                if (content is TextContent { Text.Length: > 0 } or FunctionCallContent or DataContent)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    internal static string? GetLocalLinkPath(Uri uri)
+    {
+        string href = uri.OriginalString;
+        if (OperatingSystem.IsWindows() && href.StartsWith('/') && Path.IsPathFullyQualified(href[1..]) && char.IsAsciiLetter(href[1]))
+        {
+            return Uri.UnescapeDataString(href[1..]);
+        }
+        return !href.StartsWith('/') && uri.IsAbsoluteUri && uri.IsFile ? uri.LocalPath : null;
+    }
+
+    internal static DirectoryInfo? GetLocalLinkFolder(string path)
+        => Directory.Exists(path) ? new DirectoryInfo(path) : File.Exists(path) ? new FileInfo(path).Directory : null;
+
+    internal static string BuildResumePrompt(RunCheckpoint checkpoint, string earlierSteps)
+        => RunCheckpointStore.BuildResumePrompt(checkpoint, earlierSteps);
+
+    internal static void HookEscape(WowComponent view, Func<IPluginPanel?> panel)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(panel);
+        // Escape key dismissal is hooked once the view mounts into a NodeArena (see HookEscapeOnArena).
+        s_escapeHooks.AddOrUpdate(view, panel);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WowComponent, Func<IPluginPanel?>> s_escapeHooks = new();
+
+    internal static void DispatchEscapeIfHooked(WowComponent view, NodeArena arena, RoutedEvent evt)
+    {
+        _ = arena;
+        if ((VirtualKey)evt.KeyCode == VirtualKey.Escape
+            && s_escapeHooks.TryGetValue(view, out Func<IPluginPanel?>? getPanel)
+            && getPanel() is { IsOpen: true } target)
+        {
+            evt.PreventDefault();
+            _ = target.CloseAsync();
+        }
+    }
+
+    private static string[]? SplitLines(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        string[] lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lines.Length > 0 ? lines : null;
+    }
+
+    private void NotifyUiChanged() => UiThreadDispatcher.RunOnUi(() =>
+    {
+        if (!_detached)
+        {
+            _revision.Value = _revision.Peek() + 1;
+        }
+    });
+
+    private void SetStatusSafe(string text)
+    {
+        Conversation conv = Cur;
+        UiThreadDispatcher.RunOnUi(() =>
+        {
+            conv.Status = text;
+            if (ReferenceEquals(conv, ActiveConversation)) NotifyUiChanged();
+        });
+    }
+
+    private async Task InitAsync()
+    {
+        try
+        {
+            _settings = await _store.LoadAsync();
+            _providers = _settings.ResolveModels();
+            await _historyStore.InitAsync();
+            await RefreshSessionsAsync();
+            NotifyUiChanged();
+        }
+        catch (Exception ex)
+        {
+            _context.Log.Warn($"Initializing AI chat panel failed: {ex.Message}");
+        }
+    }
+
+    private async Task RefreshSessionsAsync()
+    {
+        try
+        {
+            IReadOnlyList<SessionInfo> all = await _context.Sessions.ListAsync();
+            _sessions = [.. all.Where(s => s.State == SessionState.Connected)];
+            NotifyUiChanged();
+        }
+        catch (Exception ex)
+        {
+            _context.Log.Warn($"Listing sessions failed: {ex.Message}");
+        }
+    }
+
+    private async Task RefreshHistoryListAsync()
+    {
+        try
+        {
+            IReadOnlyList<ChatSessionSummary> list = await _historyStore.ListSessionsAsync();
+            _historySessions.Clear();
+            _historySessions.AddRange(list);
+            NotifyUiChanged();
+        }
+        catch (Exception ex)
+        {
+            _context.Log.Warn($"Loading chat history failed: {ex.Message}");
+        }
+    }
+
+    private async Task LoadHistoryAsync(string conversationId)
+    {
+        try
+        {
+            IReadOnlyList<ChatEntry> rows = await _historyStore.LoadAsync(conversationId);
+            await UiThreadDispatcher.InvokeAsync(() =>
+            {
+                if (_detached) return;
+                StartNewChat();
+                ActiveConversation.ConversationId = conversationId;
+                foreach (ChatEntry row in rows)
+                {
+                    bool isUser = string.Equals(row.Role, "user", StringComparison.OrdinalIgnoreCase);
+                    ActiveConversation.History.Add(new ChatMessage(isUser ? ChatRole.User : ChatRole.Assistant, row.Text));
+                    ActiveConversation.Messages.Add(new MessageItem
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        IsUser = isUser,
+                        Author = isUser ? _loc["You"] : _loc["AssistantRole"],
+                        Content = row.Text
+                    });
+                }
+                ActiveConversation.PersistedCount = rows.Count;
+                RunCheckpointStore checkpoints = new(_context.DataDirectory);
+                if (checkpoints.Load(conversationId) is { } cp)
+                {
+                    ActiveConversation.ResumeCheckpoint = cp;
+                    ActiveConversation.ResumeInjectSteps = true;
+                }
+                _historyOpen.Value = false;
+                NotifyUiChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            SetStatusSafe($"{_loc["Error"]}: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteHistoryAsync(string conversationId)
+    {
+        await _historyStore.DeleteAsync(conversationId);
+        new RunCheckpointStore(_context.DataDirectory).Delete(conversationId);
+        await RefreshHistoryListAsync();
+    }
+
+    private async Task ClearHistoryAsync()
+    {
+        await _historyStore.ClearAsync();
+        await RefreshHistoryListAsync();
+    }
+
+    private async Task PersistSettingsAsync()
+    {
+        try
+        {
+            await _store.SaveAsync(_settings);
+        }
+        catch (Exception ex)
+        {
+            _context.Log.Warn($"Saving chat settings failed: {ex.Message}");
+        }
+    }
+
+    private void OnInputChanged(string text) => _inputText.Value = text;
+    private void OnHistorySearchChanged(string text) => _historySearch.Value = text;
+    private void HandleLoadHistory(string id) => _ = LoadHistoryAsync(id);
+    private void HandleDeleteHistory(string id) => _ = DeleteHistoryAsync(id);
+    private void HandleClearHistory() => _ = ClearHistoryAsync();
+    private void OpenCollaboration() => _context.Commands.TryExecute($"{_context.PluginId}.collaboration");
+
+    private void HandleStarterSelected(ArcStarterPrompt starter)
+    {
+        if (NeedsProviderSetup)
+        {
+            _inputText.Value = starter.Prompt;
+            return;
+        }
+        _ = SendAsync(starter.Prompt, fromUser: true);
+    }
+
+    private void CycleMode()
+    {
+        ChatMode next = (ChatMode)(((int)_settings.Mode + 1) % 3);
+        SetMode(next);
+    }
+
+    private void CycleApprovalMode()
+    {
+        ApprovalMode next = (ApprovalMode)(((int)_settings.Approval + 1) % 3);
+        SetApprovalMode(next);
+    }
+
+    private void CycleActiveModel()
+    {
+        if (_providers.Count == 0)
+        {
+            OpenSettingsDialog();
+            return;
+        }
+        int idx = _providers.FindIndex(m => m.Id == _settings.ActiveModelId);
+        ResolvedModel next = _providers[(idx + 1) % _providers.Count];
+        _settings.ActiveModelId = next.Id;
+        NotifyUiChanged();
+        _ = PersistSettingsAsync();
+    }
+
+    partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
+    {
+        UiThreadDispatcher.CaptureCurrent();
+        AttachArena(ctx.Arena);
+        _inputText.Attach(ref disposables);
+        _historyOpen.Attach(ref disposables);
+        _historySearch.Attach(ref disposables);
+        _revision.Attach(ref disposables);
+    }
+
+    partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
+    {
+        ApplyRootSemantics(ctx.Arena, rootNode, role: SemanticsRole.Group, name: _loc["Title"]);
+        BindComposer(ctx.Arena, rootNode, ref disposables);
+        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Detach();
+            _themeSub?.Dispose();
+            _themeSub = null;
+        }
+        base.Dispose(disposing);
+    }
+
+    protected override void RegisterOwnStyleSheet(
+        NodeArena arena,
+        in ResolvedTheme theme,
+        StyleSheetCache cache,
+        ArcConfigProvider? config)
+    {
+        ArcGlobalToken token = ResolveArcToken(in theme, config, out uint patchHash);
+        ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
+    }
+}

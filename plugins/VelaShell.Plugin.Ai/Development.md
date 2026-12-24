@@ -64,7 +64,7 @@ dotnet build .\VelaShell.slnx --no-restore --no-incremental -warnaserror:CS1591
 
 - `git diff --check`；
 - 新增文件是否已加入项目/解决方案（SDK 默认包含源码，但项目引用仍需确认）；
-- Core 是否仍然不依赖插件、Avalonia 或供应商 SDK；
+- Core 是否仍然不依赖插件、WowUI 或供应商 SDK；
 - 旧历史、旧检查点和旧配置是否仍能读取；
 - UI 文案是否同步五份资源；
 - 架构变化是否同步 `Architecture.md`、README 和外部设计文档。

@@ -1,19 +1,20 @@
 using System.Collections.ObjectModel;
-using Avalonia.Media;
 using ReactiveUI;
 using ReactiveUI.Primitives;
+using VelaShell.Controls.Controls;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Core.OutputRules;
 using VelaShell.Core.Resources;
+using WowUI.Style;
 
 namespace VelaShell.ViewModels;
 
 /// <summary>颜色下拉的一项:不改,或终端调色板里的一个下标(色块取当前配色方案,不写死颜色)。</summary>
 /// <param name="Index">调色板下标 0–15;null = 不改。</param>
 /// <param name="Name">显示名称。</param>
-/// <param name="Swatch">色块画刷;「不改」为 null。</param>
-public sealed record OutputRulePaletteChoice(int? Index, string Name, IBrush? Swatch)
+/// <param name="Swatch">色块颜色;「不改」为 null。</param>
+public sealed record OutputRulePaletteChoice(int? Index, string Name, ColorRgba? Swatch)
 {
     /// <summary>有色块(「不改」那一项没有)。</summary>
     public bool HasSwatch => Swatch is not null;
@@ -25,25 +26,28 @@ public sealed record OutputRulePaletteChoice(int? Index, string Name, IBrush? Sw
 public sealed record OutputRuleScopeTarget(Guid Id, string Name);
 
 /// <summary>测试结果里的一段文字(带上规则的样式)。</summary>
-public sealed class OutputRuleTestSegmentViewModel(string text, IBrush? foreground, IBrush? background, bool bold, bool isMatch)
+public sealed class OutputRuleTestSegmentViewModel(string text, ColorRgba? foreground, ColorRgba? background, bool bold, bool isMatch)
 {
     /// <summary>文字。</summary>
     public string Text { get; } = text;
 
     /// <summary>规则设的前景;null = 用界面正文色。</summary>
-    public IBrush? Foreground { get; } = foreground;
+    public ColorRgba? Foreground { get; } = foreground;
 
     /// <summary>规则设了前景。</summary>
     public bool HasForeground => Foreground is not null;
 
     /// <summary>规则设的背景;null = 不填。</summary>
-    public IBrush? Background { get; } = background;
+    public ColorRgba? Background { get; } = background;
 
-    /// <summary>字重。</summary>
-    public FontWeight Weight { get; } = bold ? FontWeight.Bold : FontWeight.Normal;
+    /// <summary>是否加粗。</summary>
+    public bool IsBold { get; } = bold;
+
+    /// <summary>字重数值（400 常规 / 700 粗体）。</summary>
+    public int Weight => IsBold ? 700 : 400;
 
     /// <summary>命中段一律画下划线:只设了粗体、或背景与底色相近时,也看得出这一段的边界。</summary>
-    public TextDecorationCollection? Decorations { get; } = isMatch ? TextDecorations.Underline : null;
+    public bool IsUnderlined { get; } = isMatch;
 }
 
 /// <summary>测试结果里命中过的一行。</summary>
@@ -587,8 +591,8 @@ public sealed class OutputRulesViewModel : ReactiveObject
         RunTest();
     }
 
-    private static SolidColorBrush? BrushFor(IReadOnlyList<string> hex, int? index) =>
-        index is { } i && i < hex.Count && Color.TryParse(hex[i], out Color color) ? new SolidColorBrush(color) : null;
+    private static ColorRgba? BrushFor(IReadOnlyList<string> hex, int? index) =>
+        index is { } i && i < hex.Count && ColorHex.TryParseHex(hex[i], out ColorRgba color) ? color : null;
 
     // ———— 测试 ————
 

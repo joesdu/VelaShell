@@ -45,7 +45,6 @@ public sealed class ConnectionIconTests
     public void ALocalTerminalHasNoProfileAndThereforeNoIcon() =>
         Assert.IsNull(ConnectionIcon.ResourceKeyFor(null));
 
-    // 「这些键在 Icons.axaml 里真的存在吗」不在这里验:那要一个活着的应用资源字典,
-    // 见 Views/SessionTabIconUiTests。这里只验映射本身,不依赖 Application.Current ——
-    // 依赖它就会变成一条看同程序集里谁先跑的用例。
+    // 「这些键在 VelaIcons 里真的存在吗」由图标目录测试验证;
+    // 这里只验连接类型到键名的纯映射,不依赖运行期 UI 宿主状态。
 }

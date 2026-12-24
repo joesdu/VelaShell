@@ -1,7 +1,4 @@
 using System.Text;
-using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Threading;
 using NSubstitute;
 using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
@@ -10,10 +7,12 @@ using VelaShell.Core.Ssh;
 using VelaShell.Docking;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
+using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using InputModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.Services;
 
@@ -25,9 +24,6 @@ namespace VelaShell.Tests.Services;
 [TestCategory("CommandSuggestions")]
 public sealed class QuickCommandCompletionVariablesTests
 {
-    private static HeadlessUnitTestSession Session =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(QuickCommandCompletionVariablesTests).Assembly);
-
     private static readonly QuickCommand Logs = new()
     {
         Id = Guid.NewGuid(),
@@ -83,7 +79,7 @@ public sealed class QuickCommandCompletionVariablesTests
     }
 
     [TestMethod]
-    public Task Accepting_AsksForTheVariables_AndWritesTheRenderedCommand() => Session.RunOnUiAsync(async () =>
+    public Task Accepting_AsksForTheVariables_AndWritesTheRenderedCommand() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out List<byte> writes);
@@ -94,78 +90,61 @@ public sealed class QuickCommandCompletionVariablesTests
             asked = command;
             return Task.FromResult<string?>("kubectl logs -f web-1");
         };
-        (Window window, TerminalTabView view) = Show(tab);
-        try
-        {
-            control.WriteTextInput("kub");
-            await DrainWritesAsync(tab);
+        TerminalTabView view = Show(ui, tab);
+        control.WriteTextInput("kub");
+        await DrainWritesAsync(tab);
 
-            view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
-            await view.QuickCommandAcceptForTest;
-            await DrainWritesAsync(tab);
+        view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
+        await view.QuickCommandAcceptForTest;
+        XTestWire.PumpUi();
+        await DrainWritesAsync(tab);
 
-            Assert.AreSame(Logs, asked);
-            Assert.AreEqual("kubectl logs -f web-1", Encoding.UTF8.GetString([.. writes]),
-                "已键入的 kub 之后只续写替换好的剩余部分,不再是 {{pod}} 原文");
-        }
-        finally
-        {
-            window.Close();
-        }
+        Assert.AreSame(Logs, asked);
+        Assert.AreEqual("kubectl logs -f web-1", Encoding.UTF8.GetString([.. writes]),
+            "已键入的 kub 之后只续写替换好的剩余部分,不再是 {{pod}} 原文");
     });
 
     [TestMethod]
-    public Task CancellingThePrompt_WritesNothing() => Session.RunOnUiAsync(async () =>
+    public Task CancellingThePrompt_WritesNothing() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out List<byte> writes);
         await using var tab = new TerminalTabViewModel(control, shell) { ConnectionStatus = SessionStatus.Connected };
         tab.QuickCommandTextResolver = _ => Task.FromResult<string?>(null);
-        (Window window, TerminalTabView view) = Show(tab);
-        try
-        {
-            control.WriteTextInput("kub");
-            await DrainWritesAsync(tab);
-            writes.Clear();
+        TerminalTabView view = Show(ui, tab);
+        control.WriteTextInput("kub");
+        await DrainWritesAsync(tab);
+        writes.Clear();
 
-            view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
-            await view.QuickCommandAcceptForTest;
-            await DrainWritesAsync(tab);
+        view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
+        await view.QuickCommandAcceptForTest;
+        XTestWire.PumpUi();
+        await DrainWritesAsync(tab);
 
-            Assert.IsEmpty(writes, "取消就一个字节都不写,也不把含占位的原文写进去");
-        }
-        finally
-        {
-            window.Close();
-        }
+        Assert.IsEmpty(writes, "取消就一个字节都不写,也不把含占位的原文写进去");
     });
 
     [TestMethod]
-    public Task TabDisconnectedWhileAsking_WritesNothing() => Session.RunOnUiAsync(async () =>
+    public Task TabDisconnectedWhileAsking_WritesNothing() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out List<byte> writes);
         await using var tab = new TerminalTabViewModel(control, shell) { ConnectionStatus = SessionStatus.Connected };
         var answer = new TaskCompletionSource<string?>();
         tab.QuickCommandTextResolver = _ => answer.Task;
-        (Window window, TerminalTabView view) = Show(tab);
-        try
-        {
-            view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
-            tab.ConnectionStatus = SessionStatus.Disconnected;
-            answer.SetResult("kubectl logs -f web-1");
-            await view.QuickCommandAcceptForTest;
+        TerminalTabView view = Show(ui, tab);
 
-            Assert.IsEmpty(writes);
-        }
-        finally
-        {
-            window.Close();
-        }
+        view.AcceptSuggestionForTest(new CommandSuggestion(Logs.CommandText, null, "QC", Logs));
+        tab.ConnectionStatus = SessionStatus.Disconnected;
+        answer.SetResult("kubectl logs -f web-1");
+        await view.QuickCommandAcceptForTest;
+        XTestWire.PumpUi();
+
+        Assert.IsEmpty(writes);
     });
 
     [TestMethod]
-    public Task PlainCandidate_IsInsertedWithoutAsking() => Session.RunOnUiAsync(async () =>
+    public Task PlainCandidate_IsInsertedWithoutAsking() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out List<byte> writes);
@@ -176,20 +155,13 @@ public sealed class QuickCommandCompletionVariablesTests
             asked = true;
             return Task.FromResult<string?>(null);
         };
-        (Window window, TerminalTabView view) = Show(tab);
-        try
-        {
-            var plain = new QuickCommand { Name = "状态", CommandText = "kubectl get pods" };
-            view.AcceptSuggestionForTest(new CommandSuggestion(plain.CommandText, null, "QC", plain));
-            await DrainWritesAsync(tab);
+        TerminalTabView view = Show(ui, tab);
+        var plain = new QuickCommand { Name = "状态", CommandText = "kubectl get pods" };
+        view.AcceptSuggestionForTest(new CommandSuggestion(plain.CommandText, null, "QC", plain));
+        await DrainWritesAsync(tab);
 
-            Assert.IsFalse(asked);
-            Assert.AreEqual("kubectl get pods", Encoding.UTF8.GetString([.. writes]));
-        }
-        finally
-        {
-            window.Close();
-        }
+        Assert.IsFalse(asked);
+        Assert.AreEqual("kubectl get pods", Encoding.UTF8.GetString([.. writes]));
     });
 
     private static readonly QuickCommand Mysql = new()
@@ -216,11 +188,11 @@ public sealed class QuickCommandCompletionVariablesTests
     private static void EchoAndSubmit(VelaTerminalControl control, string line)
     {
         control.Feed(Encoding.UTF8.GetBytes("\r\n$ " + line));
-        control.WriteKeyInput(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None);
+        control.WriteKeyInput(TerminalKey.Enter, InputModifiers.None);
     }
 
     [TestMethod]
-    public Task CredentialValues_FilledInFromCompletion_StayOutOfTheCommandHistory() => Session.RunOnUiAsync(async () =>
+    public Task CredentialValues_FilledInFromCompletion_StayOutOfTheCommandHistory() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out _);
@@ -228,31 +200,25 @@ public sealed class QuickCommandCompletionVariablesTests
         var history = new CommandHistoryService(null);
         tab.CommandLineSubmitted += history.Record;
         MainWindowViewModel host = Host();
-        // 与宿主建标签时接的是同一个入口(测试里的标签不是宿主建的)。
         tab.QuickCommandTextResolver = c => host.ResolveQuickCommandTextAsync(c.Id, c.Name, c.CommandText, tab);
-        (Window window, TerminalTabView view) = Show(tab);
-        try
-        {
-            control.WriteTextInput("mys");
-            view.AcceptSuggestionForTest(new CommandSuggestion(Mysql.CommandText, null, "QC", Mysql));
-            await view.QuickCommandAcceptForTest;
-            Assert.AreEqual(MysqlRendered, tab.InputTracker.CurrentInput);
-            EchoAndSubmit(control, MysqlRendered);
+        TerminalTabView view = Show(ui, tab);
 
-            control.WriteTextInput("ls -la");
-            EchoAndSubmit(control, "ls -la");
+        control.WriteTextInput("mys");
+        view.AcceptSuggestionForTest(new CommandSuggestion(Mysql.CommandText, null, "QC", Mysql));
+        await view.QuickCommandAcceptForTest;
+        XTestWire.PumpUi();
+        Assert.AreEqual(MysqlRendered, tab.InputTracker.CurrentInput);
+        EchoAndSubmit(control, MysqlRendered);
 
-            Assert.AreSequenceEqual(["ls -la"], [.. history.Entries],
-                "填了密码的那一行不进历史(否则下次敲 mysql 补全就把口令端出来);别的命令照记");
-        }
-        finally
-        {
-            window.Close();
-        }
+        control.WriteTextInput("ls -la");
+        EchoAndSubmit(control, "ls -la");
+
+        Assert.AreSequenceEqual(["ls -la"], [.. history.Entries],
+            "填了密码的那一行不进历史(否则下次敲 mysql 补全就把口令端出来);别的命令照记");
     });
 
     [TestMethod]
-    public Task CredentialValues_SentFromThePanel_StayOutOfTheCommandHistory_EvenWhenRecalled() => Session.RunOnUiAsync(async () =>
+    public Task CredentialValues_SentFromThePanel_StayOutOfTheCommandHistory_EvenWhenRecalled() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();
         IShellStreamWrapper shell = Shell(out _);
@@ -261,35 +227,29 @@ public sealed class QuickCommandCompletionVariablesTests
         tab.CommandLineSubmitted += history.Record;
         MainWindowViewModel host = Host();
         host.Layout.AddDocument(new TerminalDocument(tab));
-        (Window window, TerminalTabView _) = Show(tab);
-        try
-        {
-            host.Sidebar.QuickCommands!.SendCommand.Execute(new QuickCommandViewModel(Mysql)).Subscribe();
-            Assert.AreEqual(MysqlRendered, tab.InputTracker.CurrentInput, "快捷命令区只写正文,回车由用户按");
-            EchoAndSubmit(control, MysqlRendered);
+        _ = Show(ui, tab);
 
-            // 之后用 shell 的 ↑ 把它翻出来再跑一遍:这一行改从屏幕上取,照样认得出口令。
-            control.WriteKeyInput(Avalonia.Input.Key.Up, Avalonia.Input.KeyModifiers.None);
-            EchoAndSubmit(control, MysqlRendered);
+        host.Sidebar.QuickCommands!.SendCommand.Execute(new QuickCommandViewModel(Mysql)).Subscribe();
+        Assert.AreEqual(MysqlRendered, tab.InputTracker.CurrentInput, "快捷命令区只写正文,回车由用户按");
+        EchoAndSubmit(control, MysqlRendered);
 
-            control.WriteTextInput("uptime");
-            EchoAndSubmit(control, "uptime");
+        // 之后用 shell 的 ↑ 把它翻出来再跑一遍:这一行改从屏幕上取,照样认得出口令。
+        control.WriteKeyInput(TerminalKey.Up, InputModifiers.None);
+        EchoAndSubmit(control, MysqlRendered);
 
-            Assert.AreSequenceEqual(["uptime"], [.. history.Entries]);
-        }
-        finally
-        {
-            window.Close();
-        }
+        control.WriteTextInput("uptime");
+        EchoAndSubmit(control, "uptime");
+
+        Assert.AreSequenceEqual(["uptime"], [.. history.Entries]);
     });
 
-    private static (Window Window, TerminalTabView View) Show(TerminalTabViewModel tab)
+    private static TerminalTabView Show(WowUiTestSession ui, TerminalTabViewModel tab)
     {
-        var view = new TerminalTabView { DataContext = tab };
-        var window = new Window { Width = 800, Height = 480, Content = view };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, view);
+        var view = new TerminalTabView(tab);
+        ui.Mount(view);
+        XTestWire.PumpUi();
+        _ = ui.RenderFrame();
+        return view;
     }
 
     private static IShellStreamWrapper Shell(out List<byte> writes)

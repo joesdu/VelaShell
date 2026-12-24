@@ -28,17 +28,20 @@ namespace VelaShell.Tests.ViewModels;
 public class ShortcutCatalogTests
 {
     /// <summary>
-    /// <c>MainWindow.axaml</c> 里不许再写死 <c>KeyBinding</c>:全局键位一律进出厂表,
+    /// <c>MainWindow.wowui</c> 里不许再写死快捷键绑定:全局键位一律进出厂表,
     /// 由代码按当前键位表登记 —— 写死的那一条用户在设置里改不掉、解不了绑,#551 就又回来了。
     /// </summary>
     [TestMethod]
-    public void MainWindowAxaml_HasNoHardcodedKeyBindings()
+    public void MainWindowWowui_HasNoHardcodedKeyBindings()
     {
-        string axaml = File.ReadAllText(Path.Combine(SourceRoot(), "VelaShell", "Views", "MainWindow.axaml"));
+        string wowui = File.ReadAllText(Path.Combine(SourceRoot(), "VelaShell", "Views", "MainWindow.wowui"));
 
-        Assert.IsFalse(axaml.Contains("<KeyBinding", StringComparison.Ordinal),
-                       "MainWindow.axaml 里出现了写死的 KeyBinding。全局键位请加进 Services/ShortcutKeymap.cs 的 "
+        Assert.IsFalse(wowui.Contains("<KeyBinding", StringComparison.Ordinal),
+                       "MainWindow.wowui 里出现了写死的 KeyBinding。全局键位请加进 Services/ShortcutKeymap.cs 的 "
                        + "ShortcutBindings,再在 ShortcutCatalog 里用 Bound 引用它。");
+        Assert.IsFalse(wowui.Contains("onKeyDown", StringComparison.Ordinal),
+                       "MainWindow.wowui 里出现了写死的 onKeyDown。全局键位请加进 Services/ShortcutKeymap.cs 的 "
+                       + "ShortcutBindings,经 MainWindow.TryHandleWindowVirtualKeyDown 统一分发。");
     }
 
     /// <summary>

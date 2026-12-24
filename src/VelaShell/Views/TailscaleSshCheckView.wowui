@@ -1,0 +1,186 @@
+@namespace VelaShell.Views;
+@inherits VelaToolWindowComponent
+@stylekey "VelaTailscaleSshCheckView"
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TailscaleSshCheckView() {
+  return (
+    <div class="vela-ts-root" tabindex="0" onKeyDown={HandleKeyDown}>
+      <div class="vela-ts-header">
+        <div class="vela-ts-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-ts-header-icon">
+            <LucideIcon IconKey="Icon.shield" Size={15d} />
+          </div>
+          <text class="vela-ts-title">{TitleText}</text>
+        </div>
+        <button class="vela-ts-close" tabindex="-1" onClick={RequestCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-ts-scroll">
+        <div class="vela-ts-body">
+          @if (!string.IsNullOrEmpty(TargetText)) {
+            <text class="vela-ts-target">{TargetText}</text>
+          }
+          <text class="vela-ts-desc">{WaitingText}</text>
+          @if (!string.IsNullOrEmpty(DeadlineText)) {
+            <text class="vela-ts-desc">{DeadlineText}</text>
+          }
+          <ArcTextarea Value={VerificationUrlText}
+                       Rows={3}
+                       ReadOnly={true} />
+          <text class="vela-ts-warn">{DeviceWarningText}</text>
+          @if (!string.IsNullOrEmpty(ErrorMessageText)) {
+            <text class="vela-ts-error">{ErrorMessageText}</text>
+          }
+        </div>
+      </scroll-view>
+
+      <div class="vela-ts-footer">
+        <ArcButton Text={OpenBrowserLabel}
+                   Size={ArcControlSize.Medium}
+                   Variant={ArcButtonVariant.Primary}
+                   Icon={ArcIconName.ExternalLink}
+                   Disabled={IsCompleted}
+                   OnClick={HandleOpenBrowser} />
+        <ArcButton Text={CopyLinkLabel}
+                   Size={ArcControlSize.Medium}
+                   Variant={ArcButtonVariant.Outline}
+                   Icon={ArcIconName.Copy}
+                   Disabled={IsCompleted}
+                   OnClick={HandleCopyLink} />
+        <ArcButton Text={CancelLabel}
+                   Size={ArcControlSize.Medium}
+                   Variant={ArcButtonVariant.Outline}
+                   Disabled={IsCompleted}
+                   OnClick={RequestCancel} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-ts-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-ts-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-ts-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-ts-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-ts-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-ts-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-ts-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-ts-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.vela-ts-target {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.vela-ts-desc {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-ts-warn {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.Warning};
+}
+
+.vela-ts-error {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  color: {token.Danger};
+}
+
+.vela-ts-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

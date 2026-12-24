@@ -1,0 +1,683 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "TerminalTabView"
+@using System;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Core.Credentials;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component TerminalTabView(TerminalTabViewModel? ViewModel = null) {
+  return (
+    <div ref={_rootNode}
+         class="vela-tt-root"
+         tabindex="0"
+         onPointerDown={HandleRootPointerDown}
+         onKeyDown={HandleRootKeyDown}
+         onTextInput={HandleRootTextInput}>
+      @if (IsInSyncChannel) {
+        <div class="vela-tt-sync-bar">
+          <div class="vela-tt-sync-left">
+            <div class="vela-tt-sync-dot" style:background={SyncChannelBrush} />
+            <text class="vela-tt-sync-text">{SyncBannerPrefix}</text>
+            <text class="vela-tt-sync-letter" style:color={SyncChannelBrush}>{SyncChannelLetter}</text>
+            <text class="vela-tt-sync-text">{SyncBannerSuffix}</text>
+            @if (IsSyncPaused) {
+              <text class="vela-tt-sync-paused">{SyncPausedText}</text>
+            }
+          </div>
+          <div class="vela-tt-sync-actions">
+            <ArcButton Text={ChannelManagerText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleOpenChannelManagerClick} />
+            <ArcButton Text={IsSyncPaused ? SyncResumeText : SyncPauseText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleToggleSyncPauseClick} />
+            <ArcButton Text={SyncLeaveText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleLeaveSyncChannelClick} />
+            <ArcButton Text={SyncCloseText}
+                       Variant={ArcButtonVariant.Outline}
+                       Size={ArcControlSize.Small}
+                       OnClick={HandleCloseSyncChannelClick} />
+            <ArcTooltip Text={SyncLeaveText} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-tt-icon-btn" tabindex="0" onClick={HandleLeaveSyncChannelClick}>
+                <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+              </button>
+            </ArcTooltip>
+          </div>
+        </div>
+      }
+
+      <div class="vela-tt-stage">
+        <div ref={_terminalHostNode}
+             class="vela-tt-terminal-host"
+             onPointerDown={HandleTerminalHostPointerDown} />
+
+        <div class="vela-tt-menu-anchor">
+          <ArcContextMenu Items={GutterMenuItems}
+                          Open={GutterMenuOpen}
+                          AnchorX={GutterMenuX}
+                          AnchorY={GutterMenuY}
+                          OnOpenChange={HandleGutterMenuOpenChange} />
+        </div>
+
+        @if (!string.IsNullOrEmpty(AutoResponseNotice)) {
+          <div class="vela-tt-auto-notice">
+            <LucideIcon IconKey="Icon.zap" Size={12} Foreground={AccentColor} />
+            <text class="vela-tt-auto-notice-text">{AutoResponseNotice}</text>
+          </div>
+        }
+
+        @if (PasswordPopupOpen) {
+          <div class="vela-tt-popup vela-tt-password-popup"
+               style:left={PasswordPopupX}
+               style:top={PasswordPopupY}>
+            <text class="vela-tt-popup-warn">{PasswordWarningText}</text>
+            @if (!string.IsNullOrEmpty(PasswordStatusText)) {
+              <text class="vela-tt-popup-warn">{PasswordStatusText}</text>
+            }
+            @if (PasswordItems.Count > 0) {
+              <ArcScrollArea MaxHeightPx={220f}>
+                <div class="vela-tt-popup-list">
+                  @for (var cred in PasswordItems; key: cred.Id) {
+                    <div class="vela-tt-popup-item"
+                         class:vela-tt-popup-item-selected={IsPasswordHighlighted(cred.Id)}
+                         onPointerDown={(e) => HandlePasswordItemClick(cred, e)}>
+                      <text class="vela-tt-cred-name">{cred.Name}</text>
+                      <text class="vela-tt-cred-user">{cred.Username}</text>
+                    </div>
+                  }
+                </div>
+              </ArcScrollArea>
+            }
+          </div>
+        }
+
+        @if (SuggestPopupOpen) {
+          <div class="vela-tt-popup vela-tt-suggest-popup"
+               style:left={SuggestPopupX}
+               style:top={SuggestPopupY}>
+            <ArcScrollArea MaxHeightPx={240f}>
+              <div class="vela-tt-popup-list">
+                @for (var item in SuggestionRows; key: item.Index) {
+                  <div class="vela-tt-popup-item"
+                       class:vela-tt-popup-item-selected={item.Index == SuggestSelectedIndex}
+                       onPointerDown={(e) => HandleSuggestItemClick(item.Index, e)}>
+                    <div class="vela-tt-suggest-main">
+                      <text class="vela-tt-suggest-cmd">{item.Suggestion.DisplayText}</text>
+                      @if (!string.IsNullOrEmpty(item.Suggestion.Detail)) {
+                        <text class="vela-tt-suggest-detail">{item.Suggestion.Detail}</text>
+                      }
+                    </div>
+                    <div class="vela-tt-suggest-badge">
+                      <text class="vela-tt-suggest-source">{item.Suggestion.Source}</text>
+                    </div>
+                  </div>
+                }
+              </div>
+            </ArcScrollArea>
+          </div>
+        }
+
+        @if (ScrollBarVisible) {
+          <div ref={_scrollTrackNode}
+               class="vela-tt-scrollbar"
+               style:width={ScrollBarWidthPx}
+               onPointerDown={HandleScrollTrackPointerDown}
+               onPointerMove={HandleScrollTrackPointerMove}
+               onPointerUp={HandleScrollTrackPointerUp}
+               onPointerCancel={HandleScrollTrackPointerUp}>
+            <div class="vela-tt-scroll-thumb"
+                 style:top={ScrollThumbTopPx}
+                 style:height={ScrollThumbHeightPx} />
+          </div>
+        }
+
+        @if (ShowConnectingOverlay) {
+          <div class="vela-tt-scrim">
+            <div class="vela-tt-overlay-card">
+              <div class="vela-tt-icon-circle">
+                <CircularProgressRing Size={24} StrokeThickness={2.5} IsIndeterminate={true} />
+              </div>
+              <text class="vela-tt-overlay-title">{ConnectingOverlayTitle}</text>
+              <text class="vela-tt-overlay-sub">{ConnectingDetailText}</text>
+              <ArcButton Text={CloseTabText}
+                         Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         OnClick={HandleCloseTabClick} />
+            </div>
+          </div>
+        }
+
+        @if (ShowDisconnectedOverlay) {
+          <div class="vela-tt-scrim">
+            <div class="vela-tt-overlay-card" class:vela-tt-overlay-error={HasConnectionError}>
+              <div class="vela-tt-icon-circle vela-tt-icon-error">
+                <LucideIcon IconKey="Icon.wifi-off" Size={22} Foreground={ErrorColor} />
+              </div>
+              <text class="vela-tt-overlay-title">{DisconnectOverlayTitle}</text>
+
+              @if (!string.IsNullOrEmpty(DisconnectOverlayDetail)) {
+                <div class="vela-tt-detail-box" class:vela-tt-detail-error={HasConnectionError}>
+                  <ArcScrollArea MaxHeightPx={200f}>
+                    <text class="vela-tt-detail-text">{DisconnectOverlayDetail}</text>
+                  </ArcScrollArea>
+                </div>
+              }
+
+              @if (HasConnectionError) {
+                <ArcTooltip Text={CopyErrorTip} Placement={OverlayPlacement.Top}>
+                  <ArcButton Text={ErrorCopied ? ErrorCopiedText : CopyText}
+                             Variant={ArcButtonVariant.Outline}
+                             Size={ArcControlSize.Small}
+                             Icon={ErrorCopied ? ArcIconName.CircleCheck : ArcIconName.Copy}
+                             OnClick={HandleCopyErrorClick} />
+                </ArcTooltip>
+              }
+
+              @if (HasAlgorithmRemedy) {
+                <ArcTooltip Text={AlgorithmRemedyTip} Placement={OverlayPlacement.Bottom}>
+                  <ArcButton Text={AlgoFixText}
+                             Variant={ArcButtonVariant.Outline}
+                             Size={ArcControlSize.Small}
+                             Icon={ArcIconName.TriangleAlert}
+                             OnClick={HandleAllowAlgorithmsClick} />
+                </ArcTooltip>
+              }
+
+              <div class="vela-tt-overlay-actions">
+                <ArcButton Text={ReconnectText}
+                           Variant={ArcButtonVariant.Primary}
+                           Size={ArcControlSize.Small}
+                           Pill={true}
+                           Icon={ArcIconName.RefreshCw}
+                           OnClick={HandleReconnectClick} />
+                <ArcButton Text={DismissOverlayText}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleDismissOverlayClick} />
+                <ArcButton Text={CloseTabText}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={HandleCloseTabClick} />
+              </div>
+
+              <text class="vela-tt-overlay-hint">{DisconnectKeyHint}</text>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (SearchBarVisible) {
+        <div class="vela-tt-searchbar">
+          <LucideIcon IconKey="Icon.search" Size={12} Foreground={TertiaryColor} />
+          <div ref={_searchInputWrapNode} class="vela-tt-search-input" onKeyDown={HandleSearchBoxKeyDown}>
+            <ArcInput Value={SearchQuery}
+                      Placeholder={SearchPlaceholder}
+                      Size={ArcControlSize.Small}
+                      OnChange={HandleSearchQueryChange}
+                      OnSubmit={HandleSearchSubmit} />
+          </div>
+
+          <div class="vela-tt-search-opts">
+            <ArcTooltip Text={SearchMatchCaseTip} Placement={OverlayPlacement.Top}>
+              <button class="vela-tt-search-opt"
+                      class:vela-tt-search-opt-active={SearchMatchCase}
+                      tabindex="0"
+                      onClick={HandleToggleMatchCase}>
+                <text class="vela-tt-search-opt-text">Aa</text>
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={SearchWholeWordTip} Placement={OverlayPlacement.Top}>
+              <button class="vela-tt-search-opt"
+                      class:vela-tt-search-opt-active={SearchWholeWord}
+                      tabindex="0"
+                      onClick={HandleToggleWholeWord}>
+                <text class="vela-tt-search-opt-text">ab</text>
+              </button>
+            </ArcTooltip>
+            <ArcTooltip Text={SearchRegexTip} Placement={OverlayPlacement.Top}>
+              <button class="vela-tt-search-opt"
+                      class:vela-tt-search-opt-active={SearchUseRegex}
+                      tabindex="0"
+                      onClick={HandleToggleUseRegex}>
+                <text class="vela-tt-search-opt-text">.*</text>
+              </button>
+            </ArcTooltip>
+          </div>
+
+          @if (!string.IsNullOrEmpty(SearchCountText)) {
+            <text class="vela-tt-search-count" class:vela-tt-search-count-warn={SearchCountError}>{SearchCountText}</text>
+          }
+          @if (!string.IsNullOrEmpty(SearchWrapNoticeText)) {
+            <text class="vela-tt-search-wrap">{SearchWrapNoticeText}</text>
+          }
+
+          <ArcTooltip Text={SearchPrevTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-tt-icon-btn" tabindex="0" onClick={HandleSearchPrevClick}>
+              <LucideIcon IconKey="Icon.chevron-up" Size={12} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={SearchNextTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-tt-icon-btn" tabindex="0" onClick={HandleSearchNextClick}>
+              <LucideIcon IconKey="Icon.chevron-down" Size={12} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+          <ArcTooltip Text={SearchCloseTip} Placement={OverlayPlacement.Top}>
+            <button class="vela-tt-icon-btn" tabindex="0" onClick={HandleSearchCloseClick}>
+              <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
+            </button>
+          </ArcTooltip>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-tt-root {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.vela-tt-sync-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+  flex-shrink: 0;
+}
+
+.vela-tt-sync-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-tt-sync-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.vela-tt-sync-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+}
+
+.vela-tt-sync-letter {
+  font-size: 11px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-tt-sync-paused {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-tt-sync-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.vela-tt-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-tt-terminal-host {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.vela-tt-menu-anchor {
+  position: absolute;
+  width: 0px;
+  height: 0px;
+}
+
+.vela-tt-auto-notice {
+  position: absolute;
+  top: 8px;
+  align-self: center;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusSM};
+  z-index: 20;
+}
+
+.vela-tt-auto-notice-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+}
+
+.vela-tt-popup {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  z-index: 30;
+}
+
+.vela-tt-password-popup {
+  min-width: 260px;
+  max-width: 420px;
+  gap: 4px;
+}
+
+.vela-tt-suggest-popup {
+  min-width: 320px;
+  max-width: 560px;
+}
+
+.vela-tt-popup-warn {
+  color: {token.Warning};
+  font-size: 10px;
+  padding: 4px 6px;
+}
+
+.vela-tt-popup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.vela-tt-popup-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: {token.RadiusSM};
+  border-width: 0px 0px 0px 2px;
+  border-color: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-tt-popup-item-selected {
+  background: {token.AccentSubtle};
+  border-color: {token.Accent};
+}
+
+.vela-tt-cred-name {
+  color: {token.Foreground};
+  font-size: 12px;
+}
+
+.vela-tt-cred-user {
+  color: {token.TextSecondary};
+  font-size: 11px;
+}
+
+.vela-tt-suggest-main {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-grow: 1;
+  min-width: 0px;
+  overflow: hidden;
+}
+
+.vela-tt-suggest-cmd {
+  color: {token.Foreground};
+  font-size: 12px;
+}
+
+.vela-tt-suggest-detail {
+  color: {token.TextSecondary};
+  font-size: 11px;
+}
+
+.vela-tt-suggest-badge {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: {token.SurfaceMuted};
+  flex-shrink: 0;
+}
+
+.vela-tt-suggest-source {
+  color: {token.TextSecondary};
+  font-size: 10px;
+}
+
+.vela-tt-scrollbar {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  bottom: 4px;
+  width: 10px;
+  z-index: 15;
+}
+
+.vela-tt-scroll-thumb {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border-radius: 3px;
+  background: {token.Border};
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+    background: {token.TextMuted};
+  }
+}
+
+.vela-tt-scrim {
+  position: absolute;
+  inset: 0px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: {token.Surface};
+  opacity: 0.92;
+  z-index: 40;
+}
+
+.vela-tt-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 340px;
+  max-width: 560px;
+  padding: 24px 32px;
+  background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-tt-overlay-error {
+  border-color: {token.Danger};
+}
+
+.vela-tt-icon-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: {token.AccentSubtle};
+}
+
+.vela-tt-icon-error {
+  background: {token.DangerSubtle};
+}
+
+.vela-tt-overlay-title {
+  color: {token.Foreground};
+  font-size: 16px;
+  font-weight: {token.WeightSemibold};
+}
+
+.vela-tt-overlay-sub {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-tt-detail-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 496px;
+  padding: 10px 12px;
+  border-radius: {token.RadiusControl};
+  background: {token.SurfaceMuted};
+  border-width: 1px;
+  border-color: {token.BorderSubtle};
+}
+
+.vela-tt-detail-error {
+  border-color: {token.Danger};
+}
+
+.vela-tt-detail-text {
+  color: {token.TextSecondary};
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.vela-tt-overlay-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.vela-tt-overlay-hint {
+  color: {token.TextMuted};
+  font-size: 11px;
+}
+
+.vela-tt-searchbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.BorderSubtle};
+  flex-shrink: 0;
+}
+
+.vela-tt-search-input {
+  display: flex;
+  flex-grow: 1;
+  min-width: 140px;
+  max-width: 520px;
+}
+
+.vela-tt-search-opts {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.vela-tt-search-opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0px 5px;
+  border-radius: 3px;
+  border-width: 1px;
+  border-color: transparent;
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
+.vela-tt-search-opt-active {
+  background: {token.AccentSubtle};
+  border-color: {token.Accent};
+}
+
+.vela-tt-search-opt-text {
+  color: {token.TextSecondary};
+  font-size: 10px;
+}
+
+.vela-tt-search-count {
+  color: {token.TextMuted};
+  font-size: 10px;
+}
+
+.vela-tt-search-count-warn {
+  color: {token.Warning};
+}
+
+.vela-tt-search-wrap {
+  color: {token.Accent};
+  font-size: 10px;
+}
+
+.vela-tt-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  background: transparent;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+</style>

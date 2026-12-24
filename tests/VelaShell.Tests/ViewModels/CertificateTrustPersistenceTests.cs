@@ -1,4 +1,3 @@
-using Avalonia.Headless;
 using NSubstitute;
 using VelaShell.Core.Ftp;
 using VelaShell.Core.Models;
@@ -25,11 +24,6 @@ public sealed class CertificateTrustPersistenceTests
     private string _directory = null!;
     private SonnetDbEngine _engine = null!;
     private SonnetDbSessionRepository _repository = null!;
-
-    /// <summary>连接链路途中会碰 <c>Dispatcher.UIThread</c>,先把 headless 会话起起来(同 FtpConnectionFlowTests)。</summary>
-    [ClassInitialize]
-    public static void Init(TestContext _) =>
-        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(CertificateTrustPersistenceTests).Assembly);
 
     [TestInitialize]
     public void Setup()

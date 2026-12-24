@@ -1,0 +1,217 @@
+@namespace VelaShell.Views;
+@inherits VelaDialogComponent<IReadOnlyList<string>>
+@stylekey "SettingsTransferView"
+@using System.Collections.Generic;
+@using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
+@using VelaShell.Services;
+@using VelaShell.ViewModels;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SettingsTransferView(
+  SettingsTransferViewModel? ViewModel = null
+) {
+  return (
+    <div class="vela-st-root" tabindex="-1" onKeyDown={HandleKeyDown}>
+      <div class="vela-st-header">
+        <div class="vela-st-header-drag" onPointerDown={BeginHeaderDrag}>
+          <div class="vela-st-header-icon">
+            <LucideIcon IconKey={ModeIconKey} Size={15d} />
+          </div>
+          <text class="vela-st-title">{TitleText}</text>
+        </div>
+        <button class="vela-st-close" tabindex="-1" onClick={HandleCancel}>
+          <LucideIcon IconKey="Icon.x" Size={13d} />
+        </button>
+      </div>
+
+      <scroll-view class="vela-st-scroll">
+        <div class="vela-st-body">
+          <text class="vela-st-hint">{SummaryText}</text>
+
+          <div class="vela-st-list">
+            @for (var item in CategoryItems; key: item.Index) {
+              <div class="vela-st-item">
+                <div class="vela-st-item-row">
+                  <ArcCheckbox Checked={item.IsChecked}
+                               Label={item.Label}
+                               Size={ArcControlSize.Small}
+                               OnChange={(bool val) => HandleItemToggle(item.Index, val)} />
+                  @if (item.IsSensitive) {
+                    <div class="vela-st-sensitive-tag">
+                      <text class="vela-st-sensitive-text">{Loc("SetTransfer_SensitiveTag")}</text>
+                    </div>
+                  }
+                </div>
+                @if (item.ShowWarning) {
+                  <text class="vela-st-warning">{item.Warning}</text>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </scroll-view>
+
+      <div class="vela-st-footer">
+        <ArcButton Text={Loc("Cancel")}
+                   Variant={ArcButtonVariant.Outline}
+                   Size={ArcControlSize.Medium}
+                   OnClick={HandleCancel} />
+        <ArcButton Text={ConfirmText}
+                   Variant={ArcButtonVariant.Primary}
+                   Size={ArcControlSize.Medium}
+                   Icon={ConfirmIconName}
+                   Disabled={!CanConfirm}
+                   OnClick={HandleConfirm} />
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-st-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: {token.SurfaceRaised};
+  color: {token.Foreground};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.vela-st-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 48px;
+  padding: 0px 20px;
+  gap: 8px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+
+.vela-st-header-drag {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-grow: 1;
+  height: 100%;
+  min-width: 0px;
+}
+
+.vela-st-header-icon {
+  display: flex;
+  align-items: center;
+  color: {token.Accent};
+  flex-shrink: 0;
+}
+
+.vela-st-title {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.vela-st-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: {token.RadiusControl};
+  background: transparent;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
+}
+
+.vela-st-scroll {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+.vela-st-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.vela-st-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+}
+
+.vela-st-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  gap: 10px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusPanel};
+}
+
+.vela-st-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vela-st-item-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vela-st-sensitive-tag {
+  display: flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-width: 1px;
+  border-color: {token.Warning};
+  border-radius: {token.RadiusXS};
+}
+
+.vela-st-sensitive-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Warning};
+}
+
+.vela-st-warning {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Warning};
+  padding: 0px 0px 0px 24px;
+}
+
+.vela-st-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  gap: 8px;
+  padding: 0px 20px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  flex-shrink: 0;
+}
+</style>

@@ -57,13 +57,13 @@ public class MainWindowViewModelTests
     /// 消息中心带参数的动作:「重新上传」交给草稿重传那一套、结果用浮层说清楚(草稿已不在 → 警示,配置已删 → 错误);
     /// 不认识的 id 不执行(面板据此不收起,也不会拿同名的无参命令顶上)。
     /// 跑在 headless UI 线程上:正式程序里这一路就在 UI 线程上(浮层的计时器绑在 UI 调度器上),
-    /// 放在线程池上跑会让 <c>Dispatcher.UIThread</c> 绑到一条不泵消息的线程上,拖累后面靠 Post 投浮层的用例。
+    /// 保证 <c>VelaUiDispatcher</c> 指向当前测试会话并泵送投递的浮层更新。
     /// </summary>
     [TestMethod]
     [TestCategory("UI")]
     [TestCategory("ExternalEdit")]
     public Task ParameterizedNotificationCommands_RouteTheDraftReupload_AndReportTheOutcome() =>
-        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(typeof(MainWindowViewModelTests).Assembly).RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
     {
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"vela-mw-reupload-{Guid.NewGuid():N}")).FullName;
         try
@@ -265,7 +265,7 @@ public class MainWindowViewModelTests
 
     [TestMethod]
     public Task RefreshSessionTree_RenamesMatchingTabsAcrossGroupsWithoutChangingTheLiveConnection() =>
-        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(GetType().Assembly).RunOnUiAsync(async () =>
+        ViewModelUiHost.RunOnUiAsync(async () =>
         {
             var repository = Substitute.For<ISessionRepository>();
             var live = new SessionProfile { Name = "edge", Host = "original.example" };
@@ -307,7 +307,7 @@ public class MainWindowViewModelTests
     [TestMethod]
     [TestCategory("SyncInput")]
     public Task ChannelManager_GroupSelectsMatchingOpenInstances_NotSavedProfilesOrHiddenTabs() =>
-        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(GetType().Assembly).RunOnUiAsync(() =>
+        ViewModelUiHost.RunOnUiAsync(() =>
         {
             var host = new MainWindowViewModel();
             SessionTreeViewModel tree = host.Sidebar.SessionTree = new(Substitute.For<ISessionRepository>());
@@ -347,7 +347,7 @@ public class MainWindowViewModelTests
     [TestMethod]
     [TestCategory("SyncInput")]
     public Task ChannelManager_OfflineAndRemovedMembers_AreNotBroadcastTargets() =>
-        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(GetType().Assembly).RunOnUiAsync(() =>
+        ViewModelUiHost.RunOnUiAsync(() =>
         {
             var host = new MainWindowViewModel();
             var offline = new TerminalTabViewModel(FakeTerminal.Emulator()) { Title = "offline" };

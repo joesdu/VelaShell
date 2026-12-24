@@ -1,0 +1,406 @@
+using NSubstitute;
+using VelaShell.Controls.Themes;
+using VelaShell.Core.Localization;
+using VelaShell.Core.Models;
+using VelaShell.Core.Services;
+using VelaShell.Docking;
+using VelaShell.Docking.Model;
+using VelaShell.Core.Data;
+using VelaShell.Localization;
+using VelaShell.Services;
+using VelaShell.Terminal.Rendering;
+using VelaShell.Tests.TestSupport;
+using VelaShell.ViewModels;
+using VelaShell.Views;
+using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Platform.Abstractions;
+using WowUI.Rendering.Abstractions;
+using WowUI.Style;
+using InputModifiers = WowUI.Core.KeyModifiers;
+
+namespace VelaShell.Tests.Views;
+
+/// <summary>
+/// 主窗口（WowUI + ArcDesign）无头渲染与核心交互回归：首帧节点与绘制指令、12 套内置主题切换、
+/// 界面字号阶梯缩放、侧边栏/状态栏/锁屏可见性以及窗口级快捷键路由。
+/// </summary>
+[TestClass]
+[TestCategory("WowUI")]
+[TestCategory("MainWindow")]
+public sealed class MainWindowWowUiTests
+{
+    [TestMethod]
+    public void MainWindow_InitialHeadlessRender_ProducesNodesAndDrawCommands() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+
+        FrameMetrics frame = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
+        Assert.IsFalse(window.RootNode.IsNone, "MainWindow 必须生成有效根节点。");
+        Assert.IsTrue(session.Arena.IsAlive(window.RootNode));
+        Assert.IsGreaterThan(0, frame.ActiveNodes, "首帧应包含活跃 UI 节点。");
+        Assert.IsGreaterThan(0, frame.DrawCommands, "首帧应产出非空绘制指令。");
+        Assert.IsNotNull(window.SidebarVm);
+        Assert.IsNotNull(window.StatusBarVm);
+    });
+
+    [TestMethod]
+    public void LaunchActions_StaySideBySide_AndTrackDefaultShell() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel
+        {
+            LocalShells = [new LocalShellInfo("bash", "Bash", "bash"), new LocalShellInfo("pwsh", "PowerShell", "pwsh")],
+        };
+        vm.StatusMetrics.Dispose();
+        var main = session.Mount(new MainWindow(vm, session.Session));
+        var arena = session.Arena;
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        var remote = FindFirstByClass(arena, main.RootNode, CssAtomRegistry.Intern("launch-new"));
+        var local = FindFirstByClass(arena, main.RootNode, CssAtomRegistry.Intern("launch-default"));
+        Assert.IsFalse(remote.IsNone || local.IsNone);
+        LayoutRect left = arena.GetBoxModel(remote).BorderBox, right = arena.GetBoxModel(local).BorderBox;
+        Assert.AreEqual(left.Y, right.Y, 1f);
+        Assert.IsTrue(left.Width > 0 && left.X + left.Width < right.X && right.Width > 0);
+        string previous = vm.EmptyWorkspace.OpenDefaultShellLabel;
+        vm.EmptyWorkspace.ApplyDefaultShell("pwsh");
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        Assert.AreNotEqual(previous, vm.EmptyWorkspace.OpenDefaultShellLabel);
+        Assert.IsFalse(FindFirstButtonWithText(arena, main.RootNode, vm.EmptyWorkspace.OpenDefaultShellLabel).IsNone);
+        Assert.IsTrue(FindFirstButtonWithText(arena, main.RootNode, previous).IsNone);
+    });
+
+    [TestMethod]
+    public void SwitchingAllTwelveThemes_UpdatesVelaThemeStateAndArcConfigProvider() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+
+        UiTheme[] allThemes = UiThemeCatalog.All;
+        Assert.HasCount(12, allThemes, "UiThemeCatalog 应包含全部 12 套内置主题。");
+
+        foreach (UiTheme theme in allThemes)
+        {
+            VelaArcTheme applied = session.ThemeState.ApplyTheme(theme);
+            if (session.ThemeState.ArcProvider is null)
+            {
+                applied.ApplyTo(session.ArcConfig);
+            }
+
+            FrameMetrics frame = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
+            VelaThemeTokens activeTokens = session.ThemeState.Tokens.Peek();
+
+            Assert.AreEqual(theme.Id, activeTokens.ThemeId, $"主题 '{theme.Id}' 应写入 VelaThemeState。");
+            Assert.AreEqual(theme.IsDark, activeTokens.IsDark);
+            ArcAppearance expectedAppearance = theme.IsDark ? ArcAppearance.Dark : ArcAppearance.Light;
+            Assert.AreEqual(expectedAppearance, session.ArcConfig.CurrentConfig.Appearance,
+                $"主题 '{theme.Id}' 应同步更新 ArcConfigProvider 明暗外观。");
+            Assert.AreEqual(activeTokens.Accent, session.ArcConfig.CurrentConfig.CustomAccentSeed,
+                $"主题 '{theme.Id}' 应同步更新 ArcConfigProvider 强调色种子。");
+            Assert.IsGreaterThan(0, frame.ActiveNodes, $"切换到主题 '{theme.Id}' 后渲染应成功。");
+            Assert.IsGreaterThan(0, frame.DrawCommands, $"切换到主题 '{theme.Id}' 后应生成绘制指令。");
+        }
+    });
+
+    [TestMethod]
+    public void ApplyUiFontTokens_ScalesThemeStateFontLadderAndClampsBounds() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+
+        MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 16, UiFont = "Inter" });
+        Assert.AreEqual(16f, session.ThemeState.UiFontSize.Peek());
+        Assert.AreEqual(16f, session.ThemeState.FontSize13);
+        Assert.AreEqual(MathF.Round(12f * (16f / 13f)), session.ThemeState.FontSize12);
+        Assert.AreEqual(VelaEmbeddedFonts.DefaultUiFontStack, session.ThemeState.UiFontFamily.Peek());
+        Assert.IsGreaterThan(0, WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode).DrawCommands);
+
+        // 自定义字体族与上下界钳制（[9, 24]）。
+        MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 4, UiFont = "Cascadia Code" });
+        Assert.AreEqual(9f, session.ThemeState.UiFontSize.Peek());
+        Assert.StartsWith("Cascadia Code", session.ThemeState.UiFontFamily.Peek());
+
+        MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 99, UiFont = "" });
+        Assert.AreEqual(24f, session.ThemeState.UiFontSize.Peek());
+        Assert.AreEqual(VelaEmbeddedFonts.DefaultUiFontStack, session.ThemeState.UiFontFamily.Peek());
+        Assert.IsGreaterThan(0, WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode).DrawCommands);
+    });
+
+    [TestMethod]
+    public void SidebarStatusBarAndLockScreenVisibility_UpdateWindowLayoutState() => HeadlessUi.RunOnUi(session =>
+    {
+        IMasterPasswordService masterPassword = Substitute.For<IMasterPasswordService>();
+        var vm = new MainWindowViewModel(masterPassword: masterPassword);
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+
+        // 侧边栏折叠/展开与右侧停靠。
+        Assert.IsFalse(window.IsSidebarCollapsed);
+        float expandedWidth = window.SidebarWidthPx;
+        Assert.IsGreaterThan(40f, expandedWidth);
+
+        vm.ToggleSidebar();
+        _ = session.RenderFrame();
+        Assert.IsTrue(window.IsSidebarCollapsed);
+        Assert.AreEqual(40f, window.SidebarWidthPx);
+
+        vm.ToggleSidebar();
+        _ = session.RenderFrame();
+        Assert.IsFalse(window.IsSidebarCollapsed);
+        Assert.AreEqual(expandedWidth, window.SidebarWidthPx);
+
+        window.ApplyStartupAppearance(new AppSettings
+        {
+            Appearance = new AppearanceOptions { SidebarPosition = "right", UiFontSize = 13 }
+        });
+        _ = session.RenderFrame();
+        Assert.IsTrue(window.SidebarOnRight);
+
+        // 状态栏绑定存在且可见。
+        Assert.AreSame(vm.StatusBar, window.StatusBarVm);
+
+        // 锁屏激活后隐藏主内容并屏蔽常规窗口快捷键。
+        vm.BeginProvisionalLockScreen();
+        _ = session.RenderFrame();
+        Assert.IsTrue(window.IsLockScreenVisible);
+        Assert.AreEqual(0f, window.ContentOpacity);
+        Assert.IsFalse(window.TryHandleWindowVirtualKeyDown(VirtualKey.P, InputModifiers.Control),
+            "锁屏状态下不应响应常规窗口快捷键。");
+        Assert.IsFalse(vm.CommandPalette.IsOpen);
+
+        vm.CompleteLockScreen(unlocked: true);
+        _ = session.RenderFrame();
+        Assert.IsFalse(window.IsLockScreenVisible);
+        Assert.AreEqual(1f, window.ContentOpacity);
+    });
+
+    [TestMethod]
+    public void WindowShortcutRouting_HandlesGlobalShortcutsPaneFocusAndBlocksDuringRename() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+
+        // Ctrl+B 切换侧边栏折叠状态。
+        bool collapsedBefore = vm.Sidebar.IsCollapsed;
+        bool handledSidebar = window.TryHandleWindowVirtualKeyDown(VirtualKey.B, InputModifiers.Control);
+        Assert.IsTrue(handledSidebar, "Ctrl+B 应路由到侧边栏切换快捷键。");
+        Assert.AreNotEqual(collapsedBefore, vm.Sidebar.IsCollapsed);
+
+        // Ctrl+P 打开命令面板。
+        Assert.IsFalse(vm.CommandPalette.IsOpen);
+        bool handledPalette = window.TryHandleWindowVirtualKeyDown(VirtualKey.P, InputModifiers.Control);
+        Assert.IsTrue(handledPalette, "Ctrl+P 应打开命令面板。");
+        Assert.IsTrue(vm.CommandPalette.IsOpen);
+        vm.CommandPalette.Close();
+
+        // 多窗格下 Alt+Right / Alt+Left 应在分屏间移焦。
+        var docA = new TerminalDocument(new TerminalTabViewModel(new VelaTerminalControl()) { Title = "Tab A" });
+        var docB = new TerminalDocument(new TerminalTabViewModel(new VelaTerminalControl()) { Title = "Tab B" });
+        vm.Layout.AddDocument(docA);
+        vm.Layout.AddDocument(docB);
+        vm.Layout.SplitDocument(docB, DockOrientation.Horizontal);
+        vm.Layout.ActivateDocument(docA);
+        _ = session.RenderFrame();
+
+        Assert.IsTrue(vm.Layout.HasMultipleGroups);
+        bool movedRight = window.TryHandleWindowVirtualKeyDown(VirtualKey.Right, InputModifiers.Alt);
+        Assert.IsTrue(movedRight, "多窗格下 Alt+Right 应由主窗口拦截移焦。");
+        Assert.AreSame(docB, vm.Layout.ActiveDocument);
+
+        // 重命名标签期间不截走窗口快捷键。
+        var renamerToken = new object();
+        vm.Layout.SetRenamingTab(renamerToken, true);
+        try
+        {
+            Assert.IsFalse(window.TryHandleWindowVirtualKeyDown(VirtualKey.P, InputModifiers.Control),
+                "标签重命名期间应放行按键给输入框。");
+            Assert.IsFalse(vm.CommandPalette.IsOpen);
+        }
+        finally
+        {
+            vm.Layout.SetRenamingTab(renamerToken, false);
+        }
+    });
+
+    [TestMethod]
+    public void MainWindow_HitTestAndPointerClicks_ReachTitleBarCloseDragAndWorkspaceButtons() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow(vm, session.Session);
+        session.Mount(window);
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
+
+        NodeArena arena = session.Arena;
+        NodeId root = session.Session.Context.Root;
+
+        // 1. 绝不存在覆盖全窗的透明缩放容器拦截点击。
+        ushort clsClose = CssAtomRegistry.Intern("vela-tb-caption-close");
+        ushort clsDragSpacer = CssAtomRegistry.Intern("vela-tb-drag-spacer");
+        ushort clsAction = CssAtomRegistry.Intern("vela-tb-action");
+
+        NodeId closeBtn = FindFirstByClass(arena, window.RootNode, clsClose);
+        NodeId dragSpacer = FindFirstByClass(arena, window.RootNode, clsDragSpacer);
+        List<NodeId> titleActions = FindAllByClass(arena, window.RootNode, clsAction);
+        NodeId primaryArcBtn = FindFirstButtonWithText(arena, window.RootNode, LocalizedStrings.Instance["Dock_NewRemoteConnection"]);
+
+        Assert.IsFalse(closeBtn.IsNone, "应找到标题栏关闭按钮。");
+        Assert.IsFalse(dragSpacer.IsNone, "应找到标题栏空白拖动区。");
+        Assert.IsNotEmpty(titleActions, "应找到标题栏工具按钮。");
+        Assert.IsFalse(primaryArcBtn.IsNone, "应找到空工作区「新建远程连接」按钮。");
+
+        // 2. 验证每个目标的中心点 HitTest 真正命中目标自身或其子节点（绝非遮罩层）。
+        LayoutRect closeRect = arena.GetBoxModel(closeBtn).BorderBox;
+        LayoutRect dragRect = arena.GetBoxModel(dragSpacer).BorderBox;
+        LayoutRect primaryRect = arena.GetBoxModel(primaryArcBtn).BorderBox;
+
+        Assert.IsGreaterThan(0f, closeRect.Width);
+        Assert.IsGreaterThan(0f, dragRect.Width);
+        Assert.IsGreaterThan(0f, primaryRect.Width);
+
+        NodeId hitClose = session.Session.Context.Layout.HitTest(arena, root, closeRect.X + (closeRect.Width * 0.5f), closeRect.Y + (closeRect.Height * 0.5f));
+        NodeId hitDrag = session.Session.Context.Layout.HitTest(arena, root, dragRect.X + (dragRect.Width * 0.5f), dragRect.Y + (dragRect.Height * 0.5f));
+        NodeId hitPrimary = session.Session.Context.Layout.HitTest(arena, root, primaryRect.X + (primaryRect.Width * 0.5f), primaryRect.Y + (primaryRect.Height * 0.5f));
+
+        Assert.IsTrue(IsDescendantOrSelf(arena, hitClose, closeBtn), $"关闭按钮中心点被其他节点遮挡: hit={hitClose}");
+        Assert.IsTrue(IsDescendantOrSelf(arena, hitDrag, dragSpacer), $"标题栏拖动区中心点被其他节点遮挡: hit={hitDrag}");
+        Assert.IsTrue(IsDescendantOrSelf(arena, hitPrimary, primaryArcBtn), $"空工作区主按钮中心点被其他节点遮挡: hit={hitPrimary}");
+
+        // 3. 真实模拟点击关闭按钮：应以 WindowCloseReason.User 触发窗口关闭链路。
+        WindowCloseReason? capturedReason = null;
+        session.Session.Closing += e =>
+        {
+            capturedReason = e.Reason;
+            e.Cancel = true;
+        };
+        float closeX = closeRect.X + (closeRect.Width * 0.5f);
+        float closeY = closeRect.Y + (closeRect.Height * 0.5f);
+        session.Session.Input.OnPointerDown(closeX, closeY);
+        session.Session.Input.OnPointerUp(closeX, closeY);
+        Assert.AreEqual(WindowCloseReason.User, capturedReason, "点击标题栏关闭按钮应触发用户关闭事件。");
+
+        // 4. 真实模拟点击标题栏最小化按钮：应切换窗口为 Minimized 状态。
+        ushort clsCaption = CssAtomRegistry.Intern("vela-tb-caption");
+        List<NodeId> captions = FindAllByClass(arena, window.RootNode, clsCaption);
+        Assert.IsGreaterThanOrEqualTo(3, captions.Count);
+        LayoutRect minRect = arena.GetBoxModel(captions[0]).BorderBox;
+        float minX = minRect.X + (minRect.Width * 0.5f);
+        float minY = minRect.Y + (minRect.Height * 0.5f);
+        session.Session.Input.OnPointerDown(minX, minY);
+        session.Session.Input.OnPointerUp(minX, minY);
+        Assert.AreEqual(WindowVisualState.Minimized, session.Session.Window.WindowState, "点击最小化按钮应将窗口最小化。");
+
+        // 5. 标题栏空白区按下应同步调用 WindowController.BeginMoveDrag()（非延迟 Post）。
+        var dragController = new TrackingChromeController();
+        var standaloneTitleBar = new TitleBarView { ViewModel = vm, WindowController = dragController };
+        session.Mount(standaloneTitleBar);
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, standaloneTitleBar.RootNode);
+        NodeId tbDrag = FindFirstByClass(arena, standaloneTitleBar.RootNode, clsDragSpacer);
+        LayoutRect tbDragRect = arena.GetBoxModel(tbDrag).BorderBox;
+        session.Session.Input.OnPointerDown(tbDragRect.X + (tbDragRect.Width * 0.5f), tbDragRect.Y + (tbDragRect.Height * 0.5f));
+        Assert.AreEqual(1, dragController.MoveDragCalls, "在标题栏空白区按下鼠标左键应同步调用 BeginMoveDrag()。");
+    });
+
+    private static NodeId FindFirstByClass(NodeArena arena, NodeId root, ushort classAtom)
+    {
+        List<NodeId> list = FindAllByClass(arena, root, classAtom);
+        return list.Count > 0 ? list[0] : NodeId.None;
+    }
+
+    private static List<NodeId> FindAllByClass(NodeArena arena, NodeId root, ushort classAtom)
+    {
+        var result = new List<NodeId>();
+        Visit(arena, root, node =>
+        {
+            foreach (ushort atom in arena.GetClassAtoms(node))
+            {
+                if (atom == classAtom)
+                {
+                    result.Add(node);
+                    break;
+                }
+            }
+        });
+        return result;
+    }
+
+    private static NodeId FindFirstButtonWithText(NodeArena arena, NodeId root, string expectedText)
+    {
+        NodeId match = NodeId.None;
+        Visit(arena, root, node =>
+        {
+            if (!match.IsNone || arena.GetTag(node) != ElementTag.Button)
+            {
+                return;
+            }
+            bool hasText = false;
+            Visit(arena, node, child =>
+            {
+                if (arena.GetTag(child) == ElementTag.Text && string.Equals(arena.GetText(child), expectedText, StringComparison.Ordinal))
+                {
+                    hasText = true;
+                }
+            });
+            if (hasText)
+            {
+                match = node;
+            }
+        });
+        return match;
+    }
+
+    private static void Visit(NodeArena arena, NodeId node, Action<NodeId> visitor)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        visitor(node);
+        NodeId child = arena.GetTopology(node).FirstChild;
+        while (!child.IsNone && arena.IsAlive(child))
+        {
+            Visit(arena, child, visitor);
+            child = arena.GetTopology(child).NextSibling;
+        }
+    }
+
+    private static bool IsDescendantOrSelf(NodeArena arena, NodeId candidate, NodeId ancestor)
+    {
+        NodeId cur = candidate;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (cur == ancestor)
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
+    }
+
+    private sealed class TrackingChromeController : IWindowChromeController
+    {
+        public TargetPlatformKind Platform => TargetPlatformKind.Windows;
+        public WindowChromeMode ChromeMode => WindowChromeMode.Borderless;
+        public WindowVisualState WindowState { get; private set; } = WindowVisualState.Normal;
+        public bool UsesNativeTrafficLights => false;
+        public float NativeTitleBarHeight => 0f;
+        public Func<LayoutRect?>? MaximizeButtonRectProvider { get; set; }
+        public int MoveDragCalls { get; private set; }
+        public event Action<WindowVisualState>? WindowStateChanged;
+        public event Action<bool>? MaximizeButtonNcHoverChanged;
+        public event Action<WindowClosingEventArgs>? Closing;
+
+        public void Minimize() { WindowState = WindowVisualState.Minimized; WindowStateChanged?.Invoke(WindowState); }
+        public void Maximize() { WindowState = WindowVisualState.Maximized; WindowStateChanged?.Invoke(WindowState); }
+        public void Restore() { WindowState = WindowVisualState.Normal; WindowStateChanged?.Invoke(WindowState); }
+        public void BeginMoveDrag() => MoveDragCalls++;
+        public void BeginResizeDrag(WindowResizeEdge edge) { }
+        public void SetTitle(string title) { }
+        public void RequestClose() => Closing?.Invoke(new WindowClosingEventArgs(WindowCloseReason.User));
+        internal void RaiseNcHover(bool hovered) => MaximizeButtonNcHoverChanged?.Invoke(hovered);
+    }
+}
