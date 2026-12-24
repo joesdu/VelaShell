@@ -306,13 +306,16 @@ public static class VelaUiHost
         _services = services;
         _desktop = desktop;
         _mainSession = mainSession;
+        if (_windows is not null) _windows.WindowOpened -= VelaPopupStyles.Attach;
         _windows = desktop is { IsRunning: true } ? desktop.Windows : _windows;
+        if (_windows is not null) _windows.WindowOpened += VelaPopupStyles.Attach;
         _arcConfig = arcConfig;
         _themeState = themeState ?? _themeState ?? DefaultThemeState;
         if (mainSession is not null)
         {
             VelaUiDispatcher.Attach(mainSession.Dispatcher);
             VelaThemeState.Attach(mainSession.Arena, ThemeState);
+            VelaPopupStyles.Attach(mainSession);
         }
     }
 
@@ -328,6 +331,7 @@ public static class VelaUiHost
     {
         _mainSession = null;
         _desktop = null;
+        if (_windows is not null) _windows.WindowOpened -= VelaPopupStyles.Attach;
         _windows = null;
         _mainViewModel = null;
         _services = null;
