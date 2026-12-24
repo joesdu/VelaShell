@@ -210,6 +210,71 @@ public sealed class TerminalTabViewWowUiTests
     });
 
     [TestMethod]
+    [DataRow(SessionStatus.Disconnected, false)]
+    [DataRow(SessionStatus.Disconnected, true)]
+    [DataRow(SessionStatus.Error, false)]
+    public Task Escape_FocusedTerminalClosesOnlyVisibleDisconnectOverlay(SessionStatus status, bool searchOpen) => HeadlessUi.RunOnUiAsync(async session =>
+    {
+        var terminal = new VelaTerminalControl();
+        await using var vm = new TerminalTabViewModel(terminal)
+        {
+            Profile = new SessionProfile { Name = "demo", Host = "example.invalid" },
+            ConnectionStatus = SessionStatus.Connected
+        };
+        int closed = 0;
+        vm.CloseRequested += (_, _) => closed++;
+        var view = session.Mount(new TerminalTabView(vm));
+        session.RenderFrame();
+        Assert.AreEqual(terminal.RootNode, session.Session.Context.Focus.FocusedNode);
+        var sent = new List<byte>();
+        terminal.UserInput += sent.AddRange;
+        void Escape() => session.Session.Input.OnVirtualKeyDown(VirtualKey.Escape, InputModifiers.None);
+        Escape();
+        Assert.AreEqual("\e", Encoding.ASCII.GetString([.. sent]));
+        sent.Clear();
+        vm.ConnectionStatus = status;
+        session.RenderFrame();
+        Assert.IsTrue(vm.ShowDisconnectedOverlay);
+        if (searchOpen)
+        {
+            view.OpenSearch();
+            session.RenderFrame();
+            terminal.Focus();
+            Escape();
+            Assert.IsFalse(view.SearchBarVisible);
+        }
+        Assert.AreEqual(0, closed);
+        Escape();
+        Assert.AreEqual(1, closed);
+        Assert.IsEmpty(sent);
+        vm.DismissDisconnectedOverlay();
+        Escape();
+        Assert.AreEqual(1, closed);
+    });
+
+    [TestMethod]
+    [DataRow(VirtualKey.Enter, InputModifiers.None)]
+    [DataRow(VirtualKey.R, InputModifiers.Control)]
+    public Task DisconnectedTerminal_ReconnectKeysDoNotReachPty(VirtualKey key, InputModifiers modifiers) => HeadlessUi.RunOnUiAsync(async session =>
+    {
+        var terminal = new VelaTerminalControl();
+        await using var vm = new TerminalTabViewModel(terminal)
+        {
+            Profile = new SessionProfile { Name = "demo", Host = "example.invalid" },
+            ConnectionStatus = SessionStatus.Disconnected
+        };
+        int requested = 0;
+        vm.ReconnectRequested += (_, _) => requested++;
+        session.Mount(new TerminalTabView(vm));
+        session.RenderFrame();
+        var sent = new List<byte>();
+        terminal.UserInput += sent.AddRange;
+        session.Session.Input.OnVirtualKeyDown(key, modifiers);
+        Assert.AreEqual(1, requested);
+        Assert.IsEmpty(sent);
+    });
+
+    [TestMethod]
     [DataRow(VirtualKey.Right, InputModifiers.None, "ort")]
     [DataRow(VirtualKey.End, InputModifiers.None, "ort")]
     [DataRow(VirtualKey.Right, InputModifiers.Control, "\e[1;5C")]

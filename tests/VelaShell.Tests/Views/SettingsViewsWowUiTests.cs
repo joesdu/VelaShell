@@ -4,12 +4,14 @@ using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
 using VelaShell.Core.Services;
 using VelaShell.Localization;
+using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
 using VelaShell.Views.Settings;
 using WowUI.ArcDesign;
 using WowUI.Core;
+using WowUI.Platform.Abstractions;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 using ViewModelUiHost = VelaShell.Tests.ViewModels.ViewModelUiHost;
@@ -25,6 +27,41 @@ namespace VelaShell.Tests.Views;
 [TestCategory("SettingsUI")]
 public sealed class SettingsViewsWowUiTests
 {
+    [TestMethod]
+    public void NewSettingsWindow_FirstEscapeClosesWithoutClick() => HeadlessUi.RunOnUi(main =>
+    {
+        var view = new SettingsView(CreateSettingsViewModel());
+        var child = VelaWindowHost.OpenToolWindow(view, "Settings", owner: main.Session);
+        Assert.IsNotNull(child);
+        child.RenderFrame(16);
+        Assert.IsFalse(child.Context.Focus.FocusedNode.IsNone);
+        child.Input.OnVirtualKeyDown(VirtualKey.Escape, WowUI.Core.KeyModifiers.None);
+        Assert.IsTrue(child.IsClosed || child.Window.IsClosing);
+        Assert.IsFalse(main.Session.IsClosed);
+    });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task NewModal_FirstEscapeCancelsWithoutClick(bool prompt) => HeadlessUi.RunOnUiAsync(async main =>
+    {
+        var dialog = new MessageDialog { ShowInput = prompt };
+        var result = VelaWindowHost.ShowModalAsync(dialog, "Message", owner: main.Session);
+        var child = dialog.DialogSession;
+        Assert.IsNotNull(child);
+        main.PumpPending();
+        child.RenderFrame(16);
+        if (prompt)
+        {
+            Assert.AreEqual(ElementTag.Input, child.Arena.GetTag(child.Context.Focus.FocusedNode));
+        }
+        child.Input.OnVirtualKeyDown(VirtualKey.Escape, WowUI.Core.KeyModifiers.None);
+        Assert.IsTrue(dialog.IsCompleted);
+        var value = await result;
+        Assert.AreEqual(false, value);
+        Assert.IsFalse(main.Session.IsClosed);
+    });
+
     [TestMethod]
     public void SettingsView_MountsWithLazyInitialPage_AndCyclesAllFifteenSections() => HeadlessUi.RunOnUi(session =>
     {
