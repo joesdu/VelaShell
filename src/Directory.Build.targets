@@ -18,14 +18,14 @@
 			<_VelaHostWowUICoreRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'WowUI.Core'" />
 			<_VelaHostWowUIArcRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'WowUI.ArcDesign'" />
 		</ItemGroup>
-		<Error Condition="'$(_VelaHostWowUICoreVersion)' == ''"
+		<Error Condition="'@(_VelaHostWowUICoreRef)' != '' and '$(_VelaHostWowUICoreVersion)' == ''"
 		       Code="VELA1000"
-		       Text="The host must declare its WowUI.Core version in src/Directory.Packages.props." />
+		       Text="The host must resolve a WowUI.Core version via WowUI.Sdk or src/Directory.Packages.props." />
 		<Error Condition="'@(_VelaHostWowUICoreRef)' != '' and '%(_VelaHostWowUICoreRef.NuGetPackageVersion)' != '$(_VelaHostWowUICoreVersion)'"
 		       Code="VELA1000"
-		       Text="The host resolves WowUI.Core %(_VelaHostWowUICoreRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostWowUICoreVersion)." />
+		       Text="The host resolves WowUI.Core %(_VelaHostWowUICoreRef.NuGetPackageVersion), but expected $(_VelaHostWowUICoreVersion) from WowUI.Sdk / CPM." />
 		<Error Condition="'@(_VelaHostWowUIArcRef)' != '' and '%(_VelaHostWowUIArcRef.NuGetPackageVersion)' != '$(_VelaHostWowUIArcVersion)'"
 		       Code="VELA1001"
-		       Text="The host resolves WowUI.ArcDesign %(_VelaHostWowUIArcRef.NuGetPackageVersion), but src/Directory.Packages.props declares $(_VelaHostWowUIArcVersion)." />
+		       Text="The host resolves WowUI.ArcDesign %(_VelaHostWowUIArcRef.NuGetPackageVersion), but expected $(_VelaHostWowUIArcVersion) from WowUI.Sdk / CPM." />
 	</Target>
 </Project>

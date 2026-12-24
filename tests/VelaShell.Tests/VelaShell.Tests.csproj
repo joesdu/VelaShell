@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -7,12 +8,8 @@
   <ItemGroup>
     <PackageReference Include="WowUI.Desktop" />
     <PackageReference Include="WowUI.ArcDesign" />
-    <PackageReference Include="WowUI.Core" />
-    <PackageReference Include="WowUI.Controls" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
     <!-- 仅测试进程离屏复绘 WowUI DisplayList，不将桌面上其他窗口截进对照图。 -->
     <PackageReference Include="WowUI.Rendering.Web" PrivateAssets="all" />
-    <PackageReference Include="WowUI.Platform.Abstractions" />
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

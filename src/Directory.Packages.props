@@ -3,24 +3,11 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- WowUI + ArcDesign: 与宿主、插件、测试共享同一版本。 -->
-    <PackageVersion Include="WowUI.ArcDesign" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Compiler" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Controls" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Core" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Desktop" Version="0.1.6" />
-    <PackageVersion Include="WowUI.DevTools" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Hosting" Version="0.1.6" />
-    <PackageVersion Include="WowUI.HotReload" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Layout" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Mvvm" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Platform.Abstractions" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Platform.Desktop" Version="0.1.5" />
-    <PackageVersion Include="WowUI.Reactive" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Reactive.Rx" Version="0.1.5" />
-    <PackageVersion Include="WowUI.Rendering.Abstractions" Version="0.1.6" />
-    <PackageVersion Include="WowUI.Style" Version="0.1.6" />
+    <!-- WowUI 核心框架与开发期包由各项目的 <Sdk Name="WowUI.Sdk" Version="0.1.10" /> 统一管理；
+         以下独立 UI 组件、图标与扩展库由项目自行显式指定版本。 -->
+    <PackageVersion Include="WowUI.ArcDesign" Version="0.1.10" />
+    <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.10" />
+    <PackageVersion Include="WowUI.Mvvm" Version="0.1.10" />
     <!-- Microsoft.Extensions -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- 日志后端(Apache 2.0):调用点一律走 Microsoft.Extensions.Logging.ILogger(AppLog),

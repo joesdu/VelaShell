@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -13,9 +14,7 @@
     <PackageReference Include="MSTest.TestAdapter" />
     <PackageReference Include="MSTest.TestFramework" />
     <PackageReference Include="WowUI.ArcDesign" />
-    <PackageReference Include="WowUI.Controls" />
     <PackageReference Include="WowUI.Lucide.Icons" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

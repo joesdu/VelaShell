@@ -1,17 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Core" />
     <PackageReference Include="WowUI.Controls" />
-    <PackageReference Include="WowUI.Style" />
-    <PackageReference Include="WowUI.Layout" />
-    <PackageReference Include="WowUI.Reactive" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
-    <PackageReference Include="WowUI.Platform.Abstractions" />
     <PackageReference Include="WowUI.Hosting" />
   </ItemGroup>
 

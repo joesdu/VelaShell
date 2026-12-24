@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
   <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -148,13 +149,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Desktop" />
     <PackageReference Include="WowUI.ArcDesign" />
-    <PackageReference Include="WowUI.Compiler" PrivateAssets="all" />
     <PackageReference Include="WowUI.Lucide.Icons" />
     <PackageReference Include="WowUI.Mvvm" />
-    <PackageReference Include="WowUI.DevTools" Condition="'$(Configuration)' != 'Release'" />
-    <PackageReference Include="WowUI.HotReload" Condition="'$(Configuration)' != 'Release'" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

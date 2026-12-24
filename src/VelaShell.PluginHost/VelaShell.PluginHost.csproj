@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
   <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -36,11 +37,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 隔离插件的完整 UI:本进程内建 WowUI + ArcDesign(与宿主同版,由 CPM 钉住)。
+    <!-- 隔离插件的完整 UI:WowUI.Desktop 与 WowUI.Compiler 由 WowUI.Sdk 自动注入并与宿主同版。
          插件程序集的 WowUI 引用经 ALC 回落到本进程这套,保证类型同一。 -->
-    <PackageReference Include="WowUI.Desktop" />
     <PackageReference Include="WowUI.ArcDesign" />
-    <PackageReference Include="WowUI.Compiler" />
     <PackageReference Include="WowUI.Lucide.Icons" />
   </ItemGroup>
 

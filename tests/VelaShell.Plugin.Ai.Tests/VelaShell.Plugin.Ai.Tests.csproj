@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -7,22 +8,9 @@
   <ItemGroup>
     <!-- WowUI + ArcDesign + headless desktop host: plugins reference WowUI compile-time only;
          the test project supplies the runtime assemblies just like the host process. -->
-    <PackageReference Include="WowUI.Core" />
-    <PackageReference Include="WowUI.Controls" />
-    <PackageReference Include="WowUI.Style" />
-    <PackageReference Include="WowUI.Layout" />
-    <PackageReference Include="WowUI.Reactive" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
-    <PackageReference Include="WowUI.Platform.Abstractions" />
-    <PackageReference Include="WowUI.Platform.Desktop" />
-    <PackageReference Include="WowUI.Hosting" />
     <PackageReference Include="WowUI.Desktop" />
     <PackageReference Include="WowUI.ArcDesign" />
     <PackageReference Include="WowUI.Lucide.Icons" />
-    <PackageReference Include="WowUI.Compiler">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>

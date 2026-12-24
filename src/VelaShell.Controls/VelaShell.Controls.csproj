@@ -1,12 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <ItemGroup>
     <PackageReference Include="WowUI.ArcDesign" />
-    <PackageReference Include="WowUI.Compiler" />
-    <PackageReference Include="WowUI.Controls" />
-    <PackageReference Include="WowUI.Hosting" />
     <PackageReference Include="WowUI.Lucide.Icons" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

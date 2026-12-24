@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <Description>VelaShell AI 助手插件:多提供商(OpenAI/Anthropic/Grok/Ollama/中转站)流式对话、Agent 模式与自定义 MCP 服务器工具。</Description>
@@ -27,18 +28,10 @@
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
 
-    <!-- WowUI + ArcDesign:编译期引用,运行时由装载方共享同一套(版本须与宿主一致)。 -->
-    <PackageReference Include="WowUI.Core" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Controls" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Style" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Layout" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Reactive" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Platform.Abstractions" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Hosting" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.ArcDesign" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Lucide.Icons" Version="0.1.6" ExcludeAssets="runtime" />
-    <PackageReference Include="WowUI.Compiler" Version="0.1.6" PrivateAssets="all" />
+    <!-- WowUI UI 库与图标:编译期引用,运行时由宿主共享同一套;
+         NuGet 的 ExcludeAssets="runtime" 会沿依赖链向下传播,WowUI.Compiler 由 WowUI.Sdk 自动注入。 -->
+    <PackageReference Include="WowUI.ArcDesign" Version="0.1.10" ExcludeAssets="runtime" />
+    <PackageReference Include="WowUI.Lucide.Icons" Version="0.1.10" ExcludeAssets="runtime" />
 
     <!-- AI 栈:Microsoft.Extensions.AI 抽象 + 各家官方 SDK,统一到 IChatClient;
          Agent 循环用 FunctionInvokingChatClient。这些依赖随插件目录分发,由插件 ALC 按 deps.json 隔离解析。 -->

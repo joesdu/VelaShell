@@ -1,19 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Core" />
-    <PackageReference Include="WowUI.Controls" />
     <PackageReference Include="WowUI.Desktop" />
-    <PackageReference Include="WowUI.Hosting" />
-    <PackageReference Include="WowUI.Layout" />
-    <PackageReference Include="WowUI.Platform.Abstractions" />
-    <PackageReference Include="WowUI.Reactive" />
-    <PackageReference Include="WowUI.Rendering.Abstractions" />
-    <PackageReference Include="WowUI.Style" />
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
