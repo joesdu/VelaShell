@@ -494,7 +494,6 @@ public static class VelaWindowHost
             WowUIDesktopSession session = windows.OpenModal(_ => dialog, ownerSession, options);
             dialog.DialogSession = session;
             VelaThemeState.Attach(session.Arena, VelaUiHost.ThemeState);
-            EnsureKeyboardFocus(session, dialog.RootNode);
             session.Closing += _ =>
             {
                 if (!dialog.IsCompleted)
@@ -538,17 +537,7 @@ public static class VelaWindowHost
         WowUIDesktopSession session = windows.OpenWindow(_ => component, options);
         component.WindowSession = session;
         VelaThemeState.Attach(session.Arena, VelaUiHost.ThemeState);
-        EnsureKeyboardFocus(session, component.RootNode);
         session.Closing += _ => component.NotifyClosed();
         return session;
-    }
-
-    private static void EnsureKeyboardFocus(WowUIDesktopSession session, NodeId root)
-    {
-        // 新窗口有原生焦点不等于有按键路由目标。保留视图已选的焦点，也不新增 Tab 停靠点。
-        var focus = session.Context.Focus;
-        if (!focus.FocusedNode.IsNone || !session.Arena.IsAlive(root)) return;
-        if (!session.Arena.IsFocusable(root)) session.Arena.SetTabIndex(root, -1);
-        focus.Focus(root, FocusOrigin.Programmatic);
     }
 }

@@ -305,8 +305,8 @@ public partial class TerminalTabView
     {
         _mounted = true;
         MountedViews.Add(this);
-        // 终端在目标阶段编码按键并停止冒泡，视图拥有的按键需要先在捕获阶段处理。
-        ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewTerminalKey, useCapture: true);
+        // 终端在目标阶段就会编码方向键并停止冒泡，幽灵补全必须先于它处理。
+        ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
 
         _passwordHost = VelaUiHost.MainViewModel;
         if (_passwordHost is not null)
@@ -351,7 +351,7 @@ public partial class TerminalTabView
         MountedViews.Remove(this);
         if (MountedArena is { } arena && arena.IsAlive(RootNode))
         {
-            arena.RemoveEventListener(RootNode, EventKind.KeyDown, PreviewTerminalKey, useCapture: true);
+            arena.RemoveEventListener(RootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
         }
         ClosePasswordPopup();
         _searchDebounce?.Dispose();
@@ -1184,23 +1184,13 @@ public partial class TerminalTabView
         AcceptSuggestion();
     }
 
-    private void PreviewTerminalKey(RoutedEvent e)
+    private void PreviewGhostKey(RoutedEvent e)
     {
-        if (_termControl is not { IsFocused: true, IsImeComposing: false } terminal || e.Target != terminal.RootNode)
-        {
-            return;
-        }
-        TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
-        if ((key == TerminalKey.Escape && e.Modifiers == WowUI.Core.KeyModifiers.None)
-            || (ViewModel?.ConnectionStatus == SessionStatus.Disconnected && IsReconnectKey(key, e.Modifiers)))
-        {
-            // 密码、补全与搜索先于断开提示；未被视图消费的 Esc 仍然交给终端。
-            HandleRootKeyDown(e);
-            return;
-        }
         if (_ghostSuggestion is not { } candidate || e.Modifiers != WowUI.Core.KeyModifiers.None
-            || key is not (TerminalKey.Right or TerminalKey.End)
-            || _passwordPopupOpen.Peek() || terminal.IsAlternateScreenActive || terminal.ScrollOffset != 0
+            || TerminalKeyExtensions.FromKeyCode(e.KeyCode) is not (TerminalKey.Right or TerminalKey.End)
+            || _passwordPopupOpen.Peek()
+            || _termControl is not { IsFocused: true, IsImeComposing: false, IsAlternateScreenActive: false, ScrollOffset: 0 } terminal
+            || e.Target != terminal.RootNode
             || terminal.CurrentGhostRemainder() is not { Length: > 0 } remainder)
         {
             return;
@@ -1823,10 +1813,6 @@ public partial class TerminalTabView
 
     private void HandleRootPointerDown(RoutedEvent _) => FocusTerminal();
 
-    private static bool IsReconnectKey(TerminalKey key, WowUI.Core.KeyModifiers modifiers) =>
-        (key == TerminalKey.Enter && modifiers == WowUI.Core.KeyModifiers.None)
-        || (key == TerminalKey.R && modifiers == WowUI.Core.KeyModifiers.Control);
-
     private void HandleRootKeyDown(RoutedEvent e)
     {
         TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
@@ -1872,17 +1858,22 @@ public partial class TerminalTabView
         {
             if (key == TerminalKey.Escape && e.Modifiers == WowUI.Core.KeyModifiers.None && vm.ShowDisconnectedOverlay)
             {
+                vm.RequestClose();
                 e.PreventDefault();
                 e.StopPropagation();
-                vm.RequestClose();
                 return;
             }
-            if (vm.ConnectionStatus == SessionStatus.Disconnected && IsReconnectKey(key, e.Modifiers))
+            if (vm.ConnectionStatus == SessionStatus.Disconnected)
             {
-                e.PreventDefault();
-                e.StopPropagation();
-                vm.RequestReconnect();
-                return;
+                bool reconnect = (key == TerminalKey.Enter && e.Modifiers == WowUI.Core.KeyModifiers.None)
+                    || (key == TerminalKey.R && e.Modifiers == WowUI.Core.KeyModifiers.Control);
+                if (reconnect)
+                {
+                    vm.RequestReconnect();
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    return;
+                }
             }
         }
 
