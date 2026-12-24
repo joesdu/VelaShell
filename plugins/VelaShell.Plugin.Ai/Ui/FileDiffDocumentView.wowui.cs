@@ -371,6 +371,7 @@ public sealed partial class FileDiffDocumentView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _document.Attach(ref disposables);
         _draft.Attach(ref disposables);
         _baseline.Attach(ref disposables);

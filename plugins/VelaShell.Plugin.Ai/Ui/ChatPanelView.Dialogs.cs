@@ -7,14 +7,16 @@ namespace VelaShell.Plugin.Ai.Ui;
 public partial class ChatPanelView : ITeamConsoleHost
 {
     private IPluginPanel? _settingsPanel;
+    private SettingsView? _modelSettings;
     private IPluginPanel? _globalSettingsPanel;
+    private GlobalSettingsView? _globalSettings;
     private IPluginPanel? _toolsPanel;
     private IPluginPanel? _mcpPanel;
     private IPluginPanel? _setupPanel;
 
     Loc ITeamConsoleHost.Loc => _loc;
     ResolvedModel? ITeamConsoleHost.FindModel(string? modelId) => string.IsNullOrWhiteSpace(modelId) ? null : _settings.FindModel(modelId);
-    string ITeamConsoleHost.ReasoningLabel(ResolvedModel model) => model.Reasoning.ToString();
+    string ITeamConsoleHost.ReasoningLabel(ResolvedModel model) => ReasoningText(model.Reasoning);
     void ITeamConsoleHost.OpenLink(Uri uri) => _context.Log.Info($"Team console link clicked: {uri}");
 
     public void OpenSettingsDialog() => _ = OpenSettingsDialogAsync();
@@ -40,11 +42,17 @@ public partial class ChatPanelView : ITeamConsoleHost
             () =>
             {
                 var view = new SettingsView(_context, _store, _settings, _loc, OnProvidersChanged, _health);
+                _modelSettings = view;
+                view.GlobalSettingsRequested += () => _ = OpenGlobalSettingsDialogAsync();
                 view.ProviderCatalogRequested += catalogId => _ = OpenProviderSetupDialogAsync(catalogId);
                 HookEscape(view, () => _settingsPanel);
                 return view;
             });
-        _settingsPanel.Closed += () => _settingsPanel = null;
+        _settingsPanel.Closed += () =>
+        {
+            _modelSettings = null;
+            _settingsPanel = null;
+        };
     }
 
     public async Task OpenGlobalSettingsDialogAsync()
@@ -71,15 +79,29 @@ public partial class ChatPanelView : ITeamConsoleHost
                     async draft =>
                     {
                         await _store.SaveAsync(draft);
-                        _settings = draft;
+                        // Other open editors share this instance. A global save must not detach their
+                        // provider inventory, workspace selection or pending tool edits.
+                        _settings.SystemPrompt = draft.SystemPrompt;
+                        _settings.CompactContext = draft.CompactContext;
+                        _settings.SuggestFollowUps = draft.SuggestFollowUps;
+                        _settings.ImageGenerationEnabled = draft.ImageGenerationEnabled;
+                        _settings.ImageModelId = draft.ImageModelId;
+                        _settings.AutoFailoverAcrossAccounts = draft.AutoFailoverAcrossAccounts;
+                        _settings.WebSearch = draft.WebSearch;
+                        _settings.FailoverChain = draft.FailoverChain;
                         OnProvidersChanged();
                     },
                     _ => OnProvidersChanged(),
                     _health);
+                _globalSettings = view;
                 HookEscape(view, () => _globalSettingsPanel);
                 return view;
             });
-        _globalSettingsPanel.Closed += () => _globalSettingsPanel = null;
+        _globalSettingsPanel.Closed += () =>
+        {
+            _globalSettings = null;
+            _globalSettingsPanel = null;
+        };
     }
 
     public void OpenToolsDialog() => _ = OpenToolsDialogAsync();
@@ -162,7 +184,11 @@ public partial class ChatPanelView : ITeamConsoleHost
             () =>
             {
                 var view = new ProviderSetupView(_context, _store, _settings, _loc, catalogId, providerId);
-                view.ProviderChanged += _ => OnProvidersChanged();
+                view.ProviderChanged += id =>
+                {
+                    OnProvidersChanged();
+                    _modelSettings?.ReloadFromCatalog(id);
+                };
                 HookEscape(view, () => _setupPanel);
                 return view;
             });
@@ -248,7 +274,7 @@ public partial class ChatPanelView : ITeamConsoleHost
             Streaming: c.Busy,
             ContextTokens: c.LastInputTokens,
             Window: m?.MaxInputTokens ?? 0,
-            WindowWarning: "",
+            WindowWarning: m is null ? "" : _loc.ContextWindowWarning(m.MaxInputTokens, m.Config.DefaultContextWindow),
             LastInput: c.LastInputTokens,
             LastCacheRead: c.LastCachedInputTokens,
             LastCacheWrite: c.LastCacheWriteTokens,
@@ -261,12 +287,14 @@ public partial class ChatPanelView : ITeamConsoleHost
             Cost: cost,
             MaxOutput: m?.MaxTokens ?? 0,
             ReportsCacheWrites: m?.Protocol == ChatProtocol.AnthropicMessages,
+            Breakdown: c.Breakdown,
             Model: m?.Name ?? "");
     }
 
     private void OnProvidersChanged()
     {
         _providers = _settings.ResolveModels();
+        _globalSettings?.RefreshFromProviders();
         NotifyUiChanged();
     }
 }

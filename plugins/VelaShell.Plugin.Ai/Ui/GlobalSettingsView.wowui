@@ -24,14 +24,7 @@
             <ArcSwitch Checked={ImageEnabledValue} Label={ImageEnabledLabel} Size={ArcControlSize.Small} OnChange={OnImageEnabledChanged} />
             <div class="ai-gset-field">
               <text class="ai-gset-label">{ImageModelLabel}</text>
-              <div class="ai-gset-btn-row">
-                @for (var opt in ImageModelChoices; key: opt.Key) {
-                  <ArcButton Text={opt.Label}
-                             Size={ArcControlSize.Small}
-                             Variant={opt.Selected ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
-                             OnClick={() => SelectImageModel(opt.Id)} />
-                }
-              </div>
+              <AiSettingsIdSelect Options={ImageOptions} Value={SelectedImageModelId ?? ""} Size={ArcControlSize.Small} OnChange={SelectImageModel} />
               <text class="ai-gset-hint">{ImageModelHint}</text>
             </div>
           </ArcCard>
@@ -52,7 +45,7 @@
               <ArcSwitch Checked={WebPrivateValue} Label={WebPrivateLabel} Description={WebPrivateHint} Size={ArcControlSize.Small} OnChange={OnWebPrivateChanged} />
               <div class="ai-gset-field">
                 <text class="ai-gset-label">{WebAllowedHostsLabel}</text>
-                <ArcInput Value={WebAllowedHostsValue} Size={ArcControlSize.Small} OnChange={OnWebAllowedHostsChanged} />
+                <ArcTextarea Value={WebAllowedHostsValue} Rows={3} OnChange={OnWebAllowedHostsChanged} />
                 <text class="ai-gset-hint">{WebAllowedHostsHint}</text>
               </div>
             }
@@ -66,18 +59,16 @@
                        OnChange={OnFailoverAcrossAccountsChanged} />
 
             <div class="ai-gset-btn-row">
-              @for (var cand in AddableCandidates; key: cand.Id) {
-                <ArcButton Text={cand.Label}
-                           Size={ArcControlSize.Small}
-                           Variant={ArcButtonVariant.Outline}
-                           Icon={ArcIconName.Plus}
-                           OnClick={() => AddFailoverModel(cand.Id)} />
-              }
-              <ArcButton Text={FailoverProbeAllLabel}
-                         Size={ArcControlSize.Small}
-                         Variant={ArcButtonVariant.Secondary}
-                         Disabled={ChainRows.Count == 0}
-                         OnClick={HandleProbeAll} />
+              <div class="ai-gset-picker">
+                @if (CandidateOptions.Count > 0) {
+                  <text class="ai-gset-label">{L("FailoverAddModel")}</text>
+                  <AiSettingsIdSelect Options={CandidateOptions} Value={CandidateId} Size={ArcControlSize.Small} OnChange={SelectCandidate} />
+                } @else {
+                  <text class="ai-gset-hint">{L("FailoverEmpty")}</text>
+                }
+              </div>
+              <ArcButton Text={L("SetupAdd")} Size={ArcControlSize.Small} Icon={ArcIconName.Plus} Variant={ArcButtonVariant.Outline} Disabled={CandidateOptions.Count == 0} OnClick={() => AddFailoverModel(CandidateId)} />
+              <ArcButton Text={FailoverProbeAllLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Secondary} Disabled={!CanProbeAll} OnClick={HandleProbeAll} />
             </div>
 
             @if (!string.IsNullOrEmpty(FailoverStatusText)) {
@@ -87,15 +78,27 @@
             <div class="ai-gset-chain">
               @for (var row in ChainRows; key: row.ModelId) {
                 <div class="ai-gset-chain-row">
+                  <text class="ai-gset-index">{(row.Index + 1).ToString()}</text>
                   <div class="ai-gset-chain-left">
-                    <ArcBadge Text={row.StatusBadge} Status={row.StatusTone} Dot={true} />
                     <text class="ai-gset-chain-name">{row.DisplayName}</text>
+                    <ArcBadge Text={row.StatusBadge} Status={row.StatusTone} Dot={true} />
+                    @if (ProbeDetail(row.ModelId).Length > 0) {
+                      <text class="ai-gset-hint">{ProbeDetail(row.ModelId)}</text>
+                    }
                   </div>
                   <div class="ai-gset-btn-row">
-                    <ArcButton Icon={ArcIconName.ArrowUp} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == 0} OnClick={() => MoveFailover(row.Index, -1)} />
-                    <ArcButton Icon={ArcIconName.ArrowDown} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == ChainRows.Count - 1} OnClick={() => MoveFailover(row.Index, 1)} />
-                    <ArcButton Icon={ArcIconName.Zap} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={() => HandleProbeOne(row.ModelId)} />
-                    <ArcButton Icon={ArcIconName.Trash2} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={() => RemoveFailover(row.ModelId)} />
+                    <ArcTooltip Text={L("FailoverUp")}>
+                      <ArcButton Icon={ArcIconName.ArrowUp} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == 0} OnClick={() => MoveFailover(row.Index, -1)} />
+                    </ArcTooltip>
+                    <ArcTooltip Text={L("FailoverDown")}>
+                      <ArcButton Icon={ArcIconName.ArrowDown} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={row.Index == DraftChain.Count - 1} OnClick={() => MoveFailover(row.Index, 1)} />
+                    </ArcTooltip>
+                    <ArcTooltip Text={L("Test")}>
+                      <ArcButton Icon={ArcIconName.Zap} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={IsProbing || !IsChatModel(row.ModelId)} OnClick={() => HandleProbeOne(row.ModelId)} />
+                    </ArcTooltip>
+                    <ArcTooltip Text={L("FailoverRemove")}>
+                      <ArcButton Icon={ArcIconName.Trash2} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} OnClick={() => RemoveFailover(row.ModelId)} />
+                    </ArcTooltip>
                   </div>
                 </div>
               }
@@ -105,10 +108,10 @@
       </scroll-view>
 
       <div class="ai-gset-footer">
-        <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
         @if (!string.IsNullOrEmpty(StatusText)) {
           <text class="ai-gset-hint">{StatusText}</text>
         }
+        <ArcButton Text={SaveLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} Disabled={IsSaving} OnClick={HandleSave} />
       </div>
     </div>
   );
@@ -137,6 +140,7 @@
 }
 
 .ai-gset-content {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   padding: {token.Space4};
@@ -188,10 +192,18 @@
   background: {token.SurfaceMuted};
 }
 
+.ai-gset-index {
+  color: {token.Accent};
+  font-weight: {token.WeightSemibold};
+  font-size: {token.TypeSM};
+}
+
+.ai-gset-picker,
 .ai-gset-chain-left {
   display: flex;
-  flex-direction: row;
-  align-items: center;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
   gap: {token.Space2};
 }
 
@@ -201,6 +213,7 @@
 }
 
 .ai-gset-footer {
+  justify-content: flex-end;
   display: flex;
   flex-direction: row;
   align-items: center;

@@ -13,11 +13,16 @@ public partial class ChatPanelView
     public async Task SendAsync(string text, bool fromUser = true)
     {
         Conversation conv = ActiveConversation;
+        string inputAtSubmit = _inputText.Peek();
+        LocalAttachment[] attachments = fromUser ? [.. conv.Attachments] : [];
+        text = text.Trim();
+        if (text.Length == 0 && attachments.Length == 0) return;
         await _initTask;
         if (_detached || !ReferenceEquals(conv, _conversations[conv.SessionKey])) return;
         _turnScope.Value = conv;
-        text = text.Trim();
-        if (text.Length == 0 && (!fromUser || conv.Attachments.Count == 0)) return;
+        // Initialization may have yielded while the user changed the draft or removed an attachment.
+        if (fromUser && (inputAtSubmit != (IsForeground ? _inputText.Peek() : conv.Draft)
+            || !conv.Attachments.SequenceEqual(attachments))) return;
         if (conv.Queued.Count >= MaxQueuedMessages)
         {
             SetStatusSafe(_loc.F("QueueFull", MaxQueuedMessages));
@@ -26,12 +31,19 @@ public partial class ChatPanelView
         if (!conv.Busy && ActiveProvider is null)
         {
             SetStatusSafe(_loc["NoProvider"]);
+            if (fromUser && IsForeground) await OpenSettingsDialogAsync();
             return;
         }
 
         // Freeze the user input before any file I/O. External injections and automatic follow-ups
         // must neither consume a later draft nor acquire its attachments or user-initiated privileges.
-        var draft = new QueuedDraft(text, fromUser ? [.. conv.Attachments] : [], fromUser);
+        if (attachments.Length > 0 && attachments.Length + conv.Queued.Sum(d => d.Attachments.Length) > AttachmentLimit)
+        {
+            // Undelivered drafts can be merged into a single model message when this turn ends.
+            SetStatusSafe(_loc.F("CommandBlockFull", AttachmentLimit));
+            return;
+        }
+        var draft = new QueuedDraft(text, attachments, fromUser);
         if (fromUser)
         {
             conv.Attachments.Clear();
@@ -51,13 +63,15 @@ public partial class ChatPanelView
         conv.Cts = cts;
         CancellationToken ct = cts.Token;
         SetStatusSafe("");
+        bool preparingInput = fromUser;
         try
         {
             SteeringMessage? next = await PrepareAsync(conv, draft, ct);
             while (next is not null)
             {
                 ct.ThrowIfCancellationRequested();
-                ResolvedModel initialModel = ActiveProvider ?? throw new InvalidOperationException(_loc["NoProvider"]);
+                ResolvedModel initialModel = ProviderForRequest(conv) ?? throw new InvalidOperationException(_loc["NoProvider"]);
+                preparingInput = false;
                 bool succeeded = await SendTurnAsync(conv, next, initialModel, ct);
                 if (!succeeded) break;
 
@@ -86,6 +100,8 @@ public partial class ChatPanelView
         {
             conv.Cts = null;
             conv.Preparing = Task.CompletedTask;
+            if (preparingInput && !_detached && ReferenceEquals(conv, _conversations[conv.SessionKey]))
+                ReturnToComposer(conv, [draft]);
             if (conv.Queued.Count > 0)
             {
                 cts.Cancel();
@@ -105,11 +121,11 @@ public partial class ChatPanelView
             Id = Guid.NewGuid().ToString("N"),
             IsUser = true,
             Author = _loc["You"],
-            Content = input.DisplayText
+            Content = input.DisplayText,
+            MetaText = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
         };
         conv.Messages.Add(userMsg);
-        conv.History.Add(input.Message);
-        await PersistMessageAsync(conv, "user", input.DisplayText);
+        await CommitUserMessageAsync(conv, input);
 
         var assistantMsg = new MessageItem
         {
@@ -180,7 +196,10 @@ public partial class ChatPanelView
             else if (!string.IsNullOrEmpty(assistantMsg.Content))
             {
                 conv.History.Add(new ChatMessage(ChatRole.Assistant, assistantMsg.Content));
-                await PersistMessageAsync(conv, "assistant", assistantMsg.Content);
+                var meta = new ChatTurnMeta(assistantMsg.Author, sw.ElapsedMilliseconds, assistantMsg.Reasoning,
+                    (long)(assistantMsg.ReasoningSeconds * 1000),
+                    [.. assistantMsg.ToolCalls.Select(t => new ChatToolCall(t.Name, t.Arguments, t.Result ?? ""))]);
+                await PersistMessageAsync(conv, "assistant", assistantMsg.Content, meta: meta);
             }
             return succeeded;
         }
@@ -188,7 +207,7 @@ public partial class ChatPanelView
         {
             sw.Stop();
             assistantMsg.IsStreaming = false;
-            assistantMsg.MetaText = $"{assistantMsg.Author} · {ChatFormatting.Duration(sw.Elapsed)}";
+            assistantMsg.MetaText = $"{DateTime.Now:HH:mm} · {assistantMsg.Author} · {ChatFormatting.Duration(sw.Elapsed)}";
             NotifyUiChanged();
         }
     }
@@ -196,23 +215,55 @@ public partial class ChatPanelView
     private async Task RunModelTurnAsync(Conversation conv, ResolvedModel model, MessageItem bubble,
         SteeringChatClient channel, bool userInitiated, CancellationToken ct)
     {
-        IChatClient client = _settings.Mode == ChatMode.Chat
+        ChatMode mode = _settings.Mode;
+        IChatClient client = mode == ChatMode.Chat
             ? channel
             : new ChatClientBuilder(channel).UseFunctionInvocation().Build();
 
         ChatOptions options = CreateRequestOptions(model, conv.ConversationId);
-        if (_settings.Mode != ChatMode.Chat)
+        // Simultaneous SSH conversations must not overwrite each other's workspace and approval scope.
+        await using AgentToolbox? toolbox = mode == ChatMode.Chat ? null : new AgentToolbox(_context)
         {
-            HashSet<string> disabled = ToolPickerView.ParseNameSet(_settings.DisabledBuiltinTools);
-            IList<AITool> allTools = _toolbox.CreateTools(_settings.Mode, interactiveLocal: userInitiated);
-            options.Tools = [.. allTools.Where(t => !disabled.Contains(t.Name))];
+            SessionIdProvider = () => string.IsNullOrEmpty(conv.SessionKey) ? null : conv.SessionKey,
+            UseOpenedSessionAsDefault = false,
+            ApprovalHandler = RequestApprovalAsync,
+            Approval = _settings.Approval,
+            FileChanged = OnToolFileChanged,
+            LocalWorkspaces = LocalPathScope.ActiveWorkspaces(_settings.LocalWorkspaces, _settings.LocalDefaultWorkspaceId),
+            LocalDefaultWorkspaceId = _settings.LocalDefaultWorkspaceId,
+            LocalMaxFileBytes = _settings.LocalMaxFileBytes,
+            LocalMaxDirectoryEntries = _settings.LocalMaxDirectoryEntries,
+            DisabledTools = ToolPickerView.ParseNameSet(_settings.DisabledBuiltinTools)
+        };
+        await using var run = toolbox?.BeginRun(conv.ConversationId, bubble.Id, cancellationToken: ct);
+        var mcp = new McpToolSource(_mcp, _settings.McpServers, new McpApproval(RequestApprovalAsync, _settings.Approval),
+            toolbox?.LocalWorkspaces)
+        {
+            Connecting = () => SetStatusSafe(_loc["McpConnecting"]),
+            Connected = errors => SetStatusSafe(string.Join("; ", errors))
+        };
+        if (toolbox is not null)
+        {
+            try
+            {
+                options.Tools = await new TurnToolAssembly(mode, toolbox.DisabledTools)
+                    .Add(_ => true, () => toolbox.CreateTools(mode, runScope: run, interactiveLocal: userInitiated))
+                    .Add(mcp).BuildAsync(ct);
+            }
+            catch
+            {
+                if (mcp.Lease is { } acquired) await acquired.DisposeAsync();
+                throw;
+            }
         }
+        await using var lease = mcp.Lease;
 
         string systemPrompt = string.IsNullOrWhiteSpace(_settings.SystemPrompt)
-            ? $"You are VelaShell AI assistant operating in {_settings.Mode} mode."
+            ? $"You are VelaShell AI assistant operating in {mode} mode."
             : _settings.SystemPrompt;
         RequestContext reqCtx = ContextBuilder.Build(systemPrompt, conv.History, model.MaxInputTokens, model.MaxTokens);
         conv.DroppedFromContext = reqCtx.DroppedMessages;
+        conv.Breakdown = ContextBreakdown.Analyze(reqCtx.Messages, options, conv.ContextSummary, McpManager.ServerOf);
 
         var updates = new List<ChatResponseUpdate>();
         var textBuilder = new StringBuilder();
@@ -274,10 +325,15 @@ public partial class ChatPanelView
             long output = usage.OutputTokenCount ?? 0;
             conv.TotalInputTokens += input;
             conv.TotalOutputTokens += output;
+            conv.TotalCachedInputTokens += usage.CachedInputTokenCount ?? 0;
+            conv.TotalCacheWriteTokens += usage.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
+            conv.TotalReasoningTokens += usage.ReasoningTokenCount ?? 0;
         }
         if (ChatFormatting.LastRequestUsage(updates) is { } lastReq && lastReq.InputTokenCount is { } lastIn)
         {
             conv.LastInputTokens = lastIn;
+            conv.LastCachedInputTokens = lastReq.CachedInputTokenCount ?? 0;
+            conv.LastCacheWriteTokens = lastReq.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
         }
     }
 
@@ -287,12 +343,15 @@ public partial class ChatPanelView
         RejectPending();
     }
 
-    private async Task PersistMessageAsync(Conversation conv, string role, string content)
+    private async Task PersistMessageAsync(Conversation conv, string role, string content,
+        IReadOnlyList<ChatGeneratedImage>? images = null, ChatTurnMeta? meta = null)
     {
         try
         {
             int seq = conv.PersistedCount++;
             await _historyStore.AppendAsync(conv.ConversationId, conv.StartedAt, seq, role, content);
+            if (images is { Count: > 0 }) meta = (meta ?? new ChatTurnMeta()) with { Images = images };
+            if (meta is not null) await _historyStore.AppendMetaAsync(conv.ConversationId, seq, meta);
         }
         catch (Exception ex)
         {
@@ -303,14 +362,9 @@ public partial class ChatPanelView
     private Task<bool> RequestApprovalAsync(ApprovalRequest request)
     {
         Conversation conv = Cur;
-        string approvalKey = request.RepeatKey ?? request.Kind;
-        if (_settings.Approval == ApprovalMode.Bypass || conv.AlwaysApproved.Contains(approvalKey))
+        if (_settings.Approval == ApprovalMode.Bypass || (request.RepeatKey is { Length: > 0 } key && conv.AlwaysApproved.Contains(key)))
         {
             return Task.FromResult(true);
-        }
-        if (_settings.Approval == ApprovalMode.ReadOnlyAuto && request.Kind == "command")
-        {
-            return Task.FromResult(false);
         }
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken token = conv.Cts?.Token ?? CancellationToken.None;

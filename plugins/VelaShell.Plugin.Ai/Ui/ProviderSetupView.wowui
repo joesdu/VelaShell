@@ -32,65 +32,62 @@
         </scroll-view>
       </div>
 
+      <div class="ai-setup-body">
       <scroll-view class="ai-setup-main">
         <div class="ai-setup-editor">
           <div class="ai-setup-header">
-            <ArcButton Text={BackLabel}
-                       Size={ArcControlSize.Small}
-                       Variant={ArcButtonVariant.Ghost}
-                       Icon={ArcIconName.ArrowLeft}
-                       OnClick={HandleBack} />
+            @if (ShowBack) {
+              <ArcButton Text={BackLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Icon={ArcIconName.ArrowLeft} OnClick={HandleBack} />
+            }
             <text class="ai-setup-title">{ActiveDisplayName}</text>
           </div>
-
+          <text class="ai-setup-hint">{Intro}</text>
+          <div class="ai-setup-cards">
+            <div class="ai-setup-card">
+              <ArcCard Title={L("SetupConnection")} Compact={true}>
+                <div class="ai-setup-field">
+                  <text class="ai-setup-label">{NameLabel}</text>
+                  <ArcInput Value={NameValue} Disabled={IsSaving} Size={ArcControlSize.Small} OnChange={OnNameChanged} />
+                  <text class="ai-setup-label">{BaseUrlLabel}</text>
+                  <ArcInput Value={BaseUrlValue} Disabled={IsSaving} Size={ArcControlSize.Small} OnChange={OnBaseUrlChanged} />
+                  <text class="ai-setup-label">{ProtocolLabel}</text>
+                  <AiSettingsIndexSelect Options={LocalRequestPreview.Protocols} Value={ProtocolIndex} Disabled={IsSaving} Size={ArcControlSize.Small} OnChange={SelectProtocol} />
+                </div>
+              </ArcCard>
+            </div>
+            <div class="ai-setup-card">
+              <ArcCard Title={L("SetupCredentials")} Compact={true}>
+                <div class="ai-setup-field">
+                  <text class="ai-setup-label">{ApiKeyLabel}</text>
+                  <ArcPasswordField Value={ApiKeyValue} Disabled={IsSaving} Placeholder={ApiKeyPlaceholder} OnChange={OnApiKeyChanged} />
+                  <text class="ai-setup-hint">{L("ApiKeyHint")}</text>
+                  <text class="ai-setup-hint">{L("ProviderCredentialInheritance")}</text>
+                </div>
+              </ArcCard>
+            </div>
+          </div>
+          <div class="ai-setup-header">
+            <ArcIcon Name={ArcIconName.Terminal} Size={14f} />
+            <text class="ai-setup-label">{L("ProviderDefaultPreview")}</text>
+            <text class="ai-setup-hint">{PreviewStatus}</text>
+          </div>
+          <div class="ai-setup-preview">
+            <text class="ai-setup-route">{PreviewRoute}</text>
+            <text class="ai-setup-auth">{Preview.Header}</text>
+          </div>
+          <text class="ai-setup-hint">{L("ProviderPreviewHint")}</text>
           <ProviderProxyNotice Title={NoticeTitle} NoticeText={NoticeBody} />
-
-          <ArcCard Title={ConnectionSectionTitle} Compact={true}>
-            <div class="ai-setup-field">
-              <text class="ai-setup-label">{NameLabel}</text>
-              <ArcInput Value={NameValue} Size={ArcControlSize.Small} OnChange={OnNameChanged} />
-            </div>
-
-            <div class="ai-setup-field">
-              <text class="ai-setup-label">{BaseUrlLabel}</text>
-              <ArcInput Value={BaseUrlValue} Size={ArcControlSize.Small} OnChange={OnBaseUrlChanged} />
-            </div>
-
-            <div class="ai-setup-field">
-              <text class="ai-setup-label">{ProtocolLabel}</text>
-              <div class="ai-setup-btn-row">
-                <ArcButton Text="OpenAI Chat" Size={ArcControlSize.Small} Variant={ProtocolIndex == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(0)} />
-                <ArcButton Text="OpenAI Responses" Size={ArcControlSize.Small} Variant={ProtocolIndex == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(1)} />
-                <ArcButton Text="Anthropic" Size={ArcControlSize.Small} Variant={ProtocolIndex == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(2)} />
-                <ArcButton Text="OpenAI Images" Size={ArcControlSize.Small} Variant={ProtocolIndex == 3 ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectProtocol(3)} />
-              </div>
-            </div>
-
-            <div class="ai-setup-field">
-              <text class="ai-setup-label">{ApiKeyLabel}</text>
-              <ArcPasswordField Value={ApiKeyValue} Placeholder={ApiKeyPlaceholder} OnChange={OnApiKeyChanged} />
-            </div>
-
-            <div class="ai-setup-btn-row">
-              <ArcButton Text={PrimaryActionLabel}
-                         Size={ArcControlSize.Small}
-                         Variant={ArcButtonVariant.Primary}
-                         Disabled={IsSaving}
-                         OnClick={HandleSave} />
-              @if (CanAddAnother) {
-                <ArcButton Text={AddAnotherLabel}
-                           Size={ArcControlSize.Small}
-                           Variant={ArcButtonVariant.Outline}
-                           OnClick={StartNewProvider} />
-              }
-            </div>
-
-            @if (!string.IsNullOrEmpty(ProgressText)) {
-              <text class="ai-setup-progress">{ProgressText}</text>
-            }
-          </ArcCard>
         </div>
       </scroll-view>
+      <div class="ai-setup-footer">
+        <text class="ai-setup-progress">{ProgressText}</text>
+        @if (CanAddAnother) {
+          <ArcButton Text={AddAnotherLabel} Disabled={IsSaving} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleAddAnother} />
+        }
+        <ArcButton Text={PrimaryActionLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} Disabled={IsSaving} OnClick={HandleSave} />
+      </div>
+      </div>
+      <ConfirmOverlay ref={_confirm} />
     </div>
   );
 }
@@ -112,7 +109,7 @@
 .ai-setup-sidebar {
   display: flex;
   flex-direction: column;
-  width: 228px;
+  width: 208px;
   flex-shrink: 0;
   min-height: 0px;
   padding: {token.Space3};
@@ -204,6 +201,7 @@
   color: {token.Foreground};
 }
 
+.ai-setup-body,
 .ai-setup-main {
   display: flex;
   flex-direction: column;
@@ -226,7 +224,42 @@
   color: {token.TextSecondary};
 }
 
-.ai-setup-btn-row {
+.ai-setup-cards {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space3};
+}
+
+.ai-setup-card {
+  flex-basis: 260px;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.ai-setup-field { gap: {token.Space2}; }
+.ai-setup-editor { flex-shrink: 0; }
+.ai-setup-preview {
+  display: flex;
+  flex-direction: column;
+  padding: {token.Space3};
+  gap: {token.Space1};
+  background: {token.SurfaceMuted};
+  border-width: {token.EdgeWidth};
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+}
+.ai-setup-route { color: {token.Foreground}; font-size: {token.TypeSM}; }
+.ai-setup-auth { color: {token.Accent}; font-size: {token.TypeSM}; }
+.ai-setup-hint { color: {token.TextSecondary}; font-size: {token.TypeXS}; }
+.ai-setup-progress { flex-grow: 1; min-width: 0px; }
+.ai-setup-footer {
+  flex-shrink: 0;
+  justify-content: flex-end;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+  background: {token.Surface};
+  padding: {token.Space3} {token.Space4};
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;

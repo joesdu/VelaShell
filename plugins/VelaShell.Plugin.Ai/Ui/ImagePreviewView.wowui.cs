@@ -93,6 +93,7 @@ public sealed partial class ImagePreviewView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _zoom.Attach(ref disposables);
     }
 

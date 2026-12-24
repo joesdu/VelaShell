@@ -122,11 +122,7 @@ public partial class ChatPanelView
         var prompt = new StringBuilder(draft.Text);
         if (draft.FromUser && FileReference.Parse(draft.Text) is { Count: > 0 } paths)
             await AppendReferencesAsync(conv, prompt, paths, ct);
-        foreach (LocalAttachment attachment in draft.Attachments)
-        {
-            prompt.AppendLine().AppendLine().AppendLine($"--- {attachment.Name} ---").Append(attachment.InlineText);
-        }
-        return new SteeringMessage(draft.DisplayText, draft.Text, new ChatMessage(ChatRole.User, prompt.ToString()), draft.FromUser);
+        return new SteeringMessage(draft.DisplayText, draft.Text, BuildUserMessage(prompt, draft.Attachments), draft.FromUser);
     }
 
     private async Task AppendReferencesAsync(Conversation conv, StringBuilder prompt, List<string> paths, CancellationToken ct)
@@ -209,7 +205,9 @@ public partial class ChatPanelView
         bool foreground = ReferenceEquals(ActiveConversation, conv);
         string current = foreground ? _inputText.Peek() : conv.Draft;
         conv.Draft = string.Join("\n\n", drafts.Select(d => d.Text).Prepend(current).Where(t => t.Length > 0));
-        conv.Attachments.AddRange(drafts.SelectMany(d => d.Attachments).Take(MaxLocalAttachments - conv.Attachments.Count));
+        // A stopped queue and a newer draft can each be full. Never silently truncate on recall;
+        // keep all removable chips and enforce the per-message limit at the next submission.
+        conv.Attachments.AddRange(drafts.SelectMany(d => d.Attachments));
         if (!foreground) return;
         _inputText.Value = conv.Draft;
         if (MountedArena is { } arena && _composer is { } editor && arena.IsAlive(editor.InputNode))
@@ -259,9 +257,8 @@ public partial class ChatPanelView
             {
                 SteeringMessage item = delivered[committed++];
                 conv.Queued.RemoveAll(d => ReferenceEquals(d.Prepared, item));
-                conv.History.Add(item.Message);
                 bubble.Steps.Add(new ResponseStep(Guid.NewGuid().ToString("N"), null, FileReference.Shorten(item.DisplayText)));
-                writes.Add(PersistMessageAsync(conv, "user", item.DisplayText));
+                writes.Add(CommitUserMessageAsync(conv, item));
             }
             RefreshQueueStatus(conv);
             NotifyUiChanged();

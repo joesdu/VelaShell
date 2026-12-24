@@ -57,7 +57,15 @@ public partial class ChatPanelView
         public required string Id { get; init; }
         public required bool IsUser { get; init; }
         public required string Author { get; set; }
-        public string Content { get; set; } = "";
+        private string _content = "";
+        private IReadOnlyList<ArcMarkdownBlock>? _blocks;
+        public string Content
+        {
+            get => _content;
+            set { _content = value; _blocks = null; }
+        }
+        public IReadOnlyList<ArcMarkdownBlock> Blocks => _blocks ??= ArcMarkdown.Parse(Content);
+        public bool IsProse => Blocks.Count != 0 && Blocks.All(block => block.Kind == ArcMarkdownBlockKind.Paragraph);
         public string Reasoning { get; set; } = "";
         public double ReasoningSeconds { get; set; }
         public int ReasoningTokens { get; set; }
@@ -65,6 +73,7 @@ public partial class ChatPanelView
         public bool IsStreaming { get; set; }
         public string MetaText { get; set; } = "";
         public string ErrorText { get; set; } = "";
+        public TeamConsoleSession? Team { get; init; }
         public List<ResponseStep> Steps { get; } = [];
         public IEnumerable<ToolCallItem> ToolCalls => Steps.Select(step => step.Tool).OfType<ToolCallItem>();
 
@@ -90,7 +99,11 @@ public partial class ChatPanelView
         public HashSet<string> AlwaysApproved { get; } = [with(StringComparer.Ordinal)];
         public PendingApprovalItem? PendingApproval { get; set; }
         public ChangedFileList ChangedFiles { get; } = new();
+        public bool FilesExpanded { get; set; }
         public string Draft { get; set; } = "";
+        public string? OverrideModelId { get; set; }
+        public ReasoningLevel? ReasoningOverride { get; set; }
+        public ContextBreakdown? Breakdown { get; set; }
         public string Status { get; set; } = "";
         public List<LocalAttachment> Attachments { get; } = [];
         public SteeringQueue SteeringQueue { get; } = new();
@@ -115,15 +128,13 @@ public partial class ChatPanelView
         public List<SubagentSnapshot> Subagents { get; } = [];
     }
 
-    private const int MaxLocalAttachments = 8;
+    private const int MaxLocalAttachments = GeneratedImageStore.MaxImagesPerTurn;
 
     private readonly IPluginContext _context;
     private readonly AiSettingsStore _store;
     private readonly ProviderHealth _health = new();
     private readonly Loc _loc;
-    private readonly AgentToolbox _toolbox;
     private readonly McpManager _mcp;
-    private readonly McpApproval _mcpApproval;
     private readonly ChatHistoryStore _historyStore;
     private readonly GeneratedImageStore _generatedImages;
     private readonly Dictionary<string, Conversation> _conversations = [with(StringComparer.Ordinal)];
@@ -132,6 +143,7 @@ public partial class ChatPanelView
     private readonly List<ChatSessionSummary> _historySessions = [];
     private readonly Task _initTask;
     private readonly Action<SessionInfo> _sessionHandler;
+    private int _historyListVersion;
     private IDisposable? _themeSub;
 
     private AiSettings _settings = new();
@@ -162,15 +174,7 @@ public partial class ChatPanelView
         ActiveConversation = new Conversation { SessionKey = "" };
         _conversations[""] = ActiveConversation;
 
-        _toolbox = new AgentToolbox(context)
-        {
-            SessionIdProvider = CurrentToolSessionId,
-            UseOpenedSessionAsDefault = false,
-            ApprovalHandler = RequestApprovalAsync,
-            FileChanged = OnToolFileChanged
-        };
         _mcp = new McpManager(context);
-        _mcpApproval = new McpApproval(RequestApprovalAsync);
 
         _sessionHandler = session => UiThreadDispatcher.Post(() => { _ = RefreshSessionsAsync(); });
         context.Events.SessionConnected += _sessionHandler;
@@ -191,17 +195,17 @@ public partial class ChatPanelView
         get { _ = _revision.Value; return ActiveConversation.Status; }
     }
     public string HistorySearchText => _historySearch.Value;
-    public string HistorySearchPlaceholder => _loc["HistorySearch"];
-    public string ClearHistoryLabel => _loc["ClearHistory"];
-    public string EmptyHistoryText => _loc["HistoryEmpty"];
+    public string HistorySearchPlaceholder => _loc["SearchHistory"];
+    public string ClearHistoryLabel => _loc[_confirmClear.Value ? "ConfirmClear" : "ClearHistory"];
+    public string EmptyHistoryText => _loc["NoHistory"];
     public string InputPlaceholder => _loc[IsBusy ? "InputPlaceholderBusy" : "InputPlaceholder"];
     public string SendTip => _loc[IsBusy ? "Stop" : "Send"];
     public string InterjectedLabel => _loc["Interjected"];
     public string RemoveAttachmentTip => _loc["RemoveAttachment"];
-    public string EmptyTitle => _loc["Title"];
-    public string EmptySubtitle => NeedsProviderSetup ? _loc["NoProvider"] : _loc["EmptySubtitle"];
-    public string AddProviderLabel => _loc["AddProvider"];
-    public string StartersTitle => _loc["Title"];
+    public string EmptyTitle => _loc[NeedsProviderSetup ? "EmptyTitle" : "ReadyTitle"];
+    public string EmptySubtitle => _loc[NeedsProviderSetup ? "EmptyBody" : "ReadyBody"];
+    public string AddProviderLabel => _loc["EmptyAction"];
+    public string StartersTitle => _loc[NeedsProviderSetup ? "EmptyExamples" : "ReadyExamples"];
     public string HistoryTip => _loc["History"];
     public string NewChatTip => _loc["NewChat"];
     public string CollaborationTip => _loc["Collaboration"];
@@ -211,7 +215,7 @@ public partial class ChatPanelView
     public string ReasoningTitle => _loc["Thinking"];
     public string ApproveLabel => _loc["Approve"];
     public string ApproveAlwaysLabel => _loc["ApproveAlways"];
-    public string RejectLabel => _loc["Reject"];
+    public string RejectLabel => _loc["Deny"];
     public string ResumeTitle => _loc["ResumeTitle"];
     public string ResumeContinueLabel => _loc["ResumeContinue"];
     public string ResumeDismissLabel => _loc["ResumeDismiss"];
@@ -261,10 +265,7 @@ public partial class ChatPanelView
         {
             _ = _revision.Value;
             string activeKey = ActiveConversation.SessionKey;
-            var items = new List<SessionNavItem>
-            {
-                new(_loc["LocalChat"], false, null) { IsSelected = string.IsNullOrEmpty(activeKey) }
-            };
+            var items = new List<SessionNavItem>(_sessions.Count + 1);
             foreach (SessionInfo s in _sessions)
             {
                 string label = string.IsNullOrWhiteSpace(s.Username) ? s.Host : $"{s.Username}@{s.Host}";
@@ -273,6 +274,7 @@ public partial class ChatPanelView
                     IsSelected = string.Equals(activeKey, s.SessionId, StringComparison.Ordinal)
                 });
             }
+            items.Add(new(_loc["LocalWorkspace"], false) { IsSelected = string.IsNullOrEmpty(activeKey) });
             return items;
         }
     }
@@ -320,7 +322,7 @@ public partial class ChatPanelView
         }
     }
 
-    public string ActiveModelLabel => ActiveProvider is { } m ? m.Name : _loc["Model"];
+    public string ActiveModelLabel => ActiveProvider is { } m ? $"{m.Provider.Name}·{m.Name}" : _loc["Model"];
 
     internal IReadOnlyList<MessageItem> VisibleMessages
     {
@@ -352,15 +354,17 @@ public partial class ChatPanelView
             string q = _historySearch.Value.Trim();
             var rows = new List<HistoryRowItem>();
             DateTime today = DateTime.Today;
+            string? previous = null;
             foreach (ChatSessionSummary s in _historySessions)
             {
-                string title = string.IsNullOrWhiteSpace(s.Title) ? s.Id : s.Title;
+                string title = string.IsNullOrWhiteSpace(s.Title) ? _loc["Untitled"] : s.Title;
                 if (q.Length > 0 && !title.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
                 DateTime local = s.UpdatedAt.ToLocalTime().DateTime;
-                string group = local.Date == today ? _loc["Today"]
-                    : local.Date == today.AddDays(-1) ? _loc["Yesterday"]
-                    : _loc["Earlier"];
-                rows.Add(new HistoryRowItem(s.Id, title, group, local.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)));
+                string group = local.Date == today ? _loc["HistToday"]
+                    : local.Date == today.AddDays(-1) ? _loc["HistYesterday"]
+                    : _loc["HistEarlier"];
+                rows.Add(new HistoryRowItem(s.Id, title, previous == group ? "" : group, local.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)));
+                previous = group;
             }
             return rows;
         }
@@ -396,9 +400,23 @@ public partial class ChatPanelView
         }
     }
 
+    private bool FilesExpanded { get { _ = _revision.Value; return ActiveConversation.FilesExpanded; } }
+    private string AddedSummary { get { _ = _revision.Value; return $"+{ActiveConversation.ChangedFiles.Entries.Sum(e => e.Added)}"; } }
+    private string RemovedSummary { get { _ = _revision.Value; return $"−{ActiveConversation.ChangedFiles.Entries.Sum(e => e.Removed)}"; } }
+    private void ToggleFiles()
+    {
+        ActiveConversation.FilesExpanded = !ActiveConversation.FilesExpanded;
+        NotifyUiChanged();
+    }
+
     public string ChangedFilesSummary
     {
-        get { _ = _revision.Value; return _loc.F("ChangedFilesCount", ActiveConversation.ChangedFiles.Entries.Count); }
+        get
+        {
+            _ = _revision.Value;
+            int count = ActiveConversation.ChangedFiles.Entries.Count;
+            return count == 1 ? _loc["ChangedFilesOne"] : _loc.F("ChangedFilesMany", count);
+        }
     }
 
     public string UsageShortText
@@ -507,7 +525,10 @@ public partial class ChatPanelView
 
     public void ToggleHistory()
     {
+        _confirmClear.Value = false;
+        CancelRename();
         bool next = !_historyOpen.Peek();
+        if (!next) ++_historyLoadVersion;
         _historyOpen.Value = next;
         if (next)
         {
@@ -650,13 +671,19 @@ public partial class ChatPanelView
         }
     }
 
+    private int _sessionVersion;
     private async Task RefreshSessionsAsync()
     {
+        int version = ++_sessionVersion;
         try
         {
             IReadOnlyList<SessionInfo> all = await _context.Sessions.ListAsync();
+            if (_detached || version != _sessionVersion) return;
             _sessions = [.. all.Where(s => s.State == SessionState.Connected)];
-            NotifyUiChanged();
+            if (ActiveConversation.SessionKey.Length > 0 && !_sessions.Exists(s => s.SessionId == ActiveConversation.SessionKey))
+                SwitchConversation("");
+            else
+                NotifyUiChanged();
         }
         catch (Exception ex)
         {
@@ -668,7 +695,10 @@ public partial class ChatPanelView
     {
         try
         {
+            int version = ++_historyListVersion;
+            await _initTask;
             IReadOnlyList<ChatSessionSummary> list = await _historyStore.ListSessionsAsync();
+            if (_detached || version != _historyListVersion) return;
             _historySessions.Clear();
             _historySessions.AddRange(list);
             NotifyUiChanged();
@@ -679,29 +709,27 @@ public partial class ChatPanelView
         }
     }
 
-    private async Task LoadHistoryAsync(string conversationId)
+    internal async Task LoadHistoryAsync(string conversationId)
     {
+        Conversation target = ActiveConversation;
+        int request = ++_historyLoadVersion;
         try
         {
+            await _initTask;
             IReadOnlyList<ChatEntry> rows = await _historyStore.LoadAsync(conversationId);
             await UiThreadDispatcher.InvokeAsync(() =>
             {
-                if (_detached) return;
+                if (_detached || request != _historyLoadVersion || !ReferenceEquals(target, ActiveConversation)) return;
                 StartNewChat();
                 ActiveConversation.ConversationId = conversationId;
                 foreach (ChatEntry row in rows)
                 {
                     bool isUser = string.Equals(row.Role, "user", StringComparison.OrdinalIgnoreCase);
-                    ActiveConversation.History.Add(new ChatMessage(isUser ? ChatRole.User : ChatRole.Assistant, row.Text));
-                    ActiveConversation.Messages.Add(new MessageItem
-                    {
-                        Id = Guid.NewGuid().ToString("N"),
-                        IsUser = isUser,
-                        Author = isUser ? _loc["You"] : _loc["AssistantRole"],
-                        Content = row.Text
-                    });
+                    ActiveConversation.History.Add(RestoreHistoryMessage(ActiveConversation, row));
+                    ActiveConversation.Messages.Add(RestoreMessage(row, isUser));
                 }
                 ActiveConversation.PersistedCount = rows.Count;
+                ActiveConversation.Status = _loc.F("HistoryLoaded", rows.Count);
                 RunCheckpointStore checkpoints = new(_context.DataDirectory);
                 if (checkpoints.Load(conversationId) is { } cp)
                 {
@@ -720,14 +748,16 @@ public partial class ChatPanelView
 
     private async Task DeleteHistoryAsync(string conversationId)
     {
-        await _historyStore.DeleteAsync(conversationId);
+        ++_historyLoadVersion;
+        await DeleteHistoryWithImagesAsync(conversationId);
         new RunCheckpointStore(_context.DataDirectory).Delete(conversationId);
         await RefreshHistoryListAsync();
     }
 
     private async Task ClearHistoryAsync()
     {
-        await _historyStore.ClearAsync();
+        ++_historyLoadVersion;
+        await ClearHistoryWithImagesAsync();
         await RefreshHistoryListAsync();
     }
 
@@ -744,10 +774,24 @@ public partial class ChatPanelView
     }
 
     private void OnInputChanged(string text) => _inputText.Value = text;
-    private void OnHistorySearchChanged(string text) => _historySearch.Value = text;
+    private void OnHistorySearchChanged(string text)
+    {
+        _confirmClear.Value = false;
+        _historySearch.Value = text;
+    }
     private void HandleLoadHistory(string id) => _ = LoadHistoryAsync(id);
     private void HandleDeleteHistory(string id) => _ = DeleteHistoryAsync(id);
-    private void HandleClearHistory() => _ = ClearHistoryAsync();
+    internal void HandleClearHistory()
+    {
+        if (HistoryIsEmpty) return;
+        if (!_confirmClear.Peek())
+        {
+            _confirmClear.Value = true;
+            return;
+        }
+        _confirmClear.Value = false;
+        _ = ClearHistoryAsync();
+    }
     private void OpenCollaboration() => _context.Commands.TryExecute($"{_context.PluginId}.collaboration");
 
     private void HandleStarterSelected(ArcStarterPrompt starter)
@@ -755,44 +799,26 @@ public partial class ChatPanelView
         if (NeedsProviderSetup)
         {
             _inputText.Value = starter.Prompt;
+            if (MountedArena is { } arena && _composer is { } editor && arena.IsAlive(editor.InputNode))
+                WowUI.Controls.PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(editor.InputNode);
             return;
         }
         _ = SendAsync(starter.Prompt, fromUser: true);
     }
 
-    private void CycleMode()
-    {
-        ChatMode next = (ChatMode)(((int)_settings.Mode + 1) % 3);
-        SetMode(next);
-    }
-
-    private void CycleApprovalMode()
-    {
-        ApprovalMode next = (ApprovalMode)(((int)_settings.Approval + 1) % 3);
-        SetApprovalMode(next);
-    }
-
-    private void CycleActiveModel()
-    {
-        if (_providers.Count == 0)
-        {
-            OpenSettingsDialog();
-            return;
-        }
-        int idx = _providers.FindIndex(m => m.Id == _settings.ActiveModelId);
-        ResolvedModel next = _providers[(idx + 1) % _providers.Count];
-        _settings.ActiveModelId = next.Id;
-        NotifyUiChanged();
-        _ = PersistSettingsAsync();
-    }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _inputText.Attach(ref disposables);
         _historyOpen.Attach(ref disposables);
+        _showJump.Attach(ref disposables);
         _historySearch.Attach(ref disposables);
+        _confirmClear.Attach(ref disposables);
+        _renamingId.Attach(ref disposables);
+        _renameText.Attach(ref disposables);
         _revision.Attach(ref disposables);
     }
 
@@ -800,7 +826,23 @@ public partial class ChatPanelView
     {
         ApplyRootSemantics(ctx.Arena, rootNode, role: SemanticsRole.Group, name: _loc["Title"]);
         BindComposer(ctx.Arena, rootNode, ref disposables);
+        BindAttachmentDrop(ctx.Arena, rootNode, ref disposables);
+        BindChatStyles(ctx.Arena, ref disposables);
+        BindStream(ctx.Arena, rootNode, ref disposables);
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+    }
+
+    private static void BindChatStyles(NodeArena arena, ref DisposableBag disposables)
+    {
+        // Arc children have independent style scopes. Keep the editor and toolbar inside one outline,
+        // and let inline code wrap as a unit rather than splitting into the next flex row.
+        var styles = new StyleSheetBuilder(scopeId: 0);
+        styles.Rule(".ai-chat-input-wrap .arc-textarea-box").BorderWidth(0f).Padding(8f, 12f);
+        styles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap().Padding(1f, 2f).BorderWidth(0f).FontSize(12f);
+        styles.Rule(".ai-chat-msg .arc-md-inline-text").WhiteSpaceNormal().FontSize(13f);
+        ResolvedStyleSheet sheet = styles.Build();
+        StyleResolver.AddGlobalStyleSheet(arena, sheet);
+        disposables.Add(new ActionDisposable(() => StyleResolver.RemoveGlobalStyleSheet(arena, sheet)));
     }
 
     protected override void Dispose(bool disposing)

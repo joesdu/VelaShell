@@ -1,0 +1,23 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiChatProse"
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ChatProse(ArcMarkdownBlock? Block = null) {
+  return (
+    <text class="ai-chat-prose">{PlainText}</text>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-chat-prose {
+  width: 100%;
+  min-width: 0px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.5;
+  color: {token.Foreground};
+}
+</style>

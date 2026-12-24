@@ -46,15 +46,45 @@ public sealed class ProviderSetupViewUiTests
 
         view.SelectCatalog("custom-openai");
         await view.SaveAsync();
+        Assert.IsEmpty(settings.Providers);
+        Assert.AreEqual(new Loc("en")["SetupNeedsBaseUrl"], view.ProgressText);
+        view.OnBaseUrlChanged("https://relay.example/v1");
+        view.OnApiKeyChanged("test-secret");
+        Assert.AreEqual("https://relay.example/v1/chat/completions", view.Preview.Route);
+        Assert.DoesNotContain("test-secret", view.Preview.Header);
+        await view.SaveAsync();
         host.Pump();
 
         Assert.IsNotNull(changedId);
         Assert.HasCount(1, settings.Providers);
         AiSettings reloaded = await store.LoadAsync();
         Assert.HasCount(1, reloaded.Providers);
-
+        Assert.IsEmpty(reloaded.Providers[0].Models);
+        string? saved = await store.GetApiKeyAsync(changedId);
+        Assert.AreEqual("test-secret", saved);
+        Assert.IsEmpty(view.ApiKeyValue);
+        Assert.IsFalse(view.HasUnsavedInput);
+        view.OnBaseUrlChanged("https://new.example/v1");
+        Assert.Contains("<API_KEY>", view.Preview.Header);
+        Task pending = view.SaveAsync();
+        await host.PumpUntilAsync(() => view.Confirmation?.IsOpen == true);
+        view.Confirmation!.Dismiss();
+        await pending;
+        Assert.AreEqual("https://relay.example/v1", settings.Providers[0].BaseUrl);
+        Assert.IsTrue(view.HasUnsavedInput);
         host.UnmountAndAssertZeroLeaks(view, baseline);
     });
+
+    [TestMethod]
+    public void LocalPreview_StripsSecretsAndUsesProtocolPaths()
+    {
+        const string url = "https://user:password@relay.example/v1/?token=private#fragment";
+        var anthropic = LocalRequestPreview.Format(url, ChatProtocol.AnthropicMessages, true);
+        Assert.AreEqual("https://relay.example/v1/messages", anthropic.Route);
+        Assert.StartsWith("x-api-key:", anthropic.Header);
+        Assert.AreEqual("https://relay.example/v1/responses", LocalRequestPreview.Format(url, ChatProtocol.OpenAiResponses, false).Route);
+        Assert.IsNull(LocalRequestPreview.Format("file:///invalid", ChatProtocol.OpenAiImages, false).Route);
+    }
 
     [TestMethod]
     public void MergeCatalogue_PreservesManualContextWindowAndAddsNewModels()

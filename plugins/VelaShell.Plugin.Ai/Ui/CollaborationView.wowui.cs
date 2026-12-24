@@ -17,28 +17,16 @@ namespace VelaShell.Plugin.Ai.Ui;
 /// </summary>
 public partial class CollaborationView
 {
-    internal sealed class ChannelEditModel
-    {
-        public required ChannelConfig Config { get; init; }
-        public string Id => Config.Id;
-        public string Name { get; set; } = "";
-        public bool Enabled { get; set; } = true;
-        public string AppId { get; set; } = "";
-        public string Secret { get; set; } = "";
-        public bool NeedsAppId => Config.Kind != ChannelKind.Telegram;
-        public string Title => string.IsNullOrWhiteSpace(Name) ? KindLabel : Name;
-        public string KindLabel => Config.Kind switch
-        {
-            ChannelKind.Feishu => "飞书 / Lark",
-            ChannelKind.DingTalk => "钉钉 / DingTalk",
-            ChannelKind.Telegram => "Telegram",
-            ChannelKind.WeCom => "企业微信 / WeCom",
-            _ => Config.Kind.ToString()
-        };
-        public string InviteQrUrl => Config.Kind == ChannelKind.Feishu && !string.IsNullOrWhiteSpace(AppId)
-            ? $"https://applink.feishu.cn/client/bot/open?appId={Uri.EscapeDataString(AppId.Trim())}"
-            : "";
-    }
+    private readonly ArcScopedState<bool> _busy = new(true);
+    private readonly ArcScopedState<int> _language = new(0);
+    private readonly ArcScopedState<string?> _model = new(null);
+    private readonly Task _initialLoad;
+    private bool _loaded;
+    private bool _disposed;
+    private IReadOnlyList<ResolvedModel> _models = [];
+    private string? _removedModelId;
+    private readonly HashSet<string> _removedChannels = [];
+    private readonly CancellationTokenSource _probeLifetime = new();
 
     private readonly IPluginContext _context;
     private readonly BridgeSettingsStore _bridgeStore;
@@ -61,7 +49,7 @@ public partial class CollaborationView
     private readonly ArcScopedState<string> _concurrency = new("2");
     private readonly ArcScopedState<string> _pairCode = new("");
     private readonly ArcScopedState<bool> _mcpEnabled = new(true);
-    private readonly ArcScopedState<string> _mcpPort = new("19418");
+    private readonly ArcScopedState<string> _mcpPort = new("8391");
     private readonly ArcScopedState<int> _mcpMode = new(1);
     private readonly ArcScopedState<int> _mcpApproval = new(0);
     private readonly ArcScopedState<bool> _mcpAutoDownloads = new(false);
@@ -81,42 +69,42 @@ public partial class CollaborationView
         _mcpStore = new McpServerSettingsStore(context);
         _themeSub = AiThemeBridge.Attach(this, context.Theme, out _);
         _refresh = new UiTimer(TimeSpan.FromSeconds(3), RefreshPairingState);
-        _ = LoadAsync();
+        _initialLoad = LoadCoreAsync();
     }
 
-    public string SectionBridgeTitle => _loc["SecBridge"];
-    public string BridgeEnabledLabel => _loc["BridgeEnabled"];
-    public string BridgeEnabledHint => _loc["BridgeEnabledHint"];
-    public string BridgeModeLabel => _loc["BridgeMode"];
-    public string BridgeApprovalLabel => _loc["BridgeApproval"];
-    public string ModeChatLabel => _loc["ModeChat"];
-    public string ModePlanLabel => _loc["ModePlan"];
-    public string ModeAgentLabel => _loc["ModeAgent"];
-    public string ApprovalAskLabel => _loc["ApprovalAsk"];
-    public string ApprovalReadOnlyLabel => _loc["ApprovalReadOnly"];
-    public string ApprovalBypassLabel => _loc["ApprovalBypass"];
-    public string EscalationLabel => _loc["BridgeEscalation"];
-    public string EscalationHint => _loc["BridgeEscalationHint"];
-    public string TurnTimeoutLabel => _loc["BridgeTurnTimeout"];
-    public string ApprovalTimeoutLabel => _loc["BridgeApprovalTimeout"];
-    public string ConcurrencyLabel => _loc["BridgeConcurrency"];
-    public string SectionChannelsTitle => _loc["SecChannels"];
-    public string NoChannelsHint => _loc["ChannelNone"];
-    public string NameLabel => _loc["Name"];
-    public string DeleteLabel => _loc["Delete"];
-    public string SectionPairingTitle => _loc["SecPairing"];
-    public string PairSelfLabel => _loc["PairForSelf"];
-    public string PairGroupLabel => _loc["PairForGroup"];
-    public string SectionMcpTitle => _loc["SecMcpServer"];
-    public string McpEnabledLabel => _loc["McpServerEnabled"];
-    public string McpEnabledHint => _loc["McpServerEnabledHint"];
-    public string McpPortLabel => _loc["McpServerPort"];
-    public string McpTokenLabel => _loc["McpServerToken"];
-    public string CopyLabel => _loc["Copy"];
-    public string RotateTokenLabel => _loc["McpServerRotate"];
-    public string McpAutoDownloadsLabel => _loc["McpAutoApproveDownloads"];
-    public string McpAutoUploadsLabel => _loc["McpAutoApproveUploads"];
-    public string SaveLabel => _loc["Save"];
+    public string SectionBridgeTitle => L("SecBridge");
+    public string BridgeEnabledLabel => L("BridgeEnabled");
+    public string BridgeEnabledHint => L("BridgeEnabledHint");
+    public string BridgeModeLabel => L("BridgeMode");
+    public string BridgeApprovalLabel => L("BridgeApproval");
+    public string ModeChatLabel => L("ModeChat");
+    public string ModePlanLabel => L("ModePlan");
+    public string ModeAgentLabel => L("ModeAgent");
+    public string ApprovalAskLabel => L("ApprovalAsk");
+    public string ApprovalReadOnlyLabel => L("ApprovalReadOnly");
+    public string ApprovalBypassLabel => L("ApprovalBypass");
+    public string EscalationLabel => L("BridgeEscalation");
+    public string EscalationHint => L("BridgeEscalationHint");
+    public string TurnTimeoutLabel => L("BridgeTurnTimeout");
+    public string ApprovalTimeoutLabel => L("BridgeApprovalTimeout");
+    public string ConcurrencyLabel => L("BridgeConcurrency");
+    public string SectionChannelsTitle => L("SecChannels");
+    public string NoChannelsHint => L("ChannelNone");
+    public string NameLabel => L("Name");
+    public string DeleteLabel => L("Delete");
+    public string SectionPairingTitle => L("SecPairing");
+    public string PairSelfLabel => L("PairForSelf");
+    public string PairGroupLabel => L("PairForGroup");
+    public string SectionMcpTitle => L("SecMcpServer");
+    public string McpEnabledLabel => L("McpServerEnabled");
+    public string McpEnabledHint => L("McpServerEnabledHint");
+    public string McpPortLabel => L("McpServerPort");
+    public string McpTokenLabel => L("McpServerToken");
+    public string CopyLabel => L("Copy");
+    public string RotateTokenLabel => L("McpServerRotate");
+    public string McpAutoDownloadsLabel => L("McpAutoApproveDownloads");
+    public string McpAutoUploadsLabel => L("McpAutoApproveUploads");
+    public string SaveLabel => L("Save");
 
     public bool BridgeEnabled => _bridgeEnabled.Value;
     public int BridgeModeIndex => _bridgeMode.Value;
@@ -147,144 +135,199 @@ public partial class CollaborationView
 
     public IReadOnlyList<ArcTabItem> McpFormatTabs =>
     [
-        new("claude", _loc["McpClaudeTab"]),
-        new("codex", _loc["McpCodexTab"]),
-        new("copilot", _loc["McpCopilotTab"]),
-        new("json", _loc["McpJsonTab"])
+        new("claude", L("McpClaudeTab")),
+        new("codex", L("McpCodexTab")),
+        new("copilot", L("McpCopilotTab")),
+        new("json", L("McpJsonTab"))
     ];
 
-    public string ActiveMcpConfigLanguage => _mcpFormatTab.Value == "json" ? "json" : "bash";
-
+    private string L(string key) { _ = _language.Value; return _loc[key]; }
+    private string Lf(string key, params object[] args) { _ = _language.Value; return _loc.F(key, args); }
+    private bool Busy => _busy.Value;
+    internal string? SelectedModelId => _model.Value;
+    internal bool RemovedModelSelected => _model.Value is { } id && id == _removedModelId;
+    internal sealed record ModelOption(string Key, string? Id, string Name);
+    internal IReadOnlyList<ModelOption> ModelOptions
+    {
+        get
+        {
+            _ = _revision.Value;
+            List<ModelOption> items = [new("follow", null, L("BridgeModelFollow"))];
+            items.AddRange(_models.Select(m => new ModelOption("id:" + m.Id, m.Id, $"{m.ProviderName} / {m.Name}")));
+            if (_removedModelId is { } id) items.Add(new("removed", id, L("BridgeModelRemoved")));
+            return items;
+        }
+    }
+    internal void SelectModel(string? id) => _model.Value = id;
+    public string ActiveMcpConfigLanguage => ActiveMcpFormatTab switch { "codex" => "toml", "json" or "copilot" => "json", _ => "bash" };
+    private string ClientHint => L(ActiveMcpFormatTab switch
+    {
+        "codex" => "McpCodexHint", "copilot" => "McpCopilotHint", "json" => "McpJsonHint", _ => "McpClaudeHint"
+    });
+    private static readonly JsonSerializerOptions ConfigFormat = new() { WriteIndented = true };
     public string ActiveMcpConfigSnippet
     {
         get
         {
-            int port = int.TryParse(_mcpPort.Value, out int p) && p is > 0 and <= 65535 ? p : _mcp.Port;
+            int port = ParseInt(McpPortText, _mcp.Port, 1024, 65535);
             string url = $"http://127.0.0.1:{port}/mcp";
-            string token = _mcpToken.Value;
-            return _mcpFormatTab.Value switch
+            string auth = $"Bearer {McpTokenText}";
+            var headers = new { Authorization = auth };
+            return ActiveMcpFormatTab switch
             {
-                "codex" => $"codex mcp add velashell --url {url} --bearer-token-env-var VELASHELL_MCP_TOKEN",
-                "copilot" => $"# MCP Server URL: {url}\n# Authorization: Bearer {token}",
-                "json" => JsonSerializer.Serialize(new
-                {
-                    mcpServers = new Dictionary<string, object>
-                    {
-                        ["velashell"] = new
-                        {
-                            type = "http",
-                            url,
-                            headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" }
-                        }
-                    }
-                }, new JsonSerializerOptions { WriteIndented = true }),
-                _ => $"claude mcp add --transport http velashell {url} --header \"Authorization: Bearer {token}\""
+                "codex" => $"[mcp_servers.velashell]\nurl = \"{url}\"\nhttp_headers = {{ Authorization = \"{auth}\" }}",
+                "copilot" => JsonSerializer.Serialize(new { servers = new { velashell = new { type = "http", url, headers } } }, ConfigFormat),
+                "json" => JsonSerializer.Serialize(new { mcpServers = new { velashell = new { url, headers } } }, ConfigFormat),
+                _ => $"claude mcp add --transport http velashell {url} --header \"Authorization: {auth}\""
             };
         }
     }
 
-    public void ApplyLoc() => _revision.Value = _revision.Peek() + 1;
-
-    public async Task LoadAsync()
+    public void ApplyLoc()
     {
-        _settings = await _bridgeStore.LoadAsync();
-        _mcp = await _mcpStore.LoadAsync();
-        string token = await _mcpStore.TokenAsync();
+        _language.Value = _language.Peek() + 1;
+        InvalidateEditors();
+        RefreshPairingState();
+    }
 
-        var loadedChannels = new List<ChannelEditModel>(_settings.Channels.Count);
-        foreach (ChannelConfig cfg in _settings.Channels)
+    public Task LoadAsync() => _initialLoad;
+
+    private async Task LoadCoreAsync()
+    {
+        try
         {
-            string? secret = await _bridgeStore.GetSecretAsync(cfg.Id, "secret");
-            loadedChannels.Add(new ChannelEditModel
+            _settings = await _bridgeStore.LoadAsync();
+            _mcp = await _mcpStore.LoadAsync();
+            string token = await _mcpStore.TokenAsync();
+            var saved = await _context.Sessions.ListSavedAsync();
+            _mcp.NormalizeScope(saved);
+            AiSettings ai = await new AiSettingsStore(_context).LoadAsync();
+            List<ChannelEditModel> loaded = [];
+            foreach (ChannelConfig cfg in _settings.Channels)
             {
-                Config = cfg,
-                Name = cfg.DisplayName,
-                Enabled = cfg.Enabled,
-                AppId = cfg.AppId,
-                Secret = secret ?? ""
+                string? secret = await _bridgeStore.GetSecretAsync(cfg.Id, "secret");
+                loaded.Add(new ChannelEditModel(cfg, secret ?? ""));
+            }
+            await UiThreadDispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                ScopeChoices = Choices(saved);
+                McpScope = _mcp.Scope?.Clone() ?? new();
+                _models = ai.ResolveModels();
+                string? pinned = string.IsNullOrWhiteSpace(_settings.ModelId) ? null : _settings.ModelId;
+                _removedModelId = _models.Any(m => m.Id == pinned) ? null : pinned;
+                _model.Value = pinned;
+                _bridgeEnabled.Value = _settings.Enabled;
+                _bridgeMode.Value = (int)_settings.Mode;
+                _bridgeApproval.Value = (int)_settings.Approval;
+                _allowEscalation.Value = _settings.AllowModeEscalation;
+                _turnTimeout.Value = _settings.TurnTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+                _approvalTimeout.Value = _settings.ApprovalTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+                _concurrency.Value = _settings.MaxConcurrentTurns.ToString(CultureInfo.InvariantCulture);
+                _mcpEnabled.Value = _mcp.Enabled;
+                _mcpPort.Value = _mcp.Port.ToString(CultureInfo.InvariantCulture);
+                _mcpMode.Value = (int)_mcp.Mode;
+                _mcpApproval.Value = (int)_mcp.Approval;
+                _mcpAutoDownloads.Value = _mcp.AutoApproveDownloads;
+                _mcpAutoUploads.Value = _mcp.AutoApproveUploads;
+                _mcpToken.Value = token;
+                _channels.AddRange(loaded);
+                _loaded = true;
+                RefreshPairingState();
+                InvalidateEditors();
             });
         }
-
-        await UiThreadDispatcher.InvokeAsync(() =>
-        {
-            _bridgeEnabled.Value = _settings.Enabled;
-            _bridgeMode.Value = (int)_settings.Mode;
-            _bridgeApproval.Value = (int)_settings.Approval;
-            _allowEscalation.Value = _settings.AllowModeEscalation;
-            _turnTimeout.Value = _settings.TurnTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
-            _approvalTimeout.Value = _settings.ApprovalTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
-            _concurrency.Value = _settings.MaxConcurrentTurns.ToString(CultureInfo.InvariantCulture);
-
-            _mcpEnabled.Value = _mcp.Enabled;
-            _mcpPort.Value = _mcp.Port.ToString(CultureInfo.InvariantCulture);
-            _mcpMode.Value = (int)_mcp.Mode;
-            _mcpApproval.Value = (int)_mcp.Approval;
-            _mcpAutoDownloads.Value = _mcp.AutoApproveDownloads;
-            _mcpAutoUploads.Value = _mcp.AutoApproveUploads;
-            _mcpToken.Value = token;
-
-            _channels.Clear();
-            _channels.AddRange(loadedChannels);
-            RefreshPairingState();
-            _revision.Value = _revision.Peek() + 1;
-        });
+        catch (Exception ex) { ShowError(ex); }
+        finally { EndBusy(); }
     }
 
     public async Task SaveAsync()
     {
+        if (!_loaded || _busy.Peek() || _disposed) return;
+        _busy.Value = true;
         try
         {
             _settings.Enabled = _bridgeEnabled.Peek();
             _settings.Mode = (ChatMode)Math.Clamp(_bridgeMode.Peek(), 0, 2);
             _settings.Approval = (ApprovalMode)Math.Clamp(_bridgeApproval.Peek(), 0, 2);
             _settings.AllowModeEscalation = _allowEscalation.Peek();
-            if (int.TryParse(_turnTimeout.Peek(), out int turnSec) && turnSec > 0) _settings.TurnTimeoutSeconds = turnSec;
-            if (int.TryParse(_approvalTimeout.Peek(), out int appSec) && appSec > 0) _settings.ApprovalTimeoutSeconds = appSec;
-            if (int.TryParse(_concurrency.Peek(), out int conc) && conc > 0) _settings.MaxConcurrentTurns = conc;
-
-            _settings.Channels = [];
-            foreach (ChannelEditModel ch in _channels)
-            {
-                ch.Config.DisplayName = ch.Name.Trim();
-                ch.Config.Enabled = ch.Enabled;
-                ch.Config.AppId = ch.AppId.Trim();
-                _settings.Channels.Add(ch.Config);
-                if (!string.IsNullOrWhiteSpace(ch.Secret))
-                {
-                    await _bridgeStore.SetSecretAsync(ch.Config.Id, "secret", ch.Secret.Trim());
-                }
-            }
-            await _bridgeStore.SaveAsync(_settings);
-
+            _settings.TurnTimeoutSeconds = ParseInt(_turnTimeout.Peek(), _settings.TurnTimeoutSeconds, 30, 3600);
+            _settings.ApprovalTimeoutSeconds = ParseInt(_approvalTimeout.Peek(), _settings.ApprovalTimeoutSeconds, 10, 3600);
+            _settings.MaxConcurrentTurns = ParseInt(_concurrency.Peek(), _settings.MaxConcurrentTurns, 1, 16);
+            _settings.ModelId = _model.Peek();
             _mcp.Enabled = _mcpEnabled.Peek();
-            if (int.TryParse(_mcpPort.Peek(), out int port) && port is > 0 and <= 65535) _mcp.Port = port;
+            _mcp.Port = ParseInt(_mcpPort.Peek(), _mcp.Port, 1024, 65535);
             _mcp.Mode = (ChatMode)Math.Clamp(_mcpMode.Peek(), 0, 2);
             _mcp.Approval = (ApprovalMode)Math.Clamp(_mcpApproval.Peek(), 0, 2);
+            _mcp.Scope = McpScope.Clone();
             _mcp.AutoApproveDownloads = _mcpAutoDownloads.Peek();
             _mcp.AutoApproveUploads = _mcpAutoUploads.Peek();
+
+            var rows = _channels.Select(ch => (Channel: ch.ReadConfig(), ch.Secret, ch.CallbackToken, ch.AesKey)).ToArray();
+            string[] removed = [.. _removedChannels];
+            List<(string Id, ChatGrant Grant)> redeemed = [];
+            BridgeSettings current = await _bridgeStore.LoadAsync();
+            _settings.ChatBindings = current.ChatBindings;
+            foreach (var row in rows)
+            {
+                string id = row.Channel.Id;
+                // Pair codes can be redeemed on the phone while this editor is open.
+                // Merge only additions, not grants that the user deliberately removed.
+                ChannelConfig? original = _settings.Channels.Find(c => c.Id == id);
+                if (current.Channels.Find(c => c.Id == id) is { } live)
+                {
+                    foreach (ChatGrant grant in live.Grants)
+                    {
+                        if (original?.GrantFor(grant.ChatId) is null && row.Channel.GrantFor(grant.ChatId) is null)
+                        {
+                            row.Channel.Grants.Add(grant.Clone());
+                            redeemed.Add((id, grant));
+                        }
+                    }
+                }
+                await _bridgeStore.SetSecretAsync(id, "secret", row.Secret.Trim());
+                if (row.Channel.Kind != ChannelKind.WeCom) continue;
+                if (!string.IsNullOrWhiteSpace(row.CallbackToken)) await _bridgeStore.SetSecretAsync(id, "token", row.CallbackToken.Trim());
+                if (!string.IsNullOrWhiteSpace(row.AesKey)) await _bridgeStore.SetSecretAsync(id, "aeskey", row.AesKey.Trim());
+            }
+            _settings.Channels = [.. rows.Select(r => r.Channel)];
+            await _bridgeStore.SaveAsync(_settings);
+            await UiThreadDispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                foreach ((string id, ChatGrant grant) in redeemed)
+                {
+                    if (_channels.Find(c => c.Id == id) is { } ch && !ch.Grants.Any(g => g.Grant.ChatId.Trim() == grant.ChatId))
+                        ch.Grants.Add(new GrantEditor(grant));
+                }
+                InvalidateEditors();
+            });
+            foreach (string id in removed)
+            {
+                await _bridgeStore.SetSecretAsync(id, "secret", null);
+                await _bridgeStore.SetSecretAsync(id, "token", null);
+                await _bridgeStore.SetSecretAsync(id, "aeskey", null);
+            }
             await _mcpStore.SaveAsync(_mcp);
-
             await _restart();
-            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["Saved"]);
+            UiThreadDispatcher.RunOnUi(() =>
+            {
+                if (_disposed) return;
+                _removedChannels.ExceptWith(removed);
+                if (_settings.ModelId != _removedModelId) _removedModelId = null;
+                _status.Value = L("Saved");
+                InvalidateEditors();
+            });
         }
-        catch (Exception ex)
-        {
-            _context.Log.Warn($"Saving collaboration settings failed: {ex.Message}");
-            UiThreadDispatcher.RunOnUi(() => _status.Value = $"{_loc["Error"]}: {ex.Message}");
-        }
+        catch (Exception ex) { ShowError(ex); }
+        finally { EndBusy(); }
     }
 
-    public void AddChannel(ChannelKind kind)
+    private void EndBusy() => UiThreadDispatcher.RunOnUi(() => { if (!_disposed) _busy.Value = false; });
+    private void ShowError(Exception ex)
     {
-        var cfg = new ChannelConfig { Kind = kind, DisplayName = kind.ToString(), Enabled = true };
-        _channels.Add(new ChannelEditModel { Config = cfg, Name = cfg.DisplayName, Enabled = true });
-        _revision.Value = _revision.Peek() + 1;
-    }
-
-    public void RemoveChannel(string id)
-    {
-        _channels.RemoveAll(c => c.Id == id);
-        _revision.Value = _revision.Peek() + 1;
+        _context.Log.Warn($"Collaboration settings: {ex.Message}");
+        UiThreadDispatcher.RunOnUi(() => { if (!_disposed) _status.Value = $"{L("Error")}: {ex.Message}"; });
     }
 
     public void SetMcpAutoApproveDownloads(bool value) => _mcpAutoDownloads.Value = value;
@@ -293,59 +336,38 @@ public partial class CollaborationView
     public void SetMcpEnabled(bool value) => _mcpEnabled.Value = value;
     public void SelectMcpFormatTab(string key) => _mcpFormatTab.Value = key;
 
-    private void SetChannelEnabled(string id, bool enabled)
+    internal async Task RotateTokenAsync()
     {
-        if (_channels.FirstOrDefault(c => c.Id == id) is { } ch) { ch.Enabled = enabled; _revision.Value = _revision.Peek() + 1; }
-    }
-
-    private void SetChannelName(string id, string name)
-    {
-        if (_channels.FirstOrDefault(c => c.Id == id) is { } ch) ch.Name = name;
-    }
-
-    private void SetChannelAppId(string id, string appId)
-    {
-        if (_channels.FirstOrDefault(c => c.Id == id) is { } ch) { ch.AppId = appId; _revision.Value = _revision.Peek() + 1; }
-    }
-
-    private void SetChannelSecret(string id, string secret)
-    {
-        if (_channels.FirstOrDefault(c => c.Id == id) is { } ch) ch.Secret = secret;
-    }
-
-    private void IssueSelfPairCode()
-    {
-        if (_bridge is null) return;
-        _pairCode.Value = _bridge.Pairing.Issue(template: null);
-    }
-
-    private void IssueGroupPairCode()
-    {
-        if (_bridge is null) return;
-        _pairCode.Value = _bridge.Pairing.Issue(template: new ChatGrant { Scope = new SessionScope() });
-    }
-
-    private void RefreshPairingState()
-    {
-        if (_bridge?.Pairing.Code is { Length: > 0 } active)
+        if (Busy) return;
+        _busy.Value = true;
+        try
         {
-            _pairCode.Value = active;
+            string rotated = await _mcpStore.RotateTokenAsync();
+            UiThreadDispatcher.RunOnUi(() =>
+            {
+                if (_disposed) return;
+                _mcpToken.Value = rotated;
+                _status.Value = L("McpServerRotated");
+            });
+            await _restart();
         }
-    }
-
-    private async Task RotateTokenAsync()
-    {
-        string rotated = await _mcpStore.RotateTokenAsync();
-        UiThreadDispatcher.RunOnUi(() => _mcpToken.Value = rotated);
-        await _restart();
+        catch (Exception ex) { ShowError(ex); }
+        finally { EndBusy(); }
     }
 
     private async Task CopyTextAsync(string text)
     {
-        await _context.Clipboard.SetTextAsync(text);
-        UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["Copied"]);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            await _context.Clipboard.SetTextAsync(text);
+            UiThreadDispatcher.RunOnUi(() => { if (!_disposed) _status.Value = L("McpCopied"); });
+        }
+        catch (Exception ex) { ShowError(ex); }
     }
 
+    private void HandleCopyConfig() => _ = CopyTextAsync(ActiveMcpConfigSnippet);
+    internal void SelectMcpApproval(int index) => _mcpApproval.Value = index;
     private void OnBridgeEnabledChanged(bool v) => _bridgeEnabled.Value = v;
     private void SelectBridgeMode(int idx) => _bridgeMode.Value = idx;
     private void SelectBridgeApproval(int idx) => _bridgeApproval.Value = idx;
@@ -354,7 +376,7 @@ public partial class CollaborationView
     private void OnApprovalTimeoutChanged(string v) => _approvalTimeout.Value = v;
     private void OnConcurrencyChanged(string v) => _concurrency.Value = v;
     private void OnMcpEnabledChanged(bool v) => _mcpEnabled.Value = v;
-    private void OnMcpPortChanged(string v) => _mcpPort.Value = v;
+    internal void OnMcpPortChanged(string v) => _mcpPort.Value = v;
     private void SelectMcpMode(int idx) => _mcpMode.Value = idx;
     private void OnMcpAutoDownloadsChanged(bool v) => _mcpAutoDownloads.Value = v;
     private void OnMcpAutoUploadsChanged(bool v) => _mcpAutoUploads.Value = v;
@@ -366,6 +388,12 @@ public partial class CollaborationView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
+        _language.Attach(ref disposables);
+        _busy.Attach(ref disposables);
+        _model.Attach(ref disposables);
+        _expires.Attach(ref disposables);
+        _pending.Attach(ref disposables);
         _bridgeEnabled.Attach(ref disposables);
         _bridgeMode.Attach(ref disposables);
         _bridgeApproval.Attach(ref disposables);
@@ -402,6 +430,9 @@ public partial class CollaborationView
     {
         if (disposing)
         {
+            _disposed = true;
+            _probeLifetime.Cancel();
+            _probeLifetime.Dispose();
             _refresh.Dispose();
             _themeSub?.Dispose();
             _themeSub = null;

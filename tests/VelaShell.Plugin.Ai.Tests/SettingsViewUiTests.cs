@@ -74,6 +74,51 @@ public sealed class SettingsViewUiTests
     });
 
     [TestMethod]
+    public Task InventoryAndDetailEditsPreserveRuntimeOrderAndAutomaticLimits() => WowUiHeadlessHost.RunAsync(async host =>
+    {
+        using var context = new TestPluginContext();
+        var store = new AiSettingsStore(context);
+        var first = new AiModelConfig { Name = "One", Model = "alpha" };
+        var second = new AiModelConfig { Name = "Two", Model = "beta" };
+        var provider = new AiProvider { Name = "Test", BaseUrl = "https://relay.example/v1", Models = [first, second] };
+        var settings = new AiSettings { Providers = [provider], ActiveModelId = first.Id };
+        await store.SaveAsync(settings);
+        int baseline = host.Arena.ActiveCount;
+        var view = new SettingsView(context, store, settings, new Loc("en"), () => { });
+        host.Mount(view);
+        view.ReloadFromCatalog(provider.Id);
+        host.Pump();
+        Assert.HasCount(1, view.NavItems);
+        view.FilterInventory("BETA");
+        host.Pump();
+        Assert.IsFalse(view.InventoryRows.Single().CanReorder);
+        await view.MoveInventoryAsync(second.Id, -1);
+        Assert.IsNull(provider.InventoryModelOrder);
+        view.FilterInventory("");
+        await view.MoveInventoryAsync(second.Id, -1);
+        Assert.AreEqual(second.Id, view.InventoryRows[0].Model.Id);
+        view.SelectNav("model:" + first.Id);
+        view.SelectDetails(1);
+        view.SetTemperature("0.5");
+        view.SetCachedPrice("0.25");
+        host.Pump();
+        view.SelectDetails(2);
+        view.OnModelOverrideChanged(true);
+        view.SelectOverrideProtocol((int)ChatProtocol.AnthropicMessages);
+        host.VerifyThemesAndLayout(view);
+        await view.SaveAsync();
+        AiSettings saved = await store.LoadAsync();
+        AiModelConfig model = saved.Providers[0].Models[0];
+        Assert.AreEqual(first.Id, model.Id);
+        Assert.AreEqual(first.Id, saved.ActiveModelId);
+        Assert.AreEqual(0.5f, model.Temperature);
+        Assert.AreEqual(0.25, model.CachedInputPricePerMillion);
+        Assert.AreEqual(ChatProtocol.AnthropicMessages, model.Protocol);
+        Assert.IsFalse(model.ContextWindowIsManual);
+        host.UnmountAndAssertZeroLeaks(view, baseline);
+    });
+
+    [TestMethod]
     public Task SettingsView_AddModelTestAndDeletePersistCleanly() => WowUiHeadlessHost.RunAsync(async host =>
     {
         await using var stub = new SseStub(ProbeAnswerSse);
@@ -96,15 +141,20 @@ public sealed class SettingsViewUiTests
 
         view.SelectNav("model:" + provider.Models[0].Id);
         await view.TestSelectedModelAsync();
-        Assert.AreEqual(new Loc("en")["StatusOk"], view.StatusText);
+        Assert.AreEqual(new Loc("en")["DotPassed"], view.StatusText);
         Assert.IsFalse(health.IsCooling(provider.Models[0].Id));
 
         view.SelectNav("provider:" + provider.Id);
-        view.AddModelToSelectedProvider();
+        await view.AddModelAsync();
         Assert.HasCount(2, provider.Models);
-
-        view.DeleteSelected();
+        Task deletion = view.DeleteAsync(view.SelectedModel);
+        await host.PumpUntilAsync(() => view.Confirmation?.IsOpen == true);
+        view.Confirmation!.Accept();
+        await host.PumpUntilAsync(() => view.Confirmation.IsOpen);
+        view.Confirmation.Accept();
+        await deletion;
         Assert.HasCount(1, provider.Models);
+        Assert.IsTrue(view.Inventory);
 
         host.UnmountAndAssertZeroLeaks(view);
     });

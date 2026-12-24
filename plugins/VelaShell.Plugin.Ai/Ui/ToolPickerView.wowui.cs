@@ -299,6 +299,7 @@ public sealed partial class ToolPickerView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _page.Attach(ref disposables);
         _search.Attach(ref disposables);
         _revision.Attach(ref disposables);

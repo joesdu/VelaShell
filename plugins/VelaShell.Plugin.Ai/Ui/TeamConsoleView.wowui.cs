@@ -20,12 +20,14 @@ internal interface ITeamConsoleHost
 }
 
 /// <summary>
-/// Multi-agent team console built with <see cref="ArcAgentStatus"/>, <see cref="ArcAgentPlan"/>,
-/// <see cref="ArcAgentTimeline"/>, <see cref="ArcSparkline"/>, <see cref="ArcMarkdown"/>, and GPU <see cref="VectorPath"/> topology.
+/// Live and historical team snapshots share the same topology, task timeline and drill-down views.
 /// </summary>
 public sealed partial class TeamConsoleView
 {
-    internal sealed record MemberStatusRow(string Name, ArcAgentPhase Phase, string Activity);
+    private sealed record MemberRow(string Id, string Name, string Role, string Model, string State, string Activity,
+        TeamMemberUsage? Usage, string Context, string Total, IReadOnlyList<double> Rate);
+    private sealed record TaskRow(string Id, string Title, string Label, string Owner, string Note, string Timing, float Before, float Length, float After, ColorRgba Color);
+    private sealed record ModelRow(string Key, string Name, string Detail, float Tokens);
 
     internal const double WideBreakpoint = 1150;
     private static readonly double[] SpanSteps = [60, 90, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800, 14400, 21600];
@@ -34,12 +36,14 @@ public sealed partial class TeamConsoleView
     private readonly ITeamConsoleHost _host;
     private readonly Loc _loc;
     private readonly ArcScopedState<int> _revision = new(0);
-    private readonly ArcScopedState<string?> _selectedMember = new(null);
+    private readonly ArcScopedState<bool> _labels = new(true);
+    private List<MemberRow>? _members;
+    private bool _disposed;
     private NodeId _graphCanvasNode = NodeId.None;
     private IDisposable? _themeSub;
 
     internal string TeamId => _session.Team.TeamId;
-    private TeamBoardSnapshot Team => _session.Team;
+    private TeamBoardSnapshot Team { get { _ = _revision.Value; return _session.Team; } }
     private IReadOnlyList<SubagentSnapshot> Runs => _session.Runs;
 
     internal TeamConsoleView(TeamConsoleSession session, ITeamConsoleHost host, IHostThemeApi? themeApi = null)
@@ -56,15 +60,15 @@ public sealed partial class TeamConsoleView
     public string HeaderTitle => _loc["TeamConsoleTitle"];
     public string GoalText => Team.Goal;
     public string SubtitleText => $"{Team.Goal} · {ChatFormatting.Duration(Team.Elapsed)}";
-    public string TopologyTitle => _loc["TeamConsoleTitle"];
-    public string PlanTitle => _loc["TeamTasks"];
-    public string TimelineTitle => _loc["TeamMessages"];
-    public string MembersStatLabel => _loc["TeamMembers"];
-    public string TasksStatLabel => _loc["TeamTasks"];
-    public string MessagesStatLabel => _loc["TeamMessages"];
-    public string TokensStatLabel => _loc["UsageInput"];
-    public static float GraphCanvasWidthPx => 440f;
-    public static float GraphCanvasHeightPx => 220f;
+    public string TopologyTitle => _loc["TeamGraph"];
+    public string PlanTitle => _loc["TeamGantt"];
+    public string TimelineTitle => _loc["TeamFeed"];
+    public string MembersStatLabel => _loc["TeamStatActive"];
+    public string TasksStatLabel => _loc["TeamStatTasks"];
+    public string MessagesStatLabel => _loc["TeamStatMessages"];
+    public string TokensStatLabel => _loc["TeamStatTokens"];
+    public static float GraphCanvasWidthPx => 520f;
+    public static float GraphCanvasHeightPx => 312f;
 
     public string PhaseLabel => Team.Phase switch
     {
@@ -111,102 +115,177 @@ public sealed partial class TeamConsoleView
         }
     }
 
-    public IReadOnlyList<double> TeamTelemetryValues
-    {
-        get
-        {
-            _ = _revision.Value;
-            return _session.Telemetry.Team.Count >= 2 ? _session.Telemetry.Team : [0, 0];
-        }
-    }
+    private bool HasTelemetry { get { _ = _revision.Value; return _session.Telemetry.Team.Count >= 2; } }
+    public IReadOnlyList<double> TeamTelemetryValues => HasTelemetry ? [.. _session.Telemetry.Team] : [0, 0];
 
-    internal IReadOnlyList<MemberStatusRow> MemberCards
+    private string ModelLine(string? id)
+    {
+        if (id is null) return "";
+        if (_host.FindModel(id) is not { } model) return id;
+        string reasoning = _host.ReasoningLabel(model);
+        return reasoning.Length == 0 ? model.Name : $"{model.Name} · {reasoning}";
+    }
+    private string TokenLine(long input, long cache, long output) =>
+        $"{_loc["TeamTokenInput"]} {ChatFormatting.Compact(input)} · {_loc["TeamTokenCached"]} {ChatFormatting.Compact(cache)} · {_loc["TeamTokenOutput"]} {ChatFormatting.Compact(output)}";
+    private string Activity(TeamMemberInfo member)
+    {
+        TeamTaskInfo? task = Team.Tasks.FirstOrDefault(t => t.Assignee == member.Name && t.Status == "running");
+        if (task is not null)
+        {
+            string activity = TeamConsoleModel.RunOf(task, Runs)?.Activity switch
+            {
+                SubagentOrchestrator.WaitingForApproval => _loc["SubagentWaitingApproval"],
+                SubagentOrchestrator.WaitingForFileLock => _loc["SubagentWaitingLock"],
+                { Length: > 0 } action => action,
+                _ => _loc["TeamStateThinking"]
+            };
+            return $"{task.Title} · {activity}";
+        }
+        if (Team.Tasks.FirstOrDefault(t => t.Assignee == member.Name && t.Status == "pending") is { } pending)
+            return TaskNote(pending) is { Length: > 0 } note ? note : _loc["TeamTaskPending"];
+        return ChatFormatting.OneLine(Team.Messages.LastOrDefault(m => TeamConsoleModel.Involves(m, member.Name))?.Text, 90);
+    }
+    private static string Percent(double value) => value.ToString("0.#%", CultureInfo.InvariantCulture);
+    private double ContextFraction(TeamMemberUsage? usage) => usage is { Context: > 0 } && _host.FindModel(usage.ModelId)?.MaxInputTokens is > 0 and int max
+        ? Math.Min(1, (double)usage.Context / max) : 0;
+    private List<MemberRow> Members
     {
         get
         {
             _ = _revision.Value;
-            var rows = new List<MemberStatusRow>(Team.Members.Count);
+            if (_members is not null) return _members;
+            List<MemberRow> rows = [new("lead", Party("lead"), _loc["TeamLeadRole"], ModelLine(Team.LeadModelId),
+                _loc["TeamState" + TeamConsoleModel.LeadState(Team)], _loc["TeamLeadAbout"], null, "", "", [])];
             foreach (TeamMemberInfo member in Team.Members)
             {
-                TeamMemberState state = TeamConsoleModel.StateOf(member, Team, Runs);
-                ArcAgentPhase phase = state switch
-                {
-                    TeamMemberState.Working => ArcAgentPhase.Running,
-                    TeamMemberState.Thinking => ArcAgentPhase.Thinking,
-                    TeamMemberState.Waiting => ArcAgentPhase.Waiting,
-                    TeamMemberState.Blocked => ArcAgentPhase.Error,
-                    _ => ArcAgentPhase.Idle
-                };
-                TeamMemberUsage usage = TeamConsoleModel.UsageOf(member, Team, Runs);
-                rows.Add(new MemberStatusRow(member.Name, phase, $"{member.Role} · {ChatFormatting.Compact(usage.Total)}"));
+                TeamMemberUsage u = TeamConsoleModel.UsageOf(member, Team, Runs);
+                double fraction = ContextFraction(u);
+                string role = member.Role + " · " + _loc[member.AllowWrites ? "SubagentWritable" : "TeamMemberReadOnly"];
+                if (member.AllowCommands) role += " · " + _loc["SubagentCommands"];
+                rows.Add(new(member.Name, member.Name, role, ModelLine(u.ModelId), _loc["TeamState" + TeamConsoleModel.StateOf(member, Team, Runs)],
+                    Activity(member), u, fraction > 0 ? _loc.F("TeamContextUse", Percent(fraction)) : "", ChatFormatting.Compact(u.Total),
+                    [.. _session.Telemetry.Member(member.Name)]));
+            }
+            return _members = rows;
+        }
+    }
+    private string ActiveText => $"{Team.Members.Count(m => TeamConsoleModel.StateOf(m, Team, Runs) is TeamMemberState.Working or TeamMemberState.Thinking)}/{MembersCountText}";
+    private string StalledText => _loc.F("TeamStatStalled", Team.Members.Count(m => TeamConsoleModel.StateOf(m, Team, Runs) is TeamMemberState.Waiting or TeamMemberState.Blocked));
+    private string Progress => Percent(Team.Tasks.Count == 0 ? 0 : (double)Team.Tasks.Count(t => t.Status == "completed") / Team.Tasks.Count);
+    private string? RunModel(SubagentSnapshot run) => run.ModelId ?? Team.Members.FirstOrDefault(m => m.Name == FindTask(run.TeamTaskId)?.Assignee)?.ModelId;
+    private string EstimatedCost
+    {
+        get
+        {
+            _ = _revision.Value;
+            double? total = null;
+            foreach (SubagentSnapshot run in Runs)
+            {
+                if (FindTask(run.TeamTaskId) is not null && _host.FindModel(RunModel(run)) is { } model
+                    && ChatPanelView.EstimateCost(model, run.InputTokens, run.CachedInputTokens, run.OutputTokens) is { } cost)
+                    total = (total ?? 0) + cost;
+            }
+            return total is { } value ? ChatPanelView.FormatCost(value) : "—";
+        }
+    }
+    private List<ModelRow> ModelUsage
+    {
+        get
+        {
+            _ = _revision.Value;
+            return [.. Runs.Where(r => FindTask(r.TeamTaskId) is not null).GroupBy(r => RunModel(r) ?? "")
+                .Select(g => new ModelRow("m:" + g.Key, g.Key.Length == 0 ? _loc["TeamNone"] : ModelLine(g.Key),
+                    TokenLine(g.Sum(r => r.InputTokens), g.Sum(r => r.CachedInputTokens), g.Sum(r => r.OutputTokens)),
+                    g.Sum(r => r.InputTokens + r.OutputTokens))).OrderByDescending(row => row.Tokens)];
+        }
+    }
+    private string RateText
+    {
+        get
+        {
+            _ = _revision.Value;
+            var rate = _session.Telemetry.Team;
+            if (rate.Count < 2) return _loc[Team.Phase == "running" ? "TeamRateWarming" : "TeamRateNone"];
+            return _loc.F("TeamStatRate", ChatFormatting.Compact((long)rate[^1]), TeamTelemetry.Interval.TotalSeconds)
+                + " · " + _loc.F("TeamRatePeak", ChatFormatting.Compact((long)rate.Max()));
+        }
+    }
+    private string TaskLabel(TeamTaskInfo task) => _loc[task.Status switch
+    {
+        "completed" when task.Verdict == "FAIL" => "TeamVerdictFail", "completed" when task.Verdict == "PASS" => "TeamVerdictPass",
+        "completed" => "SubagentCompleted", "running" => "SubagentRunning", "failed" or "timed_out" => "SubagentFailed",
+        "blocked" => "TeamBlocked", "cancelled" => "Cancelled", _ => "TeamTaskPending"
+    }];
+    private string Timing(TeamTaskInfo task) => task.Elapsed > TimeSpan.Zero || task.Status == "running"
+        ? _loc.F("TeamBarTip", ChatFormatting.Duration(task.StartOffset ?? TimeSpan.Zero), ChatFormatting.Duration(task.Elapsed)) : _loc["TeamTaskPending"];
+    private string TaskNote(TeamTaskInfo t)
+    {
+        List<string> parts = [];
+        if (t.Verifies is { } id) parts.Add(_loc.F("TeamReviews", Refer(id)));
+        else if (t.DependsOn.Count > 0) parts.Add(_loc.F("TeamDependsOn", string.Join(", ", t.DependsOn.Select(Refer))));
+        if (t.Retries > 0) parts.Add(_loc.F("TeamRetries", t.Retries));
+        int reworks = t.Attempts - 1 - t.Retries;
+        if (reworks > 0) parts.Add(_loc.F("TeamRework", reworks));
+        if (TeamNotes.Localize(t.Note, _loc, Refer) is { Length: > 0 } note) parts.Add(note);
+        return string.Join(" · ", parts);
+    }
+    private List<TaskRow> Timeline
+    {
+        get
+        {
+            float span = (float)SpanFor(Team.Elapsed);
+            List<TaskRow> rows = [];
+            foreach (TeamTaskInfo t in Team.Tasks)
+            {
+                float offset = Math.Clamp((float)(t.StartOffset ?? TimeSpan.Zero).TotalSeconds, 0, span);
+                float length = Math.Clamp((float)t.Elapsed.TotalSeconds, 0, span - offset);
+                rows.Add(new(t.Id, t.Title, TaskLabel(t), t.Assignee, TaskNote(t), Timing(t), offset, length, span - offset - length, MemberColor(t.Assignee)));
             }
             return rows;
         }
     }
-
-    public IReadOnlyList<ArcAgentPlanStep> PlanSteps
+    private ColorRgba MemberColor(string name)
+    {
+        ArcGlobalToken token = CurrentArcToken;
+        return (Team.Members.FirstOrDefault(m => m.Name == name)?.Color % 5) switch
+        {
+            0 => token.Info, 1 => token.Success, 2 => token.Warning, 3 => token.AccentStrong, _ => token.Accent
+        };
+    }
+    private void SetLabels(bool value) => _labels.Value = value;
+    private sealed record GraphLink(TeamEdge Edge, string Label, float X, float Y);
+    private sealed record GraphPoint(string Id, string Label, float X, float Y);
+    private List<GraphPoint> Points
     {
         get
         {
-            _ = _revision.Value;
-            var steps = new List<ArcAgentPlanStep>(Team.Tasks.Count);
-            foreach (TeamTaskInfo task in Team.Tasks)
+            var positions = TeamConsoleModel.Layout(Team, out double width, out double height);
+            double scale = Math.Min(GraphCanvasWidthPx / width, GraphCanvasHeightPx / height);
+            return [.. positions.Select(kv => new GraphPoint(kv.Key, ChatFormatting.OneLine(Party(kv.Key), 11),
+                (float)((kv.Value.X - width / 2) * scale + GraphCanvasWidthPx / 2 - 38),
+                (float)((kv.Value.Y - height / 2) * scale + GraphCanvasHeightPx / 2 - 11)))];
+        }
+    }
+    private List<GraphLink> Links
+    {
+        get
+        {
+            var positions = TeamConsoleModel.Layout(Team, out double width, out double height);
+            double scale = Math.Min(GraphCanvasWidthPx / width, GraphCanvasHeightPx / height);
+            var edges = TeamConsoleModel.Edges(Team);
+            var labels = TeamConsoleModel.PlaceLabels([.. edges.Select(e => (TeamConsoleModel.Geometry(e, positions), 98 / scale, e.Kind == "assign"))], positions.Values);
+            List<GraphLink> links = [];
+            for (int i = 0; i < edges.Count; i++)
             {
-                ArcAgentStepStatus status = task.Status switch
-                {
-                    "completed" => ArcAgentStepStatus.Done,
-                    "running" => ArcAgentStepStatus.Running,
-                    "failed" or "blocked" => ArcAgentStepStatus.Failed,
-                    _ => ArcAgentStepStatus.Pending
-                };
-                string note = TeamNotes.Localize(task.Note, _loc, id => Team.Tasks.FirstOrDefault(t => t.Id == id)?.Title ?? id);
-                string detail = string.IsNullOrEmpty(note) ? task.Assignee : $"{task.Assignee} · {note}";
-                steps.Add(new ArcAgentPlanStep(task.Id, task.Title, status, detail));
+                if (labels[i] is not { } p) continue;
+                TeamEdge edge = edges[i];
+                string label = _loc[edge.Kind switch { "review" => "TeamEdgeReview", "handoff" => "TeamEdgeHandoff", "collab" => "TeamEdgeCollab", _ => "TeamEdgeAssign" }];
+                links.Add(new(edge, label, (float)((p.X - width / 2) * scale + GraphCanvasWidthPx / 2 - 49),
+                    (float)((p.Y - height / 2) * scale + GraphCanvasHeightPx / 2 - 9)));
             }
-            return steps;
+            return links;
         }
     }
-
-    public IReadOnlyList<ArcAgentTraceEvent> TraceEvents
-    {
-        get
-        {
-            _ = _revision.Value;
-            var events = new List<ArcAgentTraceEvent>(Team.Messages.Count);
-            for (int i = 0; i < Team.Messages.Count; i++)
-            {
-                TeamMessageInfo msg = Team.Messages[i];
-                ArcAgentTraceKind kind = msg.Kind switch
-                {
-                    "peer" => ArcAgentTraceKind.Handoff,
-                    "result" => ArcAgentTraceKind.ToolResult,
-                    _ => ArcAgentTraceKind.Thought
-                };
-                events.Add(new ArcAgentTraceEvent(
-                    $"msg-{i}",
-                    kind,
-                    $"{msg.From} → {msg.To}",
-                    msg.Text,
-                    msg.At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)));
-            }
-            return events;
-        }
-    }
-
-    public string SelectedMemberTitle => _selectedMember.Value ?? "";
-
-    public string SelectedMemberSummary
-    {
-        get
-        {
-            _ = _revision.Value;
-            if (_selectedMember.Value is not { } name) return "";
-            SubagentSnapshot? run = Runs.LastOrDefault(r => r.Role == name);
-            return run?.Summary ?? "";
-        }
-    }
-
-    public void SelectMember(string name) => _selectedMember.Value = name;
 
     internal static double SpanFor(TimeSpan elapsed)
     {
@@ -220,6 +299,8 @@ public sealed partial class TeamConsoleView
 
     internal void Refresh() => UiThreadDispatcher.RunOnUi(() =>
     {
+        if (_disposed) return;
+        _members = null;
         _revision.Value = _revision.Peek() + 1;
         if (MountedArena is { } arena)
         {
@@ -261,12 +342,22 @@ public sealed partial class TeamConsoleView
         {
             float cx = ox + ((float)p.X * scale);
             float cy = oy + ((float)p.Y * scale);
-            float r = MathF.Max(8f, (float)TeamConsoleModel.NodeRadius * scale * 0.65f);
+            float r = MathF.Max(8f, (float)TeamConsoleModel.NodeRadius * scale);
             var nb = new VectorPathBuilder(12);
             AppendCircle(nb, cx, cy, r);
-            ColorRgba fill = name == TeamConsoleModel.Lead ? token.Accent : token.SurfaceRaised;
-            ColorRgba stroke = name == TeamConsoleModel.Lead ? token.AccentStrong : token.Info;
-            layers.Add(new VectorPathLayer(nb.Build(), w, h, FillRgba: fill.Packed, StrokeRgba: stroke.Packed, StrokeWidth: 1.5f));
+            ColorRgba fill = token.SurfaceRaised;
+            ColorRgba stroke = MemberColor(name);
+            layers.Add(new VectorPathLayer(nb.Build(), w, h, FillRgba: fill.Packed, StrokeRgba: token.BorderStrong.Packed, StrokeWidth: 1.5f));
+            double share = ContextFraction(Members.Find(m => m.Id == name)?.Usage);
+            if (share <= 0) continue;
+            var ring = new VectorPathBuilder(50);
+            ring.MoveTo(cx, cy - r);
+            for (int i = 1; i <= 48; i++)
+            {
+                double angle = 2 * Math.PI * share * i / 48;
+                ring.LineTo(cx + (float)Math.Sin(angle) * r, cy - (float)Math.Cos(angle) * r);
+            }
+            layers.Add(new VectorPathLayer(ring.Build(), w, h, FillRgba: 0u, StrokeRgba: stroke.Packed, StrokeWidth: 3f));
         }
 
         VectorPathTable.For(arena).Set(arena, _graphCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
@@ -288,8 +379,15 @@ public sealed partial class TeamConsoleView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _revision.Attach(ref disposables);
-        _selectedMember.Attach(ref disposables);
+        _detail.Attach(ref disposables);
+        _actionResult.Attach(ref disposables);
+        _party.Attach(ref disposables);
+        _kind.Attach(ref disposables);
+        _query.Attach(ref disposables);
+        _rail.Attach(ref disposables);
+        _labels.Attach(ref disposables);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
@@ -314,6 +412,7 @@ public sealed partial class TeamConsoleView
     {
         if (disposing)
         {
+            _disposed = true;
             _themeSub?.Dispose();
             _themeSub = null;
         }

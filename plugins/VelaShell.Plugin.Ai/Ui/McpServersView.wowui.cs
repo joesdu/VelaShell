@@ -429,6 +429,7 @@ public partial class McpServersView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _selectedId.Attach(ref disposables);
         _listVersion.Attach(ref disposables);
         _enabled.Attach(ref disposables);

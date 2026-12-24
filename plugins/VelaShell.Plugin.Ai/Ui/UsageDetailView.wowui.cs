@@ -179,6 +179,7 @@ public sealed partial class UsageDetailView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _figures.Attach(ref disposables);
     }
 

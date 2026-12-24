@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk;
@@ -7,7 +8,7 @@ using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
-internal sealed record WorkspaceModelRow(AiModelConfig Model, string DisplayName, string Label, bool CanReorder, string DeleteLabel)
+internal sealed record WorkspaceModelRow(AiModelConfig Model, string DisplayName, string Label, bool CanReorder, string DeleteLabel, bool First, bool Last)
 {
     public string InputLimit => Model.MaxInputTokens > 0 ? Model.MaxInputTokens.ToString("N0") : "—";
 }
@@ -36,12 +37,27 @@ public sealed class ProviderNavItem(
 }
 
 /// <summary>
-/// Provider and model settings workspace built with <see cref="ArcProviderKeys"/>, <see cref="ArcModelCard"/>,
+/// Provider connection, model inventory and model details workspace built with
 /// <see cref="ArcCard"/>, <see cref="ArcInput"/>, <see cref="ArcSwitch"/>, and <see cref="ArcAlert"/>.
 /// </summary>
 public partial class SettingsView
 {
-    internal sealed record ModelCardRow(string Id, string DisplayName, string ModelId, string ContextLabel, string CostLabel, bool IsActive);
+    private ConfirmOverlay? _confirm;
+    internal ConfirmOverlay? Confirmation => _confirm;
+    private readonly ArcScopedState<bool> _inventory = new(false);
+    private readonly ArcScopedState<string> _query = new("");
+    private readonly ArcScopedState<bool> _busy = new(false);
+    private readonly ArcScopedState<string> _keySlot = new("");
+    private readonly Dictionary<string, string?> _keys = new(StringComparer.Ordinal);
+    private Task _keyLoad = Task.CompletedTask;
+    private string _expected = "";
+    private int _editorRun;
+    private bool _keyLoadFailed;
+    internal bool Busy => _busy.Value || IsTesting || IsPulling;
+    internal bool Inventory => _inventory.Value;
+    internal string Query => _query.Value;
+    internal void FilterInventory(string query) => _query.Value = query;
+    private string DisplayName(string name) => string.IsNullOrWhiteSpace(name) ? L("Unnamed") : name;
 
     private readonly IPluginContext _context;
     private readonly AiSettingsStore _store;
@@ -78,6 +94,8 @@ public partial class SettingsView
     private readonly ArcScopedState<bool> _pulling = new(false);
 
     public event Action<string?>? ProviderCatalogRequested;
+    internal event Action? GlobalSettingsRequested;
+    private void RequestGlobalSettings() => GlobalSettingsRequested?.Invoke();
     public event Action? ModelsChanged;
 
     public SettingsView(IPluginContext context, AiSettingsStore store, AiSettings settings, Loc loc,
@@ -133,17 +151,17 @@ public partial class SettingsView
     public bool HasSelection => SelectedProvider is not null;
     public bool IsEditingProvider => SelectedProvider is not null && SelectedModel is null;
     public string SidebarTitle => _loc["SecProvider"];
-    public string AddProviderLabel => _loc["Add"];
-    public string NoProvidersText => _loc["NoProvider"];
-    public string ProviderTitle => SelectedProvider?.Name ?? "";
-    public string ModelTitle => SelectedModel is { } m ? (string.IsNullOrWhiteSpace(m.Name) ? m.Model : m.Name) : "";
+    public string AddProviderLabel => _loc["WorkspaceAddProvider"];
+    public string NoProvidersText => _loc["EmptyBody"];
+    public string ProviderTitle => DisplayName(SelectedProvider?.Name ?? "");
+    public string ModelTitle => DisplayName(SelectedModel?.DisplayName ?? "");
     public string AddModelLabel => _loc["AddModel"];
-    public string PullModelsLabel => _loc["PullModels"];
+    public string PullModelsLabel => _loc["ModelsPull"];
     public string DeleteLabel => _loc["Delete"];
     public string NoticeTitle => _loc["NoticeTitle"];
     public string NoticeBody => _loc["SetupApiKeyOnlyNotice"];
     public string ConnectionSectionTitle => _loc["WorkspaceConnection"];
-    public string ModelSectionTitle => _loc["SecModel"];
+    public string ModelSectionTitle => _loc["WorkspaceModelIdentity"];
     public string NameLabel => _loc["Name"];
     public string BaseUrlLabel => _loc["BaseUrl"];
     public string ProtocolLabel => _loc["Protocol"];
@@ -151,19 +169,19 @@ public partial class SettingsView
     public string ApiKeyLabel => _loc["ApiKey"];
     public string AddKeyLabel => _loc["Add"];
     public string AddKeyCardTitle => _loc["ApiKey"];
-    public string BalanceKeysLabel => _loc["BalanceApiKeys"];
-    public string ModelIdLabel => _loc["Model"];
+    public string BalanceKeysLabel => _loc["SetupBalanceApiKeys"];
+    public string ModelIdLabel => _loc["ModelId"];
     public string MaxInputLabel => _loc["MaxInputTokens"];
     public string MaxOutputLabel => _loc["MaxTokens"];
-    public string PromptCacheLabel => _loc["PromptCaching"];
-    public string ModelOverrideLabel => _loc["ModelOverrideConnection"];
-    public string OwnKeyLabel => _loc["ModelOwnApiKey"];
-    public string PriceInLabel => _loc["InputPricePerMillion"];
-    public string PriceOutLabel => _loc["OutputPricePerMillion"];
+    public string PromptCacheLabel => _loc["PromptCache"];
+    public string ModelOverrideLabel => _loc["WorkspaceOverrideConnection"];
+    public string OwnKeyLabel => _loc["OwnApiKey"];
+    public string PriceInLabel => _loc["PriceIn"];
+    public string PriceOutLabel => _loc["PriceOut"];
     public string SaveLabel => _loc["Save"];
     public string TestLabel => _loc["Test"];
     public string CrossOriginFillLabel => _loc["CrossOriginUsePrimaryKey"];
-    public string CrossOriginHintText => _loc["CrossOriginKeyHint"];
+    public string CrossOriginHintText => _loc["CrossOriginNoKeyHint"];
 
     public bool ShowCustomStoreSwitch => SelectedProvider is { } p && EndpointQuirks.HasCustomStoreSwitch(p);
     public bool CustomStoreValue => _customStore.Value;
@@ -207,74 +225,29 @@ public partial class SettingsView
         get
         {
             _ = _revision.Value;
-            string? selected = _selectedKey.Value;
-            var items = new List<ProviderNavItem>();
-            foreach (AiProvider provider in _settings.Providers)
+            var selected = SelectedProvider;
+            return [.. _settings.Providers.Select(p => new ProviderNavItem(p, null, DisplayName(p.Name), p.Models.Count)
             {
-                bool hasResult = _testResults.TryGetValue(provider.Id, out (bool Ok, DateTime At) pr);
-                var pItem = new ProviderNavItem(provider, null, provider.Name, provider.Models.Count, expanded: true)
-                {
-                    HasTestResult = hasResult,
-                    TestPassed = pr.Ok,
-                    IsSelected = selected == "provider:" + provider.Id
-                };
-                items.Add(pItem);
-                foreach (AiModelConfig model in provider.Models)
-                {
-                    bool mResult = _testResults.TryGetValue(model.Id, out (bool Ok, DateTime At) mr);
-                    string label = string.IsNullOrWhiteSpace(model.Name) ? model.Model : model.Name;
-                    items.Add(new ProviderNavItem(provider, model, label)
-                    {
-                        HasTestResult = mResult,
-                        TestPassed = mr.Ok,
-                        IsSelected = selected == "model:" + model.Id
-                    });
-                }
-            }
-            return items;
+                ProtocolCaption = L(p.DefaultProtocol == ChatProtocol.AnthropicMessages ? "SetupAnthropicCompatible" : "SetupOpenAiCompatible"),
+                IsSelected = p == selected
+            })];
         }
     }
 
-    internal IReadOnlyList<ArcProviderKeyItem> ProviderKeyItems
+    internal IReadOnlyList<WorkspaceModelRow> InventoryRows
     {
         get
         {
             _ = _revision.Value;
-            if (SelectedProvider is not { } p) return [];
-            var list = new List<ArcProviderKeyItem>();
-            string[] ids = [p.Id, .. p.AdditionalApiKeyIds];
-            for (int i = 0; i < ids.Length; i++)
+            if (SelectedProvider is not { } provider) return [];
+            string filter = Query.Trim();
+            var rows = new List<WorkspaceModelRow>();
+            foreach (var model in provider.InventoryModels())
             {
-                string id = ids[i];
-                bool active = string.Equals(p.ActiveApiKeyId ?? p.Id, id, StringComparison.Ordinal);
-                list.Add(new ArcProviderKeyItem(
-                    id,
-                    p.Name,
-                    $"Key #{i + 1}",
-                    "sk-",
-                    id.Length >= 4 ? id[^4..] : id,
-                    "sk-••••••••",
-                    Active: active));
-            }
-            return list;
-        }
-    }
-
-    internal IReadOnlyList<ModelCardRow> ModelCardRows
-    {
-        get
-        {
-            _ = _revision.Value;
-            if (SelectedProvider is not { } p) return [];
-            var rows = new List<ModelCardRow>(p.Models.Count);
-            foreach (AiModelConfig m in p.Models)
-            {
-                string name = string.IsNullOrWhiteSpace(m.Name) ? m.Model : m.Name;
-                string ctx = m.MaxInputTokens > 0 ? ChatFormatting.Compact(m.MaxInputTokens) : "—";
-                string cost = m.InputPricePerMillion > 0 || m.OutputPricePerMillion > 0
-                    ? $"${m.InputPricePerMillion:0.##}/${m.OutputPricePerMillion:0.##}"
-                    : "";
-                rows.Add(new ModelCardRow(m.Id, name, m.Model, ctx, cost, m.Id == _settings.ActiveModelId));
+                string name = DisplayName(model.DisplayName);
+                string label = name == model.Model || model.Model.Length == 0 ? name : $"{name} · {model.Model}";
+                if (label.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                    rows.Add(new(model, name, label, filter.Length == 0 && provider.Models.Count > 1, $"{L("DeleteModelTitle")}: {label}", rows.Count == 0, rows.Count == provider.Models.Count - 1));
             }
             return rows;
         }
@@ -284,125 +257,202 @@ public partial class SettingsView
 
     public void ReloadFromCatalog(string providerId)
     {
-        SelectNav("provider:" + providerId);
-        _revision.Value = _revision.Peek() + 1;
+        if (!Busy && !Dirty)
+        {
+            SelectNav("provider:" + providerId);
+            _inventory.Value = true;
+        }
+        RefreshCatalogModels();
         ModelsChanged?.Invoke();
     }
 
-    public void RefreshCatalogModels()
-    {
-        _revision.Value = _revision.Peek() + 1;
-    }
+    public void RefreshCatalogModels() => ApplyLoc();
 
     public void SelectNav(string key)
     {
+        var before = SelectedProvider;
         _selectedKey.Value = key;
+        if (before != SelectedProvider) _query.Value = "";
+        _inventory.Value = false;
+        _details.Value = 0;
         LoadSelectedIntoForm();
-        _revision.Value = _revision.Peek() + 1;
+        ApplyLoc();
     }
 
-    public void AddModelToSelectedProvider()
-    {
-        if (SelectedProvider is not { } p) return;
-        var model = new AiModelConfig { Model = "gpt-4o-mini", Name = "New Model" };
-        p.Models.Add(model);
-        if (string.IsNullOrEmpty(_settings.ActiveModelId)) _settings.ActiveModelId = model.Id;
-        SelectNav("model:" + model.Id);
-        _ = PersistAndNotifyAsync();
-    }
+    private bool Dirty => SelectedProvider is { } p && (SelectedModel is not null
+        ? _ownKeyEdited || JsonSerializer.Serialize(ReadModel(_expected)) != _expected
+        : ProviderNameValue != p.Name || ProviderUrlValue != p.BaseUrl || ProviderProtocolIndex != (int)p.DefaultProtocol
+            || BalanceKeysValue != p.BalanceApiKeys || CustomStoreValue != (p.CustomResponsesStore == true)
+            || !string.IsNullOrWhiteSpace(ProviderApiKeyDraft));
 
-    public void DeleteSelected()
+    private void Navigate(string? key, bool inventory = false) => _ = NavigateAsync(key, inventory);
+
+    private async Task NavigateAsync(string? key, bool inventory)
     {
-        if (SelectedModel is { } model && SelectedProvider is { } parent)
+        if (Busy || _confirm?.IsOpen == true) return;
+        if (Dirty && (_confirm is null || !await _confirm.AskAsync(L("WorkspaceLeave"), L("SetupLeaveBody"), L("SetupLeaveAction"), L("Cancel")))) return;
+        if (key is null) ProviderCatalogRequested?.Invoke(null);
+        else
         {
-            parent.Models.Remove(model);
-            if (_settings.ActiveModelId == model.Id)
+            SelectNav(key);
+            _inventory.Value = inventory;
+        }
+    }
+
+    private void BackToInventory() => Navigate("provider:" + SelectedProvider?.Id, true);
+    private void ShowConnection() => Navigate("provider:" + SelectedProvider?.Id);
+    private void MoveInventory(string id, int delta) => _ = MoveInventoryAsync(id, delta);
+
+    internal async Task MoveInventoryAsync(string id, int delta)
+    {
+        if (Busy || !Inventory || !string.IsNullOrWhiteSpace(Query) || SelectedProvider is not { } p) return;
+        List<AiModelConfig> models = [.. p.InventoryModels()];
+        int from = models.FindIndex(m => m.Id == id);
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= models.Count) return;
+        _busy.Value = true;
+        try
+        {
+            await _store.MoveInventoryModelAsync(_settings, p, models[from], models[to], delta > 0, _context.Shutdown);
+            _expected = JsonSerializer.Serialize(p);
+            ApplyLoc();
+        }
+        catch (Exception ex) { _status.Value = _loc.F("WorkspaceOrderSaveFailed", ex.Message); }
+        finally { _busy.Value = false; }
+    }
+
+    public void AddModelToSelectedProvider() => _ = AddModelAsync();
+
+    internal async Task AddModelAsync()
+    {
+        if (Busy || SelectedProvider is not { } p) return;
+        _busy.Value = true;
+        try
+        {
+            string expected = JsonSerializer.Serialize(p);
+            var draft = JsonSerializer.Deserialize<AiProvider>(expected)!;
+            var model = new AiModelConfig();
+            draft.Models.Add(model);
+            await _store.SaveProviderCatalogueAsync(_settings, p, draft, expected, _context.Shutdown);
+            _query.Value = "";
+            SelectNav("model:" + model.Id);
+            Notify();
+        }
+        catch (Exception ex) { ShowError(ex); }
+        finally { _busy.Value = false; }
+    }
+
+    public void DeleteSelected() => _ = DeleteAsync(SelectedModel);
+    private void DeleteRow(WorkspaceModelRow row) => _ = DeleteAsync(row.Model);
+
+    internal async Task DeleteAsync(AiModelConfig? model)
+    {
+        if (Busy || _confirm is null || _confirm.IsOpen || SelectedProvider is not { } p) return;
+        int run = _editorRun;
+        string name = model is null ? ProviderTitle : DisplayName(model.DisplayName);
+        if (model is not null && model.Model.Length > 0 && name != model.Model) name += " · " + model.Model;
+        bool accepted = await _confirm.AskTwiceAsync(
+            model is null ? _loc.F("DeleteProviderTitle", name) : L("DeleteModelTitle"),
+            model is null ? L("DeleteProviderBody") : _loc.F("DeleteModelConfirm", name), L("Delete"),
+            L("DeleteAgainTitle"), _loc.F("DeleteAgainBody", name), L("DeleteAgainConfirm"), L("Cancel"));
+        if (!accepted || run != _editorRun || SelectedProvider != p) return;
+        _busy.Value = true;
+        try
+        {
+            if (model is null)
             {
-                _settings.ActiveModelId = _settings.ResolveModels().FirstOrDefault()?.Id ?? "";
+                await _store.DeleteProviderAsync(_settings, p, _context.Shutdown);
+                SelectNav(_settings.Providers.Count == 0 ? "" : "provider:" + _settings.Providers[0].Id);
             }
-            SelectNav("provider:" + parent.Id);
-            _ = PersistAndNotifyAsync();
-            return;
+            else
+            {
+                await _store.DeleteModelAsync(_settings, p, model, _context.Shutdown);
+                SelectNav("provider:" + p.Id);
+                _inventory.Value = true;
+            }
+            Notify();
         }
-        if (SelectedProvider is { } provider)
+        catch (Exception ex) { ShowError(ex); }
+        finally { _busy.Value = false; }
+    }
+
+    private void Notify()
+    {
+        _onProvidersChanged();
+        ModelsChanged?.Invoke();
+        ApplyLoc();
+    }
+
+    private void ShowError(Exception ex)
+    {
+        _status.Value = ex switch
         {
-            _settings.Providers.Remove(provider);
-            _selectedKey.Value = _settings.Providers.Count > 0 ? "provider:" + _settings.Providers[0].Id : null;
-            LoadSelectedIntoForm();
-            _revision.Value = _revision.Peek() + 1;
-            _ = PersistAndNotifyAsync();
-        }
+            AiSettingsStore.ApiKeySlotChangedException => L("SetupConfigChanged"),
+            ArgumentException => L("SetupUniqueApiKey"),
+            _ => $"{L("Error")}: {ex.Message}"
+        };
     }
 
     public async Task SaveAsync()
     {
-        if (SelectedProvider is not { } provider) return;
+        if (Busy || SelectedProvider is not { } p) return;
+        _busy.Value = true;
         try
         {
+            int run = _editorRun;
+            await _keyLoad;
+            if (run != _editorRun || _keyLoadFailed) return;
+            string expected = _expected;
+            string? message;
             if (SelectedModel is { } model)
             {
-                model.Name = _modelName.Peek().Trim();
-                model.Model = _modelId.Peek().Trim();
-                if (int.TryParse(_maxInput.Peek().Trim(), out int maxIn) && maxIn >= 0)
+                AiModelConfig draft = ReadModel(expected);
+                if (draft.BaseUrlOverride is { } url && !LocalRequestPreview.ValidEndpoint(url))
                 {
-                    model.MaxInputTokens = maxIn;
-                    model.ContextWindowIsManual = maxIn > 0;
+                    _status.Value = L("SetupNeedsBaseUrl");
+                    return;
                 }
-                if (int.TryParse(_maxOutput.Peek().Trim(), out int maxOut) && maxOut > 0)
-                {
-                    model.MaxTokens = maxOut;
-                }
-                model.PromptCaching = _promptCache.Peek();
-                if (_modelOverride.Peek())
-                {
-                    model.BaseUrlOverride = string.IsNullOrWhiteSpace(_modelBaseUrl.Peek()) ? null : _modelBaseUrl.Peek().Trim();
-                    model.HasOwnApiKey = _modelOwnKey.Peek();
-                    if (model.HasOwnApiKey && !string.IsNullOrWhiteSpace(_modelApiKey.Peek()))
-                    {
-                        await _store.SetApiKeyAsync(model.Id, _modelApiKey.Peek().Trim());
-                    }
-                }
-                else
-                {
-                    model.BaseUrlOverride = null;
-                    model.HasOwnApiKey = false;
-                }
-                if (double.TryParse(_priceIn.Peek().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double pin))
-                    model.InputPricePerMillion = Math.Max(0, pin);
-                if (double.TryParse(_priceOut.Peek().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double pout))
-                    model.OutputPricePerMillion = Math.Max(0, pout);
+                string? old = _keys.GetValueOrDefault(model.Id);
+                string? key = draft.HasOwnApiKey ? (_ownKeyEdited ? ModelApiKeyValue.Trim() : old) : null;
+                message = await SettingsCommit.SaveAsync(_confirm, _loc, p, model, false,
+                    confirmation => _store.SaveModelFormAsync(_settings, p, model, draft, expected, key, old, confirmation, _context.Shutdown));
             }
             else
             {
-                provider.Name = _providerName.Peek().Trim();
-                provider.BaseUrl = _providerUrl.Peek().Trim();
-                provider.DefaultProtocol = (ChatProtocol)Math.Clamp(_providerProtocol.Peek(), 0, 3);
-                provider.BalanceApiKeys = _balanceKeys.Peek();
-                if (ShowCustomStoreSwitch)
+                var draft = JsonSerializer.Deserialize<AiProvider>(expected)!;
+                draft.Name = ProviderNameValue.Trim();
+                draft.BaseUrl = ProviderUrlValue.Trim();
+                if (!LocalRequestPreview.ValidEndpoint(draft.BaseUrl))
                 {
-                    provider.CustomResponsesStore = _customStore.Peek();
+                    _status.Value = L("SetupNeedsBaseUrl");
+                    return;
                 }
-                string keyDraft = _providerKeyDraft.Peek().Trim();
-                if (keyDraft.Length > 0)
-                {
-                    await _store.SetApiKeyAsync(provider.Id, keyDraft);
-                    UiThreadDispatcher.RunOnUi(() => _providerKeyDraft.Value = "");
-                }
+                draft.DefaultProtocol = (ChatProtocol)ProviderProtocolIndex;
+                draft.BalanceApiKeys = BalanceKeysValue;
+                if (ShowCustomStoreSwitch) draft.CustomResponsesStore = CustomStoreValue;
+                string? replacement = string.IsNullOrWhiteSpace(ProviderApiKeyDraft) ? null : ProviderApiKeyDraft.Trim();
+                string id = replacement is null ? p.Id : _keySlot.Peek();
+                string? old = _keys.GetValueOrDefault(id);
+                message = await SettingsCommit.SaveAsync(_confirm, _loc, p, null, replacement is not null,
+                    confirmation => _store.SaveProviderApiKeyFormAsync(_settings, p, draft, expected, replacement, id, old, confirmation, _context.Shutdown));
             }
-
-            await PersistAndNotifyAsync();
-            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["Saved"]);
+            if (message is null) { _status.Value = L("SetupResetCancelled"); return; }
+            if (run == _editorRun)
+            {
+                LoadSelectedIntoForm();
+                _status.Value = message;
+            }
+            Notify();
         }
-        catch (Exception ex)
-        {
-            _context.Log.Warn($"Saving settings failed: {ex.Message}");
-            UiThreadDispatcher.RunOnUi(() => _status.Value = $"{_loc["Error"]}: {ex.Message}");
-        }
+        catch (Exception ex) { ShowError(ex); }
+        finally { _busy.Value = false; }
     }
 
     public async Task TestSelectedModelAsync()
     {
-        if (SelectedProvider is not { } provider || SelectedModel is not { } model) return;
+        if (Busy || SelectedProvider is not { } provider || SelectedModel is not { } model) return;
+        if (ImageModel) { _status.Value = L("ImageProbeSkipped"); return; }
+        if (Dirty) { _status.Value = L("SetupSaveProviderFirst"); return; }
         UiThreadDispatcher.RunOnUi(() =>
         {
             _testing.Value = true;
@@ -411,14 +461,14 @@ public partial class SettingsView
         try
         {
             var resolved = new ResolvedModel(provider, model);
-            (Exception? error, _) = await HealthProbe.ProbeAsync(_store, resolved, cancellationToken: CancellationToken.None);
+            (Exception? error, _) = await HealthProbe.ProbeAsync(_store, resolved, cancellationToken: _context.Shutdown);
             if (error is not null)
             {
                 throw error;
             }
             _testResults[model.Id] = (true, DateTime.UtcNow);
             _health?.Record(model.Id, ok: true);
-            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["StatusOk"]);
+            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["DotPassed"]);
         }
         catch (Exception ex)
         {
@@ -438,61 +488,48 @@ public partial class SettingsView
 
     public async Task PullModelsAsync()
     {
-        if (SelectedProvider is not { } provider || _pulling.Peek()) return;
-        UiThreadDispatcher.RunOnUi(() =>
-        {
-            _pulling.Value = true;
-            _status.Value = _loc["PullingModels"];
-        });
+        if (Busy || SelectedProvider is not { } provider) return;
+        if (Dirty) { _status.Value = L("SetupSaveProviderFirst"); return; }
+        _pulling.Value = true;
+        _status.Value = L("ModelsPulling");
         try
         {
-            string? key = await _store.GetApiKeyAsync(provider.ActiveApiKeyId ?? provider.Id);
-            using HttpClient? ownedClient = _catalogueHttp is null ? AiHttp.CreateClient(TimeSpan.FromSeconds(15)) : null;
-            HttpClient http = _catalogueHttp ?? ownedClient!;
-            IReadOnlyList<(string Id, int ContextTokens)> fetched = await EndpointModelCatalog.FetchAsync(
-                http, provider.BaseUrl, provider.DefaultProtocol, ProviderCredential.Key(key), CancellationToken.None);
-            provider.AvailableModels = [.. fetched.Select(m => m.Id)];
-            foreach ((string Id, int ContextTokens) info in fetched)
-            {
-                if (!provider.Models.Any(m => string.Equals(m.Model, info.Id, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var added = new AiModelConfig { Model = info.Id, Name = info.Id };
-                    if (info.ContextTokens > 0) added.MaxInputTokens = info.ContextTokens;
-                    provider.Models.Add(added);
-                }
-            }
-            await PersistAndNotifyAsync();
-            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc.F("PullModelsOk", fetched.Count));
+            string snapshot = JsonSerializer.Serialize(provider);
+            var before = JsonSerializer.Deserialize<AiProvider>(snapshot)!;
+            var catalogue = JsonSerializer.Deserialize<AiProvider>(snapshot)!;
+            var referenced = await ModelPull.ReferencedModelIdsAsync(_settings, _context, _context.Shutdown);
+            var result = await ModelPull.RunAsync(provider, ProviderCatalog.Find(provider.CatalogId)?.ModelsDevId,
+                _models, _store, force: true, materialiseInto: catalogue, catalogueHttp: _catalogueHttp,
+                referencedModelIds: referenced, cancellationToken: _context.Shutdown);
+            if (result.Source == ModelSource.None) { _status.Value = L("ModelsNone"); return; }
+            if (provider.BaseUrl != before.BaseUrl || provider.DefaultProtocol != before.DefaultProtocol
+                || provider.CatalogId != before.CatalogId || provider.Auth != before.Auth) throw new AiSettingsStore.ApiKeySlotChangedException();
+            string expected = JsonSerializer.Serialize(provider);
+            var draft = JsonSerializer.Deserialize<AiProvider>(expected)!;
+            List<string> changed = [];
+            ProviderSetupView.MergeCatalogue(draft, before, catalogue, null, changed);
+            await _store.SaveProviderCatalogueAsync(_settings, provider, draft, expected, _context.Shutdown);
+            foreach (string id in changed) _health?.Invalidate(id);
+            _expected = JsonSerializer.Serialize(provider);
+            _status.Value = _loc.F("ModelsPulled", provider.Models.Count) + (result.CatalogueUnavailable ? " " + L("ModelsSpecsUnavailable") : "");
+            Notify();
         }
-        catch (Exception ex)
-        {
-            UiThreadDispatcher.RunOnUi(() => _status.Value = _loc.F("TestFail", ex.Message));
-        }
-        finally
-        {
-            UiThreadDispatcher.RunOnUi(() =>
-            {
-                _pulling.Value = false;
-                _revision.Value = _revision.Peek() + 1;
-            });
-        }
-    }
-
-    private async Task PersistAndNotifyAsync()
-    {
-        await _store.SaveAsync(_settings);
-        UiThreadDispatcher.RunOnUi(() =>
-        {
-            _onProvidersChanged();
-            ModelsChanged?.Invoke();
-            _revision.Value = _revision.Peek() + 1;
-        });
+        catch (Exception ex) { ShowError(ex); }
+        finally { _pulling.Value = false; }
     }
 
     private void LoadSelectedIntoForm()
     {
         _status.Value = "";
+        _editorRun++;
+        _keys.Clear();
+        _keyLoadFailed = false;
+        _modelApiKey.Value = "";
+        _providerKeyDraft.Value = "";
         if (SelectedProvider is not { } p) return;
+        _keySlot.Value = p.Id;
+        _expected = SelectedModel is { } current ? JsonSerializer.Serialize(current) : JsonSerializer.Serialize(p);
+        _keyLoad = LoadKeysAsync(p, SelectedModel, _editorRun);
         _providerName.Value = p.Name;
         _providerUrl.Value = p.BaseUrl;
         _providerProtocol.Value = (int)p.DefaultProtocol;
@@ -511,8 +548,7 @@ public partial class SettingsView
             _modelBaseUrl.Value = m.BaseUrlOverride ?? "";
             _modelOwnKey.Value = m.HasOwnApiKey;
             _modelApiKey.Value = "";
-            _priceIn.Value = m.InputPricePerMillion.ToString(CultureInfo.InvariantCulture);
-            _priceOut.Value = m.OutputPricePerMillion.ToString(CultureInfo.InvariantCulture);
+            LoadDetails(m);
         }
     }
 
@@ -529,50 +565,11 @@ public partial class SettingsView
                || a.Port != b.Port;
     }
 
-    private async Task FillCrossOriginKeyAsync()
-    {
-        if (SelectedProvider is not { } p) return;
-        string? primary = await _store.GetApiKeyAsync(p.Id);
-        UiThreadDispatcher.RunOnUi(() =>
-        {
-            _modelOwnKey.Value = true;
-            _modelApiKey.Value = primary ?? "";
-            _status.Value = _loc["CrossOriginPrimaryKeyFilled"];
-        });
-    }
-
-    private async Task AddKeyAsync()
-    {
-        if (SelectedProvider is not { } p) return;
-        string draft = _providerKeyDraft.Peek().Trim();
-        if (draft.Length == 0) return;
-        await _store.AddProviderApiKeyAsync(_settings, p, draft);
-        UiThreadDispatcher.RunOnUi(() => _providerKeyDraft.Value = "");
-        await PersistAndNotifyAsync();
-    }
-
-    private async Task RevokeKeyAsync(ArcProviderKeyItem item)
-    {
-        if (SelectedProvider is not { } p || item.Id == p.Id) return;
-        p.AdditionalApiKeyIds.Remove(item.Id);
-        if (p.ActiveApiKeyId == item.Id) p.ActiveApiKeyId = p.Id;
-        await _store.DeleteApiKeyAsync(item.Id);
-        await PersistAndNotifyAsync();
-    }
-
-    private void RequestAddProvider() => ProviderCatalogRequested?.Invoke(null);
+    private void RequestAddProvider() => Navigate(null);
     private void OnProviderNameChanged(string v) => _providerName.Value = v;
-    private void OnProviderUrlChanged(string v) => _providerUrl.Value = v;
+    internal void OnProviderUrlChanged(string v) => _providerUrl.Value = v;
     private void SelectProviderProtocol(int idx) => _providerProtocol.Value = idx;
-    private void OnCustomStoreChanged(bool v)
-    {
-        _customStore.Value = v;
-        if (SelectedProvider is { } p)
-        {
-            p.CustomResponsesStore = v;
-            _ = PersistAndNotifyAsync();
-        }
-    }
+    private void OnCustomStoreChanged(bool v) => _customStore.Value = v;
     private void OnProviderApiKeyChanged(string v) => _providerKeyDraft.Value = v;
     private void OnBalanceKeysChanged(bool v) => _balanceKeys.Value = v;
     private void OnModelNameChanged(string v) => _modelName.Value = v;
@@ -580,10 +577,10 @@ public partial class SettingsView
     private void OnMaxInputChanged(string v) => _maxInput.Value = v;
     private void OnMaxTokensChanged(string v) => _maxOutput.Value = v;
     private void OnPromptCacheChanged(bool v) => _promptCache.Value = v;
-    private void OnModelOverrideChanged(bool v) => _modelOverride.Value = v;
-    private void OnModelBaseUrlChanged(string v) => _modelBaseUrl.Value = v;
+    internal void OnModelOverrideChanged(bool v) => _modelOverride.Value = v;
+    internal void OnModelBaseUrlChanged(string v) => _modelBaseUrl.Value = v;
     private void OnModelOwnKeyChanged(bool v) => _modelOwnKey.Value = v;
-    private void OnModelApiKeyChanged(string v) => _modelApiKey.Value = v;
+    internal void OnModelApiKeyChanged(string v) { _ownKeyEdited = true; _modelApiKey.Value = v; }
     private void OnPriceInChanged(string v) => _priceIn.Value = v;
     private void OnPriceOutChanged(string v) => _priceOut.Value = v;
     private void HandleSave() => _ = SaveAsync();
@@ -591,12 +588,18 @@ public partial class SettingsView
     private void HandlePullModels() => _ = PullModelsAsync();
     private void HandleFillCrossOriginKey() => _ = FillCrossOriginKeyAsync();
     private void HandleAddKey() => _ = AddKeyAsync();
-    private void HandleRevokeKey(ArcProviderKeyItem item) => _ = RevokeKeyAsync(item);
+    private void HandleRevokeKey(string id) => _ = RevokeKeyAsync(id);
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
+        AttachDetails(ref disposables);
+        _busy.Attach(ref disposables);
+        _inventory.Attach(ref disposables);
+        _query.Attach(ref disposables);
+        _keySlot.Attach(ref disposables);
         _selectedKey.Attach(ref disposables);
         _revision.Attach(ref disposables);
         _providerName.Attach(ref disposables);

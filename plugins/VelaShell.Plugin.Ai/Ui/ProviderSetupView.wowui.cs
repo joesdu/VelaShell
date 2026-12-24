@@ -18,7 +18,11 @@ public sealed partial class ProviderSetupView
     private readonly AiSettings _settings;
     private readonly Loc _loc;
     private readonly HashSet<string> _keyed = [with(StringComparer.Ordinal)];
-    private CancellationTokenSource? _keyDraftCancellation;
+    private ConfirmOverlay? _confirm;
+    internal ConfirmOverlay? Confirmation => _confirm;
+    private string? _expectedProvider;
+    private Task<string?> _originalKey = Task.FromResult<string?>(null);
+    private int _statusRun;
     private IDisposable? _themeSub;
 
     private readonly ArcScopedState<string> _openCatalogId = new(ProviderCatalog.All[0].Id);
@@ -30,7 +34,7 @@ public sealed partial class ProviderSetupView
     private readonly ArcScopedState<string> _progress = new("");
     private readonly ArcScopedState<bool> _saving = new(false);
     private readonly ArcScopedState<int> _statusVersion = new(0);
-    private bool _creatingProvider = true;
+    private bool Creating => _focusedProviderId.Value is null;
     private bool _keyEdited;
     private (string Name, string Url, int Protocol) _baseline;
 
@@ -71,9 +75,9 @@ public sealed partial class ProviderSetupView
     public string ProtocolLabel => _loc["Protocol"];
     public string ApiKeyLabel => _loc["ApiKey"];
     public string ApiKeyPlaceholder => _loc["ApiKey"];
-    public string PrimaryActionLabel => _creatingProvider ? _loc["SetupAdd"] : _loc["Save"];
-    public string AddAnotherLabel => _loc["SetupAdd"];
-    public bool CanAddAnother => !_creatingProvider;
+    public string PrimaryActionLabel => Creating ? _loc["SetupAdd"] : _loc["Save"];
+    public string AddAnotherLabel => _loc["SetupAddAnotherAccount"];
+    public bool CanAddAnother => !Creating;
     public bool IsSaving => _saving.Value;
 
     public string ActiveDisplayName => EndpointName(CurrentEntry);
@@ -99,7 +103,7 @@ public sealed partial class ProviderSetupView
                 bool configured = _settings.Providers.Any(p => p.CatalogId == entry.Id);
                 bool hasKey = _settings.Providers.Any(p => p.CatalogId == entry.Id && _keyed.Contains(p.Id));
                 string statusText = configured
-                    ? (hasKey ? _loc["StatusConfigured"] : _loc["StatusNeedsKey"])
+                    ? (hasKey ? _loc["StatusReady"] : _loc["StatusNeedsKey"])
                     : _loc["StatusNotAdded"];
                 ArcStatus tone = configured ? (hasKey ? ArcStatus.Success : ArcStatus.Warning) : ArcStatus.Default;
                 rows[i] = new CatalogEntryRow(entry, EndpointName(entry), entry.Id == openId, statusText, tone);
@@ -108,143 +112,182 @@ public sealed partial class ProviderSetupView
         }
     }
 
+    internal string L(string key) => _loc[key];
+    internal bool ShowBack => BackRequested is not null;
+    internal string Intro => _loc.F("SetupEndpointIntro", ActiveDisplayName);
+    internal string PreviewStatus => _loc[string.IsNullOrWhiteSpace(BaseUrlValue) ? "SetupPreviewExample" : "SetupPreviewLocal"];
+    internal (string? Route, string Header) Preview
+    {
+        get
+        {
+            var protocol = (ChatProtocol)ProtocolIndex;
+            string url = string.IsNullOrWhiteSpace(BaseUrlValue)
+                ? protocol == ChatProtocol.AnthropicMessages ? "https://api.example.com" : "https://api.example.com/v1"
+                : BaseUrlValue.Trim();
+            _ = _statusVersion.Value;
+            bool saved = _focusedProviderId.Value is { } id && _keyed.Contains(id)
+                && AiSettingsStore.SameOrigin(_baseline.Url, url);
+            return LocalRequestPreview.Format(url, protocol, saved || !string.IsNullOrWhiteSpace(ApiKeyValue));
+        }
+    }
+
     public void CancelPendingLogin()
     {
-        _keyDraftCancellation?.Cancel();
-        _keyDraftCancellation?.Dispose();
-        _keyDraftCancellation = null;
+        _statusRun++;
+        _confirm?.Dismiss();
     }
 
     public void StartNewProvider()
     {
-        _creatingProvider = true;
         _focusedProviderId.Value = null;
-        LoadCatalogDefaults(ProviderCatalog.All[0]);
+        _expectedProvider = null;
+        _originalKey = Task.FromResult<string?>(null);
+        LoadCatalogDefaults(CurrentEntry);
     }
 
     public void FocusEntry(string? catalogId, string? providerId = null)
     {
-        if (catalogId is null || ProviderCatalog.Find(catalogId) is not { } entry)
-        {
-            return;
-        }
+        if (_saving.Peek() || ProviderCatalog.Find(catalogId) is not { } entry) return;
         AiProvider? existing = providerId is not null
             ? _settings.Providers.FirstOrDefault(p => p.Id == providerId && p.CatalogId == catalogId)
             : _settings.Providers.LastOrDefault(p => p.CatalogId == catalogId);
-
+        if (existing is null && !entry.UserDefinedEndpoint) return;
         _openCatalogId.Value = entry.Id;
-        if (existing is not null)
+        if (existing is null)
         {
-            _creatingProvider = false;
-            _focusedProviderId.Value = existing.Id;
-            _name.Value = existing.Name;
-            _baseUrl.Value = existing.BaseUrl;
-            _protocolIndex.Value = (int)existing.DefaultProtocol;
-            _apiKey.Value = "";
-            _keyEdited = false;
-            _baseline = (_name.Peek(), _baseUrl.Peek(), _protocolIndex.Peek());
-            _ = PrefillKeyAsync(existing.Id);
+            StartNewProvider();
+            return;
         }
-        else
-        {
-            _creatingProvider = true;
-            _focusedProviderId.Value = null;
-            LoadCatalogDefaults(entry);
-        }
+        _focusedProviderId.Value = existing.Id;
+        _expectedProvider = JsonSerializer.Serialize(existing);
+        _originalKey = _store.GetApiKeyAsync(existing.Id);
+        _name.Value = existing.Name;
+        _baseUrl.Value = existing.BaseUrl;
+        _protocolIndex.Value = (int)existing.DefaultProtocol;
+        _apiKey.Value = "";
+        _progress.Value = "";
+        _keyEdited = false;
+        _baseline = (_name.Peek(), _baseUrl.Peek(), _protocolIndex.Peek());
     }
 
     internal static void UseWorkspaceLayout() { }
 
     internal bool HasUnsavedInput => _keyEdited || (_name.Peek(), _baseUrl.Peek(), _protocolIndex.Peek()) != _baseline;
 
-    internal Task<bool> CanLeaveAsync() => Task.FromResult(!_saving.Peek());
-
-    public void SelectCatalog(string catalogId)
+    internal async Task<bool> CanLeaveAsync()
     {
-        if (ProviderCatalog.Find(catalogId) is not { } entry) return;
-        _openCatalogId.Value = entry.Id;
-        if (_creatingProvider)
+        if (IsSaving || _confirm?.IsOpen == true) return false;
+        if (!HasUnsavedInput) return true;
+        return _confirm is not null && await _confirm.AskAsync(L("SetupLeaveTitle"), L("SetupLeaveBody"), L("SetupLeaveAction"), L("Cancel"));
+    }
+
+    internal string PreviewRoute => Preview.Route is { } route ? $"POST  {route}" : L("SetupPreviewUnavailable");
+    private void HandleAddAnother() => _ = ChangeCatalogAsync(null);
+    public void SelectCatalog(string catalogId) => _ = ChangeCatalogAsync(catalogId);
+
+    private async Task ChangeCatalogAsync(string? catalogId)
+    {
+        if (catalogId == _openCatalogId.Peek() || !await CanLeaveAsync()) return;
+        if (catalogId is null) StartNewProvider();
+        else if (ProviderCatalog.All.Any(entry => entry.Id == catalogId))
         {
-            LoadCatalogDefaults(entry);
-        }
-        else
-        {
-            FocusEntry(catalogId);
+            if (Creating)
+            {
+                _openCatalogId.Value = catalogId;
+                StartNewProvider();
+            }
+            else FocusEntry(catalogId);
         }
     }
 
     public async Task SaveAsync()
     {
-        if (_saving.Peek()) return;
+        if (IsSaving) return;
+        string url = BaseUrlValue.Trim();
+        if (!LocalRequestPreview.ValidEndpoint(url))
+        {
+            _progress.Value = L("SetupNeedsBaseUrl");
+            return;
+        }
         _saving.Value = true;
         try
         {
             ProviderCatalogEntry entry = CurrentEntry;
+            string? expected = _expectedProvider;
+            bool created = expected is null;
+            if (created && !entry.UserDefinedEndpoint) return;
+            AiProvider draft = expected is null ? entry.CreateProvider() : JsonSerializer.Deserialize<AiProvider>(expected)!;
+            if (created) draft.Models.Clear();
+            draft.Name = string.IsNullOrWhiteSpace(NameValue) ? EndpointName(entry) : NameValue.Trim();
+            draft.BaseUrl = url;
+            draft.DefaultProtocol = (ChatProtocol)ProtocolIndex;
+            string? key = !string.IsNullOrWhiteSpace(ApiKeyValue) ? ApiKeyValue.Trim() : null;
+            string? message;
             AiProvider provider;
-            bool created = _creatingProvider || _focusedProviderId.Peek() is null;
-            if (created)
+            if (expected is null)
             {
-                provider = entry.CreateProvider();
-                provider.Models.Clear();
-                provider.Name = string.IsNullOrWhiteSpace(_name.Peek()) ? entry.Name : _name.Peek().Trim();
-                provider.BaseUrl = _baseUrl.Peek().Trim();
-                provider.DefaultProtocol = (ChatProtocol)Math.Clamp(_protocolIndex.Peek(), 0, 3);
-                _settings.Providers.Add(provider);
-                _focusedProviderId.Value = provider.Id;
-                _creatingProvider = false;
+                await _store.CreateProviderAsync(_settings, draft, key, _context.Shutdown);
+                provider = draft;
+                message = L("SetupAdded");
             }
             else
             {
-                provider = _settings.Providers.First(p => p.Id == _focusedProviderId.Peek());
-                provider.Name = string.IsNullOrWhiteSpace(_name.Peek()) ? entry.Name : _name.Peek().Trim();
-                provider.BaseUrl = _baseUrl.Peek().Trim();
-                provider.DefaultProtocol = (ChatProtocol)Math.Clamp(_protocolIndex.Peek(), 0, 3);
+                provider = _settings.Providers.FirstOrDefault(p => p.Id == draft.Id) ?? throw new AiSettingsStore.ApiKeySlotChangedException();
+                string? original = await _originalKey;
+                message = await SettingsCommit.SaveAsync(_confirm, _loc, provider, null, key is not null,
+                    confirmation => _store.SaveProviderApiKeyFormAsync(_settings, provider, draft, expected,
+                        key, provider.Id, original, confirmation, _context.Shutdown));
+                if (message is null)
+                {
+                    _progress.Value = L("SetupResetCancelled");
+                    return;
+                }
             }
-
-            string key = _apiKey.Peek().Trim();
-            if (_keyEdited && key.Length > 0)
-            {
-                await _store.SetApiKeyAsync(provider.Id, key);
-            }
-            await _store.SaveAsync(_settings);
+            _focusedProviderId.Value = provider.Id;
+            _expectedProvider = JsonSerializer.Serialize(provider);
+            _originalKey = _store.GetApiKeyAsync(provider.Id);
+            _apiKey.Value = "";
             _keyEdited = false;
-            _baseline = (_name.Peek(), _baseUrl.Peek(), _protocolIndex.Peek());
-            UiThreadDispatcher.RunOnUi(() => _progress.Value = created ? _loc["SetupAdded"] : _loc["Saved"]);
+            _name.Value = provider.Name;
+            _baseUrl.Value = provider.BaseUrl;
+            _baseline = (provider.Name, provider.BaseUrl, (int)provider.DefaultProtocol);
+            _progress.Value = message;
             await RefreshStatusAsync();
-            UiThreadDispatcher.RunOnUi(() =>
-            {
-                ProviderChanged?.Invoke(provider.Id);
-                if (created) Created?.Invoke();
-            });
+            ProviderChanged?.Invoke(provider.Id);
+            if (created) Created?.Invoke();
         }
+        catch (AiSettingsStore.ApiKeySlotChangedException) { _progress.Value = L("SetupConfigChanged"); }
+        catch (ArgumentException) { _progress.Value = L("SetupUniqueApiKey"); }
         catch (Exception ex)
         {
             _context.Log.Warn($"Saving provider failed: {ex.Message}");
-            UiThreadDispatcher.RunOnUi(() => _progress.Value = $"{_loc["Error"]}: {ex.Message}");
+            _progress.Value = _loc.F("SetupFailed", ex.Message);
         }
-        finally
-        {
-            UiThreadDispatcher.RunOnUi(() => _saving.Value = false);
-        }
+        finally { _saving.Value = false; }
     }
 
     public async Task RefreshStatusAsync()
     {
+        int run = ++_statusRun;
         var keyed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (AiProvider provider in _settings.Providers)
+        try
         {
-            string? key = await _store.GetApiKeyAsync(provider.Id);
-            if (!string.IsNullOrWhiteSpace(key))
+            foreach (AiProvider provider in _settings.Providers.ToArray())
             {
-                keyed.Add(provider.Id);
+                foreach (string id in _store.ProviderApiKeyIds(provider).ToArray())
+                {
+                    string? key = await _store.GetApiKeyAsync(id);
+                    if (run != _statusRun) return;
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    keyed.Add(provider.Id);
+                    break;
+                }
             }
-        }
-        UiThreadDispatcher.RunOnUi(() =>
-        {
             _keyed.Clear();
-            foreach (string id in keyed) _keyed.Add(id);
+            _keyed.UnionWith(keyed);
             _statusVersion.Value = _statusVersion.Peek() + 1;
-        });
+        }
+        catch (Exception ex) { _context.Log.Warn($"Reading provider status failed: {ex.Message}"); }
     }
 
     internal static void MergeCatalogue(AiProvider target, AiProvider before, AiProvider catalogue,
@@ -370,25 +413,6 @@ public sealed partial class ProviderSetupView
         }
     }
 
-    private async Task PrefillKeyAsync(string providerId)
-    {
-        try
-        {
-            string? key = await _store.GetApiKeyAsync(providerId);
-            UiThreadDispatcher.RunOnUi(() =>
-            {
-                if (_focusedProviderId.Peek() == providerId && !_keyEdited && !string.IsNullOrEmpty(key))
-                {
-                    _apiKey.Value = key;
-                }
-            });
-        }
-        catch (Exception ex)
-        {
-            _context.Log.Warn($"Reading stored key failed: {ex.Message}");
-        }
-    }
-
     private void LoadCatalogDefaults(ProviderCatalogEntry entry)
     {
         AiProvider template = entry.CreateProvider();
@@ -410,12 +434,14 @@ public sealed partial class ProviderSetupView
     };
 
     private void OnNameChanged(string v) => _name.Value = v;
-    private void OnBaseUrlChanged(string v) => _baseUrl.Value = v;
-    private void SelectProtocol(int idx) => _protocolIndex.Value = idx;
-    private void OnApiKeyChanged(string v) { _keyEdited = true; _apiKey.Value = v; }
+    internal void OnBaseUrlChanged(string v) => _baseUrl.Value = v;
+    internal void SelectProtocol(int idx) => _protocolIndex.Value = idx;
+    internal void OnApiKeyChanged(string v) { _keyEdited = true; _apiKey.Value = v; }
     private void HandleSave() => _ = SaveAsync();
-    private void HandleBack()
+    private void HandleBack() => _ = BackAsync();
+    private async Task BackAsync()
     {
+        if (!await CanLeaveAsync()) return;
         CancelPendingLogin();
         BackRequested?.Invoke();
     }
@@ -424,6 +450,7 @@ public sealed partial class ProviderSetupView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _openCatalogId.Attach(ref disposables);
         _focusedProviderId.Attach(ref disposables);
         _name.Attach(ref disposables);

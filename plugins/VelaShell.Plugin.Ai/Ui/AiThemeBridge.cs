@@ -51,6 +51,16 @@ internal static class AiThemeBridge
         return new ActionDisposable(() => themeApi.Changed -= OnThemeChanged);
     }
 
+    // The plugin SDK only supplies a dark/light flag and an accent. When hosted by Arc, use the
+    // window's complete Vela palette and scheduler instead of overwriting it with Arc defaults.
+    public static void UseWindowTheme(ArcComponentBase component, NodeArena arena, ref IDisposable? fallback)
+    {
+        if (ArcThemeContext.TryGetCurrent(arena) is not { } window) return;
+        fallback?.Dispose();
+        fallback = null;
+        component.Config = window.Provider;
+    }
+
     /// <summary>Parses a <c>#RGB</c>, <c>#RRGGBB</c>, or <c>#AARRGGBB</c> hex color into <see cref="ColorRgba"/>.</summary>
     public static ColorRgba? TryParseColor(string? hex)
     {

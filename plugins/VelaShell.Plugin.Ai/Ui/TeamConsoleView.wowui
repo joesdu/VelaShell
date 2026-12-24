@@ -8,7 +8,7 @@
 
 @component TeamConsoleView() {
   return (
-    <div class="ai-team-root">
+    <div class="ai-team-root" tabindex="-1" onKeyDown={HandleKeyDown}>
       <div class="ai-team-header">
         <div class="ai-team-header-left">
           <div class="ai-team-logo">
@@ -31,45 +31,237 @@
       <scroll-view class="ai-team-scroll">
         <div class="ai-team-body">
           <div class="ai-team-metrics">
-            <ArcMetricCard Label={MembersStatLabel} Value={MembersCountText} Icon={ArcIconName.Users} />
+            <ArcMetricCard Label={_loc["TeamStatProgress"]} Value={Progress} />
+            <ArcMetricCard Label={MembersStatLabel} Value={ActiveText} Icon={ArcIconName.Users} />
             <ArcMetricCard Label={TasksStatLabel} Value={TasksProgressText} Icon={ArcIconName.ListChecks} />
-            <ArcMetricCard Label={MessagesStatLabel} Value={MessagesCountText} Icon={ArcIconName.MessageSquare} />
             <ArcMetricCard Label={TokensStatLabel} Value={TotalTokensLabel} Icon={ArcIconName.Zap} />
+            <ArcMetricCard Label={_loc["TeamStatCost"]} Value={EstimatedCost} />
+            <ArcMetricCard Label={MessagesStatLabel} Value={MessagesCountText} Icon={ArcIconName.MessageSquare} />
           </div>
-
           <div class="ai-team-grid">
-            <ArcCard Title={TopologyTitle} Compact={true}>
-              <path ref={_graphCanvasNode}
-                    class="ai-team-graph-canvas"
-                    style:width={GraphCanvasWidthPx}
-                    style:height={GraphCanvasHeightPx} />
-              <div class="ai-team-roster">
-                @for (var m in MemberCards; key: m.Name) {
-                  <ArcAgentStatus AgentName={m.Name}
-                                  Phase={m.Phase}
-                                  ActivityText={m.Activity}
-                                  Compact={true}
-                                  OnClick={() => SelectMember(m.Name)} />
+            <div class="ai-team-column">
+              <ArcCard Title={TopologyTitle} Compact={true}>
+                <ArcCheckbox Label={_loc["TeamGraphLabels"]} Checked={_labels.Value} Size={ArcControlSize.Small} OnChange={SetLabels} />
+                <scroll-view class="ai-team-graph-scroll">
+                  <div class="ai-team-graph" style:width={GraphCanvasWidthPx} style:height={GraphCanvasHeightPx}>
+                    <path ref={_graphCanvasNode} class="ai-team-graph-canvas" style:width={GraphCanvasWidthPx} style:height={GraphCanvasHeightPx} />
+                    @if (_labels.Value) {
+                      @for (var edge in Links; key: edge.Edge.Key) {
+                        <button class="ai-team-link" tabindex="0" style:left={edge.X} style:top={edge.Y} onClick={() => OpenPair(edge.Edge.From, edge.Edge.To)}>
+                          <text class="ai-team-sub">{edge.Label}</text>
+                        </button>
+                      }
+                    }
+                    @for (var point in Points; key: point.Id) {
+                      <button class="ai-team-node" tabindex="0" style:left={point.X} style:top={point.Y} onClick={() => SelectMember(point.Id)}>
+                        <text class="ai-team-strong">{point.Label}</text>
+                      </button>
+                    }
+                  </div>
+                </scroll-view>
+                <button class="ai-team-item" tabindex="0" onClick={OpenLatest}>
+                  <text class="ai-team-sub">{_loc["TeamTickerLatest"]}</text>
+                  <text class="ai-team-text">{Ticker}</text>
+                </button>
+              </ArcCard>
+            </div>
+            <div class="ai-team-column">
+              <ArcCard Title={_rail.Value == "roster" ? _loc["TeamRoster"] : TimelineTitle} Compact={true}>
+                <ArcTabs Items={RailTabs} ActiveKey={_rail.Value} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={ShowRail} />
+                @if (_rail.Value == "roster") {
+                  <text class="ai-team-sub">{StalledText}</text>
+                  <text class="ai-team-sub">{_loc["TeamRosterHint"]}</text>
+                  <scroll-view class="ai-team-rail">
+                    <div class="ai-team-stack">
+                      @for (var m in Members; key: m.Id) {
+                        <button class="ai-team-item" tabindex="0" onClick={() => SelectMember(m.Id)}>
+                          <div class="ai-team-row">
+                            <div class="ai-team-dot" style:background={MemberColor(m.Id)} />
+                            <text class="ai-team-strong">{m.Name}</text>
+                            <text class="ai-team-state">{m.State}</text>
+                            <text class="ai-team-sub">{m.Model}</text>
+                          </div>
+                          <text class="ai-team-sub">{m.Role}</text>
+                          <text class="ai-team-text">{m.Activity}</text>
+                          <div class="ai-team-row">
+                            <text class="ai-team-sub">{m.Total}</text>
+                            <text class="ai-team-sub">{m.Context}</text>
+                            @if (m.Rate.Count > 1) {
+                              <ArcSparkline Values={m.Rate} WidthPx={88f} HeightPx={20f} Status={ArcStatus.Info} />
+                            }
+                          </div>
+                        </button>
+                      }
+                    </div>
+                  </scroll-view>
+                } @else {
+                  <ArcTabs Items={KindTabs} ActiveKey={_kind.Value} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={SetFeedKind} />
+                  <ArcTabs Items={PartyTabs} ActiveKey={_party.Value} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={SetFeedParty} />
+                  <ArcInput Value={_query.Value} Placeholder={_loc["TeamFeedSearch"]} Size={ArcControlSize.Small} OnChange={SetFeedQuery} />
+                  <scroll-view class="ai-team-rail">
+                    <div class="ai-team-stack">
+                      @if (FeedRows.Count == 0) {
+                        <text class="ai-team-sub">{_loc["TeamFeedEmpty"]}</text>
+                      }
+                      @for (var msg in FeedRows; key: msg.Index) {
+                        <button class="ai-team-item" tabindex="0" onClick={() => OpenMessage(msg.Message)}>
+                          <text class="ai-team-strong">{msg.Heading}</text>
+                          <text class="ai-team-state">{msg.Task}</text>
+                          <text class="ai-team-text">{msg.Summary}</text>
+                        </button>
+                      }
+                    </div>
+                  </scroll-view>
                 }
-              </div>
-            </ArcCard>
-
-            <ArcCard Title={PlanTitle} Compact={true}>
-              <ArcAgentPlan Title={GoalText} Steps={PlanSteps} Compact={true} />
-            </ArcCard>
+              </ArcCard>
+            </div>
           </div>
-
-          <ArcCard Title={TimelineTitle} Compact={true}>
-            <ArcAgentTimeline Events={TraceEvents} Compact={true} />
-          </ArcCard>
-
-          @if (!string.IsNullOrEmpty(SelectedMemberSummary)) {
-            <ArcCard Title={SelectedMemberTitle} Compact={true}>
-              <ArcMarkdown Content={SelectedMemberSummary} />
-            </ArcCard>
-          }
+          <div class="ai-team-grid">
+            <div class="ai-team-column">
+              <ArcCard Title={PlanTitle} Subtitle={_loc["TeamGanttHint"]} Compact={true}>
+                @for (var task in Timeline; key: task.Id) {
+                  <button class="ai-team-item" tabindex="0" onClick={() => SelectTask(task.Id)}>
+                    <div class="ai-team-row">
+                      <div class="ai-team-dot" style:background={task.Color} />
+                      <text class="ai-team-strong">{task.Title}</text>
+                      <text class="ai-team-state">{task.Label}</text>
+                      <text class="ai-team-sub">{task.Owner}</text>
+                    </div>
+                    <div class="ai-team-track">
+                      <div class="ai-team-bar" style:flexGrow={task.Before} />
+                      <div class="ai-team-bar" style:flexGrow={task.Length} style:background={task.Color} />
+                      <div class="ai-team-bar" style:flexGrow={task.After} />
+                    </div>
+                    <text class="ai-team-sub">{task.Timing}</text>
+                    @if (task.Note.Length > 0) {
+                      <text class="ai-team-text">{task.Note}</text>
+                    }
+                  </button>
+                }
+              </ArcCard>
+            </div>
+            <div class="ai-team-column">
+              <ArcCard Title={_loc["TeamTokensPanel"]} Compact={true}>
+                @for (var member in Members; key: member.Id) {
+                  @if (member.Usage is not null) {
+                    <button class="ai-team-item" tabindex="0" onClick={() => SelectMember(member.Id)}>
+                      <div class="ai-team-row">
+                        <div class="ai-team-dot" style:background={MemberColor(member.Id)} />
+                        <text class="ai-team-strong">{member.Name}</text>
+                        <text class="ai-team-state">{member.Total}</text>
+                      </div>
+                      <text class="ai-team-sub">{TokenLine(member.Usage!.Input, member.Usage.Cached, member.Usage.Output)}</text>
+                    </button>
+                  }
+                }
+                <text class="ai-team-strong">{_loc["TeamTokenByModel"]}</text>
+                @for (var model in ModelUsage; key: model.Key) {
+                  <div class="ai-team-row">
+                    <text class="ai-team-text">{model.Name}</text>
+                    <text class="ai-team-sub">{model.Detail}</text>
+                  </div>
+                }
+                <text class="ai-team-strong">{_loc["TeamSecRate"]}</text>
+                @if (HasTelemetry) {
+                  <ArcSparkline Values={TeamTelemetryValues} WidthPx={320f} HeightPx={72f} Status={ArcStatus.Info} />
+                }
+                <text class="ai-team-sub">{RateText}</text>
+              </ArcCard>
+            </div>
+          </div>
         </div>
       </scroll-view>
+      @if (_detail.Value is not null) {
+        <div class="ai-team-scrim" onClick={CloseDrawer} />
+        <div class="ai-team-drawer">
+          <div class="ai-team-row">
+            @if (HasBack) {
+              <ArcButton Text={_loc["TeamDrawerBack"]} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={DrawerBack} />
+            }
+            <ArcButton Text={_loc["TeamDrawerClose"]} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={CloseDrawer} />
+            <text class="ai-team-title">{DrawerTitle}</text>
+          </div>
+          <scroll-view class="ai-team-scroll">
+            <div class="ai-team-stack">
+              @if (!Conversation) {
+                <text class="ai-team-text">{DetailDescription}</text>
+                <text class="ai-team-sub">{DetailUsage}</text>
+                @if (DetailTools.Length > 0) {
+                  <text class="ai-team-strong">{_loc["TeamSecTools"]}</text>
+                  <text class="ai-team-text">{DetailTools}</text>
+                }
+                @if (CanCancel) {
+                  <ArcButton Text={_loc["SubagentCancel"]} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={CancelSelected} />
+                }
+                @if (CanRetry) {
+                  <text class="ai-team-text">{RetryHint}</text>
+                  <div class="ai-team-row">
+                    <ArcButton Text={_loc["TeamRetry"]} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={() => RetrySelected(null)} />
+                    @if (Replacements.Count > 0) {
+                      <text class="ai-team-sub">{_loc["TeamReassignTo"]}</text>
+                      @for (var other in Replacements; key: other.Name) {
+                        <ArcButton Text={other.Name} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => RetrySelected(other.Name)} />
+                      }
+                    }
+                  </div>
+                  <text class="ai-team-error">{_actionResult.Value}</text>
+                }
+                @if (SelectedMemberTitle.Length > 0 && Contacts.Count > 0) {
+                  <text class="ai-team-strong">{_loc["TeamSecPartners"]}</text>
+                }
+                <div class="ai-team-row">
+                  @for (var contact in Contacts; key: contact.Id) {
+                    <ArcButton Text={contact.Label} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => OpenContact(contact)} />
+                  }
+                </div>
+                @if (RelatedTasks.Count > 0) {
+                  <text class="ai-team-strong">{DetailTaskLabel}</text>
+                  @for (var linked in RelatedTasks; key: linked.Id) {
+                    <button class="ai-team-item" tabindex="0" onClick={() => SelectTask(linked.Id)}>
+                      <text class="ai-team-text">{linked.Title}</text>
+                      <text class="ai-team-sub">{TaskLabel(linked)}</text>
+                    </button>
+                  }
+                }
+                @if (SelectedTask is not null) {
+                  <text class="ai-team-strong">{_loc["TeamSecReport"]}</text>
+                  @if (TaskErrors.Length > 0) {
+                    <text class="ai-team-error">{TaskErrors}</text>
+                  }
+                  @if (PartialReport) {
+                    <text class="ai-team-sub">{_loc["SubagentPartial"]}</text>
+                  }
+                  @if (TaskReport.Length > 0) {
+                    <ArcMarkdown Content={TaskReport} />
+                  } @else {
+                    <text class="ai-team-sub">{_loc["TeamReportEmpty"]}</text>
+                  }
+                }
+                <text class="ai-team-strong">{_loc["TeamSecMessages"]}</text>
+              }
+              @if (RelatedMessages.Count == 0) {
+                <text class="ai-team-sub">{_loc["TeamNone"]}</text>
+              }
+              @for (var related in RelatedMessages; key: related.Index) {
+                @if (Conversation) {
+                  <div class="ai-team-item" class:ai-team-focused={IsFocus(related)}>
+                    <text class="ai-team-strong">{related.Heading}</text>
+                    @if (related.Task.Length > 0) {
+                      <ArcButton Text={related.Task} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => SelectTask(related.Message.TaskId!)} />
+                    }
+                    <ArcMarkdown Content={related.Message.Text} />
+                  </div>
+                } @else {
+                  <button class="ai-team-item" tabindex="0" onClick={() => OpenMessage(related.Message)}>
+                    <text class="ai-team-strong">{related.Heading}</text>
+                    <text class="ai-team-text">{related.Summary}</text>
+                  </button>
+                }
+              }
+            </div>
+          </scroll-view>
+        </div>
+      }
     </div>
   );
 }
@@ -156,26 +348,69 @@
 
 .ai-team-metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: {token.Space2};
 }
 
-.ai-team-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: {token.Space3};
-}
-
-.ai-team-graph-canvas {
-  display: flex;
-  border-radius: {token.RadiusControl};
-  background: {token.SurfaceMuted};
-}
-
-.ai-team-roster {
+.ai-team-grid, .ai-team-row, .ai-team-track {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  align-items: center;
   gap: {token.Space2};
+}
+.ai-team-grid { align-items: flex-start; gap: {token.Space3}; }
+.ai-team-column { display: flex; flex-direction: column; flex-basis: 556px; flex-grow: 1; min-width: 0px; }
+.ai-team-graph-scroll { overflow-x: auto; min-width: 0px; }
+.ai-team-graph { position: relative; flex-shrink: 0; }
+.ai-team-graph-canvas { position: absolute; left: 0px; top: 0px; background: {token.SurfaceMuted}; }
+.ai-team-node, .ai-team-link {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 22px;
+  background: {token.SurfaceRaised};
+  border-radius: {token.RadiusControl};
+  cursor: pointer;
+  overflow: hidden;
+}
+.ai-team-link { width: 98px; height: 18px; }
+.ai-team-rail { display: flex; flex-direction: column; max-height: 360px; overflow-y: auto; }
+.ai-team-stack, .ai-team-item {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+  min-width: 0px;
+  flex-shrink: 0;
+}
+.ai-team-item {
+  padding: {token.Space2};
+  background: {token.SurfaceMuted};
+  border-radius: {token.RadiusControl};
+  gap: {token.Space1};
+  cursor: pointer;
+}
+.ai-team-item:hover, .ai-team-link:hover, .ai-team-node:hover, .ai-team-focused { background: {token.SurfaceRaised}; }
+.ai-team-text, .ai-team-strong { color: {token.Foreground}; font-size: {token.TypeSM}; }
+.ai-team-strong { font-weight: {token.WeightSemibold}; }
+.ai-team-state { color: {token.Accent}; font-size: {token.TypeXS}; }
+.ai-team-error { color: {token.Danger}; font-size: {token.TypeSM}; }
+.ai-team-dot { width: 7px; height: 7px; border-radius: 4px; }
+.ai-team-track { flex-wrap: nowrap; gap: 0px; background: {token.BorderSubtle}; height: 6px; }
+.ai-team-bar { height: 6px; flex-basis: 0px; }
+.ai-team-scrim, .ai-team-drawer { position: absolute; top: 0px; right: 0px; bottom: 0px; }
+.ai-team-scrim { left: 0px; background: {token.Background}; opacity: 0.55; }
+.ai-team-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 640px;
+  max-width: 100%;
+  padding: {token.Space3};
+  gap: {token.Space3};
+  border-width: 0px 0px 0px 1px;
+  border-color: {token.Border};
+  background: {token.Surface};
 }
 </style>

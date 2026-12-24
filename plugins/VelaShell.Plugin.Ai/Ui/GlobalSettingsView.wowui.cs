@@ -31,6 +31,10 @@ public partial class GlobalSettingsView
     private CancellationTokenSource? _probeCts;
     private IDisposable? _themeSub;
 
+    private readonly ArcScopedState<string> _candidate = new("");
+    private readonly ArcScopedState<bool> _saving = new(false);
+    private readonly ArcScopedState<bool> _probing = new(false);
+    private readonly ArcScopedState<int> _lights = new(0);
     private readonly ArcScopedState<string> _systemPrompt = new("");
     private readonly ArcScopedState<bool> _compactContext = new(true);
     private readonly ArcScopedState<bool> _suggestFollowUps = new(true);
@@ -57,7 +61,7 @@ public partial class GlobalSettingsView
         _persist = persist;
         _onSettingsReloaded = onSettingsReloaded;
         _health = health;
-        _lightTimer = new UiTimer(TimeSpan.FromSeconds(2), () => _revision.Value = _revision.Peek() + 1);
+        _lightTimer = new UiTimer(TimeSpan.FromSeconds(2), () => _lights.Value = _lights.Peek() + 1);
         _themeSub = AiThemeBridge.Attach(this, context.Theme, out _);
 
         foreach (FailoverEntry entry in settings.FailoverChain)
@@ -151,11 +155,34 @@ public partial class GlobalSettingsView
         }
     }
 
+    internal string L(string key) => _loc[key];
+    internal bool IsSaving => _saving.Value;
+    internal bool IsProbing => _probing.Value;
+    internal IReadOnlyList<ArcSelectOption<string>> ImageOptions =>
+        [.. ImageModelChoices.Select(row => new ArcSelectOption<string>(row.Id ?? "", row.Label))];
+    internal IReadOnlyList<ArcSelectOption<string>> CandidateOptions =>
+        [.. AddableCandidates.Select(row => new ArcSelectOption<string>(row.Id, row.Label))];
+    internal string CandidateId
+    {
+        get
+        {
+            var candidates = AddableCandidates;
+            if (candidates.Count == 0) return "";
+            return candidates.Any(c => c.Id == _candidate.Value) ? _candidate.Value : candidates[0].Id;
+        }
+    }
+    internal void SelectCandidate(string? id) => _candidate.Value = id ?? "";
+    internal bool CanProbeAll => !IsProbing && ChainRows.Any(row => IsChatModel(row.ModelId));
+    private bool IsChatModel(string id) => _settings.FindModel(id) is { } m && !AiSettingsStore.IsImageModel(m);
+    private string ProbeDetail(string id) => _probeResults.TryGetValue(id, out ProbeResult? result)
+        ? $"{result.At.ToLocalTime():HH:mm}  {result.Error}" : "";
+
     internal IReadOnlyList<FailoverRow> ChainRows
     {
         get
         {
             _ = _revision.Value;
+            _ = _lights.Value;
             var rows = new List<FailoverRow>(_chain.Count);
             for (int i = 0; i < _chain.Count; i++)
             {
@@ -181,14 +208,22 @@ public partial class GlobalSettingsView
             _probeResults.Clear();
             _failoverStatus.Value = "";
         }
-        _chain.RemoveAll(e => _settings.FindModel(e.ModelId) is null);
+        if (_chain.RemoveAll(e => _settings.FindModel(e.ModelId) is null) != 0) ChainChanged();
         _revision.Value = _revision.Peek() + 1;
     }
 
     public void AddFailoverModel(string modelId)
     {
-        if (string.IsNullOrWhiteSpace(modelId) || _chain.Any(e => e.ModelId == modelId)) return;
+        if (_settings.FindModel(modelId) is null || _chain.Any(e => e.ModelId == modelId)) return;
         _chain.Add(new FailoverEntry { ModelId = modelId });
+        ChainChanged();
+    }
+
+    private void ChainChanged()
+    {
+        _probeCts?.Cancel();
+        _failoverStatus.Value = "";
+        _status.Value = "";
         _revision.Value = _revision.Peek() + 1;
     }
 
@@ -196,7 +231,7 @@ public partial class GlobalSettingsView
     {
         _chain.RemoveAll(e => e.ModelId == modelId);
         _probeResults.Remove(modelId);
-        _revision.Value = _revision.Peek() + 1;
+        ChainChanged();
     }
 
     public void MoveFailover(int index, int delta)
@@ -204,15 +239,18 @@ public partial class GlobalSettingsView
         int target = index + delta;
         if (index < 0 || index >= _chain.Count || target < 0 || target >= _chain.Count) return;
         (_chain[index], _chain[target]) = (_chain[target], _chain[index]);
-        _revision.Value = _revision.Peek() + 1;
+        ChainChanged();
     }
 
     public async Task SaveAsync()
     {
+        if (IsSaving) return;
+        _saving.Value = true;
+        _status.Value = "";
         try
         {
             AiSettings draft = await _store.LoadAsync();
-            draft.SystemPrompt = _systemPrompt.Peek().Trim();
+            draft.SystemPrompt = string.IsNullOrWhiteSpace(SystemPromptValue) ? null : SystemPromptValue;
             draft.CompactContext = _compactContext.Peek();
             draft.SuggestFollowUps = _suggestFollowUps.Peek();
             draft.ImageGenerationEnabled = _imageEnabled.Peek();
@@ -220,12 +258,13 @@ public partial class GlobalSettingsView
             draft.AutoFailoverAcrossAccounts = _failoverAcrossAccounts.Peek();
             draft.WebSearch.Enabled = _webEnabled.Peek();
             draft.WebSearch.SearxngBaseUrl = _webSearxUrl.Peek().Trim();
-            draft.WebSearch.MaxResults = int.TryParse(_webMaxResults.Peek().Trim(), out int max) ? Math.Clamp(max, 1, 20) : 5;
+            draft.WebSearch.MaxResults = int.TryParse(_webMaxResults.Peek().Trim(), out int max) ? Math.Clamp(max, 1, 20) : draft.WebSearch.MaxResults;
             draft.WebSearch.PreferProviderNative = _webNative.Peek();
             draft.WebSearch.AllowPrivateNetwork = _webPrivate.Peek();
-            draft.WebSearch.AllowedPrivateHosts = _webAllowedHosts.Peek().Trim();
+            draft.WebSearch.AllowedPrivateHosts = _webAllowedHosts.Peek();
             draft.FailoverChain = [.. _chain.Select(e => new FailoverEntry { ModelId = e.ModelId })];
 
+            _webMaxResults.Value = draft.WebSearch.MaxResults.ToString();
             await _persist(draft);
             UiThreadDispatcher.RunOnUi(() => _status.Value = _loc["Saved"]);
         }
@@ -238,63 +277,76 @@ public partial class GlobalSettingsView
                 _onSettingsReloaded(false);
             });
         }
+        finally { _saving.Value = false; }
     }
 
-    public async Task ProbeAllAsync()
-    {
-        _probeCts?.Cancel();
-        _probeCts = new CancellationTokenSource();
-        CancellationToken ct = _probeCts.Token;
-        int passed = 0, failed = 0;
-        List<string> ids = [.. _chain.Select(e => e.ModelId)];
-        foreach (string id in ids)
-        {
-            if (ct.IsCancellationRequested) break;
-            bool ok = await ProbeOneAsync(id, ct);
-            if (ok) passed++; else failed++;
-        }
-        if (!ct.IsCancellationRequested)
-        {
-            UiThreadDispatcher.RunOnUi(() => _failoverStatus.Value = _loc.F("FailoverProbeDone", passed, failed));
-        }
-    }
+    public Task ProbeAllAsync() => RunProbesAsync([.. _chain.Select(e => e.ModelId).Where(IsChatModel)], default);
 
-    public async Task<bool> ProbeOneAsync(string modelId, CancellationToken ct = default)
+    public Task<bool> ProbeOneAsync(string modelId, CancellationToken ct = default)
+        => RunProbesAsync(IsChatModel(modelId) ? [modelId] : [], ct);
+
+    private async Task<bool> RunProbesAsync(string[] ids, CancellationToken token)
     {
-        if (_settings.FindModel(modelId) is not { } model) return false;
-        UiThreadDispatcher.RunOnUi(() => _failoverStatus.Value = _loc.F("FailoverProbing", model.Name));
+        if (IsProbing || ids.Length == 0) return false;
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(token, _context.Shutdown);
+        _probeCts = run;
+        _probing.Value = true;
+        int passed = 0;
         try
         {
-            (Exception? error, _) = await HealthProbe.ProbeAsync(_store, model, cancellationToken: ct);
-            if (error is not null)
+            foreach (string id in ids)
             {
-                throw error;
+                run.Token.ThrowIfCancellationRequested();
+                if (_settings.FindModel(id) is not { } model) return false;
+                long version = AiSettingsStore.ProviderConfigurationVersion(model.Provider);
+                _failoverStatus.Value = _loc.F("FailoverProbing", model.Name);
+                (Exception? error, _) = await HealthProbe.ProbeAsync(_store, model, cancellationToken: run.Token);
+                run.Token.ThrowIfCancellationRequested();
+                if (version != AiSettingsStore.ProviderConfigurationVersion(model.Provider)
+                    || !ReferenceEquals(model.Provider, _settings.FindProviderOfModel(id)))
+                {
+                    _failoverStatus.Value = L("SetupConfigChanged");
+                    return false;
+                }
+                bool ok = error is null;
+                if (ok) passed++;
+                _health?.Record(id, ok);
+                string? detail = error switch
+                {
+                    null => null,
+                    HealthProbe.EmptyReplyException => L("ProbeEmptyReply"),
+                    _ => Chat.ApiErrorText.Describe(error, L("ErrorUnreachable"), L("ErrorEndpointNotFound"))
+                };
+                _probeResults[id] = new ProbeResult(ok, DateTime.UtcNow, detail);
+                _lights.Value = _lights.Peek() + 1;
             }
-            _health?.Record(model.Id, ok: true);
-            _probeResults[model.Id] = new ProbeResult(true, DateTime.UtcNow, null);
-            UiThreadDispatcher.RunOnUi(() => _revision.Value = _revision.Peek() + 1);
-            return true;
+            _failoverStatus.Value = _loc.F("FailoverProbeDone", passed, ids.Length - passed);
+            return passed == ids.Length;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (run.IsCancellationRequested)
         {
-            _health?.Record(model.Id, ok: false);
-            _probeResults[model.Id] = new ProbeResult(false, DateTime.UtcNow, ex.Message);
-            UiThreadDispatcher.RunOnUi(() => _revision.Value = _revision.Peek() + 1);
+            _failoverStatus.Value = "";
             return false;
+        }
+        catch (Exception ex)
+        {
+            _failoverStatus.Value = _loc.F("TestFail", ex.Message);
+            return false;
+        }
+        finally
+        {
+            _probeCts = null;
+            _probing.Value = false;
         }
     }
 
     private (string Badge, ArcStatus Tone) StatusFor(string modelId)
     {
-        if (_health?.IsCooling(modelId) == true)
-        {
-            return (_loc["StatusFailed"], ArcStatus.Warning);
-        }
+        if (!IsChatModel(modelId)) return (L("ImageProbeSkipped"), ArcStatus.Default);
+        if (_health?.IsCooling(modelId) == true) return (L("DotCooling"), ArcStatus.Warning);
         if (_probeResults.TryGetValue(modelId, out ProbeResult? result))
-        {
-            return result.Ok ? (_loc["StatusOk"], ArcStatus.Success) : (_loc["StatusFailed"], ArcStatus.Danger);
-        }
-        return ("—", ArcStatus.Default);
+            return result.Ok ? (L("DotPassed"), ArcStatus.Success) : (L("DotFailed"), ArcStatus.Danger);
+        return (L("DotUntested"), ArcStatus.Default);
     }
 
     private void LoadFromSettings()
@@ -317,13 +369,13 @@ public partial class GlobalSettingsView
     private void OnCompactContextChanged(bool v) => _compactContext.Value = v;
     private void OnSuggestFollowUpsChanged(bool v) => _suggestFollowUps.Value = v;
     private void OnImageEnabledChanged(bool v) => _imageEnabled.Value = v;
-    private void SelectImageModel(string? id) => _imageModelId.Value = id;
+    internal void SelectImageModel(string? id) => _imageModelId.Value = string.IsNullOrEmpty(id) ? null : id;
     private void OnWebEnabledChanged(bool v) => _webEnabled.Value = v;
     private void OnWebSearxUrlChanged(string v) => _webSearxUrl.Value = v;
-    private void OnWebMaxResultsChanged(string v) => _webMaxResults.Value = v;
+    internal void OnWebMaxResultsChanged(string v) => _webMaxResults.Value = v;
     private void OnWebNativeChanged(bool v) => _webNative.Value = v;
     private void OnWebPrivateChanged(bool v) => _webPrivate.Value = v;
-    private void OnWebAllowedHostsChanged(string v) => _webAllowedHosts.Value = v;
+    internal void OnWebAllowedHostsChanged(string v) => _webAllowedHosts.Value = v;
     private void OnFailoverAcrossAccountsChanged(bool v) => _failoverAcrossAccounts.Value = v;
     private void HandleSave() => _ = SaveAsync();
     private void HandleProbeAll() => _ = ProbeAllAsync();
@@ -333,6 +385,11 @@ public partial class GlobalSettingsView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
+        _candidate.Attach(ref disposables);
+        _probing.Attach(ref disposables);
+        _saving.Attach(ref disposables);
+        _lights.Attach(ref disposables);
         _systemPrompt.Attach(ref disposables);
         _compactContext.Attach(ref disposables);
         _suggestFollowUps.Attach(ref disposables);
@@ -368,7 +425,7 @@ public partial class GlobalSettingsView
         if (disposing)
         {
             _lightTimer.Dispose();
-            _probeCts?.Dispose();
+            _probeCts?.Cancel();
             _themeSub?.Dispose();
             _themeSub = null;
         }

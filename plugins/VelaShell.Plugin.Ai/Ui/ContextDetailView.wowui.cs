@@ -294,6 +294,7 @@ public sealed partial class ContextDetailView
     {
         UiThreadDispatcher.CaptureCurrent();
         AttachArena(ctx.Arena);
+        AiThemeBridge.UseWindowTheme(this, ctx.Arena, ref _themeSub);
         _figures.Attach(ref disposables);
         _expandVersion.Attach(ref disposables);
     }
