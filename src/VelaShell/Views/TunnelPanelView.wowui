@@ -4,6 +4,7 @@
 @using VelaShell.Controls.Controls;
 @using VelaShell.Core.Models;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -14,12 +15,15 @@
   TunnelPanelViewModel? ViewModel = null
 ) {
   return (
-    <div class="vela-tunnel-card"
+    <div ref={_rootNode}
+         class="vela-tunnel-card"
+         style:font-family={VelaUiHost.ThemeState.UiMonoFontFamily.Value}
+         style:font-size={VelaUiHost.ThemeState.FontSize11}
          style:translateX={OffsetX}
          style:translateY={OffsetY}
          onPointerMove={HandleDragMove}
          onPointerUp={HandleDragEnd}
-         onPointerCancel={HandleDragEnd}>
+         onPointerCancel={HandleDragCancel}>
       <div class="vela-tun-header" onPointerDown={HandleDragStart}>
         <div class="vela-tun-title-group">
           <LucideIcon IconKey="Icon.route" Size={14} Foreground={AccentColor} />
@@ -330,7 +334,6 @@
 }
 
 .vela-tun-title {
-  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
@@ -437,33 +440,24 @@
 }
 
 .vela-tun-item-name {
-  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
 
 .vela-tun-route {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   color: {token.TextSecondary};
 }
 
 .vela-tun-desc {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   color: {token.TextMuted};
 }
 
 .vela-tun-warn {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   color: {token.Warning};
 }
 
 .vela-tun-error {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   color: {token.Danger};
 }
 
@@ -510,8 +504,6 @@
 }
 
 .vela-tun-label {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   color: {token.TextMuted};
 }
 

@@ -86,6 +86,8 @@ public partial class McpServersView
     public string EnabledLabel => _loc["McpEnabled"];
     public string NameLabel => _loc["Name"];
     public string TransportLabel => _loc["McpTransport"];
+    public string StdioLabel => _loc["McpTransportStdio"];
+    public string HttpLabel => _loc["McpTransportHttp"];
     public string StdioHintText => _loc["McpStdioHint"];
     public string HttpHintText => _loc["McpHttpHint"];
     public string CommandLabel => _loc["McpCommand"];

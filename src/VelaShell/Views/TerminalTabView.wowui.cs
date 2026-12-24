@@ -127,6 +127,7 @@ public partial class TerminalTabView
 
     // 滚动条拖动
     private bool _draggingScrollThumb;
+    private int _scrollPointerId;
 
     /// <summary>无参构造：使用默认快捷键服务。</summary>
     public TerminalTabView()
@@ -317,7 +318,14 @@ public partial class TerminalTabView
         ReactiveScheduler scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() => BindViewModel(ViewModel), scheduler));
 
-        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        NodeArena arena = ctx.Arena;
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
+        if (!_scrollTrackNode.IsNone && arena.IsAlive(_scrollTrackNode))
+        {
+            arena.AddEventListener(_scrollTrackNode, EventKind.LostPointerCapture, HandleScrollTrackLostCapture);
+            disposables.Add(new ActionDisposable(() =>
+                arena.RemoveEventListener(_scrollTrackNode, EventKind.LostPointerCapture, HandleScrollTrackLostCapture)));
+        }
         FocusTerminal();
     }
 
@@ -347,6 +355,10 @@ public partial class TerminalTabView
 
     private void CleanupOnUnmount()
     {
+        if (_draggingScrollThumb)
+        {
+            ReleaseScrollTrackPointer(_scrollPointerId);
+        }
         _mounted = false;
         MountedViews.Remove(this);
         if (MountedArena is { } arena && arena.IsAlive(RootNode))
@@ -1754,25 +1766,53 @@ public partial class TerminalTabView
 
     private void HandleScrollTrackPointerDown(RoutedEvent e)
     {
-        if (e.PointerButton != 0)
+        if (e.PointerButton != 0 || MountedArena is not { } arena || _scrollTrackNode.IsNone || !arena.IsAlive(_scrollTrackNode))
         {
             return;
         }
         _draggingScrollThumb = true;
+        _scrollPointerId = e.PointerId;
+        arena.SetPointerCapture(_scrollTrackNode, e.PointerId);
         ApplyScrollTrackPointer(e.PointerY);
         e.StopPropagation();
     }
 
     private void HandleScrollTrackPointerMove(RoutedEvent e)
     {
-        if (_draggingScrollThumb)
+        if (_draggingScrollThumb && e.PointerId == _scrollPointerId)
         {
             ApplyScrollTrackPointer(e.PointerY);
             e.StopPropagation();
         }
     }
 
-    private void HandleScrollTrackPointerUp(RoutedEvent _) => _draggingScrollThumb = false;
+    private void HandleScrollTrackPointerUp(RoutedEvent e)
+    {
+        if (!_draggingScrollThumb || e.PointerId != _scrollPointerId)
+        {
+            return;
+        }
+        ReleaseScrollTrackPointer(e.PointerId);
+    }
+
+    private void HandleScrollTrackLostCapture(RoutedEvent _)
+    {
+        if (_draggingScrollThumb)
+        {
+            ReleaseScrollTrackPointer(_scrollPointerId);
+        }
+    }
+
+    private void ReleaseScrollTrackPointer(int pointerId)
+    {
+        _draggingScrollThumb = false;
+        _scrollPointerId = 0;
+        if (MountedArena is { } arena && !_scrollTrackNode.IsNone && arena.IsAlive(_scrollTrackNode)
+            && arena.HasPointerCapture(_scrollTrackNode, pointerId))
+        {
+            arena.ReleasePointerCapture(_scrollTrackNode, pointerId);
+        }
+    }
 
     private void ApplyScrollTrackPointer(float pointerY)
     {

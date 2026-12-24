@@ -81,6 +81,7 @@ public sealed partial class FileDiffDocumentView
     public string SaveLabel => _loc["DiffSave"];
     public string SideBySideLabel => _loc["DiffSideBySide"];
     public string InlineLabel => _loc["DiffInline"];
+    public string IgnoreWhitespaceLabel => _loc["DiffIgnoreWhitespace"];
     public string ConflictMessage => _loc["DiffConflict"];
     public string OverwriteLabel => _loc["DiffOverwrite"];
     public string ReloadLabel => _loc["DiffReload"];

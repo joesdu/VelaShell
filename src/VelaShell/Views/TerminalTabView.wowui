@@ -16,6 +16,8 @@
   return (
     <div ref={_rootNode}
          class="vela-tt-root"
+         style:font-family={VelaUiHost.ThemeState.UiMonoFontFamily.Value}
+         style:font-size={VelaUiHost.ThemeState.FontSize11}
          tabindex="0"
          onPointerDown={HandleRootPointerDown}
          onKeyDown={HandleRootKeyDown}
@@ -85,9 +87,11 @@
                style:opacity={PasswordPosition == null ? 0f : 1f}
                style:translateX={PasswordPosition?.X ?? 0f}
                style:translateY={PasswordPosition?.Y ?? 0f}>
-            <text class="vela-tt-popup-warn">{PasswordWarningText}</text>
+            <text class="vela-tt-popup-warn"
+                  style:font-size={VelaUiHost.ThemeState.FontSize10}>{PasswordWarningText}</text>
             @if (!string.IsNullOrEmpty(PasswordStatusText)) {
-              <text class="vela-tt-popup-warn">{PasswordStatusText}</text>
+              <text class="vela-tt-popup-warn"
+                    style:font-size={VelaUiHost.ThemeState.FontSize10}>{PasswordStatusText}</text>
             }
             @if (PasswordItems.Count > 0) {
               <ArcScrollArea MaxHeightPx={220f}>
@@ -96,7 +100,8 @@
                     <div class="vela-tt-popup-item"
                          class:vela-tt-popup-item-selected={IsPasswordHighlighted(cred.Id)}
                          onPointerDown={(e) => HandlePasswordItemClick(cred, e)}>
-                      <text class="vela-tt-cred-name">{cred.Name}</text>
+                      <text class="vela-tt-cred-name"
+                            style:font-size={VelaUiHost.ThemeState.FontSize12}>{cred.Name}</text>
                       <text class="vela-tt-cred-user">{cred.Username}</text>
                     </div>
                   }
@@ -117,7 +122,8 @@
                        class:vela-tt-popup-item-selected={item.Index == SuggestSelectedIndex}
                        onPointerDown={(e) => HandleSuggestItemClick(item.Index, e)}>
                     <div class="vela-tt-suggest-main">
-                      <text class="vela-tt-suggest-cmd">{item.Suggestion.DisplayText}</text>
+                      <text class="vela-tt-suggest-cmd"
+                            style:font-size={VelaUiHost.ThemeState.FontSize12}>{item.Suggestion.DisplayText}</text>
                       @if (!string.IsNullOrEmpty(item.Suggestion.Detail)) {
                         <text class="vela-tt-suggest-detail">{item.Suggestion.Detail}</text>
                       }
@@ -152,7 +158,8 @@
               <div class="vela-tt-icon-circle">
                 <CircularProgressRing Size={24} StrokeThickness={2.5} IsIndeterminate={true} />
               </div>
-              <text class="vela-tt-overlay-title">{ConnectingOverlayTitle}</text>
+              <text class="vela-tt-overlay-title"
+                    style:font-size={VelaUiHost.ThemeState.FontSize16}>{ConnectingOverlayTitle}</text>
               <text class="vela-tt-overlay-sub">{ConnectingDetailText}</text>
               <ArcButton Text={CloseTabText}
                          Variant={ArcButtonVariant.Outline}
@@ -168,7 +175,8 @@
               <div class="vela-tt-icon-circle vela-tt-icon-error">
                 <LucideIcon IconKey="Icon.wifi-off" Size={22} Foreground={ErrorColor} />
               </div>
-              <text class="vela-tt-overlay-title">{DisconnectOverlayTitle}</text>
+              <text class="vela-tt-overlay-title"
+                    style:font-size={VelaUiHost.ThemeState.FontSize16}>{DisconnectOverlayTitle}</text>
 
               @if (!string.IsNullOrEmpty(DisconnectOverlayDetail)) {
                 <div class="vela-tt-detail-box" class:vela-tt-detail-error={HasConnectionError}>
@@ -238,7 +246,8 @@
                       class:vela-tt-search-opt-active={SearchMatchCase}
                       tabindex="0"
                       onClick={HandleToggleMatchCase}>
-                <text class="vela-tt-search-opt-text">Aa</text>
+                <text class="vela-tt-search-opt-text"
+                      style:font-size={VelaUiHost.ThemeState.FontSize10}>Aa</text>
               </button>
             </ArcTooltip>
             <ArcTooltip Text={SearchWholeWordTip} Placement={OverlayPlacement.Top}>
@@ -246,7 +255,8 @@
                       class:vela-tt-search-opt-active={SearchWholeWord}
                       tabindex="0"
                       onClick={HandleToggleWholeWord}>
-                <text class="vela-tt-search-opt-text">ab</text>
+                <text class="vela-tt-search-opt-text"
+                      style:font-size={VelaUiHost.ThemeState.FontSize10}>ab</text>
               </button>
             </ArcTooltip>
             <ArcTooltip Text={SearchRegexTip} Placement={OverlayPlacement.Top}>
@@ -254,16 +264,20 @@
                       class:vela-tt-search-opt-active={SearchUseRegex}
                       tabindex="0"
                       onClick={HandleToggleUseRegex}>
-                <text class="vela-tt-search-opt-text">.*</text>
+                <text class="vela-tt-search-opt-text"
+                      style:font-size={VelaUiHost.ThemeState.FontSize10}>.*</text>
               </button>
             </ArcTooltip>
           </div>
 
           @if (!string.IsNullOrEmpty(SearchCountText)) {
-            <text class="vela-tt-search-count" class:vela-tt-search-count-warn={SearchCountError}>{SearchCountText}</text>
+            <text class="vela-tt-search-count"
+                  style:font-size={VelaUiHost.ThemeState.FontSize10}
+                  class:vela-tt-search-count-warn={SearchCountError}>{SearchCountText}</text>
           }
           @if (!string.IsNullOrEmpty(SearchWrapNoticeText)) {
-            <text class="vela-tt-search-wrap">{SearchWrapNoticeText}</text>
+            <text class="vela-tt-search-wrap"
+                  style:font-size={VelaUiHost.ThemeState.FontSize10}>{SearchWrapNoticeText}</text>
           }
 
           <ArcTooltip Text={SearchPrevTip} Placement={OverlayPlacement.Top}>
@@ -326,17 +340,14 @@
 
 .vela-tt-sync-text {
   color: {token.TextSecondary};
-  font-size: 11px;
 }
 
 .vela-tt-sync-letter {
-  font-size: 11px;
   font-weight: {token.WeightSemibold};
 }
 
 .vela-tt-sync-paused {
   color: {token.TextMuted};
-  font-size: 11px;
 }
 
 .vela-tt-sync-actions {
@@ -390,7 +401,6 @@
 
 .vela-tt-auto-notice-text {
   color: {token.TextSecondary};
-  font-size: 11px;
 }
 
 .vela-tt-popup {
@@ -426,7 +436,6 @@
 
 .vela-tt-popup-warn {
   color: {token.Warning};
-  font-size: 10px;
   padding: 4px 6px;
 }
 
@@ -460,12 +469,10 @@
 
 .vela-tt-cred-name {
   color: {token.Foreground};
-  font-size: 12px;
 }
 
 .vela-tt-cred-user {
   color: {token.TextSecondary};
-  font-size: 11px;
 }
 
 .vela-tt-suggest-main {
@@ -480,12 +487,10 @@
 
 .vela-tt-suggest-cmd {
   color: {token.Foreground};
-  font-size: 12px;
 }
 
 .vela-tt-suggest-detail {
   color: {token.TextSecondary};
-  font-size: 11px;
 }
 
 .vela-tt-suggest-badge {
@@ -497,7 +502,6 @@
 
 .vela-tt-suggest-source {
   color: {token.TextSecondary};
-  font-size: 10px;
 }
 
 .vela-tt-scrollbar {
@@ -568,13 +572,11 @@
 
 .vela-tt-overlay-title {
   color: {token.Foreground};
-  font-size: 16px;
   font-weight: {token.WeightSemibold};
 }
 
 .vela-tt-overlay-sub {
   color: {token.TextMuted};
-  font-size: 11px;
 }
 
 .vela-tt-detail-box {
@@ -595,8 +597,7 @@
 
 .vela-tt-detail-text {
   color: {token.TextSecondary};
-  font-size: 11px;
-  line-height: 16px;
+  line-height: {token.LeadingBody};
 }
 
 .vela-tt-overlay-actions {
@@ -609,7 +610,6 @@
 
 .vela-tt-overlay-hint {
   color: {token.TextMuted};
-  font-size: 11px;
 }
 
 .vela-tt-searchbar {
@@ -662,12 +662,10 @@
 
 .vela-tt-search-opt-text {
   color: {token.TextSecondary};
-  font-size: 10px;
 }
 
 .vela-tt-search-count {
   color: {token.TextMuted};
-  font-size: 10px;
 }
 
 .vela-tt-search-count-warn {
@@ -676,7 +674,6 @@
 
 .vela-tt-search-wrap {
   color: {token.Accent};
-  font-size: 10px;
 }
 
 .vela-tt-icon-btn {

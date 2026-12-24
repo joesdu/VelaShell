@@ -15,7 +15,7 @@
 .ai-chat-prose {
   width: 100%;
   min-width: 0px;
-  font-size: 13px;
+  font-size: {token.TypeBase};
   white-space: normal;
   line-height: 1.5;
   color: {token.Foreground};

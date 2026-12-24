@@ -1,4 +1,5 @@
 using NSubstitute;
+using ReactiveUI.Primitives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Models;
 using VelaShell.Presentation.ViewModels;
@@ -95,6 +96,64 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
         Settle(ui);
         Assert.AreEqual(0f, LayoutStyleTable.GetScrollState(ui.Arena, port).MaxScrollY, 0.5f);
     }, width: 260, height: 900);
+
+    [TestMethod]
+    public Task SessionTree_InternalDragToRootMovesTheSessionAndClearsDropFeedback() => HeadlessUi.RunOnUiAsync(async ui =>
+    {
+        var group = new ServerGroup { Id = Guid.NewGuid(), Name = "Production" };
+        var profile = new SessionProfile
+        {
+            Id = Guid.NewGuid(),
+            GroupId = group.Id,
+            Name = "prod-web",
+            Host = "prod.example.test",
+            Username = "ops"
+        };
+        ISessionRepository repository = Substitute.For<ISessionRepository>();
+        repository.GetAllGroupsAsync().Returns(_ => Task.FromResult(new List<ServerGroup> { group }));
+        repository.GetAllSessionsAsync().Returns(_ => Task.FromResult(new List<SessionProfile> { profile }));
+        repository.SaveSessionAsync(Arg.Any<SessionProfile>()).Returns(Task.CompletedTask);
+
+        var tree = new SessionTreeViewModel(repository);
+        await tree.LoadCommand.Execute().FirstAsync();
+        var view = ui.Mount(new SessionTreeView { ViewModel = tree });
+        Settle(ui);
+
+        NodeArena arena = ui.Arena;
+        NodeId sessionRow = Nodes(arena, view.RootNode, "vela-tree-session").Single();
+        var data = DragDataTransfer.CreateInternal(sessionRow, allowedEffects: DragDropEffect.Move);
+        arena.DispatchEvent(new RoutedEvent(EventKind.DragStart, sessionRow)
+        {
+            DataTransfer = data,
+            PointerX = 80,
+            PointerY = 120
+        });
+        Assert.AreEqual(profile.Id.ToString("D"), data.GetData("application/x-velashell-session"));
+
+        arena.DispatchEvent(new RoutedEvent(EventKind.DragOver, view.RootNode)
+        {
+            DataTransfer = data,
+            PointerX = 80,
+            PointerY = 120
+        });
+        Assert.IsTrue(data.DropEffect == DragDropEffect.Move);
+
+        arena.DispatchEvent(new RoutedEvent(EventKind.Drop, view.RootNode)
+        {
+            DataTransfer = data,
+            PointerX = 80,
+            PointerY = 120
+        });
+        for (int i = 0; i < 40 && tree.FindGroupIdOfSession(profile.Id) != Guid.Empty; i++)
+        {
+            await Task.Delay(10);
+            ui.PumpPending();
+        }
+
+        Assert.AreEqual(Guid.Empty, tree.FindGroupIdOfSession(profile.Id));
+        Assert.IsFalse(view.RootDropActive);
+        Assert.IsFalse(tree.Rows.Any(static row => row.IsDropTarget));
+    });
 
     [TestMethod]
     public void SessionMenu_DisconnectAndDeleteUseWarningColor() => HeadlessUi.RunOnUi(ui =>

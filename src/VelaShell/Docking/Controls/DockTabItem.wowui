@@ -140,6 +140,10 @@
 }
 
 .vela-dock-tab-title {
+  min-width: 0px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: {token.TypeXS};
   font-weight: {token.WeightRegular};
   color: {token.TextMuted};

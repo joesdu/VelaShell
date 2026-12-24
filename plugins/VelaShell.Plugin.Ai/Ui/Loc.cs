@@ -116,6 +116,8 @@ public sealed class Loc(string locale)
         ["ToolsSearch"] = ["Type to search…", "输入以搜索…", "輸入以搜尋…", "入力して検索…", "입력하여 검색…"],
         ["ToolsNoMatch"] = ["Nothing matches.", "没有匹配的项。", "沒有相符的項目。", "一致する項目はありません。", "일치하는 항목이 없습니다."],
         ["McpUserServers"] = ["Your servers", "我的服务器", "我的伺服器", "自分のサーバー", "내 서버"],
+        ["McpTransportStdio"] = ["Stdio (local process)", "Stdio(本地进程)", "Stdio(本機程序)", "Stdio (ローカル プロセス)", "Stdio(로컬 프로세스)"],
+        ["McpTransportHttp"] = ["HTTP (remote)", "HTTP(远程)", "HTTP(遠端)", "HTTP (リモート)", "HTTP(원격)"],
         ["McpPackServers"] = ["From extension packs", "来自扩展包", "來自擴充包", "拡張パックから", "확장 팩에서"],
         ["McpFromPack"] = ["from {0}", "来自 {0}", "來自 {0}", "{0} より", "{0}에서"],
         ["McpNoServersPage"] = ["No MCP servers yet. Click “New server” above to add one.", "还没有 MCP 服务器。点右上方「新增服务器」添加一台。", "還沒有 MCP 伺服器。點右上方「新增伺服器」新增一台。", "MCP サーバーはまだありません。右上の「新しいサーバー」から追加します。", "아직 MCP 서버가 없습니다. 오른쪽 위의 “새 서버”를 눌러 추가하세요."],

@@ -3,6 +3,7 @@
 @stylekey "XServerPanelView"
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -13,11 +14,14 @@
   XServerToggleViewModel? ViewModel = null
 ) {
   return (
-    <div class="vela-xserver-card">
+    <div class="vela-xserver-card"
+         style:font-family={VelaUiHost.ThemeState.UiMonoFontFamily.Value}
+         style:font-size={VelaUiHost.ThemeState.FontSize10}>
       <div class="vela-xs-header">
         <div class="vela-xs-title-group">
           <LucideIcon IconKey="Icon.xorg" Size={12} Fill={AccentColor} />
-          <text class="vela-xs-title">{PanelTitle}</text>
+          <text class="vela-xs-title"
+                style:font-size={VelaUiHost.ThemeState.FontSize11}>{PanelTitle}</text>
           <text class="vela-xs-display">{DisplayAddress}</text>
           @if (HasClients) {
             <ArcBadge Count={ClientCount} Status={ArcStatus.Info} Pill={true} />
@@ -41,7 +45,8 @@
               <div class="vela-xs-row">
                 <div class="vela-xs-row-top">
                   <div class="vela-xs-row-left">
-                    <text class="vela-xs-name">{entry.Client.Name}</text>
+                    <text class="vela-xs-name"
+                          style:font-size={VelaUiHost.ThemeState.FontSize11}>{entry.Client.Name}</text>
                     @if (entry.Client.HoldsServerGrab) {
                       <ArcBadge Text={GrabbingText} Status={ArcStatus.Warning} Variant={ArcBadgeVariant.Solid} />
                     }
@@ -122,15 +127,11 @@
 }
 
 .vela-xs-title {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
 
 .vela-xs-display {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
   color: {token.TextMuted};
 }
 
@@ -155,8 +156,6 @@
 }
 
 .vela-xs-empty-text {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
   color: {token.TextMuted};
 }
 
@@ -196,8 +195,6 @@
 }
 
 .vela-xs-name {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
@@ -210,14 +207,10 @@
 }
 
 .vela-xs-desc {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
   color: {token.TextSecondary};
 }
 
 .vela-xs-warn {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
   color: {token.Warning};
 }
 

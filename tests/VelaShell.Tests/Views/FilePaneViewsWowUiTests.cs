@@ -196,6 +196,7 @@ public sealed class FilePaneViewsWowUiTests
         var sftpView = new SftpDocumentView { DataContext = sftpVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, sftpView, nameof(SftpDocumentView));
         AssertDocumentActions(sftpView, "vela-sftpdoc-btn-text");
+        AssertMeasuredSplitWidth(sftpView, "vela-sftpdoc-split");
 
         var dualVm = new DualSftpDocumentViewModel(
             new DualSftpEndpoint(profileA, Guid.NewGuid(), null, static (_, _) => Task.CompletedTask),
@@ -206,10 +207,30 @@ public sealed class FilePaneViewsWowUiTests
         var dualView = new DualSftpDocumentView { DataContext = dualVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, dualView, nameof(DualSftpDocumentView));
         AssertDocumentActions(dualView, "vela-dualsftp-btn-text");
+        AssertMeasuredSplitWidth(dualView, "vela-dualsftp-split");
 
         transferVm.IsPanelVisible = true;
         var transferView = new FileTransferView { DataContext = transferVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, transferView, nameof(FileTransferView));
+
+        void AssertMeasuredSplitWidth(WowComponent document, string role)
+        {
+            NodeId split = FindNodes(session.Arena, document.RootNode, role).Single();
+            float width = session.Arena.GetBoxModel(split).BorderBox.Width;
+            Assert.IsGreaterThan(0f, width);
+            if (document is SftpDocumentView sftp)
+            {
+                Assert.AreEqual(width, sftp.SplitContainerSizePx, 1f);
+            }
+            else if (document is DualSftpDocumentView dual)
+            {
+                Assert.AreEqual(width, dual.SplitContainerSizePx, 1f);
+            }
+            else
+            {
+                Assert.Fail($"Unexpected split document type: {document.GetType().Name}");
+            }
+        }
 
         void AssertDocumentActions(WowComponent document, string name)
         {

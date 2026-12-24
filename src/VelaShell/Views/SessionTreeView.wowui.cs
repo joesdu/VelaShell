@@ -11,6 +11,7 @@ using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
+using FireAndForget = VelaShell.Services.FireAndForget;
 
 namespace VelaShell.Views;
 
@@ -36,7 +37,11 @@ public partial class SessionTreeView
     private readonly ArcScopedState<float> _contextX = new(0f);
     private readonly ArcScopedState<float> _contextY = new(0f);
     private readonly ArcScopedState<IReadOnlyList<ArcMenuItem>> _contextItems = new([]);
+    private readonly ArcScopedState<bool> _rootDropActive = new(false);
     private SessionTreeViewModel? _observed;
+
+    private const string SessionDragFormat = "application/x-velashell-session";
+    private const string GroupDragFormat = "application/x-velashell-group";
     // WowUI 按值比较 keyed list 的行。节点对象本身不变，按行计数才能让选中等状态刷新。
     private readonly Dictionary<SessionTreeNodeViewModel, int> _rowRevisions = [];
 
@@ -54,6 +59,7 @@ public partial class SessionTreeView
     internal float ContextAnchorX => _contextX.Value;
     internal float ContextAnchorY => _contextY.Value;
     internal IReadOnlyList<ArcMenuItem> ActiveContextMenuItems => _contextItems.Value;
+    internal bool RootDropActive => _rootDropActive.Value;
 
     private VelaThemeState ChromeTheme => MountedArena is { } arena && VelaThemeState.TryGet(arena) is { } state
         ? state : VelaUiHost.ThemeState;
@@ -118,6 +124,7 @@ public partial class SessionTreeView
         _contextX.Attach(ref disposables);
         _contextY.Attach(ref disposables);
         _contextItems.Attach(ref disposables);
+        _rootDropActive.Attach(ref disposables);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
@@ -216,6 +223,214 @@ public partial class SessionTreeView
         BumpRevision();
     }
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
+
+    private void HandleDragStart(SessionTreeNodeViewModel node, RoutedEvent e)
+    {
+        if (ViewModel is not { } vm || e.DataTransfer is not { } data
+            || (node.IsGroup && vm.IsFiltering))
+        {
+            e.PreventDefault();
+            return;
+        }
+
+        data.SetData(node.IsGroup ? GroupDragFormat : SessionDragFormat, node.Id.ToString("D"));
+        data.DragPreviewText = node.Name;
+        data.DropEffect = DragDropEffect.Move;
+        ClearDragFeedback();
+    }
+
+    private void HandleRootDragOver(RoutedEvent e)
+    {
+        if (e.DataTransfer is not { } data || ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        if (TryGetDragId(data, GroupDragFormat) is { } groupId)
+        {
+            GroupDropTarget? target = vm.ResolveHierarchyGroupDrop(groupId, hovered: null, GroupDropPlacement.End);
+            bool moves = target is { } resolved && vm.GroupDropWouldMove(groupId, resolved);
+            data.DropEffect = moves ? DragDropEffect.Move : DragDropEffect.None;
+            _rootDropActive.Value = moves;
+            ClearGroupDropRows();
+            if (moves)
+            {
+                e.PreventDefault();
+            }
+            e.StopPropagation();
+            return;
+        }
+
+        if (TryGetDragId(data, SessionDragFormat) is { } sessionId)
+        {
+            Guid targetGroup = Guid.Empty;
+            bool moves = vm.FindGroupIdOfSession(sessionId) != targetGroup;
+            data.DropEffect = moves ? DragDropEffect.Move : DragDropEffect.None;
+            _rootDropActive.Value = moves;
+            ClearGroupDropRows();
+            if (moves)
+            {
+                e.PreventDefault();
+            }
+            e.StopPropagation();
+        }
+    }
+
+    private void HandleRowDragOver(SessionTreeNodeViewModel hovered, RoutedEvent e)
+    {
+        if (e.DataTransfer is not { } data || ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        _rootDropActive.Value = false;
+        if (TryGetDragId(data, SessionDragFormat) is { } sessionId)
+        {
+            Guid targetGroup = vm.ResolveDropTargetGroupId(hovered);
+            bool moves = vm.FindGroupIdOfSession(sessionId) != targetGroup;
+            data.DropEffect = moves ? DragDropEffect.Move : DragDropEffect.None;
+            ClearGroupDropRows();
+            if (moves && targetGroup != Guid.Empty)
+            {
+                SetDropTarget(targetGroup);
+            }
+            if (moves)
+            {
+                e.PreventDefault();
+            }
+            e.StopPropagation();
+            return;
+        }
+
+        if (TryGetDragId(data, GroupDragFormat) is { } groupId)
+        {
+            GroupDropPlacement placement = ResolveGroupPlacement(hovered, e);
+            GroupDropTarget? target = vm.ResolveHierarchyGroupDrop(groupId, hovered, placement);
+            bool moves = target is { } resolved && vm.GroupDropWouldMove(groupId, resolved);
+            data.DropEffect = moves ? DragDropEffect.Move : DragDropEffect.None;
+            ClearGroupDropRows();
+            if (moves && placement == GroupDropPlacement.Inside && target?.ParentGroupId is { } parentId)
+            {
+                SetDropTarget(parentId);
+            }
+            if (moves)
+            {
+                e.PreventDefault();
+            }
+            e.StopPropagation();
+        }
+    }
+
+    private void HandleRootDrop(RoutedEvent e) => HandleDropCore(null, e);
+    private void HandleRowDrop(SessionTreeNodeViewModel target, RoutedEvent e) => HandleDropCore(target, e);
+
+    private void HandleDropCore(SessionTreeNodeViewModel? hovered, RoutedEvent e)
+    {
+        if (e.DataTransfer is not { } data || ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        if (TryGetDragId(data, SessionDragFormat) is { } sessionId)
+        {
+            Guid targetGroup = hovered is null ? Guid.Empty : vm.ResolveDropTargetGroupId(hovered);
+            if (vm.FindGroupIdOfSession(sessionId) == targetGroup)
+            {
+                ClearDragFeedback();
+                e.StopPropagation();
+                return;
+            }
+            data.DropEffect = DragDropEffect.Move;
+            e.PreventDefault();
+            e.StopPropagation();
+            ClearDragFeedback();
+            FireAndForget.Run(() => vm.MoveSessionToGroupAsync(sessionId, targetGroup));
+            return;
+        }
+
+        if (TryGetDragId(data, GroupDragFormat) is { } groupId)
+        {
+            GroupDropPlacement placement = hovered is null
+                ? GroupDropPlacement.End
+                : ResolveGroupPlacement(hovered, e);
+            GroupDropTarget? target = vm.ResolveHierarchyGroupDrop(groupId, hovered, placement);
+            if (target is null || !vm.GroupDropWouldMove(groupId, target.Value))
+            {
+                ClearDragFeedback();
+                e.StopPropagation();
+                return;
+            }
+            data.DropEffect = DragDropEffect.Move;
+            e.PreventDefault();
+            e.StopPropagation();
+            ClearDragFeedback();
+            FireAndForget.Run(() => vm.MoveGroupToAsync(groupId, target.Value.ParentGroupId, target.Value.Index));
+        }
+    }
+
+    private void HandleDragLeave(RoutedEvent e)
+    {
+        if (MountedArena is not { } arena || RootNode.IsNone || !arena.IsAlive(RootNode))
+        {
+            return;
+        }
+        LayoutRect root = arena.GetBoxModel(RootNode).BorderBox;
+        if (e.PointerX < root.X || e.PointerX > root.X + root.Width
+            || e.PointerY < root.Y || e.PointerY > root.Y + root.Height)
+        {
+            ClearDragFeedback();
+        }
+    }
+
+    private void HandleDragEnd(RoutedEvent _) => ClearDragFeedback();
+
+    private GroupDropPlacement ResolveGroupPlacement(SessionTreeNodeViewModel hovered, RoutedEvent e)
+    {
+        if (!hovered.IsGroup || MountedArena is not { } arena || e.CurrentTarget.IsNone || !arena.IsAlive(e.CurrentTarget))
+        {
+            return GroupDropPlacement.End;
+        }
+        LayoutRect row = arena.GetBoxModel(e.CurrentTarget).BorderBox;
+        float relativeY = e.PointerY - row.Y;
+        return relativeY < row.Height / 3f
+            ? GroupDropPlacement.Before
+            : relativeY > row.Height * 2f / 3f
+                ? GroupDropPlacement.After
+                : GroupDropPlacement.Inside;
+    }
+
+    private void SetDropTarget(Guid groupId)
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+        foreach (SessionTreeNodeViewModel row in vm.Rows)
+        {
+            row.IsDropTarget = row.IsGroup && row.Id == groupId;
+        }
+    }
+
+    private void ClearGroupDropRows()
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+        foreach (SessionTreeNodeViewModel row in vm.Rows)
+        {
+            row.IsDropTarget = false;
+        }
+    }
+
+    private void ClearDragFeedback()
+    {
+        _rootDropActive.Value = false;
+        ClearGroupDropRows();
+    }
+
+    private static Guid? TryGetDragId(DragDataTransfer data, string format) =>
+        data.TryGetData(format, out string text) && Guid.TryParse(text, out Guid id) ? id : null;
 
     private static async Task CopyToClipboardAsync(string text)
     {

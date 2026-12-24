@@ -652,16 +652,16 @@
   overflow: hidden;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-fb-row-parent {
-  background: {token.SurfaceMuted};
+  background: {token.ControlTrackHover};
 }
 
 .vela-fb-row-selected {
-  background: {token.SurfaceRaised};
+  background: {token.ControlTrackHover};
 }
 
 .vela-fb-name-cell {

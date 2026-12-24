@@ -278,7 +278,7 @@
 .ai-set-sidebar {
   display: flex;
   flex-direction: column;
-  width: 218px;
+  width: 248px;
   flex-shrink: 0;
   min-height: 0px;
   padding: {token.Space3};

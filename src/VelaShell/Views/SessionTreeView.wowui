@@ -14,7 +14,13 @@
   bool InRail = false
 ) {
   return (
-    <div class="vela-tree-host" style:font-family={ChromeTheme.UiMonoFontFamily.Value}>
+    <div class="vela-tree-host"
+         class:vela-tree-root-droptarget={RootDropActive}
+         style:font-family={ChromeTheme.UiMonoFontFamily.Value}
+         onDragOver={HandleRootDragOver}
+         onDrop={HandleRootDrop}
+         onDragLeave={HandleDragLeave}
+         onDragEnd={HandleDragEnd}>
       <div class="vela-tree-list" class:vela-tree-list-padded={!InRail}>
         @for (var row in TreeRows; key: row.Key) {
           @if (row.Node.IsGroup) {
@@ -23,7 +29,12 @@
                  style:padding={row.IndentPadding}
                  tabindex="0"
                  onClick={() => ToggleGroup(row.Node)}
-                 onPointerDown={(RoutedEvent evt) => HandleGroupPointerDown(row.Node, evt)}>
+                 onPointerDown={(RoutedEvent evt) => HandleGroupPointerDown(row.Node, evt)}
+                 onDragStart={(RoutedEvent evt) => HandleDragStart(row.Node, evt)}
+                 onDragOver={(RoutedEvent evt) => HandleRowDragOver(row.Node, evt)}
+                 onDrop={(RoutedEvent evt) => HandleRowDrop(row.Node, evt)}
+                 onDragLeave={HandleDragLeave}
+                 onDragEnd={HandleDragEnd}>
               <LucideIcon IconKey={row.Node.IsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
                           Size={12}
                           Foreground={TertiaryColor} />
@@ -38,7 +49,12 @@
                    style:padding={row.IndentPadding}
                    tabindex="0"
                    onPointerDown={(RoutedEvent evt) => HandleSessionPointerDown(row.Node, evt)}
-                   onDoubleClick={() => ConnectSession(row.Node)}>
+                   onDoubleClick={() => ConnectSession(row.Node)}
+                   onDragStart={(RoutedEvent evt) => HandleDragStart(row.Node, evt)}
+                   onDragOver={(RoutedEvent evt) => HandleRowDragOver(row.Node, evt)}
+                   onDrop={(RoutedEvent evt) => HandleRowDrop(row.Node, evt)}
+                   onDragLeave={HandleDragLeave}
+                   onDragEnd={HandleDragEnd}>
                 @if (row.Node.HasSyncChannel) {
                   <text class="vela-tree-sync-letter" style:font-size={ChromeTheme.FontSize11} style:color={row.SyncColor}>{row.Node.SyncChannelLetter}</text>
                 }
@@ -89,6 +105,12 @@
   flex-direction: column;
   flex-grow: 1;
   min-height: 0px;
+}
+
+.vela-tree-root-droptarget {
+  border-width: 1px;
+  border-color: {token.Accent};
+  background: {token.AccentSubtle};
 }
 
 .vela-tree-menu-anchor {

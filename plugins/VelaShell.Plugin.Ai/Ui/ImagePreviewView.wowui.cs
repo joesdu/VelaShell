@@ -16,12 +16,16 @@ public sealed partial class ImagePreviewView
     private readonly Func<Task>? _copyImage;
     private readonly UiPixelSize _pixels;
     private readonly double _screenScaling;
+    private readonly ImageKey _imageKey = ImageKey.FromUri($"velashell://ai-image-preview/{Guid.NewGuid():N}");
     private readonly ArcScopedState<double> _zoom = new(1.0);
     private NodeId _imageNode = NodeId.None;
+    private RenderFramePipeline? _pipeline;
+    private RenderFramePipeline? _attachedPipeline;
     private IDisposable? _themeSub;
 
     internal DecodedImage? Image { get; private set; }
     internal NodeId ImageNode => _imageNode;
+    internal ImageKey ImageKey => _imageKey;
     internal double Zoom => _zoom.Value;
 
     internal ImagePreviewView(DecodedImage image, Loc loc, double screenScaling = 1.0, Func<Task>? copyImage = null, IHostThemeApi? themeApi = null)
@@ -49,6 +53,8 @@ public sealed partial class ImagePreviewView
     public float DisplayWidthPx => (float)Math.Max(1.0, _pixels.Width * _zoom.Value / _screenScaling);
     public float DisplayHeightPx => (float)Math.Max(1.0, _pixels.Height * _zoom.Value / _screenScaling);
     public string PercentageText => (_zoom.Value * 100.0).ToString("0.#", CultureInfo.CurrentCulture) + "%";
+    public string ZoomOutLabel => _loc["ImageZoomOut"];
+    public string ZoomInLabel => _loc["ImageZoomIn"];
     public string ActualSizeLabel => _loc["ImageActualSize"];
     public string FitWindowLabel => _loc["ImageFitWindow"];
     public string CopyLabel => _loc["CopyGeneratedImage"];
@@ -65,7 +71,11 @@ public sealed partial class ImagePreviewView
             Math.Min(available.Height, Math.Max(240, pixels.Height * scale / screenScaling + 128)));
     }
 
-    internal void ReleaseImage() => Image = null;
+    internal void ReleaseImage()
+    {
+        ClearImageFromPipeline();
+        Image = null;
+    }
 
     public void ZoomIn() => SetZoom(_zoom.Peek() * 1.25);
     public void ZoomOut() => SetZoom(_zoom.Peek() / 1.25);
@@ -100,13 +110,39 @@ public sealed partial class ImagePreviewView
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         ApplyRootSemantics(ctx.Arena, rootNode, role: SemanticsRole.Group, name: "Image Preview");
+        _pipeline = NodeImageBinding.TryGetPipeline(ctx.Arena);
+        BindImage();
+        disposables.Add(new ActionDisposable(ClearImageFromPipeline));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+    }
+
+    private void BindImage()
+    {
+        if (_pipeline is not { } pipeline || _imageNode.IsNone || Image is not { } image)
+        {
+            return;
+        }
+
+        pipeline.SetNodeImage(_imageNode, _imageKey, image, ImageFit.Contain, ImageSampling.Linear);
+        _attachedPipeline = pipeline;
+    }
+
+    private void ClearImageFromPipeline()
+    {
+        if (_attachedPipeline is { } pipeline)
+        {
+            pipeline.ClearNodeImage(_imageNode);
+            pipeline.Images.Unregister(_imageKey);
+            _attachedPipeline = null;
+        }
+        _pipeline = null;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            ClearImageFromPipeline();
             _themeSub?.Dispose();
             _themeSub = null;
         }

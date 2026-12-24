@@ -74,6 +74,7 @@ public partial class FileBrowserView
 
     // 列宽拖拽与双击自适应状态
     private string? _activeSplitter;
+    private int _splitterPointerId;
     private float _splitterDragStartX;
     private readonly Dictionary<string, double> _startWidths = [];
     private string? _lastSplitterTag;
@@ -290,7 +291,14 @@ public partial class FileBrowserView
             disposables.Add(_typeAhead);
         }
 
-        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        NodeArena arena = ctx.Arena;
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
+        if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+        {
+            arena.AddEventListener(_rootNode, EventKind.LostPointerCapture, HandleColumnSplitterLostCapture);
+            disposables.Add(new ActionDisposable(() =>
+                arena.RemoveEventListener(_rootNode, EventKind.LostPointerCapture, HandleColumnSplitterLostCapture)));
+        }
     }
 
     protected override void RegisterOwnStyleSheet(
@@ -813,11 +821,16 @@ public partial class FileBrowserView
         }
 
         _activeSplitter = tag;
+        _splitterPointerId = e.PointerId;
         _splitterDragStartX = e.PointerX;
         _startWidths.Clear();
         foreach (string column in ResizableColumns)
         {
             _startWidths[column] = vm.GetColumnWidth(column);
+        }
+        if (MountedArena is { } arena && !_rootNode.IsNone && arena.IsAlive(_rootNode))
+        {
+            arena.SetPointerCapture(_rootNode, e.PointerId);
         }
         e.StopPropagation();
     }
@@ -825,6 +838,7 @@ public partial class FileBrowserView
     private void HandleColumnSplitterPointerMove(RoutedEvent e)
     {
         if (_activeSplitter is null
+            || e.PointerId != _splitterPointerId
             || ViewModel is not { } vm
             || !_startWidths.TryGetValue(_activeSplitter, out double startWidth))
         {
@@ -839,14 +853,34 @@ public partial class FileBrowserView
                 GetMaxWidth(vm, _activeSplitter)));
     }
 
-    private void HandleColumnSplitterPointerUp(RoutedEvent _)
+    private void HandleColumnSplitterPointerUp(RoutedEvent e)
     {
-        if (_activeSplitter is null)
+        if (_activeSplitter is null || e.PointerId != _splitterPointerId)
         {
             return;
         }
+        EndColumnSplitter(e.PointerId);
+    }
+
+    private void HandleColumnSplitterLostCapture(RoutedEvent _)
+    {
+        if (_activeSplitter is not null)
+        {
+            EndColumnSplitter(_splitterPointerId);
+        }
+    }
+
+    private void EndColumnSplitter(int pointerId)
+    {
+        string? active = _activeSplitter;
         _activeSplitter = null;
-        if (ViewModel is { } vm)
+        _splitterPointerId = 0;
+        if (MountedArena is { } arena && !_rootNode.IsNone && arena.IsAlive(_rootNode)
+            && arena.HasPointerCapture(_rootNode, pointerId))
+        {
+            arena.ReleasePointerCapture(_rootNode, pointerId);
+        }
+        if (active is not null && ViewModel is { } vm)
         {
             FilePaneLayoutMemory.SaveColumns(vm);
         }

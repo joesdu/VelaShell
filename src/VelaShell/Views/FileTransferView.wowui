@@ -4,6 +4,7 @@
 @using System;
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -12,7 +13,10 @@
 
 @component FileTransferView(FileTransferViewModel? ViewModel = null) {
   return (
-    <div class="vela-ft-anchor"
+    <div ref={_rootNode}
+         class="vela-ft-anchor"
+         style:font-family={VelaUiHost.ThemeState.UiMonoFontFamily.Value}
+         style:font-size={VelaUiHost.ThemeState.FontSize11}
          style:translateX={PanelOffsetX}
          style:translateY={PanelOffsetY}
          onPointerEnter={HandlePointerEnter}
@@ -34,13 +38,15 @@
               @if (IsBatchActive) {
                 <ArcTooltip Text={CancelRemainingTip} Placement={OverlayPlacement.Top}>
                   <button class="vela-ft-text-btn" tabindex="0" onClick={HandleCancelAllClick}>
-                    <text class="vela-ft-danger-text">{CancelText}</text>
+                    <text class="vela-ft-danger-text"
+                          style:font-size={VelaUiHost.ThemeState.FontSize10}>{CancelText}</text>
                   </button>
                 </ArcTooltip>
               }
               <ArcTooltip Text={ClearCompletedText} Placement={OverlayPlacement.Top}>
                 <button class="vela-ft-text-btn" tabindex="0" onClick={HandleClearCompletedClick}>
-                  <text class="vela-ft-muted-btn-text">{ClearCompletedText}</text>
+                  <text class="vela-ft-muted-btn-text"
+                        style:font-size={VelaUiHost.ThemeState.FontSize10}>{ClearCompletedText}</text>
                 </button>
               </ArcTooltip>
               <ArcTooltip Text={CollapseTip} Placement={OverlayPlacement.Top}>
@@ -84,7 +90,8 @@
                         }
                       </div>
                     </div>
-                    <text class="vela-ft-detail">{batch.Detail}</text>
+                    <text class="vela-ft-detail"
+                          style:font-size={VelaUiHost.ThemeState.FontSize10}>{batch.Detail}</text>
                   </div>
                 }
               </div>
@@ -96,7 +103,8 @@
               @for (var item in Transfers; key: item.Id) {
                 <div class="vela-ft-row">
                   <div class="vela-ft-row-head">
-                    <text class="vela-ft-filename">{item.FileName}</text>
+                    <text class="vela-ft-filename"
+                          style:font-size={VelaUiHost.ThemeState.FontSize12}>{item.FileName}</text>
                     <div class="vela-ft-row-actions">
                       @if (item.CanRetry) {
                         <ArcTooltip Text={RetryText} Placement={OverlayPlacement.Top}>
@@ -122,7 +130,8 @@
                                ShowLabel={false}
                                Size={ArcControlSize.Small} />
                   <ArcTooltip Text={item.InfoLine} Placement={OverlayPlacement.Bottom}>
-                    <text class="vela-ft-detail">{item.InfoLine}</text>
+                    <text class="vela-ft-detail"
+                          style:font-size={VelaUiHost.ThemeState.FontSize10}>{item.InfoLine}</text>
                   </ArcTooltip>
                 </div>
               }
@@ -170,7 +179,6 @@
 
 .vela-ft-title {
   color: {token.Foreground};
-  font-size: 11px;
   font-weight: {token.WeightMedium};
 }
 
@@ -195,18 +203,15 @@
 
 .vela-ft-muted-btn-text {
   color: {token.TextMuted};
-  font-size: 10px;
 }
 
 .vela-ft-danger-text {
   color: {token.Danger};
-  font-size: 10px;
   font-weight: {token.WeightMedium};
 }
 
 .vela-ft-accent-text {
   color: {token.Accent};
-  font-size: 11px;
   font-weight: {token.WeightMedium};
 }
 
@@ -258,7 +263,6 @@
   min-width: 0px;
   overflow: hidden;
   color: {token.Foreground};
-  font-size: 12px;
   font-weight: {token.WeightMedium};
 }
 
@@ -271,13 +275,11 @@
 }
 
 .vela-ft-progress-text {
-  font-size: 11px;
   font-weight: {token.WeightMedium};
 }
 
 .vela-ft-detail {
   color: {token.TextMuted};
-  font-size: 10px;
   overflow: hidden;
 }
 </style>

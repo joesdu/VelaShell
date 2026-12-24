@@ -44,12 +44,12 @@
         }
       </div>
 
-      <div class="vela-dualsftp-split">
+      <div ref={_splitNode} class="vela-dualsftp-split">
         <ArcResizablePanels Orientation={ArcSplitOrientation.Horizontal}
                             SplitRatio={SplitRatio}
                             MinRatio={(float)FilePaneLayoutMemory.MinRatio}
                             MaxRatio={(float)FilePaneLayoutMemory.MaxRatio}
-                            ContainerSizePx={1000f}
+                            ContainerSizePx={SplitContainerSizePx}
                             OnSplitChange={HandleSplitChange}>
           <div slot="first" class="vela-dualsftp-pane">
             <FileBrowserView ViewModel={LeftFiles} />

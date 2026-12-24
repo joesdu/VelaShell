@@ -74,11 +74,11 @@
             <div class="ai-mcp-field">
               <text class="ai-mcp-label">{TransportLabel}</text>
               <div class="ai-mcp-btn-row">
-                <ArcButton Text="Stdio (local process)"
+                <ArcButton Text={StdioLabel}
                            Size={ArcControlSize.Small}
                            Variant={!IsHttpTransport ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
                            OnClick={SelectStdio} />
-                <ArcButton Text="HTTP (remote)"
+                <ArcButton Text={HttpLabel}
                            Size={ArcControlSize.Small}
                            Variant={IsHttpTransport ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
                            OnClick={SelectHttp} />
@@ -163,7 +163,7 @@
 .ai-mcp-sidebar {
   display: flex;
   flex-direction: column;
-  width: 240px;
+  width: 230px;
   flex-shrink: 0;
   min-height: 0px;
   padding: {token.Space3};

@@ -1,6 +1,8 @@
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Tests;
 
@@ -32,6 +34,9 @@ public sealed class SettingsViewUiTests
         var view = new SettingsView(context, store, settings, new Loc("en"), () => { });
         host.Mount(view);
         host.VerifyThemesAndLayout(view);
+        NodeId sidebar = Nodes(host.Arena, view.RootNode).Single(n =>
+            host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-set-sidebar")));
+        Assert.AreEqual(248f, host.Arena.GetBoxModel(sidebar).BorderBox.Width, 0.1f);
 
         view.SelectNav("provider:" + custom.Id);
         Assert.IsTrue(view.ShowCustomStoreSwitch);
@@ -158,4 +163,13 @@ public sealed class SettingsViewUiTests
 
         host.UnmountAndAssertZeroLeaks(view);
     });
+
+    private static IEnumerable<NodeId> Nodes(NodeArena arena, NodeId root)
+    {
+        for (NodeId node = arena.GetTopology(root).FirstChild; !node.IsNone; node = arena.GetTopology(node).NextSibling)
+        {
+            yield return node;
+            foreach (NodeId child in Nodes(arena, node)) yield return child;
+        }
+    }
 }

@@ -44,7 +44,7 @@ public sealed partial class ChatProse
             ArcMarkdownInlineRun run = block.Runs[i];
             spans[i] = run.Kind switch
             {
-                ArcMarkdownInlineKind.Code => new(run.Text, _palette.Accent.Packed, FontSize: 12f,
+                ArcMarkdownInlineKind.Code => new(run.Text, _palette.Accent.Packed, FontSize: _palette.TypeSM,
                     FontFamily: "Cascadia Mono", BackgroundRgba: _palette.Surface.Packed),
                 ArcMarkdownInlineKind.Bold => new(run.Text, _palette.Foreground.Packed, FontWeight: 700),
                 ArcMarkdownInlineKind.Italic => new(run.Text, _palette.Foreground.Packed, FontStyle: TextFontStyle.Italic),

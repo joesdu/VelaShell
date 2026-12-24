@@ -21,6 +21,8 @@ public partial class TunnelPanelView
 
     private readonly ArcScopedState<int> _rev = new(0);
     private readonly Func<string, Task<bool>> _confirmDelete;
+    private NodeId _rootNode = NodeId.None;
+    private int _dragPointerId;
     private TunnelPanelViewModel? _observed;
     private bool _dragging;
     private float _dragStartX;
@@ -172,7 +174,14 @@ public partial class TunnelPanelView
             BindViewModel(ViewModel);
         }, scheduler));
         disposables.Add(new ActionDisposable(() => BindViewModel(null)));
-        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        NodeArena arena = ctx.Arena;
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
+        if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+        {
+            arena.AddEventListener(_rootNode, EventKind.LostPointerCapture, HandleDragLostCapture);
+            disposables.Add(new ActionDisposable(() =>
+                arena.RemoveEventListener(_rootNode, EventKind.LostPointerCapture, HandleDragLostCapture)));
+        }
     }
 
     protected override void RegisterOwnStyleSheet(
@@ -222,11 +231,16 @@ public partial class TunnelPanelView
         {
             return;
         }
-        if (MountedArena is { } arena && IsInsideButton(arena, e.Target))
+        if (MountedArena is { } hitArena && IsInsideButton(hitArena, e.Target))
         {
             return;
         }
         _dragging = true;
+        _dragPointerId = e.PointerId;
+        if (MountedArena is { } captureArena && !_rootNode.IsNone && captureArena.IsAlive(_rootNode))
+        {
+            captureArena.SetPointerCapture(_rootNode, e.PointerId);
+        }
         _dragStartX = e.PointerX;
         _dragStartY = e.PointerY;
         _dragOriginOffsetX = vm.PanelOffsetX;
@@ -235,7 +249,7 @@ public partial class TunnelPanelView
 
     private void HandleDragMove(RoutedEvent e)
     {
-        if (!_dragging || ViewModel is not { } vm)
+        if (!_dragging || e.PointerId != _dragPointerId || ViewModel is not { } vm)
         {
             return;
         }
@@ -243,14 +257,38 @@ public partial class TunnelPanelView
         vm.PanelOffsetY = _dragOriginOffsetY + (e.PointerY - _dragStartY);
     }
 
-    private void HandleDragEnd(RoutedEvent _)
+    private void HandleDragEnd(RoutedEvent e)
     {
-        if (!_dragging)
+        if (!_dragging || e.PointerId != _dragPointerId)
         {
             return;
         }
+        EndDrag(e.PointerId, persist: true);
+    }
+
+    private void HandleDragCancel(RoutedEvent _) => EndDrag(_dragPointerId, persist: false);
+
+    private void HandleDragLostCapture(RoutedEvent _)
+    {
+        if (_dragging)
+        {
+            EndDrag(_dragPointerId, persist: false);
+        }
+    }
+
+    private void EndDrag(int pointerId, bool persist)
+    {
         _dragging = false;
-        ViewModel?.PersistPanelPosition();
+        _dragPointerId = 0;
+        if (MountedArena is { } arena && !_rootNode.IsNone && arena.IsAlive(_rootNode)
+            && arena.HasPointerCapture(_rootNode, pointerId))
+        {
+            arena.ReleasePointerCapture(_rootNode, pointerId);
+        }
+        if (persist)
+        {
+            ViewModel?.PersistPanelPosition();
+        }
     }
 
     private static bool IsInsideButton(NodeArena arena, NodeId target)

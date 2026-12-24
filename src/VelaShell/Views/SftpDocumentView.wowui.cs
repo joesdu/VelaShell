@@ -9,6 +9,7 @@ using VelaShell.ViewModels;
 using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
 namespace VelaShell.Views;
@@ -21,6 +22,8 @@ public partial class SftpDocumentView
 
     private readonly ArcScopedState<int> _rev = new(0);
     private readonly ArcScopedState<float> _splitRatio = new(0.5f);
+    private readonly ArcScopedState<float> _splitContainerSize = new(1000f);
+    private NodeId _splitNode = NodeId.None;
     private SftpDocumentViewModel? _observedVm;
 
     /// <summary>初始化 SFTP 文档视图。</summary>
@@ -37,6 +40,7 @@ public partial class SftpDocumentView
     }
 
     internal float SplitRatio => _splitRatio.Value;
+    internal float SplitContainerSizePx => _splitContainerSize.Value;
     internal LocalFilePaneViewModel? LocalFiles { get { _ = _rev.Value; return ViewModel?.LocalFiles; } }
     internal FileBrowserViewModel? RemoteFiles { get { _ = _rev.Value; return ViewModel?.RemoteFiles; } }
     internal string? CompareSummary { get { _ = _rev.Value; return ViewModel?.CompareSummary; } }
@@ -113,6 +117,7 @@ public partial class SftpDocumentView
         AttachArena(ctx.Arena);
         _rev.Attach(ref disposables);
         _splitRatio.Attach(ref disposables);
+        _splitContainerSize.Attach(ref disposables);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
@@ -122,6 +127,11 @@ public partial class SftpDocumentView
         ReactiveScheduler scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() => BindViewModel(ViewModel), scheduler));
         disposables.Add(new ActionDisposable(() => BindViewModel(null)));
+        if (VelaUiHost.MainSession is { } session && ReferenceEquals(session.Arena, ctx.Arena))
+        {
+            session.FrameRendered += OnFrameRendered;
+            disposables.Add(new ActionDisposable(() => session.FrameRendered -= OnFrameRendered));
+        }
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }
 
@@ -161,6 +171,20 @@ public partial class SftpDocumentView
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpRevision();
     private void OnBookmarksChanged(object? sender, NotifyCollectionChangedEventArgs e) => BumpRevision();
+
+    private void OnFrameRendered(FrameMetrics _)
+    {
+        if (MountedArena is not { } arena || _splitNode.IsNone || !arena.IsAlive(_splitNode))
+        {
+            return;
+        }
+        float width = arena.GetBoxModel(_splitNode).BorderBox.Width;
+        if (width > 0f && MathF.Abs(_splitContainerSize.Peek() - width) > 0.5f)
+        {
+            _splitContainerSize.Value = width;
+        }
+    }
+
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
 
     private void HandleCompareClick() => ViewModel?.CompareDirectoriesCommand.Execute().Subscribe(_ => { }, _ => { });

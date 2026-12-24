@@ -42,10 +42,12 @@
                      Size={ArcControlSize.Small}
                      Variant={!IsSideBySide ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
                      OnClick={SelectInline} />
-          <ArcButton Text="␠"
-                     Size={ArcControlSize.Small}
-                     Variant={IgnoreWhitespace ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
-                     OnClick={ToggleIgnoreWhitespace} />
+          <ArcTooltip Text={IgnoreWhitespaceLabel}>
+            <ArcButton Text="␠"
+                       Size={ArcControlSize.Small}
+                       Variant={IgnoreWhitespace ? ArcButtonVariant.Primary : ArcButtonVariant.Outline}
+                       OnClick={ToggleIgnoreWhitespace} />
+          </ArcTooltip>
         </div>
       </div>
 

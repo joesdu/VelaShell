@@ -3,6 +3,7 @@ using VelaShell.Plugin.Ai.Chat;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
+using WowUI.Core;
 using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Tests;
@@ -93,12 +94,14 @@ public sealed class AiViewsUiTests
 
         Assert.IsNotNull(view!.Image);
         Assert.AreEqual(1, view.Image!.Width);
+        Assert.IsTrue(host.Session.Pipeline.Images.TryGet(view.ImageKey, out _, out _));
         view.ZoomIn();
         Assert.IsGreaterThan(1.0, view.Zoom);
         view.SetActualSize();
         Assert.AreEqual(1.0, view.Zoom, 0.001);
         view.ReleaseImage();
         Assert.IsNull(view.Image);
+        Assert.IsFalse(host.Session.Pipeline.Images.TryGet(view.ImageKey, out _, out _));
 
         host.UnmountAndAssertZeroLeaks(view, baseline);
     });
@@ -159,6 +162,10 @@ public sealed class AiViewsUiTests
         int baseline = host.Arena.ActiveCount;
         var mcpView = new McpServersView(context, settings, loc, () => store.SaveAsync(settings));
         host.Mount(mcpView);
+        NodeId sidebar = Nodes(host.Arena, mcpView.RootNode).Single(n =>
+            host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-mcp-sidebar")));
+        Assert.AreEqual(230f, host.Arena.GetBoxModel(sidebar).BorderBox.Width, 0.1f);
+        Assert.AreEqual(loc["McpTransportStdio"], mcpView.StdioLabel);
         mcpView.BeginAdd();
         host.VerifyThemesAndLayout(mcpView);
         Assert.HasCount(1, settings.McpServers);
@@ -212,6 +219,15 @@ public sealed class AiViewsUiTests
 
         host.UnmountAndAssertZeroLeaks(console, baseline);
     });
+
+    private static IEnumerable<NodeId> Nodes(NodeArena arena, NodeId root)
+    {
+        for (NodeId node = arena.GetTopology(root).FirstChild; !node.IsNone; node = arena.GetTopology(node).NextSibling)
+        {
+            yield return node;
+            foreach (NodeId child in Nodes(arena, node)) yield return child;
+        }
+    }
 
     private sealed class FakeDiffHost(string initialText) : IFileDiffHost
     {

@@ -18,6 +18,8 @@ public partial class FileTransferView
     private readonly List<(INotifyPropertyChanged Source, PropertyChangedEventHandler Handler)> _itemSubscriptions = [];
     private FileTransferViewModel? _observedVm;
     private bool _dragging;
+    private int _dragPointerId;
+    private NodeId _rootNode = NodeId.None;
     private float _dragStartX;
     private float _dragStartY;
     private double _dragOriginOffsetX;
@@ -123,7 +125,14 @@ public partial class FileTransferView
         ReactiveScheduler scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() => BindViewModel(ViewModel), scheduler));
         disposables.Add(new ActionDisposable(() => BindViewModel(null)));
-        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        NodeArena arena = ctx.Arena;
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
+        if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+        {
+            arena.AddEventListener(_rootNode, EventKind.LostPointerCapture, HandleDragLostCapture);
+            disposables.Add(new ActionDisposable(() =>
+                arena.RemoveEventListener(_rootNode, EventKind.LostPointerCapture, HandleDragLostCapture)));
+        }
     }
 
     protected override void RegisterOwnStyleSheet(
@@ -207,6 +216,11 @@ public partial class FileTransferView
             return;
         }
         _dragging = true;
+        _dragPointerId = e.PointerId;
+        if (MountedArena is { } arena && !_rootNode.IsNone && arena.IsAlive(_rootNode))
+        {
+            arena.SetPointerCapture(_rootNode, e.PointerId);
+        }
         _dragStartX = e.PointerX;
         _dragStartY = e.PointerY;
         _dragOriginOffsetX = vm.PanelOffsetX;
@@ -215,7 +229,7 @@ public partial class FileTransferView
 
     private void HandleDragPointerMove(RoutedEvent e)
     {
-        if (!_dragging || ViewModel is not { } vm)
+        if (!_dragging || e.PointerId != _dragPointerId || ViewModel is not { } vm)
         {
             return;
         }
@@ -225,20 +239,39 @@ public partial class FileTransferView
         vm.PanelOffsetY = Math.Clamp(nextY, -800d, 800d);
     }
 
-    private void HandleDragPointerUp(RoutedEvent _)
+    private void HandleDragPointerUp(RoutedEvent e)
     {
-        if (!_dragging)
+        if (!_dragging || e.PointerId != _dragPointerId)
         {
             return;
         }
+        EndDrag(e.PointerId, persist: true);
+    }
+
+    private void HandleDragPointerCancel(RoutedEvent _) => EndDrag(_dragPointerId, persist: false);
+
+    private void HandleDragLostCapture(RoutedEvent _)
+    {
+        if (_dragging)
+        {
+            EndDrag(_dragPointerId, persist: false);
+        }
+    }
+
+    private void EndDrag(int pointerId, bool persist)
+    {
         _dragging = false;
-        if (ViewModel is IDraggablePanel draggable)
+        _dragPointerId = 0;
+        if (MountedArena is { } arena && !_rootNode.IsNone && arena.IsAlive(_rootNode)
+            && arena.HasPointerCapture(_rootNode, pointerId))
+        {
+            arena.ReleasePointerCapture(_rootNode, pointerId);
+        }
+        if (persist && ViewModel is IDraggablePanel draggable)
         {
             draggable.PersistPanelPosition();
         }
     }
-
-    private void HandleDragPointerCancel(RoutedEvent _) => _dragging = false;
 
     private void HandleCancelAllClick() => ViewModel?.CancelAllCommand.Execute().Subscribe(_ => { }, _ => { });
     private void HandleClearCompletedClick() => ViewModel?.ClearCompletedCommand.Execute().Subscribe(_ => { }, _ => { });

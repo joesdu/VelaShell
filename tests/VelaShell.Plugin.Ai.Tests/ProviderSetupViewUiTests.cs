@@ -1,6 +1,8 @@
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Tests;
 
@@ -43,6 +45,9 @@ public sealed class ProviderSetupViewUiTests
         view.ProviderChanged += id => changedId = id;
         host.Mount(view);
         host.VerifyThemesAndLayout(view);
+        NodeId sidebar = Nodes(host.Arena, view.RootNode).Single(n =>
+            host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-setup-sidebar")));
+        Assert.AreEqual(218f, host.Arena.GetBoxModel(sidebar).BorderBox.Width, 0.1f);
 
         view.SelectCatalog("custom-openai");
         await view.SaveAsync();
@@ -111,5 +116,14 @@ public sealed class ProviderSetupViewUiTests
         Assert.AreEqual(16000, existing.MaxInputTokens, "Manual context window must be preserved.");
         Assert.HasCount(2, target.Models);
         Assert.Contains("m2", target.AvailableModels);
+    }
+
+    private static IEnumerable<NodeId> Nodes(NodeArena arena, NodeId root)
+    {
+        for (NodeId node = arena.GetTopology(root).FirstChild; !node.IsNone; node = arena.GetTopology(node).NextSibling)
+        {
+            yield return node;
+            foreach (NodeId child in Nodes(arena, node)) yield return child;
+        }
     }
 }

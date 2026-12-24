@@ -61,6 +61,20 @@ public sealed partial class LocTableTests
     }
 
     [TestMethod]
+    public void AiSecondaryViewActions_AreLocalizedAcrossTheFiveSupportedLocales()
+    {
+        foreach (string locale in new[] { "en", "zh-Hans", "zh-Hant", "ja", "ko" })
+        {
+            var loc = new Loc(locale);
+            Assert.DoesNotContain("McpTransport", loc["McpTransportStdio"]);
+            Assert.DoesNotContain("McpTransport", loc["McpTransportHttp"]);
+            Assert.DoesNotContain("ImageZoom", loc["ImageZoomIn"]);
+            Assert.DoesNotContain("ImageZoom", loc["ImageZoomOut"]);
+            Assert.DoesNotContain("DiffIgnore", loc["DiffIgnoreWhitespace"]);
+        }
+    }
+
+    [TestMethod]
     public void LongRunMessages_HaveNoFormerBatchLimit_AndExplainRetryAfter()
     {
         foreach (string locale in new[] { "en", "zh-Hans", "zh-Hant", "ja", "ko" })

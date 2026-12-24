@@ -17,9 +17,13 @@
         </div>
       </scroll-view>
       <div class="ai-img-toolbar">
-        <ArcButton Text="−" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ZoomOut} />
+        <ArcTooltip Text={ZoomOutLabel}>
+          <ArcButton Text="−" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ZoomOut} />
+        </ArcTooltip>
         <text class="ai-img-pct">{PercentageText}</text>
-        <ArcButton Text="+" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ZoomIn} />
+        <ArcTooltip Text={ZoomInLabel}>
+          <ArcButton Text="+" Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={ZoomIn} />
+        </ArcTooltip>
         <ArcButton Text={ActualSizeLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={SetActualSize} />
         <ArcButton Text={FitWindowLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={Fit} />
         @if (CanCopy) {
