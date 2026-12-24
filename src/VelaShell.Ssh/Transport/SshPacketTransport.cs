@@ -348,27 +348,39 @@ internal sealed class SshPacketTransport : IAsyncDisposable
         _writeSide.Enter();
         try
         {
-            ArgumentNullException.ThrowIfNull(line);
-
-            int byteCount = Encoding.ASCII.GetByteCount(line) + 2;
-            if (byteCount > MaxIdentificationLineBytes)
-            {
-                throw new ArgumentException(
-                    $"标识串含行尾不得超过 {MaxIdentificationLineBytes} 字节。", nameof(line));
-            }
-
-            Span<byte> span = _writer.GetSpan(byteCount)[..byteCount];
-            int written = Encoding.ASCII.GetBytes(line, span);
-            span[written] = (byte)'\r';
-            span[written + 1] = (byte)'\n';
-            _writer.Advance(byteCount);
-
+            WriteLineToBuffer(line);
             await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _writeSide.Exit();
         }
+    }
+
+    /// <summary>
+    /// 把版本标识串写进管道缓冲，但不刷出。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Span{T}"/> 只在同步填充缓冲时存活，不能跨过下面的异步刷出点。
+    /// 在 runtime-async 模式下，跨 <c>await</c> 保留这类 ref struct 可能在真正挂起后丢失内容，
+    /// 表现为对端偶发在版本交换前关闭连接。
+    /// </remarks>
+    private void WriteLineToBuffer(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        int byteCount = Encoding.ASCII.GetByteCount(line) + 2;
+        if (byteCount > MaxIdentificationLineBytes)
+        {
+            throw new ArgumentException(
+                $"标识串含行尾不得超过 {MaxIdentificationLineBytes} 字节。", nameof(line));
+        }
+
+        Span<byte> span = _writer.GetSpan(byteCount)[..byteCount];
+        int written = Encoding.ASCII.GetBytes(line, span);
+        span[written] = (byte)'\r';
+        span[written + 1] = (byte)'\n';
+        _writer.Advance(byteCount);
     }
 
     /// <summary>一行的原始字节，顺带去掉行尾的 CR（见 <see cref="ReadLineAsync"/> 的互操作说明）。</summary>
