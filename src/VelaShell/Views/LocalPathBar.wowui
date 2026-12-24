@@ -4,6 +4,7 @@
 @using System;
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -19,7 +20,11 @@
       <LucideIcon IconKey="Icon.hard-drive" Size={13} Foreground={TertiaryColor} />
       <div class="vela-lpb-body">
         @if (!IsPathEditing) {
-          <div class="vela-lpb-crumbs" onPointerDown={HandlePathAreaPointerDown}>
+          <div class="vela-lpb-crumbs"
+               style:font-family={VelaUiHost.ThemeState.UiMonoFontFamily.Value}
+               style:font-size={VelaUiHost.ThemeState.FontSize11}
+               style:color={VelaUiHost.ThemeState.Tokens.Value.TextMuted}
+               onPointerDown={HandlePathAreaPointerDown}>
             <button class="vela-lpb-crumb" tabindex="0" onClick={HandleRootCrumbClick}>
               <text class="vela-lpb-crumb-text">{RootBreadcrumbLabel}</text>
             </button>
@@ -28,7 +33,7 @@
                 <button class="vela-lpb-crumb" tabindex="0" onClick={() => HandleBreadcrumbClick(seg.Path)}>
                   <text class="vela-lpb-crumb-text">{seg.Name}</text>
                 </button>
-                <text class="vela-lpb-sep">{PathSeparator}</text>
+                <text>{PathSeparator}</text>
               </div>
             }
             <ArcTooltip Text={EditPathTip} Placement={OverlayPlacement.Bottom}>
@@ -104,12 +109,8 @@
 
 .vela-lpb-crumb-text {
   color: {token.Foreground};
-  font-size: 11px;
-}
-
-.vela-lpb-sep {
-  color: {token.TextMuted};
-  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  white-space: nowrap;
 }
 
 .vela-lpb-edit-btn {

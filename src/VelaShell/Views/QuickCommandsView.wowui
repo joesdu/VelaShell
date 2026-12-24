@@ -17,7 +17,7 @@
       <div class="vela-qc-target-bar">
         <button class="vela-qc-target-btn" tabindex="0" onClick={ToggleTargetPicker}>
           <LucideIcon IconKey="Icon.terminal" Size={12} Foreground={AccentColor} />
-          <text class="vela-qc-target-label">{TargetSummaryText}</text>
+          <text class="vela-qc-target-label" style:font-size={ChromeTheme.FontSize10}>{TargetSummaryText}</text>
           <LucideIcon IconKey={IsTargetPickerOpen ? "Icon.chevron-up" : "Icon.chevron-down"}
                       Size={11}
                       Foreground={MutedColor} />
@@ -27,7 +27,7 @@
       @if (IsTargetPickerOpen) {
         <div class="vela-qc-target-popover">
           <div class="vela-qc-target-header">
-            <text class="vela-qc-target-title">{SelectTargetsLabel}</text>
+            <text class="vela-qc-target-title" style:font-size={ChromeTheme.FontSize11}>{SelectTargetsLabel}</text>
             <div class="vela-qc-target-actions">
               <ArcButton Text={SelectAllLabel}
                          Variant={ArcButtonVariant.Outline}
@@ -40,9 +40,9 @@
             </div>
           </div>
           @if (!HasTargets) {
-            <text class="vela-qc-empty">{NoTargetsText}</text>
+            <text class="vela-qc-empty" style:font-size={ChromeTheme.FontSize10}>{NoTargetsText}</text>
           } @else {
-            <ArcScrollArea MaxHeightPx={180f}>
+            <SidebarScrollArea Host={SidebarScrollHost.Targets}>
               <div class="vela-qc-target-list">
                 @for (var target in TargetRows; key: target.Key) {
                   <ArcCheckbox Checked={target.Target.IsSelected}
@@ -51,13 +51,13 @@
                                OnChange={(bool val) => SetTargetSelected(target.Target, val)} />
                 }
               </div>
-            </ArcScrollArea>
+            </SidebarScrollArea>
           }
         </div>
       }
 
       <div class="vela-qc-search">
-        <ArcInput Value={SearchQuery}
+        <ArcInput ref={_search} Value={SearchQuery}
                   Placeholder={SearchPlaceholder}
                   Size={ArcControlSize.Small}
                   AllowClear={true}
@@ -66,7 +66,7 @@
                   OnClear={HandleSearchClear} />
       </div>
 
-      <ArcScrollArea>
+      <SidebarScrollArea>
         <div class="vela-qc-groups">
           @for (var group in GroupRows; key: group.Key) {
             <div class="vela-qc-group">
@@ -74,8 +74,8 @@
                 <LucideIcon IconKey={group.Group.IsExpanded ? "Icon.chevron-down" : "Icon.chevron-right"}
                             Size={11}
                             Foreground={TertiaryColor} />
-                <text class="vela-qc-group-name">{group.Group.Name}</text>
-                <ArcBadge Count={group.Commands.Count} Status={ArcStatus.Default} />
+                <text class="vela-qc-group-name" style:font-size={ChromeTheme.FontSize10}>{group.Group.Name}</text>
+                <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{group.Commands.Count}</text>
               </button>
               @if (group.Group.IsExpanded) {
                 <div class="vela-qc-cmd-list">
@@ -83,11 +83,12 @@
                     <ArcTooltip Text={cmd.Command.CommandText} Placement={OverlayPlacement.Right}>
                       <button class="vela-qc-cmd-item" tabindex="0" onClick={() => SendQuickCommand(cmd.Command)}>
                         <div class="vela-qc-cmd-body">
-                          <text class="vela-qc-cmd-name">{cmd.Command.Name}</text>
+                          <text class="vela-qc-cmd-name" style:font-size={ChromeTheme.FontSize11}>{cmd.Command.Name}</text>
                           <div class="vela-qc-cmd-preview-row">
-                            <text class="vela-qc-cmd-preview">{cmd.Command.CommandPreview}</text>
+                            <text class="vela-qc-cmd-preview" style:font-size={ChromeTheme.FontSize9}
+                                  style:font-family={ChromeTheme.UiMonoFontFamily.Value}>{cmd.Command.CommandPreview}</text>
                             @if (cmd.Command.IsMultiline) {
-                              <ArcBadge Text={cmd.Command.MoreLinesText} Status={ArcStatus.Default} />
+                              <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{cmd.Command.MoreLinesText}</text>
                             }
                           </div>
                         </div>
@@ -100,7 +101,7 @@
             </div>
           }
         </div>
-      </ArcScrollArea>
+      </SidebarScrollArea>
     </div>
   );
 }
@@ -110,6 +111,7 @@
   display: flex;
   flex-direction: column;
   flex-grow: 1;
+  flex-basis: 0px;
   min-height: 0px;
   background: {token.SurfaceMuted};
 }
@@ -141,7 +143,6 @@
 
 .vela-qc-target-label {
   flex-grow: 1;
-  font-size: 10px;
   color: {token.TextSecondary};
 }
 
@@ -166,7 +167,6 @@
 }
 
 .vela-qc-target-title {
-  font-size: 11px;
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
@@ -181,11 +181,12 @@
 .vela-qc-target-list {
   display: flex;
   flex-direction: column;
+  padding-right: 18px;
   gap: 4px;
 }
 
-.vela-qc-empty {
-  font-size: 10px;
+.vela-qc-hint, .vela-qc-empty {
+  flex-shrink: 0;
   color: {token.TextMuted};
 }
 
@@ -199,7 +200,7 @@
 .vela-qc-groups {
   display: flex;
   flex-direction: column;
-  padding: 0px 6px 6px 4px;
+  padding: 0px 12px 6px 4px;
   gap: 2px;
 }
 
@@ -224,7 +225,6 @@
 
 .vela-qc-group-name {
   flex-grow: 1;
-  font-size: 10px;
   font-weight: {token.WeightSemibold};
   color: {token.TextSecondary};
 }
@@ -259,7 +259,9 @@
 }
 
 .vela-qc-cmd-name {
-  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
@@ -273,8 +275,10 @@
 
 .vela-qc-cmd-preview {
   flex-grow: 1;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 9px;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: {token.Accent};
 }
 </style>

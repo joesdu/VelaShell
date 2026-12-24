@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VelaShell.Controls.Themes;
 using VelaShell.Core.Archives;
 using VelaShell.Core.Data;
 using VelaShell.Core.Logging;
@@ -170,6 +171,9 @@ public partial class FileBrowserView
     internal static string GroupHeader => LocalizedStrings.Instance["PermissionGroup"];
     internal static string TypeHeader => LocalizedStrings.Instance["FileType"];
     internal static string ModifiedHeader => LocalizedStrings.Instance["Modified"];
+
+    private VelaThemeState PaneTheme => MountedArena is { } arena && VelaThemeState.TryGet(arena) is { } state
+        ? state : VelaUiHost.ThemeState;
 
     internal static ColorRgba AccentColor => VelaUiHost.ThemeState.Tokens.Value.Accent;
     internal static ColorRgba TertiaryColor => VelaUiHost.ThemeState.Tokens.Value.TextTertiary;

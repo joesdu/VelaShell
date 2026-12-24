@@ -1,0 +1,87 @@
+@namespace VelaShell.Views;
+@inherits ArcComponentBase
+@stylekey "SidebarScrollArea"
+@using VelaShell.Themes;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component SidebarScrollArea(SidebarScrollHost Host = SidebarScrollHost.Section) {
+  return (
+    <div class="vela-sidebar-scroll" class:vela-sidebar-scroll-fill={Host == SidebarScrollHost.Section}
+         class:vela-sidebar-scroll-rail={Host == SidebarScrollHost.Rail}
+         class:vela-sidebar-scroll-targets={Host == SidebarScrollHost.Targets} onScroll={Scroll}>
+      <scroll-view ref={_viewport} class="vela-sidebar-viewport">
+        <div class="vela-sidebar-content">
+          <slot />
+        </div>
+      </scroll-view>
+      @if (_thumb.Value.Height > 0f) {
+        <div class="vela-sidebar-track" style:width={VelaShellDesignTokens.ScrollBarSize}
+             onPointerEnter={EnterTrack} onPointerLeave={LeaveTrack}
+             onPointerDown={StartDrag} onPointerMove={Drag} onPointerUp={EndDrag} onPointerCancel={EndDrag}>
+          <div class="vela-sidebar-thumb" class:vela-sidebar-thumb-expanded={Expanded}
+               style:translateY={_thumb.Value.Top} style:height={_thumb.Value.Height}
+               style:width={ThumbWidth} style:background={ThumbColor} />
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.vela-sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 0px;
+  overflow: hidden;
+
+  &.vela-sidebar-scroll-fill {
+    flex-grow: 1;
+    flex-basis: 0px;
+  }
+
+  &.vela-sidebar-scroll-rail {
+    max-height: 360px;
+  }
+
+  &.vela-sidebar-scroll-targets {
+    max-height: 180px;
+  }
+}
+
+.vela-sidebar-viewport {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+}
+
+.vela-sidebar-content {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.vela-sidebar-track {
+  position: absolute;
+  top: 0px;
+  bottom: 0px;
+  right: 0px;
+  background: transparent;
+}
+
+.vela-sidebar-thumb {
+  position: absolute;
+  top: 0px;
+  right: 1px;
+  border-radius: {token.RadiusPill};
+
+  &.vela-sidebar-thumb-expanded {
+    right: 5px;
+  }
+}
+</style>

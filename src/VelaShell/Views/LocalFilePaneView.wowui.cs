@@ -2,6 +2,7 @@ using ReactiveUI.Primitives;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
+using VelaShell.Controls.Themes;
 using VelaShell.Core.Archives;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Sftp;
@@ -81,6 +82,9 @@ public partial class LocalFilePaneView
     internal static string SizeHeader => LocalizedStrings.Instance["Size"];
     internal static string ModifiedHeader => LocalizedStrings.Instance["Modified"];
     internal static string CancelText => LocalizedStrings.Instance["Cancel"];
+
+    private VelaThemeState PaneTheme => MountedArena is { } arena && VelaThemeState.TryGet(arena) is { } state
+        ? state : VelaUiHost.ThemeState;
 
     internal static ColorRgba AccentColor => VelaUiHost.ThemeState.Tokens.Value.Accent;
     internal static ColorRgba TertiaryColor => VelaUiHost.ThemeState.Tokens.Value.TextTertiary;

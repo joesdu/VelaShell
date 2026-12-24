@@ -1,5 +1,9 @@
 using System.Text;
+using NSubstitute;
+using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
+using VelaShell.Core.Models;
+using VelaShell.Core.Ssh;
 using VelaShell.Localization;
 using VelaShell.Services;
 using VelaShell.Terminal.Rendering;
@@ -22,6 +26,111 @@ namespace VelaShell.Tests.Views;
 [TestCategory("TerminalUI")]
 public sealed class TerminalTabViewWowUiTests
 {
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task ConnectedTerminal_DrawsRemotePromptAfterOpeningFilePane(bool outputBeforeMount) => HeadlessUi.RunOnUiAsync(async session =>
+    {
+        var settings = new AppSettings();
+        var service = Substitute.For<ISettingsService>();
+        service.GetSettingsAsync().Returns(settings);
+        service.CurrentSnapshot.Returns(settings);
+        service.GetStateAsync().Returns(new AppState());
+        var vm = new MainWindowViewModel(settingsService: service);
+        vm.StatusMetrics.Dispose();
+        vm.PrepareForStartup(settings);
+        var main = new MainWindow(vm, session.Session);
+        main.ApplyStartupAppearance(settings);
+        session.Mount(main);
+        var terminal = new VelaTerminalControl();
+        var profile = new SessionProfile { Id = Guid.NewGuid(), Name = "Test", Host = "example.invalid" };
+        TerminalSettingsApplier.Apply(terminal, settings, UiThemeCatalog.DefaultDark, profile: profile);
+        await using var tab = new TerminalTabViewModel(terminal)
+        {
+            Profile = profile, Title = profile.Name, ConnectionStatus = SessionStatus.Connecting
+        };
+        if (!outputBeforeMount)
+        {
+            vm.Open(tab);
+            session.RenderFrame();
+        }
+        var outputThread = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int uiThread = Environment.CurrentManagedThreadId;
+        terminal.OutputUpdated += () =>
+        {
+            if (terminal.GetBufferText().Contains("REMOTE_PROMPT", StringComparison.Ordinal))
+                outputThread.TrySetResult(Environment.CurrentManagedThreadId);
+        };
+        var stream = Substitute.For<IShellStreamWrapper>();
+        stream.CanRead.Returns(true);
+        stream.CanWrite.Returns(true);
+        int read = 0;
+        stream.ReadAsync(Arg.Any<byte[]>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (Interlocked.Increment(ref read) > 1)
+                    return WaitForCloseAsync(call.Arg<CancellationToken>());
+                byte[] prompt = "\e[32mREMOTE_PROMPT\e[0m $ "u8.ToArray();
+                prompt.CopyTo(call.Arg<byte[]>(), call.ArgAt<int>(1));
+                return Task.FromResult(prompt.Length);
+            });
+        tab.SessionId = profile.Id;
+        await tab.AttachTransportAsync(stream);
+        tab.Start();
+        tab.ConnectionStatus = SessionStatus.Connected;
+        int writerThread = await outputThread.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(uiThread, writerThread, "首包必须和布局在同一 UI 线程处理，即使控件还未挂载。");
+        if (outputBeforeMount) vm.Open(tab);
+        vm.FileBrowser.IsVisible = true;
+        session.RenderFrame();
+        bool painted = false;
+        void Inspect(DisplayList list)
+        {
+            foreach (DisplayListCommand command in list.Commands)
+            {
+                if (command.Kind == DisplayListCommandKind.DrawLayer && command.Opacity > 0
+                    && list.TryGetLayer(command.LayerId, out DisplayList? layer) && layer is not null)
+                {
+                    painted = layer.Commands.Any(c => c.Kind == DisplayListCommandKind.DrawText
+                        && c.Rect.Width > 0 && c.Rect.Height > 0 && c.Text?.Contains("REMOTE_PROMPT", StringComparison.Ordinal) == true);
+                    if (painted) return;
+                }
+            }
+        }
+        session.Pipeline.OverlayPaintHook += Inspect;
+        try
+        {
+            for (int i = 0; i < 4; i++) session.RenderFrame();
+            Assert.IsTrue(painted, "SFTP 展开后，终端绘制层必须仍包含首个 SSH 提示符。");
+        }
+        finally
+        {
+            session.Pipeline.OverlayPaintHook -= Inspect;
+        }
+
+        static async Task<int> WaitForCloseAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
+    }, 1524, 1278);
+
+    [TestMethod]
+    public Task Remount_DetachesOldTerminalAndRestoresItsBufferedOutput() => HeadlessUi.RunOnUiAsync(async session =>
+    {
+        var terminal = new VelaTerminalControl();
+        await using var tab = new TerminalTabViewModel(terminal) { Title = "remount" };
+        var first = session.Mount(new TerminalTabView(tab));
+        first.Unmount(session.Arena);
+        Assert.IsTrue(terminal.RootNode.IsNone);
+        terminal.Feed("stored before remount"u8.ToArray());
+        var second = session.Mount(new TerminalTabView(tab));
+        session.RenderFrame();
+        Assert.AreSame(second, TerminalTabView.FindMounted(tab));
+        Assert.IsTrue(session.Arena.IsAlive(terminal.RootNode));
+        Assert.Contains("stored before remount", terminal.GetBufferText());
+    });
+
     [TestMethod]
     public void TerminalTabView_MountsVelaTerminalControl_AndRendersFrame() => HeadlessUi.RunOnUi(session =>
     {

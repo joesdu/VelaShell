@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using VelaShell.Controls.Themes;
 using VelaShell.Localization;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
@@ -22,6 +23,10 @@ public partial class QuickCommandsView
     private readonly ArcScopedState<int> _rev = new(0);
     private readonly ArcScopedState<bool> _targetPickerOpen = new(false);
     private QuickCommandRunnerViewModel? _observed;
+    private ArcInput? _search;
+
+    private VelaThemeState ChromeTheme => MountedArena is { } arena && VelaThemeState.TryGet(arena) is { } state
+        ? state : VelaUiHost.ThemeState;
 
     /// <summary>兼容旧调用方的数据上下文别名。</summary>
     public QuickCommandRunnerViewModel? DataContext
@@ -53,9 +58,9 @@ public partial class QuickCommandsView
     internal static string NoTargetsText => LocalizedStrings.Instance["QuickCmd_NoConnectedTerminals"];
     internal static string SearchPlaceholder => LocalizedStrings.Instance["QuickCmd_Search"];
 
-    internal static ColorRgba AccentColor => VelaUiHost.ThemeState.Tokens.Value.Accent;
-    internal static ColorRgba TertiaryColor => VelaUiHost.ThemeState.Tokens.Value.TextTertiary;
-    internal static ColorRgba MutedColor => VelaUiHost.ThemeState.Tokens.Value.TextMuted;
+    internal ColorRgba AccentColor => ChromeTheme.Tokens.Value.Accent;
+    internal ColorRgba TertiaryColor => ChromeTheme.Tokens.Value.TextTertiary;
+    internal ColorRgba MutedColor => ChromeTheme.Tokens.Value.TextMuted;
 
     internal IReadOnlyList<TargetRow> TargetRows
     {
@@ -116,7 +121,13 @@ public partial class QuickCommandsView
             BindViewModel(ViewModel);
         }, scheduler));
         disposables.Add(new ActionDisposable(() => BindViewModel(null)));
-        BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        NodeArena arena = ctx.Arena;
+        BindConfigThemeIfPresent(arena, rootNode, ref disposables);
+        if (_search is { } search)
+        {
+            StyleResolver.SetInlineStyle(arena, search.RootNode, new StyleDeclaration { Height = 28f });
+            SidebarView.BindSearchTextStyle(arena, search, ref disposables);
+        }
     }
 
     protected override void RegisterOwnStyleSheet(

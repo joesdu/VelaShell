@@ -7,6 +7,7 @@ using VelaShell.Terminal.Emulation;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Platform.Abstractions;
@@ -53,6 +54,131 @@ public sealed class FilePaneViewsWowUiTests
     });
 
     [TestMethod]
+    [DataRow(120, false)]
+    [DataRow(220, false)]
+    [DataRow(120, true)]
+    public void FilePanes_ShortViewportKeepsHeaderAboveScrollingRows(int height, bool local) => HeadlessUi.RunOnUi(session =>
+    {
+        using var localVm = local ? UnwatchedLocalFileSystem.NewPane() : null;
+        WowComponent pane = localVm is null ? CreateRemotePane(40) : CreateLocalPane(localVm, 40);
+        session.Mount(pane);
+        WowUiViewTestHelpers.ForceRenderFrame(session);
+        var arena = session.Arena;
+        string prefix = local ? "vela-lfp-" : "vela-fb-";
+        IEnumerable<NodeId> Nodes(string role) => FindNodes(arena, pane.RootNode, prefix + role);
+        LayoutRect Box(NodeId node) => OverlayPositioner.ComputeNodeViewportRect(arena, node);
+
+        NodeId header = Nodes("col-header").Single();
+        NodeId list = Nodes("list").Single();
+        NodeId parent = Nodes("row-parent").Single();
+        LayoutRect top = Box(header);
+        Assert.AreEqual(26f, top.Height, 0.5f);
+        Assert.AreEqual(Box(Nodes("topbar").Single()).Bottom, top.Y, 0.5f);
+        Assert.AreEqual(top.Bottom, Box(list).Y, 0.5f);
+        Assert.AreEqual(height, Box(list).Bottom, 0.5f);
+        Assert.AreEqual(top.Bottom, Box(parent).Y, 0.5f);
+        Assert.AreEqual(28f, Box(parent).Height, 0.5f);
+        NodeId parentText = Nodes("name-text").First();
+        Assert.AreEqual("..", arena.GetText(parentText));
+        Assert.IsTrue(Box(parentText).Y > Box(parent).Y && Box(parentText).Bottom < Box(parent).Bottom);
+        Assert.AreEqual(session.ThemeState.UiMonoFontFamily.Value, StyleResolver.GetComputedStyle(arena, parentText).FontFamily);
+        NodeId glyph = Nodes("col-glyph").Single();
+        Assert.IsTrue(Box(glyph).Width > session.ThemeState.FontSize10, "排序符号前的空格不能挤掉箭头。");
+        foreach (NodeId label in Nodes("col-label").Append(glyph))
+        {
+            LayoutRect text = Box(label);
+            Assert.IsTrue(text.Height > 0 && text.Y >= top.Y && text.Bottom <= top.Bottom);
+        }
+
+        session.Session.Input.OnMouseWheel(new MouseWheelEvent(100f, top.Bottom + 12f, 0f, -1f, -120, false));
+        session.RenderFrame();
+        NodeScrollState scroll = LayoutStyleTable.GetScrollState(arena, list);
+        Assert.IsTrue(scroll.ScrollOffsetY > 0f);
+        Assert.AreEqual(top.Bottom - scroll.ScrollOffsetY, Box(parent).Y, 0.5f);
+        Assert.AreEqual(top, Box(header));
+        arena.SetScrollOffset(list, 0f, scroll.MaxScrollY);
+        session.RenderFrame();
+        Assert.AreEqual(Box(list).Bottom, Box(Nodes("row").Last()).Bottom, 0.5f);
+        arena.SetScrollOffset(list, 0f, 0f);
+        session.RenderFrame();
+        Assert.AreEqual(top.Bottom, Box(parent).Y, 0.5f);
+    }, width: 1280, height: height);
+
+    [TestMethod]
+    public void FileBrowser_ScalesMonoHeadersNamesAndMetadataWithUiFont() => HeadlessUi.RunOnUi(session =>
+    {
+        var view = session.Mount(CreateRemotePane(2));
+        var theme = session.ThemeState;
+        theme.ApplyFontSettings(uiFontSize: 16f, uiMonoFontFamily: "Consolas");
+        WowUiViewTestHelpers.ForceRenderFrame(session);
+        var tokens = theme.Tokens.Value;
+        CheckText("server-name", theme.FontSize11, tokens.TextPrimary);
+        CheckText("crumb-text", theme.FontSize11, tokens.TextPrimary);
+        CheckText("upload-text", theme.FontSize10, tokens.Accent);
+        CheckText("col-label", theme.FontSize10, tokens.TextMuted);
+        CheckText("col-glyph", theme.FontSize10, tokens.Accent);
+        CheckText("name-text", theme.FontSize11, tokens.TextSecondary);
+        CheckText("dir-name", theme.FontSize11, tokens.FileDirName);
+        CheckText("name-text", theme.FontSize11, tokens.TextSecondary, 2);
+        CheckText("cell-text", theme.FontSize11, tokens.TextTertiary);
+
+        void CheckText(string role, float size, ColorRgba color, int index = 0)
+        {
+            NodeId node = FindNodes(session.Arena, view.RootNode, "vela-fb-" + role)
+                .Where(n => !string.IsNullOrEmpty(session.Arena.GetText(n))).ElementAt(index);
+            ComputedStyle style = StyleResolver.GetComputedStyle(session.Arena, node);
+            Assert.AreEqual(theme.UiMonoFontFamily.Value, style.FontFamily, role);
+            Assert.AreEqual(size, style.FontSize, role);
+            Assert.AreEqual(color.Packed, style.TextColorRgba, role);
+        }
+    }, height: 160);
+
+    private static FileBrowserView CreateRemotePane(int count)
+    {
+        var vm = new FileBrowserViewModel(CreateEmptySftp(), Guid.NewGuid())
+        {
+            IsVisible = true, ServerDisplayName = "测试主机", CurrentPath = "/demo", TransferOptions = new()
+        };
+        vm.Files.Add(RemoteFileInfoViewModel.CreateParentEntry("/"));
+        for (int i = 0; i < count; i++)
+        {
+            string name = i == 0 ? "目录" : $"测试-gyp-{i}.txt";
+            vm.Files.Add(new RemoteFileInfoViewModel(new RemoteFileInfo
+            {
+                FullPath = $"/demo/{name}", Name = name, IsDirectory = i == 0, Size = 4096,
+                Owner = "owner", Group = "group", Permissions = "rwxr-xr-x", LastModified = DateTime.UnixEpoch
+            }));
+        }
+        return new FileBrowserView(vm);
+    }
+
+    private static LocalFilePaneView CreateLocalPane(LocalFilePaneViewModel vm, int count)
+    {
+        vm.Entries.Add(new LocalFileEntry("..", "/", true, 0, DateTime.UnixEpoch, IsParentEntry: true));
+        for (int i = 0; i < count; i++)
+        {
+            vm.Entries.Add(new LocalFileEntry($"文件-{i}", $"/demo/文件-{i}", false, 4096, DateTime.UnixEpoch));
+        }
+        return new LocalFilePaneView(vm);
+    }
+
+    private static IEnumerable<NodeId> FindNodes(NodeArena arena, NodeId root, string name)
+    {
+        ushort atom = CssAtomRegistry.Intern(name);
+        return Descendants(root).Where(node => arena.HasClassAtom(node, atom));
+
+        IEnumerable<NodeId> Descendants(NodeId parent)
+        {
+            for (NodeId child = arena.GetTopology(parent).FirstChild; !child.IsNone; child = arena.GetTopology(child).NextSibling)
+            {
+                yield return child;
+                foreach (NodeId descendant in Descendants(child))
+                    yield return descendant;
+            }
+        }
+    }
+
+    [TestMethod]
     public void SftpDualSftpAndFileTransferViews_MountAndRender() => HeadlessUi.RunOnUi(session =>
     {
         ISftpService sftp = CreateEmptySftp();
@@ -69,6 +195,7 @@ public sealed class FilePaneViewsWowUiTests
             transferVm);
         var sftpView = new SftpDocumentView { DataContext = sftpVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, sftpView, nameof(SftpDocumentView));
+        AssertDocumentActions(sftpView, "vela-sftpdoc-btn-text");
 
         var dualVm = new DualSftpDocumentViewModel(
             new DualSftpEndpoint(profileA, Guid.NewGuid(), null, static (_, _) => Task.CompletedTask),
@@ -78,10 +205,20 @@ public sealed class FilePaneViewsWowUiTests
             transferVm);
         var dualView = new DualSftpDocumentView { DataContext = dualVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, dualView, nameof(DualSftpDocumentView));
+        AssertDocumentActions(dualView, "vela-dualsftp-btn-text");
 
         transferVm.IsPanelVisible = true;
         var transferView = new FileTransferView { DataContext = transferVm };
         _ = WowUiViewTestHelpers.MountAndAssertRendered(session, transferView, nameof(FileTransferView));
+
+        void AssertDocumentActions(WowComponent document, string name)
+        {
+            NodeId action = FindNodes(session.Arena, document.RootNode, name).First();
+            ComputedStyle style = StyleResolver.GetComputedStyle(session.Arena, action);
+            Assert.AreEqual(session.ThemeState.UiFontFamily.Value, style.FontFamily);
+            Assert.AreEqual(session.ThemeState.FontSize11, style.FontSize);
+            Assert.AreEqual(session.ThemeState.Tokens.Value.TextSecondary.Packed, style.TextColorRgba);
+        }
     });
 
     [TestMethod]

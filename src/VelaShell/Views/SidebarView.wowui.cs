@@ -134,6 +134,22 @@ public partial class SidebarView
     internal ColorRgba AccentColor => ChromeTheme.Tokens.Value.Accent;
     internal ColorRgba TertiaryColor => ChromeTheme.Tokens.Value.TextTertiary;
 
+    // ArcInput.Small 只缩小外框。两个搜索框的编辑节点都跟随侧栏的次级字号。
+    internal static void BindSearchTextStyle(NodeArena arena, ArcInput input, ref DisposableBag disposables)
+    {
+        disposables.Add(new ReactiveEffect(() =>
+        {
+            VelaThemeState state = VelaThemeState.TryGet(arena) ?? VelaUiHost.ThemeState;
+            VelaThemeTokens tokens = state.Tokens.Value;
+            StyleResolver.SetInlineStyle(arena, input.InputNode, new StyleDeclaration
+            {
+                FontFamily = state.UiFontFamily.Value,
+                FontSize = state.FontSize10,
+                Color = input.IsShowingPlaceholder ? tokens.TextMuted : tokens.TextPrimary
+            });
+        }, ReactiveScheduler.Current));
+    }
+
     internal IReadOnlyList<RecentRow> RecentItems
     {
         get

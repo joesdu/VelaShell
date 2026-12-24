@@ -3,6 +3,7 @@
 @stylekey "DualSftpDocumentView"
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -12,7 +13,9 @@
 @component DualSftpDocumentView(DualSftpDocumentViewModel? ViewModel = null) {
   return (
     <div class="vela-dualsftp-root">
-      <div class="vela-dualsftp-toolbar">
+      <div class="vela-dualsftp-toolbar"
+           style:font-family={VelaUiHost.ThemeState.UiFontFamily.Value}
+           style:font-size={VelaUiHost.ThemeState.FontSize11}>
         <div class="vela-dualsftp-tools">
           <ArcTooltip Text={CompareTip} Placement={OverlayPlacement.Bottom}>
             <button class="vela-dualsftp-btn" tabindex="0" onClick={HandleCompareClick}>
@@ -106,13 +109,13 @@
 }
 
 .vela-dualsftp-btn-text {
-  color: {token.Foreground};
-  font-size: 12px;
+  color: {token.TextSecondary};
+  font-weight: {token.WeightMedium};
+  white-space: nowrap;
 }
 
 .vela-dualsftp-summary {
   color: {token.TextMuted};
-  font-size: 11px;
   overflow: hidden;
 }
 

@@ -1446,6 +1446,11 @@ public class TerminalTabViewModel : TabViewModel, IAsyncDisposable, INestedShell
         HostKeyRejected = false;
         AuthenticationRequiresUserAction = false;
         ShellStream = shellStream;
+        // 首包可能早于 Dock 首帧。此时控件还未 AttachContext，不能让读线程与 UI 布局并发修改网格。
+        if (TerminalEmulator is VelaTerminalControl control)
+        {
+            control.UiDispatcher ??= VelaUiDispatcher.Current;
+        }
         var bridge = new SshTerminalBridge(TerminalEmulator, shellStream, TimeProvider);
         bridge.Closed += OnBridgeClosed;
         bridge.LineSubmitted += OnBridgeLineSubmitted;

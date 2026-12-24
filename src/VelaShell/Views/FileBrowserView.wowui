@@ -14,6 +14,8 @@
   return (
     <div ref={_rootNode}
          class="vela-fb-root vela-file-pane-root"
+         style:font-family={PaneTheme.UiMonoFontFamily.Value}
+         style:font-size={PaneTheme.FontSize11}
          class:vela-fb-hidden={!IsVisible}
          tabindex="0"
          onKeyDown={HandlePaneKeyDown}
@@ -25,7 +27,7 @@
           @if (!string.IsNullOrEmpty(ServerDisplayName)) {
             <div class="vela-fb-accent-bar" style:background={ServerAccentColor} />
             <text class="vela-fb-server-name">{ServerDisplayName}</text>
-            <text class="vela-fb-dot">·</text>
+            <text class="vela-fb-dot" style:color={PaneTheme.Tokens.Value.TextMuted}>·</text>
           }
           <LucideIcon IconKey="Icon.folder-open" Size={14} Foreground={AccentColor} />
 
@@ -40,7 +42,7 @@
                     <button class="vela-fb-crumb" tabindex="0" onClick={() => HandleNavigateTo(seg.Path)}>
                       <text class="vela-fb-crumb-text">{seg.Name}</text>
                     </button>
-                    <text class="vela-fb-sep">/</text>
+                    <text style:color={PaneTheme.Tokens.Value.TextMuted}>/</text>
                   </div>
                 }
                 <div class="vela-fb-path-actions">
@@ -77,9 +79,9 @@
           }
         </div>
 
-        <div class="vela-fb-tools">
+        <div class="vela-fb-tools" style:font-size={PaneTheme.FontSize10}>
           @if (!string.IsNullOrEmpty(FreeSpaceText)) {
-            <text class="vela-fb-freespace">{FreeSpaceText}</text>
+            <text class="vela-fb-freespace" style:color={PaneTheme.Tokens.Value.TextMuted}>{FreeSpaceText}</text>
           }
 
           <ArcTooltip Text={UploadText} Placement={OverlayPlacement.Bottom}>
@@ -196,7 +198,10 @@
                       AnchorX={HeaderMenuX}
                       AnchorY={HeaderMenuY}
                       OnOpenChange={HandleHeaderMenuOpenChange}>
-        <div class="vela-fb-col-header" onPointerDown={HandleHeaderPointerDown}>
+        <div class="vela-fb-col-header"
+             style:font-size={PaneTheme.FontSize10}
+             style:color={PaneTheme.Tokens.Value.TextMuted}
+             onPointerDown={HandleHeaderPointerDown}>
           <button class="vela-fb-col-btn" style:width={NameColWidthPx} tabindex="0" onClick={() => HandleSortClick("name")}>
             <text class="vela-fb-col-label">{FileNameHeader}</text>
             @if (!string.IsNullOrEmpty(NameSortGlyph)) {
@@ -266,6 +271,7 @@
         </div>
       </ArcContextMenu>
 
+      <!-- 列表只分配剩余高度，否则长目录会把表头的 ArcContextMenu 外层压扁，首行盖住表头。 -->
       <div class="vela-fb-list-host">
         <scroll-view ref={_listNode}
                      class="vela-fb-list"
@@ -335,7 +341,7 @@
         @if (IsLoading) {
           <div class="vela-fb-busy-overlay">
             <div class="vela-fb-busy-card">
-              <text class="vela-fb-busy-text">{BusyText}</text>
+              <text class="vela-fb-busy-text" style:font-size={PaneTheme.FontSize13}>{BusyText}</text>
               @if (IsDeleteProgressVisible) {
                 <ArcProgress Value={(float)DeleteProgressPercent}
                              Max={100f}
@@ -408,14 +414,11 @@
 
 .vela-fb-server-name {
   color: {token.Foreground};
-  font-size: 11px;
   font-weight: {token.WeightSemibold};
   flex-shrink: 0;
 }
 
 .vela-fb-dot {
-  color: {token.TextMuted};
-  font-size: 11px;
   flex-shrink: 0;
 }
 
@@ -459,12 +462,8 @@
 
 .vela-fb-crumb-text {
   color: {token.Foreground};
-  font-size: 11px;
-}
-
-.vela-fb-sep {
-  color: {token.TextMuted};
-  font-size: 11px;
+  font-weight: {token.WeightMedium};
+  white-space: nowrap;
 }
 
 .vela-fb-path-actions {
@@ -495,8 +494,6 @@
 }
 
 .vela-fb-freespace {
-  color: {token.TextMuted};
-  font-size: 10px;
   margin: 0px 8px 0px 0px;
 }
 
@@ -517,7 +514,6 @@
 
 .vela-fb-upload-text {
   color: {token.Accent};
-  font-size: 10px;
   font-weight: {token.WeightMedium};
 }
 
@@ -556,7 +552,6 @@
 
 .vela-fb-error-text {
   color: {token.Accent};
-  font-size: 11px;
 }
 
 .vela-fb-col-header {
@@ -565,7 +560,7 @@
   align-items: center;
   height: 26px;
   padding: 0px 20px 0px 14px;
-  background: {token.SurfaceMuted};
+  background: {token.SurfaceRaised};
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderSubtle};
   flex-shrink: 0;
@@ -584,13 +579,17 @@
 }
 
 .vela-fb-col-label {
-  color: {token.TextMuted};
-  font-size: 10px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-fb-col-glyph {
   color: {token.Accent};
-  font-size: 10px;
+  flex-shrink: 0;
+  min-width: 2em;
+  white-space: nowrap;
 }
 
 .vela-fb-col-split {
@@ -620,6 +619,7 @@
   display: flex;
   flex-direction: column;
   flex-grow: 1;
+  flex-basis: 0px;
   min-height: 0px;
   overflow: hidden;
 }
@@ -681,21 +681,23 @@
 
 .vela-fb-name-text {
   color: {token.TextSecondary};
-  font-size: 11px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   flex-grow: 1;
   min-width: 0px;
 }
 
 .vela-fb-dir-name {
-  color: {token.Foreground};
+  color: {token.Info};
 }
 
 .vela-fb-cell-text {
   color: {token.TextMuted};
-  font-size: 11px;
   flex-shrink: 0;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-fb-marquee {
@@ -731,7 +733,6 @@
 
 .vela-fb-busy-text {
   color: {token.TextSecondary};
-  font-size: 13px;
 }
 
 .vela-fb-menu-anchor {

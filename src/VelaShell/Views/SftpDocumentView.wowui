@@ -3,6 +3,7 @@
 @stylekey "SftpDocumentView"
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
+@using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
@@ -12,7 +13,9 @@
 @component SftpDocumentView(SftpDocumentViewModel? ViewModel = null) {
   return (
     <div class="vela-sftpdoc-root">
-      <div class="vela-sftpdoc-toolbar">
+      <div class="vela-sftpdoc-toolbar"
+           style:font-family={VelaUiHost.ThemeState.UiFontFamily.Value}
+           style:font-size={VelaUiHost.ThemeState.FontSize11}>
         <div class="vela-sftpdoc-tools">
           <ArcTooltip Text={CompareTip} Placement={OverlayPlacement.Bottom}>
             <button class="vela-sftpdoc-btn" tabindex="0" onClick={HandleCompareClick}>
@@ -50,7 +53,7 @@
             <text class="vela-sftpdoc-summary">{CompareSummary}</text>
           }
           @if (!string.IsNullOrEmpty(BookmarkErrorMessage)) {
-            <text class="vela-sftpdoc-error">{BookmarkErrorMessage}</text>
+            <text class="vela-sftpdoc-error" style:font-size={VelaUiHost.ThemeState.FontSize10}>{BookmarkErrorMessage}</text>
           }
         </div>
       </div>
@@ -120,8 +123,9 @@
 }
 
 .vela-sftpdoc-btn-text {
-  color: {token.Foreground};
-  font-size: 12px;
+  color: {token.TextSecondary};
+  font-weight: {token.WeightMedium};
+  white-space: nowrap;
 }
 
 .vela-sftpdoc-status {
@@ -135,12 +139,10 @@
 
 .vela-sftpdoc-summary {
   color: {token.TextMuted};
-  font-size: 11px;
 }
 
 .vela-sftpdoc-error {
   color: {token.Danger};
-  font-size: 10px;
 }
 
 .vela-sftpdoc-split {

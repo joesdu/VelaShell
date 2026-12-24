@@ -313,7 +313,6 @@ public partial class TerminalTabView
 
         ReactiveScheduler scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() => BindViewModel(ViewModel), scheduler));
-        disposables.Add(new ActionDisposable(CleanupOnUnmount));
 
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
         FocusTerminal();
@@ -327,6 +326,20 @@ public partial class TerminalTabView
     {
         ArcGlobalToken token = ResolveArcToken(in theme, config, out uint patchHash);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
+    }
+
+    protected override void OnUnmounting()
+    {
+        // ArcComponentBase 会在清理 disposables 之前清空 MountedArena。
+        // 手动挂载的终端需要在此之前解绑，不能只让父树销毁它的节点。
+        try
+        {
+            CleanupOnUnmount();
+        }
+        finally
+        {
+            base.OnUnmounting();
+        }
     }
 
     private void CleanupOnUnmount()
@@ -381,12 +394,30 @@ public partial class TerminalTabView
         BumpRevision();
     }
 
-    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpRevision();
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TerminalTabViewModel.ConnectionStatus))
+        {
+            BumpRevision();
+            return;
+        }
+        VelaUiDispatcher.Post(() =>
+        {
+            if (!_mounted || !ReferenceEquals(_observedVm, sender)) return;
+            _rev.Value++;
+            // 首包、撤下连接覆盖层和 SFTP 自动展开可能在同一帧发生。重新绑定会同步尺寸并刷新正文层。
+            if (_observedVm?.ConnectionStatus == SessionStatus.Connected)
+            {
+                HookTerminalControl();
+            }
+        });
+    }
+
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
 
     private void HookTerminalControl()
     {
-        VelaTerminalControl? ctrl = ViewModel?.TerminalEmulator as VelaTerminalControl;
+        VelaTerminalControl? ctrl = _observedVm?.TerminalEmulator as VelaTerminalControl;
         if (ReferenceEquals(ctrl, _termControl))
         {
             EnsureTerminalMounted(ctrl);
@@ -1948,11 +1979,4 @@ public partial class TerminalTabView
         TerminalKey.OemComma => KeyCode.Comma,
         _ => KeyCode.None,
     };
-
-    private sealed class ActionDisposable(Action onDispose) : IDisposable
-    {
-        private Action? _onDispose = onDispose;
-
-        public void Dispose() => Interlocked.Exchange(ref _onDispose, null)?.Invoke();
-    }
 }

@@ -49,7 +49,6 @@ public partial class SessionTreeFilterBox
         disposables.Add(new ActionDisposable(() => BindViewModel(null)));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
 
-        // ArcInput 的 Small 仍给内部编辑节点套用默认字号；保留它的 IME 与编辑逻辑，只覆盖外观。
         NodeArena arena = ctx.Arena;
         if (_input is { } input)
         {
@@ -60,17 +59,7 @@ public partial class SessionTreeFilterBox
                 Border = EdgeInsets.All(0f),
                 BoxShadow = default(BoxShadowToken)
             });
-            disposables.Add(new ReactiveEffect(() =>
-            {
-                VelaThemeState state = ChromeTheme;
-                VelaThemeTokens tokens = state.Tokens.Value;
-                StyleResolver.SetInlineStyle(arena, input.InputNode, new StyleDeclaration
-                {
-                    FontFamily = state.UiFontFamily.Value,
-                    FontSize = state.FontSize10,
-                    Color = input.IsShowingPlaceholder ? tokens.TextMuted : tokens.TextPrimary
-                });
-            }, scheduler));
+            SidebarView.BindSearchTextStyle(arena, input, ref disposables);
         }
     }
 

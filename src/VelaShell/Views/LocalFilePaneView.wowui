@@ -14,6 +14,8 @@
   return (
     <div ref={_rootNode}
          class="vela-lfp-root vela-file-pane-root"
+         style:font-family={PaneTheme.UiMonoFontFamily.Value}
+         style:font-size={PaneTheme.FontSize11}
          tabindex="0"
          onKeyDown={HandlePaneKeyDown}>
       <div class="vela-lfp-topbar">
@@ -81,7 +83,9 @@
         </div>
       </div>
 
-      <div class="vela-lfp-col-header">
+      <div class="vela-lfp-col-header"
+           style:font-size={PaneTheme.FontSize10}
+           style:color={PaneTheme.Tokens.Value.TextMuted}>
         <button class="vela-lfp-col-btn vela-lfp-col-name" tabindex="0" onClick={() => HandleSortClick("name")}>
           <text class="vela-lfp-col-label">{FileNameHeader}</text>
           @if (!string.IsNullOrEmpty(NameSortGlyph)) {
@@ -159,7 +163,7 @@
         @if (IsArchiveBusy) {
           <div class="vela-lfp-busy-overlay">
             <div class="vela-lfp-busy-card">
-              <text class="vela-lfp-busy-text">{ArchiveBusyText}</text>
+              <text class="vela-lfp-busy-text" style:font-size={PaneTheme.FontSize13}>{ArchiveBusyText}</text>
               <ArcProgress Indeterminate={true} ShowLabel={false} Size={ArcControlSize.Small} />
               <ArcButton Text={CancelText}
                          Variant={ArcButtonVariant.Outline}
@@ -260,7 +264,7 @@
   align-items: center;
   height: 26px;
   padding: 0px 20px 0px 14px;
-  background: {token.SurfaceMuted};
+  background: {token.SurfaceRaised};
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderSubtle};
   flex-shrink: 0;
@@ -276,13 +280,17 @@
 }
 
 .vela-lfp-col-label {
-  color: {token.TextMuted};
-  font-size: 10px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-lfp-col-glyph {
   color: {token.Accent};
-  font-size: 10px;
+  flex-shrink: 0;
+  min-width: 2em;
+  white-space: nowrap;
 }
 
 .vela-lfp-col-name {
@@ -309,7 +317,6 @@
 
 .vela-lfp-error-text {
   color: {token.Accent};
-  font-size: 11px;
 }
 
 .vela-lfp-list-host {
@@ -317,6 +324,7 @@
   display: flex;
   flex-direction: column;
   flex-grow: 1;
+  flex-basis: 0px;
   min-height: 0px;
   overflow: hidden;
 }
@@ -376,16 +384,18 @@
 
 .vela-lfp-name-text {
   color: {token.TextSecondary};
-  font-size: 11px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   flex-grow: 1;
   min-width: 0px;
 }
 
 .vela-lfp-meta-text {
   color: {token.TextMuted};
-  font-size: 11px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-lfp-busy-overlay {
@@ -409,7 +419,6 @@
 
 .vela-lfp-busy-text {
   color: {token.TextSecondary};
-  font-size: 13px;
 }
 
 .vela-lfp-marquee {
