@@ -285,6 +285,104 @@ public sealed class FilePaneViewsWowUiTests
     });
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FilePanes_HoverDoesNotSelectAndDragEndsOnOutsideRelease(bool local) => HeadlessUi.RunOnUi(session =>
+    {
+        using var localVm = local ? UnwatchedLocalFileSystem.NewPane() : null;
+        WowComponent pane = localVm is null ? CreateRemotePane(4) : CreateLocalPane(localVm, 4);
+        session.Mount(pane);
+        WowUiViewTestHelpers.ForceRenderFrame(session);
+        var arena = session.Arena;
+        var input = session.Session.Input;
+        string prefix = local ? "vela-lfp-" : "vela-fb-";
+        IEnumerable<NodeId> Nodes(string role) => FindNodes(arena, pane.RootNode, prefix + role);
+        var list = Nodes("list").Single();
+        var rows = Nodes("row").ToArray();
+        var overlay = Nodes("marquee").Single();
+        LayoutRect box = OverlayPositioner.ComputeNodeViewportRect(arena, list);
+        float x = box.X + 120, start = box.Y + 160, end = box.Y + 70;
+
+        input.OnPointerMoved(x, start);
+        input.OnPointerMoved(x + 60, end);
+        session.RenderFrame();
+        Assert.IsTrue(arena.GetState(rows[2]).HasFlag(ElementStateFlags.Hover));
+        Assert.IsEmpty(Nodes("row-selected").ToArray());
+        Assert.AreEqual(0f, StyleResolver.GetComputedStyle(arena, overlay).Opacity);
+
+        input.OnPointerDown(x, start);
+        input.OnPointerMoved(x + 2, start - 2);
+        session.RenderFrame();
+        Assert.AreEqual(0f, StyleResolver.GetComputedStyle(arena, overlay).Opacity);
+        input.OnPointerMoved(x + 60, end);
+        session.RenderFrame();
+        Assert.IsGreaterThan(0f, StyleResolver.GetComputedStyle(arena, overlay).Opacity);
+        Assert.AreEqual(60f, arena.GetBoxModel(overlay).BorderBox.Width);
+        Assert.AreSequenceEqual(rows[2..], Nodes("row-selected").ToArray());
+
+        input.OnPointerUp(x, box.Y - 10);
+        input.OnPointerMoved(x, box.Y + 42);
+        session.RenderFrame();
+        Assert.AreEqual(0f, StyleResolver.GetComputedStyle(arena, overlay).Opacity);
+        Assert.AreSequenceEqual(rows[2..], Nodes("row-selected").ToArray());
+    });
+
+    [TestMethod]
+    [DataRow(EventKind.PointerUp, false)]
+    [DataRow(EventKind.PointerUp, true)]
+    [DataRow(EventKind.Blur, false)]
+    [DataRow(EventKind.Blur, true)]
+    [DataRow(EventKind.PointerCancel, true)]
+    [DataRow(EventKind.LostPointerCapture, true)]
+    public void FileBrowser_InterruptedPressCannotResumeOnMove(EventKind interruption, bool dragging) => HeadlessUi.RunOnUi(session =>
+    {
+        var view = session.Mount(CreateRemotePane(4));
+        WowUiViewTestHelpers.ForceRenderFrame(session);
+        var arena = session.Arena;
+        var input = session.Session.Input;
+        NodeId list = FindNodes(arena, view.RootNode, "vela-fb-list").Single();
+        NodeId overlay = FindNodes(arena, view.RootNode, "vela-fb-marquee").Single();
+        LayoutRect box = OverlayPositioner.ComputeNodeViewportRect(arena, list);
+        float x = box.X + 120, y = box.Y;
+        input.OnPointerDown(x, y + 160);
+        Assert.AreEqual(list, session.Session.Context.Focus.FocusedNode);
+        if (dragging)
+        {
+            input.OnPointerMoved(x + 60, y + 98);
+            session.RenderFrame();
+            Assert.AreEqual(60f, arena.GetBoxModel(overlay).BorderBox.Width);
+        }
+        var selection = view.DataContext!.SelectedFiles.ToArray();
+        switch (interruption)
+        {
+            case EventKind.PointerUp:
+                // 路由已松开左键，但上层捕获阶段截走了列表的 PointerUp。
+                arena.AddEventListener(view.RootNode, EventKind.PointerUp, e => e.StopPropagation(), useCapture: true);
+                input.OnPointerUp(x, y + 160);
+                Assert.IsTrue(input.PressedNode.IsNone);
+                break;
+            case EventKind.Blur:
+                session.Session.Context.Focus.ClearFocus();
+                break;
+            case EventKind.PointerCancel:
+                arena.DispatchEvent(new RoutedEvent(EventKind.PointerCancel, list));
+                break;
+            case EventKind.LostPointerCapture:
+                Assert.IsTrue(arena.ReleasePointerCapture(list));
+                break;
+        }
+        if (interruption != EventKind.PointerUp)
+        {
+            Assert.IsTrue(arena.GetPointerCapture().IsNone);
+        }
+        input.OnPointerMoved(x + 80, y + 42);
+        session.RenderFrame();
+        Assert.AreEqual(0f, StyleResolver.GetComputedStyle(arena, overlay).Opacity);
+        Assert.AreSequenceEqual(selection, view.DataContext.SelectedFiles.ToArray());
+        Assert.IsTrue(arena.GetPointerCapture().IsNone);
+    });
+
+    [TestMethod]
     public void MarqueeSelection_SweepsRowsOnDragAndDetectsDndSurface() => HeadlessUi.RunOnUi(session =>
     {
         NodeArena arena = session.Arena;
@@ -319,32 +417,22 @@ public sealed class FilePaneViewsWowUiTests
             canStart: static _ => true);
 
         LayoutRect box = arena.GetBoxModel(listNode).BorderBox;
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, listNode)
-        {
-            PointerButton = 0,
-            PointerX = box.X + 20f,
-            PointerY = box.Y + 42f,
-            Modifiers = KeyModifiers.Control
-        });
+        var input = session.Session.Input;
+        // 无头窗口没有物理修饰键，只补 Ctrl，命中测试和按键状态仍由桌面路由维护。
+        arena.AddEventListener(session.Session.Context.Root, EventKind.PointerDown,
+            e => e.Modifiers |= KeyModifiers.Control, useCapture: true);
+        input.OnPointerDown(box.X + 20f, box.Y + 42f);
         Assert.IsFalse(marquee.IsActive, "未超过 4px 拖动阈值前不激活框选。");
 
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, listNode)
-        {
-            PointerX = box.X + 180f,
-            PointerY = box.Y + 98f,
-            Modifiers = KeyModifiers.Control
-        });
+        input.OnPointerMoved(box.X + 180f, box.Y + 98f);
         Assert.IsTrue(marquee.IsActive);
         Assert.IsTrue(lastAdditive);
         Assert.AreSequenceEqual([1, 2, 3], [.. lastSelection]);
 
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, listNode)
-        {
-            PointerButton = 0,
-            PointerX = box.X + 180f,
-            PointerY = box.Y + 98f
-        });
+        input.OnPointerCaptureLost();
         Assert.IsFalse(marquee.IsActive);
+        input.OnPointerMoved(box.X + 200f, box.Y + 188f);
+        Assert.AreSequenceEqual([1, 2, 3], [.. lastSelection]);
 
         arena.DestroySubtree(listNode);
     });

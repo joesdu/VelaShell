@@ -210,6 +210,42 @@ public sealed class TerminalTabViewWowUiTests
     });
 
     [TestMethod]
+    [DataRow(VirtualKey.Right, InputModifiers.None, "ort")]
+    [DataRow(VirtualKey.End, InputModifiers.None, "ort")]
+    [DataRow(VirtualKey.Right, InputModifiers.Control, "\e[1;5C")]
+    public Task GhostText_FocusedTerminalAcceptsOnlyVisibleSuffix(VirtualKey key, InputModifiers modifiers, string expected) => HeadlessUi.RunOnUiAsync(async session =>
+    {
+        var history = new CommandHistoryService(null);
+        history.Record("git status --short");
+        var terminal = new VelaTerminalControl();
+        await using var vm = new TerminalTabViewModel(terminal)
+        {
+            Title = "ghost", ConnectionStatus = SessionStatus.Connected,
+            SuggestionProvider = new CommandSuggestionProvider(history, null)
+        };
+        session.Mount(new TerminalTabView(vm));
+        session.RenderFrame();
+        terminal.Focus();
+        Assert.AreEqual(terminal.RootNode, session.Session.Context.Focus.FocusedNode);
+        session.Session.Input.OnTextInput("git status --sh");
+        terminal.Feed("$ git status --sh"u8.ToArray());
+        for (int i = 0; i < 100 && !terminal.HasGhost; i++)
+        {
+            await Task.Delay(10);
+        }
+        session.RenderFrame();
+        Assert.AreEqual("ort", terminal.CurrentGhostRemainder());
+        var sent = new List<byte>();
+        terminal.UserInput += sent.AddRange;
+        session.Session.Input.OnVirtualKeyDown(key, modifiers);
+        Assert.AreEqual(expected, Encoding.UTF8.GetString([.. sent]));
+        Assert.IsFalse(terminal.HasGhost);
+        sent.Clear();
+        session.Session.Input.OnVirtualKeyDown(VirtualKey.Right, InputModifiers.None);
+        Assert.AreEqual("\e[C", Encoding.ASCII.GetString([.. sent]));
+    });
+
+    [TestMethod]
     public void GhostText_SetAndClear_UpdatesTerminalAndAcceptWritesCompletion() => HeadlessUi.RunOnUi(session =>
     {
         var terminal = new VelaTerminalControl();

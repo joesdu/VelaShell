@@ -76,6 +76,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
     private int _appliedColumns;
     private int _appliedRows;
     private TerminalMouseButton? _mouseButtonDown;
+    private int _mouseScreenGeneration;
     private int _scrollOffset;
     private bool _lastPointerDownWasDoubleClick;
 
@@ -152,6 +153,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
+        ResetMouseReport();
         StopCursorBlinkTimer();
         DisposeBellFlashTimer();
         if (_pipeline is not null)
@@ -1617,6 +1619,12 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
 
     private void ApplyOutputUpdate()
     {
+        // 即使同一批输出中又开启了鼠标，也不能把旧屏幕的拖动和松开交给新程序。
+        if (_mouseScreenGeneration != Emulator.ScreenGeneration || Emulator.Modes.Mouse == MouseTracking.None)
+        {
+            _mouseScreenGeneration = Emulator.ScreenGeneration;
+            ResetMouseReport();
+        }
         if (_selectionMatchQuery is not null && _selectionMatchScreenGeneration != Emulator.ScreenGeneration)
         {
             ClearSelection();
@@ -3506,6 +3514,12 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
     }
 
+    private void ResetMouseReport()
+    {
+        _mouseButtonDown = null;
+        _lastMouseReportCell = (-1, -1);
+    }
+
     private void OnPointerUp(RoutedEvent e)
     {
         ReleasePointer(e.PointerId);
@@ -3513,9 +3527,8 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
 
         if (_mouseButtonDown is { } down)
         {
+            ResetMouseReport();
             SendMouse(TerminalMouseEventType.Release, down, lx, ly, e.Modifiers);
-            _mouseButtonDown = null;
-            _lastMouseReportCell = (-1, -1);
             e.StopPropagation();
             e.PreventDefault();
             return;

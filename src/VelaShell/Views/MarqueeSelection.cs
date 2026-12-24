@@ -27,7 +27,8 @@ internal sealed class MarqueeSelection : IDisposable
     private readonly Action<IReadOnlyList<int>, bool> _applySelection;
     private readonly Func<RoutedEvent, bool> _canStart;
 
-    private bool _pointerDown;
+    private NodeId _pressTarget = NodeId.None;
+    private int _pointerId;
     private bool _active;
     private bool _additive;
     private float _originX;
@@ -104,6 +105,9 @@ internal sealed class MarqueeSelection : IDisposable
         arena.AddEventListener(listNode, EventKind.PointerMove, marquee.OnPointerMove);
         arena.AddEventListener(listNode, EventKind.PointerUp, marquee.OnPointerUp);
         arena.AddEventListener(listNode, EventKind.PointerCancel, marquee.OnPointerCancel);
+        arena.AddEventListener(listNode, EventKind.LostPointerCapture, marquee.OnPointerCancel);
+        arena.AddEventListener(listNode, EventKind.Blur, marquee.OnBlur, useCapture: true);
+        marquee.HideOverlay();
         return marquee;
     }
 
@@ -129,10 +133,18 @@ internal sealed class MarqueeSelection : IDisposable
     /// <summary>收起框选:停自动滚动、隐藏矩形。</summary>
     public void End()
     {
-        _pointerDown = false;
+        if (_pressTarget.IsNone)
+        {
+            return;
+        }
+        _pressTarget = NodeId.None;
         _active = false;
         StopAutoScroll();
         HideOverlay();
+        if (_arena.IsAlive(_listNode) && _arena.HasPointerCapture(_listNode, _pointerId))
+        {
+            _arena.ReleasePointerCapture(_listNode, _pointerId);
+        }
     }
 
     /// <inheritdoc />
@@ -150,30 +162,47 @@ internal sealed class MarqueeSelection : IDisposable
             _arena.RemoveEventListener(_listNode, EventKind.PointerMove, OnPointerMove);
             _arena.RemoveEventListener(_listNode, EventKind.PointerUp, OnPointerUp);
             _arena.RemoveEventListener(_listNode, EventKind.PointerCancel, OnPointerCancel);
+            _arena.RemoveEventListener(_listNode, EventKind.LostPointerCapture, OnPointerCancel);
+            _arena.RemoveEventListener(_listNode, EventKind.Blur, OnBlur, useCapture: true);
         }
     }
 
+    // WowUI 的 PointerMove 在悬停和拖动时 PointerButton 都是 0。桌面路由只在左键按住时
+    // 给最近的可聚焦节点（两栏均为列表）置 Active，松开时在分发 PointerUp 之前就清掉。
+    private bool IsListPressed => _arena.IsAlive(_listNode)
+        && (_arena.GetState(_listNode) & ElementStateFlags.Active) != 0;
+
+    private bool HasLivePress => IsListPressed && _arena.IsAlive(_pressTarget)
+        && _arena.HasPointerCapture(_listNode, _pointerId);
+
     private void OnPointerDown(RoutedEvent e)
     {
-        if (e.PointerButton != 0 || !_canStart(e))
+        End();
+        if (e.PointerButton != 0 || !IsListPressed || !_canStart(e) || !_arena.GetPointerCapture(e.PointerId).IsNone)
         {
             return;
         }
         LayoutRect box = _arena.GetBoxModel(_listNode).BorderBox;
-        _pointerDown = true;
-        _active = false;
+        _pressTarget = e.Target;
+        _pointerId = e.PointerId;
         _additive = (e.Modifiers & KeyModifiers.Control) != 0;
         _originX = e.PointerX - box.X;
         _originY = e.PointerY - box.Y;
         _originScrollY = _scrollOffsetY();
         _lastPointerX = _originX;
         _lastPointerY = _originY;
+        _arena.SetPointerCapture(_listNode, _pointerId);
     }
 
     private void OnPointerMove(RoutedEvent e)
     {
-        if (!_pointerDown)
+        if (_pressTarget.IsNone || e.PointerId != _pointerId)
         {
+            return;
+        }
+        if (!HasLivePress)
+        {
+            End();
             return;
         }
         LayoutRect box = _arena.GetBoxModel(_listNode).BorderBox;
@@ -199,6 +228,10 @@ internal sealed class MarqueeSelection : IDisposable
 
     private void OnPointerUp(RoutedEvent e)
     {
+        if (e.PointerButton != 0 || e.PointerId != _pointerId)
+        {
+            return;
+        }
         bool wasActive = _active;
         End();
         if (wasActive)
@@ -208,7 +241,15 @@ internal sealed class MarqueeSelection : IDisposable
         }
     }
 
-    private void OnPointerCancel(RoutedEvent e) => End();
+    private void OnPointerCancel(RoutedEvent e)
+    {
+        if (e.PointerId == _pointerId)
+        {
+            End();
+        }
+    }
+
+    private void OnBlur(RoutedEvent _) => End();
 
     private void UpdateSelection(LayoutRect box, float curX, float curY)
     {
@@ -249,7 +290,7 @@ internal sealed class MarqueeSelection : IDisposable
 
     private void UpdateAutoScroll(double overshoot)
     {
-        if (overshoot == 0d || _setScrollOffsetY is null || _maxScrollOffsetY is null)
+        if (!_active || overshoot == 0d || _setScrollOffsetY is null || _maxScrollOffsetY is null)
         {
             StopAutoScroll();
             return;
@@ -258,9 +299,9 @@ internal sealed class MarqueeSelection : IDisposable
         _autoScrollDelta = Math.Clamp(overshoot / 2d, -rh, rh);
         _autoScrollTimer ??= VelaUiDispatcher.StartPeriodic(TimeSpan.FromMilliseconds(30), () =>
         {
-            if (!_active || !_arena.IsAlive(_listNode))
+            if (!_active || !HasLivePress)
             {
-                StopAutoScroll();
+                End();
                 return;
             }
             double next = Math.Clamp(_scrollOffsetY() + _autoScrollDelta, 0d, Math.Max(0d, _maxScrollOffsetY()));

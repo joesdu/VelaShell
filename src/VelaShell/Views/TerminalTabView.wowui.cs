@@ -304,6 +304,8 @@ public partial class TerminalTabView
     {
         _mounted = true;
         MountedViews.Add(this);
+        // 终端在目标阶段就会编码方向键并停止冒泡，幽灵补全必须先于它处理。
+        ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
 
         _passwordHost = VelaUiHost.MainViewModel;
         if (_passwordHost is not null)
@@ -346,6 +348,10 @@ public partial class TerminalTabView
     {
         _mounted = false;
         MountedViews.Remove(this);
+        if (MountedArena is { } arena && arena.IsAlive(RootNode))
+        {
+            arena.RemoveEventListener(RootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
+        }
         ClosePasswordPopup();
         _searchDebounce?.Dispose();
         _searchDebounce = null;
@@ -1136,6 +1142,27 @@ public partial class TerminalTabView
         AcceptSuggestion();
     }
 
+    private void PreviewGhostKey(RoutedEvent e)
+    {
+        if (_ghostSuggestion is not { } candidate || e.Modifiers != WowUI.Core.KeyModifiers.None
+            || TerminalKeyExtensions.FromKeyCode(e.KeyCode) is not (TerminalKey.Right or TerminalKey.End)
+            || _passwordPopupOpen.Peek()
+            || _termControl is not { IsFocused: true, IsImeComposing: false, IsAlternateScreenActive: false, ScrollOffset: 0 } terminal
+            || e.Target != terminal.RootNode
+            || terminal.CurrentGhostRemainder() is not { Length: > 0 } remainder)
+        {
+            return;
+        }
+
+        e.PreventDefault();
+        e.StopPropagation();
+        DismissSuggestions(suppress: false);
+        if (!TryAcceptWithVariables(candidate))
+        {
+            terminal.WriteInput(terminal.SessionEncoding.GetBytes(remainder));
+        }
+    }
+
     private bool HandleSuggestionKey(RoutedEvent e, TerminalKey key)
     {
         if (key == TerminalKey.Enter && e.Modifiers == WowUI.Core.KeyModifiers.Alt)
@@ -1149,25 +1176,6 @@ public partial class TerminalTabView
                     _ = UpdateSuggestionsAsync(EffectiveInput(), 20, openPanel: true);
                 }
             }
-            e.PreventDefault();
-            e.StopPropagation();
-            return true;
-        }
-
-        if (e.Modifiers == WowUI.Core.KeyModifiers.None
-            && key is TerminalKey.Right or TerminalKey.End
-            && _ghostFull is not null
-            && _termControl?.CurrentGhostRemainder() is { Length: > 0 } remainder)
-        {
-            CommandSuggestion? selected = _ghostSuggestion;
-            DismissSuggestions(suppress: false);
-            if (selected is { HasVariables: true } && TryAcceptWithVariables(selected))
-            {
-                e.PreventDefault();
-                e.StopPropagation();
-                return true;
-            }
-            _termControl.WriteInput(_termControl.SessionEncoding.GetBytes(remainder));
             e.PreventDefault();
             e.StopPropagation();
             return true;

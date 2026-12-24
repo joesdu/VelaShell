@@ -24,6 +24,7 @@ public sealed class TerminalEmulator : IVtActions
     // 在备用屏(如 nano)中运行的应用可自由使用 DECSC/DECRC,
     // 而不会破坏退出时必须恢复的、主屏的光标位置(#14b)。
     private SavedCursor? _altSaved;
+    private (MouseTracking Tracking, MouseEncoding Encoding) _mainMouse;
     private TerminalScreen? _altScreen; // 备用缓冲区(无回滚)
     private TerminalColor _bg = TerminalColor.Default;
 
@@ -1610,6 +1611,7 @@ public sealed class TerminalEmulator : IVtActions
             {
                 _altSaved = CaptureCursor();
             }
+            _mainMouse = (Modes.Mouse, Modes.MouseEncoding);
             _altScreen = new(_mainScreen.Columns, _mainScreen.Rows, 0);
             _altScreen.ResetToBlank(Blank());
             IsAlternateScreen = true;
@@ -1621,6 +1623,16 @@ public sealed class TerminalEmulator : IVtActions
             _altScreen = null;
             IsAlternateScreen = false;
             Screen = _mainScreen;
+            // 全屏程序未成对关闭鼠标模式时，不能再把点击上报给 shell。
+            // 只还原仍启用的模式，不重新开启已被 DECRST 显式关闭的跟踪。
+            if (Modes.Mouse != MouseTracking.None)
+            {
+                Modes.Mouse = _mainMouse.Tracking;
+            }
+            if (Modes.MouseEncoding != MouseEncoding.Default)
+            {
+                Modes.MouseEncoding = _mainMouse.Encoding;
+            }
             // 从专用备用屏槽恢复主屏光标——绝不从 _saved 恢复,因为
             // 备用屏应用可能已经通过 DECSC 覆盖过它。
             if (saveCursor)
@@ -1704,6 +1716,7 @@ public sealed class TerminalEmulator : IVtActions
         Array.Clear(_decGraphics, 0, _decGraphics.Length);
         _saved = null;
         _altSaved = null;
+        _mainMouse = default;
         _pendingWrap = false;
     }
 
