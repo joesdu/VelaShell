@@ -150,6 +150,9 @@ public partial class ChatPanelView
         var item = new MessageItem
         {
             Id = Guid.NewGuid().ToString("N"), IsUser = user, Author = author, Content = row.Text,
+            ProviderHint = user || meta is not { Model.Length: >0 } ? "" : _loc.F("ProviderModelHint", _loc["Model"], meta.Model),
+            ModeHint = user ? "" : CurrentModeLabel,
+            StatusHint = user || meta is null ? "" : _loc["AgentCompleted"],
             Reasoning = meta?.Thinking ?? "", ReasoningSeconds = (meta?.ThinkingMs ?? 0) / 1000d,
             Team = meta?.Team is { } team ? new TeamConsoleSession(team, meta.Subagents ?? []) : null,
             MetaText = meta is { ElapsedMs: > 0 } ? $"{time} · {ChatFormatting.Duration(TimeSpan.FromMilliseconds(meta.ElapsedMs))}" : time

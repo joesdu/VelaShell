@@ -4,6 +4,7 @@ using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
 using WowUI.Core;
 using WowUI.Layout;
+using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Tests;
 
@@ -30,6 +31,53 @@ public sealed partial class ChatPanelViewUiTests
         Assert.IsTrue(send.Y >= input.Y + input.Height, $"{input} / {send}");
         await panel.DetachAsync();
         host.UnmountAndAssertZeroLeaks(panel, baseline);
+    }, 370, 720);
+
+    [TestMethod]
+    public Task Composer_FocusUsesOneOuterRingAndKeepsSendControlInside() => WowUiHeadlessHost.RunAsync(async host =>
+    {
+        using var context = new TestPluginContext();
+        var loc = new Loc(context.Host.Locale);
+        var panel = host.Mount(new ChatPanelView(context, new AiSettingsStore(context)), 370, 720);
+        NodeId ClassNode(string className) => Nodes(host.Arena, panel.RootNode)
+            .Single(id => host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern(className)));
+
+        NodeId wrap = ClassNode("ai-chat-input-wrap");
+        NodeId textareaBox = ClassNode("arc-textarea-box");
+        NodeId input = Nodes(host.Arena, panel.RootNode).Single(id => host.Arena.GetTag(id) == ElementTag.Input);
+        NodeId send = ButtonNamed(host, panel, loc["Send"]);
+        ComputedStyle idleInner = StyleResolver.GetComputedStyle(host.Arena, textareaBox);
+        ComputedStyle idleOuter = StyleResolver.GetComputedStyle(host.Arena, wrap);
+        ComputedStyle idleSend = StyleResolver.GetComputedStyle(host.Arena, send);
+        Assert.AreEqual(0, idleInner.BoxShadow.LayerCount, "The textarea starts without an inner focus ring.");
+
+        Assert.IsTrue(host.Session.Context.Focus.Focus(input, FocusOrigin.Programmatic));
+        host.Pump(370, 720);
+
+        ComputedStyle focusedInner = StyleResolver.GetComputedStyle(host.Arena, textareaBox);
+        ComputedStyle focusedOuter = StyleResolver.GetComputedStyle(host.Arena, wrap);
+        Assert.AreEqual(0, focusedInner.BoxShadow.LayerCount, "The outer composer owns the focus ring.");
+        Assert.AreEqual(0f, focusedInner.Border.Top, 0.01f);
+        Assert.AreEqual(1f, focusedOuter.Border.Top, 0.01f);
+        Assert.AreNotEqual(idleOuter.BorderColorRgba, focusedOuter.BorderColorRgba, "Focus must switch the outer border to the accent token.");
+
+        Assert.IsTrue(host.Session.Context.Focus.Focus(send, FocusOrigin.Keyboard));
+        host.Pump(370, 720);
+        ComputedStyle focusedSend = StyleResolver.GetComputedStyle(host.Arena, send);
+        Assert.AreEqual(1f, focusedSend.Border.Top, 0.01f);
+        Assert.AreNotEqual(idleSend.BorderColorRgba, focusedSend.BorderColorRgba, "Keyboard focus must use the send border token.");
+        Assert.IsFalse(focusedSend.Outline.IsVisible, "The send control must not add a second outline layer.");
+
+        LayoutRect composer = host.Arena.GetBoxModel(wrap).BorderBox;
+        LayoutRect sendBox = host.Arena.GetBoxModel(send).BorderBox;
+        Assert.AreEqual(22f, sendBox.Width, 0.1f);
+        Assert.AreEqual(22f, sendBox.Height, 0.1f);
+        Assert.IsTrue(sendBox.X >= composer.X && sendBox.Right <= composer.Right
+            && sendBox.Y >= composer.Y && sendBox.Bottom <= composer.Bottom,
+            $"Send control escaped composer: {composer} / {sendBox}");
+
+        await panel.DetachAsync();
+        host.UnmountAndAssertZeroLeaks(panel);
     }, 370, 720);
 
     [TestMethod]

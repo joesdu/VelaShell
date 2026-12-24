@@ -124,9 +124,22 @@
                      class:ai-chat-msg-user={msg.IsUser}
                      class:ai-chat-msg-assistant={!msg.IsUser}>
                   <div class="ai-chat-msg-head">
-                    <text class="ai-chat-msg-author">{msg.Author}</text>
+                    <div class="ai-chat-msg-identity">
+                      <text class="ai-chat-msg-author">{msg.Author}</text>
+                      @if (!string.IsNullOrEmpty(msg.ProviderHint)) {
+                        <text class="ai-chat-msg-provider">{msg.ProviderHint}</text>
+                      }
+                      @if (!string.IsNullOrEmpty(msg.ModeHint)) {
+                        <text class="ai-chat-msg-mode">{msg.ModeHint}</text>
+                      }
+                    </div>
                     @if (msg.IsStreaming) {
-                      <text class="ai-chat-phase">{PhaseLabel(msg)}</text>
+                      <div class="ai-chat-phase-state">
+                        <div class="ai-chat-phase-dot" />
+                        <text class="ai-chat-phase">{PhaseLabel(msg)}</text>
+                      </div>
+                    } @else if (!string.IsNullOrEmpty(msg.StatusHint)) {
+                      <text class="ai-chat-msg-status">{msg.StatusHint}</text>
                     }
                   </div>
 
@@ -147,6 +160,16 @@
                                    ResultText={step.Tool!.Result}
                                    DurationMs={step.Tool!.DurationMs}
                                    Expanded={step.Tool!.Expanded} />
+                      <div class="ai-chat-tool-details">
+                        <div class="ai-chat-tool-detail-head">
+                          <text class="ai-chat-tool-status">{ToolStatusText(step.Tool!)}</text>
+                          <text class="ai-chat-tool-summary">{ToolDisplay.Summary(step.Tool!.Arguments, 160)}</text>
+                        </div>
+                        <text class="ai-chat-tool-detail-label">{ToolArgumentsText(step.Tool!)}</text>
+                        @if (!string.IsNullOrEmpty(step.Tool!.Result)) {
+                          <text class="ai-chat-tool-detail-label">{ToolResultText(step.Tool!)}</text>
+                        }
+                      </div>
                       @if (step.Tool!.DiffBefore is not null && step.Tool!.DiffAfter is not null) {
                         <ArcDiffEditor OriginalCode={step.Tool!.DiffBefore ?? ""}
                                        ModifiedCode={step.Tool!.DiffAfter ?? ""}
@@ -263,6 +286,34 @@
         </div>
       }
 
+      @if (FollowUpSuggestions.Count > 0) {
+        <div class="ai-chat-suggestions">
+          <text class="ai-chat-suggestions-title">{FollowUpSuggestionsTitle}</text>
+          <div class="ai-chat-suggestions-list">
+            @for (var suggestion in FollowUpSuggestions; key: suggestion) {
+              <ArcTooltip Text={suggestion} Placement={OverlayPlacement.Top}>
+                <button class="ai-chat-suggestion" tabindex="0" onClick={() => HandleSuggestionSelected(suggestion)}>
+                  <ArcIcon Name={ArcIconName.Sparkles} Size={11f} />
+                  <text class="ai-chat-truncate">{SuggestionLabel(suggestion)}</text>
+                </button>
+              </ArcTooltip>
+            }
+          </div>
+        </div>
+      }
+
+      @if (ShowActivityRegion) {
+        <div class="ai-chat-activity-region">
+          <div class="ai-chat-activity-head">
+            <ArcIcon Name={ArcIconName.Activity} Size={12f} />
+            <text>{ActivitySummary}</text>
+          </div>
+          @if (!string.IsNullOrEmpty(ActivityDetail)) {
+            <text class="ai-chat-activity-detail">{ActivityDetail}</text>
+          }
+        </div>
+      }
+
       @if (HasResumeCheckpoint) {
         <div class="ai-chat-resume">
           <ArcAlert Status={ArcStatus.Info} Title={ResumeTitle} Description={ResumeDetail} />
@@ -274,7 +325,10 @@
       }
 
       @if (!string.IsNullOrEmpty(StatusText)) {
-        <text class="ai-chat-status">{StatusText}</text>
+        <div class="ai-chat-status-region">
+          <ArcIcon Name={ArcIconName.Info} Size={11f} />
+          <text class="ai-chat-status">{StatusText}</text>
+        </div>
       }
       <div class="ai-chat-composer-area">
         @if (QueuedDrafts.Count > 0 || ComposerAttachments.Count > 0) {
@@ -298,7 +352,8 @@
             }
           </div>
         }
-        <div class="ai-chat-input-wrap">
+        <div class="ai-chat-input-wrap" class:ai-chat-busy={IsBusy}>
+          <StreamingFlowLight Active={IsBusy} />
           <div class="ai-chat-editor">
             <ArcTextarea ref={_composer} Value={InputText} AriaLabel={InputPlaceholder}
                          Rows={4} MaxRows={11} AutoResize={true} OnChange={OnInputChanged} />
@@ -390,6 +445,15 @@
 }
 
 <style scoped lang="less" token="ArcGlobalToken">
+@keyframes ai-chat-phase-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-phase-dot { animation: none; opacity: 1; transform: scale(1); }
+}
+
 .ai-chat-root {
   display: flex;
   flex-direction: column;
@@ -642,6 +706,22 @@
 }
 
 .ai-chat-user-text { white-space: pre-wrap; font-size: 13px; color: {token.Foreground}; }
+.ai-chat-phase-state {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-phase-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: {token.Accent};
+  animation: ai-chat-phase-pulse 1000ms ease-in-out infinite;
+}
+
 .ai-chat-phase { font-size: 11px; color: {token.Accent}; }
 
 .ai-chat-msg-foot, .ai-chat-msg-head {
@@ -655,6 +735,57 @@
 .ai-chat-msg-author {
   font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+}
+
+.ai-chat-msg-identity {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0px;
+  gap: {token.Space1};
+}
+
+.ai-chat-msg-provider,
+.ai-chat-msg-mode,
+.ai-chat-msg-status {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-chat-msg-mode {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+}
+
+.ai-chat-tool-details {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0px 0px 17px;
+  padding: 5px 7px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 3px;
+  background: {token.SurfaceRaised};
+}
+
+.ai-chat-tool-detail-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space2};
+}
+
+.ai-chat-tool-status { font-size: {token.TypeXS}; color: {token.Accent}; }
+.ai-chat-tool-summary { font-size: {token.TypeXS}; color: {token.TextMuted}; }
+.ai-chat-tool-detail-label {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  line-height: 1.35;
+  white-space: pre-wrap;
   color: {token.TextSecondary};
 }
 
@@ -715,6 +846,79 @@
 .ai-chat-removed { color: {token.Danger}; }
 .ai-chat-jump { align-self: flex-end; }
 
+.ai-chat-suggestions,
+.ai-chat-activity-region,
+.ai-chat-status-region {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space1};
+  margin: 5px 5px 0px;
+  padding: 5px 8px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  background: {token.SurfaceRaised};
+}
+
+.ai-chat-suggestions-title,
+.ai-chat-activity-head,
+.ai-chat-status {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+}
+
+.ai-chat-suggestions-list {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: {token.Space1};
+}
+
+.ai-chat-suggestion {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0px;
+  max-width: 100%;
+  gap: {token.Space1};
+  padding: 3px 6px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 3px;
+  background: {token.Surface};
+  color: {token.TextSecondary};
+  font-size: {token.TypeXS};
+  &:hover { border-color: {token.Accent}; color: {token.Foreground}; }
+  &:focus-visible { border-color: {token.Accent}; }
+}
+
+.ai-chat-activity-region {
+  border-color: {token.Accent};
+  background: {token.AccentSubtle};
+}
+
+.ai-chat-activity-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space1};
+  color: {token.Accent};
+}
+
+.ai-chat-activity-detail {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-chat-status-region {
+  flex-direction: row;
+  align-items: center;
+  color: {token.TextSecondary};
+}
+
 .ai-chat-composer-area {
   display: flex;
   flex-direction: column;
@@ -724,8 +928,10 @@
 }
 
 .ai-chat-input-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 4px;

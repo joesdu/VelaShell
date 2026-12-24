@@ -50,6 +50,9 @@ public partial class ChatPanelView
             conv.Draft = "";
             if (IsForeground) _inputText.Value = "";
         }
+        if (fromUser && IsForeground)
+            ClearFollowUpSuggestions();
+
         if (conv.Cts is { } running)
         {
             conv.Queued.Add(draft);
@@ -132,6 +135,9 @@ public partial class ChatPanelView
             Id = Guid.NewGuid().ToString("N"),
             IsUser = false,
             Author = initialModel.Name,
+            ProviderHint = _loc.F("ProviderModelHint", initialModel.ProviderName, initialModel.Name),
+            ModeHint = CurrentModeLabel,
+            StatusHint = _loc["PhaseThinking"],
             IsStreaming = true
         };
         conv.Messages.Add(assistantMsg);
@@ -142,12 +148,14 @@ public partial class ChatPanelView
         {
             List<ResolvedModel> candidates = [initialModel, .. _settings.FailoverCandidates(initialModel)];
             Exception? lastError = null;
+            ResolvedModel? answeredModel = null;
             bool succeeded = false;
 
             foreach (ResolvedModel candidate in candidates)
             {
                 ct.ThrowIfCancellationRequested();
                 assistantMsg.Author = candidate.Name;
+                assistantMsg.ProviderHint = _loc.F("ProviderModelHint", candidate.ProviderName, candidate.Name);
                 try
                 {
                     for (int retry = 0; ; retry++)
@@ -166,6 +174,7 @@ public partial class ChatPanelView
                     }
                     ct.ThrowIfCancellationRequested();
                     _health.Record(candidate.Id, ok: true);
+                    answeredModel = candidate;
                     succeeded = true;
                     break;
                 }
@@ -191,16 +200,30 @@ public partial class ChatPanelView
             if (!succeeded && lastError is not null)
             {
                 assistantMsg.ErrorText = lastError.Message;
+                assistantMsg.StatusHint = _loc["AgentFailed"];
                 SetStatusSafe($"{_loc["Error"]}: {lastError.Message}");
             }
             else if (!string.IsNullOrEmpty(assistantMsg.Content))
             {
+                assistantMsg.StatusHint = _loc["AgentCompleted"];
                 conv.History.Add(new ChatMessage(ChatRole.Assistant, assistantMsg.Content));
                 var meta = new ChatTurnMeta(assistantMsg.Author, sw.ElapsedMilliseconds, assistantMsg.Reasoning,
                     (long)(assistantMsg.ReasoningSeconds * 1000),
                     [.. assistantMsg.ToolCalls.Select(t => new ChatToolCall(t.Name, t.Arguments, t.Result ?? ""))]);
                 await PersistMessageAsync(conv, "assistant", assistantMsg.Content, meta: meta);
             }
+            else if (succeeded)
+            {
+                assistantMsg.StatusHint = _loc["AgentCompleted"];
+            }
+
+            conv.RuntimeStatus = succeeded ? _loc["AgentCompleted"] : _loc["AgentFailed"];
+            conv.RuntimeElapsed = sw.Elapsed;
+            conv.RuntimeToolCalls = assistantMsg.ToolCalls.Count();
+            conv.RuntimeSuccessfulToolCalls = assistantMsg.ToolCalls.Count(t => t.Status == ArcAgentStepStatus.Done);
+            conv.RuntimeFailedToolCalls = assistantMsg.ToolCalls.Count(t => t.Status == ArcAgentStepStatus.Failed);
+            if (succeeded && answeredModel is { } provider && assistantMsg.Content.Trim().Length > 0 && IsForeground)
+                await StartFollowUpSuggestionsAsync(conv, input.DisplayText, assistantMsg.Content, provider, ct);
             return succeeded;
         }
         finally

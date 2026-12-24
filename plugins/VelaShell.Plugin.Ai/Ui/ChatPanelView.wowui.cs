@@ -57,6 +57,9 @@ public partial class ChatPanelView
         public required string Id { get; init; }
         public required bool IsUser { get; init; }
         public required string Author { get; set; }
+        public string ProviderHint { get; set; } = "";
+        public string ModeHint { get; set; } = "";
+        public string StatusHint { get; set; } = "";
         private string _content = "";
         private IReadOnlyList<ArcMarkdownBlock>? _blocks;
         public string Content
@@ -123,6 +126,12 @@ public partial class ChatPanelView
         public long TotalCacheWriteTokens { get; set; }
         public string ContextSummary { get; set; } = "";
         public int SummarizedThrough { get; set; }
+        public string RuntimeStatus { get; set; } = "";
+        public TimeSpan RuntimeElapsed { get; set; }
+        public int RuntimeToolCalls { get; set; }
+        public int RuntimeSuccessfulToolCalls { get; set; }
+        public int RuntimeFailedToolCalls { get; set; }
+        public List<string> FollowUpSuggestions { get; } = [];
         public RunCheckpoint? ResumeCheckpoint { get; set; }
         public bool ResumeInjectSteps { get; set; }
         public List<SubagentSnapshot> Subagents { get; } = [];
@@ -442,6 +451,7 @@ public partial class ChatPanelView
     public void Detach()
     {
         if (_detached) return;
+        DisposeFollowUpSuggestions();
         _detached = true;
         _context.Events.SessionConnected -= _sessionHandler;
         _context.Events.SessionDisconnected -= _sessionHandler;
@@ -501,6 +511,7 @@ public partial class ChatPanelView
     public void StartNewChat()
     {
         // A cancelled stream can still be unwinding. Never reuse its history, queue or cancellation source.
+        ClearFollowUpSuggestions();
         string key = ActiveConversation.SessionKey;
         DiscardTurn(ActiveConversation);
         ActiveConversation = _conversations[key] = new Conversation { SessionKey = key };
@@ -511,6 +522,7 @@ public partial class ChatPanelView
 
     public void SwitchConversation(string sessionKey)
     {
+        ClearFollowUpSuggestions();
         if (!_conversations.TryGetValue(sessionKey, out Conversation? target))
         {
             target = new Conversation { SessionKey = sessionKey };
@@ -837,7 +849,13 @@ public partial class ChatPanelView
         // Arc children have independent style scopes. Keep the editor and toolbar inside one outline,
         // and let inline code wrap as a unit rather than splitting into the next flex row.
         var styles = new StyleSheetBuilder(scopeId: 0);
-        styles.Rule(".ai-chat-input-wrap .arc-textarea-box").BorderWidth(0f).Padding(8f, 12f);
+        styles.Rule(".ai-chat-input-wrap .arc-textarea-box")
+            .BorderWidth(0f)
+            .BoxShadow(BoxShadowToken.None)
+            .Padding(8f, 12f);
+        styles.Rule(".ai-chat-input-wrap .arc-textarea-box.arc-textarea-focused")
+            .BorderWidth(0f)
+            .BoxShadow(BoxShadowToken.None);
         styles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap().Padding(1f, 2f).BorderWidth(0f).FontSize(12f);
         styles.Rule(".ai-chat-msg .arc-md-inline-text").WhiteSpaceNormal().FontSize(13f);
         ResolvedStyleSheet sheet = styles.Build();

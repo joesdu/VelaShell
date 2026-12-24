@@ -3,6 +3,7 @@ using VelaShell.Plugin.Ai.Chat;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
+using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Style;
 
@@ -192,6 +193,48 @@ public sealed class AiViewsUiTests
         Assert.Contains("run_command", settings.DisabledBuiltinTools);
         host.UnmountAndAssertZeroLeaks(picker, baseline);
     });
+
+    [TestMethod]
+    public void StreamingFlowLight_UsesCompositorAnimationAndStopsWithoutLeaks() => WowUiHeadlessHost.Run(host =>
+    {
+        var animations = new AnimationController();
+        StyleResolver.AttachAnimationController(host.Arena, animations);
+        int baseline = host.Arena.ActiveCount;
+        var light = new StreamingFlowLight { Active = true };
+
+        light.Mount(host.Arena, host.Root);
+        host.Pump();
+        Assert.IsTrue(animations.HasActiveAnimations, "Active streaming light must use the shared animation controller.");
+
+        for (int i = 0; i < 8; i++) host.Pump();
+        light.Active = false;
+        host.Pump();
+        Assert.IsFalse(animations.HasActiveAnimations, "Inactive streaming light must cancel its animation.");
+
+        host.UnmountAndAssertZeroLeaks(light, baseline);
+        Assert.IsFalse(animations.HasActiveAnimations, "Unmounting the effect must leave no active animation.");
+    });
+
+    [TestMethod]
+    public void StreamingFlowLight_ReducedMotionKeepsStaticStateWithoutAnimation() => WowUiHeadlessHost.Run(
+        host =>
+        {
+            var animations = new AnimationController();
+            StyleResolver.AttachAnimationController(host.Arena, animations);
+            var light = new StreamingFlowLight { Active = true };
+
+            light.Mount(host.Arena, host.Root);
+            host.Pump();
+            Assert.IsFalse(animations.HasActiveAnimations, "Reduced motion must not start the compositor animation.");
+
+            host.UnmountAndAssertZeroLeaks(light);
+        },
+        theme: new ArcThemeConfig
+        {
+            Appearance = ArcAppearance.Dark,
+            Density = ArcDensity.Compact,
+            MotionLevel = ArcMotionLevel.Reduced
+        });
 
     [TestMethod]
     public void TeamConsoleView_MountsTopologyVectorPathAndCleansUp() => WowUiHeadlessHost.Run(host =>

@@ -1004,6 +1004,12 @@ public sealed class Loc(string locale)
         ["PhaseTool"] = ["running tools", "调用工具", "呼叫工具", "ツール実行中", "도구 실행 중"],
         ["PhaseWriting"] = ["writing", "正在生成", "正在生成", "生成中", "생성 중"],
         ["PhaseWaiting"] = ["waiting for you", "等待你确认", "等待你確認", "確認待ち", "확인 대기"],
+        ["ProviderModelHint"] = ["{0} · {1}", "{0} · {1}", "{0} · {1}", "{0} · {1}", "{0} · {1}"],
+        ["AgentCompleted"] = ["completed", "已完成", "已完成", "完了", "완료"],
+        ["AgentFailed"] = ["failed", "失败", "失敗", "失敗", "실패"],
+        ["FollowUpSuggestions"] = ["Follow-up questions", "后续提问", "後續提問", "続きの質問", "후속 질문"],
+        ["ToolNoArguments"] = ["No arguments", "没有参数", "沒有參數", "引数なし", "인수 없음"],
+        ["ToolFailed"] = ["failed", "失败", "失敗", "失敗", "실패"],
         // 审批卡上的风险标签(按工具名归类,只说"会做什么",不做价值判断)
         ["RiskWrite"] = ["writes a remote file", "写远端文件", "寫遠端檔案", "リモートファイルに書き込み", "원격 파일 쓰기"],
         ["RiskExec"] = ["runs a command", "执行命令", "執行命令", "コマンド実行", "명령 실행"],

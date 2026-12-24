@@ -39,6 +39,8 @@ public sealed partial class ChatPanelViewUiTests
 
         var panel = new ChatPanelView(context, new AiSettingsStore(context));
         host.Mount(panel);
+        Assert.Contains("ai-chat-phase-pulse", panel.ActiveStyleSheet.Keyframes.Select(keyframes => keyframes.Name));
+        Assert.IsTrue(panel.ActiveStyleSheet.HasMediaRules, "Reduced-motion media state must be retained by the WowUI stylesheet.");
         await host.PumpUntilAsync(() => panel.NeedsProviderSetup);
         host.VerifyThemesAndLayout(panel);
 
