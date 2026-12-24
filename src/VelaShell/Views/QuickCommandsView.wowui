@@ -42,7 +42,7 @@
           @if (!HasTargets) {
             <text class="vela-qc-empty" style:font-size={ChromeTheme.FontSize10}>{NoTargetsText}</text>
           } @else {
-            <SidebarScrollArea Host={SidebarScrollHost.Targets}>
+            <ArcScrollArea MaxHeightPx={180f}>
               <div class="vela-qc-target-list">
                 @for (var target in TargetRows; key: target.Key) {
                   <ArcCheckbox Checked={target.Target.IsSelected}
@@ -51,7 +51,7 @@
                                OnChange={(bool val) => SetTargetSelected(target.Target, val)} />
                 }
               </div>
-            </SidebarScrollArea>
+            </ArcScrollArea>
           }
         </div>
       }
@@ -66,7 +66,7 @@
                   OnClear={HandleSearchClear} />
       </div>
 
-      <SidebarScrollArea>
+      <ArcScrollArea>
         <div class="vela-qc-groups">
           @for (var group in GroupRows; key: group.Key) {
             <div class="vela-qc-group">
@@ -101,7 +101,7 @@
             </div>
           }
         </div>
-      </SidebarScrollArea>
+      </ArcScrollArea>
     </div>
   );
 }
@@ -111,7 +111,6 @@
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  flex-basis: 0px;
   min-height: 0px;
   background: {token.SurfaceMuted};
 }
@@ -181,7 +180,6 @@
 .vela-qc-target-list {
   display: flex;
   flex-direction: column;
-  padding-right: 18px;
   gap: 4px;
 }
 
@@ -200,7 +198,7 @@
 .vela-qc-groups {
   display: flex;
   flex-direction: column;
-  padding: 0px 12px 6px 4px;
+  padding: 0px 6px 6px 4px;
   gap: 2px;
 }
 

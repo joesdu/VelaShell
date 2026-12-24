@@ -19,7 +19,7 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
     [TestMethod]
     [DataRow(3, false)]
     [DataRow(24, true)]
-    public void Lists_ShowDraggableThumbOnlyOnOverflow(int rows, bool overflow) => HeadlessUi.RunOnUi(ui =>
+    public void Lists_ScrollOnWheelOnlyOnOverflow(int rows, bool overflow) => HeadlessUi.RunOnUi(ui =>
     {
         var vm = Model(rows);
         var view = ui.Mount(new SidebarView { ViewModel = vm });
@@ -27,10 +27,6 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
         NodeArena arena = ui.Arena;
         var ports = Descendants(arena, view.RootNode).Where(n => arena.GetTag(n) == ElementTag.ScrollView).ToArray();
         Assert.HasCount(3, ports);
-        var thumbs = Nodes(arena, view.RootNode, "vela-sidebar-thumb").ToArray();
-        Assert.IsEmpty(Nodes(arena, view.RootNode, "arc-scrollarea-thumb-v").ToArray(), "不得叠加不可拖动的装饰滑块。");
-        Assert.HasCount(overflow ? 3 : 0, thumbs);
-        Assert.HasCount(thumbs.Length, Nodes(arena, view.RootNode, "vela-sidebar-track").ToArray());
         string[] names = ["Tree", "Quick commands", "Recent"];
         for (int i = 0; i < ports.Length; i++)
         {
@@ -50,28 +46,11 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
                 continue;
             }
             Assert.IsTrue(offset > 0f);
-            var thumb = OverlayPositioner.ComputeNodeViewportRect(arena, thumbs[i]);
-            Assert.IsTrue(thumb.Y > box.Y && thumb.Height < box.Height);
-            Assert.AreEqual(box.Height * box.Height / state.ScrollContentHeight, thumb.Height, 0.5f);
-            float x = thumb.X + thumb.Width / 2f, y = thumb.Y + thumb.Height / 2f;
-            input.OnPointerDown(x, y);
-            // 横向移出轨道并跨帧继续拖动，确认滑块捕获了指针而非点击列表行。
-            input.OnPointerMoved(x - 30, box.Y + box.Height / 2f);
-            Settle(ui);
-            Assert.AreEqual(state.MaxScrollY / 2f, LayoutStyleTable.GetScrollState(arena, port).ScrollOffsetY, 0.5f);
-            input.OnPointerMoved(x - 30, box.Bottom);
-            input.OnPointerUp(x - 30, box.Bottom);
-            Settle(ui);
-            var after = LayoutStyleTable.GetScrollState(arena, port);
-            context.WriteLine($"{names[i]}: dragged to {after.ScrollOffsetY}");
-            Assert.AreEqual(state.MaxScrollY, after.ScrollOffsetY, 0.5f);
-            Assert.AreEqual(box.Bottom, OverlayPositioner.ComputeNodeViewportRect(arena, thumbs[i]).Bottom, 0.5f);
         }
         vm.SessionTree!.Rows.Clear();
         vm.QuickCommands!.Library.FilteredGroups.Clear();
         vm.RecentConnections.Connections.Clear();
         Settle(ui);
-        Assert.IsEmpty(Nodes(arena, view.RootNode, "vela-sidebar-thumb").ToArray());
         foreach (var port in ports) Assert.AreEqual(0f, LayoutStyleTable.GetScrollState(arena, port).ScrollOffsetY);
     }, width: 260, height: 900);
 
@@ -80,19 +59,21 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
     {
         var vm = Model(3);
         var view = ui.Mount(new SidebarView { ViewModel = vm });
-        NodeId[] Find(string name) => Nodes(ui.Arena, view.RootNode, name).ToArray();
+        int OverflowingLists() => Descendants(ui.Arena, view.RootNode).Count(n =>
+            ui.Arena.GetTag(n) == ElementTag.ScrollView && LayoutStyleTable.GetScrollState(ui.Arena, n).MaxScrollY > 0.5f);
         Settle(ui);
         vm.QuickCommandsHeight = 160;
         vm.RecentConnectionsHeight = 120;
         Settle(ui);
-        Assert.HasCount(2, Find("vela-sidebar-thumb"));
-        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, Find("vela-qc-group-header").Single()));
+        Assert.AreEqual(2, OverflowingLists());
+        var header = Nodes(ui.Arena, view.RootNode, "vela-qc-group-header").Single();
+        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, header));
         vm.RecentConnectionsHeight = 132; // 36px 分区标题 + 3 × 32px 行高，正好放满。
         Settle(ui);
-        Assert.IsEmpty(Find("vela-sidebar-thumb"));
-        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, Find("vela-qc-group-header").Single()));
+        Assert.AreEqual(0, OverflowingLists());
+        ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, header));
         Settle(ui);
-        Assert.HasCount(1, Find("vela-sidebar-thumb"));
+        Assert.AreEqual(1, OverflowingLists());
     }, width: 260, height: 900);
 
     [TestMethod]
@@ -106,14 +87,13 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
         ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, button));
         Settle(ui);
         var popup = Nodes(ui.Arena, view.RootNode, "vela-qc-target-popover").Single();
-        var port = Nodes(ui.Arena, popup, "vela-sidebar-viewport").Single();
+        var port = Descendants(ui.Arena, popup).Single(n => ui.Arena.GetTag(n) == ElementTag.ScrollView);
         var state = LayoutStyleTable.GetScrollState(ui.Arena, port);
         context.WriteLine($"Targets: viewport {state.ViewportHeight}, content {state.ScrollContentHeight}");
         Assert.IsTrue(state.ViewportHeight is > 0f and <= 180f && state.MaxScrollY > 0f);
-        Assert.HasCount(1, Nodes(ui.Arena, popup, "vela-sidebar-thumb").ToArray());
         vm.QuickCommands.UpdateTargets([(Guid.NewGuid(), "Only terminal")]);
         Settle(ui);
-        Assert.IsEmpty(Nodes(ui.Arena, popup, "vela-sidebar-thumb").ToArray());
+        Assert.AreEqual(0f, LayoutStyleTable.GetScrollState(ui.Arena, port).MaxScrollY, 0.5f);
     }, width: 260, height: 900);
 
     [TestMethod]

@@ -36,9 +36,9 @@
               </ArcTooltip>
               <div slot="content" class="vela-rail-popup">
                 <SessionTreeFilterBox ViewModel={SessionTree} InRail={true} />
-                <SidebarScrollArea Host={SidebarScrollHost.Rail}>
+                <ArcScrollArea MaxHeightPx={360f}>
                   <SessionTreeView ViewModel={SessionTree} InRail={true} />
-                </SidebarScrollArea>
+                </ArcScrollArea>
               </div>
             </ArcPopover>
             <ArcTooltip Text={SessionsTip} Placement={OverlayPlacement.Right}>
@@ -98,9 +98,9 @@
             <div class="vela-sidebar-tree-section">
               <SessionTreeFilterBox ViewModel={SessionTree} />
               <div class="vela-sidebar-tree-wrap">
-                <SidebarScrollArea>
+                <ArcScrollArea>
                   <SessionTreeView ViewModel={SessionTree} />
-                </SidebarScrollArea>
+                </ArcScrollArea>
                 @if (IsTreeLoading) {
                   <div class="vela-sidebar-loading">
                     <div class="vela-sidebar-loading-mask" />
@@ -164,7 +164,7 @@
                 </div>
               </div>
               @if (RecentConnectionsExpanded) {
-                <SidebarScrollArea>
+                <ArcScrollArea>
                   <div class="vela-recent-list">
                     @for (var item in RecentItems; key: item.Key) {
                       <ArcTooltip Text={item.Item.Tooltip} Placement={OverlayPlacement.Right}>
@@ -180,7 +180,7 @@
                       </ArcTooltip>
                     }
                   </div>
-                </SidebarScrollArea>
+                </ArcScrollArea>
               }
             </div>
           </div>

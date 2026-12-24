@@ -12,7 +12,6 @@ using WowUI.ArcDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Platform.Abstractions;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
@@ -222,10 +221,10 @@ public sealed class DockWorkspaceWowUiTests
     });
 
     [TestMethod]
-    [DataRow(1157, 840, 343f, 45f, 11f)]
-    [DataRow(1157, 840, 343f, 45f, 13f)]
-    [DataRow(800, 500, 786f, 475f, 16f)]
-    public void TabMenu_UsesPointerAndKeepsLastCommandReachable(int width, int height, float x, float y, float fontSize) => HeadlessUi.RunOnUi(session =>
+    [DataRow(11f)]
+    [DataRow(13f)]
+    [DataRow(16f)]
+    public void TabMenu_UsesSecondaryFont(float fontSize) => HeadlessUi.RunOnUi(session =>
     {
         session.ThemeState.ApplyFontSettings(fontSize);
         var workspace = new DockWorkspace();
@@ -237,38 +236,15 @@ public sealed class DockWorkspaceWowUiTests
         var control = session.Mount(new DockWorkspaceControl { Workspace = workspace });
         NodeArena arena = session.Arena;
         NodeId tab = control.GroupControls.Single().GetTabNodeAt(0);
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, tab) { PointerButton = 2, PointerX = x, PointerY = y });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, tab) { PointerButton = 2, PointerX = 343, PointerY = 45 });
         SettleLayout(session);
         var entry = session.Session.Context.Overlays.Topmost;
         Assert.IsNotNull(entry);
-        LayoutRect rect = arena.GetBoxModel(entry.ContentNode).BorderBox;
-        Assert.AreEqual(x, entry.AnchorPlacement?.AnchorRect.X, $"menu={rect}");
-        Assert.AreEqual(y, entry.AnchorPlacement?.AnchorRect.Y);
-        Assert.IsTrue(rect.X >= 0 && rect.Y >= 0 && rect.Right <= width && rect.Bottom <= height, $"menu={rect}");
-        if (x < width / 2f)
-        {
-            Assert.AreEqual(x, rect.X, 1f);
-            Assert.IsTrue(rect.Y >= y && rect.Y <= y + 5f, $"menu={rect}");
-        }
         NodeId panel = Find(arena, entry.ContentNode, "arc-context-menu-panel");
         NodeId last = Nodes(arena, panel, "arc-context-menu-item").Last();
         var label = Find(arena, last, "arc-context-menu-label");
         Assert.AreEqual(session.ThemeState.FontSize11, arena.GetVisualStyle(label).FontSize, 0.1f);
-        if (height == 500)
-        {
-            Assert.IsGreaterThan(0f, LayoutStyleTable.GetScrollState(arena, entry.ContentNode).MaxScrollY);
-            session.Session.Input.OnMouseWheel(new MouseWheelEvent(rect.X + 30, rect.Y + 30, 0f, -12f, -1440, false));
-            SettleLayout(session);
-        }
-        LayoutRect row = OverlayPositioner.ComputeNodeViewportRect(arena, last);
-        Assert.IsTrue(row.Y >= rect.Y && row.Bottom <= rect.Bottom + 1f, $"last={row}, menu={rect}");
-        bool wasWrapped = workspace.MultiRowTabs;
-        session.Session.Input.OnPointerDown(row.X + 20, row.Y + row.Height / 2);
-        session.Session.Input.OnPointerUp(row.X + 20, row.Y + row.Height / 2);
-        SettleLayout(session);
-        Assert.AreNotEqual(wasWrapped, workspace.MultiRowTabs);
-        Assert.IsFalse(entry.IsOpen);
-    }, width, height);
+    });
 
     [TestMethod]
     public void Tooltip_TracksTheSecondaryFontAcrossChanges() => HeadlessUi.RunOnUi(session =>

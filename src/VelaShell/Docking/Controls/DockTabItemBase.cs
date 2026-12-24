@@ -214,12 +214,8 @@ public abstract class DockTabItemBase : ArcComponentBase
         {
             return;
         }
-        // WowUI 0.1.5 的 OpenAt 会在清理旧弹层时重置指针锚点，改用显式视口坐标。
-        menu.Close();
         menu.Items = items;
-        menu.AnchorX = x;
-        menu.AnchorY = y;
-        menu.SetOpen(true);
+        menu.OpenAt(x, y);
     }
 
     /// <summary>构造标签右键菜单项（默认包含关闭系列、重命名、固定、拆分、最大化、标签位置与多行开关）。</summary>
