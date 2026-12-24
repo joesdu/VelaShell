@@ -97,6 +97,25 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
     }, width: 260, height: 900);
 
     [TestMethod]
+    public void SessionMenu_DisconnectAndDeleteUseWarningColor() => HeadlessUi.RunOnUi(ui =>
+    {
+        var view = ui.Mount(new SidebarView { ViewModel = Model(1) });
+        Settle(ui);
+        var arena = ui.Arena;
+        NodeId row = Nodes(arena, view.RootNode, "vela-tree-session").Single();
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, row) { PointerButton = 2, PointerX = 80, PointerY = 120 });
+        Settle(ui);
+        var menu = ui.Session.Context.Overlays.Topmost;
+        Assert.IsNotNull(menu);
+        var labels = Nodes(arena, menu.ContentNode, "arc-context-menu-label").ToArray();
+        foreach (var key in new[] { "Disconnect", "Delete" })
+        {
+            var label = labels.Single(n => arena.GetText(n) == VelaShell.Localization.LocalizedStrings.Instance[key]);
+            Assert.AreEqual(ui.ThemeState.Tokens.Value.Error.Packed, arena.GetVisualStyle(label).TextColorRgba, key);
+        }
+    });
+
+    [TestMethod]
     public void SearchHintsAndPreviews_StaySmallerThanLabels() => HeadlessUi.RunOnUi(ui =>
     {
         var view = ui.Mount(new SidebarView { ViewModel = Model(1) });

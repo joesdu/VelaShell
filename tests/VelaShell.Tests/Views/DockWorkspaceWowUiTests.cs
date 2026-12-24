@@ -247,6 +247,30 @@ public sealed class DockWorkspaceWowUiTests
     });
 
     [TestMethod]
+    public void TabMenu_DistinguishesBulkCloseFromSingleCloseAndKeepsPointerAnchor() => HeadlessUi.RunOnUi(session =>
+    {
+        var workspace = new DockWorkspace();
+        workspace.AddDocument(new TerminalDocument(new TerminalTabViewModel(new VelaTerminalControl()) { Title = "demo" }));
+        var dock = session.Mount(new DockWorkspaceControl { Workspace = workspace });
+        NodeArena arena = session.Arena;
+        NodeId tab = dock.GroupControls.Single().GetTabNodeAt(0);
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, tab) { PointerButton = 2, PointerX = 343, PointerY = 45 });
+        SettleLayout(session);
+        var menu = session.Session.Context.Overlays.Topmost;
+        Assert.IsNotNull(menu);
+        Assert.AreEqual(343f, menu.AnchorPlacement?.AnchorRect.X);
+        Assert.AreEqual(45f, menu.AnchorPlacement?.AnchorRect.Y);
+        NodeId Label(string key) => Nodes(arena, menu.ContentNode, "arc-context-menu-label")
+            .Single(node => arena.GetText(node) == Strings.Get(key));
+        uint warning = session.ThemeState.Tokens.Value.Error.Packed;
+        Assert.AreNotEqual(warning, arena.GetVisualStyle(Label("Dock_Close")).TextColorRgba);
+        foreach (string key in new[] { "Dock_CloseOthers", "Dock_CloseAll", "Dock_CloseLeft", "Dock_CloseRight" })
+        {
+            Assert.AreEqual(warning, arena.GetVisualStyle(Label(key)).TextColorRgba, key);
+        }
+    });
+
+    [TestMethod]
     public void Tooltip_TracksTheSecondaryFontAcrossChanges() => HeadlessUi.RunOnUi(session =>
     {
         var tip = session.Mount(new ArcTooltip { Text = "连接信息" });

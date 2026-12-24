@@ -12,7 +12,7 @@
          class:vela-dock-tab-selected={IsSelected}
          class:vela-dock-tab-dragging={IsDragging}
          state:selected={IsSelected}
-         onPointerDown={HandleTabPointerDown}>
+         onPointerDown={HandleTerminalPointerDown}>
       <div class="vela-dock-tab-left">
         @if (IsInSyncChannel) {
           <text class="vela-dock-tab-sync"
@@ -49,7 +49,10 @@
                  onKeyDown={HandleTitleEditorKeyDown} />
         } @else {
           <text class="vela-dock-tab-title"
-                class:vela-dock-tab-title-selected={IsSelected}>{DisplayTitle}</text>
+                class:vela-dock-tab-title-selected={IsSelected}
+                onPointerEnter={HandleTitleEnter}
+                onPointerMove={HandleTitleMove}
+                onPointerLeave={HandleTitleLeave}>{DisplayTitle}</text>
         }
       </div>
 

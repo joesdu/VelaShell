@@ -15,8 +15,11 @@ using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
 using VelaShell.ViewModels;
 using WowUI.ArcDesign;
+using WowUI.Controls;
 using WowUI.Core;
+using WowUI.Desktop;
 using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 using FireAndForget = VelaShell.Services.FireAndForget;
 using ShortcutKeyModifiers = VelaShell.Services.KeyModifiers;
@@ -56,8 +59,7 @@ public partial class TerminalTabView
     private readonly ArcScopedState<IReadOnlyList<ArcMenuItem>> _gutterMenuItems = new(Array.Empty<ArcMenuItem>());
 
     private readonly ArcScopedState<bool> _passwordPopupOpen = new(false);
-    private readonly ArcScopedState<float> _passwordPopupX = new(0f);
-    private readonly ArcScopedState<float> _passwordPopupY = new(0f);
+    private readonly ArcScopedState<(float X, float Y, bool Above)?> _passwordPosition = new(null);
     private readonly ArcScopedState<string> _passwordWarning = new(string.Empty);
     private readonly ArcScopedState<string> _passwordStatus = new(string.Empty);
     private readonly ArcScopedState<IReadOnlyList<SharedCredentialMetadata>> _passwordItems = new(Array.Empty<SharedCredentialMetadata>());
@@ -84,6 +86,8 @@ public partial class TerminalTabView
     private readonly ArcScopedState<float> _scrollThumbHeight = new(24f);
 
     private NodeId _rootNode = NodeId.None;
+    private NodeId _stageNode = NodeId.None;
+    private NodeId _passwordPopupNode = NodeId.None;
     private NodeId _terminalHostNode = NodeId.None;
     private NodeId _scrollTrackNode = NodeId.None;
     private NodeId _searchInputWrapNode = NodeId.None;
@@ -97,7 +101,7 @@ public partial class TerminalTabView
     private SharedPasswordFillRequest? _passwordRequest;
     private string? _suppressedPasswordPrompt;
     private bool _passwordBusy;
-    private LayoutRect _passwordPlacementRect;
+    private WowUIDesktopSession? _passwordSession;
 
     // 补全状态
     private IReadOnlyList<CommandSuggestion> _suggestions = [];
@@ -158,7 +162,6 @@ public partial class TerminalTabView
     internal Task PasswordFillForTest { get; private set; } = Task.CompletedTask;
     internal bool PasswordPopupOpenForTest => _passwordPopupOpen.Peek();
     internal IReadOnlyList<SharedCredentialMetadata> PasswordItemsForTest => _passwordItems.Peek();
-    internal LayoutRect PasswordPlacementRectForTest => _passwordPlacementRect;
     internal bool SuggestPopupOpenForTest => _suggestPopupOpen.Peek();
     internal int PasswordHighlightForTest => _passwordHighlight.Peek();
     internal string PasswordStatusForTest => _passwordStatus.Peek();
@@ -202,8 +205,7 @@ public partial class TerminalTabView
     internal IReadOnlyList<ArcMenuItem> GutterMenuItems => _gutterMenuItems.Value;
 
     internal bool PasswordPopupOpen => _passwordPopupOpen.Value;
-    internal float PasswordPopupX => _passwordPopupX.Value;
-    internal float PasswordPopupY => _passwordPopupY.Value;
+    internal (float X, float Y, bool Above)? PasswordPosition => _passwordPosition.Value;
     internal string PasswordWarningText => _passwordWarning.Value;
     internal string PasswordStatusText => _passwordStatus.Value;
     internal IReadOnlyList<SharedCredentialMetadata> PasswordItems => _passwordItems.Value;
@@ -275,8 +277,7 @@ public partial class TerminalTabView
         _gutterMenuY.Attach(ref disposables);
         _gutterMenuItems.Attach(ref disposables);
         _passwordPopupOpen.Attach(ref disposables);
-        _passwordPopupX.Attach(ref disposables);
-        _passwordPopupY.Attach(ref disposables);
+        _passwordPosition.Attach(ref disposables);
         _passwordWarning.Attach(ref disposables);
         _passwordStatus.Attach(ref disposables);
         _passwordItems.Attach(ref disposables);
@@ -528,6 +529,11 @@ public partial class TerminalTabView
         {
             _suppressedPasswordPrompt = control.GetLogicalLineEndingAt(control.CursorRow);
         }
+        if (_passwordSession is { } session)
+        {
+            session.FrameRendered -= PositionPasswordPopup;
+            _passwordSession = null;
+        }
         _passwordRequest?.Dispose();
         _passwordRequest = null;
         _passwordPopupOpen.Value = false;
@@ -584,16 +590,22 @@ public partial class TerminalTabView
         }
         if (!_passwordPopupOpen.Peek())
         {
-            OpenPasswordPopup(control);
+            OpenPasswordPopup();
         }
     }
 
-    private void OpenPasswordPopup(VelaTerminalControl control)
+    private void OpenPasswordPopup()
     {
         if (ViewModel is not { IsConnected: true, Bridge: not null } tab
+            || VelaUiHost.MainSession is not { IsClosed: false } session || !ReferenceEquals(session.Arena, MountedArena)
             || RepositoryFactory() is not { } repository)
         {
             return;
+        }
+        if (_passwordSession is null)
+        {
+            _passwordSession = session;
+            session.FrameRendered += PositionPasswordPopup;
         }
         DismissSuggestions(suppress: false);
         _passwordRequest?.Dispose();
@@ -608,13 +620,43 @@ public partial class TerminalTabView
         _passwordRequest = request;
 
         _passwordWarning.Value = Strings.Get(request.SubmitsWithEnter ? "PasswordFill_Warning" : "PasswordFill_WarningNoEnter");
-        LayoutRect cursor = control.GetCursorRect();
-        _passwordPlacementRect = new LayoutRect(cursor.X, cursor.Y - CursorPopupGap, cursor.Width, cursor.Height + (CursorPopupGap * 2f));
-        _passwordPopupX.Value = Math.Max(4f, cursor.X);
-        _passwordPopupY.Value = Math.Max(4f, cursor.Y + cursor.Height + CursorPopupGap);
+        _passwordPosition.Value = null;
         _passwordPopupOpen.Value = true;
 
         FireAndForget.Run(() => LoadPasswordItemsAsync(request, repository));
+    }
+
+    // 首帧只测量；异步加载列表、状态行换行或分屏缩放后，用新尺寸重新判断该往哪边展开。
+    private void PositionPasswordPopup(FrameMetrics _)
+    {
+        if (!_passwordPopupOpen.Peek() || _termControl is not { } control || MountedArena is not { } arena
+            || !arena.IsAlive(_passwordPopupNode) || !arena.IsAlive(_stageNode) || !arena.IsAlive(control.RootNode))
+        {
+            return;
+        }
+        LayoutRect popup = arena.GetBoxModel(_passwordPopupNode).BorderBox;
+        LayoutRect stage = arena.GetBoxModel(_stageNode).BorderBox;
+        if (popup.Width <= 0 || popup.Height <= 0 || stage.Width <= 0 || stage.Height <= 0)
+        {
+            return;
+        }
+
+        // 光标相对终端，弹层相对 stage。上下的缝都留在锚点上，翻转时也不压住提示行。
+        LayoutRect terminal = arena.GetBoxModel(control.RootNode).BorderBox;
+        LayoutRect cursor = control.GetCursorRect();
+        LayoutRect anchor = new(terminal.X - stage.X + cursor.X, terminal.Y - stage.Y + cursor.Y - CursorPopupGap,
+            cursor.Width, cursor.Height + 2f * CursorPopupGap);
+        OverlayPlacementResult placement = OverlayPositioner.Compute(new OverlayPlacementRequest(
+            anchor, popup.Width, popup.Height, new LayoutRect(0, 0, stage.Width, stage.Height),
+            OverlayPlacement.BottomLeft, Offset: 0f, ViewportPadding: 0f));
+
+        // 翻到上方时固定下沿，列表加载出来的那一帧也只会向上长。
+        float y = placement.WasFlipped ? anchor.Y - stage.Height : anchor.Bottom;
+        var position = (placement.PopupRect.X, y, placement.WasFlipped);
+        if (_passwordPosition.Peek() != position)
+        {
+            _passwordPosition.Value = position;
+        }
     }
 
     private async Task LoadPasswordItemsAsync(SharedPasswordFillRequest request, ISharedCredentialRepository repository)
@@ -765,7 +807,7 @@ public partial class TerminalTabView
         if (_termControl is { } control)
         {
             control.Focus();
-            OpenPasswordPopup(control);
+            OpenPasswordPopup();
         }
     }
 

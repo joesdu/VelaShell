@@ -76,9 +76,14 @@
   display: flex;
   flex-direction: column;
   width: 280px;
+  flex-shrink: 0;
   padding: 12px;
   gap: 8px;
   background: {token.SurfaceRaised};
+  border-width: {token.EdgeWidth};
+  border-color: {token.BorderStrong};
+  border-radius: 6px;
+  box-shadow: {token.ShadowFloating};
   color: {token.Foreground};
 }
 

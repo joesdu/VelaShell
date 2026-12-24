@@ -57,7 +57,7 @@
         </div>
       }
 
-      <div class="vela-tt-stage">
+      <div ref={_stageNode} class="vela-tt-stage">
         <div ref={_terminalHostNode}
              class="vela-tt-terminal-host"
              onPointerDown={HandleTerminalHostPointerDown} />
@@ -78,9 +78,13 @@
         }
 
         @if (PasswordPopupOpen) {
-          <div class="vela-tt-popup vela-tt-password-popup"
-               style:left={PasswordPopupX}
-               style:top={PasswordPopupY}>
+          <div ref={_passwordPopupNode}
+               class="vela-tt-popup vela-tt-password-popup"
+               class:vela-tt-password-measuring={PasswordPosition == null}
+               class:vela-tt-password-above={PasswordPosition?.Above == true}
+               style:opacity={PasswordPosition == null ? 0f : 1f}
+               style:translateX={PasswordPosition?.X ?? 0f}
+               style:translateY={PasswordPosition?.Y ?? 0f}>
             <text class="vela-tt-popup-warn">{PasswordWarningText}</text>
             @if (!string.IsNullOrEmpty(PasswordStatusText)) {
               <text class="vela-tt-popup-warn">{PasswordStatusText}</text>
@@ -405,6 +409,14 @@
   min-width: 260px;
   max-width: 420px;
   gap: 4px;
+}
+
+.vela-tt-password-above {
+  bottom: 0px;
+}
+
+.vela-tt-password-measuring {
+  pointer-events: none;
 }
 
 .vela-tt-suggest-popup {

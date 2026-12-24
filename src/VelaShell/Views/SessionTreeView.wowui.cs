@@ -348,7 +348,7 @@ public partial class SessionTreeView
         }
         items.Add(new ArcMenuItem("s-diag", LocalizedStrings.Instance["Tree_Diagnostics"], ArcIconName.Activity, OnSelect: () => Execute(vm.DiagnoseCommand, null)));
         items.Add(ArcMenuItem.Separator("s-sep3"));
-        items.Add(new ArcMenuItem("s-disc", LocalizedStrings.Instance["Disconnect"], ArcIconName.Unlink, OnSelect: () => Execute(vm.DisconnectCommand, null)));
+        items.Add(new ArcMenuItem("s-disc", LocalizedStrings.Instance["Disconnect"], ArcIconName.Unlink, Danger: true, OnSelect: () => Execute(vm.DisconnectCommand, null)));
         items.Add(ArcMenuItem.Separator("s-sep4"));
         items.Add(new ArcMenuItem("s-del", LocalizedStrings.Instance["Delete"], ArcIconName.Trash2, Danger: true, OnSelect: () => Execute(vm.DeleteSessionCommand, null)));
         return items;

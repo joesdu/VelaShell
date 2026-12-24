@@ -107,6 +107,7 @@ public partial class DockTabItem
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         WireBaseAfterBuild(ref ctx, rootNode, ref disposables);
+        BindMonitorHover(ref disposables);
         disposables.Add(new ActionDisposable(DetachTerminal));
     }
 
@@ -124,6 +125,7 @@ public partial class DockTabItem
 
     private void DetachTerminal()
     {
+        DismissMonitor();
         if (_observedTerminal is not null)
         {
             _observedTerminal.PropertyChanged -= OnTerminalPropertyChanged;
@@ -172,7 +174,7 @@ public partial class DockTabItem
             items.Add(new ArcMenuItem("sync-e", Strings.Get("SyncInput_JoinChannelE"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.E)));
             items.Add(new ArcMenuItem("sync-f", Strings.Get("SyncInput_JoinChannelF"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.F)));
             items.Add(new ArcMenuItem("sync-mgr", Strings.Get("ChannelManager_Title"), ArcIconName.Link2, OnSelect: () => OwnerGroupControl?.WorkspaceControl?.RequestOpenChannelManager()));
-            items.Add(new ArcMenuItem("sync-leave", Strings.Get("SyncInput_LeaveAll"), OnSelect: () => term.LeaveSyncChannel()));
+            items.Add(new ArcMenuItem("sync-leave", Strings.Get("SyncInput_LeaveAll"), ArcIconName.Unlink, OnSelect: () => term.LeaveSyncChannel()));
             items.Add(ArcMenuItem.Separator("sep-sync"));
         }
 
@@ -181,7 +183,7 @@ public partial class DockTabItem
         items.Add(new ArcMenuItem("rename", Strings.Get("Dock_RenameTab"), ArcIconName.Pencil, OnSelect: RenameTab));
         if (HasCustomTitle)
         {
-            items.Add(new ArcMenuItem("reset-title", Strings.Get("Dock_ResetTabTitle"), OnSelect: ResetTabTitle));
+            items.Add(new ArcMenuItem("reset-title", Strings.Get("Dock_ResetTabTitle"), ArcIconName.Undo2, OnSelect: ResetTabTitle));
         }
         AppendPinMenuItem(items, includeLeadingSeparator: false);
         AppendSplitAndMaximizeMenuItems(items);

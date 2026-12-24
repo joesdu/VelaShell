@@ -229,7 +229,7 @@ public abstract class DockTabItemBase : ArcComponentBase
             items.Add(new ArcMenuItem("rename", Strings.Get("Dock_RenameTab"), ArcIconName.Pencil, OnSelect: RenameTab));
             if (HasCustomTitle)
             {
-                items.Add(new ArcMenuItem("reset-title", Strings.Get("Dock_ResetTabTitle"), OnSelect: ResetTabTitle));
+                items.Add(new ArcMenuItem("reset-title", Strings.Get("Dock_ResetTabTitle"), ArcIconName.Undo2, OnSelect: ResetTabTitle));
             }
         }
         AppendPinMenuItem(items, includeLeadingSeparator: _document is not { CanRename: true });
@@ -242,10 +242,10 @@ public abstract class DockTabItemBase : ArcComponentBase
     protected void AppendCloseMenuItems(List<ArcMenuItem> items)
     {
         items.Add(new ArcMenuItem("close", Strings.Get("Dock_Close"), ArcIconName.X, OnSelect: CloseTab));
-        items.Add(new ArcMenuItem("close-others", Strings.Get("Dock_CloseOthers"), OnSelect: CloseOthers));
-        items.Add(new ArcMenuItem("close-all", Strings.Get("Dock_CloseAll"), OnSelect: CloseAll));
-        items.Add(new ArcMenuItem("close-left", Strings.Get("Dock_CloseLeft"), OnSelect: CloseLeft));
-        items.Add(new ArcMenuItem("close-right", Strings.Get("Dock_CloseRight"), OnSelect: CloseRight));
+        items.Add(new ArcMenuItem("close-others", Strings.Get("Dock_CloseOthers"), Danger: true, OnSelect: CloseOthers));
+        items.Add(new ArcMenuItem("close-all", Strings.Get("Dock_CloseAll"), Danger: true, OnSelect: CloseAll));
+        items.Add(new ArcMenuItem("close-left", Strings.Get("Dock_CloseLeft"), Danger: true, OnSelect: CloseLeft));
+        items.Add(new ArcMenuItem("close-right", Strings.Get("Dock_CloseRight"), Danger: true, OnSelect: CloseRight));
     }
 
     /// <summary>向菜单追加「固定 / 取消固定」二选一菜单项。</summary>

@@ -9,9 +9,12 @@ using VelaShell.Services;
 using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Tests.TestSupport;
+using VelaShell.Tests.ViewModels;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.Controls;
 using WowUI.Core;
+using WowUI.Style;
 using InputModifiers = WowUI.Core.KeyModifiers;
 
 namespace VelaShell.Tests.Services;
@@ -225,13 +228,6 @@ public sealed class SharedPasswordFillTests
             ["production", "旧库无口令"], [.. fixture.View.PasswordItemsForTest.Select(item => item.Name)]);
         Assert.AreEqual(Strings.Get("PasswordFill_Warning"), fixture.View.PasswordWarningForTest, "告警要说清会替你按回车。");
 
-        LayoutRect anchor = fixture.View.PasswordPlacementRectForTest;
-        LayoutRect cursor = control.GetCursorRect();
-        Assert.AreEqual(cursor.X, anchor.X, 0.5f, "锚点应与光标同列。");
-        Assert.IsTrue(anchor.Y <= cursor.Y && anchor.Bottom >= cursor.Bottom, "锚点矩形应盖住光标行。");
-        Assert.IsTrue(fixture.View.PasswordPopupY >= cursor.Bottom,
-            $"列表应落在光标行下沿:popupY={fixture.View.PasswordPopupY} cursor={cursor}");
-
         fixture.View.PickPasswordItem(metadata);
         await fixture.View.PasswordFillForTest;
         Paint(ui);
@@ -239,6 +235,74 @@ public sealed class SharedPasswordFillTests
         Assert.AreEqual("secret\r", Encoding.UTF8.GetString([.. writes]));
         await repository.Received(1).GetPasswordAsync(metadata.Id);
         Assert.IsFalse(fixture.View.PasswordPopupOpenForTest);
+    }, width: 800, height: 480);
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task Popup_RenderedBoundsFollowCursorInOffsetPane(bool bottomRight) => HeadlessUi.RunOnUiAsync(async ui =>
+    {
+        using var control = new VelaTerminalControl();
+        await using var tab = new TerminalTabViewModel(control, Shell()) { ConnectionStatus = SessionStatus.Connected };
+        ISharedCredentialRepository repository = Substitute.For<ISharedCredentialRepository>();
+        var metadata = new TaskCompletionSource<List<SharedCredentialMetadata>>();
+        repository.ListMetadataAsync().Returns(metadata.Task);
+        using TerminalFixture fixture = ShowTerminal(ui, tab, repository);
+        NodeArena arena = ui.Arena;
+        // 窗格不在窗口原点，终端在窗格里也有偏移。
+        StyleResolver.SetInlineStyle(arena, fixture.View.RootNode, new StyleDeclaration { PaddingLeft = 83f, PaddingTop = 47f });
+        NodeId host = arena.GetTopology(control.RootNode).Parent;
+        StyleResolver.SetInlineStyle(arena, host, new StyleDeclaration { PaddingLeft = 11f, PaddingTop = 7f });
+        Paint(ui);
+        control.Focus();
+        if (bottomRight)
+        {
+            control.Feed("\e[999;999H"u8.ToArray());
+            fixture.View.OpenSharedPasswordPicker();
+        }
+        else
+        {
+            control.Feed("\e[6;1HPassword:"u8.ToArray());
+        }
+        _ = ui.RenderFrame();
+        ushort popupClass = CssAtomRegistry.Intern("vela-tt-password-popup");
+        NodeId node = ViewModelUiHost.NodesAndSelf(arena, fixture.View.RootNode).Single(n => arena.HasClassAtom(n, popupClass));
+        Assert.AreEqual(0f, arena.GetVisualStyle(node).Opacity, "测量时不应在左上角闪现。");
+        _ = ui.RenderFrame();
+        LayoutRect warningOnly = OverlayPositioner.ComputeNodeViewportRect(arena, node);
+
+        // 列表在警告行布局之后才到达，翻到上方时须按实际增加的高度重新定位。
+        metadata.SetResult([new(Guid.NewGuid(), "sample", "test", AuthMethod.Password, true)]);
+        _ = ui.RenderFrame();
+        LayoutRect popup = OverlayPositioner.ComputeNodeViewportRect(arena, node);
+        LayoutRect terminal = OverlayPositioner.ComputeNodeViewportRect(arena, control.RootNode);
+        LayoutRect cursor = control.GetCursorRect();
+        string bounds = $"terminal={terminal} cursor={cursor} warningOnly={warningOnly} popup={popup}";
+        Assert.IsTrue(terminal.X > 83f && terminal.Y > 47f, bounds);
+        Assert.IsGreaterThan(warningOnly.Height, popup.Height, bounds);
+        Assert.IsGreaterThan(0f, arena.GetVisualStyle(node).Opacity, bounds);
+        if (bottomRight)
+        {
+            Assert.AreEqual(terminal.Y + cursor.Y - 2f, popup.Bottom, 0.5f, bounds);
+            Assert.AreEqual(warningOnly.Bottom, popup.Bottom, 0.5f, bounds);
+            Assert.AreEqual(terminal.Right, popup.Right, 0.5f, bounds);
+            Assert.IsTrue(popup.X >= terminal.X && popup.Y >= terminal.Y, bounds);
+        }
+        else
+        {
+            Assert.AreEqual(terminal.X + cursor.X, popup.X, 0.5f, bounds);
+            Assert.AreEqual(terminal.Y + cursor.Bottom + 2f, popup.Y, 0.5f, bounds);
+            Assert.AreEqual(warningOnly.Y, popup.Y, 0.5f, bounds);
+        }
+
+        ushort itemClass = CssAtomRegistry.Intern("vela-tt-popup-item");
+        NodeId item = ViewModelUiHost.NodesAndSelf(arena, node).Single(n => arena.HasClassAtom(n, itemClass));
+        LayoutRect row = OverlayPositioner.ComputeNodeViewportRect(arena, item);
+        float x = row.X + row.Width / 2, y = row.Y + row.Height / 2;
+        Assert.IsTrue(popup.Contains(x, y), $"{bounds} row={row}");
+        NodeId hit = arena.HitTest(fixture.View.RootNode, x, y);
+        Assert.IsTrue(ViewModelUiHost.NodesAndSelf(arena, item).Contains(hit), $"{bounds} row={row} hit={hit}");
+        await repository.DidNotReceive().GetPasswordAsync(Arg.Any<Guid>());
     }, width: 800, height: 480);
 
     [TestMethod]
