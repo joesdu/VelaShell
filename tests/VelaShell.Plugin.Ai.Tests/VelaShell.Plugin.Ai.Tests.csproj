@@ -10,6 +10,7 @@
          the test project supplies the runtime assemblies just like the host process. -->
     <PackageReference Include="WowUI.Desktop" />
     <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.LiveMarkdown" />
     <PackageReference Include="WowUI.Lucide.Icons" />
   </ItemGroup>
 

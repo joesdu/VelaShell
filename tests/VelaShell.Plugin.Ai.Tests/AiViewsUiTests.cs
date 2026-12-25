@@ -210,6 +210,8 @@ public sealed class AiViewsUiTests
         light.Active = false;
         host.Pump();
         Assert.IsFalse(animations.HasActiveAnimations, "Inactive streaming light must cancel its animation.");
+        Assert.AreEqual(0f, StyleResolver.GetComputedStyle(host.Arena, light.LightNode).Opacity, 0.01f,
+            "The idle flow-light layer must be fully hidden.");
 
         host.UnmountAndAssertZeroLeaks(light, baseline);
         Assert.IsFalse(animations.HasActiveAnimations, "Unmounting the effect must leave no active animation.");
@@ -235,6 +237,74 @@ public sealed class AiViewsUiTests
             Density = ArcDensity.Compact,
             MotionLevel = ArcMotionLevel.Reduced
         });
+
+    [TestMethod]
+    public void StreamingFlowLight_SystemReducedMotionKeepsStaticIndicator() => WowUiHeadlessHost.Run(host =>
+    {
+        StyleResolver.SetMediaEnvironment(host.Arena, prefersDark: true, prefersReducedMotion: true, scaleFactor: 1f);
+        var animations = new AnimationController();
+        StyleResolver.AttachAnimationController(host.Arena, animations);
+        var light = new StreamingFlowLight { Active = true };
+
+        light.Mount(host.Arena, host.Root);
+        host.Pump();
+        Assert.IsFalse(animations.HasActiveAnimations, "The system reduced-motion preference must suppress flow animation.");
+        Assert.AreEqual(1f, StyleResolver.GetComputedStyle(host.Arena, light.LightNode).Opacity, 0.01f,
+            "Reduced motion keeps a static activity indicator visible.");
+        host.UnmountAndAssertZeroLeaks(light);
+    });
+
+    [TestMethod]
+    public void StreamingFlowLight_OffMotionKeepsStaticIndicatorAndIdleHidesIt() => WowUiHeadlessHost.Run(
+        host =>
+        {
+            var animations = new AnimationController();
+            StyleResolver.AttachAnimationController(host.Arena, animations);
+            var light = new StreamingFlowLight { Active = true };
+
+            light.Mount(host.Arena, host.Root);
+            host.Pump();
+            Assert.IsFalse(animations.HasActiveAnimations, "Motion off must not start the compositor animation.");
+            Assert.AreEqual(1f, StyleResolver.GetComputedStyle(host.Arena, light.LightNode).Opacity, 0.01f,
+                "Reduced motion keeps a static activity indicator visible.");
+
+            light.Active = false;
+            host.Pump();
+            Assert.AreEqual(0f, StyleResolver.GetComputedStyle(host.Arena, light.LightNode).Opacity, 0.01f,
+                "Idle motion-off state must hide the indicator.");
+            host.UnmountAndAssertZeroLeaks(light);
+        },
+        theme: new ArcThemeConfig
+        {
+            Appearance = ArcAppearance.Dark,
+            Density = ArcDensity.Compact,
+            MotionLevel = ArcMotionLevel.Off
+        });
+
+    [TestMethod]
+    public void StreamingFlowLight_NativeFramesHaveNoSteadyStateAllocations() => WowUiHeadlessHost.Run(host =>
+    {
+        var animations = new AnimationController();
+        StyleResolver.AttachAnimationController(host.Arena, animations);
+        var light = new StreamingFlowLight { Active = true };
+        light.Mount(host.Arena, host.Root);
+        host.Pump();
+        for (int i = 0; i < 10; i++) host.Session.RenderFrame(16.0);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            host.Session.RenderFrame(16.0);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.IsGreaterThan(0, host.Session.RenderedFrames, "Native headless capture must render the flow-light frame.");
+        Assert.AreEqual(0L, allocated, "The compositor-owned effect must not allocate on steady-state frames.");
+        host.UnmountAndAssertZeroLeaks(light);
+    });
 
     [TestMethod]
     public void TeamConsoleView_MountsTopologyVectorPathAndCleansUp() => WowUiHeadlessHost.Run(host =>

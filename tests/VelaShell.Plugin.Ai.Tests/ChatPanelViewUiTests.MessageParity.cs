@@ -2,6 +2,8 @@ using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
 using WowUI.ArcDesign;
+using WowUI.Core;
+using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Tests;
 
@@ -38,6 +40,10 @@ public sealed partial class ChatPanelViewUiTests
         panel.ActiveConversation.RuntimeElapsed = TimeSpan.FromSeconds(1.2);
         host.Mount(panel, 520, 720);
         host.Pump(520, 720);
+        NodeId toolHeader = Nodes(host.Arena, panel.RootNode).Single(id =>
+            host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern("arc-toolcall-header")));
+        host.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, toolHeader));
+        host.Pump(520, 720);
 
         string[] texts = Nodes(host.Arena, panel.RootNode)
             .Select(id => host.Arena.GetText(id) ?? "")
@@ -45,9 +51,64 @@ public sealed partial class ChatPanelViewUiTests
             .ToArray();
         Assert.Contains("Stub · test-model", texts);
         Assert.Contains(new Loc(context.Host.Locale)["ModeAgent"], texts);
-        Assert.Contains("echo parity", texts);
-        Assert.Contains("parity output", texts);
+        Assert.IsTrue(texts.Any(text => text.Contains("echo parity", StringComparison.Ordinal)), string.Join(" | ", texts));
+        Assert.IsTrue(texts.Any(text => text.Contains("parity output", StringComparison.Ordinal)), string.Join(" | ", texts));
         Assert.IsTrue(texts.Any(text => text.Contains("Agent", StringComparison.OrdinalIgnoreCase)));
+
+        await panel.DetachAsync();
+        host.UnmountAndAssertZeroLeaks(panel);
+    }, 520, 720);
+
+    [TestMethod]
+    public Task ChatPanelView_ToolCallExpansionPersistsAcrossStreamingAndHistoryRenders() => WowUiHeadlessHost.RunAsync(async host =>
+    {
+        using var context = new TestPluginContext();
+        var panel = new ChatPanelView(context, new AiSettingsStore(context));
+        var message = new ChatPanelView.MessageItem
+        {
+            Id = "assistant-streaming",
+            IsUser = false,
+            Author = "test-model",
+            IsStreaming = true
+        };
+        var tool = new ChatPanelView.ToolCallItem
+        {
+            Id = "call-streaming",
+            Name = "run_command",
+            Arguments = "{\"command\":\"echo streaming\"}",
+            Status = ArcAgentStepStatus.Running
+        };
+        message.Steps.Add(new ChatPanelView.ResponseStep(tool.Id, tool));
+        panel.ActiveConversation.Messages.Add(message);
+        host.Mount(panel, 520, 720);
+        host.Pump(520, 720);
+
+        NodeId Header() => Nodes(host.Arena, panel.RootNode).Single(id =>
+            host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern("arc-toolcall-header")));
+        bool HasBody() => Nodes(host.Arena, panel.RootNode).Any(id =>
+            host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern("arc-toolcall-body")));
+
+        Assert.IsFalse(tool.Expanded);
+        Assert.IsFalse(HasBody(), "A tool call must render as a compact summary while collapsed.");
+
+        host.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, Header()));
+        host.Pump(520, 720);
+        Assert.IsTrue(tool.Expanded);
+        Assert.IsTrue(HasBody(), "Expanding a tool call must reveal its details.");
+
+        tool.Result = "streaming output";
+        tool.Status = ArcAgentStepStatus.Done;
+        panel.SetMode(ChatMode.Agent);
+        host.Pump(520, 720);
+        Assert.IsTrue(tool.Expanded, "Streaming updates must not reset a user's expansion choice.");
+        Assert.IsTrue(HasBody());
+
+        panel.ToggleHistory();
+        host.Pump(520, 720);
+        panel.ToggleHistory();
+        host.Pump(520, 720);
+        Assert.IsTrue(tool.Expanded, "History panel renders must preserve the live message state.");
+        Assert.IsTrue(HasBody());
 
         await panel.DetachAsync();
         host.UnmountAndAssertZeroLeaks(panel);

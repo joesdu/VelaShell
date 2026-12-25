@@ -5,9 +5,9 @@
 @using WowUI.Core;
 @using WowUI.Style;
 
-@component ChatProse(ArcMarkdownBlock? Block = null) {
+@component ChatProse(string Content = "", bool Streaming = false) {
   return (
-    <text class="ai-chat-prose">{PlainText}</text>
+    <div class="ai-chat-prose" />
   );
 }
 

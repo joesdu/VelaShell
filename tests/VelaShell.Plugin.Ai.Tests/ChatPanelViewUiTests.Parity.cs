@@ -81,6 +81,47 @@ public sealed partial class ChatPanelViewUiTests
     }, 370, 720);
 
     [TestMethod]
+    public Task Composer_BusyFlowLightOwnsActiveAccentWithoutDangerBorder() => WowUiHeadlessHost.RunAsync(async host =>
+    {
+        using var context = new TestPluginContext();
+        var panel = host.Mount(new ChatPanelView(context, new AiSettingsStore(context)), 370, 720);
+        NodeId ClassNode(string className) => Nodes(host.Arena, panel.RootNode)
+            .Single(id => host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern(className)));
+
+        NodeId wrap = ClassNode("ai-chat-input-wrap");
+        NodeId send = Nodes(host.Arena, panel.RootNode).Single(id =>
+            host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern("ai-chat-send")));
+        ComputedStyle idle = StyleResolver.GetComputedStyle(host.Arena, wrap);
+        Assert.IsTrue(host.Session.Context.Focus.Focus(send, FocusOrigin.Keyboard));
+        host.Pump(370, 720);
+        uint keyboardFocusBorder = StyleResolver.GetComputedStyle(host.Arena, send).BorderColorRgba;
+
+        using var cts = new CancellationTokenSource();
+        panel.ActiveConversation.Cts = cts;
+        panel.SetMode(ChatMode.Agent);
+        host.Pump(370, 720);
+
+        ComputedStyle busy = StyleResolver.GetComputedStyle(host.Arena, wrap);
+        Assert.AreEqual(idle.BorderColorRgba, busy.BorderColorRgba,
+            "Streaming must not add a second composer border under the flow light.");
+        Assert.IsTrue(host.Session.Pipeline.HasActiveAnimations, "Busy composer must start one flow-light animation.");
+        Assert.AreEqual(1, host.Session.Pipeline.Animations.ActiveKeyframeCount);
+
+        NodeId flow = Nodes(host.Arena, panel.RootNode).Single(id =>
+            host.Session.Pipeline.GetNodeBackgroundGradient(id) is not null
+            && StyleResolver.GetComputedStyle(host.Arena, id).Width == StreamingFlowLight.LightWidth);
+        ComputedStyle flowStyle = StyleResolver.GetComputedStyle(host.Arena, flow);
+        Assert.AreEqual(1f, flowStyle.Opacity, 0.01f);
+
+        ComputedStyle focusedSend = StyleResolver.GetComputedStyle(host.Arena, send);
+        Assert.AreEqual(keyboardFocusBorder, focusedSend.BorderColorRgba,
+            "Busy stop state must keep the normal keyboard-focus border, not add a danger border layer.");
+
+        await panel.DetachAsync();
+        host.UnmountAndAssertZeroLeaks(panel);
+    }, 370, 720);
+
+    [TestMethod]
     public Task History_LongTranscriptFollowsLatestAndKeepsInlineCommandsIntact() => WowUiHeadlessHost.RunAsync(async host =>
     {
         using var context = new TestPluginContext();

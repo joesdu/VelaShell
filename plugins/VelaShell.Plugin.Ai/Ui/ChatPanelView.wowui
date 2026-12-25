@@ -159,18 +159,9 @@
                                    ArgumentsJson={step.Tool!.Arguments}
                                    ResultText={step.Tool!.Result}
                                    DurationMs={step.Tool!.DurationMs}
-                                   Expanded={step.Tool!.Expanded} />
-                      <div class="ai-chat-tool-details">
-                        <div class="ai-chat-tool-detail-head">
-                          <text class="ai-chat-tool-status">{ToolStatusText(step.Tool!)}</text>
-                          <text class="ai-chat-tool-summary">{ToolDisplay.Summary(step.Tool!.Arguments, 160)}</text>
-                        </div>
-                        <text class="ai-chat-tool-detail-label">{ToolArgumentsText(step.Tool!)}</text>
-                        @if (!string.IsNullOrEmpty(step.Tool!.Result)) {
-                          <text class="ai-chat-tool-detail-label">{ToolResultText(step.Tool!)}</text>
-                        }
-                      </div>
-                      @if (step.Tool!.DiffBefore is not null && step.Tool!.DiffAfter is not null) {
+                                   Expanded={step.Tool!.Expanded}
+                                   OnExpandedChange={(bool expanded) => SetToolExpanded(step.Tool!, expanded)} />
+                      @if (step.Tool!.Expanded && step.Tool!.DiffBefore is not null && step.Tool!.DiffAfter is not null) {
                         <ArcDiffEditor OriginalCode={step.Tool!.DiffBefore ?? ""}
                                        ModifiedCode={step.Tool!.DiffAfter ?? ""}
                                        OriginalTitle={step.Tool!.DiffPath ?? step.Tool!.Name}
@@ -199,12 +190,8 @@
                   @if (!string.IsNullOrEmpty(msg.Content)) {
                     @if (msg.IsUser) {
                       <text class="ai-chat-user-text">{msg.Content}</text>
-                    } @else if (msg.IsProse) {
-                      @for (var paragraph in msg.Blocks; key: paragraph.BlockKey) {
-                        <ChatProse Block={paragraph} />
-                      }
                     } @else {
-                      <ArcMarkdown Content={msg.Content} Streaming={msg.IsStreaming} />
+                      <ChatProse Content={msg.Content} Streaming={msg.IsStreaming} />
                     }
                   }
                   @if (!string.IsNullOrEmpty(msg.ErrorText)) {
@@ -760,35 +747,6 @@
   color: {token.Accent};
 }
 
-.ai-chat-tool-details {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 2px 0px 0px 17px;
-  padding: 5px 7px;
-  border-width: 1px;
-  border-color: {token.Border};
-  border-radius: 3px;
-  background: {token.SurfaceRaised};
-}
-
-.ai-chat-tool-detail-head {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: {token.Space2};
-}
-
-.ai-chat-tool-status { font-size: {token.TypeXS}; color: {token.Accent}; }
-.ai-chat-tool-summary { font-size: {token.TypeXS}; color: {token.TextMuted}; }
-.ai-chat-tool-detail-label {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: {token.TypeXS};
-  line-height: 1.35;
-  white-space: pre-wrap;
-  color: {token.TextSecondary};
-}
-
 .ai-chat-steering {
   display: flex;
   flex-direction: column;
@@ -940,6 +898,15 @@
   &:focus-within { border-color: {token.Accent}; }
 }
 
+/* While streaming, the flow light is the only active composer accent. Keep the
+   stop control's danger fill, but do not add a second red border or let focus
+   recolor the composer's outer ring underneath the light. */
+.ai-chat-input-wrap.ai-chat-busy,
+.ai-chat-input-wrap.ai-chat-busy:hover,
+.ai-chat-input-wrap.ai-chat-busy:focus-within {
+  border-color: {token.Border};
+}
+
 .ai-chat-editor { position: relative; min-width: 0px; min-height: 82px; }
 .ai-chat-placeholder {
   position: absolute;
@@ -1042,8 +1009,6 @@
   &.ai-chat-stop {
     color: {token.Danger};
     background: {token.DangerSubtle};
-    &:hover { border-color: {token.Danger}; }
-    &:focus-visible { border-color: {token.Danger}; }
   }
 }
 

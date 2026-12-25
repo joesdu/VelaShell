@@ -17,6 +17,7 @@
     <!-- WowUI 核心框架与开发期包由各测试项目的 <Sdk Name="WowUI.Sdk" Version="0.1.10" /> 统一管理；
          以下独立 UI 组件、图标与离屏渲染库由测试项目显式指定版本。 -->
     <PackageVersion Include="WowUI.ArcDesign" Version="0.1.10" />
+    <PackageVersion Include="WowUI.LiveMarkdown" Version="0.1.10" />
     <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.10" />
     <PackageVersion Include="WowUI.Rendering.Web" Version="0.1.10" />
     <!-- 吞吐与分配基准(见 tests/VelaShell.Benchmarks)。不进 CI 门禁:BDN 的数字受机器

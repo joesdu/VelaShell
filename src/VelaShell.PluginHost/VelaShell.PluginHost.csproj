@@ -40,6 +40,7 @@
     <!-- 隔离插件的完整 UI:WowUI.Desktop 与 WowUI.Compiler 由 WowUI.Sdk 自动注入并与宿主同版。
          插件程序集的 WowUI 引用经 ALC 回落到本进程这套,保证类型同一。 -->
     <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.LiveMarkdown" />
     <PackageReference Include="WowUI.Lucide.Icons" />
   </ItemGroup>
 

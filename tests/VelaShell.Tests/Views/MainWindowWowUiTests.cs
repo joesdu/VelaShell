@@ -72,6 +72,68 @@ public sealed class MainWindowWowUiTests
     });
 
     [TestMethod]
+    public void AiRegionExpandAndHide_PreservesMountedTerminalAndPaintedOutput() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        vm.StatusMetrics.Dispose();
+        var terminal = new VelaTerminalControl();
+        terminal.Feed("AI layout regression\r\nready> "u8.ToArray());
+        var tab = new TerminalTabViewModel(terminal)
+        {
+            Title = "AI layout terminal",
+            ConnectionStatus = SessionStatus.Connected,
+        };
+        vm.Layout.AddDocument(new TerminalDocument(tab));
+
+        var main = session.Mount(new MainWindow(vm, session.Session));
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+
+        TerminalTabView? mountedView = TerminalTabView.FindMounted(tab);
+        Assert.IsNotNull(mountedView, "The terminal view must stay mounted before opening the AI region.");
+        Assert.IsTrue(terminal.RootNode.IsNone is false && session.Arena.IsAlive(terminal.RootNode));
+        NodeId initialTerminalRoot = terminal.RootNode;
+        NodeId aiSpacer = FindFirstByClass(session.Arena, main.RootNode, CssAtomRegistry.Intern("vela-mw-ai-spacer"));
+        Assert.IsFalse(aiSpacer.IsNone, "The AI reservation must remain a stable layout node when hidden.");
+        Assert.IsTrue(PaintsTerminalText(session, "AI layout regression"),
+            "The terminal output must be painted before opening the AI region.");
+
+        vm.AiAssistant.Attach(new TestAiContent(), "AI Assistant");
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+
+        Assert.AreSame(mountedView, TerminalTabView.FindMounted(tab),
+            "Opening the AI region must not remount or replace the terminal view.");
+        Assert.AreEqual(initialTerminalRoot, terminal.RootNode,
+            "Opening the AI region must not remount the terminal renderer.");
+        Assert.IsTrue(session.Arena.IsAlive(aiSpacer),
+            "Opening the AI region must not replace the reservation node.");
+        LayoutRect expandedBounds = session.Arena.GetBoxModel(terminal.RootNode).BorderBox;
+        Assert.IsGreaterThan(0f, session.Arena.GetBoxModel(aiSpacer).BorderBox.Width,
+            "The stable reservation node must grow when the AI pane is expanded.");
+        Assert.IsTrue(expandedBounds.Width > 0 && expandedBounds.Height > 0,
+            $"Expanded AI region left the terminal without a layout box: {expandedBounds}.");
+        Assert.IsTrue(PaintsTerminalText(session, "AI layout regression"),
+            "The terminal output must remain in the display list with the AI region expanded.");
+
+        vm.AiAssistant.Hide();
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+
+        Assert.AreSame(mountedView, TerminalTabView.FindMounted(tab),
+            "Closing the AI region must not remount or replace the terminal view.");
+        Assert.AreEqual(initialTerminalRoot, terminal.RootNode,
+            "Closing the AI region must not remount the terminal renderer.");
+        Assert.IsTrue(session.Arena.IsAlive(aiSpacer),
+            "Closing the AI region must not replace the reservation node.");
+        Assert.IsTrue(session.Arena.IsAlive(terminal.RootNode));
+        LayoutRect hiddenBounds = session.Arena.GetBoxModel(terminal.RootNode).BorderBox;
+        Assert.AreEqual(0f, session.Arena.GetBoxModel(aiSpacer).BorderBox.Width, 0.5f,
+            "Closing the AI region must collapse, not remove, the reservation node.");
+        Assert.IsTrue(hiddenBounds.Width >= expandedBounds.Width,
+            $"Closing the AI region did not restore terminal width: expanded={expandedBounds}, hidden={hiddenBounds}.");
+        Assert.IsTrue(PaintsTerminalText(session, "AI layout regression"),
+            "Closing the AI region must restore terminal painting without reconnecting.");
+    });
+
+    [TestMethod]
     public void SwitchingAllTwelveThemes_UpdatesVelaThemeStateAndArcConfigProvider() => HeadlessUi.RunOnUi(session =>
     {
         var vm = new MainWindowViewModel();
@@ -303,6 +365,57 @@ public sealed class MainWindowWowUiTests
         session.Session.Input.OnPointerDown(tbDragRect.X + (tbDragRect.Width * 0.5f), tbDragRect.Y + (tbDragRect.Height * 0.5f));
         Assert.AreEqual(1, dragController.MoveDragCalls, "在标题栏空白区按下鼠标左键应同步调用 BeginMoveDrag()。");
     });
+
+    private static bool PaintsTerminalText(WowUiTestSession session, string text)
+    {
+        bool painted = false;
+        void Inspect(DisplayList list)
+        {
+            foreach (DisplayListCommand command in list.Commands)
+            {
+                if (command.Kind != DisplayListCommandKind.DrawLayer
+                    || command.Opacity <= 0
+                    || !list.TryGetLayer(command.LayerId, out DisplayList? layer)
+                    || layer is null)
+                {
+                    continue;
+                }
+                if (layer.Commands.Any(c => c.Kind == DisplayListCommandKind.DrawText
+                    && c.Rect.Width > 0
+                    && c.Rect.Height > 0
+                    && c.Text?.Contains(text, StringComparison.Ordinal) == true))
+                {
+                    painted = true;
+                    return;
+                }
+            }
+        }
+
+        session.Pipeline.OverlayPaintHook += Inspect;
+        try
+        {
+            for (int i = 0; i < 3 && !painted; i++)
+            {
+                session.RenderFrame();
+            }
+            return painted;
+        }
+        finally
+        {
+            session.Pipeline.OverlayPaintHook -= Inspect;
+        }
+    }
+
+    private sealed class TestAiContent : WowComponent
+    {
+        protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+        {
+            NodeId root = ctx.CreateElement(ElementTag.Div, "TestAiContent");
+            StyleResolver.SetInlineStyle(ctx.Arena, root, new StyleDeclaration { Width = 320f, Height = 240f });
+            ctx.CreateText(root, "AI Ready", "TestAiContent.Text");
+            return root;
+        }
+    }
 
     private static NodeId FindFirstByClass(NodeArena arena, NodeId root, ushort classAtom)
     {

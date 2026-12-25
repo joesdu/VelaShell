@@ -32,7 +32,7 @@ public sealed record ApprovalNavItem(string Text, ArcIconName Icon, ArcStatus To
 public sealed record ModeNavItem(string Text, ArcIconName Icon);
 
 /// <summary>
-/// Main AI chat panel built on WowUI + ArcDesign (<see cref="ArcMarkdown"/>, <see cref="ArcTextarea"/>,
+/// Main AI chat panel built on WowUI + ArcDesign (<see cref="ChatProse"/>, <see cref="ArcTextarea"/>,
 /// <see cref="ArcToolCall"/>, <see cref="ArcReasoningBlock"/>, <see cref="ArcStarterPrompts"/>,
 /// <see cref="ArcContextWindow"/>, <see cref="ArcDiffEditor"/>, <see cref="ArcAgentStatus"/>).
 /// </summary>
@@ -60,15 +60,7 @@ public partial class ChatPanelView
         public string ProviderHint { get; set; } = "";
         public string ModeHint { get; set; } = "";
         public string StatusHint { get; set; } = "";
-        private string _content = "";
-        private IReadOnlyList<ArcMarkdownBlock>? _blocks;
-        public string Content
-        {
-            get => _content;
-            set { _content = value; _blocks = null; }
-        }
-        public IReadOnlyList<ArcMarkdownBlock> Blocks => _blocks ??= ArcMarkdown.Parse(Content);
-        public bool IsProse => Blocks.Count != 0 && Blocks.All(block => block.Kind == ArcMarkdownBlockKind.Paragraph);
+        public string Content { get; set; } = "";
         public string Reasoning { get; set; } = "";
         public double ReasoningSeconds { get; set; }
         public int ReasoningTokens { get; set; }

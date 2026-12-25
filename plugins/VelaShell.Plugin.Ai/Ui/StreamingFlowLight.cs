@@ -88,7 +88,8 @@ public sealed class StreamingFlowLight : WowComponent
             bool active = Active;
             ArcThemeContext? themeContext = ArcThemeContext.TryGetForNode(arena, root)
                 ?? ArcThemeContext.TryGetCurrent(arena);
-            bool motionAllowed = themeContext?.MotionLevel is not ArcMotionLevel.Reduced
+            bool motionAllowed = !StyleResolver.GetMediaEnvironment(arena).PrefersReducedMotion
+                && themeContext?.MotionLevel is not ArcMotionLevel.Reduced
                 and not ArcMotionLevel.Off;
 
             StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration

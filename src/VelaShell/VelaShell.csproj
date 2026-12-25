@@ -150,6 +150,7 @@
 
   <ItemGroup>
     <PackageReference Include="WowUI.ArcDesign" />
+    <PackageReference Include="WowUI.LiveMarkdown" />
     <PackageReference Include="WowUI.Lucide.Icons" />
     <PackageReference Include="WowUI.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

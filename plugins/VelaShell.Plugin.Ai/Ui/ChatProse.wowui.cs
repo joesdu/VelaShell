@@ -1,57 +1,75 @@
 using WowUI.ArcDesign;
 using WowUI.Core;
-using WowUI.Reactive;
+using WowUI.LiveMarkdown;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
 namespace VelaShell.Plugin.Ai.Ui;
 
-// Inline code, emphasis and ordinary prose share a paragraph: the text engine, not a row of
-// independent flex items, must decide where words wrap in a narrow chat pane.
+/// <summary>Live Markdown renderer used for assistant messages, including partial streaming documents.</summary>
 public sealed partial class ChatProse
 {
-    private string PlainText => Block is { } block ? string.Concat(block.Runs.Select(run => run.Text)) : "";
+    private readonly ObservableStringBuilder _builder = new();
+    private readonly MarkdownRenderer _renderer = new();
     private RenderFramePipeline? _pipeline;
     private ArcGlobalToken _palette;
+    private string _renderedContent = string.Empty;
+
+    internal MarkdownRenderer Renderer => _renderer;
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables) => AttachArena(ctx.Arena);
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
+        _renderer.MarkdownBuilder = _builder;
+        ctx.MountChild(_renderer, rootNode, ref disposables);
+
         _pipeline = NodeImageBinding.TryGetPipeline(ctx.Arena);
+        _renderer.AttachRenderPipeline(_pipeline);
         disposables.Add(new ActionDisposable(() =>
         {
-            _pipeline?.SetNodeTextStyle(rootNode, null);
+            _renderer.AttachRenderPipeline(null);
             _pipeline = null;
         }));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
-        disposables.Add(new ReactiveEffect(() => ApplyRuns(rootNode, Block), ReactiveScheduler.Current));
+        SyncContent();
+    }
+
+    public override void OnParametersUpdated()
+    {
+        base.OnParametersUpdated();
+        SyncContent();
     }
 
     protected override void RegisterOwnStyleSheet(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ArcConfigProvider? config)
     {
         _palette = ResolveArcToken(in theme, config, out uint hash);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in _palette, cache, hash);
-        ApplyRuns(RootNode, Block);
+        _renderer.ApplyTheme(arena, in theme, cache);
+        _renderer.CodeBlockColorTheme = theme.Alias.Map.IsDark
+            ? CodeBlockThemeName.DarkPlus
+            : CodeBlockThemeName.LightPlus;
     }
 
-    private void ApplyRuns(NodeId node, ArcMarkdownBlock? block)
+    private void SyncContent()
     {
-        if (_pipeline is null || node.IsNone || block is null) return;
-        var spans = new TextSpanRun[block.Runs.Count];
-        for (int i = 0; i < spans.Length; i++)
+        string next = Content ?? string.Empty;
+        if (!string.Equals(next, _renderedContent, StringComparison.Ordinal))
         {
-            ArcMarkdownInlineRun run = block.Runs[i];
-            spans[i] = run.Kind switch
+            if (next.StartsWith(_renderedContent, StringComparison.Ordinal))
             {
-                ArcMarkdownInlineKind.Code => new(run.Text, _palette.Accent.Packed, FontSize: _palette.TypeSM,
-                    FontFamily: "Cascadia Mono", BackgroundRgba: _palette.Surface.Packed),
-                ArcMarkdownInlineKind.Bold => new(run.Text, _palette.Foreground.Packed, FontWeight: 700),
-                ArcMarkdownInlineKind.Italic => new(run.Text, _palette.Foreground.Packed, FontStyle: TextFontStyle.Italic),
-                ArcMarkdownInlineKind.Link => new(run.Text, _palette.Accent.Packed),
-                _ => new(run.Text, _palette.Foreground.Packed)
-            };
+                _builder.Append(next.AsSpan(_renderedContent.Length));
+            }
+            else
+            {
+                _builder.SetText(next);
+            }
+            _renderedContent = next;
         }
-        _pipeline.SetNodeTextStyle(node, new TextParagraphStyle { Spans = spans, MaxLines = 0, LineHeight = 1.5f });
+
+        if (!Streaming)
+        {
+            _renderer.Parser.Complete();
+        }
     }
 }

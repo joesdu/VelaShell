@@ -64,9 +64,7 @@
                 }
               </div>
 
-              @if (AiReservedWidthPx > 0f) {
-                <div class="vela-mw-ai-spacer" style:width={AiReservedWidthPx} />
-              }
+              <div class="vela-mw-ai-spacer" style:width={AiReservedWidthPx} />
 
               <div class="vela-mw-ai-overlay">
                 <AiAssistantRegionView ViewModel={AiAssistantVm} />
