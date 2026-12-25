@@ -32,6 +32,24 @@ public sealed class HostGridReconcileUiTests
     }
 
     [TestMethod]
+    public void AllowedHostGeometryChange_UpdatesControlAndPtySize()
+    {
+        using var host = TerminalTestHost.Create(new VelaTerminalControl { CopyOnSelect = false }, 1400f, 400f);
+        VelaTerminalControl control = host.Control;
+
+        var reported = new List<(int Columns, int Rows)>();
+        control.PtySizeChanged += size => reported.Add((size.Columns, size.Rows));
+
+        host.FeedText("\x1b[?40h\x1b[?3h");
+
+        Assert.AreEqual(132, control.Columns, "获准的 DECCOLM 主机几何变化必须到达控件网格。");
+        Assert.IsNotEmpty(reported, "HostGeometryChanged 必须转成 PtySizeChanged。");
+        Assert.AreEqual((132, control.Rows), reported[^1]);
+        Assert.AreEqual(control.CurrentPtySize.Columns, reported[^1].Columns);
+        Assert.AreEqual(control.CurrentPtySize.Rows, reported[^1].Rows);
+    }
+
+    [TestMethod]
     public void GridChangedBehindTheHost_SnapsBackOnNextOutput()
     {
         using var host = TerminalTestHost.Create(new VelaTerminalControl { CopyOnSelect = false }, 1400f, 400f);

@@ -3,6 +3,7 @@ using VelaShell.Controls.Themes;
 using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
 using VelaShell.Core.Services;
+using VelaShell.Core.Ssh;
 using VelaShell.Docking;
 using VelaShell.Docking.Model;
 using VelaShell.Core.Data;
@@ -131,6 +132,102 @@ public sealed class MainWindowWowUiTests
             $"Closing the AI region did not restore terminal width: expanded={expandedBounds}, hidden={hiddenBounds}.");
         Assert.IsTrue(PaintsTerminalText(session, "AI layout regression"),
             "Closing the AI region must restore terminal painting without reconnecting.");
+    });
+
+    [TestMethod]
+    public void AiAndSidebarLayout_UpdatesTerminalGridBoundsPtyAndPaint() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        vm.StatusMetrics.Dispose();
+        var terminal = new VelaTerminalControl();
+        terminal.Feed("layout geometry regression\r\nready> "u8.ToArray());
+        var tab = new TerminalTabViewModel(terminal)
+        {
+            Title = "Layout geometry terminal",
+            ConnectionStatus = SessionStatus.Connected,
+        };
+        vm.Layout.AddDocument(new TerminalDocument(tab));
+
+        var ptyReports = new List<PtySize>();
+        terminal.PtySizeChanged += ptyReports.Add;
+
+        var main = session.Mount(new MainWindow(vm, session.Session));
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+
+        NodeId terminalRoot = terminal.RootNode;
+        Assert.IsTrue(session.Arena.IsAlive(terminalRoot));
+        LayoutRect initialBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        int initialColumns = terminal.Columns;
+        int initialRows = terminal.Rows;
+        AssertTerminalGeometry(session, terminal, initialBounds, ptyReports);
+
+        vm.AiAssistant.Attach(new TestAiContent(), "AI Assistant");
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        LayoutRect aiExpandedBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        int aiExpandedColumns = terminal.Columns;
+        Assert.IsLessThan(initialColumns, aiExpandedColumns,
+            "AI region expansion must reduce the terminal column count.");
+        Assert.AreEqual(initialRows, terminal.Rows);
+        Assert.IsTrue(aiExpandedBounds.Width < initialBounds.Width,
+            $"AI region expansion must reduce the terminal width: initial={initialBounds}, expanded={aiExpandedBounds}.");
+        AssertTerminalGeometry(session, terminal, aiExpandedBounds, ptyReports);
+
+        vm.AiAssistant.Collapse();
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        LayoutRect aiCollapsedBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        int aiCollapsedColumns = terminal.Columns;
+        Assert.IsGreaterThan(aiExpandedColumns, aiCollapsedColumns,
+            "Collapsing AI to its rail must restore terminal columns.");
+        Assert.IsTrue(aiCollapsedBounds.Width > aiExpandedBounds.Width,
+            $"Collapsing AI to its rail must restore terminal width: expanded={aiExpandedBounds}, collapsed={aiCollapsedBounds}.");
+        AssertTerminalGeometry(session, terminal, aiCollapsedBounds, ptyReports);
+
+        vm.AiAssistant.Hide();
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        LayoutRect aiHiddenBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        int aiHiddenColumns = terminal.Columns;
+        Assert.IsGreaterThan(aiCollapsedColumns, aiHiddenColumns,
+            "Hiding AI must restore the columns reserved by the AI rail.");
+        Assert.IsTrue(aiHiddenBounds.Width >= aiCollapsedBounds.Width,
+            $"Hiding AI must not leave the terminal narrowed: collapsed={aiCollapsedBounds}, hidden={aiHiddenBounds}.");
+        AssertTerminalGeometry(session, terminal, aiHiddenBounds, ptyReports);
+
+        vm.ToggleSidebar();
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        LayoutRect sidebarCollapsedBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        int sidebarCollapsedColumns = terminal.Columns;
+        Assert.IsTrue(sidebarCollapsedBounds.Width > aiHiddenBounds.Width,
+            $"Collapsing the sidebar must restore terminal width: hidden={aiHiddenBounds}, collapsed={sidebarCollapsedBounds}.");
+        Assert.IsGreaterThan(initialColumns, sidebarCollapsedColumns,
+            "Collapsing the sidebar must increase terminal columns.");
+        AssertTerminalGeometry(session, terminal, sidebarCollapsedBounds, ptyReports);
+
+        vm.ToggleSidebar();
+        WowUiViewTestHelpers.ForceRenderFrame(session, main.RootNode);
+        LayoutRect sidebarExpandedBounds = session.Arena.GetBoxModel(terminalRoot).BorderBox;
+        Assert.IsTrue(sidebarExpandedBounds.Width < sidebarCollapsedBounds.Width,
+            $"Expanding the sidebar must reduce terminal width: collapsed={sidebarCollapsedBounds}, expanded={sidebarExpandedBounds}.");
+        Assert.AreEqual(initialColumns, terminal.Columns,
+            "Restoring the sidebar after hiding AI must restore the original terminal grid.");
+        Assert.AreEqual(initialRows, terminal.Rows);
+        AssertTerminalGeometry(session, terminal, sidebarExpandedBounds, ptyReports);
+
+        static void AssertTerminalGeometry(
+            WowUiTestSession session,
+            VelaTerminalControl terminal,
+            LayoutRect rootBounds,
+            List<PtySize> ptyReports)
+        {
+            Assert.IsGreaterThan(0f, rootBounds.Width, $"Terminal RootNode width must be positive: {rootBounds}.");
+            Assert.IsGreaterThan(0f, rootBounds.Height, $"Terminal RootNode height must be positive: {rootBounds}.");
+            Assert.AreEqual(terminal.Columns, terminal.CurrentPtySize.Columns);
+            Assert.AreEqual(terminal.Rows, terminal.CurrentPtySize.Rows);
+            Assert.IsNotEmpty(ptyReports, "Every mounted terminal layout must have reported a PTY size.");
+            Assert.AreEqual(terminal.CurrentPtySize, ptyReports[^1],
+                "The latest PtySizeChanged value must match the terminal's actual grid and pixel size.");
+            Assert.IsTrue(PaintsTerminalText(session, "layout geometry regression"),
+                "Terminal output must remain painted after the layout transition.");
+        }
     });
 
     [TestMethod]
