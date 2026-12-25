@@ -15,20 +15,40 @@ internal sealed record UsageFigures(
     ContextBreakdown? Breakdown = null, int CompactAt = 0, bool CompactionEnabled = true, string Model = "");
 
 /// <summary>
-/// Context and session token usage summary card backed by <see cref="ArcContextWindow"/> and <see cref="ArcProgress"/>.
+/// 输入框右下角用量的悬停面板:总量 + 按来源分段的条(带自动压缩刻度) + 各类一行(色块/名称/相对小条/数值),
+/// 下面是提示缓存三段条与图例,以及本会话累计统计。
 /// </summary>
 public sealed partial class UsageDetailView
 {
+    internal sealed record UsageSliceRow(string Key, string Label, string Value, string Tone, float BarRatio)
+    {
+        public CssLength BarWidth => CssLength.Percent(Math.Clamp(BarRatio, 0f, 1f) * 100f);
+        public bool IsMuted => Tone == "muted";
+        public bool IsInfo => Tone == "info";
+        public bool IsSeries2 => Tone == "series2";
+        public bool IsWarning => Tone == "warning";
+        public bool IsAccent => Tone == "accent";
+    }
+
+    internal sealed record CacheLegendItem(string Key, string Text, string Tone)
+    {
+        public bool IsSuccess => Tone == "success";
+        public bool IsWarning => Tone == "warning";
+        public bool IsTrack => Tone == "track";
+    }
+
     internal sealed record UsageRowItem(string Key, string Label, string Value);
 
     private readonly Loc _loc;
+    private readonly string? _fontFamily;
     private readonly ArcScopedState<UsageFigures?> _figures = new(null);
     private IDisposable? _themeSub;
     private string _plain = "";
 
-    public UsageDetailView(Loc loc, IHostThemeApi? themeApi = null)
+    public UsageDetailView(Loc loc, IHostThemeApi? themeApi = null, string? fontFamily = null)
     {
         _loc = loc;
+        _fontFamily = fontFamily;
         if (themeApi is not null)
         {
             _themeSub = AiThemeBridge.Attach(this, themeApi, out _);
@@ -37,6 +57,7 @@ public sealed partial class UsageDetailView
 
     public string HeaderTitle => _loc["UsageSectionContext"];
     public string CacheSectionLabel => _loc["UsageSectionCache"];
+    public string NoBreakdownText => _loc["ContextNoBreakdown"];
 
     private ContextUsage? CurrentUsage => _figures.Value is { } f ? new ContextUsage(f) : null;
 
@@ -46,23 +67,31 @@ public sealed partial class UsageDetailView
     public string UsedText => CurrentUsage is { Used: > 0 } u ? u.Estimate + ChatFormatting.Compact(u.Used) : "—";
     public string WindowText => CurrentUsage is { Window: > 0 } u ? "/ " + ChatFormatting.Compact(u.Window) : "";
     public bool ShowBar => CurrentUsage is { } u && (u.Window > 0 || u.Slices.Count > 0);
-    public int MaxTokensInt => CurrentUsage is { } u ? (int)Math.Clamp(u.Window > 0 ? u.Window : Math.Max(1, u.Used), 1, int.MaxValue) : 1;
-    public int SystemTokensInt => SliceTokens(ContextSlice.System) + SliceTokens(ContextSlice.Summary);
-    public int HistoryTokensInt => SliceTokens(ContextSlice.Messages);
-    public int ToolTokensInt => SliceTokens(ContextSlice.Tools) + SliceTokens(ContextSlice.Mcp);
-    public int ResponseTokensInt => CurrentUsage is { } u ? (int)Math.Clamp(u.Reserve, 0, int.MaxValue) : 0;
+    public bool HasCompactMark => CurrentUsage?.CompactMarkRatio is not null;
+    public CssLength CompactMarkWidth => CssLength.Percent(Math.Clamp((float)(CurrentUsage?.CompactMarkRatio ?? 0.0), 0f, 1f) * 100f);
     public string CaptionText => CurrentUsage is { } u ? ContextCaption(u, _loc) : "";
     public string WindowWarningText => _figures.Value?.WindowWarning ?? "";
+    public bool ShowNoBreakdownHint => CurrentUsage is { Slices.Count: 0, Used: > 0 };
 
-    internal IReadOnlyList<UsageRowItem> SliceRows
+    internal IReadOnlyList<UsageVisuals.RenderedSegment> BarSegments =>
+        CurrentUsage is { } u ? UsageVisuals.NormalizeSegments(u.BarSegments(), "ctx") : [];
+
+    internal IReadOnlyList<UsageSliceRow> SliceRows
     {
         get
         {
-            if (CurrentUsage is not { } u) return [];
-            var rows = new List<UsageRowItem>();
+            if (CurrentUsage is not { Slices.Count: > 0 } u) return [];
+            long max = Math.Max(1, u.Slices.Max(s => s.Tokens));
+            var rows = new List<UsageSliceRow>(u.Slices.Count);
             foreach ((ContextSlice slice, long tokens) in u.Slices)
             {
-                rows.Add(new UsageRowItem(slice.ToString(), _loc[UsageVisuals.NameKey(slice)], u.Estimate + ChatFormatting.Compact(tokens)));
+                float ratio = (float)Math.Clamp(tokens / (double)max, 0.0001, 1.0);
+                rows.Add(new UsageSliceRow(
+                    slice.ToString(),
+                    _loc[UsageVisuals.NameKey(slice)],
+                    u.Estimate + ChatFormatting.Compact(tokens),
+                    UsageVisuals.ToneOf(slice),
+                    ratio));
             }
             return rows;
         }
@@ -70,13 +99,41 @@ public sealed partial class UsageDetailView
 
     public bool ShowCacheSection => _figures.Value is { Streaming: false, LastInput: > 0 };
 
-    public float CacheHitPercent => _figures.Value is { LastInput: > 0 } f
-        ? (float)Math.Clamp(Math.Clamp(f.LastCacheRead, 0, f.LastInput) * 100.0 / f.LastInput, 0, 100)
-        : 0f;
-
     public string CacheHitText => _figures.Value is { LastInput: > 0 } f
         ? _loc.F("UsageCacheHitValue", (int)Math.Round(Math.Clamp(f.LastCacheRead, 0, f.LastInput) * 100.0 / f.LastInput))
         : "";
+
+    internal IReadOnlyList<UsageVisuals.RenderedSegment> CacheSegments
+    {
+        get
+        {
+            if (_figures.Value is not { Streaming: false, LastInput: > 0 } f) return [];
+            long read = Math.Clamp(f.LastCacheRead, 0, f.LastInput);
+            long written = Math.Clamp(f.LastCacheWrite, 0, f.LastInput - read);
+            return UsageVisuals.NormalizeSegments(
+            [
+                new(read / (double)f.LastInput, "success"),
+                new(written / (double)f.LastInput, "warning")
+            ], "cache");
+        }
+    }
+
+    internal IReadOnlyList<CacheLegendItem> CacheLegendItems
+    {
+        get
+        {
+            if (_figures.Value is not { Streaming: false, LastInput: > 0 } f) return [];
+            long read = Math.Clamp(f.LastCacheRead, 0, f.LastInput);
+            long written = Math.Clamp(f.LastCacheWrite, 0, f.LastInput - read);
+            long missed = Math.Max(0, f.LastInput - read - written);
+            return
+            [
+                new("read", $"{_loc["UsageCacheRead"]} {ChatFormatting.Compact(read)}", "success"),
+                new("write", $"{_loc["UsageCacheWrite"]} {ChatFormatting.Compact(written)}", "warning"),
+                new("miss", $"{_loc["UsageCacheMiss"]} {ChatFormatting.Compact(missed)}", "track")
+            ];
+        }
+    }
 
     public string CacheCaptionText
     {
@@ -164,17 +221,6 @@ public sealed partial class UsageDetailView
         return caption;
     }
 
-    private int SliceTokens(ContextSlice slice)
-    {
-        if (CurrentUsage is not { } u) return 0;
-        long total = u.Slices.FirstOrDefault(s => s.Slice == slice).Tokens;
-        if (total == 0 && slice == ContextSlice.Messages && u.Slices.Count == 0)
-        {
-            total = u.Used;
-        }
-        return (int)Math.Clamp(total, 0, int.MaxValue);
-    }
-
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         UiThreadDispatcher.CaptureCurrent();
@@ -185,6 +231,10 @@ public sealed partial class UsageDetailView
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
+        if (!string.IsNullOrWhiteSpace(_fontFamily))
+        {
+            StyleResolver.SetInlineStyle(ctx.Arena, rootNode, new StyleDeclaration { FontFamily = _fontFamily });
+        }
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }
 

@@ -459,6 +459,7 @@ public partial class ChatPanelView
     public void Detach()
     {
         if (_detached) return;
+        CloseUsageOverlays();
         DisposeFollowUpSuggestions();
         _detached = true;
         _context.Events.SessionConnected -= _sessionHandler;
@@ -840,6 +841,7 @@ public partial class ChatPanelView
         _confirmClear.Attach(ref disposables);
         _renamingId.Attach(ref disposables);
         _renameText.Attach(ref disposables);
+        _contextPopupOpen.Attach(ref disposables);
         _revision.Attach(ref disposables);
     }
 
@@ -848,6 +850,7 @@ public partial class ChatPanelView
         ApplyRootSemantics(ctx.Arena, rootNode, role: SemanticsRole.Group, name: _loc["Title"]);
         BindComposer(ctx.Arena, rootNode, ref disposables);
         BindAttachmentDrop(ctx.Arena, rootNode, ref disposables);
+        BindUsageOverlays(ref disposables);
         disposables.Add(new ActionDisposable(RemoveChatGlobalStyles));
         BindStream(ctx.Arena, rootNode, ref disposables);
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);

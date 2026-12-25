@@ -12,9 +12,9 @@
       <div class="ai-usage-header">
         <text class="ai-usage-title">{HeaderTitle}</text>
         @if (ShowPercentBadge) {
-          <ArcBadge Text={PercentBadgeText}
-                    Status={NearCompaction ? ArcStatus.Warning : ArcStatus.Info}
-                    Pill={true} />
+          <div class="ai-usage-badge" class:ai-usage-badge-warn={NearCompaction}>
+            <text class="ai-usage-badge-text" class:ai-usage-badge-text-warn={NearCompaction}>{PercentBadgeText}</text>
+          </div>
         }
       </div>
 
@@ -26,14 +26,29 @@
       </div>
 
       @if (ShowBar) {
-        <ArcContextWindow Title={HeaderTitle}
-                          MaxTokens={MaxTokensInt}
-                          SystemTokens={SystemTokensInt}
-                          HistoryTokens={HistoryTokensInt}
-                          ToolTokens={ToolTokensInt}
-                          ResponseTokens={ResponseTokensInt}
-                          BarWidthPx={268f}
-                          Compact={true} />
+        <div class="ai-usage-bar-layer" class:ai-usage-bar-with-mark={HasCompactMark}>
+          <div class="ai-usage-bar-track">
+            @for (var seg in BarSegments; key: seg.Key) {
+              <div class="ai-usage-bar-seg"
+                   class:ai-usage-seg-filled={seg.HasFill}
+                   class:ai-tone-muted={seg.IsMuted}
+                   class:ai-tone-info={seg.IsInfo}
+                   class:ai-tone-series2={seg.IsSeries2}
+                   class:ai-tone-warning={seg.IsWarning}
+                   class:ai-tone-accent={seg.IsAccent}
+                   class:ai-tone-success={seg.IsSuccess}
+                   class:ai-seg-buffer={seg.IsBuffer}
+                   class:ai-seg-reserve={seg.IsReserve}
+                   style:width={seg.WidthPercent} />
+            }
+          </div>
+          @if (HasCompactMark) {
+            <div class="ai-usage-bar-marks">
+              <div class="ai-usage-bar-mark-spacer" style:width={CompactMarkWidth} />
+              <div class="ai-usage-bar-tick" />
+            </div>
+          }
+        </div>
       }
 
       @if (!string.IsNullOrEmpty(CaptionText)) {
@@ -47,24 +62,62 @@
         <div class="ai-usage-slices">
           @for (var row in SliceRows; key: row.Key) {
             <div class="ai-usage-slice-row">
+              <div class="ai-usage-swatch"
+                   class:ai-tone-muted={row.IsMuted}
+                   class:ai-tone-info={row.IsInfo}
+                   class:ai-tone-series2={row.IsSeries2}
+                   class:ai-tone-warning={row.IsWarning}
+                   class:ai-tone-accent={row.IsAccent} />
               <text class="ai-usage-slice-name">{row.Label}</text>
+              <div class="ai-usage-mini-track">
+                <div class="ai-usage-mini-fill"
+                     class:ai-tone-muted={row.IsMuted}
+                     class:ai-tone-info={row.IsInfo}
+                     class:ai-tone-series2={row.IsSeries2}
+                     class:ai-tone-warning={row.IsWarning}
+                     class:ai-tone-accent={row.IsAccent}
+                     style:width={row.BarWidth} />
+              </div>
               <text class="ai-usage-slice-val">{row.Value}</text>
             </div>
           }
         </div>
-      }
-
-      @if (ShowCacheSection) {
-        <div class="ai-usage-divider" />
-        <div class="ai-usage-header">
-          <text class="ai-usage-sub">{CacheSectionLabel}</text>
-          <text class="ai-usage-sub-val">{CacheHitText}</text>
-        </div>
-        <ArcProgress Value={CacheHitPercent} Status={ArcStatus.Success} Size={ArcControlSize.Small} />
-        <text class="ai-usage-caption">{CacheCaptionText}</text>
+      } @else if (ShowNoBreakdownHint) {
+        <text class="ai-usage-caption">{NoBreakdownText}</text>
       }
 
       <div class="ai-usage-divider" />
+
+      @if (ShowCacheSection) {
+        <div class="ai-usage-cache">
+          <div class="ai-usage-header">
+            <text class="ai-usage-sub">{CacheSectionLabel}</text>
+            <text class="ai-usage-sub-val">{CacheHitText}</text>
+          </div>
+          <div class="ai-usage-cache-track">
+            @for (var seg in CacheSegments; key: seg.Key) {
+              <div class="ai-usage-bar-seg"
+                   class:ai-usage-seg-filled={seg.HasFill}
+                   class:ai-tone-success={seg.IsSuccess}
+                   class:ai-tone-warning={seg.IsWarning}
+                   style:width={seg.WidthPercent} />
+            }
+          </div>
+          <div class="ai-usage-cache-legend">
+            @for (var item in CacheLegendItems; key: item.Key) {
+              <div class="ai-usage-legend-item">
+                <div class="ai-usage-swatch"
+                     class:ai-tone-success={item.IsSuccess}
+                     class:ai-tone-warning={item.IsWarning}
+                     class:ai-tone-track={item.IsTrack} />
+                <text class="ai-usage-legend-text">{item.Text}</text>
+              </div>
+            }
+          </div>
+          <text class="ai-usage-caption">{CacheCaptionText}</text>
+        </div>
+      }
+
       <div class="ai-usage-stats">
         @for (var stat in StatRows; key: stat.Key) {
           <div class="ai-usage-stat">
@@ -86,13 +139,15 @@
   display: flex;
   flex-direction: column;
   width: 300px;
-  padding: {token.Space3};
-  gap: {token.Space2};
+  max-width: 100%;
+  flex-shrink: 0;
+  padding: 12px 14px;
+  gap: 8px;
   background: {token.SurfaceRaised};
   border-width: {token.EdgeWidth};
-  border-color: {token.Border};
-  border-radius: {token.RadiusPanel};
-  box-shadow: {token.ShadowRaised};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSurface};
+  box-shadow: {token.ShadowFloating};
   color: {token.Foreground};
 }
 
@@ -101,7 +156,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: {token.Space2};
+  gap: 8px;
 }
 
 .ai-usage-title {
@@ -110,15 +165,40 @@
   color: {token.Foreground};
 }
 
+.ai-usage-badge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: {token.AccentSubtle};
+  flex-shrink: 0;
+
+  &.ai-usage-badge-warn {
+    background: {token.WarningSubtle};
+  }
+}
+
+.ai-usage-badge-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+
+  &.ai-usage-badge-text-warn {
+    color: {token.Warning};
+  }
+}
+
 .ai-usage-numbers {
   display: flex;
   flex-direction: row;
   align-items: flex-end;
-  gap: {token.Space2};
+  gap: 6px;
 }
 
 .ai-usage-used {
-  font-size: {token.TypeXL};
+  font-size: {token.TypeLG};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
@@ -126,12 +206,94 @@
 .ai-usage-window {
   font-size: {token.TypeSM};
   color: {token.TextMuted};
+  margin-bottom: 1px;
 }
+
+.ai-usage-bar-layer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 8px;
+  width: 100%;
+
+  &.ai-usage-bar-with-mark {
+    height: 14px;
+  }
+}
+
+.ai-usage-bar-track {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.ai-usage-cache-track {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: {token.BorderStrong};
+  overflow: hidden;
+}
+
+.ai-usage-bar-seg {
+  height: 100%;
+  flex-shrink: 1;
+  min-width: 0px;
+  background: transparent;
+
+  &.ai-usage-seg-filled {
+    min-width: 2px;
+  }
+}
+
+.ai-usage-bar-marks {
+  position: absolute;
+  top: 0px;
+  left: 0px;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.ai-usage-bar-mark-spacer {
+  flex-shrink: 0;
+  min-width: 0px;
+}
+
+.ai-usage-bar-tick {
+  width: 2px;
+  height: 100%;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: {token.TextSecondary};
+  flex-shrink: 0;
+}
+
+.ai-tone-muted { background: {token.TextMuted}; }
+.ai-tone-info { background: {token.Info}; }
+.ai-tone-series2 { background: {token.Series2}; }
+.ai-tone-warning { background: {token.Warning}; }
+.ai-tone-accent { background: {token.Accent}; }
+.ai-tone-success { background: {token.Success}; }
+.ai-tone-track { background: {token.BorderStrong}; }
+.ai-seg-buffer { opacity: 0.35; }
+.ai-seg-reserve { opacity: 0.55; }
 
 .ai-usage-caption {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
-  color: {token.TextSecondary};
+  white-space: normal;
+  color: {token.TextMuted};
 
   &.ai-usage-warn {
     color: {token.Warning};
@@ -141,69 +303,137 @@
 .ai-usage-slices {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .ai-usage-slice-row {
   display: flex;
   flex-direction: row;
-  justify-content: space-between;
-  gap: {token.Space2};
+  align-items: center;
+  gap: 8px;
+  min-width: 0px;
+}
+
+.ai-usage-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 .ai-usage-slice-name {
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-usage-mini-track {
+  display: flex;
+  flex-direction: row;
+  width: 64px;
+  height: 4px;
+  border-radius: 2px;
+  background: {token.BorderStrong};
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ai-usage-mini-fill {
+  height: 100%;
+  min-width: 2px;
+  flex-shrink: 0;
 }
 
 .ai-usage-slice-val {
   font-family: monospace;
   font-size: {token.TypeXS};
   color: {token.Foreground};
+  text-align: right;
+  min-width: 34px;
+  flex-shrink: 0;
 }
 
 .ai-usage-divider {
   height: {token.EdgeWidth};
-  background: {token.BorderSubtle};
+  background: {token.Border};
+}
+
+.ai-usage-cache {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .ai-usage-sub {
-  font-size: {token.TypeXS};
+  font-size: {token.TypeSM};
   color: {token.TextSecondary};
 }
 
 .ai-usage-sub-val {
-  font-size: {token.TypeXS};
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+}
+
+.ai-usage-cache-legend {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px;
+  row-gap: 4px;
+}
+
+.ai-usage-legend-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-usage-legend-text {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
 }
 
 .ai-usage-stats {
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
-  gap: {token.Space3};
+  gap: 8px;
 }
 
 .ai-usage-stat {
   display: flex;
   flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
   gap: 1px;
 }
 
 .ai-usage-stat-label {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ai-usage-stat-val {
   font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: nowrap;
 }
 
 .ai-usage-footer {
   font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
   color: {token.TextMuted};
 }
 </style>

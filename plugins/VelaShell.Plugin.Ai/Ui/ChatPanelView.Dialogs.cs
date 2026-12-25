@@ -1,4 +1,5 @@
 using VelaShell.Plugin.Ai.Agent;
+using VelaShell.Plugin.Ai.Chat;
 using VelaShell.Plugin.Ai.Chat.Extensions;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.PluginSdk.Ui;
@@ -205,11 +206,12 @@ public partial class ChatPanelView : ITeamConsoleHost
         _setupPanel.Closed += () => _setupPanel = null;
     }
 
-    public void OpenContextDetailDialog() => _ = OpenContextDetailAsync();
+    public void OpenContextDetailDialog() => ToggleContextPopup();
 
     public async Task OpenContextDetailAsync()
     {
         UsageFigures figures = CurrentUsageFigures();
+        string? fontFamily = MountedArena is { } arena ? ResolveCurrentFontFamily(arena) : null;
         (double w, double h) = WindowFit.Fit(560, 640, this);
         IPluginPanel? panel = null;
         panel = await _context.Ui.ShowPanelAsync(
@@ -223,7 +225,7 @@ public partial class ChatPanelView : ITeamConsoleHost
             },
             () =>
             {
-                var view = new ContextDetailView(_loc, _context.Theme);
+                var view = new ContextDetailView(_loc, _context.Theme, isPopup: false, fontFamily: fontFamily);
                 view.Update(figures);
                 HookEscape(view, () => panel);
                 return view;
@@ -275,16 +277,25 @@ public partial class ChatPanelView : ITeamConsoleHost
             () => new TeamConsoleView(session, this, _context.Theme));
     }
 
-    private UsageFigures CurrentUsageFigures()
+    internal UsageFigures CurrentUsageFigures()
     {
         Conversation c = ActiveConversation;
         ResolvedModel? m = ActiveProvider;
+        int window = m?.MaxInputTokens ?? 0;
+        int maxOutput = m?.MaxTokens ?? 0;
+        long contextTokens = c.Busy && c.Breakdown is { Total: > 0 } b
+            ? Math.Max(c.LastInputTokens, b.Total)
+            : c.LastInputTokens;
         double? cost = m is not null ? EstimateCost(m, c.TotalInputTokens, c.TotalCachedInputTokens, c.TotalOutputTokens) : null;
+        int compactAt = _settings.CompactContext && window > 0
+            ? ContextCompactor.TriggerTokens(window, maxOutput)
+            : 0;
+        string modelLabel = m is null ? "" : $"{m.Provider.Name} · {m.Name}";
         return new UsageFigures(
             Streaming: c.Busy,
-            ContextTokens: c.LastInputTokens,
-            Window: m?.MaxInputTokens ?? 0,
-            WindowWarning: m is null ? "" : _loc.ContextWindowWarning(m.MaxInputTokens, m.Config.DefaultContextWindow),
+            ContextTokens: contextTokens,
+            Window: window,
+            WindowWarning: m is null ? "" : _loc.ContextWindowWarning(window, m.Config.DefaultContextWindow),
             LastInput: c.LastInputTokens,
             LastCacheRead: c.LastCachedInputTokens,
             LastCacheWrite: c.LastCacheWriteTokens,
@@ -295,10 +306,12 @@ public partial class ChatPanelView : ITeamConsoleHost
             TotalCacheWrite: c.TotalCacheWriteTokens,
             Dropped: c.DroppedFromContext,
             Cost: cost,
-            MaxOutput: m?.MaxTokens ?? 0,
+            MaxOutput: maxOutput,
             ReportsCacheWrites: m?.Protocol == ChatProtocol.AnthropicMessages,
             Breakdown: c.Breakdown,
-            Model: m?.Name ?? "");
+            CompactAt: compactAt,
+            CompactionEnabled: _settings.CompactContext,
+            Model: modelLabel);
     }
 
     private void OnProvidersChanged()

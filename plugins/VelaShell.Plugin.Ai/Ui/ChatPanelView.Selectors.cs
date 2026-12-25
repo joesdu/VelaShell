@@ -63,7 +63,17 @@ public partial class ChatPanelView
     private bool CanAdjustReasoning => ActiveProvider?.ReasoningAdjustable == true;
     private string ReasoningTip => T(!CanAdjustReasoning ? "ReasoningUnsupportedTip" : HasReasoningOverride ? "ReasoningOverrideTip" : "ReasoningTip");
     private string AttachTip => T("AttachLocal");
-    private float MeterWidth => ContextPercent * 0.48f;
+    internal float MeterWidth
+    {
+        get
+        {
+            int percent = ContextPercent;
+            return percent <= 0 ? 0f : MathF.Max(2f, MathF.Round(48f * Math.Min(100, percent) / 100f));
+        }
+    }
+
+    internal bool IsMeterWarning => ContextPercent >= 80 && ContextPercent < 95;
+    internal bool IsMeterDanger => ContextPercent >= 95;
     private string ReasoningLabel => ActiveProviderForRequest is { } model ? ReasoningText(model.Reasoning) : "";
     private string ReasoningText(ReasoningLevel level) => _loc[ReasoningKeys[Math.Clamp((int)level, 0, ReasoningKeys.Length - 1)]];
     private bool HasReasoningOverride => ActiveProviderForRequest?.ReasoningOverride is not null;
@@ -192,27 +202,69 @@ public partial class ChatPanelView
         }
     }
 
-    private string TokenFlow
+    internal bool ShowUsageButton
     {
         get
         {
             _ = _revision.Value;
             Conversation c = ActiveConversation;
-            return $"↑{ChatFormatting.Compact(c.TotalInputTokens)} ↓{ChatFormatting.Compact(c.TotalOutputTokens)}";
+            return c.TotalInputTokens > 0 || c.TotalOutputTokens > 0 || c.LastInputTokens > 0
+                || (c.Busy && c.Breakdown is { Total: > 0 });
         }
     }
 
-    private int ContextPercent => new ContextUsage(CurrentUsageFigures()).Percent;
-    private string ContextLabel => ActiveProvider?.MaxInputTokens > 0 ? $"{_loc["CtxShort"]} {ContextPercent}%" : UsageShortText;
-    private string UsageDetailsTip
+    internal bool ShowUsageMeter
+    {
+        get
+        {
+            _ = _revision.Value;
+            UsageFigures f = CurrentUsageFigures();
+            return f.Window > 0 && (f.Streaming || f.ContextTokens > 0);
+        }
+    }
+
+    internal string TokenFlow
     {
         get
         {
             _ = _revision.Value;
             Conversation c = ActiveConversation;
-            string totals = _loc.F("UsageTotalsLine", c.TotalInputTokens, c.TotalOutputTokens);
-            string cache = _loc.F("UsageCacheTotalsLine", c.TotalCachedInputTokens, c.TotalCacheWriteTokens);
-            return $"{totals}\n{cache}\n{_loc["UsageClickForDetail"]}";
+            string estimate = c.Busy ? "~" : "";
+            return $"↑{estimate}{ChatFormatting.Compact(c.TotalInputTokens)} ↓{estimate}{ChatFormatting.Compact(c.TotalOutputTokens)}";
+        }
+    }
+
+    internal int ContextPercent => new ContextUsage(CurrentUsageFigures()).Percent;
+
+    internal string ContextLabel
+    {
+        get
+        {
+            _ = _revision.Value;
+            UsageFigures f = CurrentUsageFigures();
+            var label = new System.Text.StringBuilder();
+            string estimate = f.Streaming ? "~" : "";
+            if (f.Window > 0 && (f.Streaming || f.ContextTokens > 0))
+            {
+                int percent = new ContextUsage(f).Percent;
+                label.Append($"{_loc["CtxShort"]} {estimate}{percent}%");
+            }
+            if (!f.Streaming && f.LastCacheRead > 0 && f.LastInput > 0)
+            {
+                int hit = (int)Math.Min(100, Math.Round(f.LastCacheRead * 100.0 / f.LastInput));
+                if (label.Length > 0) label.Append(" · ");
+                label.Append($"{_loc["CacheShort"]} {hit}%");
+            }
+            return label.Length > 0 ? label.ToString() : UsageShortText;
+        }
+    }
+
+    internal string UsageDetailsTip
+    {
+        get
+        {
+            _ = _revision.Value;
+            return BuildUsagePlainText(CurrentUsageFigures());
         }
     }
 }

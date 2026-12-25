@@ -414,16 +414,28 @@
               </button>
             </ArcDropdownMenu>
           </div>
-          @if (!string.IsNullOrEmpty(UsageShortText)) {
-            <ArcTooltip Text={UsageDetailsTip} Placement={OverlayPlacement.Top}>
-              <button class="ai-chat-plain ai-chat-usage" tabindex="0" onClick={OpenContextDetailDialog}>
-                <text>{TokenFlow}</text>
+          @if (ShowUsageButton) {
+            <button ref={_usageButton}
+                    class="ai-chat-plain ai-chat-usage"
+                    class:ai-chat-active={IsContextPopupOpen}
+                    tabindex="0"
+                    onPointerEnter={HandleUsagePointerEnter}
+                    onPointerMove={HandleUsagePointerMove}
+                    onPointerLeave={HandleUsagePointerLeave}
+                    onClick={HandleUsageClick}>
+              <text class="ai-chat-usage-flow">{TokenFlow}</text>
+              @if (ShowUsageMeter) {
                 <div class="ai-chat-meter">
-                  <div class="ai-chat-meter-fill" style:width={MeterWidth} />
+                  <div class="ai-chat-meter-fill"
+                       class:ai-chat-meter-warn={IsMeterWarning}
+                       class:ai-chat-meter-danger={IsMeterDanger}
+                       style:width={MeterWidth} />
                 </div>
-                <text>{ContextLabel}</text>
-              </button>
-            </ArcTooltip>
+              }
+              @if (!string.IsNullOrEmpty(ContextLabel)) {
+                <text class="ai-chat-usage-label">{ContextLabel}</text>
+              }
+            </button>
           }
         </div>
       </div>
@@ -959,9 +971,52 @@
 .ai-chat-level { max-width: 54px; }
 .ai-chat-workspace { max-width: 200px; }
 .ai-chat-approval-mode { max-width: 114px; }
-.ai-chat-usage { font-size: {token.TypeXS}; padding: 0px; }
-.ai-chat-meter { width: 48px; height: 4px; background: {token.Border}; border-radius: 2px; }
-.ai-chat-meter-fill { height: 4px; background: {token.Accent}; border-radius: 2px; }
+.ai-chat-usage {
+  font-size: {token.TypeXS};
+  padding: 0px 4px;
+  gap: 6px;
+  min-width: 0px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.ai-chat-usage-flow {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-chat-usage-label {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-chat-meter {
+  width: 48px;
+  height: 4px;
+  background: {token.BorderStrong};
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ai-chat-meter-fill {
+  height: 4px;
+  background: {token.Accent};
+  border-radius: 2px;
+
+  &.ai-chat-meter-warn {
+    background: {token.Warning};
+  }
+
+  &.ai-chat-meter-danger {
+    background: {token.Danger};
+  }
+}
 
 .ai-chat-chips {
   display: flex;

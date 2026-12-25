@@ -373,7 +373,7 @@ public static class VelaThemeBridge
             DangerSubtle = tokens.ErrorSurface,
             InfoSubtle = tokens.ShellCyanDim,
             Series1 = tokens.Info,
-            Series2 = tokens.Accent,
+            Series2 = tokens.ShellMagenta,
             Series3 = tokens.StatusConnected,
             Series4 = tokens.Warning,
             FocusRing = tokens.Accent.WithAlpha(0.72f),

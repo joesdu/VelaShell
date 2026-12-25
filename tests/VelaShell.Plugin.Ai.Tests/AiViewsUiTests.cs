@@ -71,17 +71,91 @@ public sealed class AiViewsUiTests
         host.VerifyThemesAndLayout(usage);
         Assert.AreEqual("summary", usage.ToString());
         Assert.IsTrue(usage.ShowCacheSection);
+        Assert.IsTrue(usage.HasCompactMark);
+        Assert.HasCount(5, usage.SliceRows);
+        Assert.HasCount(3, usage.CacheLegendItems);
+        Assert.IsNotEmpty(usage.BarSegments);
+        Assert.IsNotEmpty(usage.CacheSegments);
+        Assert.AreEqual(300f, host.Arena.GetBoxModel(usage.RootNode).BorderBox.Width, 1f);
+        Assert.IsGreaterThan(150f, host.Arena.GetBoxModel(usage.RootNode).BorderBox.Height);
+        NodeId usageBarTrack = Nodes(host.Arena, usage.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-usage-bar-track")));
+        NodeId usageBarTick = Nodes(host.Arena, usage.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-usage-bar-tick")));
+        LayoutRect usageTrackBox = host.Arena.GetBoxModel(usageBarTrack).BorderBox;
+        LayoutRect usageTickBox = host.Arena.GetBoxModel(usageBarTick).BorderBox;
+        Assert.AreEqual(8f, usageTrackBox.Height, 0.5f);
+        Assert.IsGreaterThan(260f, usageTrackBox.Width);
+        Assert.AreEqual(2f, usageTickBox.Width, 0.5f);
+        Assert.AreEqual(14f, usageTickBox.Height, 0.5f);
+        float expectedUsageTickX = usageTrackBox.X + (usageTrackBox.Width * (90_000f / 128_000f));
+        Assert.AreEqual(expectedUsageTickX, usageTickBox.X, 4f, "Compaction tick mark must sit at CompactAt / Window.");
+        List<LayoutRect> usageMiniFills = [.. Nodes(host.Arena, usage.RootNode)
+            .Where(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-usage-mini-fill")))
+            .Select(n => host.Arena.GetBoxModel(n).BorderBox)];
+        Assert.HasCount(5, usageMiniFills);
+        Assert.IsGreaterThan(50f, usageMiniFills.Max(b => b.Width), "Largest slice mini-bar must span the 64px track.");
+        Assert.IsLessThan(usageMiniFills.Max(b => b.Width) - 20f, usageMiniFills.Min(b => b.Width), "Smaller slice mini-bar must scale proportionally.");
+        NodeId cacheTrack = Nodes(host.Arena, usage.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-usage-cache-track")));
+        List<LayoutRect> cacheSegs = [.. Nodes(host.Arena, cacheTrack).Select(n => host.Arena.GetBoxModel(n).BorderBox)];
+        Assert.HasCount(3, cacheSegs);
+        Assert.IsGreaterThan(150f, cacheSegs[0].Width, "Cache read segment (~67%) must span most of the cache track.");
+        Assert.IsGreaterThan(10f, cacheSegs[1].Width, "Cache write segment (~6.7%) must render proportionally.");
+        List<LayoutRect> cacheLegendBoxes = [.. Nodes(host.Arena, usage.RootNode)
+            .Where(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-usage-legend-item")))
+            .Select(n => host.Arena.GetBoxModel(n).BorderBox)];
+        Assert.HasCount(3, cacheLegendBoxes);
+        Assert.IsGreaterThanOrEqualTo(8f, cacheLegendBoxes[1].X - (cacheLegendBoxes[0].X + cacheLegendBoxes[0].Width),
+            "Cache legend items must have horizontal spacing.");
         host.UnmountAndAssertZeroLeaks(usage, baseline);
 
         var detail = new ContextDetailView(loc);
         host.Mount(detail);
         detail.Update(figures);
         host.VerifyThemesAndLayout(detail);
+        Assert.IsTrue(detail.ShowCellGrid);
+        Assert.IsTrue(detail.HasCompactMark);
+        Assert.IsTrue(detail.ShowCacheHit);
+        Assert.HasCount(ContextDetailView.GridRows, detail.CellGridRows);
+        Assert.AreEqual(ContextDetailView.GridCells, detail.CellGridRows.Sum(r => r.Cells.Count));
+        Assert.AreEqual(ContextDetailView.GridCells,
+            Nodes(host.Arena, detail.RootNode).Count(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-cell"))));
+        NodeId ctxBarTrack = Nodes(host.Arena, detail.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-bar-track")));
+        NodeId ctxBarTick = Nodes(host.Arena, detail.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-bar-tick")));
+        LayoutRect ctxTrackBox = host.Arena.GetBoxModel(ctxBarTrack).BorderBox;
+        LayoutRect ctxTickBox = host.Arena.GetBoxModel(ctxBarTick).BorderBox;
+        Assert.AreEqual(10f, ctxTrackBox.Height, 0.5f);
+        Assert.AreEqual(16f, ctxTickBox.Height, 0.5f);
+        Assert.AreEqual(ctxTrackBox.X + (ctxTrackBox.Width * (90_000f / 128_000f)), ctxTickBox.X, 4f,
+            "ContextDetailView compaction tick must sit at CompactAt / Window.");
+        List<LayoutRect> ctxMiniFills = [.. Nodes(host.Arena, detail.RootNode)
+            .Where(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-mini-fill")))
+            .Select(n => host.Arena.GetBoxModel(n).BorderBox)];
+        Assert.IsNotEmpty(ctxMiniFills);
+        Assert.IsGreaterThan(60f, ctxMiniFills.Max(b => b.Width), "Largest expanded item mini-bar must span the 72px track.");
+        NodeId gridNode = Nodes(host.Arena, detail.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-cell-grid")));
+        NodeId legendNode = Nodes(host.Arena, detail.RootNode).Single(n => host.Arena.GetClassAtoms(n).Contains(CssAtomRegistry.Intern("ai-ctx-legend")));
+        LayoutRect gridBox = host.Arena.GetBoxModel(gridNode).BorderBox;
+        LayoutRect legendBox = host.Arena.GetBoxModel(legendNode).BorderBox;
+        Assert.AreEqual(218f, gridBox.Width, 1f);
+        Assert.AreEqual(108f, gridBox.Height, 1f);
+        Assert.IsGreaterThanOrEqualTo(12f, legendBox.X - (gridBox.X + gridBox.Width),
+            "Legend table must sit to the right of the 20x10 cell grid with horizontal gap.");
+        Assert.IsLessThan(4f, MathF.Abs(legendBox.Y - gridBox.Y),
+            "Legend table must top-align beside the 20x10 cell grid.");
+        Assert.IsGreaterThanOrEqualTo(7, detail.LegendRows.Count);
         Assert.IsNotEmpty(detail.InsightRows);
         Assert.Contains("github", detail.ToString());
         detail.ToggleGroup("messages");
         host.Pump();
         host.UnmountAndAssertZeroLeaks(detail, baseline);
+
+        var popupDetail = new ContextDetailView(loc, isPopup: true, popupMaxHeightPx: 420f);
+        host.Mount(popupDetail);
+        popupDetail.Update(figures);
+        host.VerifyThemesAndLayout(popupDetail);
+        LayoutRect popupBox = host.Arena.GetBoxModel(popupDetail.RootNode).BorderBox;
+        Assert.IsGreaterThan(120f, popupBox.Height);
+        Assert.IsLessThanOrEqualTo(460f, popupBox.Height);
+        host.UnmountAndAssertZeroLeaks(popupDetail, baseline);
     });
 
     [TestMethod]
