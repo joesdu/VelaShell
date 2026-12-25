@@ -312,15 +312,9 @@ public class SshTerminalBridge : IAsyncDisposable
             {
                 return;
             }
-            if (field is not null)
-            {
-                field.SessionEnded -= OnZModemSessionEnded;
-            }
+            field?.SessionEnded -= OnZModemSessionEnded;
             field = value;
-            if (field is not null)
-            {
-                field.SessionEnded += OnZModemSessionEnded;
-            }
+            field?.SessionEnded += OnZModemSessionEnded;
         }
     }
 

@@ -177,10 +177,7 @@ public partial class TraceRouteWindow
 
     private void HandleTargetChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.Target = value ?? string.Empty;
-        }
+        _viewModel?.Target = value ?? string.Empty;
     }
 
     private void HandleStartSubmit(string _) => HandleStart();
@@ -191,10 +188,7 @@ public partial class TraceRouteWindow
 
     private void HandleContinuousChanged(bool value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.Continuous = value;
-        }
+        _viewModel?.Continuous = value;
     }
 
     private void HandleAutoRotateChanged(bool value)

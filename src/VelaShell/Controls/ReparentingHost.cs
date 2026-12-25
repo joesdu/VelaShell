@@ -26,7 +26,7 @@ public sealed class ReparentingHost : WowComponent
         get => _targetSig is not null ? _targetSig.Value : _target;
         set
         {
-            if (_targetSig is not null) _targetSig.Value = value;
+            _targetSig?.Value = value;
             _target = value;
         }
     }

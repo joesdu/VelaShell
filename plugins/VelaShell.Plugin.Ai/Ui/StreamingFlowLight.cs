@@ -40,10 +40,7 @@ public sealed class StreamingFlowLight : WowComponent
         get => _activeSignal is not null ? _activeSignal.Value : _active;
         set
         {
-            if (_activeSignal is not null)
-            {
-                _activeSignal.Value = value;
-            }
+            _activeSignal?.Value = value;
             _active = value;
         }
     }
@@ -163,11 +160,8 @@ public sealed class StreamingFlowLight : WowComponent
 
     private void StopAnimation(NodeArena arena, NodeId root)
     {
-        if (_runningController is not null)
-        {
-            _runningController.CancelAnimation(root, FlowKeyframes.Name);
-            _runningController = null;
-        }
+        _runningController?.CancelAnimation(root, FlowKeyframes.Name);
+        _runningController = null;
     }
 
     private static uint HashGradient(ColorRgba rail, ColorRgba accent, ColorRgba info)

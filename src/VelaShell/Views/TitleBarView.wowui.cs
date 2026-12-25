@@ -261,10 +261,7 @@ public partial class TitleBarView
         {
             return;
         }
-        if (_observedController is not null)
-        {
-            _observedController.WindowStateChanged -= OnWindowStateChanged;
-        }
+        _observedController?.WindowStateChanged -= OnWindowStateChanged;
         _observedController = next;
         if (_observedController is not null)
         {

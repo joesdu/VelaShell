@@ -2,6 +2,7 @@ using VelaShell.Plugin.Ai.Chat;
 using VelaShell.Plugin.Ai.Configuration;
 using VelaShell.Plugin.Ai.Ui;
 using VelaShell.PluginSdk.Testing;
+using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Style;
@@ -240,4 +241,69 @@ public sealed partial class ChatPanelViewUiTests
         await panel.DetachAsync();
         host.UnmountAndAssertZeroLeaks(panel);
     });
+
+    [TestMethod]
+    public Task ChatPanelView_FollowsHostFontScaleAndHotReloadsLocale() => WowUiHeadlessHost.RunAsync(async host =>
+    {
+        using var context = new TestPluginContext();
+        int baseline = host.Arena.ActiveCount;
+        var panel = host.Mount(new ChatPanelView(context, new AiSettingsStore(context)), 420, 720);
+        var prose = host.Mount(new ChatProse { Content = "Markdown **body** with `code`" }, 420, 200);
+        host.Pump(420, 720);
+
+        ArcConfigProvider? windowProvider = ArcThemeContext.TryGetCurrent(host.Arena)?.Provider;
+        Assert.IsNotNull(windowProvider, "Expected shared window ArcConfigProvider.");
+
+        NodeId ClassNode(string className) => Nodes(host.Arena, panel.RootNode)
+            .First(id => host.Arena.GetClassAtoms(id).Contains(CssAtomRegistry.Intern(className)));
+
+        NodeId titleNode = ClassNode("ai-chat-empty-title");
+        NodeId sessionNode = ClassNode("ai-chat-session");
+        NodeId exampleNode = ClassNode("ai-chat-example");
+        NodeId placeholderNode = ClassNode("ai-chat-placeholder");
+
+        // 缩小至宿主 10pt 阶梯：TypeXS=8, TypeSM=9, TypeBase=10, TypeLG=12。
+        windowProvider.UpdateTheme(
+            windowProvider.CurrentConfig with { FontSize = 10f },
+            new ArcGlobalTokenPatch { TypeXS = 8f, TypeSM = 9f, TypeBase = 10f, TypeLG = 12f });
+        host.Session.Context.InvalidateTheme();
+        for (int i = 0; i < 3; i++) host.Pump(420, 720);
+
+        Assert.AreEqual(12f, host.Arena.GetVisualStyle(titleNode).FontSize, 0.1f, "欢迎标题应跟随 TypeLG 缩放。");
+        Assert.AreEqual(9f, host.Arena.GetVisualStyle(sessionNode).FontSize, 0.1f, "会话按钮应跟随 TypeSM 缩放。");
+        Assert.AreEqual(8f, host.Arena.GetVisualStyle(exampleNode).FontSize, 0.1f, "示例按钮应跟随 TypeXS 缩放。");
+        Assert.AreEqual(9f, host.Arena.GetVisualStyle(placeholderNode).FontSize, 0.1f, "输入框占位符应跟随 TypeSM 缩放。");
+        Assert.AreEqual(10f, prose.Renderer.Theme.BaseFontSize, 0.1f, "ChatProse Markdown 正文字号应跟随宿主基准字号。");
+
+        // 放大至宿主 16pt 阶梯：TypeXS=14, TypeSM=15, TypeBase=16, TypeLG=18。
+        windowProvider.UpdateTheme(
+            windowProvider.CurrentConfig with { FontSize = 16f },
+            new ArcGlobalTokenPatch { TypeXS = 14f, TypeSM = 15f, TypeBase = 16f, TypeLG = 18f });
+        host.Session.Context.InvalidateTheme();
+        for (int i = 0; i < 3; i++) host.Pump(420, 720);
+
+        Assert.AreEqual(18f, host.Arena.GetVisualStyle(titleNode).FontSize, 0.1f);
+        Assert.AreEqual(15f, host.Arena.GetVisualStyle(sessionNode).FontSize, 0.1f);
+        Assert.AreEqual(14f, host.Arena.GetVisualStyle(exampleNode).FontSize, 0.1f);
+        Assert.AreEqual(15f, host.Arena.GetVisualStyle(placeholderNode).FontSize, 0.1f);
+        Assert.AreEqual(16f, prose.Renderer.Theme.BaseFontSize, 0.1f);
+
+        // 语言热切换：已打开的 ChatPanelView 无需重建即刷新文案。
+        string enTitle = panel.EmptyTitle;
+        string enHistoryTip = panel.HistoryTip;
+        context.HostEvents.RaiseLocaleChanged("zh-Hans");
+        await host.PumpUntilAsync(() => panel.EmptyTitle != enTitle);
+        Assert.AreEqual(new Loc("zh-Hans")["EmptyTitle"], panel.EmptyTitle);
+        Assert.AreEqual(new Loc("zh-Hans")["History"], panel.HistoryTip);
+        Assert.AreNotEqual(enHistoryTip, panel.HistoryTip);
+        Assert.AreEqual(new Loc("zh-Hans")["Starter1"], panel.StarterPromptItems[0].Title);
+        Assert.IsTrue(Nodes(host.Arena, panel.RootNode).Any(n => host.Arena.GetText(n) == new Loc("zh-Hans")["EmptyTitle"]));
+
+        context.HostEvents.RaiseLocaleChanged("en");
+        await host.PumpUntilAsync(() => panel.EmptyTitle == enTitle);
+
+        await panel.DetachAsync();
+        host.UnmountAndAssertZeroLeaks(prose);
+        host.UnmountAndAssertZeroLeaks(panel, baseline);
+    }, 420, 720);
 }

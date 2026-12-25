@@ -146,7 +146,7 @@
 }
 
 .vela-ai-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.Foreground};
 }
 

@@ -61,8 +61,8 @@ public partial class ChatPanelView
     private bool IsBypass { get { _ = _revision.Value; return _settings.Approval == ApprovalMode.Bypass; } }
     private bool IsReadOnlyAuto { get { _ = _revision.Value; return _settings.Approval == ApprovalMode.ReadOnlyAuto; } }
     private bool CanAdjustReasoning => ActiveProvider?.ReasoningAdjustable == true;
-    private string ReasoningTip => _loc[!CanAdjustReasoning ? "ReasoningUnsupportedTip" : HasReasoningOverride ? "ReasoningOverrideTip" : "ReasoningTip"];
-    private string AttachTip => _loc["AttachLocal"];
+    private string ReasoningTip => T(!CanAdjustReasoning ? "ReasoningUnsupportedTip" : HasReasoningOverride ? "ReasoningOverrideTip" : "ReasoningTip");
+    private string AttachTip => T("AttachLocal");
     private float MeterWidth => ContextPercent * 0.48f;
     private string ReasoningLabel => ActiveProviderForRequest is { } model ? ReasoningText(model.Reasoning) : "";
     private string ReasoningText(ReasoningLevel level) => _loc[ReasoningKeys[Math.Clamp((int)level, 0, ReasoningKeys.Length - 1)]];

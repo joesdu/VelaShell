@@ -75,7 +75,7 @@ public class LucideIcon : WowComponent
         get => _dataSig is not null ? _dataSig.Value : _data;
         set
         {
-            if (_dataSig is not null) _dataSig.Value = value;
+            _dataSig?.Value = value;
             _data = value;
         }
     }
@@ -86,7 +86,7 @@ public class LucideIcon : WowComponent
         get => _pathDataSig is not null ? _pathDataSig.Value : _pathData;
         set
         {
-            if (_pathDataSig is not null) _pathDataSig.Value = value;
+            _pathDataSig?.Value = value;
             _pathData = value;
         }
     }
@@ -101,7 +101,7 @@ public class LucideIcon : WowComponent
         get => _iconKeySig is not null ? _iconKeySig.Value : _iconKey;
         set
         {
-            if (_iconKeySig is not null) _iconKeySig.Value = value;
+            _iconKeySig?.Value = value;
             _iconKey = value;
         }
     }
@@ -112,7 +112,7 @@ public class LucideIcon : WowComponent
         get => _lucideDataSig is not null ? _lucideDataSig.Value : _lucideData;
         set
         {
-            if (_lucideDataSig is not null) _lucideDataSig.Value = value;
+            _lucideDataSig?.Value = value;
             _lucideData = value;
         }
     }
@@ -125,7 +125,7 @@ public class LucideIcon : WowComponent
         get => _glyphSig is not null ? _glyphSig.Value : _glyph;
         set
         {
-            if (_glyphSig is not null) _glyphSig.Value = value;
+            _glyphSig?.Value = value;
             _glyph = value;
         }
     }
@@ -136,7 +136,7 @@ public class LucideIcon : WowComponent
         get => _foregroundSig is not null ? _foregroundSig.Value : _foreground;
         set
         {
-            if (_foregroundSig is not null) _foregroundSig.Value = value;
+            _foregroundSig?.Value = value;
             _foreground = value;
         }
     }
@@ -147,7 +147,7 @@ public class LucideIcon : WowComponent
         get => _fillSig is not null ? _fillSig.Value : _fill;
         set
         {
-            if (_fillSig is not null) _fillSig.Value = value;
+            _fillSig?.Value = value;
             _fill = value;
         }
     }
@@ -158,7 +158,7 @@ public class LucideIcon : WowComponent
         get => _viewBoxSizeSig is not null ? _viewBoxSizeSig.Value : _viewBoxSize;
         set
         {
-            if (_viewBoxSizeSig is not null) _viewBoxSizeSig.Value = value;
+            _viewBoxSizeSig?.Value = value;
             _viewBoxSize = value;
         }
     }
@@ -169,7 +169,7 @@ public class LucideIcon : WowComponent
         get => _strokeWidthSig is not null ? _strokeWidthSig.Value : _strokeWidth;
         set
         {
-            if (_strokeWidthSig is not null) _strokeWidthSig.Value = value;
+            _strokeWidthSig?.Value = value;
             _strokeWidth = value;
         }
     }
@@ -180,7 +180,7 @@ public class LucideIcon : WowComponent
         get => _sizeSig is not null ? _sizeSig.Value : _size;
         set
         {
-            if (_sizeSig is not null) _sizeSig.Value = value;
+            _sizeSig?.Value = value;
             _size = value;
         }
     }
@@ -191,7 +191,7 @@ public class LucideIcon : WowComponent
         get => _widthSig is not null ? _widthSig.Value : _width;
         set
         {
-            if (_widthSig is not null) _widthSig.Value = value;
+            _widthSig?.Value = value;
             _width = value;
         }
     }
@@ -202,7 +202,7 @@ public class LucideIcon : WowComponent
         get => _heightSig is not null ? _heightSig.Value : _height;
         set
         {
-            if (_heightSig is not null) _heightSig.Value = value;
+            _heightSig?.Value = value;
             _height = value;
         }
     }
@@ -213,7 +213,7 @@ public class LucideIcon : WowComponent
         get => _classNameSig is not null ? _classNameSig.Value : _className;
         set
         {
-            if (_classNameSig is not null) _classNameSig.Value = value;
+            _classNameSig?.Value = value;
             _className = value;
         }
     }
@@ -224,7 +224,7 @@ public class LucideIcon : WowComponent
         get => _onClickSig is not null ? _onClickSig.Value : _onClick;
         set
         {
-            if (_onClickSig is not null) _onClickSig.Value = value;
+            _onClickSig?.Value = value;
             _onClick = value;
         }
     }

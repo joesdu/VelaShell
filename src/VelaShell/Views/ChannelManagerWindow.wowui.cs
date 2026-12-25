@@ -191,18 +191,12 @@ public partial class ChannelManagerWindow
 
     private void SetFilter(int index)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.FilterIndex = index;
-        }
+        _viewModel?.FilterIndex = index;
     }
 
     private void HandleSearchChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.SearchText = value ?? string.Empty;
-        }
+        _viewModel?.SearchText = value ?? string.Empty;
     }
 
     private void HandleToggleSelection(ChannelManagerRow row) => _viewModel?.ToggleSelection(row);
@@ -252,10 +246,7 @@ public partial class ChannelManagerWindow
             evt.StopPropagation();
             if (_showSearch.Peek())
             {
-                if (_viewModel is not null)
-                {
-                    _viewModel.SearchText = string.Empty;
-                }
+                _viewModel?.SearchText = string.Empty;
                 _showSearch.Value = false;
             }
             else
@@ -375,10 +366,7 @@ public partial class ChannelManagerWindow
                     {
                         vm.Move((SyncInputChannel)(idx - 1));
                     }
-                    if (_moveToSelect is not null)
-                    {
-                        _moveToSelect.Value = 0;
-                    }
+                    _moveToSelect?.Value = 0;
                 }
             };
             MountChild(_moveToSelect, ctx.Arena, _moveToHost);

@@ -139,8 +139,8 @@
   justify-content: space-between;
   &.ai-tp-selected { background: {token.AccentSubtle}; }
 }
-.ai-tp-nav-label { font-size: 12px; color: {token.TextSecondary}; }
-.ai-tp-nav-count { font-size: 12px; color: {token.TextMuted}; }
+.ai-tp-nav-label { font-size: {token.TypeSM}; color: {token.TextSecondary}; }
+.ai-tp-nav-count { font-size: {token.TypeSM}; color: {token.TextMuted}; }
 .ai-tp-selected .ai-tp-nav-label, .ai-tp-selected .ai-tp-nav-count { color: {token.Accent}; }
 
 .ai-tp-main {
@@ -162,11 +162,11 @@
 }
 .ai-tp-header { display: flex; flex-direction: column; }
 .ai-tp-heading { justify-content: space-between; min-height: 21px; }
-.ai-tp-title { height: 21px; font-size: 16px; font-weight: {token.WeightSemibold}; color: {token.Foreground}; }
+.ai-tp-title { min-height: 21px; font-size: {token.TypeLG}; font-weight: {token.WeightSemibold}; color: {token.Foreground}; }
 .ai-tp-desc {
   margin-top: 4px;
   min-height: 36px;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   line-height: 1.5;
   white-space: normal;
   color: {token.TextSecondary};
@@ -179,7 +179,7 @@
   height: 28px;
   flex-shrink: 0;
 }
-.ai-tp-status, .ai-tp-empty { font-size: 11px; color: {token.TextMuted}; white-space: normal; }
+.ai-tp-status, .ai-tp-empty { font-size: {token.TypeXS}; color: {token.TextMuted}; white-space: normal; }
 .ai-tp-empty { margin: 4px 6px; }
 
 .ai-tp-scroll {
@@ -207,8 +207,8 @@
   height: 24px;
   padding: 4px 6px;
 }
-.ai-tp-section-label { font-size: 12px; font-weight: {token.WeightSemibold}; color: {token.Foreground}; }
-.ai-tp-badge { font-size: 11px; border-radius: 8px; padding: 0px 6px; background: {token.SurfaceMuted}; color: {token.TextSecondary}; }
+.ai-tp-section-label { font-size: {token.TypeSM}; font-weight: {token.WeightSemibold}; color: {token.Foreground}; }
+.ai-tp-badge { font-size: {token.TypeXS}; border-radius: 8px; padding: 0px 6px; background: {token.SurfaceMuted}; color: {token.TextSecondary}; }
 .ai-tp-row {
   padding: 6px 8px 6px 6px;
   gap: 10px;
@@ -226,11 +226,11 @@
 }
 .ai-tp-item-title { gap: 6px; overflow: hidden; }
 .ai-tp-name, .ai-tp-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0px; }
-.ai-tp-name { height: 16px; font-size: 12px; font-weight: {token.WeightMedium}; color: {token.Foreground}; }
-.ai-tp-summary, .ai-tp-count, .ai-tp-readonly, .ai-tp-detail { font-size: 11px; color: {token.TextMuted}; }
+.ai-tp-name { min-height: 16px; font-size: {token.TypeSM}; font-weight: {token.WeightMedium}; color: {token.Foreground}; }
+.ai-tp-summary, .ai-tp-count, .ai-tp-readonly, .ai-tp-detail { font-size: {token.TypeXS}; color: {token.TextMuted}; }
 .ai-tp-count { margin-left: 12px; flex-shrink: 0; }
 .ai-tp-count.ai-tp-partial { color: {token.Accent}; }
-.ai-tp-item-name { font-size: 12px; color: {token.Foreground}; min-width: 0px; white-space: nowrap; }
+.ai-tp-item-name { font-size: {token.TypeSM}; color: {token.Foreground}; min-width: 0px; white-space: nowrap; }
 .ai-tp-tool { font-family: "Cascadia Mono", Consolas, monospace; }
 .ai-tp-summary { height: 14px; }
 .ai-tp-detail { white-space: normal; }

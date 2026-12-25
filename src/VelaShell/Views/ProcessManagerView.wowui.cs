@@ -238,9 +238,9 @@ public partial class ProcessManagerView
         }
     }
 
-    private void HandleSearchChanged(string v) { if (_viewModel is not null) _viewModel.SearchText = v ?? string.Empty; }
-    private void HandleShowTreeChanged(bool v) { if (_viewModel is not null) _viewModel.ShowTree = v; }
-    private void HandleShowKernelThreadsChanged(bool v) { if (_viewModel is not null) _viewModel.ShowKernelThreads = v; }
+    private void HandleSearchChanged(string v) { _viewModel?.SearchText = v ?? string.Empty; }
+    private void HandleShowTreeChanged(bool v) { _viewModel?.ShowTree = v; }
+    private void HandleShowKernelThreadsChanged(bool v) { _viewModel?.ShowKernelThreads = v; }
     private void HandleSort(string col) => ExecuteCommand(_viewModel?.SortCommand, col);
     private void HandleRefresh() => ExecuteCommand(_viewModel?.RefreshCommand);
     private void HandleEndTask() => ExecuteCommand(_viewModel?.EndTaskCommand);

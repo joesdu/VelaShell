@@ -143,7 +143,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _valuesSig is not null ? _valuesSig.Value : _values;
         set
         {
-            if (_valuesSig is not null) _valuesSig.Value = value;
+            _valuesSig?.Value = value;
             _values = value;
         }
     }
@@ -154,7 +154,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _modeSig is not null ? _modeSig.Value : _mode;
         set
         {
-            if (_modeSig is not null) _modeSig.Value = value;
+            _modeSig?.Value = value;
             _mode = value;
         }
     }
@@ -165,7 +165,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _historiesSig is not null ? _historiesSig.Value : _histories;
         set
         {
-            if (_historiesSig is not null) _historiesSig.Value = value;
+            _historiesSig?.Value = value;
             _histories = value;
         }
     }
@@ -176,7 +176,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _labelsSig is not null ? _labelsSig.Value : _labels;
         set
         {
-            if (_labelsSig is not null) _labelsSig.Value = value;
+            _labelsSig?.Value = value;
             _labels = value;
         }
     }
@@ -187,7 +187,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _lineColorSig is not null ? _lineColorSig.Value : _lineColor;
         set
         {
-            if (_lineColorSig is not null) _lineColorSig.Value = value;
+            _lineColorSig?.Value = value;
             _lineColor = value;
         }
     }
@@ -198,7 +198,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _areaColorSig is not null ? _areaColorSig.Value : _areaColor;
         set
         {
-            if (_areaColorSig is not null) _areaColorSig.Value = value;
+            _areaColorSig?.Value = value;
             _areaColor = value;
         }
     }
@@ -209,7 +209,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _cellBackgroundSig is not null ? _cellBackgroundSig.Value : _cellBackground;
         set
         {
-            if (_cellBackgroundSig is not null) _cellBackgroundSig.Value = value;
+            _cellBackgroundSig?.Value = value;
             _cellBackground = value;
         }
     }
@@ -220,7 +220,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _labelBackgroundSig is not null ? _labelBackgroundSig.Value : _labelBackground;
         set
         {
-            if (_labelBackgroundSig is not null) _labelBackgroundSig.Value = value;
+            _labelBackgroundSig?.Value = value;
             _labelBackground = value;
         }
     }
@@ -231,7 +231,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _revisionSig is not null ? _revisionSig.Value : _revision;
         set
         {
-            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revisionSig?.Value = value;
             _revision = value;
         }
     }
@@ -242,7 +242,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _columnsSig is not null ? _columnsSig.Value : _columns;
         set
         {
-            if (_columnsSig is not null) _columnsSig.Value = value;
+            _columnsSig?.Value = value;
             _columns = value;
         }
     }
@@ -253,7 +253,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _minCellHeightSig is not null ? _minCellHeightSig.Value : _minCellHeight;
         set
         {
-            if (_minCellHeightSig is not null) _minCellHeightSig.Value = value;
+            _minCellHeightSig?.Value = value;
             _minCellHeight = value;
         }
     }
@@ -264,7 +264,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _maxCellHeightSig is not null ? _maxCellHeightSig.Value : _maxCellHeight;
         set
         {
-            if (_maxCellHeightSig is not null) _maxCellHeightSig.Value = value;
+            _maxCellHeightSig?.Value = value;
             _maxCellHeight = value;
         }
     }
@@ -275,7 +275,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _viewportHeightSig is not null ? _viewportHeightSig.Value : _viewportHeight;
         set
         {
-            if (_viewportHeightSig is not null) _viewportHeightSig.Value = value;
+            _viewportHeightSig?.Value = value;
             _viewportHeight = value;
         }
     }
@@ -286,7 +286,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _minCellWidthSig is not null ? _minCellWidthSig.Value : _minCellWidth;
         set
         {
-            if (_minCellWidthSig is not null) _minCellWidthSig.Value = value;
+            _minCellWidthSig?.Value = value;
             _minCellWidth = value;
         }
     }
@@ -297,7 +297,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _maxCellWidthSig is not null ? _maxCellWidthSig.Value : _maxCellWidth;
         set
         {
-            if (_maxCellWidthSig is not null) _maxCellWidthSig.Value = value;
+            _maxCellWidthSig?.Value = value;
             _maxCellWidth = value;
         }
     }
@@ -308,7 +308,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _cellGapSig is not null ? _cellGapSig.Value : _cellGap;
         set
         {
-            if (_cellGapSig is not null) _cellGapSig.Value = value;
+            _cellGapSig?.Value = value;
             _cellGap = value;
         }
     }
@@ -320,7 +320,7 @@ public sealed class UsageHeatGrid : WowComponent
         set
         {
             string safe = value ?? string.Empty;
-            if (_labelPrefixSig is not null) _labelPrefixSig.Value = safe;
+            _labelPrefixSig?.Value = safe;
             _labelPrefix = safe;
         }
     }
@@ -332,7 +332,7 @@ public sealed class UsageHeatGrid : WowComponent
         set
         {
             bool changed = value != _selectedIndex;
-            if (_selectedIndexSig is not null) _selectedIndexSig.Value = value;
+            _selectedIndexSig?.Value = value;
             _selectedIndex = value;
             if (changed) SelectionChanged?.Invoke(this, value);
         }
@@ -344,7 +344,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _selectionColorSig is not null ? _selectionColorSig.Value : _selectionColor;
         set
         {
-            if (_selectionColorSig is not null) _selectionColorSig.Value = value;
+            _selectionColorSig?.Value = value;
             _selectionColor = value;
         }
     }
@@ -355,7 +355,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _labelColorSig is not null ? _labelColorSig.Value : _labelColor;
         set
         {
-            if (_labelColorSig is not null) _labelColorSig.Value = value;
+            _labelColorSig?.Value = value;
             _labelColor = value;
         }
     }
@@ -366,7 +366,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _level1ColorSig is not null ? _level1ColorSig.Value : _level1Color;
         set
         {
-            if (_level1ColorSig is not null) _level1ColorSig.Value = value;
+            _level1ColorSig?.Value = value;
             _level1Color = value;
         }
     }
@@ -377,7 +377,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _level2ColorSig is not null ? _level2ColorSig.Value : _level2Color;
         set
         {
-            if (_level2ColorSig is not null) _level2ColorSig.Value = value;
+            _level2ColorSig?.Value = value;
             _level2Color = value;
         }
     }
@@ -388,7 +388,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _level3ColorSig is not null ? _level3ColorSig.Value : _level3Color;
         set
         {
-            if (_level3ColorSig is not null) _level3ColorSig.Value = value;
+            _level3ColorSig?.Value = value;
             _level3Color = value;
         }
     }
@@ -399,7 +399,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _level4ColorSig is not null ? _level4ColorSig.Value : _level4Color;
         set
         {
-            if (_level4ColorSig is not null) _level4ColorSig.Value = value;
+            _level4ColorSig?.Value = value;
             _level4Color = value;
         }
     }
@@ -410,7 +410,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _level5ColorSig is not null ? _level5ColorSig.Value : _level5Color;
         set
         {
-            if (_level5ColorSig is not null) _level5ColorSig.Value = value;
+            _level5ColorSig?.Value = value;
             _level5Color = value;
         }
     }
@@ -421,7 +421,7 @@ public sealed class UsageHeatGrid : WowComponent
         get => _fontFamilySig is not null ? _fontFamilySig.Value : _fontFamily;
         set
         {
-            if (_fontFamilySig is not null) _fontFamilySig.Value = value;
+            _fontFamilySig?.Value = value;
             _fontFamily = value;
         }
     }
@@ -433,7 +433,7 @@ public sealed class UsageHeatGrid : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }

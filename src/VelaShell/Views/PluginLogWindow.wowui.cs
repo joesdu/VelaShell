@@ -58,10 +58,7 @@ public partial class PluginLogWindow
             {
                 return;
             }
-            if (_viewModel is not null)
-            {
-                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            }
+            _viewModel?.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = value;
             if (_viewModel is not null)
             {
@@ -383,10 +380,7 @@ public partial class PluginLogWindow
 
     private void HandleClosed()
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        }
+        _viewModel?.PropertyChanged -= OnViewModelPropertyChanged;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) =>

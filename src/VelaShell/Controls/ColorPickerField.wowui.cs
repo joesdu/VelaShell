@@ -500,7 +500,7 @@ public partial class ColorPickerField
         _syncing = true;
         try
         {
-            if (_pad is not null) _pad.Hue = _hueBar.Hue;
+            _pad?.Hue = _hueBar.Hue;
         }
         finally
         {
@@ -563,7 +563,7 @@ public partial class ColorPickerField
         _syncing = true;
         try
         {
-            if (_hueBar is not null) _hueBar.Hue = _hsv.Hue;
+            _hueBar?.Hue = _hsv.Hue;
             if (_pad is not null)
             {
                 _pad.Hue = _hsv.Hue;

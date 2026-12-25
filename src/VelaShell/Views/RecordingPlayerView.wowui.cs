@@ -205,18 +205,12 @@ public partial class RecordingPlayerView
 
     private void HandleSkipIdleChanged(bool value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.SkipIdle = value;
-        }
+        _viewModel?.SkipIdle = value;
     }
 
     private void HandleSeek(double value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.PositionMs = value;
-        }
+        _viewModel?.PositionMs = value;
     }
 
     private void HandleExport() => FireAndForget.Run(async () =>

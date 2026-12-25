@@ -109,7 +109,7 @@ public sealed class ColorSpectrumPad : WowComponent
         set
         {
             double coerced = CoerceHue(value);
-            if (_hueSig is not null) _hueSig.Value = coerced;
+            _hueSig?.Value = coerced;
             _hue = coerced;
         }
     }
@@ -122,7 +122,7 @@ public sealed class ColorSpectrumPad : WowComponent
         {
             double coerced = CoerceUnit(value);
             bool changed = !coerced.Equals(_saturation);
-            if (_saturationSig is not null) _saturationSig.Value = coerced;
+            _saturationSig?.Value = coerced;
             _saturation = coerced;
             if (changed) ValueChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -136,7 +136,7 @@ public sealed class ColorSpectrumPad : WowComponent
         {
             double coerced = CoerceUnit(value);
             bool changed = !coerced.Equals(_value);
-            if (_valueSig is not null) _valueSig.Value = coerced;
+            _valueSig?.Value = coerced;
             _value = coerced;
             if (changed) ValueChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -148,7 +148,7 @@ public sealed class ColorSpectrumPad : WowComponent
         get => _borderColorSig is not null ? _borderColorSig.Value : _borderColor;
         set
         {
-            if (_borderColorSig is not null) _borderColorSig.Value = value;
+            _borderColorSig?.Value = value;
             _borderColor = value;
         }
     }
@@ -159,7 +159,7 @@ public sealed class ColorSpectrumPad : WowComponent
         get => _focusColorSig is not null ? _focusColorSig.Value : _focusColor;
         set
         {
-            if (_focusColorSig is not null) _focusColorSig.Value = value;
+            _focusColorSig?.Value = value;
             _focusColor = value;
         }
     }
@@ -171,7 +171,7 @@ public sealed class ColorSpectrumPad : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value >= 0d ? value : 0d;
-            if (_cornerRadiusSig is not null) _cornerRadiusSig.Value = safe;
+            _cornerRadiusSig?.Value = safe;
             _cornerRadius = safe;
         }
     }
@@ -183,7 +183,7 @@ public sealed class ColorSpectrumPad : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }
@@ -195,7 +195,7 @@ public sealed class ColorSpectrumPad : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }
@@ -206,7 +206,7 @@ public sealed class ColorSpectrumPad : WowComponent
         get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
         set
         {
-            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipelineSig?.Value = value;
             _pipeline = value;
         }
     }
@@ -549,10 +549,7 @@ public sealed class ColorSpectrumPad : WowComponent
     private void SetFocused(bool focused)
     {
         _focused = focused;
-        if (_focusedSig is not null)
-        {
-            _focusedSig.Value = focused;
-        }
+        _focusedSig?.Value = focused;
     }
 
     private static void ConfigureOverlay(NodeArena arena, NodeId node)

@@ -119,15 +119,9 @@ public partial class LockScreenView
             BindForm(next?.LockScreen);
             return;
         }
-        if (_observedHost is not null)
-        {
-            _observedHost.PropertyChanged -= OnHostPropertyChanged;
-        }
+        _observedHost?.PropertyChanged -= OnHostPropertyChanged;
         _observedHost = next;
-        if (_observedHost is not null)
-        {
-            _observedHost.PropertyChanged += OnHostPropertyChanged;
-        }
+        _observedHost?.PropertyChanged += OnHostPropertyChanged;
         BindForm(_observedHost?.LockScreen);
         BumpRevision();
     }
@@ -152,10 +146,7 @@ public partial class LockScreenView
         {
             return;
         }
-        if (_observedForm is not null)
-        {
-            _observedForm.PropertyChanged -= OnFormPropertyChanged;
-        }
+        _observedForm?.PropertyChanged -= OnFormPropertyChanged;
         _observedForm = next;
         ClearBuffers();
         if (_observedForm is not null)

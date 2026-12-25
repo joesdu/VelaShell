@@ -43,6 +43,9 @@ internal static class PluginThemeTokens
         AddNumber(tokens, "VelaFontSizeXS", state.FontSize11);
         AddNumber(tokens, "VelaFontSizeSM", state.FontSize12);
         AddNumber(tokens, "VelaFontSizeBase", state.FontSize13);
+        AddNumber(tokens, "VelaFontSizeLG", state.FontSize15);
+        AddNumber(tokens, "VelaFontSizeXL", state.FontSize18);
+        AddNumber(tokens, "VelaFontSize2XL", state.FontSize20);
 
         // 可移植字体回退链（剥离历史内嵌集合前缀）
         string uiFont = PortableFontFallback(state.UiFontFamily.Peek());

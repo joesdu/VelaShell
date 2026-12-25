@@ -35,10 +35,7 @@ public sealed partial class PluginHostShellWindow
     {
         ArgumentNullException.ThrowIfNull(controller);
         WindowController = controller;
-        if (_arcWindow is not null)
-        {
-            _arcWindow.WindowController = controller;
-        }
+        _arcWindow?.WindowController = controller;
     }
 
     private bool HasCustomIcon => Icon is { PathData: { Length: > 0 } path } && !string.IsNullOrWhiteSpace(path);

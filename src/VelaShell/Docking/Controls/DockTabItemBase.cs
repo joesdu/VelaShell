@@ -544,16 +544,10 @@ public abstract class DockTabItemBase : ArcComponentBase
 
     private void DetachGroupSubscriptions()
     {
-        if (_hookedGroup is not null)
-        {
-            _hookedGroup.PropertyChanged -= OnGroupPropertyChanged;
-            _hookedGroup = null;
-        }
-        if (_hookedWorkspace is not null)
-        {
-            _hookedWorkspace.RenameRequested -= OnWorkspaceRenameRequested;
-            _hookedWorkspace = null;
-        }
+        _hookedGroup?.PropertyChanged -= OnGroupPropertyChanged;
+        _hookedGroup = null;
+        _hookedWorkspace?.RenameRequested -= OnWorkspaceRenameRequested;
+        _hookedWorkspace = null;
     }
 
     private void OnDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpModelRevision();

@@ -25,8 +25,8 @@ public sealed class DockDropOverlay : WowComponent
     {
         _region = region;
         _insertion = null;
-        if (_regionSig is not null) _regionSig.Value = region;
-        if (_insertionSig is not null) _insertionSig.Value = null;
+        _regionSig?.Value = region;
+        _insertionSig?.Value = null;
     }
 
     /// <summary>显示标签插入位置线（工作区局部坐标系）。</summary>
@@ -34,8 +34,8 @@ public sealed class DockDropOverlay : WowComponent
     {
         _insertion = line;
         _region = null;
-        if (_insertionSig is not null) _insertionSig.Value = line;
-        if (_regionSig is not null) _regionSig.Value = null;
+        _insertionSig?.Value = line;
+        _regionSig?.Value = null;
     }
 
     /// <summary>清除当前高亮与插入线。</summary>
@@ -43,8 +43,8 @@ public sealed class DockDropOverlay : WowComponent
     {
         _region = null;
         _insertion = null;
-        if (_regionSig is not null) _regionSig.Value = null;
-        if (_insertionSig is not null) _insertionSig.Value = null;
+        _regionSig?.Value = null;
+        _insertionSig?.Value = null;
     }
 
     /// <inheritdoc />

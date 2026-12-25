@@ -33,7 +33,7 @@ public sealed class DockTabPanel : WowComponent
         get => _orientationSig is not null ? _orientationSig.Value : _orientation;
         set
         {
-            if (_orientationSig is not null) _orientationSig.Value = value;
+            _orientationSig?.Value = value;
             _orientation = value;
         }
     }
@@ -44,7 +44,7 @@ public sealed class DockTabPanel : WowComponent
         get => _multiRowSig is not null ? _multiRowSig.Value : _multiRow;
         set
         {
-            if (_multiRowSig is not null) _multiRowSig.Value = value;
+            _multiRowSig?.Value = value;
             _multiRow = value;
         }
     }
@@ -56,7 +56,7 @@ public sealed class DockTabPanel : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : VelaShellDesignTokens.TabMinWidth;
-            if (_minTabWidthSig is not null) _minTabWidthSig.Value = safe;
+            _minTabWidthSig?.Value = safe;
             _minTabWidth = safe;
         }
     }
@@ -68,7 +68,7 @@ public sealed class DockTabPanel : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value >= 0d ? value : VelaShellDesignTokens.TabStripRowHeight;
-            if (_minRowHeightSig is not null) _minRowHeightSig.Value = safe;
+            _minRowHeightSig?.Value = safe;
             _minRowHeight = safe;
         }
     }

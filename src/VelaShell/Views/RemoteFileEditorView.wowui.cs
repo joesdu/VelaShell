@@ -114,10 +114,7 @@ public partial class RemoteFileEditorView
         _sessionEncoding = sessionEncoding;
 
         _themeService = VelaUiHost.Services?.GetService<IThemeService>();
-        if (_themeService is not null)
-        {
-            _themeService.EffectiveThemeChanged += OnEffectiveThemeChanged;
-        }
+        _themeService?.EffectiveThemeChanged += OnEffectiveThemeChanged;
 
         _ = LoadFileAsync();
     }
@@ -680,10 +677,7 @@ public partial class RemoteFileEditorView
         }
         _cleanedUp = true;
         AttachSessionHooks(null);
-        if (_themeService is not null)
-        {
-            _themeService.EffectiveThemeChanged -= OnEffectiveThemeChanged;
-        }
+        _themeService?.EffectiveThemeChanged -= OnEffectiveThemeChanged;
         try
         {
             string? dir = Path.GetDirectoryName(_localPath);
@@ -705,14 +699,8 @@ public partial class RemoteFileEditorView
 
     private void SyncSelectors()
     {
-        if (_encodingSelect is not null)
-        {
-            _encodingSelect.Value = _encodingId.Peek();
-        }
-        if (_eolSelect is not null)
-        {
-            _eolSelect.Value = _lineEnding.Peek();
-        }
+        _encodingSelect?.Value = _encodingId.Peek();
+        _eolSelect?.Value = _lineEnding.Peek();
     }
 
     private static string EncodingToId(Encoding enc)

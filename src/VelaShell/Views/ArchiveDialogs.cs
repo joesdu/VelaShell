@@ -229,8 +229,8 @@ internal static class ArchiveDialogs
         {
             PasswordText = string.Empty;
             ConfirmPasswordText = string.Empty;
-            if (_passwordField is not null) _passwordField.Value = string.Empty;
-            if (_confirmField is not null) _confirmField.Value = string.Empty;
+            _passwordField?.Value = string.Empty;
+            _confirmField?.Value = string.Empty;
         }
 
         protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -356,10 +356,7 @@ internal static class ArchiveDialogs
                 string? problem = PasswordProblem(PasswordText, ConfirmPasswordText, prompt.Remote);
                 valid &= problem is null;
             }
-            if (_confirm is not null)
-            {
-                _confirm.IsEnabled = valid;
-            }
+            _confirm?.IsEnabled = valid;
         }
 
         protected override void RegisterOwnStyleSheet(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ArcConfigProvider? config)
@@ -414,7 +411,7 @@ internal static class ArchiveDialogs
         public void ClearSecrets()
         {
             PasswordText = string.Empty;
-            if (_passwordField is not null) _passwordField.Value = string.Empty;
+            _passwordField?.Value = string.Empty;
         }
 
         protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -469,10 +466,7 @@ internal static class ArchiveDialogs
         private void Validate()
         {
             bool asciiProblem = prompt.Remote && PasswordText.Length > 0 && !ArchiveEncryption.IsRemotePassable(PasswordText);
-            if (_confirm is not null)
-            {
-                _confirm.IsEnabled = PasswordText.Length > 0 && !asciiProblem;
-            }
+            _confirm?.IsEnabled = PasswordText.Length > 0 && !asciiProblem;
         }
 
         protected override void RegisterOwnStyleSheet(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ArcConfigProvider? config)

@@ -186,6 +186,8 @@ public partial class PluginPanelWindow
 
     private string TitleText => _title.Value;
     private string SubtitleText => _subtitle.Value;
+    private string UiFontFamily => (MountedArena is { } arena && Controls.Themes.VelaThemeState.TryGet(arena) is { } state
+        ? state : VelaUiHost.ThemeState).UiFontFamily.Value;
     private static ColorRgba MutedColor => VelaUiHost.ThemeState.Tokens.Value.TextSecondary;
 
     private string IconPathData

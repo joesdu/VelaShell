@@ -10,7 +10,7 @@
 
 @component PluginPanelWindow() {
   return (
-    <div ref={_rootNode} class="vela-pp-root" tabindex="0" onKeyDown={HandleKeyDown}>
+    <div ref={_rootNode} class="vela-pp-root" style:font-family={UiFontFamily} tabindex="0" onKeyDown={HandleKeyDown}>
       <SecondaryTitleBar ref={_titleBar}
                          Title={TitleText}
                          Subtitle={SubtitleText}

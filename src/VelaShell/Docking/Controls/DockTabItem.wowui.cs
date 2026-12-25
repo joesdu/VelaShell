@@ -126,11 +126,8 @@ public partial class DockTabItem
     private void DetachTerminal()
     {
         DismissMonitor();
-        if (_observedTerminal is not null)
-        {
-            _observedTerminal.PropertyChanged -= OnTerminalPropertyChanged;
-            _observedTerminal = null;
-        }
+        _observedTerminal?.PropertyChanged -= OnTerminalPropertyChanged;
+        _observedTerminal = null;
     }
 
     private void OnTerminalPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpModelRevision();

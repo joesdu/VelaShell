@@ -156,10 +156,7 @@ public static class SudoPromptDialog
         public void ClearPassword()
         {
             PasswordValue = string.Empty;
-            if (_passwordField is not null)
-            {
-                _passwordField.Value = string.Empty;
-            }
+            _passwordField?.Value = string.Empty;
         }
 
         protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)

@@ -213,34 +213,22 @@ public partial class RemoteSearchWindow
 
     private void HandleRootChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.Root = value ?? string.Empty;
-        }
+        _viewModel?.Root = value ?? string.Empty;
     }
 
     private void HandleNameChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.NamePattern = value;
-        }
+        _viewModel?.NamePattern = value;
     }
 
     private void HandleContentChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.ContentText = value;
-        }
+        _viewModel?.ContentText = value;
     }
 
     private void HandleIgnoreCaseChanged(bool value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.IgnoreCase = value;
-        }
+        _viewModel?.IgnoreCase = value;
     }
 
     private void HandleSubmitSearch(string _)

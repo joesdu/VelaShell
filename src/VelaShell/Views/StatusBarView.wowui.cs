@@ -181,9 +181,9 @@ public partial class StatusBarView
 
     private void BindMonitorCommand(ICommand? command)
     {
-        if (_monitorCommand is not null) _monitorCommand.CanExecuteChanged -= OnMonitorCanExecuteChanged;
+        _monitorCommand?.CanExecuteChanged -= OnMonitorCanExecuteChanged;
         _monitorCommand = command;
-        if (command is not null) command.CanExecuteChanged += OnMonitorCanExecuteChanged;
+        command?.CanExecuteChanged += OnMonitorCanExecuteChanged;
     }
 
     private void OnMonitorCanExecuteChanged(object? sender, EventArgs e) => BumpRevision();

@@ -158,6 +158,7 @@ public partial class MainWindow
     internal IWindowChromeController? WindowController => _session?.Window ?? VelaUiHost.MainSession?.Window;
 
     internal string BackgroundImagePath => _imagePath.Value;
+    internal static string UiFontFamily => VelaUiHost.ThemeState.UiFontFamily.Value;
     internal bool HasBackgroundScrim => BackgroundImagePath.Length != 0;
     internal float BackgroundImageOpacity => _imageOpacity.Value;
     internal float ScrimOpacity => _scrimOpacity.Value;
@@ -400,10 +401,7 @@ public partial class MainWindow
             {
                 VelaUiDispatcher.Post(() =>
                 {
-                    if (_dockHost is not null)
-                    {
-                        _dockHost.NewTabToolTip = tip;
-                    }
+                    _dockHost?.NewTabToolTip = tip;
                 });
             }
         }
@@ -683,6 +681,7 @@ public partial class MainWindow
             ? VelaShell.Controls.Themes.VelaEmbeddedFonts.DefaultUiMonoFontStack
             : family;
         VelaUiHost.ThemeState.ApplyFontSettings(fontSize, family, mono);
+        VelaUiHost.InvalidateAllOpenWindowsTheme();
     }
 
     private void ApplyBackgroundAppearance(AppearanceOptions a)
@@ -1099,15 +1098,9 @@ public partial class MainWindow
         {
             return;
         }
-        if (_tabRenameHooked is not null)
-        {
-            _tabRenameHooked.IsRenamingTabChanged -= OnTabRenameEditingChanged;
-        }
+        _tabRenameHooked?.IsRenamingTabChanged -= OnTabRenameEditingChanged;
         _tabRenameHooked = next;
-        if (_tabRenameHooked is not null)
-        {
-            _tabRenameHooked.IsRenamingTabChanged += OnTabRenameEditingChanged;
-        }
+        _tabRenameHooked?.IsRenamingTabChanged += OnTabRenameEditingChanged;
     }
 
     private void OnTabRenameEditingChanged(bool _) { }

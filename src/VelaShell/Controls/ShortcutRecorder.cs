@@ -44,7 +44,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         get => _promptSig is not null ? _promptSig.Value : _prompt;
         set
         {
-            if (_promptSig is not null) _promptSig.Value = value;
+            _promptSig?.Value = value;
             _prompt = value;
         }
     }
@@ -55,7 +55,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            if (_valueSig is not null) _valueSig.Value = value;
+            _valueSig?.Value = value;
             _value = value;
         }
     }
@@ -66,7 +66,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         get => _isRecordingSig is not null ? _isRecordingSig.Value : _isRecording;
         set
         {
-            if (_isRecordingSig is not null) _isRecordingSig.Value = value;
+            _isRecordingSig?.Value = value;
             _isRecording = value;
             if (!value)
             {
@@ -82,7 +82,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         set
         {
             bool becameVisible = value && !_isVisible;
-            if (_isVisibleSig is not null) _isVisibleSig.Value = value;
+            _isVisibleSig?.Value = value;
             _isVisible = value;
             if (becameVisible)
             {
@@ -99,7 +99,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         get => _classNameSig is not null ? _classNameSig.Value : _className;
         set
         {
-            if (_classNameSig is not null) _classNameSig.Value = value;
+            _classNameSig?.Value = value;
             _className = value;
         }
     }
@@ -372,10 +372,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
     private void SetHeldModifiers(KeyModifiers modifiers)
     {
         _heldModifiers = modifiers;
-        if (_heldModifiersSig is not null)
-        {
-            _heldModifiersSig.Value = modifiers;
-        }
+        _heldModifiersSig?.Value = modifiers;
     }
 
     private void FocusSelfDeferred()

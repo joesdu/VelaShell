@@ -1,13 +1,12 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VelaShell.Controls.Themes;
 using VelaShell.Core.Logging;
-using Microsoft.Extensions.Logging;
 using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Hosting;
 using WowUI.Platform.Abstractions;
-using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
 
 namespace VelaShell.Services;
@@ -306,9 +305,9 @@ public static class VelaUiHost
         _services = services;
         _desktop = desktop;
         _mainSession = mainSession;
-        if (_windows is not null) _windows.WindowOpened -= VelaPopupStyles.Attach;
+        _windows?.WindowOpened -= VelaPopupStyles.Attach;
         _windows = desktop is { IsRunning: true } ? desktop.Windows : _windows;
-        if (_windows is not null) _windows.WindowOpened += VelaPopupStyles.Attach;
+        _windows?.WindowOpened += VelaPopupStyles.Attach;
         _arcConfig = arcConfig;
         _themeState = themeState ?? _themeState ?? DefaultThemeState;
         if (mainSession is not null)
@@ -316,6 +315,28 @@ public static class VelaUiHost
             VelaUiDispatcher.Attach(mainSession.Dispatcher);
             VelaThemeState.Attach(mainSession.Arena, ThemeState);
             VelaPopupStyles.Attach(mainSession);
+        }
+    }
+
+    /// <summary>使主窗口与全部已打开次级窗口的主题缓存失效并请求重绘（覆盖仅 GlobalPatch/字号阶梯变化的场景）。</summary>
+    public static void InvalidateAllOpenWindowsTheme()
+    {
+        WowUIDesktopSession? main = _mainSession;
+        if (main is { IsClosed: false })
+        {
+            main.Context.InvalidateTheme();
+        }
+        if (Windows is { } windows)
+        {
+            IReadOnlyList<WowUIDesktopSession> open = windows.OpenWindows;
+            for (int i = 0; i < open.Count; i++)
+            {
+                WowUIDesktopSession session = open[i];
+                if (!session.IsClosed && !ReferenceEquals(session, main))
+                {
+                    session.Context.InvalidateTheme();
+                }
+            }
         }
     }
 
@@ -331,7 +352,7 @@ public static class VelaUiHost
     {
         _mainSession = null;
         _desktop = null;
-        if (_windows is not null) _windows.WindowOpened -= VelaPopupStyles.Attach;
+        _windows?.WindowOpened -= VelaPopupStyles.Attach;
         _windows = null;
         _mainViewModel = null;
         _services = null;

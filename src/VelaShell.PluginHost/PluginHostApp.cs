@@ -314,10 +314,12 @@ internal static class PluginHostApp
 
         try
         {
-            ArcThemeConfig baseConfig = isDark ? ArcThemeConfig.DarkDefault : ArcThemeConfig.LightDefault;
-            ArcThemeConfig nextConfig = accentSeed.HasValue
-                ? baseConfig with { CustomAccentSeed = accentSeed.Value }
-                : baseConfig;
+            ArcThemeConfig baseConfig = isDark ? ArcThemeConfig.DarkCompact : ArcThemeConfig.LightCompact;
+            ArcThemeConfig nextConfig = baseConfig with
+            {
+                CustomAccentSeed = accentSeed ?? baseConfig.CustomAccentSeed,
+                FontSize = patch.TypeBase.HasValue ? patch.TypeBase.Value : baseConfig.FontSize,
+            };
 
             provider.UpdateTheme(nextConfig, patch);
 

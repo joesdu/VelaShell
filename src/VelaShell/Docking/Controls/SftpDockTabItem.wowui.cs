@@ -83,11 +83,8 @@ public partial class SftpDockTabItem
 
     private void DetachContent()
     {
-        if (_observedContent is not null)
-        {
-            _observedContent.PropertyChanged -= OnContentPropertyChanged;
-            _observedContent = null;
-        }
+        _observedContent?.PropertyChanged -= OnContentPropertyChanged;
+        _observedContent = null;
     }
 
     private void OnContentPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpModelRevision();

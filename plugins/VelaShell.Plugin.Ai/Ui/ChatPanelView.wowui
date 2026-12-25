@@ -489,7 +489,7 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 4px;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.Foreground};
   &:hover { border-color: {token.BorderStrong}; }
 }
@@ -611,7 +611,7 @@
 }
 
 .ai-chat-empty-title {
-  font-size: 15px;
+  font-size: {token.TypeLG};
   font-weight: 600;
   color: {token.Foreground};
 }
@@ -621,7 +621,7 @@
   white-space: normal;
   text-align: center;
   line-height: 1.5;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextSecondary};
 }
 
@@ -632,7 +632,7 @@
   height: 28px;
   padding: 0px 14px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: 600;
   background: {token.AccentSubtle};
   color: {token.Accent};
@@ -640,7 +640,7 @@
 }
 
 .ai-chat-examples, .ai-chat-group {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   margin-top: 8px;
   color: {token.TextSecondary};
 }
@@ -657,7 +657,7 @@
   border-color: {token.Border};
   background: {token.SurfaceRaised};
   color: {token.TextSecondary};
-  font-size: 11px;
+  font-size: {token.TypeXS};
   &:hover { background: {token.SurfaceMuted}; border-color: {token.Accent}; }
 }
 
@@ -692,7 +692,7 @@
   }
 }
 
-.ai-chat-user-text { white-space: pre-wrap; font-size: 13px; color: {token.Foreground}; }
+.ai-chat-user-text { white-space: pre-wrap; font-size: {token.TypeBase}; color: {token.Foreground}; }
 .ai-chat-phase-state {
   display: flex;
   flex-direction: row;
@@ -709,7 +709,7 @@
   animation: ai-chat-phase-pulse 1000ms ease-in-out infinite;
 }
 
-.ai-chat-phase { font-size: 11px; color: {token.Accent}; }
+.ai-chat-phase { font-size: {token.TypeXS}; color: {token.Accent}; }
 
 .ai-chat-msg-foot, .ai-chat-msg-head {
   display: flex;
@@ -913,7 +913,7 @@
   top: 8px;
   left: 12px;
   right: 12px;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   line-height: 1.25;
   white-space: normal;
   color: {token.TextMuted};
@@ -940,7 +940,7 @@
   height: 22px;
   padding: 0px 4px;
   gap: 4px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   border-radius: 3px;
   background: transparent;
   color: {token.TextSecondary};
@@ -959,7 +959,7 @@
 .ai-chat-level { max-width: 54px; }
 .ai-chat-workspace { max-width: 200px; }
 .ai-chat-approval-mode { max-width: 114px; }
-.ai-chat-usage { font-size: 11px; padding: 0px; }
+.ai-chat-usage { font-size: {token.TypeXS}; padding: 0px; }
 .ai-chat-meter { width: 48px; height: 4px; background: {token.Border}; border-radius: 2px; }
 .ai-chat-meter-fill { height: 4px; background: {token.Accent}; border-radius: 2px; }
 

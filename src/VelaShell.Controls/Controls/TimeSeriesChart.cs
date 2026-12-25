@@ -78,7 +78,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _seriesSig is not null ? _seriesSig.Value : _series;
         set
         {
-            if (_seriesSig is not null) _seriesSig.Value = value;
+            _seriesSig?.Value = value;
             _series = value;
         }
     }
@@ -89,7 +89,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _capacitySig is not null ? _capacitySig.Value : _capacity;
         set
         {
-            if (_capacitySig is not null) _capacitySig.Value = value;
+            _capacitySig?.Value = value;
             _capacity = value;
         }
     }
@@ -100,7 +100,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _maximumSig is not null ? _maximumSig.Value : _maximum;
         set
         {
-            if (_maximumSig is not null) _maximumSig.Value = value;
+            _maximumSig?.Value = value;
             _maximum = value;
         }
     }
@@ -111,7 +111,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _gridRowsSig is not null ? _gridRowsSig.Value : _gridRows;
         set
         {
-            if (_gridRowsSig is not null) _gridRowsSig.Value = value;
+            _gridRowsSig?.Value = value;
             _gridRows = value;
         }
     }
@@ -122,7 +122,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _gridColumnsSig is not null ? _gridColumnsSig.Value : _gridColumns;
         set
         {
-            if (_gridColumnsSig is not null) _gridColumnsSig.Value = value;
+            _gridColumnsSig?.Value = value;
             _gridColumns = value;
         }
     }
@@ -133,7 +133,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _gridColorSig is not null ? _gridColorSig.Value : _gridColor;
         set
         {
-            if (_gridColorSig is not null) _gridColorSig.Value = value;
+            _gridColorSig?.Value = value;
             _gridColor = value;
         }
     }
@@ -144,7 +144,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _mirroredSig is not null ? _mirroredSig.Value : _mirrored;
         set
         {
-            if (_mirroredSig is not null) _mirroredSig.Value = value;
+            _mirroredSig?.Value = value;
             _mirrored = value;
         }
     }
@@ -155,7 +155,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _midlineColorSig is not null ? _midlineColorSig.Value : _midlineColor;
         set
         {
-            if (_midlineColorSig is not null) _midlineColorSig.Value = value;
+            _midlineColorSig?.Value = value;
             _midlineColor = value;
         }
     }
@@ -166,7 +166,7 @@ public sealed class TimeSeriesChart : WowComponent
         get => _revisionSig is not null ? _revisionSig.Value : _revision;
         set
         {
-            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revisionSig?.Value = value;
             _revision = value;
         }
     }
@@ -178,7 +178,7 @@ public sealed class TimeSeriesChart : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }
@@ -190,7 +190,7 @@ public sealed class TimeSeriesChart : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }

@@ -144,8 +144,11 @@ public partial class ChatPanelView
     private readonly List<ChatSessionSummary> _historySessions = [];
     private readonly Task _initTask;
     private readonly Action<SessionInfo> _sessionHandler;
+    private readonly Action<string> _localeHandler;
     private int _historyListVersion;
     private IDisposable? _themeSub;
+    private ResolvedStyleSheet? _chatGlobalSheet;
+    private NodeArena? _chatGlobalSheetArena;
 
     private AiSettings _settings = new();
     private List<ResolvedModel> _providers = [];
@@ -178,10 +181,23 @@ public partial class ChatPanelView
         _mcp = new McpManager(context);
 
         _sessionHandler = session => UiThreadDispatcher.Post(() => { _ = RefreshSessionsAsync(); });
+        _localeHandler = locale => UiThreadDispatcher.Post(() =>
+        {
+            if (_detached) return;
+            _loc.Switch(locale);
+            NotifyUiChanged();
+        });
         context.Events.SessionConnected += _sessionHandler;
         context.Events.SessionDisconnected += _sessionHandler;
+        context.Events.LocaleChanged += _localeHandler;
 
         _initTask = InitAsync();
+    }
+
+    private string T(string key)
+    {
+        _ = _revision.Value;
+        return _loc[key];
     }
 
     public AiSettings Settings => _settings;
@@ -196,30 +212,30 @@ public partial class ChatPanelView
         get { _ = _revision.Value; return ActiveConversation.Status; }
     }
     public string HistorySearchText => _historySearch.Value;
-    public string HistorySearchPlaceholder => _loc["SearchHistory"];
-    public string ClearHistoryLabel => _loc[_confirmClear.Value ? "ConfirmClear" : "ClearHistory"];
-    public string EmptyHistoryText => _loc["NoHistory"];
-    public string InputPlaceholder => _loc[IsBusy ? "InputPlaceholderBusy" : "InputPlaceholder"];
-    public string SendTip => _loc[IsBusy ? "Stop" : "Send"];
-    public string InterjectedLabel => _loc["Interjected"];
-    public string RemoveAttachmentTip => _loc["RemoveAttachment"];
-    public string EmptyTitle => _loc[NeedsProviderSetup ? "EmptyTitle" : "ReadyTitle"];
-    public string EmptySubtitle => _loc[NeedsProviderSetup ? "EmptyBody" : "ReadyBody"];
-    public string AddProviderLabel => _loc["EmptyAction"];
-    public string StartersTitle => _loc[NeedsProviderSetup ? "EmptyExamples" : "ReadyExamples"];
-    public string HistoryTip => _loc["History"];
-    public string NewChatTip => _loc["NewChat"];
-    public string CollaborationTip => _loc["Collaboration"];
-    public string SettingsTip => _loc["Settings"];
-    public string ToolsTip => _loc["ToolsNavTools"];
-    public string UsageTip => _loc["ContextDetailTitle"];
-    public string ReasoningTitle => _loc["Thinking"];
-    public string ApproveLabel => _loc["Approve"];
-    public string ApproveAlwaysLabel => _loc["ApproveAlways"];
-    public string RejectLabel => _loc["Deny"];
-    public string ResumeTitle => _loc["ResumeTitle"];
-    public string ResumeContinueLabel => _loc["ResumeContinue"];
-    public string ResumeDismissLabel => _loc["ResumeDismiss"];
+    public string HistorySearchPlaceholder => T("SearchHistory");
+    public string ClearHistoryLabel => T(_confirmClear.Value ? "ConfirmClear" : "ClearHistory");
+    public string EmptyHistoryText => T("NoHistory");
+    public string InputPlaceholder => T(IsBusy ? "InputPlaceholderBusy" : "InputPlaceholder");
+    public string SendTip => T(IsBusy ? "Stop" : "Send");
+    public string InterjectedLabel => T("Interjected");
+    public string RemoveAttachmentTip => T("RemoveAttachment");
+    public string EmptyTitle => T(NeedsProviderSetup ? "EmptyTitle" : "ReadyTitle");
+    public string EmptySubtitle => T(NeedsProviderSetup ? "EmptyBody" : "ReadyBody");
+    public string AddProviderLabel => T("EmptyAction");
+    public string StartersTitle => T(NeedsProviderSetup ? "EmptyExamples" : "ReadyExamples");
+    public string HistoryTip => T("History");
+    public string NewChatTip => T("NewChat");
+    public string CollaborationTip => T("Collaboration");
+    public string SettingsTip => T("Settings");
+    public string ToolsTip => T("ToolsNavTools");
+    public string UsageTip => T("ContextDetailTitle");
+    public string ReasoningTitle => T("Thinking");
+    public string ApproveLabel => T("Approve");
+    public string ApproveAlwaysLabel => T("ApproveAlways");
+    public string RejectLabel => T("Deny");
+    public string ResumeTitle => T("ResumeTitle");
+    public string ResumeContinueLabel => T("ResumeContinue");
+    public string ResumeDismissLabel => T("ResumeDismiss");
     public bool NeedsProviderSetup
     {
         get { _ = _revision.Value; return _providers.Count == 0; }
@@ -234,7 +250,7 @@ public partial class ChatPanelView
     {
         get { _ = _revision.Value; return ActiveConversation.PendingApproval; }
     }
-    public string PendingApprovalTitle => _loc["ApprovalTitle"];
+    public string PendingApprovalTitle => T("ApprovalTitle");
     public string PendingApprovalDetail => PendingApproval?.Request.Summary ?? "";
 
     public bool HasResumeCheckpoint
@@ -254,10 +270,10 @@ public partial class ChatPanelView
 
     public IReadOnlyList<ArcStarterPrompt> StarterPromptItems =>
     [
-        new("s1", _loc["Starter1"], _loc["Starter1"], Icon: ArcIconName.Terminal),
-        new("s2", _loc["Starter2"], _loc["Starter2"], Icon: ArcIconName.Activity),
-        new("s3", _loc["Starter3"], _loc["Starter3"], Icon: ArcIconName.Search),
-        new("s4", _loc["Starter4"], _loc["Starter4"], Icon: ArcIconName.Shield)
+        new("s1", T("Starter1"), T("Starter1"), Icon: ArcIconName.Terminal),
+        new("s2", T("Starter2"), T("Starter2"), Icon: ArcIconName.Activity),
+        new("s3", T("Starter3"), T("Starter3"), Icon: ArcIconName.Search),
+        new("s4", T("Starter4"), T("Starter4"), Icon: ArcIconName.Shield)
     ];
 
     public IReadOnlyList<SessionNavItem> SessionNavItems
@@ -282,16 +298,16 @@ public partial class ChatPanelView
 
     public IReadOnlyList<ApprovalNavItem> ApprovalItems =>
     [
-        new(_loc["ApprovalAsk"], ArcIconName.Shield, ArcStatus.Default),
-        new(_loc["ApprovalReadOnly"], ArcIconName.ShieldCheck, ArcStatus.Warning),
-        new(_loc["ApprovalBypass"], ArcIconName.TriangleAlert, ArcStatus.Danger)
+        new(T("ApprovalAsk"), ArcIconName.Shield, ArcStatus.Default),
+        new(T("ApprovalReadOnly"), ArcIconName.ShieldCheck, ArcStatus.Warning),
+        new(T("ApprovalBypass"), ArcIconName.TriangleAlert, ArcStatus.Danger)
     ];
 
     public IReadOnlyList<ModeNavItem> ModeItems =>
     [
-        new(_loc["ModeChat"], ArcIconName.MessageSquare),
-        new(_loc["ModePlan"], ArcIconName.ListTodo),
-        new(_loc["ModeAgent"], ArcIconName.Zap)
+        new(T("ModeChat"), ArcIconName.MessageSquare),
+        new(T("ModePlan"), ArcIconName.ListTodo),
+        new(T("ModeAgent"), ArcIconName.Zap)
     ];
 
     public string CurrentModeLabel
@@ -447,6 +463,7 @@ public partial class ChatPanelView
         _detached = true;
         _context.Events.SessionConnected -= _sessionHandler;
         _context.Events.SessionDisconnected -= _sessionHandler;
+        _context.Events.LocaleChanged -= _localeHandler;
         foreach (Conversation conv in _conversations.Values)
         {
             DiscardTurn(conv);
@@ -831,13 +848,14 @@ public partial class ChatPanelView
         ApplyRootSemantics(ctx.Arena, rootNode, role: SemanticsRole.Group, name: _loc["Title"]);
         BindComposer(ctx.Arena, rootNode, ref disposables);
         BindAttachmentDrop(ctx.Arena, rootNode, ref disposables);
-        BindChatStyles(ctx.Arena, ref disposables);
+        disposables.Add(new ActionDisposable(RemoveChatGlobalStyles));
         BindStream(ctx.Arena, rootNode, ref disposables);
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }
 
-    private static void BindChatStyles(NodeArena arena, ref DisposableBag disposables)
+    private void UpdateChatGlobalStyles(NodeArena arena, in ArcGlobalToken token)
     {
+        RemoveChatGlobalStyles();
         // Arc children have independent style scopes. Keep the editor and toolbar inside one outline,
         // and let inline code wrap as a unit rather than splitting into the next flex row.
         var styles = new StyleSheetBuilder(scopeId: 0);
@@ -848,17 +866,29 @@ public partial class ChatPanelView
         styles.Rule(".ai-chat-input-wrap .arc-textarea-box.arc-textarea-focused")
             .BorderWidth(0f)
             .BoxShadow(BoxShadowToken.None);
-        styles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap().Padding(1f, 2f).BorderWidth(0f).FontSize(12f);
-        styles.Rule(".ai-chat-msg .arc-md-inline-text").WhiteSpaceNormal().FontSize(13f);
+        styles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap().Padding(1f, 2f).BorderWidth(0f).FontSize(token.TypeSM);
+        styles.Rule(".ai-chat-msg .arc-md-inline-text").WhiteSpaceNormal().FontSize(token.TypeBase);
         ResolvedStyleSheet sheet = styles.Build();
         StyleResolver.AddGlobalStyleSheet(arena, sheet);
-        disposables.Add(new ActionDisposable(() => StyleResolver.RemoveGlobalStyleSheet(arena, sheet)));
+        _chatGlobalSheet = sheet;
+        _chatGlobalSheetArena = arena;
+    }
+
+    private void RemoveChatGlobalStyles()
+    {
+        if (_chatGlobalSheet is { } sheet && _chatGlobalSheetArena is { } arena)
+        {
+            StyleResolver.RemoveGlobalStyleSheet(arena, sheet);
+        }
+        _chatGlobalSheet = null;
+        _chatGlobalSheetArena = null;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            RemoveChatGlobalStyles();
             Detach();
             _themeSub?.Dispose();
             _themeSub = null;
@@ -874,5 +904,6 @@ public partial class ChatPanelView
     {
         ArcGlobalToken token = ResolveArcToken(in theme, config, out uint patchHash);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
+        UpdateChatGlobalStyles(arena, in token);
     }
 }

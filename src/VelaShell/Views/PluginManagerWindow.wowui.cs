@@ -262,10 +262,7 @@ public partial class PluginManagerWindow
 
     private void HandleFilterChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.FilterText = value ?? string.Empty;
-        }
+        _viewModel?.FilterText = value ?? string.Empty;
     }
 
     private void HandleCheckUpdates()

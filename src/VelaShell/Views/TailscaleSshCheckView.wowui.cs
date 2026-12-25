@@ -42,15 +42,9 @@ public partial class TailscaleSshCheckView
             {
                 return;
             }
-            if (_viewModel is not null)
-            {
-                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            }
+            _viewModel?.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = value;
-            if (_viewModel is not null)
-            {
-                _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            }
+            _viewModel?.PropertyChanged += OnViewModelPropertyChanged;
             BumpRevision();
         }
     }
@@ -192,15 +186,9 @@ public partial class TailscaleSshCheckView
         {
             return;
         }
-        if (_hookedSession is not null)
-        {
-            _hookedSession.Closing -= OnSessionClosing;
-        }
+        _hookedSession?.Closing -= OnSessionClosing;
         _hookedSession = session;
-        if (_hookedSession is not null)
-        {
-            _hookedSession.Closing += OnSessionClosing;
-        }
+        _hookedSession?.Closing += OnSessionClosing;
     }
 
     private void OnSessionClosing(WindowClosingEventArgs args)

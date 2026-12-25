@@ -78,7 +78,7 @@ public sealed class TraceWorldMap : WowComponent
         get => _hopsSig is not null ? _hopsSig.Value : _hops;
         set
         {
-            if (_hopsSig is not null) _hopsSig.Value = value;
+            _hopsSig?.Value = value;
             _hops = value;
         }
     }
@@ -89,7 +89,7 @@ public sealed class TraceWorldMap : WowComponent
         get => _autoRotateSig is not null ? _autoRotateSig.Value : _autoRotate;
         set
         {
-            if (_autoRotateSig is not null) _autoRotateSig.Value = value;
+            _autoRotateSig?.Value = value;
             _autoRotate = value;
         }
     }
@@ -100,7 +100,7 @@ public sealed class TraceWorldMap : WowComponent
         get => _revisionSig is not null ? _revisionSig.Value : _revision;
         set
         {
-            if (_revisionSig is not null) _revisionSig.Value = value;
+            _revisionSig?.Value = value;
             _revision = value;
         }
     }
@@ -112,7 +112,7 @@ public sealed class TraceWorldMap : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }
@@ -124,7 +124,7 @@ public sealed class TraceWorldMap : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }

@@ -38,10 +38,7 @@ public partial class MainWindow
         {
             return;
         }
-        if (_lockScreenHooked is not null)
-        {
-            _lockScreenHooked.LockScreenVisibilityChanged -= OnLockScreenVisibilityChanged;
-        }
+        _lockScreenHooked?.LockScreenVisibilityChanged -= OnLockScreenVisibilityChanged;
         _lockScreenHooked = vm;
         vm.LockScreenVisibilityChanged += OnLockScreenVisibilityChanged;
         if (vm.IsLockScreenVisible)

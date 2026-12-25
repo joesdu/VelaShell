@@ -47,15 +47,9 @@ public partial class CommandHistoryWindow
             {
                 return;
             }
-            if (_viewModel is not null)
-            {
-                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            }
+            _viewModel?.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = value;
-            if (_viewModel is not null)
-            {
-                _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            }
+            _viewModel?.PropertyChanged += OnViewModelPropertyChanged;
             SyncScopeSelect();
             BumpRevision();
         }
@@ -223,10 +217,7 @@ public partial class CommandHistoryWindow
 
     private void HandleSearchChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.SearchText = value ?? string.Empty;
-        }
+        _viewModel?.SearchText = value ?? string.Empty;
     }
 
     private void HandleSearchSubmit(string _)
@@ -241,18 +232,12 @@ public partial class CommandHistoryWindow
 
     private void HandleScopeSelected(int index)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.ScopeIndex = index;
-        }
+        _viewModel?.ScopeIndex = index;
     }
 
     private void HandleOnlyFailedChanged(bool value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.OnlyFailed = value;
-        }
+        _viewModel?.OnlyFailed = value;
     }
 
     private void SelectRow(CommandHistoryRowViewModel row)
@@ -377,10 +362,7 @@ public partial class CommandHistoryWindow
 
     private void SyncScopeSelect()
     {
-        if (_scopeSelect is not null)
-        {
-            _scopeSelect.Value = _viewModel?.ScopeIndex ?? 0;
-        }
+        _scopeSelect?.Value = _viewModel?.ScopeIndex ?? 0;
     }
 
     private static IReadOnlyList<ArcSelectOption<int>> BuildScopeOptions() =>

@@ -15,7 +15,7 @@ public partial class ChatPanelView
     private int _historyLoadVersion;
     private readonly ArcScopedState<bool> _showJump = new(false);
     private bool ShowJump => _showJump.Value && !IsHistoryOpen && !ShowEmptyState;
-    private string JumpTip => _loc["ScrollToBottom"];
+    private string JumpTip => T("ScrollToBottom");
 
     private void BindStream(NodeArena arena, NodeId root, ref DisposableBag disposables)
     {
@@ -73,11 +73,11 @@ public partial class ChatPanelView
         _showJump.Value = false;
     }
 
-    private string HistoryHeading => _loc["HistoryHeader"];
-    private string RenameTip => _loc["Rename"];
-    private string DeleteTip => _loc["Delete"];
-    private string CopyTip => _loc["CopyReply"];
-    private string TeamTitle => _loc["TeamConsoleTitle"];
+    private string HistoryHeading => T("HistoryHeader");
+    private string RenameTip => T("Rename");
+    private string DeleteTip => T("Delete");
+    private string CopyTip => T("CopyReply");
+    private string TeamTitle => T("TeamConsoleTitle");
     private void OpenMessageTeam(MessageItem message)
     {
         if (message.Team is { } session) _ = OpenTeamConsoleAsync(session);

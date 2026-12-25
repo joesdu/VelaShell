@@ -56,7 +56,7 @@ public sealed class MeterBar : WowComponent
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            if (_valueSig is not null) _valueSig.Value = value;
+            _valueSig?.Value = value;
             _value = value;
         }
     }
@@ -67,7 +67,7 @@ public sealed class MeterBar : WowComponent
         get => _maximumSig is not null ? _maximumSig.Value : _maximum;
         set
         {
-            if (_maximumSig is not null) _maximumSig.Value = value;
+            _maximumSig?.Value = value;
             _maximum = value;
         }
     }
@@ -78,7 +78,7 @@ public sealed class MeterBar : WowComponent
         get => _trackColorSig is not null ? _trackColorSig.Value : _trackColor;
         set
         {
-            if (_trackColorSig is not null) _trackColorSig.Value = value;
+            _trackColorSig?.Value = value;
             _trackColor = value;
         }
     }
@@ -89,7 +89,7 @@ public sealed class MeterBar : WowComponent
         get => _fillColorSig is not null ? _fillColorSig.Value : _fillColor;
         set
         {
-            if (_fillColorSig is not null) _fillColorSig.Value = value;
+            _fillColorSig?.Value = value;
             _fillColor = value;
         }
     }
@@ -100,7 +100,7 @@ public sealed class MeterBar : WowComponent
         get => _warnColorSig is not null ? _warnColorSig.Value : _warnColor;
         set
         {
-            if (_warnColorSig is not null) _warnColorSig.Value = value;
+            _warnColorSig?.Value = value;
             _warnColor = value;
         }
     }
@@ -111,7 +111,7 @@ public sealed class MeterBar : WowComponent
         get => _critColorSig is not null ? _critColorSig.Value : _critColor;
         set
         {
-            if (_critColorSig is not null) _critColorSig.Value = value;
+            _critColorSig?.Value = value;
             _critColor = value;
         }
     }
@@ -122,7 +122,7 @@ public sealed class MeterBar : WowComponent
         get => _warnThresholdSig is not null ? _warnThresholdSig.Value : _warnThreshold;
         set
         {
-            if (_warnThresholdSig is not null) _warnThresholdSig.Value = value;
+            _warnThresholdSig?.Value = value;
             _warnThreshold = value;
         }
     }
@@ -133,7 +133,7 @@ public sealed class MeterBar : WowComponent
         get => _critThresholdSig is not null ? _critThresholdSig.Value : _critThreshold;
         set
         {
-            if (_critThresholdSig is not null) _critThresholdSig.Value = value;
+            _critThresholdSig?.Value = value;
             _critThreshold = value;
         }
     }
@@ -144,7 +144,7 @@ public sealed class MeterBar : WowComponent
         get => _radiusSig is not null ? _radiusSig.Value : _radius;
         set
         {
-            if (_radiusSig is not null) _radiusSig.Value = value;
+            _radiusSig?.Value = value;
             _radius = value;
         }
     }
@@ -156,7 +156,7 @@ public sealed class MeterBar : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }
@@ -167,7 +167,7 @@ public sealed class MeterBar : WowComponent
         get => _widthSig is not null ? _widthSig.Value : _width;
         set
         {
-            if (_widthSig is not null) _widthSig.Value = value;
+            _widthSig?.Value = value;
             _width = value;
         }
     }

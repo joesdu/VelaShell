@@ -78,7 +78,7 @@ public sealed class HueStrip : WowComponent
         {
             double coerced = double.IsNaN(value) ? 0d : Math.Clamp(value, 0d, 360d);
             bool changed = !coerced.Equals(_hue);
-            if (_hueSig is not null) _hueSig.Value = coerced;
+            _hueSig?.Value = coerced;
             _hue = coerced;
             if (changed) HueChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -90,7 +90,7 @@ public sealed class HueStrip : WowComponent
         get => _focusColorSig is not null ? _focusColorSig.Value : _focusColor;
         set
         {
-            if (_focusColorSig is not null) _focusColorSig.Value = value;
+            _focusColorSig?.Value = value;
             _focusColor = value;
         }
     }
@@ -102,7 +102,7 @@ public sealed class HueStrip : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultWidth;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }
@@ -114,7 +114,7 @@ public sealed class HueStrip : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }
@@ -125,7 +125,7 @@ public sealed class HueStrip : WowComponent
         get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
         set
         {
-            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipelineSig?.Value = value;
             _pipeline = value;
         }
     }
@@ -193,11 +193,8 @@ public sealed class HueStrip : WowComponent
         }));
         disposables.Add(new ActionDisposable(() =>
         {
-            if (attachedPipeline is not null)
-            {
-                attachedPipeline.SetNodeBackgroundGradient(track, null);
-                attachedPipeline = null;
-            }
+            attachedPipeline?.SetNodeBackgroundGradient(track, null);
+            attachedPipeline = null;
             if (arena.IsAlive(track))
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, track);
@@ -439,10 +436,7 @@ public sealed class HueStrip : WowComponent
     private void SetFocused(bool focused)
     {
         _focused = focused;
-        if (_focusedSig is not null)
-        {
-            _focusedSig.Value = focused;
-        }
+        _focusedSig?.Value = focused;
     }
 
     private static LinearGradientBrush BuildSpectrumGradient()

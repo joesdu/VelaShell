@@ -129,10 +129,7 @@ public partial class SettingsView
             minWidth: 760f,
             minHeight: 480f,
             owner: owner ?? VelaUiHost.MainSession);
-        if (_pageHost is not null)
-        {
-            _pageHost.OwnerSession = session ?? owner ?? VelaUiHost.MainSession;
-        }
+        _pageHost?.OwnerSession = session ?? owner ?? VelaUiHost.MainSession;
         return session;
     }
 

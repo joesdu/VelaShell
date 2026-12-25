@@ -459,23 +459,43 @@ public sealed class MainWindowWowUiTests
     public void ApplyUiFontTokens_ScalesThemeStateFontLadderAndClampsBounds() => HeadlessUi.RunOnUi(session =>
     {
         var vm = new MainWindowViewModel();
+        vm.StatusMetrics.Dispose();
         var window = new MainWindow(vm, session.Session);
         session.Mount(window);
+        vm.AiAssistant.Attach(new StyledAiPluginContent(), "VelaShell Copilot");
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
+
+        NodeId aiTitle = FindFirstByClass(session.Arena, window.RootNode, CssAtomRegistry.Intern("vela-ai-title"));
+        Assert.IsFalse(aiTitle.IsNone, "应找到 AI 专属区标题文本节点。");
 
         MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 16, UiFont = "Inter" });
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
         Assert.AreEqual(16f, session.ThemeState.UiFontSize.Peek());
         Assert.AreEqual(16f, session.ThemeState.FontSize13);
         Assert.AreEqual(MathF.Round(12f * (16f / 13f)), session.ThemeState.FontSize12);
+        Assert.AreEqual(16f, session.ArcConfig.CurrentConfig.FontSize,
+            "ApplyUiFontTokens 必须把新字号同步到共享 ArcConfigProvider，供 AI 插件与 Arc 控件读取。");
+        Assert.AreEqual(session.ThemeState.FontSize11, session.ArcConfig.GlobalTokenOverride.TypeXS.Value);
+        Assert.AreEqual(session.ThemeState.FontSize12, session.ArcConfig.GlobalTokenOverride.TypeSM.Value);
+        Assert.AreEqual(session.ThemeState.FontSize13, session.ArcConfig.GlobalTokenOverride.TypeBase.Value);
+        Assert.AreEqual(session.ThemeState.FontSize15, session.ArcConfig.GlobalTokenOverride.TypeLG.Value);
+        Assert.AreEqual(session.ThemeState.FontSize12, session.Arena.GetVisualStyle(aiTitle).FontSize, 0.1f,
+            "AI 专属区标题字号必须随宿主界面字号联动。");
         Assert.AreEqual(VelaEmbeddedFonts.DefaultUiFontStack, session.ThemeState.UiFontFamily.Peek());
-        Assert.IsGreaterThan(0, WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode).DrawCommands);
 
-        // 自定义字体族与上下界钳制（[9, 24]）。
+        // 缩小字号与自定义字体族（含上下界钳制 [9, 24]）。
         MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 4, UiFont = "Cascadia Code" });
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
         Assert.AreEqual(9f, session.ThemeState.UiFontSize.Peek());
+        Assert.AreEqual(9f, session.ArcConfig.CurrentConfig.FontSize);
+        Assert.AreEqual(session.ThemeState.FontSize12, session.Arena.GetVisualStyle(aiTitle).FontSize, 0.1f);
         Assert.StartsWith("Cascadia Code", session.ThemeState.UiFontFamily.Peek());
+        Assert.StartsWith("Cascadia Code", StyleResolver.GetInlineStyle(session.Arena, window.RootNode)?.FontFamily ?? string.Empty);
 
         MainWindow.ApplyUiFontTokens(new AppearanceOptions { UiFontSize = 99, UiFont = "" });
+        _ = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
         Assert.AreEqual(24f, session.ThemeState.UiFontSize.Peek());
+        Assert.AreEqual(24f, session.ArcConfig.CurrentConfig.FontSize);
         Assert.AreEqual(VelaEmbeddedFonts.DefaultUiFontStack, session.ThemeState.UiFontFamily.Peek());
         Assert.IsGreaterThan(0, WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode).DrawCommands);
     });

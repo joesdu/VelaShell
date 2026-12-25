@@ -322,10 +322,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         _themeService = themeService;
         // 切主题 → 终端画面跟着换整套配色。不能只靠控件自己听 ThemeVariant:
         // 具名主题里有多套暗色,VelaDark 换到 Tokyo Night 时变体压根没变(#主题目录)。
-        if (themeService is not null)
-        {
-            themeService.ThemeChanged += _ => RefreshTerminalThemePalette();
-        }
+        themeService?.ThemeChanged += _ => RefreshTerminalThemePalette();
         _settingsService = settingsService;
         _sessionRepository = sessionRepository;
         _sftpService = sftpService;

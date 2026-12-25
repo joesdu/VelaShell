@@ -14,6 +14,9 @@ public sealed partial class ThemeTokenUsageTests
     [GeneratedRegex(@"#[0-9A-Fa-f]{3,8}\b")]
     private static partial Regex HexColorLiteral { get; }
 
+    [GeneratedRegex(@"font-size\s*:\s*\d+(?:\.\d+)?px\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HardcodedPixelFontSize { get; }
+
     private static DirectoryInfo RepositoryRoot()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -43,6 +46,8 @@ public sealed partial class ThemeTokenUsageTests
                 string styleBlock = text[styleIdx..];
                 Assert.IsFalse(HexColorLiteral.IsMatch(styleBlock),
                     $"{Path.GetFileName(file)} must not hardcode hex color literals in <style>; use {{token.*}}.");
+                Assert.IsFalse(HardcodedPixelFontSize.IsMatch(styleBlock),
+                    $"{Path.GetFileName(file)} must not hardcode pixel font-size in <style>; use {{token.Type*}} so UI font scaling follows the host.");
             }
         }
     }

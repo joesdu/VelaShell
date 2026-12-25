@@ -255,6 +255,14 @@ public sealed class App
         _themeService.ThemeChanged += _ => ApplyThemeAndAccent(session);
         _themeService.AccentChanged += _ => ApplyThemeAndAccent(session);
 
+        void OnFontSettingsChanged() => VelaUiDispatcher.Post(() =>
+        {
+            if (session.IsClosed) return;
+            VelaUiHost.InvalidateAllOpenWindowsTheme();
+            _themeService?.NotifySystemVariantChanged();
+        });
+        themeState.FontSettingsChanged += OnFontSettingsChanged;
+
         ApplyPersistedPreferences(session);
         StartupTrace.Mark("Settings");
 
@@ -394,6 +402,7 @@ public sealed class App
         }
         finally
         {
+            themeState.FontSettingsChanged -= OnFontSettingsChanged;
             session.FrameRendered -= OnFirstFrame;
             ExternalLaunchInbox.Detach();
             _launchChannel?.Dispose();
@@ -634,18 +643,9 @@ public sealed class App
             }
         });
 
-        if (settingsService is not null)
-        {
-            settingsService.SettingsSaved += _ => QueueAutoSyncUnlessApplyingRemote(syncService);
-        }
-        if (quickCommandRepository is not null)
-        {
-            quickCommandRepository.Changed += (_, _) => QueueAutoSyncUnlessApplyingRemote(syncService);
-        }
-        if (layoutTemplates is not null)
-        {
-            layoutTemplates.Changed += (_, _) => QueueAutoSyncUnlessApplyingRemote(syncService, markLocalChanged: false);
-        }
+        settingsService?.SettingsSaved += _ => QueueAutoSyncUnlessApplyingRemote(syncService);
+        quickCommandRepository?.Changed += (_, _) => QueueAutoSyncUnlessApplyingRemote(syncService);
+        layoutTemplates?.Changed += (_, _) => QueueAutoSyncUnlessApplyingRemote(syncService, markLocalChanged: false);
     }
 
     private void QueueAutoSyncUnlessApplyingRemote(IGistSyncService syncService, bool markLocalChanged = true)
@@ -820,7 +820,7 @@ public sealed class App
         }
         UiTheme resolved = UiThemeCatalog.Resolve(_themeService?.CurrentTheme, _systemPrefersDark);
         ThemeTokenApplier.Apply(resolved, _themeService?.AccentColor);
-        session.Context.InvalidateTheme();
+        VelaUiHost.InvalidateAllOpenWindowsTheme();
     }
 
     private static void ApplyStartupWindowState(WowUIDesktopSession session, AppSettings? settings)

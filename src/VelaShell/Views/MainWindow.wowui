@@ -13,6 +13,7 @@
   return (
     <div ref={_rootNode}
          class="vela-mw-root"
+         style:font-family={UiFontFamily}
          onPointerMove={HandleShellPointerMove}
          onPointerUp={HandleShellPointerUp}
          onPointerCancel={HandleShellPointerUp}>

@@ -76,7 +76,7 @@ public sealed class CircularProgressRing : WowComponent
         set
         {
             double clamped = double.IsNaN(value) ? 0d : Math.Clamp(value, 0d, 1d);
-            if (_valueSig is not null) _valueSig.Value = clamped;
+            _valueSig?.Value = clamped;
             _value = clamped;
         }
     }
@@ -87,7 +87,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _isIndeterminateSig is not null ? _isIndeterminateSig.Value : _isIndeterminate;
         set
         {
-            if (_isIndeterminateSig is not null) _isIndeterminateSig.Value = value;
+            _isIndeterminateSig?.Value = value;
             _isIndeterminate = value;
         }
     }
@@ -98,7 +98,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _trackColorSig is not null ? _trackColorSig.Value : _trackColor;
         set
         {
-            if (_trackColorSig is not null) _trackColorSig.Value = value;
+            _trackColorSig?.Value = value;
             _trackColor = value;
         }
     }
@@ -109,7 +109,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _arcColorSig is not null ? _arcColorSig.Value : _arcColor;
         set
         {
-            if (_arcColorSig is not null) _arcColorSig.Value = value;
+            _arcColorSig?.Value = value;
             _arcColor = value;
         }
     }
@@ -120,7 +120,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _strokeThicknessSig is not null ? _strokeThicknessSig.Value : _strokeThickness;
         set
         {
-            if (_strokeThicknessSig is not null) _strokeThicknessSig.Value = value;
+            _strokeThicknessSig?.Value = value;
             _strokeThickness = value;
         }
     }
@@ -131,7 +131,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _sizeSig is not null ? _sizeSig.Value : _size;
         set
         {
-            if (_sizeSig is not null) _sizeSig.Value = value;
+            _sizeSig?.Value = value;
             _size = value;
         }
     }
@@ -142,7 +142,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _widthSig is not null ? _widthSig.Value : _width;
         set
         {
-            if (_widthSig is not null) _widthSig.Value = value;
+            _widthSig?.Value = value;
             _width = value;
         }
     }
@@ -153,7 +153,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _heightSig is not null ? _heightSig.Value : _height;
         set
         {
-            if (_heightSig is not null) _heightSig.Value = value;
+            _heightSig?.Value = value;
             _height = value;
         }
     }
@@ -164,7 +164,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _isVisibleSig is not null ? _isVisibleSig.Value : _isVisible;
         set
         {
-            if (_isVisibleSig is not null) _isVisibleSig.Value = value;
+            _isVisibleSig?.Value = value;
             _isVisible = value;
         }
     }
@@ -175,7 +175,7 @@ public sealed class CircularProgressRing : WowComponent
         get => _animationsSig is not null ? _animationsSig.Value : _animations;
         set
         {
-            if (_animationsSig is not null) _animationsSig.Value = value;
+            _animationsSig?.Value = value;
             _animations = value;
         }
     }
@@ -280,11 +280,8 @@ public sealed class CircularProgressRing : WowComponent
         }));
         disposables.Add(new ActionDisposable(() =>
         {
-            if (activeSpinController is not null)
-            {
-                activeSpinController.CancelAnimation(arcNode, SpinKeyframes.Name);
-                activeSpinController = null;
-            }
+            activeSpinController?.CancelAnimation(arcNode, SpinKeyframes.Name);
+            activeSpinController = null;
             VectorPathTable? table = VectorPathTable.TryGetFor(arena);
             if (table is not null)
             {

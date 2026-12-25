@@ -21,7 +21,7 @@ public partial class ChatPanelView
         }
     }
 
-    internal string FollowUpSuggestionsTitle => _loc["FollowUpSuggestions"];
+    internal string FollowUpSuggestionsTitle => T("FollowUpSuggestions");
 
     internal static string SuggestionLabel(string suggestion)
     {

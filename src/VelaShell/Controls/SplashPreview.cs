@@ -68,7 +68,7 @@ public sealed class SplashPreview : WowComponent
         get => _splashStyleSig is not null ? _splashStyleSig.Value : _splashStyle;
         set
         {
-            if (_splashStyleSig is not null) _splashStyleSig.Value = value;
+            _splashStyleSig?.Value = value;
             _splashStyle = value;
         }
     }
@@ -79,7 +79,7 @@ public sealed class SplashPreview : WowComponent
         get => _themeIdSig is not null ? _themeIdSig.Value : _themeId;
         set
         {
-            if (_themeIdSig is not null) _themeIdSig.Value = value;
+            _themeIdSig?.Value = value;
             _themeId = value;
         }
     }
@@ -90,7 +90,7 @@ public sealed class SplashPreview : WowComponent
         get => _accentColorSig is not null ? _accentColorSig.Value : _accentColor;
         set
         {
-            if (_accentColorSig is not null) _accentColorSig.Value = value;
+            _accentColorSig?.Value = value;
             _accentColor = value;
         }
     }
@@ -102,7 +102,7 @@ public sealed class SplashPreview : WowComponent
         set
         {
             double safe = double.IsFinite(value) && value > 0d ? value : SplashRenderer.Width;
-            if (_widthSig is not null) _widthSig.Value = safe;
+            _widthSig?.Value = safe;
             _width = safe;
         }
     }
@@ -114,7 +114,7 @@ public sealed class SplashPreview : WowComponent
         set
         {
             double? safe = value.HasValue && double.IsFinite(value.Value) && value.Value > 0d ? value.Value : null;
-            if (_heightSig is not null) _heightSig.Value = safe;
+            _heightSig?.Value = safe;
             _height = safe;
         }
     }
@@ -125,7 +125,7 @@ public sealed class SplashPreview : WowComponent
         get => _isVisibleSig is not null ? _isVisibleSig.Value : _isVisible;
         set
         {
-            if (_isVisibleSig is not null) _isVisibleSig.Value = value;
+            _isVisibleSig?.Value = value;
             _isVisible = value;
         }
     }
@@ -136,7 +136,7 @@ public sealed class SplashPreview : WowComponent
         get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
         set
         {
-            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipelineSig?.Value = value;
             _pipeline = value;
         }
     }

@@ -282,15 +282,9 @@ internal sealed partial class PluginPanel : IPluginPanel
         {
             _workspace.DocumentRemoved -= _onDocumentRemoved;
         }
-        if (_window is not null)
-        {
-            _window.Closed -= NotifyClosed;
-        }
-        if (_watchedGroup is not null)
-        {
-            _watchedGroup.PropertyChanged -= OnGroupPropertyChanged;
-            _watchedGroup = null;
-        }
+        _window?.Closed -= NotifyClosed;
+        _watchedGroup?.PropertyChanged -= OnGroupPropertyChanged;
+        _watchedGroup = null;
         PlacementRatioChanged = null;
         if (Closed is { } handlers)
         {

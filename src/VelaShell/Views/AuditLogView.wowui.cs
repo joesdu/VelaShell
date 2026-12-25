@@ -205,18 +205,12 @@ public partial class AuditLogView
 
     private void HandleOnlyProblemsChanged(bool value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.OnlyProblems = value;
-        }
+        _viewModel?.OnlyProblems = value;
     }
 
     private void HandleSearchChanged(string value)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.SearchText = value ?? string.Empty;
-        }
+        _viewModel?.SearchText = value ?? string.Empty;
     }
 
     private void HandleCustomFromChanged(string value)
@@ -414,10 +408,7 @@ public partial class AuditLogView
                 Value = _viewModel?.CategoryIndex ?? 0,
                 OnChange = idx =>
                 {
-                    if (_viewModel is not null)
-                    {
-                        _viewModel.CategoryIndex = idx;
-                    }
+                    _viewModel?.CategoryIndex = idx;
                 }
             };
             MountChild(_categorySelect, ctx.Arena, _categorySelectHost);
@@ -433,10 +424,7 @@ public partial class AuditLogView
                 Value = _viewModel?.RangeIndex ?? 0,
                 OnChange = idx =>
                 {
-                    if (_viewModel is not null)
-                    {
-                        _viewModel.RangeIndex = idx;
-                    }
+                    _viewModel?.RangeIndex = idx;
                 }
             };
             MountChild(_rangeSelect, ctx.Arena, _rangeSelectHost);

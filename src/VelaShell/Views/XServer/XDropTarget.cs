@@ -104,10 +104,7 @@ internal sealed class XDropTarget
         DragDataTransfer? data = evt.DataTransfer;
         if (_server() is not { } server || Read(data) is not { } payload || !CanAccept(payload))
         {
-            if (data is not null)
-            {
-                data.DropEffect = DragDropEffect.None;
-            }
+            data?.DropEffect = DragDropEffect.None;
             return;
         }
         (int x, int y) = _toPixels(evt.PointerX, evt.PointerY);
@@ -115,14 +112,11 @@ internal sealed class XDropTarget
         if (server.IsDragAccepted)
         {
             evt.PreventDefault();
-            if (data is not null)
-            {
-                data.DropEffect = DragDropEffect.Copy;
-            }
+            data?.DropEffect = DragDropEffect.Copy;
         }
-        else if (data is not null)
+        else
         {
-            data.DropEffect = DragDropEffect.None;
+            data?.DropEffect = DragDropEffect.None;
         }
         evt.StopPropagation();
     }
@@ -139,10 +133,7 @@ internal sealed class XDropTarget
         }
         evt.PreventDefault();
         evt.StopPropagation();
-        if (data is not null)
-        {
-            data.DropEffect = DragDropEffect.Copy;
-        }
+        data?.DropEffect = DragDropEffect.Copy;
         (int x, int y) = _toPixels(evt.PointerX, evt.PointerY);
         string? label = _handle.Snapshot.ClientLabel;
         FireAndForget.Run(async () =>

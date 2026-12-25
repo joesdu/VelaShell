@@ -242,14 +242,14 @@ public partial class DirectorySyncWindow
         }
     }
 
-    private void HandleLocalPathChanged(string v) { if (_viewModel is not null) _viewModel.LocalPath = v ?? string.Empty; }
-    private void HandleRemotePathChanged(string v) { if (_viewModel is not null) _viewModel.RemotePath = v ?? string.Empty; }
-    private void HandleFileMaskChanged(string v) { if (_viewModel is not null) _viewModel.FileMask = v ?? string.Empty; }
-    private void HandleCompareByTimeChanged(bool v) { if (_viewModel is not null) _viewModel.CompareByTime = v; }
-    private void HandleCompareBySizeChanged(bool v) { if (_viewModel is not null) _viewModel.CompareBySize = v; }
-    private void HandleCompareByChecksumChanged(bool v) { if (_viewModel is not null) _viewModel.CompareByChecksum = v; }
-    private void HandleDeleteExtraneousChanged(bool v) { if (_viewModel is not null) _viewModel.DeleteExtraneous = v; }
-    private void HandleExistingOnlyChanged(bool v) { if (_viewModel is not null) _viewModel.ExistingOnly = v; }
+    private void HandleLocalPathChanged(string v) { _viewModel?.LocalPath = v ?? string.Empty; }
+    private void HandleRemotePathChanged(string v) { _viewModel?.RemotePath = v ?? string.Empty; }
+    private void HandleFileMaskChanged(string v) { _viewModel?.FileMask = v ?? string.Empty; }
+    private void HandleCompareByTimeChanged(bool v) { _viewModel?.CompareByTime = v; }
+    private void HandleCompareBySizeChanged(bool v) { _viewModel?.CompareBySize = v; }
+    private void HandleCompareByChecksumChanged(bool v) { _viewModel?.CompareByChecksum = v; }
+    private void HandleDeleteExtraneousChanged(bool v) { _viewModel?.DeleteExtraneous = v; }
+    private void HandleExistingOnlyChanged(bool v) { _viewModel?.ExistingOnly = v; }
     private void HandleRowCheckedChanged(SyncActionItemViewModel item, bool v)
     {
         item.IsChecked = v;

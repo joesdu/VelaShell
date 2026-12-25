@@ -86,15 +86,9 @@ public partial class DualSftpDocumentView
         {
             return;
         }
-        if (_observedVm is not null)
-        {
-            _observedVm.PropertyChanged -= OnVmPropertyChanged;
-        }
+        _observedVm?.PropertyChanged -= OnVmPropertyChanged;
         _observedVm = next;
-        if (_observedVm is not null)
-        {
-            _observedVm.PropertyChanged += OnVmPropertyChanged;
-        }
+        _observedVm?.PropertyChanged += OnVmPropertyChanged;
         BumpRevision();
     }
 

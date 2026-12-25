@@ -375,6 +375,18 @@ public static class PluginHostThemeTokens
         {
             patch.TypeBase = typeBase;
         }
+        if (TryPickPositiveFloat(numbers, out float typeLg, "VelaFontSizeLG", "VelaFontSize15"))
+        {
+            patch.TypeLG = typeLg;
+        }
+        if (TryPickPositiveFloat(numbers, out float typeXl, "VelaFontSizeXL", "VelaFontSize18"))
+        {
+            patch.TypeXL = typeXl;
+        }
+        if (TryPickPositiveFloat(numbers, out float type2Xl, "VelaFontSize2XL", "VelaFontSize20"))
+        {
+            patch.Type2XL = type2Xl;
+        }
 
         return patch;
     }

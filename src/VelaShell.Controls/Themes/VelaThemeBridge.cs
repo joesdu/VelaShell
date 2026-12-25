@@ -280,7 +280,7 @@ public static class VelaThemeBridge
         return new VelaArcTheme(
             tokens,
             BuildArcConfig(tokens, fontSize, density, motionLevel),
-            BuildArcGlobalPatch(tokens));
+            BuildArcGlobalPatch(tokens, fontSize));
     }
 
     /// <summary>
@@ -301,7 +301,7 @@ public static class VelaThemeBridge
         return new VelaArcTheme(
             tokens,
             BuildArcConfig(tokens, fontSize, density, motionLevel),
-            BuildArcGlobalPatch(tokens));
+            BuildArcGlobalPatch(tokens, fontSize));
     }
 
     /// <summary>由 <see cref="VelaThemeTokens" /> 构造 <see cref="ArcThemeConfig" />。</summary>
@@ -325,14 +325,21 @@ public static class VelaThemeBridge
 
     /// <summary>
     /// 由 <see cref="VelaThemeTokens" /> 构造 <see cref="ArcGlobalTokenPatch" />,
-    /// 让 ArcDesign 内置控件(按钮、输入框、弹层、菜单、滚动条等)无缝贴合 VelaShell 的 12 套具名主题。
+    /// 让 ArcDesign 内置控件(按钮、输入框、弹层、菜单、滚动条等)以及使用 <c>ArcGlobalToken</c> 的
+    /// 插件视图无缝贴合 VelaShell 的 12 套具名主题与界面字号阶梯。
     /// </summary>
-    public static ArcGlobalTokenPatch BuildArcGlobalPatch(VelaThemeTokens tokens)
+    public static ArcGlobalTokenPatch BuildArcGlobalPatch(VelaThemeTokens tokens, float? fontSize = null)
     {
         ArgumentNullException.ThrowIfNull(tokens);
         ColorRgba accentStrong = tokens.IsDark
             ? FastColor.Lighten(tokens.Accent, 0.1f)
             : FastColor.Darken(tokens.Accent, 0.1f);
+        float baseSize = fontSize is { } fs && float.IsFinite(fs) && fs >= VelaThemeState.MinScaledFontSize
+            ? fs
+            : VelaThemeState.BaseDesignFontSize;
+
+        static float ScaleType(float designSize, float uiBase) =>
+            MathF.Max(VelaThemeState.MinScaledFontSize, MathF.Round(designSize * (uiBase / VelaThemeState.BaseDesignFontSize)));
 
         return new ArcGlobalTokenPatch
         {
@@ -378,6 +385,15 @@ public static class VelaThemeBridge
             RadiusPanel = 6f,
             RadiusSurface = 8f,
             RadiusOuter = 8f,
+            TypeXS = ScaleType(11f, baseSize),
+            TypeSM = ScaleType(12f, baseSize),
+            TypeBase = ScaleType(13f, baseSize),
+            TypeLG = ScaleType(15f, baseSize),
+            TypeXL = ScaleType(18f, baseSize),
+            Type2XL = ScaleType(20f, baseSize),
+            Type3XL = ScaleType(24f, baseSize),
+            Type4XL = ScaleType(28f, baseSize),
+            Type5XL = ScaleType(34f, baseSize),
         };
     }
 

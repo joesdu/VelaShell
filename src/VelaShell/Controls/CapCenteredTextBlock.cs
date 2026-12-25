@@ -44,7 +44,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         set
         {
             string safe = value ?? string.Empty;
-            if (_textSig is not null) _textSig.Value = safe;
+            _textSig?.Value = safe;
             _text = safe;
         }
     }
@@ -55,7 +55,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         get => _foregroundSig is not null ? _foregroundSig.Value : _foreground;
         set
         {
-            if (_foregroundSig is not null) _foregroundSig.Value = value;
+            _foregroundSig?.Value = value;
             _foreground = value;
         }
     }
@@ -67,7 +67,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         set
         {
             float safe = float.IsFinite(value) && value > 0f ? value : 11f;
-            if (_fontSizeSig is not null) _fontSizeSig.Value = safe;
+            _fontSizeSig?.Value = safe;
             _fontSize = safe;
         }
     }
@@ -79,7 +79,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         set
         {
             int safe = value > 0 ? value : 400;
-            if (_fontWeightSig is not null) _fontWeightSig.Value = safe;
+            _fontWeightSig?.Value = safe;
             _fontWeight = safe;
         }
     }
@@ -90,7 +90,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         get => _fontFamilySig is not null ? _fontFamilySig.Value : _fontFamily;
         set
         {
-            if (_fontFamilySig is not null) _fontFamilySig.Value = value;
+            _fontFamilySig?.Value = value;
             _fontFamily = value;
         }
     }
@@ -101,7 +101,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         get => _alignmentSig is not null ? _alignmentSig.Value : _alignment;
         set
         {
-            if (_alignmentSig is not null) _alignmentSig.Value = value;
+            _alignmentSig?.Value = value;
             _alignment = value;
         }
     }
@@ -112,7 +112,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         get => _classNameSig is not null ? _classNameSig.Value : _className;
         set
         {
-            if (_classNameSig is not null) _classNameSig.Value = value;
+            _classNameSig?.Value = value;
             _className = value;
         }
     }
@@ -123,7 +123,7 @@ public sealed class CapCenteredTextBlock : WowComponent
         get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
         set
         {
-            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipelineSig?.Value = value;
             _pipeline = value;
         }
     }
@@ -141,11 +141,8 @@ public sealed class CapCenteredTextBlock : WowComponent
         disposables.Add(new ActionDisposable(ClearSignals));
         disposables.Add(new ActionDisposable(() =>
         {
-            if (attachedPipeline is not null)
-            {
-                attachedPipeline.SetNodeTextStyle(node, null);
-                attachedPipeline = null;
-            }
+            attachedPipeline?.SetNodeTextStyle(node, null);
+            attachedPipeline = null;
         }));
 
         disposables.Add(new ReactiveEffect(() =>

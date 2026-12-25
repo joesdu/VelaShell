@@ -79,15 +79,9 @@ public partial class SessionTreeFilterBox
         {
             return;
         }
-        if (_observed is not null)
-        {
-            _observed.PropertyChanged -= OnVmPropertyChanged;
-        }
+        _observed?.PropertyChanged -= OnVmPropertyChanged;
         _observed = next;
-        if (_observed is not null)
-        {
-            _observed.PropertyChanged += OnVmPropertyChanged;
-        }
+        _observed?.PropertyChanged += OnVmPropertyChanged;
         BumpRevision();
     }
 

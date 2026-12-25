@@ -310,10 +310,7 @@ public partial class TerminalTabView
         ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
 
         _passwordHost = VelaUiHost.MainViewModel;
-        if (_passwordHost is not null)
-        {
-            _passwordHost.PropertyChanged += OnPasswordHostChanged;
-        }
+        _passwordHost?.PropertyChanged += OnPasswordHostChanged;
 
         ReactiveScheduler scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() => BindViewModel(ViewModel), scheduler));
@@ -375,11 +372,8 @@ public partial class TerminalTabView
         _suggestDebounce?.Dispose();
         _suggestDebounce = null;
         DismissSuggestions(suppress: false);
-        if (_passwordHost is not null)
-        {
-            _passwordHost.PropertyChanged -= OnPasswordHostChanged;
-            _passwordHost = null;
-        }
+        _passwordHost?.PropertyChanged -= OnPasswordHostChanged;
+        _passwordHost = null;
         BindViewModel(null);
     }
 

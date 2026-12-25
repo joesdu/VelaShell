@@ -24,6 +24,9 @@ public sealed class PluginThemeTokensTests
         ThemeTokenDto fontSize = byKey["VelaFontSize12"];
         Assert.AreEqual("double", fontSize.Kind);
         Assert.AreEqual(12d, double.Parse(fontSize.Value, CultureInfo.InvariantCulture));
+        Assert.AreEqual(15d, double.Parse(byKey["VelaFontSizeLG"].Value, CultureInfo.InvariantCulture));
+        Assert.AreEqual(18d, double.Parse(byKey["VelaFontSizeXL"].Value, CultureInfo.InvariantCulture));
+        Assert.AreEqual(20d, double.Parse(byKey["VelaFontSize2XL"].Value, CultureInfo.InvariantCulture));
 
         // 字体令牌:内嵌集合段(fonts:...#)被剔除,只留可移植回退链。
         ThemeTokenDto uiFont = byKey["VelaUiFont"];

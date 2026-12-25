@@ -43,6 +43,11 @@ public sealed class VelaThemeState
     private float _currentUiFontSize;
     private string _currentUiFontFamily;
     private string _currentUiMonoFontFamily;
+    private ArcDensity _currentDensity = ArcDensity.Compact;
+    private ArcMotionLevel _currentMotionLevel = ArcMotionLevel.Full;
+
+    /// <summary>界面字号或字体栈发生变化后触发，供宿主刷新全窗口与推送插件令牌。</summary>
+    public event Action? FontSettingsChanged;
 
     /// <summary>
     /// 创建响应式的 <see cref="VelaThemeState" />。
@@ -227,6 +232,8 @@ public sealed class VelaThemeState
         lock (_gate)
         {
             _currentTokens = mapped.Tokens;
+            _currentDensity = density;
+            _currentMotionLevel = motionLevel;
         }
         List<(ReactiveScheduler Scheduler, SchedulerBucket Bucket)> targets = SnapshotBuckets();
         bool updatedArc = false;
@@ -268,7 +275,7 @@ public sealed class VelaThemeState
         return ApplyTheme(resolved, customAccentHex, density, motionLevel);
     }
 
-    /// <summary>原子更新界面字号与界面字体栈。</summary>
+    /// <summary>原子更新界面字号与界面字体栈，并同步驱动配对的 <see cref="ArcProvider" /> 字号阶梯。</summary>
     public void ApplyFontSettings(
         float? uiFontSize = null,
         string? uiFontFamily = null,
@@ -280,21 +287,83 @@ public sealed class VelaThemeState
         string? nextFamily = !string.IsNullOrWhiteSpace(uiFontFamily) ? uiFontFamily.Trim() : null;
         string? nextMono = !string.IsNullOrWhiteSpace(uiMonoFontFamily) ? uiMonoFontFamily.Trim() : null;
 
+        bool sizeChanged = false;
+        bool familyChanged = false;
+        bool monoChanged = false;
+        VelaThemeTokens tokens;
+        float effectiveSize;
+        ArcDensity density;
+        ArcMotionLevel motionLevel;
         lock (_gate)
         {
-            if (nextSize.HasValue) _currentUiFontSize = nextSize.Value;
-            if (nextFamily is not null) _currentUiFontFamily = nextFamily;
-            if (nextMono is not null) _currentUiMonoFontFamily = nextMono;
+            if (nextSize.HasValue && MathF.Abs(nextSize.Value - _currentUiFontSize) > 0.001f)
+            {
+                _currentUiFontSize = nextSize.Value;
+                sizeChanged = true;
+            }
+            if (nextFamily is not null && !string.Equals(nextFamily, _currentUiFontFamily, StringComparison.Ordinal))
+            {
+                _currentUiFontFamily = nextFamily;
+                familyChanged = true;
+            }
+            if (nextMono is not null && !string.Equals(nextMono, _currentUiMonoFontFamily, StringComparison.Ordinal))
+            {
+                _currentUiMonoFontFamily = nextMono;
+                monoChanged = true;
+            }
+            tokens = _currentTokens;
+            effectiveSize = _currentUiFontSize;
+            density = _currentDensity;
+            motionLevel = _currentMotionLevel;
         }
 
-        foreach ((ReactiveScheduler sched, SchedulerBucket bucket) in SnapshotBuckets())
+        bool needsArcUpdate = ArcProvider is not null
+            && (sizeChanged
+                || ArcProvider.CurrentConfig.FontSize is not { } curFs
+                || MathF.Abs(curFs - effectiveSize) > 0.001f
+                || !ArcProvider.GlobalTokenOverride.TypeBase.HasValue
+                || MathF.Abs(ArcProvider.GlobalTokenOverride.TypeBase.Value - MathF.Max(MinScaledFontSize, MathF.Round(effectiveSize))) > 0.001f);
+
+        ArcThemeConfig? nextArcConfig = needsArcUpdate
+            ? VelaThemeBridge.BuildArcConfig(tokens, effectiveSize, density, motionLevel)
+            : null;
+        ArcGlobalTokenPatch nextArcPatch = needsArcUpdate
+            ? VelaThemeBridge.BuildArcGlobalPatch(tokens, effectiveSize)
+            : default;
+
+        List<(ReactiveScheduler Scheduler, SchedulerBucket Bucket)> targets = SnapshotBuckets();
+        bool updatedArc = false;
+        ReactiveScheduler? arcScheduler = (ArcProvider?.Theme as Signal<ResolvedTheme>)?.Scheduler;
+
+        foreach ((ReactiveScheduler sched, SchedulerBucket bucket) in targets)
         {
+            bool updateArcHere = needsArcUpdate && ArcProvider is not null && !updatedArc
+                && (arcScheduler is null ? ReferenceEquals(sched, _primaryScheduler) : ReferenceEquals(sched, arcScheduler));
+            if (updateArcHere)
+            {
+                updatedArc = true;
+            }
             DispatchToScheduler(sched, () =>
             {
                 if (nextSize.HasValue) bucket.UiFontSize.Value = nextSize.Value;
                 if (nextFamily is not null) bucket.UiFontFamily.Value = nextFamily;
                 if (nextMono is not null) bucket.UiMonoFontFamily.Value = nextMono;
+                if (updateArcHere && nextArcConfig is { } cfg)
+                {
+                    ArcProvider?.UpdateTheme(cfg, nextArcPatch);
+                }
             });
+        }
+
+        if (needsArcUpdate && ArcProvider is not null && !updatedArc && nextArcConfig is { } fallbackCfg)
+        {
+            DispatchToScheduler(arcScheduler ?? _primaryScheduler, () =>
+                ArcProvider.UpdateTheme(fallbackCfg, nextArcPatch));
+        }
+
+        if (sizeChanged || familyChanged || monoChanged)
+        {
+            FontSettingsChanged?.Invoke();
         }
     }
 

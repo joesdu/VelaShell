@@ -57,7 +57,7 @@ public sealed class HighlightTextBlock : WowComponent
         set
         {
             string safe = value ?? string.Empty;
-            if (_textSig is not null) _textSig.Value = safe;
+            _textSig?.Value = safe;
             _text = safe;
         }
     }
@@ -68,7 +68,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _highlightsSig is not null ? _highlightsSig.Value : _highlights;
         set
         {
-            if (_highlightsSig is not null) _highlightsSig.Value = value;
+            _highlightsSig?.Value = value;
             _highlights = value;
         }
     }
@@ -79,7 +79,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _foregroundSig is not null ? _foregroundSig.Value : _foreground;
         set
         {
-            if (_foregroundSig is not null) _foregroundSig.Value = value;
+            _foregroundSig?.Value = value;
             _foreground = value;
         }
     }
@@ -90,7 +90,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _highlightColorSig is not null ? _highlightColorSig.Value : _highlightColor;
         set
         {
-            if (_highlightColorSig is not null) _highlightColorSig.Value = value;
+            _highlightColorSig?.Value = value;
             _highlightColor = value;
         }
     }
@@ -108,7 +108,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _highlightBackgroundSig is not null ? _highlightBackgroundSig.Value : _highlightBackground;
         set
         {
-            if (_highlightBackgroundSig is not null) _highlightBackgroundSig.Value = value;
+            _highlightBackgroundSig?.Value = value;
             _highlightBackground = value;
         }
     }
@@ -120,7 +120,7 @@ public sealed class HighlightTextBlock : WowComponent
         set
         {
             float safe = float.IsFinite(value) && value > 0f ? value : 12f;
-            if (_fontSizeSig is not null) _fontSizeSig.Value = safe;
+            _fontSizeSig?.Value = safe;
             _fontSize = safe;
         }
     }
@@ -132,7 +132,7 @@ public sealed class HighlightTextBlock : WowComponent
         set
         {
             int safe = value > 0 ? value : 400;
-            if (_fontWeightSig is not null) _fontWeightSig.Value = safe;
+            _fontWeightSig?.Value = safe;
             _fontWeight = safe;
         }
     }
@@ -143,7 +143,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _fontFamilySig is not null ? _fontFamilySig.Value : _fontFamily;
         set
         {
-            if (_fontFamilySig is not null) _fontFamilySig.Value = value;
+            _fontFamilySig?.Value = value;
             _fontFamily = value;
         }
     }
@@ -154,7 +154,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _maxLinesSig is not null ? _maxLinesSig.Value : _maxLines;
         set
         {
-            if (_maxLinesSig is not null) _maxLinesSig.Value = value;
+            _maxLinesSig?.Value = value;
             _maxLines = value;
         }
     }
@@ -165,7 +165,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _ellipsisSig is not null ? _ellipsisSig.Value : _ellipsis;
         set
         {
-            if (_ellipsisSig is not null) _ellipsisSig.Value = value;
+            _ellipsisSig?.Value = value;
             _ellipsis = value;
         }
     }
@@ -176,7 +176,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _classNameSig is not null ? _classNameSig.Value : _className;
         set
         {
-            if (_classNameSig is not null) _classNameSig.Value = value;
+            _classNameSig?.Value = value;
             _className = value;
         }
     }
@@ -187,7 +187,7 @@ public sealed class HighlightTextBlock : WowComponent
         get => _pipelineSig is not null ? _pipelineSig.Value : _pipeline;
         set
         {
-            if (_pipelineSig is not null) _pipelineSig.Value = value;
+            _pipelineSig?.Value = value;
             _pipeline = value;
         }
     }
@@ -263,11 +263,8 @@ public sealed class HighlightTextBlock : WowComponent
         disposables.Add(new ActionDisposable(ClearSignals));
         disposables.Add(new ActionDisposable(() =>
         {
-            if (attachedPipeline is not null)
-            {
-                attachedPipeline.SetNodeTextStyle(node, null);
-                attachedPipeline = null;
-            }
+            attachedPipeline?.SetNodeTextStyle(node, null);
+            attachedPipeline = null;
         }));
 
         disposables.Add(new ReactiveEffect(() =>
