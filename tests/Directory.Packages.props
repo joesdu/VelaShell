@@ -14,15 +14,16 @@
          发布到 nuget.org。 -->
     <PackageVersion Include="VelaShell.PluginSdk" Version="3.1.1" />
     <PackageVersion Include="VelaShell.PluginSdk.Testing" Version="3.1.1" />
-    <!-- WowUI 核心框架与开发期包由各测试项目的 <Sdk Name="WowUI.Sdk" Version="0.1.10" /> 统一管理；
-         以下独立 UI 组件、图标与离屏渲染库由测试项目显式指定版本。 -->
-    <PackageVersion Include="WowUI.ArcDesign" Version="0.1.10" />
-    <PackageVersion Include="WowUI.LiveMarkdown" Version="0.1.10" />
-    <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.10" />
-    <PackageVersion Include="WowUI.Rendering.Web" Version="0.1.10" />
     <!-- 吞吐与分配基准(见 tests/VelaShell.Benchmarks)。不进 CI 门禁:BDN 的数字受机器
          负载影响太大,当门禁只会天天误报;它的用处是改动前后在同一台机器上对比。 -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="ReactiveUI.Testing" Version="28.1.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WowUISdkVersion)' != ''">
+    <!-- WowUI 核心框架、开发期包与下列独立 UI/图标/离屏渲染库统一跟随根目录 global.json 的 $(WowUISdkVersion)。 -->
+    <PackageVersion Include="WowUI.ArcDesign" Version="$(WowUISdkVersion)" />
+    <PackageVersion Include="WowUI.LiveMarkdown" Version="$(WowUISdkVersion)" />
+    <PackageVersion Include="WowUI.Lucide.Icons" Version="$(WowUISdkVersion)" />
+    <PackageVersion Include="WowUI.Rendering.Web" Version="$(WowUISdkVersion)" />
   </ItemGroup>
 </Project>

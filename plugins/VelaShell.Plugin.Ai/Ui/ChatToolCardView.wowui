@@ -1,0 +1,426 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiChatToolCardView"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Controls;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ChatToolCardView(
+  ChatPanelView? Owner = null,
+  ChatPanelView.ToolCallItem? Tool = null,
+  bool InGroup = false,
+  int Revision = 0
+) {
+  return (
+    <div class="ai-tool-card" class:ai-tool-in-group={InGroup}>
+      <button class="ai-tool-head arc-toolcall-header" tabindex="0" onClick={HandleToggle}>
+        <div class="ai-tool-kind-icon">
+          <ArcIcon Name={KindIconName} Size={12f} />
+        </div>
+        <text class="ai-tool-name">{ToolName}</text>
+        <text class="ai-tool-args">{ArgsSummary}</text>
+        @if (HasDiff) {
+          <div class="ai-tool-diff-stats">
+            <text class="ai-tool-diff-add">{DiffAddedText}</text>
+            <text class="ai-tool-diff-rem">{DiffRemovedText}</text>
+          </div>
+        }
+        @if (!string.IsNullOrEmpty(CommandMetaText)) {
+          <text class="ai-tool-meta"
+                class:ai-tool-meta-accent={IsMetaAccent}
+                class:ai-tool-meta-warn={IsMetaWarn}>{CommandMetaText}</text>
+        }
+        <div class="ai-tool-status"
+             class:ai-tool-status-run={IsStatusRunning}
+             class:ai-tool-status-ok={IsStatusOk}
+             class:ai-tool-status-warn={IsStatusWarn}>
+          <ArcIcon Name={StatusIconName} Size={11f} />
+        </div>
+        <div class="ai-tool-chevron">
+          <ArcIcon Name={IsExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={10f} />
+        </div>
+      </button>
+
+      @if (ShowBackgroundPanel) {
+        <div class="ai-tool-bg">
+          @if (!string.IsNullOrEmpty(BackgroundTailText)) {
+            <text class="ai-tool-bg-tail">{BackgroundTailText}</text>
+          }
+          @if (IsTrackingBackground) {
+            <button class="ai-tool-stop" tabindex="0" state:disabled={IsStoppingBackground} onClick={HandleStopBackground}>
+              <text class="ai-tool-stop-text">{StopButtonLabel}</text>
+            </button>
+          }
+        </div>
+      }
+
+      @if (IsExpanded) {
+        <div class="ai-tool-details arc-toolcall-body">
+          <ArcScrollArea MaxHeightPx={DetailsMaxHeightPx} Orientation={ArcScrollOrientation.Vertical}>
+            <div class="ai-tool-details-inner">
+              @if (HasDiff) {
+                <div class="ai-tool-diff-box">
+                  <div class="ai-tool-diff-bar">
+                    <text class="ai-tool-diff-file">{DiffFileName}</text>
+                    <div class="ai-tool-diff-bar-right">
+                      <text class="ai-tool-diff-add">{DiffAddedText}</text>
+                      <text class="ai-tool-diff-rem">{DiffRemovedText}</text>
+                      <ArcTooltip Text={OpenInTabTip} Placement={OverlayPlacement.Top}>
+                        <button class="ai-tool-open-tab" tabindex="0" onClick={HandleOpenDiffTab}>
+                          <ArcIcon Name={ArcIconName.Maximize2} Size={11f} />
+                        </button>
+                      </ArcTooltip>
+                    </div>
+                  </div>
+                  <div class="ai-tool-diff-rows">
+                    @for (var row in InlineDiffRows; key: row.Key) {
+                      @if (row.IsGap) {
+                        <text class="ai-tool-diff-gap">{row.Text}</text>
+                      } @else {
+                        <div class="ai-tool-diff-line"
+                             class:ai-tool-diff-line-add={row.IsAdded}
+                             class:ai-tool-diff-line-rem={row.IsRemoved}>
+                          @if (ShowDiffLineNumbers) {
+                            <text class="ai-tool-diff-no">{row.LineNoText}</text>
+                          }
+                          <text class="ai-tool-diff-pfx"
+                                class:ai-tool-diff-add={row.IsAdded}
+                                class:ai-tool-diff-rem={row.IsRemoved}>{row.Prefix}</text>
+                          <text class="ai-tool-diff-code">{row.Text}</text>
+                        </div>
+                      }
+                    }
+                  </div>
+                </div>
+              }
+
+              @if (!string.IsNullOrEmpty(ArgsDetailsText)) {
+                <text class="ai-tool-mono">{ArgsDetailsText}</text>
+              }
+
+              @if (!string.IsNullOrEmpty(ResultDetailsText)) {
+                @if (!string.IsNullOrEmpty(ArgsDetailsText)) {
+                  <div class="ai-tool-sep" />
+                }
+                <text class="ai-tool-mono">{ResultDetailsText}</text>
+              }
+            </div>
+          </ArcScrollArea>
+        </div>
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-tool-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+  padding: 6px 8px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 4px;
+  background: {token.SurfaceMuted};
+
+  &.ai-tool-in-group {
+    padding: 3px 0px;
+    border-width: 0px;
+    border-radius: 0px;
+    background: transparent;
+  }
+}
+
+.ai-tool-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0px;
+  padding: 0px;
+  gap: 6px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover .ai-tool-chevron {
+    color: {token.Foreground};
+  }
+}
+
+.ai-tool-kind-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-tool-name {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-tool-args {
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-tool-diff-stats {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ai-tool-diff-add {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Success};
+}
+
+.ai-tool-diff-rem {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.ai-tool-meta {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  &.ai-tool-meta-accent {
+    color: {token.Accent};
+  }
+
+  &.ai-tool-meta-warn {
+    color: {token.Warning};
+  }
+}
+
+.ai-tool-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &.ai-tool-status-run {
+    color: {token.Accent};
+  }
+
+  &.ai-tool-status-ok {
+    color: {token.Success};
+  }
+
+  &.ai-tool-status-warn {
+    color: {token.Warning};
+  }
+}
+
+.ai-tool-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-tool-bg {
+  display: flex;
+  flex-direction: column;
+  margin: 5px 0px 0px 18px;
+  gap: 4px;
+}
+
+.ai-tool-bg-tail {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+  white-space: pre-wrap;
+}
+
+.ai-tool-stop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-width: 1px;
+  border-color: {token.Danger};
+  border-radius: 3px;
+  background: {token.DangerSubtle};
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.85;
+  }
+}
+
+.ai-tool-stop-text {
+  font-size: {token.TypeXS};
+  color: {token.Danger};
+}
+
+.ai-tool-details {
+  display: flex;
+  flex-direction: column;
+  margin: 5px 0px 0px 18px;
+  min-width: 0px;
+}
+
+.ai-tool-details-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+  min-width: 0px;
+}
+
+.ai-tool-mono {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+  white-space: pre-wrap;
+}
+
+.ai-tool-sep {
+  height: 1px;
+  width: 100%;
+  background: {token.BorderStrong};
+}
+
+.ai-tool-diff-box {
+  display: flex;
+  flex-direction: column;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: 4px;
+  background: {token.Surface};
+  overflow: hidden;
+}
+
+.ai-tool-diff-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.ai-tool-diff-file {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-grow: 1;
+  min-width: 0px;
+}
+
+.ai-tool-diff-bar-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ai-tool-open-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextSecondary};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.SurfaceMuted};
+    color: {token.Foreground};
+  }
+}
+
+.ai-tool-diff-rows {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0px;
+}
+
+.ai-tool-diff-line {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 0px 6px;
+  gap: 6px;
+
+  &.ai-tool-diff-line-add {
+    background: {token.SuccessSubtle};
+  }
+
+  &.ai-tool-diff-line-rem {
+    background: {token.DangerSubtle};
+  }
+}
+
+.ai-tool-diff-no {
+  min-width: 24px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.ai-tool-diff-pfx {
+  width: 10px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-tool-diff-code {
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.Foreground};
+  white-space: pre-wrap;
+}
+
+.ai-tool-diff-gap {
+  padding: 2px 8px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  background: {token.SurfaceMuted};
+}
+</style>

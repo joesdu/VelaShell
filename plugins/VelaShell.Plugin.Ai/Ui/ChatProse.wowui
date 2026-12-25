@@ -1,11 +1,16 @@
 @namespace VelaShell.Plugin.Ai.Ui;
 @inherits ArcComponentBase
 @stylekey "AiChatProse"
+@using System;
 @using WowUI.ArcDesign;
 @using WowUI.Core;
 @using WowUI.Style;
 
-@component ChatProse(string Content = "", bool Streaming = false) {
+@component ChatProse(
+  string Content = "",
+  bool Streaming = false,
+  Action<string>? OnCopyCode = null
+) {
   return (
     <div class="ai-chat-prose" />
   );
@@ -13,11 +18,13 @@
 
 <style scoped lang="less" token="ArcGlobalToken">
 .ai-chat-prose {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-width: 0px;
   font-size: {token.TypeBase};
   white-space: normal;
-  line-height: 1.5;
+  line-height: 1.45;
   color: {token.Foreground};
 }
 </style>

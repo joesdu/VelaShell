@@ -125,7 +125,7 @@
                      class:ai-chat-msg-assistant={!msg.IsUser}>
                   <div class="ai-chat-msg-head">
                     <div class="ai-chat-msg-identity">
-                      <text class="ai-chat-msg-author">{msg.Author}</text>
+                      <text class="ai-chat-msg-author" class:ai-chat-msg-author-ai={!msg.IsUser}>{MessageHeaderTitle(msg)}</text>
                       @if (!string.IsNullOrEmpty(msg.ProviderHint)) {
                         <text class="ai-chat-msg-provider">{msg.ProviderHint}</text>
                       }
@@ -143,41 +143,42 @@
                     }
                   </div>
 
-                  @if (!string.IsNullOrEmpty(msg.Reasoning)) {
-                    <ArcReasoningBlock Title={ReasoningTitle}
-                                       Content={msg.Reasoning}
-                                       Streaming={msg.IsStreaming && string.IsNullOrEmpty(msg.Content)}
-                                       Expanded={msg.ReasoningExpanded}
-                                       DurationSeconds={msg.ReasoningSeconds}
-                                       TokenCount={msg.ReasoningTokens} />
-                  }
-
-                  @for (var step in StepsFor(msg); key: step.Id) {
-                    @if (step.Tool is not null) {
-                      <ArcToolCall ToolName={step.Tool!.Name}
-                                   Status={step.Tool!.Status}
-                                   ArgumentsJson={step.Tool!.Arguments}
-                                   ResultText={step.Tool!.Result}
-                                   DurationMs={step.Tool!.DurationMs}
-                                   Expanded={step.Tool!.Expanded}
-                                   OnExpandedChange={(bool expanded) => SetToolExpanded(step.Tool!, expanded)} />
-                      @if (step.Tool!.Expanded && step.Tool!.DiffBefore is not null && step.Tool!.DiffAfter is not null) {
-                        <ArcDiffEditor OriginalCode={step.Tool!.DiffBefore ?? ""}
-                                       ModifiedCode={step.Tool!.DiffAfter ?? ""}
-                                       OriginalTitle={step.Tool!.DiffPath ?? step.Tool!.Name}
-                                       ModifiedTitle={step.Tool!.DiffPath ?? step.Tool!.Name}
-                                       InlineMode={true}
-                                       Compact={true} />
-                      }
-                    } @else {
-                      <div class="ai-chat-steering">
-                        <div class="ai-chat-steering-head">
-                          <ArcIcon Name={ArcIconName.User} Size={13f} />
-                          <text>{InterjectedLabel}</text>
-                        </div>
-                        <text class="ai-chat-steering-text">{step.SteeringText ?? ""}</text>
+                  @if (msg.IsUser) {
+                    @if (UserReferencesFor(msg).Count > 0) {
+                      <div class="ai-chat-user-refs">
+                        @for (var refPath in UserReferencesFor(msg); key: refPath) {
+                          <ArcTooltip Text={refPath} Placement={OverlayPlacement.Top}>
+                            <div class="ai-chat-ref-chip">
+                              <ArcIcon Name={ArcIconName.File} Size={10f} />
+                              <text class="ai-chat-ref-text">{FileReferenceDisplayName(refPath)}</text>
+                            </div>
+                          </ArcTooltip>
+                        }
                       </div>
                     }
+                    @if (!string.IsNullOrEmpty(msg.Content)) {
+                      <ChatProse Content={UserMessageMarkdown(msg)} Streaming={false} OnCopyCode={CopyTextToClipboard} />
+                    }
+                  } @else {
+                    @if (ProcessFoldFor(msg) is not null) {
+                      <div class="ai-proc-fold">
+                        <button class="ai-proc-head" tabindex="0" onClick={() => ToggleProcessFold(msg)}>
+                          <div class="ai-proc-icon">
+                            <ArcIcon Name={IsProcessFoldExpanded(msg) ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={10f} />
+                          </div>
+                          <div class="ai-proc-icon">
+                            <ArcIcon Name={ArcIconName.List} Size={11f} />
+                          </div>
+                          <text class="ai-proc-title">{ProcessFoldTitle(ProcessFoldFor(msg)!)}</text>
+                        </button>
+                        @if (IsProcessFoldExpanded(msg)) {
+                          <div class="ai-proc-body">
+                            <ChatTimelineBlock Owner={this} Message={msg} Entries={ProcessFoldFor(msg)!.Entries} Revision={UiRevision} />
+                          </div>
+                        }
+                      </div>
+                    }
+                    <ChatTimelineBlock Owner={this} Message={msg} Entries={TimelineFor(msg)} Revision={UiRevision} />
                   }
 
                   @if (msg.Team is not null) {
@@ -186,13 +187,6 @@
                       <text>{TeamTitle}</text>
                       <ArcIcon Name={ArcIconName.ChevronRight} Size={12f} />
                     </button>
-                  }
-                  @if (!string.IsNullOrEmpty(msg.Content)) {
-                    @if (msg.IsUser) {
-                      <text class="ai-chat-user-text">{msg.Content}</text>
-                    } @else {
-                      <ChatProse Content={msg.Content} Streaming={msg.IsStreaming} />
-                    }
                   }
                   @if (!string.IsNullOrEmpty(msg.ErrorText)) {
                     <ArcAlert Status={ArcStatus.Danger} Description={msg.ErrorText} />
@@ -339,11 +333,44 @@
             }
           </div>
         }
-        <div class="ai-chat-input-wrap" class:ai-chat-busy={IsBusy}>
+        @if (IsCompletionPickerOpen) {
+          <div ref={_pickerNode} class="ai-chat-picker">
+            <text class="ai-chat-picker-head">{CompletionHeader}</text>
+            @if (CompletionRows.Count > 0) {
+              <scroll-view class="ai-chat-picker-list">
+                <div class="ai-chat-picker-items">
+                  @for (var row in CompletionRows; key: row.Key) {
+                    <button class="ai-chat-picker-row"
+                            class:ai-chat-picker-selected={row.Index == CompletionSelectedIndex}
+                            tabindex="-1"
+                            onClick={() => AcceptPickerCandidate(row.Index)}>
+                      <div class="ai-chat-picker-icon" class:ai-chat-picker-icon-accent={row.AccentIcon}>
+                        <ArcIcon Name={row.Icon} Size={12f} />
+                      </div>
+                      <div class="ai-chat-picker-copy">
+                        <text class="ai-chat-picker-label">{row.Label}</text>
+                        @if (!string.IsNullOrEmpty(row.Detail)) {
+                          <text class="ai-chat-picker-detail">{row.Detail}</text>
+                        }
+                      </div>
+                      @if (!string.IsNullOrEmpty(row.Meta)) {
+                        <text class="ai-chat-picker-meta">{row.Meta}</text>
+                      }
+                    </button>
+                  }
+                </div>
+              </scroll-view>
+            }
+          </div>
+        }
+        <div ref={_inputWrapNode} class="ai-chat-input-wrap" class:ai-chat-busy={IsBusy}>
           <StreamingFlowLight Active={IsBusy} />
           <div class="ai-chat-editor">
             <ArcTextarea ref={_composer} Value={InputText} AriaLabel={InputPlaceholder}
-                         Rows={4} MaxRows={11} AutoResize={true} OnChange={OnInputChanged} />
+                         Rows={4} MaxRows={11} AutoResize={true}
+                         SyntaxLanguage={ArcSyntaxLanguage.Markdown}
+                         HighlightDecorator={DecorateComposerReferences}
+                         OnChange={OnInputChanged} />
             @if (InputText.Length == 0) {
               <text class="ai-chat-placeholder">{InputPlaceholder}</text>
             }
@@ -704,7 +731,29 @@
   }
 }
 
-.ai-chat-user-text { white-space: pre-wrap; font-size: {token.TypeBase}; color: {token.Foreground}; }
+.ai-chat-user-refs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.ai-chat-ref-chip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+}
+
+.ai-chat-ref-text {
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+}
 .ai-chat-phase-state {
   display: flex;
   flex-direction: row;
@@ -735,6 +784,63 @@
   font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
   color: {token.TextSecondary};
+
+  &.ai-chat-msg-author-ai {
+    color: {token.Accent};
+  }
+}
+
+.ai-proc-fold {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+  margin: 2px 0px;
+}
+
+.ai-proc-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0px;
+  padding: 2px 0px;
+  gap: 5px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover .ai-proc-title,
+  &:hover .ai-proc-icon {
+    color: {token.Foreground};
+  }
+}
+
+.ai-proc-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-proc-title {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-proc-body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+  border-width: 0px 0px 0px 1px;
+  border-color: {token.BorderStrong};
+  padding: 0px 0px 0px 10px;
+  margin: 4px 0px 0px 4px;
+  gap: 5px;
 }
 
 .ai-chat-msg-identity {
@@ -894,6 +1000,102 @@
   flex-direction: column;
   margin-top: 8px;
   gap: 5px;
+  flex-shrink: 0;
+}
+
+.ai-chat-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 6px;
+  background: {token.SurfaceRaised};
+  flex-shrink: 0;
+}
+
+.ai-chat-picker-head {
+  padding: 2px 6px;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: normal;
+}
+
+.ai-chat-picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.ai-chat-picker-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.ai-chat-picker-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: transparent;
+  color: {token.Foreground};
+  cursor: pointer;
+  flex-shrink: 0;
+  &:hover { background: {token.SurfaceMuted}; }
+}
+
+.ai-chat-picker-selected {
+  background: {token.AccentSubtle};
+  &:hover { background: {token.AccentSubtle}; }
+}
+
+.ai-chat-picker-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-chat-picker-icon-accent {
+  color: {token.Accent};
+}
+
+.ai-chat-picker-copy {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 1px;
+}
+
+.ai-chat-picker-label {
+  font-size: {token.TypeSM};
+  color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-chat-picker-detail {
+  font-size: {token.TypeXS};
+  color: {token.TextSecondary};
+  white-space: normal;
+}
+
+.ai-chat-picker-meta {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
   flex-shrink: 0;
 }
 

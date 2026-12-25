@@ -38,8 +38,37 @@ public sealed record ModeNavItem(string Text, ArcIconName Icon);
 /// </summary>
 public partial class ChatPanelView
 {
-    internal sealed class ToolCallItem
+    public enum ToolStatusKind
     {
+        Running,
+        Ok,
+        Warn,
+        MutedAlert
+    }
+
+    public enum CommandMetaTone
+    {
+        None,
+        Muted,
+        Accent,
+        Warning
+    }
+
+    public enum TimelineEntryKind
+    {
+        Thinking,
+        Prose,
+        ToolGroup,
+        StandaloneTool,
+        Steering,
+        Compaction
+    }
+
+    public sealed class ToolCallItem
+    {
+        private ToolStatusKind? _statusIconOverride;
+        private bool _diffComputedFromArgs;
+
         public required string Id { get; init; }
         public required string Name { get; init; }
         public string Arguments { get; set; } = "";
@@ -50,9 +79,112 @@ public partial class ChatPanelView
         public string? DiffPath { get; set; }
         public string? DiffBefore { get; set; }
         public string? DiffAfter { get; set; }
+
+        public long CreatedAtMs { get; init; } = Environment.TickCount64;
+        public bool IsFailed { get; set; }
+        public bool IsStandalone { get; set; }
+        public string StatusTooltip { get; set; } = "";
+        public string CommandMeta { get; set; } = "";
+        public CommandMetaTone CommandMetaTone { get; set; } = CommandMetaTone.None;
+        public bool ForegroundRunning { get; set; }
+        public bool IsTrackingBackgroundCommand { get; set; }
+        public string CommandTaskId { get; set; } = "";
+        public long CommandCursor { get; set; }
+        public DateTimeOffset BackgroundSince { get; set; }
+        public bool BackgroundPolling { get; set; }
+        public bool StoppingBackground { get; set; }
+        internal CommandJobRunScope? CommandRun { get; set; }
+        public List<string> BackgroundTailLines { get; } = [];
+        internal FileChange? FileChange { get; set; }
+        internal ToolFileDiff? Diff { get; set; }
+
+        public ToolStatusKind StatusIcon
+        {
+            get => _statusIconOverride ?? Status switch
+            {
+                ArcAgentStepStatus.Running => ToolStatusKind.Running,
+                ArcAgentStepStatus.Failed => ToolStatusKind.Warn,
+                _ => IsFailed ? ToolStatusKind.Warn : ToolStatusKind.Ok
+            };
+            set => _statusIconOverride = value;
+        }
+
+        internal ToolFileDiff? ResolveDiff()
+        {
+            if (Diff is not null) return Diff;
+            if (!_diffComputedFromArgs)
+            {
+                _diffComputedFromArgs = true;
+                Diff = ToolDiff.FromArguments(Name, Arguments);
+            }
+            if (Diff is null && DiffBefore is not null && DiffAfter is not null)
+            {
+                Diff = ToolDiff.FromTexts(DiffPath ?? Name, DiffBefore, DiffAfter, FileChangeKind.Modified);
+            }
+            return Diff;
+        }
+
+        public bool MatchesPath(string path, string? oldPath)
+            => ToolDiff.PathsOf(Arguments).Any(p => ToolDiff.SamePath(p, path)
+                || (oldPath is { Length: > 0 } && ToolDiff.SamePath(p, oldPath)));
     }
 
-    internal sealed class MessageItem
+    public sealed class ToolGroupItem
+    {
+        public const int PeekCount = 2;
+
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+        public List<ToolCallItem> Cards { get; } = [];
+        public bool Expanded { get; set; }
+        public bool Sealed { get; set; }
+        public bool IsGrouped => Cards.Count >= 2;
+
+        public IReadOnlyList<ToolCallItem> VisibleCards()
+        {
+            int count = Cards.Count;
+            if (count == 0) return [];
+            if (!IsGrouped || Expanded) return Cards;
+            if (Sealed) return [];
+            int start = Math.Max(0, count - PeekCount);
+            return Cards.GetRange(start, count - start);
+        }
+
+        public ToolStatusKind StatusKind
+        {
+            get
+            {
+                if (!Sealed && Cards.Any(c => c.Status == ArcAgentStepStatus.Running))
+                    return ToolStatusKind.Running;
+                if (Cards.Any(c => c.IsFailed || c.Status == ArcAgentStepStatus.Failed))
+                    return ToolStatusKind.Warn;
+                return ToolStatusKind.Ok;
+            }
+        }
+    }
+
+    public sealed class TimelineEntry
+    {
+        public required string Id { get; init; }
+        public required TimelineEntryKind Kind { get; init; }
+        public System.Text.StringBuilder ProseBuffer { get; } = new();
+        public string ProseText => ProseBuffer.ToString();
+        public ToolGroupItem? Group { get; init; }
+        public ToolCallItem? Tool { get; init; }
+        public string? SteeringText { get; init; }
+        public string? CompactionTitle { get; init; }
+        public string? CompactionBody { get; init; }
+        public bool CompactionExpanded { get; set; }
+    }
+
+    public sealed class ProcessFoldState
+    {
+        public required int Actions { get; init; }
+        public TimeSpan? Elapsed { get; init; }
+        public bool Expanded { get; set; }
+        public List<TimelineEntry> Entries { get; } = [];
+    }
+
+    public sealed class MessageItem
     {
         public required string Id { get; init; }
         public required bool IsUser { get; init; }
@@ -65,18 +197,28 @@ public partial class ChatPanelView
         public double ReasoningSeconds { get; set; }
         public int ReasoningTokens { get; set; }
         public bool ReasoningExpanded { get; set; }
+        public bool ThinkingUserToggled { get; set; }
+        public long ThinkingStartedAtMs { get; set; }
+        public TimeSpan? ThinkingElapsed { get; set; }
         public bool IsStreaming { get; set; }
+        public bool Cancelled { get; set; }
+        public int StepCount { get; set; }
         public string MetaText { get; set; } = "";
         public string ErrorText { get; set; } = "";
-        public TeamConsoleSession? Team { get; init; }
+        internal TeamConsoleSession? Team { get; init; }
+        internal CommandJobRunScope? CommandRun { get; set; }
+        public HashSet<string> SeenToolCalls { get; } = [with(StringComparer.Ordinal)];
+        public System.Text.StringBuilder LeadingWhitespace { get; } = new();
         public List<ResponseStep> Steps { get; } = [];
+        public List<TimelineEntry> Timeline { get; } = [];
+        public ProcessFoldState? ProcessFold { get; set; }
         public IEnumerable<ToolCallItem> ToolCalls => Steps.Select(step => step.Tool).OfType<ToolCallItem>();
 
         // WowUI's keyed list skips equal items. Only the streaming row needs fresh bindings each frame.
         public MessageItem ForDisplay() => IsStreaming ? (MessageItem)MemberwiseClone() : this;
     }
 
-    internal sealed record ResponseStep(string Id, ToolCallItem? Tool, string? SteeringText = null);
+    public sealed record ResponseStep(string Id, ToolCallItem? Tool, string? SteeringText = null);
 
     internal sealed record LocalAttachment(string Id, string Name, string Path, byte[] Bytes, string? InlineText = null);
     internal sealed record HistoryRowItem(string ConversationId, string Title, string GroupLabel, string TimeLabel);
@@ -460,6 +602,8 @@ public partial class ChatPanelView
     {
         if (_detached) return;
         CloseUsageOverlays();
+        DisposeCompletionPicker();
+        DisposeCommandClock();
         DisposeFollowUpSuggestions();
         _detached = true;
         _context.Events.SessionConnected -= _sessionHandler;
@@ -522,6 +666,7 @@ public partial class ChatPanelView
     {
         // A cancelled stream can still be unwinding. Never reuse its history, queue or cancellation source.
         ClearFollowUpSuggestions();
+        CloseCompletionPicker();
         string key = ActiveConversation.SessionKey;
         DiscardTurn(ActiveConversation);
         ActiveConversation = _conversations[key] = new Conversation { SessionKey = key };
@@ -533,6 +678,7 @@ public partial class ChatPanelView
     public void SwitchConversation(string sessionKey)
     {
         ClearFollowUpSuggestions();
+        CloseCompletionPicker();
         if (!_conversations.TryGetValue(sessionKey, out Conversation? target))
         {
             target = new Conversation { SessionKey = sessionKey };
@@ -547,6 +693,7 @@ public partial class ChatPanelView
 
     public void ToggleHistory()
     {
+        CloseCompletionPicker();
         _confirmClear.Value = false;
         CancelRename();
         bool next = !_historyOpen.Peek();
@@ -795,7 +942,11 @@ public partial class ChatPanelView
         }
     }
 
-    private void OnInputChanged(string text) => _inputText.Value = text;
+    internal void OnInputChanged(string text)
+    {
+        _inputText.Value = text;
+        TriggerCompletionRefresh();
+    }
     private void OnHistorySearchChanged(string text)
     {
         _confirmClear.Value = false;
@@ -842,6 +993,9 @@ public partial class ChatPanelView
         _renamingId.Attach(ref disposables);
         _renameText.Attach(ref disposables);
         _contextPopupOpen.Attach(ref disposables);
+        _pickerOpen.Attach(ref disposables);
+        _pickerSelectedIndex.Attach(ref disposables);
+        _pickerRevision.Attach(ref disposables);
         _revision.Attach(ref disposables);
     }
 
@@ -869,8 +1023,6 @@ public partial class ChatPanelView
         styles.Rule(".ai-chat-input-wrap .arc-textarea-box.arc-textarea-focused")
             .BorderWidth(0f)
             .BoxShadow(BoxShadowToken.None);
-        styles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap().Padding(1f, 2f).BorderWidth(0f).FontSize(token.TypeSM);
-        styles.Rule(".ai-chat-msg .arc-md-inline-text").WhiteSpaceNormal().FontSize(token.TypeBase);
         ResolvedStyleSheet sheet = styles.Build();
         StyleResolver.AddGlobalStyleSheet(arena, sheet);
         _chatGlobalSheet = sheet;

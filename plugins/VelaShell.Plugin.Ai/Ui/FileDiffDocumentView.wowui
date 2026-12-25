@@ -154,6 +154,7 @@
 .ai-fdiff-status {
   padding: {token.Space1} {token.Space3};
   font-size: {token.TypeXS};
+  white-space: normal;
   color: {token.TextSecondary};
 }
 
@@ -168,6 +169,7 @@
 .ai-fdiff-content {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   padding: {token.Space3};
   gap: {token.Space3};
 }

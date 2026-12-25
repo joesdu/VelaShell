@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
+  <Sdk Name="WowUI.Sdk" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -28,16 +28,13 @@
   <!-- 环回 FTP 服务器与 Infrastructure.Tests 共用一份:FTP 的端到端验证既要覆盖
        后端本身(那边),也要覆盖应用的连接路径(这边),没必要维护两份协议实现。 -->
   <ItemGroup>
-    <Compile Include="..\VelaShell.Infrastructure.Tests\Ftp\LoopbackFtpServer.cs"
-             Link="Ftp\LoopbackFtpServer.cs" />
+    <Compile Include="..\VelaShell.Infrastructure.Tests\Ftp\LoopbackFtpServer.cs" Link="Ftp\LoopbackFtpServer.cs" />
   </ItemGroup>
 
   <!-- 用例开 SonnetDB 库从模板拷一份(省掉每条用例 ~0.5 秒的建 schema),与 Infrastructure.Tests 共用一份实现。 -->
   <ItemGroup>
-    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\SonnetDbTestTemplate.cs"
-             Link="TestSupport\SonnetDbTestTemplate.cs" />
-    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\LogCapture.cs"
-             Link="TestSupport\LogCapture.cs" />
+    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\SonnetDbTestTemplate.cs" Link="TestSupport\SonnetDbTestTemplate.cs" />
+    <Compile Include="..\VelaShell.Infrastructure.Tests\TestSupport\LogCapture.cs" Link="TestSupport\LogCapture.cs" />
     <Using Include="VelaShell.Infrastructure.Tests.TestSupport" />
   </ItemGroup>
 

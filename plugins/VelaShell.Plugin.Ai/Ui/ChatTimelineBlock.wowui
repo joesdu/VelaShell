@@ -1,0 +1,260 @@
+@namespace VelaShell.Plugin.Ai.Ui;
+@inherits ArcComponentBase
+@stylekey "AiChatTimelineBlock"
+@using System.Collections.Generic;
+@using WowUI.ArcDesign;
+@using WowUI.Core;
+@using WowUI.Style;
+
+@component ChatTimelineBlock(
+  ChatPanelView? Owner = null,
+  ChatPanelView.MessageItem? Message = null,
+  IReadOnlyList<ChatPanelView.TimelineEntry>? Entries = null,
+  int Revision = 0
+) {
+  return (
+    <div class="ai-tl-list">
+      @for (var entry in SafeEntries; key: entry.Id) {
+        @if (entry.Kind == ChatPanelView.TimelineEntryKind.Thinking) {
+          <div class="ai-tl-card">
+            <button class="ai-tl-head" tabindex="0" onClick={HandleToggleThinking}>
+              <div class="ai-tl-chevron">
+                <ArcIcon Name={IsThinkingExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={10f} />
+              </div>
+              <text class="ai-tl-dim">{ThinkingTitle}</text>
+              <div class="ai-tl-trailing">
+                <ArcIcon Name={ArcIconName.Sparkles} Size={11f} />
+              </div>
+            </button>
+            @if (IsThinkingExpanded) {
+              <div class="ai-tl-think-body">
+                <ArcScrollArea MaxHeightPx={200f} Orientation={ArcScrollOrientation.Vertical}>
+                  <text class="ai-tl-mono">{ThinkingContent}</text>
+                </ArcScrollArea>
+              </div>
+            }
+          </div>
+        } @else if (entry.Kind == ChatPanelView.TimelineEntryKind.Prose) {
+          <ChatProse Content={ProseContent(entry)} Streaming={IsStreamingProse(entry)} OnCopyCode={HandleCopyCode} />
+        } @else if (entry.Kind == ChatPanelView.TimelineEntryKind.ToolGroup && entry.Group is not null) {
+          @if (IsGrouped(entry.Group!)) {
+            <div class="ai-tool-group">
+              <button class="ai-tool-group-head" tabindex="0" onClick={() => HandleToggleGroup(entry.Group!)}>
+                <div class="ai-tool-group-icon">
+                  <ArcIcon Name={ArcIconName.Layers} Size={12f} />
+                </div>
+                <text class="ai-tool-group-title">{GroupTitle(entry.Group!)}</text>
+                <text class="ai-tool-group-detail">{GroupDetail(entry.Group!)}</text>
+                <div class="ai-tool-status"
+                     class:ai-tool-status-run={IsGroupRunning(entry.Group!)}
+                     class:ai-tool-status-ok={IsGroupOk(entry.Group!)}
+                     class:ai-tool-status-warn={IsGroupWarn(entry.Group!)}>
+                  <ArcIcon Name={GroupStatusIcon(entry.Group!)} Size={11f} />
+                </div>
+                <div class="ai-tool-chevron">
+                  <ArcIcon Name={IsGroupExpanded(entry.Group!) ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={10f} />
+                </div>
+              </button>
+              @if (VisibleCardsFor(entry.Group!).Count > 0) {
+                <div class="ai-tool-group-body">
+                  @for (var card in VisibleCardsFor(entry.Group!); key: card.Id) {
+                    <ChatToolCardView Owner={Owner} Tool={card} InGroup={true} Revision={Revision} />
+                  }
+                </div>
+              }
+            </div>
+          } @else if (SingleCardFor(entry.Group!) is not null) {
+            <ChatToolCardView Owner={Owner} Tool={SingleCardFor(entry.Group!)} InGroup={false} Revision={Revision} />
+          }
+        } @else if (entry.Kind == ChatPanelView.TimelineEntryKind.StandaloneTool && entry.Tool is not null) {
+          <ChatToolCardView Owner={Owner} Tool={entry.Tool} InGroup={false} Revision={Revision} />
+        } @else if (entry.Kind == ChatPanelView.TimelineEntryKind.Steering) {
+          <div class="ai-tl-steering">
+            <div class="ai-tl-steering-head">
+              <ArcIcon Name={ArcIconName.User} Size={13f} />
+              <text>{InterjectedLabel}</text>
+            </div>
+            <text class="ai-tl-steering-text">{entry.SteeringText ?? ""}</text>
+          </div>
+        } @else if (entry.Kind == ChatPanelView.TimelineEntryKind.Compaction) {
+          <div class="ai-tl-compaction">
+            <button class="ai-tl-head" tabindex="0" onClick={() => HandleToggleCompaction(entry)}>
+              <div class="ai-tl-chevron">
+                <ArcIcon Name={IsCompactionExpanded(entry) ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={10f} />
+              </div>
+              <text class="ai-tl-dim">{entry.CompactionTitle ?? ""}</text>
+            </button>
+            @if (IsCompactionExpanded(entry) && !string.IsNullOrEmpty(entry.CompactionBody)) {
+              <div class="ai-tl-think-body">
+                <ArcScrollArea MaxHeightPx={200f} Orientation={ArcScrollOrientation.Vertical}>
+                  <text class="ai-tl-mono">{entry.CompactionBody ?? ""}</text>
+                </ArcScrollArea>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  );
+}
+
+<style scoped lang="less" token="ArcGlobalToken">
+.ai-tl-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+  gap: 5px;
+}
+
+.ai-tl-card,
+.ai-tool-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+  padding: 6px 8px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  border-radius: 4px;
+  background: {token.SurfaceMuted};
+}
+
+.ai-tl-head,
+.ai-tool-group-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0px;
+  padding: 0px;
+  gap: 6px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover .ai-tl-chevron,
+  &:hover .ai-tool-chevron {
+    color: {token.Foreground};
+  }
+}
+
+.ai-tl-chevron,
+.ai-tl-trailing,
+.ai-tool-group-icon,
+.ai-tool-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-tl-dim {
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-tl-think-body {
+  display: flex;
+  flex-direction: column;
+  margin: 5px 0px 0px 16px;
+  min-width: 0px;
+}
+
+.ai-tl-mono {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  color: {token.TextSecondary};
+  white-space: pre-wrap;
+}
+
+.ai-tool-group-title {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-tool-group-detail {
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-tool-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+
+  &.ai-tool-status-run {
+    color: {token.Accent};
+  }
+
+  &.ai-tool-status-ok {
+    color: {token.Success};
+  }
+
+  &.ai-tool-status-warn {
+    color: {token.Warning};
+  }
+}
+
+.ai-tool-group-body {
+  display: flex;
+  flex-direction: column;
+  margin: 3px 0px 0px 18px;
+  min-width: 0px;
+}
+
+.ai-tl-steering {
+  display: flex;
+  flex-direction: column;
+  gap: {token.Space2};
+  padding: 8px 10px;
+  border-width: 0px 0px 0px 3px;
+  border-color: {token.Accent};
+  border-radius: 4px;
+  background: {token.SurfaceMuted};
+}
+
+.ai-tl-steering-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: {token.Space1};
+  color: {token.Accent};
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+}
+
+.ai-tl-steering-text {
+  color: {token.Foreground};
+  font-size: {token.TypeSM};
+  white-space: pre-wrap;
+}
+
+.ai-tl-compaction {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0px 6px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Accent};
+}
+</style>

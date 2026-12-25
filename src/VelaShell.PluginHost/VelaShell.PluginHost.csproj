@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" Version="0.1.10" />
+  <Sdk Name="WowUI.Sdk" />
   <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -43,5 +43,4 @@
     <PackageReference Include="WowUI.LiveMarkdown" />
     <PackageReference Include="WowUI.Lucide.Icons" />
   </ItemGroup>
-
 </Project>

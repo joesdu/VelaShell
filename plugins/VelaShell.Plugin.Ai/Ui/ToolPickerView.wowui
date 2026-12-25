@@ -133,6 +133,10 @@
   &:hover { background: {token.SurfaceMuted}; }
 }
 
+.ai-tp-nav, .ai-tp-section, .ai-tp-source {
+  cursor: pointer;
+}
+
 .ai-tp-nav {
   height: 26px;
   padding: 0px 8px;
@@ -232,7 +236,7 @@
 .ai-tp-count.ai-tp-partial { color: {token.Accent}; }
 .ai-tp-item-name { font-size: {token.TypeSM}; color: {token.Foreground}; min-width: 0px; white-space: nowrap; }
 .ai-tp-tool { font-family: "Cascadia Mono", Consolas, monospace; }
-.ai-tp-summary { height: 14px; }
+.ai-tp-summary { min-height: 14px; }
 .ai-tp-detail { white-space: normal; }
 .ai-tp-readonly { flex-shrink: 0; }
 </style>

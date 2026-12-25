@@ -150,6 +150,7 @@
   padding: 2px {token.Space3};
   background: {token.SurfaceMuted};
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
     background: {token.AccentSubtle};

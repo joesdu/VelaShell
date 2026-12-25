@@ -3,6 +3,7 @@
 @stylekey "AiSettingsView"
 @using System.Collections.Generic;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -10,23 +11,36 @@
   return (
     <div class="ai-set-root">
       <div class="ai-set-sidebar">
-        <text class="ai-set-sidebar-title">{SidebarTitle}</text>
+        <div class="ai-set-sidebar-head">
+          <text class="ai-set-sidebar-title">{SidebarTitle}</text>
+          <ArcTooltip Text={L("GlobalSettings")} Placement={OverlayPlacement.Bottom}>
+            <ArcButton Text={L("GlobalSettings")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Icon={ArcIconName.Settings} OnClick={RequestGlobalSettings} />
+          </ArcTooltip>
+        </div>
         <scroll-view class="ai-set-nav">
-          @for (var item in NavItems; key: item.Key) {
-            <button class="ai-set-nav-row" class:ai-set-nav-active={item.IsSelected} tabindex="0" onClick={() => Navigate(item.Key)}>
-              <text class="ai-set-mark">{item.Mark}</text>
-              <div class="ai-set-field-half">
-                <text class="ai-set-nav-text">{item.Text}</text>
-                <text class="ai-set-label">{item.ProtocolCaption}</text>
-              </div>
-              <ArcBadge Text={item.CountText} Status={ArcStatus.Default} />
-            </button>
-          }
+          <div class="ai-set-nav-list">
+            @for (var item in NavItems; key: item.Key) {
+              <button class="ai-set-nav-row" class:ai-set-nav-active={item.IsSelected} tabindex="0" onClick={() => Navigate(item.Key)}>
+                <div class="ai-set-mark">
+                  <text class="ai-set-mark-text">{item.Mark}</text>
+                </div>
+                <div class="ai-set-nav-copy">
+                  <text class="ai-set-nav-text">{item.Text}</text>
+                  <text class="ai-set-nav-sub">{item.ProtocolCaption}</text>
+                </div>
+                <div class="ai-set-count-pill">
+                  <text class="ai-set-count-text">{item.CountText}</text>
+                </div>
+              </button>
+            }
+          </div>
         </scroll-view>
-        <ArcButton Text={L("GlobalSettings")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Icon={ArcIconName.Settings} OnClick={RequestGlobalSettings} />
-        <text class="ai-set-label">{L("SetupGatewayNote")}</text>
-        <ArcButton Text={AddProviderLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} Disabled={Busy} Icon={ArcIconName.Plus} OnClick={RequestAddProvider} />
+        <div class="ai-set-sidebar-foot">
+          <text class="ai-set-gateway-note">{L("SetupGatewayNote")}</text>
+          <ArcButton Text={AddProviderLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} Disabled={Busy} Icon={ArcIconName.Plus} OnClick={RequestAddProvider} />
+        </div>
       </div>
+
       <div class="ai-set-body">
         @if (!HasSelection) {
           <div class="ai-set-noselect">
@@ -37,26 +51,44 @@
         } @else {
           <div class="ai-set-head">
             @if (IsEditingProvider) {
-              <div class="ai-set-form-head">
-                <text class="ai-set-form-title">{ProviderTitle}</text>
-                <text class="ai-set-label">{Inventory ? L("WorkspaceInventoryIntro") : L("WorkspaceConnectionIntro")}</text>
+              <div class="ai-set-head-top">
+                <div class="ai-set-head-titles">
+                  <text class="ai-set-page-title">{ProviderTitle}</text>
+                  <text class="ai-set-hint">{Inventory ? L("WorkspaceInventoryIntro") : L("WorkspaceConnectionIntro")}</text>
+                </div>
               </div>
-              <div class="ai-set-btn-row">
-                <ArcButton Text={ConnectionSectionTitle} Size={ArcControlSize.Small} Variant={!Inventory ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} Disabled={Busy || !Inventory} OnClick={ShowConnection} />
-                <ArcButton Text={L("WorkspaceInventory")} Size={ArcControlSize.Small} Variant={Inventory ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} Disabled={Busy || Inventory} OnClick={BackToInventory} />
+              <div class="ai-set-tabs">
+                <button class="ai-set-tab" class:ai-set-tab-active={Inventory} tabindex="0" state:disabled={Busy} onClick={BackToInventory}>
+                  <text class="ai-set-tab-text">{L("WorkspaceInventory")}</text>
+                  <div class="ai-set-tab-count">
+                    <text class="ai-set-tab-count-text">{SelectedProvider!.Models.Count.ToString()}</text>
+                  </div>
+                </button>
+                <button class="ai-set-tab" class:ai-set-tab-active={!Inventory} tabindex="0" state:disabled={Busy} onClick={ShowConnection}>
+                  <text class="ai-set-tab-text">{ConnectionSectionTitle}</text>
+                </button>
               </div>
             } @else {
-              <div class="ai-set-form-head">
-                <ArcButton Text={L("WorkspaceBackToProvider")} Icon={ArcIconName.ArrowLeft} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={Busy} OnClick={BackToInventory} />
-                <text class="ai-set-form-title">{ModelTitle}</text>
+              <div class="ai-set-head-top">
+                <div class="ai-set-head-row">
+                  <ArcButton Text={L("WorkspaceBackToProvider")} Icon={ArcIconName.ArrowLeft} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={Busy} OnClick={BackToInventory} />
+                  <text class="ai-set-page-title">{ModelTitle}</text>
+                </div>
               </div>
-              <div class="ai-set-btn-row">
-                <ArcButton Text={L("WorkspaceCallSettings")} Size={ArcControlSize.Small} Variant={DetailTab == 0 ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} OnClick={() => SelectDetails(0)} />
-                <ArcButton Text={L("WorkspaceSamplingPricing")} Size={ArcControlSize.Small} Variant={DetailTab == 1 ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} OnClick={() => SelectDetails(1)} />
-                <ArcButton Text={L("WorkspaceConnectionOverrides")} Size={ArcControlSize.Small} Variant={DetailTab == 2 ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} OnClick={() => SelectDetails(2)} />
+              <div class="ai-set-tabs">
+                <button class="ai-set-tab" class:ai-set-tab-active={DetailTab == 0} tabindex="0" onClick={() => SelectDetails(0)}>
+                  <text class="ai-set-tab-text">{L("WorkspaceCallSettings")}</text>
+                </button>
+                <button class="ai-set-tab" class:ai-set-tab-active={DetailTab == 1} tabindex="0" onClick={() => SelectDetails(1)}>
+                  <text class="ai-set-tab-text">{L("WorkspaceSamplingPricing")}</text>
+                </button>
+                <button class="ai-set-tab" class:ai-set-tab-active={DetailTab == 2} tabindex="0" onClick={() => SelectDetails(2)}>
+                  <text class="ai-set-tab-text">{L("WorkspaceConnectionOverrides")}</text>
+                </button>
               </div>
             }
           </div>
+
           <scroll-view class="ai-set-main">
             <div class="ai-set-form">
               @if (IsEditingProvider && Inventory) {
@@ -68,22 +100,26 @@
                   </div>
                 </div>
                 <ArcInput Value={Query} Placeholder={L("WorkspaceSearch")} Size={ArcControlSize.Small} OnChange={FilterInventory} />
-                <text class="ai-set-label">{L("ModelsPullHint")}</text>
+                <text class="ai-set-hint">{L("ModelsPullHint")}</text>
                 @if (InventoryRows.Count == 0) {
                   <text class="ai-set-empty">{string.IsNullOrWhiteSpace(Query) ? L("WorkspaceEmpty") : L("WorkspaceNoMatches")}</text>
                 } @else {
                   <div class="ai-set-inventory">
-                    <div class="ai-set-inventory-line">
-                      <text class="ai-set-nav-text">{ModelIdLabel}</text>
-                      <text class="ai-set-limit">{L("WorkspaceInputLimit")}</text>
+                    <div class="ai-set-inventory-header">
+                      <text class="ai-set-col-name">{NameLabel}</text>
+                      <text class="ai-set-col-id">{ModelIdLabel}</text>
+                      <text class="ai-set-col-limit">{L("WorkspaceInputLimit")}</text>
                       <div class="ai-set-actions" />
                     </div>
                     @for (var row in InventoryRows; key: row.Model.Id) {
                       <div class="ai-set-inventory-line">
                         <button class="ai-set-open-model" tabindex="0" onClick={() => Navigate("model:" + row.Model.Id)}>
-                          <ArcIcon Name={ArcIconName.Cpu} Size={14f} />
-                          <text class="ai-set-nav-text">{row.Label}</text>
-                          <text class="ai-set-limit">{row.InputLimit}</text>
+                          <text class="ai-set-col-name ai-set-model-name">{row.DisplayName}</text>
+                          <text class="ai-set-col-id ai-set-model-id">{row.Model.Model}</text>
+                          <text class="ai-set-col-limit ai-set-model-limit">{row.InputLimit}</text>
+                          <div class="ai-set-row-chevron">
+                            <ArcIcon Name={ArcIconName.ChevronRight} Size={12f} />
+                          </div>
                         </button>
                         <div class="ai-set-actions">
                           @if (row.CanReorder) {
@@ -110,7 +146,7 @@
                         <ArcInput Value={ProviderUrlValue} Size={ArcControlSize.Small} OnChange={OnProviderUrlChanged} />
                         <text class="ai-set-label">{L("DefaultProtocol")}</text>
                         <AiSettingsIndexSelect Options={LocalRequestPreview.Protocols} Value={ProviderProtocolIndex} Size={ArcControlSize.Small} OnChange={SelectProviderProtocol} />
-                        <text class="ai-set-label">{L("DefaultProtocolHint")}</text>
+                        <text class="ai-set-hint">{L("DefaultProtocolHint")}</text>
                         @if (ShowCustomStoreSwitch) {
                           <ArcSwitch Checked={CustomStoreValue} Label={CustomStoreLabel} Description={L("ProviderResponsesStoreHint")} Size={ArcControlSize.Small} OnChange={OnCustomStoreChanged} />
                         }
@@ -120,11 +156,11 @@
                   <div class="ai-set-field-half">
                     <ArcCard Title={L("ProviderCredentialsTitle")} Compact={true}>
                       <div class="ai-set-field">
-                        <text class="ai-set-label">{L("ProviderCredentialInheritance")}</text>
+                        <text class="ai-set-hint">{L("ProviderCredentialInheritance")}</text>
                         @for (var slot in KeyRows; key: slot.Id) {
-                          <div class="ai-set-btn-row">
+                          <div class="ai-set-key-row">
                             <ArcButton Text={slot.Label} Variant={slot.Id == _keySlot.Value ? ArcButtonVariant.Primary : ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => EditKey(slot.Id)} />
-                            <text class="ai-set-label">{slot.Mask}</text>
+                            <text class="ai-set-key-mask">{slot.Mask}</text>
                             @if (slot.Active) { <ArcBadge Text={L("SetupApiKeyActive")} Status={ArcStatus.Success} /> }
                             @if (!slot.Empty) {
                               <ArcTooltip Text={L("SetupKeyRemove")}><ArcButton Icon={ArcIconName.Trash2} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Ghost} Disabled={Busy} OnClick={() => HandleRevokeKey(slot.Id)} /></ArcTooltip>
@@ -133,7 +169,7 @@
                         }
                         <text class="ai-set-label">{KeyEditLabel}</text>
                         <ArcPasswordField Value={ProviderApiKeyDraft} Placeholder={ApiKeyLabel} OnChange={OnProviderApiKeyChanged} />
-                        <text class="ai-set-label">{L("SetupKeySaveHint")}</text>
+                        <text class="ai-set-hint">{L("SetupKeySaveHint")}</text>
                         <ArcButton Text={L("SetupAddApiKey")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={Busy || string.IsNullOrWhiteSpace(ProviderApiKeyDraft)} OnClick={HandleAddKey} />
                         <ArcSwitch Checked={BalanceKeysValue} Label={BalanceKeysLabel} Description={L("SetupBalanceApiKeysHint")} Size={ArcControlSize.Small} OnChange={OnBalanceKeysChanged} />
                       </div>
@@ -142,16 +178,16 @@
                 </div>
                 <div class="ai-set-preview">
                   <div class="ai-set-form-head">
-                    <text class="ai-set-nav-text">{L("ProviderDefaultPreview")}</text>
-                    <text class="ai-set-label">{L("ProviderPreviewHint")}</text>
+                    <text class="ai-set-form-title">{L("ProviderDefaultPreview")}</text>
+                    <text class="ai-set-hint">{L("ProviderPreviewHint")}</text>
                   </div>
-                  <text class="ai-set-nav-text">{PreviewRoute}</text>
+                  <text class="ai-set-route">{PreviewRoute}</text>
                   <text class="ai-set-auth">{Preview.Header}</text>
                 </div>
               } @else if (DetailTab == 0) {
                 <ArcCard Title={ModelSectionTitle} Compact={true}>
                   <div class="ai-set-field">
-                    <text class="ai-set-label">{L("WorkspaceModelIdentityHint")}</text>
+                    <text class="ai-set-hint">{L("WorkspaceModelIdentityHint")}</text>
                     <text class="ai-set-label">{NameLabel}</text>
                     <ArcInput Value={ModelNameValue} Size={ArcControlSize.Small} OnChange={OnModelNameChanged} />
                     <text class="ai-set-label">{ModelIdLabel}</text>
@@ -170,7 +206,7 @@
                         <ArcInput Value={MaxTokensValue} Size={ArcControlSize.Small} OnChange={OnMaxTokensChanged} />
                       </div>
                     </div>
-                    <text class="ai-set-label">{L("MaxInputTokensHint")}</text>
+                    <text class="ai-set-hint">{L("MaxInputTokensHint")}</text>
                     @if (WindowWarning.Length > 0) { <ArcAlert Status={ArcStatus.Warning} Description={WindowWarning} /> }
                     <text class="ai-set-label">{L("Reasoning")}</text>
                     <AiSettingsIndexSelect Value={_reasoning.Value} Options={ReasoningOptions} Size={ArcControlSize.Small} OnChange={SelectReasoning} />
@@ -181,7 +217,7 @@
               } @else if (DetailTab == 1) {
                 <ArcCard Title={L("WorkspaceSamplingParameters")} Compact={true}>
                   <div class="ai-set-field">
-                    <text class="ai-set-label">{Anthropic ? L("SamplingAnthropicNotSent") : L("SamplingHint")}</text>
+                    <text class="ai-set-hint">{Anthropic ? L("SamplingAnthropicNotSent") : L("SamplingHint")}</text>
                     <div class="ai-set-row">
                       <div class="ai-set-field-half">
                         <text class="ai-set-label">{L("Temperature")}</text>
@@ -200,21 +236,23 @@
                   </div>
                 </ArcCard>
                 <ArcCard Title={L("WorkspaceUsagePricing")} Compact={true}>
-                  <div class="ai-set-row">
-                    <div class="ai-set-field-half">
-                      <text class="ai-set-label">{PriceInLabel}</text>
-                      <ArcInput Value={PriceInValue} Size={ArcControlSize.Small} OnChange={OnPriceInChanged} />
+                  <div class="ai-set-field">
+                    <div class="ai-set-row">
+                      <div class="ai-set-field-half">
+                        <text class="ai-set-label">{PriceInLabel}</text>
+                        <ArcInput Value={PriceInValue} Size={ArcControlSize.Small} OnChange={OnPriceInChanged} />
+                      </div>
+                      <div class="ai-set-field-half">
+                        <text class="ai-set-label">{PriceOutLabel}</text>
+                        <ArcInput Value={PriceOutValue} Size={ArcControlSize.Small} OnChange={OnPriceOutChanged} />
+                      </div>
+                      <div class="ai-set-field-half">
+                        <text class="ai-set-label">{L("PriceCached")}</text>
+                        <ArcInput Value={_priceCached.Value} Size={ArcControlSize.Small} OnChange={SetCachedPrice} />
+                      </div>
                     </div>
-                    <div class="ai-set-field-half">
-                      <text class="ai-set-label">{PriceOutLabel}</text>
-                      <ArcInput Value={PriceOutValue} Size={ArcControlSize.Small} OnChange={OnPriceOutChanged} />
-                    </div>
-                    <div class="ai-set-field-half">
-                      <text class="ai-set-label">{L("PriceCached")}</text>
-                      <ArcInput Value={_priceCached.Value} Size={ArcControlSize.Small} OnChange={SetCachedPrice} />
-                    </div>
+                    <text class="ai-set-hint">{L("PriceHint")}</text>
                   </div>
-                  <text class="ai-set-label">{L("PriceHint")}</text>
                 </ArcCard>
               } @else {
                 <ArcCard Title={_loc.F("WorkspaceInheritedFrom", ProviderTitle)} Compact={true}>
@@ -225,7 +263,7 @@
                       <AiSettingsIndexSelect Value={_protocolOverride.Value} Options={ProtocolOptions} Size={ArcControlSize.Small} OnChange={SelectOverrideProtocol} />
                       <text class="ai-set-label">{L("BaseUrlOverride")}</text>
                       <ArcInput Value={ModelBaseUrlValue} Placeholder={ProviderUrlValue} Size={ArcControlSize.Small} OnChange={OnModelBaseUrlChanged} />
-                      <text class="ai-set-label">{L("BaseUrlOverrideHint")}</text>
+                      <text class="ai-set-hint">{L("BaseUrlOverrideHint")}</text>
                       <ArcSwitch Checked={ModelOwnKeyValue} Label={OwnKeyLabel} Description={L("OwnApiKeyHint")} Size={ArcControlSize.Small} OnChange={OnModelOwnKeyChanged} />
                       @if (ModelOwnKeyValue) {
                         <ArcPasswordField Value={ModelApiKeyValue} Placeholder={ApiKeyLabel} OnChange={OnModelApiKeyChanged} />
@@ -235,13 +273,14 @@
                         <ArcButton Text={CrossOriginFillLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleFillCrossOriginKey} />
                       }
                     } @else {
-                      <text class="ai-set-label">{L("WorkspaceInheritedConnectionHint")}</text>
+                      <text class="ai-set-hint">{L("WorkspaceInheritedConnectionHint")}</text>
                     }
                   </div>
                 </ArcCard>
               }
             </div>
           </scroll-view>
+
           <div class="ai-set-footer">
             @if (!Inventory) {
               <ArcButton Text={DeleteLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} Disabled={Busy} OnClick={DeleteSelected} />
@@ -271,7 +310,7 @@
   min-width: 0px;
   min-height: 0px;
   overflow: hidden;
-  background: {token.Background};
+  background: {token.Surface};
   color: {token.Foreground};
 }
 
@@ -281,25 +320,51 @@
   width: 248px;
   flex-shrink: 0;
   min-height: 0px;
-  padding: {token.Space3};
-  gap: {token.Space2};
-  background: {token.Surface};
+  padding: 14px 10px 12px;
+  gap: 8px;
+  background: {token.SurfaceMuted};
   border-width: 0px 1px 0px 0px;
   border-color: {token.Border};
 }
 
 .ai-set-sidebar-head,
-.ai-set-form-head {
+.ai-set-form-head,
+.ai-set-head-top,
+.ai-set-head-row {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: {token.Space2};
+  gap: 8px;
 }
 
-.ai-set-sidebar-title,
+.ai-set-head-row {
+  justify-content: flex-start;
+}
+
+.ai-set-head-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0px;
+  flex-grow: 1;
+}
+
+.ai-set-sidebar-title {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.TextSecondary};
+  padding-left: 4px;
+}
+
+.ai-set-page-title {
+  font-size: {token.TypeLG};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
 .ai-set-form-title {
-  font-size: {token.TypeBase};
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
@@ -310,41 +375,199 @@
   flex-grow: 1;
   min-height: 0px;
   overflow-y: auto;
-  gap: 2px;
+}
+
+.ai-set-nav-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 3px;
 }
 
 .ai-set-nav-row {
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: {token.Space2};
-  gap: {token.Space2};
-  border-radius: {token.RadiusControl};
+  flex-shrink: 0;
+  padding: 6px 8px;
+  gap: 8px;
+  border-width: 1px;
+  border-color: transparent;
+  border-radius: 5px;
   background: transparent;
   color: {token.Foreground};
-
-  &.ai-set-nav-model {
-    padding: {token.Space1} {token.Space2} {token.Space1} {token.Space5};
-    color: {token.TextSecondary};
-  }
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.SurfaceRaised};
   }
 
   &.ai-set-nav-active {
     background: {token.AccentSubtle};
-    color: {token.Accent};
+    border-color: {token.Accent};
   }
 }
 
-.ai-set-nav-text {
-  min-width: 0px;
-  flex-grow: 1;
-  font-size: {token.TypeSM};
+.ai-set-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.BorderStrong};
+  flex-shrink: 0;
 }
 
-.ai-set-body,
+.ai-set-mark-text {
+  font-family: monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+}
+
+.ai-set-nav-copy {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-basis: 0px;
+  min-width: 0px;
+  gap: 1px;
+}
+
+.ai-set-nav-text {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-set-nav-sub {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-set-count-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: {token.Surface};
+  flex-shrink: 0;
+}
+
+.ai-set-count-text {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-set-sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  padding-top: 8px;
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-set-gateway-note {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
+  color: {token.TextMuted};
+}
+
+.ai-set-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  min-height: 0px;
+  overflow: hidden;
+}
+
+.ai-set-head {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 14px 20px 0px;
+  gap: 8px;
+  background: {token.SurfaceRaised};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+}
+
+.ai-set-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-set-tab {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  border-width: 0px 0px 2px 0px;
+  border-color: transparent;
+  background: transparent;
+  color: {token.TextSecondary};
+  cursor: pointer;
+
+  &:hover .ai-set-tab-text {
+    color: {token.Foreground};
+  }
+
+  &.ai-set-tab-active {
+    border-color: {token.Accent};
+  }
+}
+
+.ai-set-tab-text {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.TextSecondary};
+}
+
+.ai-set-tab-active .ai-set-tab-text {
+  color: {token.Accent};
+}
+
+.ai-set-tab-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0px 6px;
+  border-radius: 8px;
+  background: {token.SurfaceMuted};
+}
+
+.ai-set-tab-active .ai-set-tab-count {
+  background: {token.AccentSubtle};
+}
+
+.ai-set-tab-count-text {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-set-tab-active .ai-set-tab-count-text {
+  color: {token.Accent};
+}
+
 .ai-set-main {
   display: flex;
   flex-direction: column;
@@ -355,105 +578,232 @@
 }
 
 .ai-set-noselect {
-  flex-direction: column;
-  gap: {token.Space3};
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
-  padding: {token.Space6};
+  gap: 10px;
+  padding: 28px 24px;
+  max-width: 560px;
 }
 
 .ai-set-form {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: {token.Space4};
-  gap: {token.Space3};
+  padding: 16px 20px 20px;
+  gap: 12px;
 }
 
 .ai-set-field {
   display: flex;
   flex-direction: column;
-  gap: {token.Space2};
+  gap: 6px;
 }
 
 .ai-set-row {
-  flex-wrap: wrap;
   display: flex;
   flex-direction: row;
-  gap: {token.Space3};
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
-.ai-set-row > .ai-set-field-half { flex-basis: 248px; }
+.ai-set-row > .ai-set-field-half {
+  flex-basis: 248px;
+}
+
 .ai-set-field-half {
   min-width: 0px;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  gap: {token.Space2};
+  gap: 6px;
 }
 
 .ai-set-label {
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
+  white-space: normal;
+}
+
+.ai-set-hint {
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
+  color: {token.TextMuted};
 }
 
 .ai-set-btn-row,
+.ai-set-key-row,
 .ai-set-footer {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: {token.Space2};
+  gap: 8px;
 }
 
-.ai-set-head, .ai-set-preview, .ai-set-inventory {
+.ai-set-key-mask {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
+.ai-set-form-head {
+  flex-wrap: wrap;
+}
+
+.ai-set-preview,
+.ai-set-inventory {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: {token.Space2};
-}
-.ai-set-head, .ai-set-footer {
-  background: {token.Surface};
-  padding: {token.Space3} {token.Space4};
   border-color: {token.Border};
-  border-width: 0px 0px 1px 0px;
+  border-width: 1px;
+  border-radius: 6px;
+  background: {token.SurfaceRaised};
+  overflow: hidden;
 }
-.ai-set-form-head { flex-wrap: wrap; }
-.ai-set-footer { flex-shrink: 0; border-width: 1px 0px 0px 0px; }
-.ai-set-status { flex-grow: 1; flex-basis: 110px; min-width: 0px; }
-.ai-set-preview, .ai-set-inventory {
-  border-color: {token.Border};
-  border-width: {token.EdgeWidth};
-  border-radius: {token.RadiusControl};
-  background: {token.SurfaceMuted};
-  padding: {token.Space3};
+
+.ai-set-preview {
+  padding: 10px 12px;
+  gap: 4px;
 }
-.ai-set-inventory { gap: 0px; }
-.ai-set-inventory-line, .ai-set-open-model, .ai-set-actions {
+
+.ai-set-route {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Foreground};
+  white-space: normal;
+}
+
+.ai-set-auth {
+  font-family: monospace;
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+  white-space: normal;
+}
+
+.ai-set-inventory-header {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: {token.Space2};
+  padding: 6px 10px;
+  gap: 10px;
+  background: {token.SurfaceMuted};
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.Border};
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
 }
-.ai-set-inventory-line { padding: {token.Space1}; border-width: 0px 0px 1px 0px; border-color: {token.BorderSubtle}; }
-.ai-set-actions { width: 100px; flex-shrink: 0; justify-content: flex-end; }
-.ai-set-limit { width: 90px; font-size: {token.TypeXS}; color: {token.TextSecondary}; }
+
+.ai-set-inventory-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 0px 8px 0px 0px;
+  gap: 6px;
+  border-width: 0px 0px 1px 0px;
+  border-color: {token.BorderSubtle};
+
+  &:hover {
+    background: {token.SurfaceMuted};
+  }
+}
+
 .ai-set-open-model {
-  min-height: 30px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
   flex-grow: 1;
   min-width: 0px;
+  min-height: 36px;
+  padding: 6px 10px;
+  gap: 10px;
   background: transparent;
   color: {token.Foreground};
-  &:hover { background: {token.AccentSubtle}; }
+  cursor: pointer;
 }
-.ai-set-mark, .ai-set-auth { font-size: {token.TypeSM}; color: {token.Accent}; }
-.ai-set-mark { padding: {token.Space2}; background: {token.AccentSubtle}; border-radius: {token.RadiusControl}; }
 
-.ai-set-empty,
-.ai-set-status {
+.ai-set-col-name {
+  flex-grow: 1.4;
+  flex-basis: 0px;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-set-col-id {
+  flex-grow: 1.2;
+  flex-basis: 0px;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-set-col-limit {
+  width: 82px;
+  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ai-set-model-name {
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightSemibold};
+  color: {token.Foreground};
+}
+
+.ai-set-model-id,
+.ai-set-model-limit {
+  font-family: monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+}
+
+.ai-set-row-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {token.TextMuted};
+  flex-shrink: 0;
+}
+
+.ai-set-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 88px;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.ai-set-footer {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  background: {token.SurfaceRaised};
+  border-width: 1px 0px 0px 0px;
+  border-color: {token.Border};
+}
+
+.ai-set-status {
+  flex-grow: 1;
+  flex-basis: 120px;
+  min-width: 0px;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
+  color: {token.TextSecondary};
+}
+
+.ai-set-empty {
+  font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
+  white-space: normal;
+  color: {token.TextMuted};
 }
 </style>

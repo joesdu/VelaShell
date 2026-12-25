@@ -14,236 +14,257 @@
       <scroll-view class="ai-collab-scroll">
         <div class="ai-collab-content">
           <ArcCard Title={SectionBridgeTitle} Compact={true}>
-            <ArcSwitch Checked={BridgeEnabled} Label={BridgeEnabledLabel} Description={BridgeEnabledHint} Size={ArcControlSize.Small} OnChange={OnBridgeEnabledChanged} />
-            @if (BridgeEnabled) {
-              <text class="ai-collab-label">{L("BridgeModel")}</text>
-              <div class="ai-collab-row">
-                @for (var model in ModelOptions; key: model.Key) {
-                  <ArcButton Text={model.Name} Size={ArcControlSize.Small} Variant={SelectedModelId == model.Id ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectModel(model.Id)} />
-                }
-              </div>
-              @if (RemovedModelSelected) {
-                <text class="ai-collab-warning">{L("BridgeModelRemovedHint")}</text>
-              } @else {
-                <text class="ai-collab-hint">{L("BridgeModelHint")}</text>
-              }
-              <text class="ai-collab-label">{BridgeModeLabel}</text>
-              <ArcSegmentedControl Options={Modes} SelectedIndex={BridgeModeIndex} Size={ArcControlSize.Small} OnIndexChange={SelectBridgeMode} />
-              <text class="ai-collab-label">{BridgeApprovalLabel}</text>
-              <ArcSegmentedControl Options={Approvals} SelectedIndex={BridgeApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={SelectBridgeApproval} />
-              <text class="ai-collab-hint">{L("BridgeModeHint")}</text>
-              <ArcSwitch Checked={AllowEscalation} Label={EscalationLabel} Description={EscalationHint} Size={ArcControlSize.Small} OnChange={OnEscalationChanged} />
-              <div class="ai-collab-row">
-                <div class="ai-collab-field-col">
-                  <text class="ai-collab-label">{TurnTimeoutLabel}</text>
-                  <ArcInput Value={TurnTimeoutText} Size={ArcControlSize.Small} OnChange={OnTurnTimeoutChanged} />
-                </div>
-                <div class="ai-collab-field-col">
-                  <text class="ai-collab-label">{ApprovalTimeoutLabel}</text>
-                  <ArcInput Value={ApprovalTimeoutText} Size={ArcControlSize.Small} OnChange={OnApprovalTimeoutChanged} />
-                </div>
-                <div class="ai-collab-field-col">
-                  <text class="ai-collab-label">{ConcurrencyLabel}</text>
-                  <ArcInput Value={ConcurrencyText} Size={ArcControlSize.Small} OnChange={OnConcurrencyChanged} />
-                </div>
-              </div>
-
-              <div class="ai-collab-divider" />
-              <div class="ai-collab-section-head">
-                <text class="ai-collab-sub">{SectionChannelsTitle}</text>
-                <div class="ai-collab-row">
-                  @for (var kind in Kinds; key: kind.ToString()) {
-                    <ArcButton Text={AddLabel(kind)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(kind)} />
-                  }
-                </div>
-              </div>
-              @if (Channels.Count == 0) {
-                <text class="ai-collab-hint">{NoChannelsHint}</text>
-              }
-              @for (var ch in Channels; key: ch.Id) {
-                <div class="ai-collab-card">
-                  <div class="ai-collab-section-head">
-                    <ArcSwitch Checked={ch.Enabled} Label={ch.Config.Kind.ToString()} Size={ArcControlSize.Small} OnChange={(bool v) => Edit(() => ch.Enabled = v)} />
-                    <div class="ai-collab-row">
-                      <ArcButton Text={IsTesting(ch) ? L("ChannelTesting") : L("ChannelTest")} Disabled={IsTesting(ch)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => TestChannel(ch)} />
-                      <ArcButton Text={L("ChannelRemove")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={() => RemoveChannel(ch.Id)} />
-                    </div>
+            <div class="ai-collab-card-body">
+              <ArcSwitch Checked={BridgeEnabled} Label={BridgeEnabledLabel} Description={BridgeEnabledHint} Size={ArcControlSize.Small} OnChange={OnBridgeEnabledChanged} />
+              @if (BridgeEnabled) {
+                <div class="ai-collab-grid-2">
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{BridgeModeLabel}</text>
+                    <ArcSegmentedControl Options={Modes} SelectedIndex={BridgeModeIndex} Size={ArcControlSize.Small} OnIndexChange={SelectBridgeMode} />
                   </div>
-                  <text class="ai-collab-label">{L("ChannelName")}</text>
-                  <ArcInput Value={ch.Name} Size={ArcControlSize.Small} OnChange={(string v) => ch.Name = v} />
-                  @if (ch.NeedsAppId) {
-                    <text class="ai-collab-label">{AppIdLabel(ch.Config.Kind)}</text>
-                    <ArcInput Value={ch.AppId} Size={ArcControlSize.Small} OnChange={(string v) => EditCredential(ch, () => ch.AppId = v)} />
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{BridgeApprovalLabel}</text>
+                    <ArcSegmentedControl Options={Approvals} SelectedIndex={BridgeApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={SelectBridgeApproval} />
+                  </div>
+                </div>
+                <text class="ai-collab-hint">{L("BridgeModeHint")}</text>
+
+                <div class="ai-collab-field">
+                  <text class="ai-collab-label">{L("BridgeModel")}</text>
+                  <div class="ai-collab-row">
+                    @for (var model in ModelOptions; key: model.Key) {
+                      <ArcButton Text={model.Name} Size={ArcControlSize.Small} Variant={SelectedModelId == model.Id ? ArcButtonVariant.Primary : ArcButtonVariant.Outline} OnClick={() => SelectModel(model.Id)} />
+                    }
+                  </div>
+                  @if (RemovedModelSelected) {
+                    <text class="ai-collab-warning">{L("BridgeModelRemovedHint")}</text>
+                  } @else {
+                    <text class="ai-collab-hint">{L("BridgeModelHint")}</text>
                   }
-                  @if (ch.IsFeishu) {
-                    <ArcCheckbox Checked={ch.International} Label={L("ChannelInternational")} OnChange={(bool v) => EditCredential(ch, () => ch.International = v)} />
-                  }
-                  <text class="ai-collab-label">{SecretLabel(ch.Config.Kind)}</text>
-                  <ArcPasswordField Value={ch.Secret} OnChange={(string v) => EditCredential(ch, () => ch.Secret = v)} />
-                  @if (ch.IsWeCom) {
-                    <text class="ai-collab-label">{nameof(ChannelConfig.AgentId)}</text>
-                    <ArcInput Value={ch.AgentId} Size={ArcControlSize.Small} OnChange={(string v) => EditCredential(ch, () => ch.AgentId = v)} />
-                    <text class="ai-collab-label">{L("ChannelCallbackToken")}</text>
-                    <ArcPasswordField Value={ch.CallbackToken} OnChange={(string v) => ch.CallbackToken = v} />
-                    <text class="ai-collab-label">{AesKeyLabel}</text>
-                    <ArcPasswordField Value={ch.AesKey} OnChange={(string v) => EditCredential(ch, () => ch.AesKey = v)} />
-                    <div class="ai-collab-row">
-                      <div class="ai-collab-field-col">
-                        <text class="ai-collab-label">{L("ChannelWebhookPort")}</text>
-                        <ArcInput Value={ch.Port} Size={ArcControlSize.Small} OnChange={(string v) => ch.Port = v} />
-                      </div>
-                      <div class="ai-collab-field-col">
-                        <text class="ai-collab-label">{L("ChannelWebhookPath")}</text>
-                        <ArcInput Value={ch.Path} Size={ArcControlSize.Small} OnChange={(string v) => ch.Path = v} />
+                </div>
+
+                <ArcSwitch Checked={AllowEscalation} Label={EscalationLabel} Description={EscalationHint} Size={ArcControlSize.Small} OnChange={OnEscalationChanged} />
+
+                <div class="ai-collab-grid-3">
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{TurnTimeoutLabel}</text>
+                    <ArcInput Value={TurnTimeoutText} Size={ArcControlSize.Small} OnChange={OnTurnTimeoutChanged} />
+                  </div>
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{ApprovalTimeoutLabel}</text>
+                    <ArcInput Value={ApprovalTimeoutText} Size={ArcControlSize.Small} OnChange={OnApprovalTimeoutChanged} />
+                  </div>
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{ConcurrencyLabel}</text>
+                    <ArcInput Value={ConcurrencyText} Size={ArcControlSize.Small} OnChange={OnConcurrencyChanged} />
+                  </div>
+                </div>
+
+                <div class="ai-collab-divider" />
+                <div class="ai-collab-section-head">
+                  <text class="ai-collab-sub">{SectionChannelsTitle}</text>
+                  <div class="ai-collab-row">
+                    @for (var kind in Kinds; key: kind.ToString()) {
+                      <ArcButton Text={AddLabel(kind)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddChannel(kind)} />
+                    }
+                  </div>
+                </div>
+                @if (Channels.Count == 0) {
+                  <text class="ai-collab-hint">{NoChannelsHint}</text>
+                }
+                @for (var ch in Channels; key: ch.Id) {
+                  <div class="ai-collab-card">
+                    <div class="ai-collab-section-head">
+                      <ArcSwitch Checked={ch.Enabled} Label={ch.Config.Kind.ToString()} Size={ArcControlSize.Small} OnChange={(bool v) => Edit(() => ch.Enabled = v)} />
+                      <div class="ai-collab-row">
+                        <ArcButton Text={IsTesting(ch) ? L("ChannelTesting") : L("ChannelTest")} Disabled={IsTesting(ch)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => TestChannel(ch)} />
+                        <ArcButton Text={L("ChannelRemove")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={() => RemoveChannel(ch.Id)} />
                       </div>
                     </div>
-                    <text class="ai-collab-hint">{L("ChannelWeComCallbackHint")}</text>
-                  }
-                  @if (ProbeResult(ch).HasValue) {
-                    <text class="ai-collab-hint" class:ai-collab-warning={ProbeResult(ch)?.Ok == false}>{ProbeResult(ch)?.Summary ?? ""}</text>
-                    @if (!string.IsNullOrEmpty(InviteUrl(ch))) {
-                      <div class="ai-collab-qr-box">
-                        <ArcQrCode Value={InviteUrl(ch)} SizePx={168f} Bordered={true} />
-                        <text class="ai-collab-hint">{L("ChannelInviteHint")}</text>
+                    <text class="ai-collab-label">{L("ChannelName")}</text>
+                    <ArcInput Value={ch.Name} Size={ArcControlSize.Small} OnChange={(string v) => ch.Name = v} />
+                    @if (ch.NeedsAppId) {
+                      <text class="ai-collab-label">{AppIdLabel(ch.Config.Kind)}</text>
+                      <ArcInput Value={ch.AppId} Size={ArcControlSize.Small} OnChange={(string v) => EditCredential(ch, () => ch.AppId = v)} />
+                    }
+                    @if (ch.IsFeishu) {
+                      <ArcCheckbox Checked={ch.International} Label={L("ChannelInternational")} OnChange={(bool v) => EditCredential(ch, () => ch.International = v)} />
+                    }
+                    <text class="ai-collab-label">{SecretLabel(ch.Config.Kind)}</text>
+                    <ArcPasswordField Value={ch.Secret} OnChange={(string v) => EditCredential(ch, () => ch.Secret = v)} />
+                    @if (ch.IsWeCom) {
+                      <text class="ai-collab-label">{nameof(ChannelConfig.AgentId)}</text>
+                      <ArcInput Value={ch.AgentId} Size={ArcControlSize.Small} OnChange={(string v) => EditCredential(ch, () => ch.AgentId = v)} />
+                      <text class="ai-collab-label">{L("ChannelCallbackToken")}</text>
+                      <ArcPasswordField Value={ch.CallbackToken} OnChange={(string v) => ch.CallbackToken = v} />
+                      <text class="ai-collab-label">{AesKeyLabel}</text>
+                      <ArcPasswordField Value={ch.AesKey} OnChange={(string v) => EditCredential(ch, () => ch.AesKey = v)} />
+                      <div class="ai-collab-grid-2">
+                        <div class="ai-collab-field-col">
+                          <text class="ai-collab-label">{L("ChannelWebhookPort")}</text>
+                          <ArcInput Value={ch.Port} Size={ArcControlSize.Small} OnChange={(string v) => ch.Port = v} />
+                        </div>
+                        <div class="ai-collab-field-col">
+                          <text class="ai-collab-label">{L("ChannelWebhookPath")}</text>
+                          <ArcInput Value={ch.Path} Size={ArcControlSize.Small} OnChange={(string v) => ch.Path = v} />
+                        </div>
                       </div>
-                    } @else {
-                      @if (ch.IsFeishu && ProbeResult(ch)?.Ok == true) {
-                        <text class="ai-collab-hint">{L("ChannelAddBotFeishu")}</text>
+                      <text class="ai-collab-hint">{L("ChannelWeComCallbackHint")}</text>
+                    }
+                    @if (ProbeResult(ch).HasValue) {
+                      <text class="ai-collab-hint" class:ai-collab-warning={ProbeResult(ch)?.Ok == false}>{ProbeResult(ch)?.Summary ?? ""}</text>
+                      @if (!string.IsNullOrEmpty(InviteUrl(ch))) {
+                        <div class="ai-collab-qr-box">
+                          <ArcQrCode Value={InviteUrl(ch)} SizePx={168f} Bordered={true} />
+                          <text class="ai-collab-hint">{L("ChannelInviteHint")}</text>
+                        </div>
+                      } @else {
+                        @if (ch.IsFeishu && ProbeResult(ch)?.Ok == true) {
+                          <text class="ai-collab-hint">{L("ChannelAddBotFeishu")}</text>
+                        }
                       }
                     }
-                  }
-                  <div class="ai-collab-divider" />
-                  <div class="ai-collab-section-head">
-                    <text class="ai-collab-sub">{L("GrantsLabel")}</text>
-                    <ArcButton Text={L("GrantAdd")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddGrant(ch)} />
-                  </div>
-                  <text class="ai-collab-hint">{L("GrantsHint")}</text>
-                  @for (var row in GrantRows(ch); key: row.Key) {
-                    <div class="ai-collab-card">
-                      <div class="ai-collab-section-head">
-                        <text class="ai-collab-label">{GrantLabel(row)}</text>
-                        <ArcButton Text={L("ChannelRemove")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={() => RemoveGrant(ch, row)} />
-                      </div>
-                      <ArcInput Value={row.Grant.ChatId} Placeholder={L("GrantChatId")} Size={ArcControlSize.Small} OnChange={(string v) => row.Grant.ChatId = v} />
-                      <text class="ai-collab-label">{L("GrantMode")}</text>
-                      <ArcSegmentedControl Options={GrantModes} SelectedIndex={row.ModeIndex} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetGrantMode(row, i)} />
-                      <text class="ai-collab-label">{L("GrantApproval")}</text>
-                      <ArcSegmentedControl Options={GrantApprovals} SelectedIndex={row.ApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetGrantApproval(row, i)} />
-                      <text class="ai-collab-label">{L("ScopeLabel")}</text>
-                      <ArcSegmentedControl Options={ScopeKinds} SelectedIndex={Limited(row.Grant.Scope) ? 1 : 0} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetLimited(row.Grant.Scope, i)} />
-                      @if (Limited(row.Grant.Scope)) {
-                        <div class="ai-collab-row">
-                          @for (var opt in ScopeChoices; key: opt.Key) {
-                            <ArcCheckbox Checked={Selected(row.Grant.Scope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(row.Grant.Scope, opt, v)} />
-                          }
-                        </div>
-                        <text class="ai-collab-warning">{ScopeHint(row.Grant.Scope)}</text>
-                      }
+                    <div class="ai-collab-divider" />
+                    <div class="ai-collab-section-head">
+                      <text class="ai-collab-sub">{L("GrantsLabel")}</text>
+                      <ArcButton Text={L("GrantAdd")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AddGrant(ch)} />
                     </div>
-                  }
-                  <text class="ai-collab-label">{L("ChannelUsers")}</text>
-                  <ArcTextarea Value={ch.Users} Rows={2} OnChange={(string v) => ch.Users = v} />
-                  <text class="ai-collab-label">{L("ChannelApprovers")}</text>
-                  <ArcTextarea Value={ch.Approvers} Rows={2} OnChange={(string v) => ch.Approvers = v} />
-                  <text class="ai-collab-label">{L("ChannelTarget")}</text>
-                  <ArcInput Value={ch.Target} Size={ArcControlSize.Small} OnChange={(string v) => ch.Target = v} />
-                </div>
-              }
-              <div class="ai-collab-divider" />
-              <text class="ai-collab-sub">{SectionPairingTitle}</text>
-              <div class="ai-collab-row">
-                <text class="ai-collab-label">{L("PairCode")}</text>
-                @if (!string.IsNullOrEmpty(ActivePairCode)) {
-                  <ArcBadge Text={ActivePairCode} Status={ArcStatus.Info} />
-                  <text class="ai-collab-hint">{_expires.Value}</text>
+                    <text class="ai-collab-hint">{L("GrantsHint")}</text>
+                    @for (var row in GrantRows(ch); key: row.Key) {
+                      <div class="ai-collab-card">
+                        <div class="ai-collab-section-head">
+                          <text class="ai-collab-label">{GrantLabel(row)}</text>
+                          <ArcButton Text={L("ChannelRemove")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Danger} OnClick={() => RemoveGrant(ch, row)} />
+                        </div>
+                        <ArcInput Value={row.Grant.ChatId} Placeholder={L("GrantChatId")} Size={ArcControlSize.Small} OnChange={(string v) => row.Grant.ChatId = v} />
+                        <text class="ai-collab-label">{L("GrantMode")}</text>
+                        <ArcSegmentedControl Options={GrantModes} SelectedIndex={row.ModeIndex} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetGrantMode(row, i)} />
+                        <text class="ai-collab-label">{L("GrantApproval")}</text>
+                        <ArcSegmentedControl Options={GrantApprovals} SelectedIndex={row.ApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetGrantApproval(row, i)} />
+                        <text class="ai-collab-label">{L("ScopeLabel")}</text>
+                        <ArcSegmentedControl Options={ScopeKinds} SelectedIndex={Limited(row.Grant.Scope) ? 1 : 0} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetLimited(row.Grant.Scope, i)} />
+                        @if (Limited(row.Grant.Scope)) {
+                          <div class="ai-collab-row">
+                            @for (var opt in ScopeChoices; key: opt.Key) {
+                              <ArcCheckbox Checked={Selected(row.Grant.Scope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(row.Grant.Scope, opt, v)} />
+                            }
+                          </div>
+                          <text class="ai-collab-warning">{ScopeHint(row.Grant.Scope)}</text>
+                        }
+                      </div>
+                    }
+                    <text class="ai-collab-label">{L("ChannelUsers")}</text>
+                    <ArcTextarea Value={ch.Users} Rows={2} OnChange={(string v) => ch.Users = v} />
+                    <text class="ai-collab-label">{L("ChannelApprovers")}</text>
+                    <ArcTextarea Value={ch.Approvers} Rows={2} OnChange={(string v) => ch.Approvers = v} />
+                    <text class="ai-collab-label">{L("ChannelTarget")}</text>
+                    <ArcInput Value={ch.Target} Size={ArcControlSize.Small} OnChange={(string v) => ch.Target = v} />
+                  </div>
                 }
-                <ArcButton Text={PairSelfLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueSelfPairCode} />
-              </div>
-              <text class="ai-collab-hint">{L("PairHint")}</text>
-              <div class="ai-collab-card">
-                <text class="ai-collab-label">{PairGroupLabel}</text>
-                <text class="ai-collab-hint">{L("PairScopeHint")}</text>
+                <div class="ai-collab-divider" />
+                <text class="ai-collab-sub">{SectionPairingTitle}</text>
                 <div class="ai-collab-row">
-                  @for (var opt in ScopeChoices; key: opt.Key) {
-                    <ArcCheckbox Checked={Selected(PairScope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(PairScope, opt, v)} />
+                  <text class="ai-collab-label">{L("PairCode")}</text>
+                  @if (!string.IsNullOrEmpty(ActivePairCode)) {
+                    <ArcBadge Text={ActivePairCode} Status={ArcStatus.Info} />
+                    <text class="ai-collab-hint">{_expires.Value}</text>
                   }
+                  <ArcButton Text={PairSelfLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueSelfPairCode} />
                 </div>
-                <text class="ai-collab-warning">{ScopeHint(PairScope)}</text>
-                <div class="ai-collab-row">
-                  <ArcButton Text={L("PairIssue")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueGroupPairCode} />
-                </div>
-              </div>
-              <text class="ai-collab-label">{L("PairPending")}</text>
-              @if (Pending.Count == 0) {
-                <text class="ai-collab-hint">{L("PairNoPending")}</text>
-              }
-              @for (var chat in Pending; key: chat.ChatKey) {
-                <div class="ai-collab-section-head">
-                  <div class="ai-collab-field">
-                    <text class="ai-collab-sub">{PendingTitle(chat)}</text>
-                    <text class="ai-collab-hint">{chat.ChatId}</text>
-                  </div>
+                <text class="ai-collab-hint">{L("PairHint")}</text>
+                <div class="ai-collab-card">
+                  <text class="ai-collab-label">{PairGroupLabel}</text>
+                  <text class="ai-collab-hint">{L("PairScopeHint")}</text>
                   <div class="ai-collab-row">
-                    <ArcButton Text={L("PairAllow")} Disabled={Busy || !HasChannel(chat)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AllowPending(chat)} />
-                    <ArcButton Text={L("PairIgnore")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => IgnorePending(chat)} />
+                    @for (var opt in ScopeChoices; key: opt.Key) {
+                      <ArcCheckbox Checked={Selected(PairScope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(PairScope, opt, v)} />
+                    }
+                  </div>
+                  <text class="ai-collab-warning">{ScopeHint(PairScope)}</text>
+                  <div class="ai-collab-row">
+                    <ArcButton Text={L("PairIssue")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={IssueGroupPairCode} />
                   </div>
                 </div>
+                <text class="ai-collab-label">{L("PairPending")}</text>
+                @if (Pending.Count == 0) {
+                  <text class="ai-collab-hint">{L("PairNoPending")}</text>
+                }
+                @for (var chat in Pending; key: chat.ChatKey) {
+                  <div class="ai-collab-section-head">
+                    <div class="ai-collab-field">
+                      <text class="ai-collab-sub">{PendingTitle(chat)}</text>
+                      <text class="ai-collab-hint">{chat.ChatId}</text>
+                    </div>
+                    <div class="ai-collab-row">
+                      <ArcButton Text={L("PairAllow")} Disabled={Busy || !HasChannel(chat)} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => AllowPending(chat)} />
+                      <ArcButton Text={L("PairIgnore")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={() => IgnorePending(chat)} />
+                    </div>
+                  </div>
+                }
               }
-            }
+            </div>
           </ArcCard>
 
           <ArcCard Title={SectionMcpTitle} Compact={true}>
-            <ArcSwitch Checked={McpEnabled} Label={McpEnabledLabel} Description={McpEnabledHint} Size={ArcControlSize.Small} OnChange={OnMcpEnabledChanged} />
-            @if (McpEnabled) {
-              <text class="ai-collab-label">{McpPortLabel}</text>
-              <ArcInput Value={McpPortText} Size={ArcControlSize.Small} OnChange={OnMcpPortChanged} />
-              <text class="ai-collab-label">{BridgeModeLabel}</text>
-              <ArcSegmentedControl Options={Modes} SelectedIndex={McpModeIndex} Size={ArcControlSize.Small} OnIndexChange={SelectMcpMode} />
-              <text class="ai-collab-label">{BridgeApprovalLabel}</text>
-              <ArcSegmentedControl Options={Approvals} SelectedIndex={McpApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={SelectMcpApproval} />
-              <text class="ai-collab-hint">{L("McpServerApprovalHint")}</text>
-              <ArcSwitch Checked={McpAutoApproveDownloads} Label={McpAutoDownloadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoDownloadsChanged} />
-              <ArcSwitch Checked={McpAutoApproveUploads} Label={McpAutoUploadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoUploadsChanged} />
-              <text class="ai-collab-hint">{L("McpAutoApproveTransfersHint")}</text>
-              <text class="ai-collab-label">{L("McpServerTargets")}</text>
-              <ArcSegmentedControl Options={ScopeKinds} SelectedIndex={Limited(McpScope) ? 1 : 0} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetLimited(McpScope, i)} />
-              @if (Limited(McpScope)) {
-                <div class="ai-collab-row">
-                  @for (var opt in ScopeChoices; key: opt.Key) {
-                    <ArcCheckbox Checked={Selected(McpScope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(McpScope, opt, v)} />
-                  }
+            <div class="ai-collab-card-body">
+              <ArcSwitch Checked={McpEnabled} Label={McpEnabledLabel} Description={McpEnabledHint} Size={ArcControlSize.Small} OnChange={OnMcpEnabledChanged} />
+              @if (McpEnabled) {
+                <div class="ai-collab-field">
+                  <text class="ai-collab-label">{McpPortLabel}</text>
+                  <ArcInput Value={McpPortText} Size={ArcControlSize.Small} OnChange={OnMcpPortChanged} />
                 </div>
-                <text class="ai-collab-warning">{ScopeHint(McpScope)}</text>
+                <div class="ai-collab-grid-2">
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{BridgeModeLabel}</text>
+                    <ArcSegmentedControl Options={Modes} SelectedIndex={McpModeIndex} Size={ArcControlSize.Small} OnIndexChange={SelectMcpMode} />
+                  </div>
+                  <div class="ai-collab-field-col">
+                    <text class="ai-collab-label">{BridgeApprovalLabel}</text>
+                    <ArcSegmentedControl Options={Approvals} SelectedIndex={McpApprovalIndex} Size={ArcControlSize.Small} OnIndexChange={SelectMcpApproval} />
+                  </div>
+                </div>
+                <text class="ai-collab-hint">{L("McpServerApprovalHint")}</text>
+                <ArcSwitch Checked={McpAutoApproveDownloads} Label={McpAutoDownloadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoDownloadsChanged} />
+                <ArcSwitch Checked={McpAutoApproveUploads} Label={McpAutoUploadsLabel} Size={ArcControlSize.Small} OnChange={OnMcpAutoUploadsChanged} />
+                <text class="ai-collab-hint">{L("McpAutoApproveTransfersHint")}</text>
+                <text class="ai-collab-label">{L("McpServerTargets")}</text>
+                <ArcSegmentedControl Options={ScopeKinds} SelectedIndex={Limited(McpScope) ? 1 : 0} Size={ArcControlSize.Small} OnIndexChange={(int i) => SetLimited(McpScope, i)} />
+                @if (Limited(McpScope)) {
+                  <div class="ai-collab-row">
+                    @for (var opt in ScopeChoices; key: opt.Key) {
+                      <ArcCheckbox Checked={Selected(McpScope, opt)} Label={ChoiceLabel(opt)} Size={ArcControlSize.Small} OnChange={(bool v) => SetScopeChoice(McpScope, opt, v)} />
+                    }
+                  </div>
+                  <text class="ai-collab-warning">{ScopeHint(McpScope)}</text>
+                }
+                <text class="ai-collab-hint">{L("McpServerTargetsHint")}</text>
+                <div class="ai-collab-divider" />
+                <div class="ai-collab-section-head">
+                  <text class="ai-collab-label">{McpTokenLabel}</text>
+                  <div class="ai-collab-row">
+                    <ArcButton Text={CopyLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleCopyToken} />
+                    <ArcButton Text={RotateTokenLabel} Disabled={Busy} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleRotateToken} />
+                  </div>
+                </div>
+                <ArcInput Value={McpTokenText} ReadOnly={true} Size={ArcControlSize.Small} />
+                <text class="ai-collab-hint">{L("McpServerTokenHint")}</text>
+                <text class="ai-collab-sub">{L("McpServerCommand")}</text>
+                <text class="ai-collab-hint">{L("McpServerCommandHint")}</text>
+                <ArcTabs Items={McpFormatTabs} ActiveKey={ActiveMcpFormatTab} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={SelectMcpFormatTab} />
+                <text class="ai-collab-hint">{ClientHint}</text>
+                <ArcCodeBlock Code={ActiveMcpConfigSnippet} Language={ActiveMcpConfigLanguage} ShowLineNumbers={false} Compact={true} />
+                <div class="ai-collab-row">
+                  <ArcButton Text={L("McpCopyConfig")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleCopyConfig} />
+                </div>
               }
-              <text class="ai-collab-hint">{L("McpServerTargetsHint")}</text>
-              <div class="ai-collab-divider" />
-              <div class="ai-collab-section-head">
-                <text class="ai-collab-label">{McpTokenLabel}</text>
-                <div class="ai-collab-row">
-                  <ArcButton Text={CopyLabel} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleCopyToken} />
-                  <ArcButton Text={RotateTokenLabel} Disabled={Busy} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleRotateToken} />
-                </div>
-              </div>
-              <ArcInput Value={McpTokenText} ReadOnly={true} Size={ArcControlSize.Small} />
-              <text class="ai-collab-hint">{L("McpServerTokenHint")}</text>
-              <text class="ai-collab-sub">{L("McpServerCommand")}</text>
-              <text class="ai-collab-hint">{L("McpServerCommandHint")}</text>
-              <ArcTabs Items={McpFormatTabs} ActiveKey={ActiveMcpFormatTab} Variant={ArcTabsVariant.Line} Size={ArcControlSize.Small} OnChange={SelectMcpFormatTab} />
-              <text class="ai-collab-hint">{ClientHint}</text>
-              <ArcCodeBlock Code={ActiveMcpConfigSnippet} Language={ActiveMcpConfigLanguage} ShowLineNumbers={false} Compact={true} />
-              <div class="ai-collab-row">
-                <ArcButton Text={L("McpCopyConfig")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} OnClick={HandleCopyConfig} />
-              </div>
-            }
+            </div>
           </ArcCard>
         </div>
       </scroll-view>
 
       <div class="ai-collab-footer">
+        <text class="ai-collab-status">{StatusText}</text>
         <ArcButton Text={SaveLabel} Disabled={Busy || !_loaded} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Primary} OnClick={HandleSave} />
-        @if (!string.IsNullOrEmpty(StatusText)) {
-          <text class="ai-collab-hint">{StatusText}</text>
-        }
       </div>
     </div>
   );
@@ -259,7 +280,7 @@
   min-width: 0px;
   min-height: 0px;
   overflow: hidden;
-  background: {token.Background};
+  background: {token.Surface};
   color: {token.Foreground};
 }
 
@@ -275,25 +296,50 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: {token.Space3};
-  gap: {token.Space3};
+  padding: 18px 24px 20px;
+  gap: 12px;
+}
+
+.ai-collab-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0px;
 }
 
 .ai-collab-card {
   display: flex;
   flex-direction: column;
-  gap: {token.Space2};
-  padding: {token.Space3};
-  border-width: {token.EdgeWidth};
+  gap: 8px;
+  padding: 12px;
+  border-width: 1px;
   border-color: {token.Border};
-  border-radius: {token.RadiusControl};
-  background: {token.SurfaceMuted};
+  border-radius: 5px;
+  background: {token.Surface};
   min-width: 0px;
+}
+
+.ai-collab-grid-2,
+.ai-collab-grid-3 {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ai-collab-grid-2 > .ai-collab-field-col {
+  flex-basis: 200px;
+}
+
+.ai-collab-grid-3 > .ai-collab-field-col {
+  flex-basis: 120px;
 }
 
 .ai-collab-warning {
   color: {token.Warning};
   font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
 }
 
 .ai-collab-section-head {
@@ -302,12 +348,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: {token.Space2};
+  gap: 8px;
 }
 
 .ai-collab-sub {
   font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
+  white-space: normal;
   color: {token.Foreground};
 }
 
@@ -316,53 +363,65 @@
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: {token.Space2};
+  gap: 8px;
 }
 
 .ai-collab-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0px;
 }
 
 .ai-collab-field-col {
   display: flex;
   flex-direction: column;
   flex-grow: 1;
+  min-width: 0px;
   gap: 4px;
 }
 
 .ai-collab-label {
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
+  white-space: normal;
   color: {token.TextSecondary};
 }
 
-.ai-collab-hint {
+.ai-collab-hint,
+.ai-collab-status {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
+  white-space: normal;
   color: {token.TextMuted};
+}
+
+.ai-collab-status {
+  flex-grow: 1;
+  min-width: 0px;
 }
 
 .ai-collab-divider {
   height: {token.EdgeWidth};
-  background: {token.BorderSubtle};
+  background: {token.Border};
 }
 
 .ai-collab-qr-box {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: {token.Space3};
+  gap: 12px;
 }
 
 .ai-collab-footer {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: {token.Space3};
-  padding: {token.Space3} {token.Space4};
-  background: {token.Surface};
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: {token.SurfaceRaised};
   border-width: 1px 0px 0px 0px;
   border-color: {token.Border};
   flex-shrink: 0;

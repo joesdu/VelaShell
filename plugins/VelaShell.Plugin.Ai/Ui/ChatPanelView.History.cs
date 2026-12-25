@@ -100,6 +100,8 @@ public partial class ChatPanelView
         : item.ToolCalls.Any(t => t.Status == ArcAgentStepStatus.Running) ? "PhaseTool"
         : item.Content.Length > 0 ? "PhaseWriting" : "PhaseThinking"];
 
+    internal void CopyTextToClipboard(string text) => _ = CopyMessageAsync(text);
+
     private void CopyMessage(MessageItem item) => _ = CopyMessageAsync(item.Content);
 
     private async Task CopyMessageAsync(string text)
@@ -147,28 +149,50 @@ public partial class ChatPanelView
         ChatTurnMeta? meta = row.Meta;
         string author = user ? _loc["You"] : meta is { Model.Length: > 0 } ? meta.Model : _loc["AssistantRole"];
         string time = row.At.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        if (user)
+        {
+            return new MessageItem
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                IsUser = true,
+                Author = author,
+                Content = row.Text,
+                MetaText = time
+            };
+        }
+
+        TimeSpan? elapsed = meta is { ElapsedMs: > 0 } ? TimeSpan.FromMilliseconds(meta.ElapsedMs) : null;
+        string footer = meta is { Model.Length: > 0 }
+            ? (elapsed is { } span ? $"{time} · {meta.Model} · {ChatFormatting.Duration(span)}" : $"{time} · {meta.Model}")
+            : (elapsed is { } span2 ? $"{time} · {ChatFormatting.Duration(span2)}" : time);
         var item = new MessageItem
         {
-            Id = Guid.NewGuid().ToString("N"), IsUser = user, Author = author, Content = row.Text,
-            ProviderHint = user || meta is not { Model.Length: >0 } ? "" : _loc.F("ProviderModelHint", _loc["Model"], meta.Model),
-            ModeHint = user ? "" : CurrentModeLabel,
-            StatusHint = user || meta is null ? "" : _loc["AgentCompleted"],
-            Reasoning = meta?.Thinking ?? "", ReasoningSeconds = (meta?.ThinkingMs ?? 0) / 1000d,
+            Id = Guid.NewGuid().ToString("N"),
+            IsUser = false,
+            Author = author,
             Team = meta?.Team is { } team ? new TeamConsoleSession(team, meta.Subagents ?? []) : null,
-            MetaText = meta is { ElapsedMs: > 0 } ? $"{time} · {ChatFormatting.Duration(TimeSpan.FromMilliseconds(meta.ElapsedMs))}" : time
+            MetaText = footer
         };
+        if (meta?.Thinking is { Length: > 0 } thinking)
+        {
+            AppendAssistantReasoning(item, thinking);
+            item.ThinkingElapsed = TimeSpan.FromMilliseconds(Math.Max(0, meta.ThinkingMs));
+            item.ReasoningSeconds = item.ThinkingElapsed.Value.TotalSeconds;
+        }
         if (meta?.Tools is { } tools)
         {
             foreach (ChatToolCall tool in tools)
             {
                 string id = Guid.NewGuid().ToString("N");
-                item.Steps.Add(new ResponseStep(id, new ToolCallItem
-                {
-                    Id = id, Name = tool.Name, Arguments = tool.Arguments, Result = tool.Result,
-                    Status = ArcAgentStepStatus.Done
-                }));
+                AddAssistantToolCall(item, id, tool.Name, tool.Arguments, isHistoryReplay: true);
+                CompleteAssistantToolCall(item, id, tool.Result, isHistoryReplay: true);
             }
         }
+        if (!string.IsNullOrEmpty(row.Text))
+        {
+            AppendAssistantText(item, row.Text);
+        }
+        FinishAssistantMessage(item, cancelled: false, elapsed);
         return item;
     }
 }

@@ -27,18 +27,51 @@ public partial class ChatPanelView
         // before ArcTextarea inserts a newline. The button remains Stop, even with a draft.
         void OnKeyDown(RoutedEvent evt)
         {
-            if (_composer is not { } editor || evt.Target != editor.InputNode
-                || (VirtualKey)evt.KeyCode != VirtualKey.Enter || (evt.Modifiers & KeyModifiers.Shift) != 0)
+            if (_composer is not { } editor || evt.Target != editor.InputNode)
                 return;
-            evt.PreventDefault();
-            evt.StopPropagation();
-            if (!editor.EditModel.IsComposing) _ = SendAsync(_inputText.Peek());
+            if (!editor.EditModel.IsComposing)
+            {
+                if (HandleReferenceBlockDelete(evt)) return;
+                if (HandleCompletionPickerKey(evt)) return;
+                VirtualKey key = (VirtualKey)evt.KeyCode;
+                if (key == VirtualKey.Enter && (evt.Modifiers & KeyModifiers.Shift) == 0)
+                {
+                    evt.PreventDefault();
+                    evt.StopPropagation();
+                    _ = SendAsync(_inputText.Peek());
+                    return;
+                }
+                if (key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End or VirtualKey.Up or VirtualKey.Down)
+                {
+                    ReactiveScheduler.Current.PostToFrame(() => TriggerCompletionRefresh());
+                }
+            }
+        }
+
+        void OnPointerDown(RoutedEvent evt)
+        {
+            if (_composer is { } editor && evt.Target == editor.InputNode)
+            {
+                ReactiveScheduler.Current.PostToFrame(() => TriggerCompletionRefresh());
+                return;
+            }
+            if (_pickerOpen.Peek()
+                && !IsDescendantOf(arena, evt.Target, _pickerNode)
+                && !IsDescendantOf(arena, evt.Target, _inputWrapNode))
+            {
+                CloseCompletionPicker();
+            }
         }
 
         arena.AddEventListener(root, EventKind.KeyDown, OnKeyDown, useCapture: true);
+        arena.AddEventListener(root, EventKind.PointerDown, OnPointerDown, useCapture: true);
         disposables.Add(new ActionDisposable(() =>
         {
-            if (arena.IsAlive(root)) arena.RemoveEventListener(root, EventKind.KeyDown, OnKeyDown, useCapture: true);
+            if (arena.IsAlive(root))
+            {
+                arena.RemoveEventListener(root, EventKind.KeyDown, OnKeyDown, useCapture: true);
+                arena.RemoveEventListener(root, EventKind.PointerDown, OnPointerDown, useCapture: true);
+            }
         }));
         disposables.Add(new ReactiveEffect(() =>
         {
@@ -119,7 +152,8 @@ public partial class ChatPanelView
 
     private async Task<SteeringMessage> PrepareAsync(Conversation conv, QueuedDraft draft, CancellationToken ct)
     {
-        var prompt = new StringBuilder(draft.Text);
+        string body = draft.FromUser ? ExpandPromptDirectives(draft.Text) : draft.Text;
+        var prompt = new StringBuilder(body);
         if (draft.FromUser && FileReference.Parse(draft.Text) is { Count: > 0 } paths)
             await AppendReferencesAsync(conv, prompt, paths, ct);
         return new SteeringMessage(draft.DisplayText, draft.Text, BuildUserMessage(prompt, draft.Attachments), draft.FromUser);
@@ -257,7 +291,7 @@ public partial class ChatPanelView
             {
                 SteeringMessage item = delivered[committed++];
                 conv.Queued.RemoveAll(d => ReferenceEquals(d.Prepared, item));
-                bubble.Steps.Add(new ResponseStep(Guid.NewGuid().ToString("N"), null, FileReference.Shorten(item.DisplayText)));
+                AddAssistantSteering(bubble, FileReference.Shorten(item.DisplayText));
                 writes.Add(CommitUserMessageAsync(conv, item));
             }
             RefreshQueueStatus(conv);

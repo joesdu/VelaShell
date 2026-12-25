@@ -23,6 +23,8 @@ public partial class ChatPanelView
         // Initialization may have yielded while the user changed the draft or removed an attachment.
         if (fromUser && (inputAtSubmit != (IsForeground ? _inputText.Peek() : conv.Draft)
             || !conv.Attachments.SequenceEqual(attachments))) return;
+        if (fromUser && await TryRunLocalCommandAsync(text)) return;
+        if (fromUser) CloseCompletionPicker();
         if (conv.Queued.Count >= MaxQueuedMessages)
         {
             SetStatusSafe(_loc.F("QueueFull", MaxQueuedMessages));
@@ -135,15 +137,13 @@ public partial class ChatPanelView
             Id = Guid.NewGuid().ToString("N"),
             IsUser = false,
             Author = initialModel.Name,
-            ProviderHint = _loc.F("ProviderModelHint", initialModel.ProviderName, initialModel.Name),
-            ModeHint = CurrentModeLabel,
-            StatusHint = _loc["PhaseThinking"],
             IsStreaming = true
         };
         conv.Messages.Add(assistantMsg);
         NotifyUiChanged();
 
         var sw = Stopwatch.StartNew();
+        bool cancelled = false;
         try
         {
             List<ResolvedModel> candidates = [initialModel, .. _settings.FailoverCandidates(initialModel)];
@@ -155,7 +155,6 @@ public partial class ChatPanelView
             {
                 ct.ThrowIfCancellationRequested();
                 assistantMsg.Author = candidate.Name;
-                assistantMsg.ProviderHint = _loc.F("ProviderModelHint", candidate.ProviderName, candidate.Name);
                 try
                 {
                     for (int retry = 0; ; retry++)
@@ -168,8 +167,7 @@ public partial class ChatPanelView
                         catch (HealthProbe.EmptyReplyException) when (retry < 2 && !assistantMsg.ToolCalls.Any())
                         {
                             ct.ThrowIfCancellationRequested();
-                            assistantMsg.Content = "";
-                            assistantMsg.Reasoning = "";
+                            ResetAssistantAttempt(assistantMsg);
                         }
                     }
                     ct.ThrowIfCancellationRequested();
@@ -180,6 +178,7 @@ public partial class ChatPanelView
                 }
                 catch (OperationCanceledException)
                 {
+                    cancelled = true;
                     throw;
                 }
                 catch (Exception ex)
@@ -200,28 +199,22 @@ public partial class ChatPanelView
             if (!succeeded && lastError is not null)
             {
                 assistantMsg.ErrorText = lastError.Message;
-                assistantMsg.StatusHint = _loc["AgentFailed"];
                 SetStatusSafe($"{_loc["Error"]}: {lastError.Message}");
             }
             else if (!string.IsNullOrEmpty(assistantMsg.Content))
             {
-                assistantMsg.StatusHint = _loc["AgentCompleted"];
                 conv.History.Add(new ChatMessage(ChatRole.Assistant, assistantMsg.Content));
                 var meta = new ChatTurnMeta(assistantMsg.Author, sw.ElapsedMilliseconds, assistantMsg.Reasoning,
                     (long)(assistantMsg.ReasoningSeconds * 1000),
                     [.. assistantMsg.ToolCalls.Select(t => new ChatToolCall(t.Name, t.Arguments, t.Result ?? ""))]);
                 await PersistMessageAsync(conv, "assistant", assistantMsg.Content, meta: meta);
             }
-            else if (succeeded)
-            {
-                assistantMsg.StatusHint = _loc["AgentCompleted"];
-            }
 
             conv.RuntimeStatus = succeeded ? _loc["AgentCompleted"] : _loc["AgentFailed"];
             conv.RuntimeElapsed = sw.Elapsed;
             conv.RuntimeToolCalls = assistantMsg.ToolCalls.Count();
-            conv.RuntimeSuccessfulToolCalls = assistantMsg.ToolCalls.Count(t => t.Status == ArcAgentStepStatus.Done);
-            conv.RuntimeFailedToolCalls = assistantMsg.ToolCalls.Count(t => t.Status == ArcAgentStepStatus.Failed);
+            conv.RuntimeSuccessfulToolCalls = assistantMsg.ToolCalls.Count(t => !t.IsFailed && t.Status == ArcAgentStepStatus.Done);
+            conv.RuntimeFailedToolCalls = assistantMsg.ToolCalls.Count(t => t.IsFailed || t.Status == ArcAgentStepStatus.Failed);
             if (succeeded && answeredModel is { } provider && assistantMsg.Content.Trim().Length > 0 && IsForeground)
                 await StartFollowUpSuggestionsAsync(conv, input.DisplayText, assistantMsg.Content, provider, ct);
             return succeeded;
@@ -229,6 +222,7 @@ public partial class ChatPanelView
         finally
         {
             sw.Stop();
+            FinishAssistantMessage(assistantMsg, cancelled, sw.Elapsed);
             assistantMsg.IsStreaming = false;
             assistantMsg.MetaText = $"{DateTime.Now:HH:mm} · {assistantMsg.Author} · {ChatFormatting.Duration(sw.Elapsed)}";
             NotifyUiChanged();
@@ -259,104 +253,91 @@ public partial class ChatPanelView
             DisabledTools = ToolPickerView.ParseNameSet(_settings.DisabledBuiltinTools)
         };
         await using var run = toolbox?.BeginRun(conv.ConversationId, bubble.Id, cancellationToken: ct);
-        var mcp = new McpToolSource(_mcp, _settings.McpServers, new McpApproval(RequestApprovalAsync, _settings.Approval),
-            toolbox?.LocalWorkspaces)
+        bubble.CommandRun = run;
+        try
         {
-            Connecting = () => SetStatusSafe(_loc["McpConnecting"]),
-            Connected = errors => SetStatusSafe(string.Join("; ", errors))
-        };
-        if (toolbox is not null)
-        {
-            try
+            var mcp = new McpToolSource(_mcp, _settings.McpServers, new McpApproval(RequestApprovalAsync, _settings.Approval),
+                toolbox?.LocalWorkspaces)
             {
-                options.Tools = await new TurnToolAssembly(mode, toolbox.DisabledTools)
-                    .Add(_ => true, () => toolbox.CreateTools(mode, runScope: run, interactiveLocal: userInitiated))
-                    .Add(mcp).BuildAsync(ct);
-            }
-            catch
+                Connecting = () => SetStatusSafe(_loc["McpConnecting"]),
+                Connected = errors => SetStatusSafe(string.Join("; ", errors))
+            };
+            if (toolbox is not null)
             {
-                if (mcp.Lease is { } acquired) await acquired.DisposeAsync();
-                throw;
-            }
-        }
-        await using var lease = mcp.Lease;
-
-        string systemPrompt = string.IsNullOrWhiteSpace(_settings.SystemPrompt)
-            ? $"You are VelaShell AI assistant operating in {mode} mode."
-            : _settings.SystemPrompt;
-        RequestContext reqCtx = ContextBuilder.Build(systemPrompt, conv.History, model.MaxInputTokens, model.MaxTokens);
-        conv.DroppedFromContext = reqCtx.DroppedMessages;
-        conv.Breakdown = ContextBreakdown.Analyze(reqCtx.Messages, options, conv.ContextSummary, McpManager.ServerOf);
-
-        var updates = new List<ChatResponseUpdate>();
-        var textBuilder = new StringBuilder();
-        var reasoningBuilder = new StringBuilder();
-        var thinkWatch = Stopwatch.StartNew();
-
-        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(reqCtx.Messages, options, ct))
-        {
-            updates.Add(update);
-            foreach (AIContent content in update.Contents)
-            {
-                if (content is TextReasoningContent reasoning && !string.IsNullOrEmpty(reasoning.Text))
+                try
                 {
-                    reasoningBuilder.Append(reasoning.Text);
-                    bubble.Reasoning = reasoningBuilder.ToString();
-                    bubble.ReasoningSeconds = thinkWatch.Elapsed.TotalSeconds;
+                    options.Tools = await new TurnToolAssembly(mode, toolbox.DisabledTools)
+                        .Add(_ => true, () => toolbox.CreateTools(mode, runScope: run, interactiveLocal: userInitiated))
+                        .Add(mcp).BuildAsync(ct);
                 }
-                else if (content is TextContent textContent && !string.IsNullOrEmpty(textContent.Text))
+                catch
                 {
-                    textBuilder.Append(textContent.Text);
-                    bubble.Content = textBuilder.ToString();
+                    if (mcp.Lease is { } acquired) await acquired.DisposeAsync();
+                    throw;
                 }
-                else if (content is FunctionCallContent call)
+            }
+            await using var lease = mcp.Lease;
+
+            string systemPrompt = string.IsNullOrWhiteSpace(_settings.SystemPrompt)
+                ? $"You are VelaShell AI assistant operating in {mode} mode."
+                : _settings.SystemPrompt;
+            RequestContext reqCtx = ContextBuilder.Build(systemPrompt, conv.History, model.MaxInputTokens, model.MaxTokens);
+            conv.DroppedFromContext = reqCtx.DroppedMessages;
+            conv.Breakdown = ContextBreakdown.Analyze(reqCtx.Messages, options, conv.ContextSummary, McpManager.ServerOf);
+
+            var updates = new List<ChatResponseUpdate>();
+
+            await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(reqCtx.Messages, options, ct))
+            {
+                updates.Add(update);
+                foreach (AIContent content in update.Contents)
                 {
-                    string callId = call.CallId ?? Guid.NewGuid().ToString("N");
-                    ToolCallItem? existing = bubble.ToolCalls.FirstOrDefault(t => t.Id == callId);
-                    if (existing is null)
+                    if (content is TextReasoningContent reasoning && !string.IsNullOrEmpty(reasoning.Text))
                     {
-                        bubble.Steps.Add(new ResponseStep(callId, new ToolCallItem
-                        {
-                            Id = callId,
-                            Name = call.Name,
-                            Arguments = ToolDisplay.SerializeArguments(call.Arguments),
-                            Status = ArcAgentStepStatus.Running
-                        }));
+                        AppendAssistantReasoning(bubble, reasoning.Text);
+                    }
+                    else if (content is TextContent textContent && !string.IsNullOrEmpty(textContent.Text))
+                    {
+                        AppendAssistantText(bubble, textContent.Text);
+                    }
+                    else if (content is FunctionCallContent call)
+                    {
+                        string callId = call.CallId ?? Guid.NewGuid().ToString("N");
+                        AddAssistantToolCall(bubble, callId, call.Name, ToolDisplay.SerializeArguments(call.Arguments));
+                    }
+                    else if (content is FunctionResultContent result)
+                    {
+                        CompleteAssistantToolCall(bubble, result.CallId, result.Result?.ToString() ?? "", result.Exception);
                     }
                 }
-                else if (content is FunctionResultContent result)
-                {
-                    ToolCallItem? existing = bubble.ToolCalls.FirstOrDefault(t => t.Id == result.CallId);
-                    if (existing is not null)
-                    {
-                        existing.Result = ToolDisplay.Readable(result.Result?.ToString());
-                        existing.Status = result.Exception is null ? ArcAgentStepStatus.Done : ArcAgentStepStatus.Failed;
-                    }
-                }
+                NotifyUiChanged();
             }
-            NotifyUiChanged();
-        }
 
-        ct.ThrowIfCancellationRequested();
-        if (TransientFailure.TerminalFailure(updates) is { } failure
-            && (failure is not ModelResponseTerminatedException || !TransientFailure.IsTruncatedAnswer(updates))) throw failure;
-        if (!TransientFailure.HasMeaningfulOutput(updates)) throw new HealthProbe.EmptyReplyException();
-        ChatResponse finalResponse = updates.ToChatResponse();
-        if (finalResponse.Usage is { } usage)
-        {
-            long input = usage.InputTokenCount ?? 0;
-            long output = usage.OutputTokenCount ?? 0;
-            conv.TotalInputTokens += input;
-            conv.TotalOutputTokens += output;
-            conv.TotalCachedInputTokens += usage.CachedInputTokenCount ?? 0;
-            conv.TotalCacheWriteTokens += usage.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
-            conv.TotalReasoningTokens += usage.ReasoningTokenCount ?? 0;
+            ct.ThrowIfCancellationRequested();
+            if (TransientFailure.TerminalFailure(updates) is { } failure
+                && (failure is not ModelResponseTerminatedException || !TransientFailure.IsTruncatedAnswer(updates))) throw failure;
+            if (!TransientFailure.HasMeaningfulOutput(updates)) throw new HealthProbe.EmptyReplyException();
+            ChatResponse finalResponse = updates.ToChatResponse();
+            if (finalResponse.Usage is { } usage)
+            {
+                long input = usage.InputTokenCount ?? 0;
+                long output = usage.OutputTokenCount ?? 0;
+                conv.TotalInputTokens += input;
+                conv.TotalOutputTokens += output;
+                conv.TotalCachedInputTokens += usage.CachedInputTokenCount ?? 0;
+                conv.TotalCacheWriteTokens += usage.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
+                conv.TotalReasoningTokens += usage.ReasoningTokenCount ?? 0;
+            }
+            if (ChatFormatting.LastRequestUsage(updates) is { } lastReq && lastReq.InputTokenCount is { } lastIn)
+            {
+                conv.LastInputTokens = lastIn;
+                conv.LastCachedInputTokens = lastReq.CachedInputTokenCount ?? 0;
+                conv.LastCacheWriteTokens = lastReq.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
+            }
         }
-        if (ChatFormatting.LastRequestUsage(updates) is { } lastReq && lastReq.InputTokenCount is { } lastIn)
+        finally
         {
-            conv.LastInputTokens = lastIn;
-            conv.LastCachedInputTokens = lastReq.CachedInputTokenCount ?? 0;
-            conv.LastCacheWriteTokens = lastReq.AdditionalCounts?.GetValueOrDefault(CacheUsageChatClient.CacheWriteKey) ?? 0;
+            bubble.CommandRun = null;
         }
     }
 
@@ -424,12 +405,9 @@ public partial class ChatPanelView
         UiThreadDispatcher.Post(() =>
         {
             conv.ChangedFiles.Add(change);
-            if (conv.Messages.LastOrDefault(m => !m.IsUser) is { } bubble
-                && bubble.ToolCalls.LastOrDefault() is { } tc)
+            if (conv.Messages.LastOrDefault(m => !m.IsUser) is { } bubble)
             {
-                tc.DiffPath = change.Path;
-                tc.DiffBefore = change.Before ?? "";
-                tc.DiffAfter = change.After ?? "";
+                AttachAssistantFileChange(bubble, change);
             }
             if (IsForeground) NotifyUiChanged();
         });

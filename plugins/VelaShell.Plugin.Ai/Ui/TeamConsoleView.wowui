@@ -276,7 +276,7 @@
   min-width: 0px;
   min-height: 0px;
   overflow: hidden;
-  background: {token.Background};
+  background: {token.Surface};
   color: {token.Foreground};
 }
 
@@ -287,7 +287,7 @@
   justify-content: space-between;
   padding: {token.Space3} {token.Space4};
   gap: {token.Space3};
-  background: {token.Surface};
+  background: {token.SurfaceRaised};
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
@@ -329,6 +329,7 @@
 .ai-team-stat-meta {
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .ai-team-scroll {
@@ -344,6 +345,7 @@
   flex-direction: column;
   padding: {token.Space4};
   gap: {token.Space3};
+  flex-shrink: 0;
 }
 
 .ai-team-metrics {
@@ -393,15 +395,15 @@
   cursor: pointer;
 }
 .ai-team-item:hover, .ai-team-link:hover, .ai-team-node:hover, .ai-team-focused { background: {token.SurfaceRaised}; }
-.ai-team-text, .ai-team-strong { color: {token.Foreground}; font-size: {token.TypeSM}; }
+.ai-team-text, .ai-team-strong { color: {token.Foreground}; font-size: {token.TypeSM}; white-space: normal; }
 .ai-team-strong { font-weight: {token.WeightSemibold}; }
 .ai-team-state { color: {token.Accent}; font-size: {token.TypeXS}; }
-.ai-team-error { color: {token.Danger}; font-size: {token.TypeSM}; }
-.ai-team-dot { width: 7px; height: 7px; border-radius: 4px; }
+.ai-team-error { color: {token.Danger}; font-size: {token.TypeSM}; white-space: normal; }
+.ai-team-dot { width: 7px; height: 7px; border-radius: 4px; flex-shrink: 0; }
 .ai-team-track { flex-wrap: nowrap; gap: 0px; background: {token.BorderSubtle}; height: 6px; }
 .ai-team-bar { height: 6px; flex-basis: 0px; }
 .ai-team-scrim, .ai-team-drawer { position: absolute; top: 0px; right: 0px; bottom: 0px; }
-.ai-team-scrim { left: 0px; background: {token.Background}; opacity: 0.55; }
+.ai-team-scrim { left: 0px; background: {token.Background}; opacity: 0.55; cursor: pointer; }
 .ai-team-drawer {
   display: flex;
   flex-direction: column;
@@ -411,6 +413,6 @@
   gap: {token.Space3};
   border-width: 0px 0px 0px 1px;
   border-color: {token.Border};
-  background: {token.Surface};
+  background: {token.SurfaceRaised};
 }
 </style>
