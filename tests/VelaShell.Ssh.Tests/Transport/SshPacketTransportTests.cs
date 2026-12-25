@@ -55,6 +55,27 @@ public sealed class SshPacketTransportTests
     }
 
     [TestMethod]
+    public async Task 版本标识串在异步刷出挂起时仍完整发送()
+    {
+        GatedStream stream = new();
+        SshPacketTransport transport = new(stream, ownsStream: false);
+        const string identification = "SSH-2.0-VelaShell.Ssh_0.1";
+
+        Task write = transport.WriteLineAsync(identification).AsTask();
+        byte[] sent = await stream.WriteData.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsFalse(write.IsCompleted, "底层写入被闸门挂起时，版本交换写入也应等待刷出完成");
+        stream.ReleaseWrite();
+        await write.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreSequenceEqual(
+            [.. System.Text.Encoding.ASCII.GetBytes(identification), (byte)'\r', (byte)'\n'],
+            sent,
+            "异步刷出期间版本标识串必须保持完整");
+        await transport.DisposeAsync();
+    }
+
+    [TestMethod]
     public async Task 裸LF结尾也能接受()
     {
         // 〔互操作 spec/02 §5〕RFC 要求 \r\n，但部分嵌入式实现只发 \n。
@@ -606,6 +627,8 @@ public sealed class SshPacketTransportTests
         /// <summary>写的时候交出来的缓冲所在的数组。</summary>
         public TaskCompletionSource<byte[]> WriteBuffer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public TaskCompletionSource<byte[]> WriteData { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public void ReleaseRead(byte[] data) => _readData.TrySetResult(data);
 
         public void ReleaseWrite() => _writeRelease.TrySetResult();
@@ -621,6 +644,7 @@ public sealed class SshPacketTransportTests
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             WriteBuffer.TrySetResult(ArrayOf(buffer));
+            WriteData.TrySetResult(buffer.ToArray());
             await _writeRelease.Task;
         }
 
