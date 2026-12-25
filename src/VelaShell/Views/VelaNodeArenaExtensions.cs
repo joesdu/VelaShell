@@ -50,16 +50,16 @@ internal static class VelaNodeArenaExtensions
 
     public static void SetFlexDirection(this NodeArena arena, NodeId node, FlexDirection direction)
     {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.IsFlexRow = direction is FlexDirection.Row or FlexDirection.RowReverse;
-        arena.MarkDirty(node, DirtyFlags.Layout);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.IsFlexRow = direction is FlexDirection.Row or FlexDirection.RowReverse;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
     public static void SetAlignItems(this NodeArena arena, NodeId node, AlignItems align)
     {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.AlignItems = (byte)align;
-        arena.MarkDirty(node, DirtyFlags.Layout);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.AlignItems = (byte)align;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
     public static void SetFlexWrap(this NodeArena arena, NodeId node, FlexWrap wrap)
@@ -73,39 +73,35 @@ internal static class VelaNodeArenaExtensions
 
     public static void SetFlexGrow(this NodeArena arena, NodeId node, float grow)
     {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.FlexGrow = grow;
-        arena.MarkDirty(node, DirtyFlags.Layout);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.FlexGrow = grow;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
     public static void SetGap(this NodeArena arena, NodeId node, float gap)
     {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.Gap = gap;
-        arena.MarkDirty(node, DirtyFlags.Layout);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.Gap = gap;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
-    public static void SetWidth(this NodeArena arena, NodeId node, LayoutValue width)
-    {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.HasExplicitWidth = true;
-        spec.Width = width.Pixels;
-        arena.MarkDirty(node, DirtyFlags.Layout);
-    }
+    public static void SetWidth(this NodeArena arena, NodeId node, LayoutValue width) =>
+        SetWidth(arena, node, width.Pixels);
 
     public static void SetWidth(this NodeArena arena, NodeId node, float width)
     {
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.HasExplicitWidth = true;
-        spec.Width = width;
-        arena.MarkDirty(node, DirtyFlags.Layout);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.Width = width;
+        inline.WidthLength = Optional<CssLength>.None;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
     public static void SetFontSize(this NodeArena arena, NodeId node, float fontSize)
     {
-        ref NodeVisualStyle visual = ref arena.GetVisualStyle(node);
-        visual.FontSize = fontSize;
-        arena.MarkDirty(node, DirtyFlags.Layout | DirtyFlags.Paint);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.FontSize = fontSize;
+        inline.FontSizeLength = Optional<CssLength>.None;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 
     public static void SetFontWeight(this NodeArena arena, NodeId node, int fontWeight)
@@ -138,8 +134,8 @@ internal static class VelaNodeArenaExtensions
 
     public static void SetTextColor(this NodeArena arena, NodeId node, ColorRgba color)
     {
-        ref NodeVisualStyle visual = ref arena.GetVisualStyle(node);
-        visual.TextColorRgba = color.Packed;
-        arena.MarkDirty(node, DirtyFlags.Paint);
+        StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, node) ?? new StyleDeclaration();
+        inline.Color = color;
+        StyleResolver.SetInlineStyle(arena, node, inline);
     }
 }

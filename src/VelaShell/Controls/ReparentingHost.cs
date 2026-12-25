@@ -151,8 +151,12 @@ public sealed class ReparentingHost : WowComponent
 
         if (!next.RootNode.IsNone && arena.IsAlive(next.RootNode))
         {
-            ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(next.RootNode);
-            spec.FlexGrow = 1f;
+            StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, next.RootNode) ?? new StyleDeclaration();
+            if (!inline.FlexGrow.HasValue)
+            {
+                inline.FlexGrow = 1f;
+                StyleResolver.SetInlineStyle(arena, next.RootNode, inline);
+            }
             arena.MarkDirty(next.RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
 

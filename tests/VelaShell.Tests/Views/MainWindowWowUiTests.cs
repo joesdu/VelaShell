@@ -135,6 +135,88 @@ public sealed class MainWindowWowUiTests
     });
 
     [TestMethod]
+    public void AiRegionWithGlobalAndMediaStyleSheets_PreservesTerminalBoxClipAndHitTest() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        vm.StatusMetrics.Dispose();
+        var terminal = new VelaTerminalControl { CursorBlink = false };
+        terminal.Feed("\x1b[41;32mAI style recalc regression\x1b[0m\r\nready> "u8.ToArray());
+        var tab = new TerminalTabViewModel(terminal)
+        {
+            Title = "AI style recalc terminal",
+            ConnectionStatus = SessionStatus.Connected,
+        };
+        vm.Layout.AddDocument(new TerminalDocument(tab));
+        vm.FileBrowser.IsVisible = true;
+
+        var main = session.Mount(new MainWindow(vm, session.Session));
+        for (int i = 0; i < 3; i++)
+        {
+            session.RenderFrame();
+        }
+
+        NodeArena arena = session.Arena;
+        NodeId terminalRoot = terminal.RootNode;
+        LayoutRect initialBox = arena.GetBoxModel(terminalRoot).BorderBox;
+        Assert.IsGreaterThan(100f, initialBox.Height);
+        Assert.IsTrue(PaintsTerminalText(session, "AI style recalc regression"));
+
+        // 挂载同时带有 @media (prefers-reduced-motion: reduce) 与 scopeId=0 全局样式表的 AI 内容（与 ChatPanelView 一致）。
+        vm.AiAssistant.Attach(new StyledAiPluginContent(), "VelaShell Copilot");
+        for (int i = 0; i < 4; i++)
+        {
+            session.RenderFrame();
+        }
+
+        LayoutRect expandedBox = arena.GetBoxModel(terminalRoot).BorderBox;
+        Assert.AreEqual(1f, arena.GetLayoutSpec(terminalRoot).FlexGrow,
+            "打开带全局样式表与 @media 规则的 AI 助手后，终端根节点 FlexGrow 不得被覆盖为 0。");
+        Assert.IsGreaterThan(100f, expandedBox.Height,
+            $"打开 AI 助手后终端高度不得塌缩为零: initial={initialBox}, expanded={expandedBox}");
+        Assert.IsTrue(expandedBox.Width > 0f && expandedBox.Width < initialBox.Width,
+            $"固定态展开 AI 助手后终端宽度应正常收缩且为正: initial={initialBox}, expanded={expandedBox}");
+        Assert.IsTrue(PaintsTerminalText(session, "AI style recalc regression"),
+            "打开 AI 助手后终端正文必须保持绘制且不被 0 高度裁切。");
+
+        NodeId hit = session.Session.Context.Layout.HitTest(
+            arena,
+            session.Session.Context.Root,
+            expandedBox.X + (expandedBox.Width * 0.5f),
+            expandedBox.Y + (expandedBox.Height * 0.5f));
+        Assert.AreEqual(terminalRoot, hit,
+            $"打开 AI 助手后点击终端中心必须仍命中终端根节点，实际命中: {arena.GetDebugName(hit)}");
+
+        // 取消固定（自动隐藏浮层态，终端宽度不变化）后再触发整树样式解析与隐藏/重新展开。
+        vm.AiAssistant.TogglePin();
+        for (int i = 0; i < 3; i++)
+        {
+            session.RenderFrame();
+        }
+        StyleResolver.ResolveTree(arena, session.Session.Context.Root);
+        session.RenderFrame();
+        Assert.IsGreaterThan(100f, arena.GetBoxModel(terminalRoot).BorderBox.Height);
+        Assert.IsTrue(PaintsTerminalText(session, "AI style recalc regression"));
+
+        vm.AiAssistant.Hide();
+        for (int i = 0; i < 3; i++)
+        {
+            session.RenderFrame();
+        }
+        LayoutRect hiddenBox = arena.GetBoxModel(terminalRoot).BorderBox;
+        Assert.IsGreaterThan(100f, hiddenBox.Height);
+        Assert.IsTrue(hiddenBox.Width > expandedBox.Width);
+        Assert.IsTrue(PaintsTerminalText(session, "AI style recalc regression"));
+
+        vm.AiAssistant.Activate();
+        for (int i = 0; i < 3; i++)
+        {
+            session.RenderFrame();
+        }
+        Assert.IsGreaterThan(100f, arena.GetBoxModel(terminalRoot).BorderBox.Height);
+        Assert.IsTrue(PaintsTerminalText(session, "AI style recalc regression"));
+    });
+
+    [TestMethod]
     public void AiAndSidebarLayout_UpdatesTerminalGridBoundsPtyAndPaint() => HeadlessUi.RunOnUi(session =>
     {
         var vm = new MainWindowViewModel();
@@ -468,12 +550,31 @@ public sealed class MainWindowWowUiTests
         bool painted = false;
         void Inspect(DisplayList list)
         {
+            var clipStack = new Stack<LayoutRect>();
             foreach (DisplayListCommand command in list.Commands)
             {
+                if (command.Kind is DisplayListCommandKind.PushClipRect or DisplayListCommandKind.PushClipRRect)
+                {
+                    clipStack.Push(command.Rect);
+                    continue;
+                }
+                if (command.Kind == DisplayListCommandKind.PopClip)
+                {
+                    if (clipStack.Count > 0)
+                    {
+                        clipStack.Pop();
+                    }
+                    continue;
+                }
                 if (command.Kind != DisplayListCommandKind.DrawLayer
                     || command.Opacity <= 0
                     || !list.TryGetLayer(command.LayerId, out DisplayList? layer)
                     || layer is null)
+                {
+                    continue;
+                }
+                bool clippedEmpty = clipStack.Any(clip => clip.Width <= 0f || clip.Height <= 0f);
+                if (clippedEmpty)
                 {
                     continue;
                 }
@@ -511,6 +612,44 @@ public sealed class MainWindowWowUiTests
             StyleResolver.SetInlineStyle(ctx.Arena, root, new StyleDeclaration { Width = 320f, Height = 240f });
             ctx.CreateText(root, "AI Ready", "TestAiContent.Text");
             return root;
+        }
+    }
+
+    private sealed class StyledAiPluginContent : ArcComponentBase
+    {
+        private static readonly ComponentStyleKey StyledKey = ComponentStyleKey.Register("MainWindowTests.StyledAiPluginContent");
+
+        protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+        {
+            NodeArena arena = ctx.Arena;
+            AttachArena(arena);
+            NodeId root = ctx.CreateElement(ElementTag.Div, "StyledAiPluginContent");
+            StyleResolver.SetNodeScope(arena, root, StyledKey.ScopeId);
+            StyleResolver.SetInlineStyle(arena, root, new StyleDeclaration { Width = 320f, Height = 240f });
+            ctx.CreateText(root, "AI Copilot Ready", "StyledAiPluginContent.Text");
+
+            var globalStyles = new StyleSheetBuilder(scopeId: 0);
+            globalStyles.Rule(".ai-chat-input-wrap .arc-textarea-box").BorderWidth(0f);
+            globalStyles.Rule(".ai-chat-msg .arc-md-inline-code").WhiteSpaceNoWrap();
+            ResolvedStyleSheet globalSheet = globalStyles.Build();
+            StyleResolver.AddGlobalStyleSheet(arena, globalSheet);
+            disposables.Add(new ActionDisposable(() => StyleResolver.RemoveGlobalStyleSheet(arena, globalSheet)));
+
+            BindConfigThemeIfPresent(arena, root, ref disposables);
+            return root;
+        }
+
+        protected override void RegisterOwnStyleSheet(
+            NodeArena arena,
+            in ResolvedTheme theme,
+            StyleSheetCache cache,
+            ArcConfigProvider? config)
+        {
+            var scoped = new StyleSheetBuilder(StyledKey.ScopeId);
+            scoped.Rule(".ai-chat-phase-dot").Media("(prefers-reduced-motion: reduce)").Opacity(1f);
+            ResolvedStyleSheet sheet = scoped.Build();
+            StyleResolver.RegisterScopedStyleSheet(arena, sheet);
+            ActiveStyleSheet = sheet;
         }
     }
 

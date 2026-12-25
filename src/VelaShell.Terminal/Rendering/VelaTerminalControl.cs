@@ -352,13 +352,11 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
     public void Arrange(LayoutRect bounds)
     {
         _lastArrangedBounds = bounds;
+        _explicitArrangeWidth = bounds.Width > 0f ? bounds.Width : null;
+        _explicitArrangeHeight = bounds.Height > 0f ? bounds.Height : null;
         if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
         {
-            ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(RootNode);
-            spec.HasExplicitWidth = bounds.Width > 0f;
-            spec.Width = MathF.Max(0f, bounds.Width);
-            spec.HasExplicitHeight = bounds.Height > 0f;
-            spec.Height = MathF.Max(0f, bounds.Height);
+            SyncRootInlineStyle(arena, RootNode, force: true);
             arena.MarkDirty(RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
         ApplyLayoutSize(bounds.Width, bounds.Height);

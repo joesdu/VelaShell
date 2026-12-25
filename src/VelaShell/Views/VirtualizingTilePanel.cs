@@ -2,6 +2,7 @@ using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Reactive;
+using WowUI.Style;
 
 namespace VelaShell.Views;
 
@@ -16,8 +17,6 @@ public sealed class VirtualizingTilePanel<TItem, TKey> : WowComponent
     private readonly Func<TItem, TKey> _keySelector;
     private readonly Func<TItem, int, NodeArena, NodeId, IDisposable?> _mountTile;
     private readonly List<TileRow> _rows = [];
-
-    private NodeArena? _arena;
     private NodeId _scrollNode = NodeId.None;
     private VirtualListHost<TileRow, int>? _listHost;
     private IReadOnlyList<TItem> _items = [];
@@ -111,10 +110,8 @@ public sealed class VirtualizingTilePanel<TItem, TKey> : WowComponent
     /// <inheritdoc />
     protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
-        _arena = ctx.Arena;
         _scrollNode = ctx.CreateElement(ElementTag.ScrollView, "VirtualizingTilePanel");
-        ref NodeLayoutSpec scrollSpec = ref ctx.Arena.GetLayoutSpec(_scrollNode);
-        scrollSpec.FlexGrow = 1f;
+        StyleResolver.SetInlineStyle(ctx.Arena, _scrollNode, new StyleDeclaration { FlexGrow = 1f });
         ref ExtendedLayoutStyle scrollExt = ref LayoutStyleTable.Edit(ctx.Arena, _scrollNode);
         scrollExt.OverflowY = OverflowMode.Scroll;
         scrollExt.OverflowX = OverflowMode.Hidden;
@@ -138,7 +135,6 @@ public sealed class VirtualizingTilePanel<TItem, TKey> : WowComponent
         {
             _listHost = null;
             _scrollNode = NodeId.None;
-            _arena = null;
         }));
 
         RebuildRows();
@@ -155,11 +151,15 @@ public sealed class VirtualizingTilePanel<TItem, TKey> : WowComponent
     {
         NodeArena arena = ctx.Arena;
         NodeId rowNode = ctx.CreateElement(ElementTag.Div, $"TileRow:{row.RowIndex}");
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(rowNode);
-        spec.IsFlexRow = true;
-        spec.HasExplicitHeight = true;
-        spec.Height = (float)_itemHeight;
-        spec.FlexShrink = 0f;
+        StyleResolver.SetInlineStyle(arena, rowNode, new StyleDeclaration
+        {
+            IsFlexRow = true,
+            Height = (float)_itemHeight,
+        });
+        ref ExtendedLayoutStyle rowExt = ref LayoutStyleTable.Edit(arena, rowNode);
+        rowExt.HasFlexShrink = true;
+        rowExt.FlexShrink = 0f;
+        arena.GetLayoutSpec(rowNode).FlexShrink = 0f;
 
         if (insertBefore.IsNone)
         {

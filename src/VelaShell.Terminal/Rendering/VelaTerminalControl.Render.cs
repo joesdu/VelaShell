@@ -37,12 +37,21 @@ public sealed partial class VelaTerminalControl
     private readonly List<RowVisualSlot> _mainRowSlots = [];
     private readonly List<NodeId> _gutterTextPool = [];
     private readonly List<LayoutRect> _gutterTextRects = [];
+    private readonly List<uint> _gutterTextColors = [];
+    private readonly List<float> _gutterTextFontSizes = [];
 
     private bool _bodyDirty = true;
     private bool _overlayDirty = true;
     private bool _overlayBlinkOnly;
     private bool _forceBands = true;
     private LayoutRect _lastArrangedBounds;
+    private float? _explicitArrangeWidth;
+    private float? _explicitArrangeHeight;
+    private bool _rootInlineApplied;
+    private uint _lastRootBgPacked;
+    private uint _lastRootFgPacked;
+    private float _lastRootFontSize;
+    private uint _lastBellColor;
 
     // 缓存的光标合成层位移，供 BlinkTick 零重绘翻转不透明度。
     private float _cursorTx;
@@ -165,24 +174,26 @@ public sealed partial class VelaTerminalControl
         ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
         rootExt.Position = PositionType.Relative;
         rootExt.SetOverflow(OverflowMode.Hidden);
-        ref NodeLayoutSpec rootSpec = ref arena.GetLayoutSpec(root);
-        rootSpec.FlexGrow = 1f;
-        rootSpec.FlexShrink = 1f;
-        if (_lastArrangedBounds.Width > 0f && _lastArrangedBounds.Height > 0f)
+        rootExt.HasFlexShrink = true;
+        rootExt.FlexShrink = 1f;
+        arena.GetLayoutSpec(root).FlexShrink = 1f;
+        if (_explicitArrangeWidth is null && _explicitArrangeHeight is null
+            && _lastArrangedBounds.Width > 0f && _lastArrangedBounds.Height > 0f)
         {
-            rootSpec.HasExplicitWidth = true;
-            rootSpec.Width = _lastArrangedBounds.Width;
-            rootSpec.HasExplicitHeight = true;
-            rootSpec.Height = _lastArrangedBounds.Height;
+            _explicitArrangeWidth = _lastArrangedBounds.Width;
+            _explicitArrangeHeight = _lastArrangedBounds.Height;
         }
+        SyncRootInlineStyle(arena, root, force: true);
 
         // 正文宿主层（RepaintBoundary）：光标闪烁走叠加层合成属性，绝不触发正文重录。
+        // 必须通过 StyleResolver 声明 PointerEvents=None，避免全局样式表触发 ResolveTree 时清掉 IgnoreHitTest。
         _bodyHostNode = ctx.CreateElement(ElementTag.Div, "TerminalBodyHost");
         arena.SetBoundaries(_bodyHostNode, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.IgnoreHitTest);
         ref ExtendedLayoutStyle bodyExt = ref LayoutStyleTable.Edit(arena, _bodyHostNode);
         bodyExt.Position = PositionType.Absolute;
         bodyExt.SetInset(LayoutLength.Px(0f));
         ctx.AttachChild(root, _bodyHostNode);
+        StyleResolver.SetInlineStyle(arena, _bodyHostNode, new StyleDeclaration { PointerEvents = CssPointerEvents.None });
 
         // 侧栏层（时间戳、行号、命令标记、折叠导引线与方框）。
         _gutterLayerNode = ctx.CreateElement(ElementTag.Div, "TerminalGutterLayer");
@@ -228,6 +239,7 @@ public sealed partial class VelaTerminalControl
         overlayExt.SetInset(LayoutLength.Px(0f));
         overlayExt.SetZIndex(10);
         ctx.AttachChild(root, _cursorOverlayNode);
+        StyleResolver.SetInlineStyle(arena, _cursorOverlayNode, new StyleDeclaration { PointerEvents = CssPointerEvents.None });
 
         _cursorShapeNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Div, "TerminalCursorShape", _cursorOverlayNode);
         _cursorCharNode = CreateAbsoluteOverlayNode(ref ctx, ElementTag.Text, "TerminalCursorChar", _cursorOverlayNode);
@@ -270,7 +282,14 @@ public sealed partial class VelaTerminalControl
         _mainRowSlots.Clear();
         _gutterTextPool.Clear();
         _gutterTextRects.Clear();
+        _gutterTextColors.Clear();
+        _gutterTextFontSizes.Clear();
         _alternateBands.Clear();
+        _rootInlineApplied = false;
+        _lastRootBgPacked = 0u;
+        _lastRootFgPacked = 0u;
+        _lastRootFontSize = 0f;
+        _lastBellColor = 0u;
         _bodyHostNode = NodeId.None;
         _gutterLayerNode = NodeId.None;
         _gutterVectorNode = NodeId.None;
@@ -394,18 +413,56 @@ public sealed partial class VelaTerminalControl
         return _lastArrangedBounds;
     }
 
-    private void ApplyRootBackgroundColor(NodeArena arena, NodeId root)
+    private void ApplyRootBackgroundColor(NodeArena arena, NodeId root) =>
+        SyncRootInlineStyle(arena, root, force: false);
+
+    private void SyncRootInlineStyle(NodeArena arena, NodeId root, bool force)
     {
+        if (root.IsNone || !arena.IsAlive(root))
+        {
+            return;
+        }
         Rgba bg = Emulator.Palette.DefaultBackground;
-        uint packed = BackgroundOpacity >= 0.999
+        uint bgPacked = BackgroundOpacity >= 0.999
             ? bg.Packed
             : new Rgba((byte)Math.Round(bg.A * BackgroundOpacity), bg.R, bg.G, bg.B).Packed;
+        uint fgPacked = Emulator.Palette.DefaultForeground.Packed;
+        float fontSize = (float)FontSize;
+
         ref NodeVisualStyle visual = ref arena.GetVisualStyle(root);
-        if (visual.BackgroundRgba != packed)
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(root);
+        if (!force
+            && _rootInlineApplied
+            && _lastRootBgPacked == bgPacked
+            && _lastRootFgPacked == fgPacked
+            && _lastRootFontSize == fontSize
+            && visual.BackgroundRgba == bgPacked
+            && spec.FlexGrow == 1f)
         {
-            visual.BackgroundRgba = packed;
-            arena.MarkDirty(root, DirtyFlags.Paint);
+            return;
         }
+
+        _rootInlineApplied = true;
+        _lastRootBgPacked = bgPacked;
+        _lastRootFgPacked = fgPacked;
+        _lastRootFontSize = fontSize;
+
+        var decl = new StyleDeclaration
+        {
+            FlexGrow = 1f,
+            Background = ColorRgba.FromPacked(bgPacked),
+            Color = ColorRgba.FromPacked(fgPacked),
+            FontSize = fontSize,
+        };
+        if (_explicitArrangeWidth is { } explicitW)
+        {
+            decl.Width = explicitW;
+        }
+        if (_explicitArrangeHeight is { } explicitH)
+        {
+            decl.Height = explicitH;
+        }
+        StyleResolver.SetInlineStyle(arena, root, decl);
     }
 
     // ---- 正文节点同步 --------------------------------------------------------
@@ -474,11 +531,13 @@ public sealed partial class VelaTerminalControl
 
         // 视觉 BEL 闪烁覆盖层。
         uint bellColor = _bellFlashUntil > DateTime.UtcNow ? 0x30FFFFFFu : 0u;
-        ref NodeVisualStyle bellVisual = ref arena.GetVisualStyle(_bellFlashNode);
-        if (bellVisual.BackgroundRgba != bellColor)
+        if (_lastBellColor != bellColor || arena.GetVisualStyle(_bellFlashNode).BackgroundRgba != bellColor)
         {
-            bellVisual.BackgroundRgba = bellColor;
-            arena.MarkDirty(_bellFlashNode, DirtyFlags.Paint);
+            _lastBellColor = bellColor;
+            StyleResolver.SetInlineStyle(arena, _bellFlashNode, new StyleDeclaration
+            {
+                Background = ColorRgba.FromPacked(bellColor),
+            });
         }
 
         arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
@@ -947,6 +1006,8 @@ public sealed partial class VelaTerminalControl
                 if (_gutterTextRects[i] != default)
                 {
                     _gutterTextRects[i] = default;
+                    _gutterTextColors[i] = 0u;
+                    _gutterTextFontSizes[i] = 0f;
                     SetAbsoluteNodeRect(arena, node, default);
                 }
             }
@@ -1113,16 +1174,24 @@ public sealed partial class VelaTerminalControl
             arena.InsertBefore(_gutterLayerNode, node, _gutterVectorNode);
             _gutterTextPool.Add(node);
             _gutterTextRects.Add(default);
+            _gutterTextColors.Add(0u);
+            _gutterTextFontSizes.Add(0f);
         }
         NodeId target = _gutterTextPool[index];
-        if (_gutterTextRects[index] != rect)
+        float fontSize = (float)FontSize;
+        if (_gutterTextRects[index] != rect
+            || _gutterTextColors[index] != colorRgba
+            || _gutterTextFontSizes[index] != fontSize)
         {
             _gutterTextRects[index] = rect;
-            SetAbsoluteNodeRect(arena, target, rect);
+            _gutterTextColors[index] = colorRgba;
+            _gutterTextFontSizes[index] = fontSize;
+            SetAbsoluteBoxStyle(arena, target, rect, new StyleDeclaration
+            {
+                Color = ColorRgba.FromPacked(colorRgba),
+                FontSize = fontSize,
+            });
         }
-        ref NodeVisualStyle vis = ref arena.GetVisualStyle(target);
-        vis.TextColorRgba = colorRgba;
-        vis.FontSize = (float)FontSize;
         arena.SetText(target, text);
         pipeline?.SetNodeTextStyle(target, style);
     }
@@ -1139,6 +1208,8 @@ public sealed partial class VelaTerminalControl
                 if (_gutterTextRects[i] != default)
                 {
                     _gutterTextRects[i] = default;
+                    _gutterTextColors[i] = 0u;
+                    _gutterTextFontSizes[i] = 0f;
                     SetAbsoluteNodeRect(arena, node, default);
                 }
             }
@@ -1269,13 +1340,16 @@ public sealed partial class VelaTerminalControl
         else
         {
             HidePathNode(arena, _cursorGeoNode);
-            SetAbsoluteNodeRect(arena, _cursorCharNode, new(0f, 0f, cellRect.Width, cellRect.Height));
-            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_cursorCharNode);
-            vis.TextColorRgba = palette.DefaultBackground.Packed;
-            vis.FontSize = (float)FontSize;
+            SetAbsoluteBoxStyle(arena, _cursorCharNode, new(0f, 0f, cellRect.Width, cellRect.Height), new StyleDeclaration
+            {
+                Color = ColorRgba.FromPacked(palette.DefaultBackground.Packed),
+                FontSize = (float)FontSize,
+                TranslateX = originX + cellRect.X,
+                TranslateY = originY + cellRect.Y,
+                Opacity = blinkVisible ? 1f : 0f,
+            });
             arena.SetText(_cursorCharNode, cell.GetText());
             pipeline?.SetNodeTextStyle(_cursorCharNode, GetPlainTextStyle());
-            StyleResolver.SetInlineTransform(arena, _cursorCharNode, originX + cellRect.X, originY + cellRect.Y, blinkVisible ? 1f : 0f);
             _cursorHasInvertedChar = true;
         }
     }
@@ -1292,29 +1366,27 @@ public sealed partial class VelaTerminalControl
         out float ty)
     {
         float opacity = visible ? 1f : 0f;
-        ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
 
         if (!_hasFocus && CursorStyle is not ("bar" or "underline"))
         {
             // 未聚焦块状光标画空心轮廓，使光标位置保持可见且不遮挡文字。
             tx = originX + cellRect.X;
             ty = originY + cellRect.Y;
-            SetAbsoluteNodeRect(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height));
-            spec.Border = EdgeInsets.All(1f);
-            vis.BackgroundRgba = 0u;
-            vis.BorderColorRgba = cursorColor.Packed;
-            arena.MarkDirty(node, DirtyFlags.Paint);
-            StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+            SetAbsoluteBoxStyle(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height), new StyleDeclaration
+            {
+                Border = EdgeInsets.All(1f),
+                Background = ColorRgba.FromPacked(0u),
+                BorderColor = ColorRgba.FromPacked(cursorColor.Packed),
+                TranslateX = tx,
+                TranslateY = ty,
+                Opacity = opacity,
+            });
             return false;
         }
 
         Rgba color = _hasFocus
             ? cursorColor
             : new((byte)((cursorColor.A * 115 + 127) / 255), cursorColor.R, cursorColor.G, cursorColor.B);
-        spec.Border = EdgeInsets.Zero;
-        vis.BorderColorRgba = 0u;
-        vis.BackgroundRgba = color.Packed;
 
         switch (CursorStyle)
         {
@@ -1327,9 +1399,15 @@ public sealed partial class VelaTerminalControl
                         cellRect.Height));
                     tx = originX + bar.X;
                     ty = originY + bar.Y;
-                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, bar.Width, bar.Height));
-                    arena.MarkDirty(node, DirtyFlags.Paint);
-                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, bar.Width, bar.Height), new StyleDeclaration
+                    {
+                        Border = EdgeInsets.Zero,
+                        Background = ColorRgba.FromPacked(color.Packed),
+                        BorderColor = ColorRgba.FromPacked(0u),
+                        TranslateX = tx,
+                        TranslateY = ty,
+                        Opacity = opacity,
+                    });
                     return false;
                 }
             case "underline":
@@ -1341,18 +1419,30 @@ public sealed partial class VelaTerminalControl
                         2f));
                     tx = originX + ul.X;
                     ty = originY + ul.Y;
-                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, ul.Width, ul.Height));
-                    arena.MarkDirty(node, DirtyFlags.Paint);
-                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, ul.Width, ul.Height), new StyleDeclaration
+                    {
+                        Border = EdgeInsets.Zero,
+                        Background = ColorRgba.FromPacked(color.Packed),
+                        BorderColor = ColorRgba.FromPacked(0u),
+                        TranslateX = tx,
+                        TranslateY = ty,
+                        Opacity = opacity,
+                    });
                     return false;
                 }
             default: // block
                 {
                     tx = originX + cellRect.X;
                     ty = originY + cellRect.Y;
-                    SetAbsoluteNodeRect(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height));
-                    arena.MarkDirty(node, DirtyFlags.Paint);
-                    StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height), new StyleDeclaration
+                    {
+                        Border = EdgeInsets.Zero,
+                        Background = ColorRgba.FromPacked(color.Packed),
+                        BorderColor = ColorRgba.FromPacked(0u),
+                        TranslateX = tx,
+                        TranslateY = ty,
+                        Opacity = opacity,
+                    });
                     return true;
                 }
         }
@@ -1413,11 +1503,12 @@ public sealed partial class VelaTerminalControl
         float maxW = MathF.Max(1f, (float)((cols - screen.CursorX) * CellWidthForTest));
         float h = (float)CellHeightForTest;
 
-        SetAbsoluteNodeRect(arena, _ghostTextNode, new(x, y, maxW, h));
         Rgba fg = palette.DefaultForeground with { A = 0x66 };
-        ref NodeVisualStyle vis = ref arena.GetVisualStyle(_ghostTextNode);
-        vis.TextColorRgba = fg.Packed;
-        vis.FontSize = (float)FontSize;
+        SetAbsoluteBoxStyle(arena, _ghostTextNode, new(x, y, maxW, h), new StyleDeclaration
+        {
+            Color = ColorRgba.FromPacked(fg.Packed),
+            FontSize = (float)FontSize,
+        });
         arena.SetText(_ghostTextNode, ghost);
         pipeline?.SetNodeTextStyle(_ghostTextNode, GetPlainTextStyle());
         pipeline?.SetNodeClip(_ghostTextNode, true);
@@ -1455,17 +1546,18 @@ public sealed partial class VelaTerminalControl
 
         // 组字底不透明（压在正文之上防止重影）。
         LayoutRect bgCell = CellRect(screen.CursorX, visibleCols, y);
-        SetAbsoluteNodeRect(arena, _preeditBgNode, new(0f, 0f, bgCell.Width, bgCell.Height));
-        ref NodeVisualStyle bgVis = ref arena.GetVisualStyle(_preeditBgNode);
-        bgVis.BackgroundRgba = palette.DefaultBackground.Packed;
-        arena.MarkDirty(_preeditBgNode, DirtyFlags.Paint);
+        SetAbsoluteBoxStyle(arena, _preeditBgNode, new(0f, 0f, bgCell.Width, bgCell.Height), new StyleDeclaration
+        {
+            Background = ColorRgba.FromPacked(palette.DefaultBackground.Packed),
+        });
 
         // 组字串文本。
         Rgba fg = palette.DefaultForeground;
-        SetAbsoluteNodeRect(arena, _preeditTextNode, new(0f, 0f, bgCell.Width, cellHeight));
-        ref NodeVisualStyle textVis = ref arena.GetVisualStyle(_preeditTextNode);
-        textVis.TextColorRgba = fg.Packed;
-        textVis.FontSize = (float)FontSize;
+        SetAbsoluteBoxStyle(arena, _preeditTextNode, new(0f, 0f, bgCell.Width, cellHeight), new StyleDeclaration
+        {
+            Color = ColorRgba.FromPacked(fg.Packed),
+            FontSize = (float)FontSize,
+        });
         arena.SetText(_preeditTextNode, PreeditTextForTest);
         pipeline?.SetNodeTextStyle(_preeditTextNode, GetPlainTextStyle());
 
@@ -1475,10 +1567,10 @@ public sealed partial class VelaTerminalControl
             (float)(y + CellHeightForTest - 2.0),
             (float)(visibleCols * CellWidthForTest),
             2f));
-        SetAbsoluteNodeRect(arena, _preeditUnderlineNode, new(0f, ulRect.Y - (float)y, ulRect.Width, ulRect.Height));
-        ref NodeVisualStyle ulVis = ref arena.GetVisualStyle(_preeditUnderlineNode);
-        ulVis.BackgroundRgba = fg.Packed;
-        arena.MarkDirty(_preeditUnderlineNode, DirtyFlags.Paint);
+        SetAbsoluteBoxStyle(arena, _preeditUnderlineNode, new(0f, ulRect.Y - (float)y, ulRect.Width, ulRect.Height), new StyleDeclaration
+        {
+            Background = ColorRgba.FromPacked(fg.Packed),
+        });
 
         // 组字插入符。
         if (!Emulator.Modes.CursorVisible || screen.CursorX + PreeditCaretColumnForTest >= cols)
@@ -1513,13 +1605,16 @@ public sealed partial class VelaTerminalControl
         {
             if (column == PreeditCaretColumnForTest)
             {
-                SetAbsoluteNodeRect(arena, _preeditCaretCharNode, new(0f, 0f, localCaretCell.Width, localCaretCell.Height));
-                ref NodeVisualStyle ccVis = ref arena.GetVisualStyle(_preeditCaretCharNode);
-                ccVis.TextColorRgba = palette.DefaultBackground.Packed;
-                ccVis.FontSize = (float)FontSize;
+                SetAbsoluteBoxStyle(arena, _preeditCaretCharNode, new(0f, 0f, localCaretCell.Width, localCaretCell.Height), new StyleDeclaration
+                {
+                    Color = ColorRgba.FromPacked(palette.DefaultBackground.Packed),
+                    FontSize = (float)FontSize,
+                    TranslateX = _preeditCaretTx,
+                    TranslateY = _preeditCaretTy,
+                    Opacity = visible ? 1f : 0f,
+                });
                 arena.SetText(_preeditCaretCharNode, text);
                 pipeline?.SetNodeTextStyle(_preeditCaretCharNode, GetPlainTextStyle());
-                StyleResolver.SetInlineTransform(arena, _preeditCaretCharNode, _preeditCaretTx, _preeditCaretTy, visible ? 1f : 0f);
                 _preeditCaretHasInvertedChar = true;
                 return;
             }
@@ -1545,6 +1640,18 @@ public sealed partial class VelaTerminalControl
         HideNodeVisual(arena, pipeline, _preeditCaretCharNode);
     }
 
+    private static readonly StyleDeclaration HiddenVisualStyle = new()
+    {
+        Width = 0f,
+        Height = 0f,
+        Border = EdgeInsets.Zero,
+        Background = ColorRgba.FromPacked(0u),
+        BorderColor = ColorRgba.FromPacked(0u),
+        TranslateX = 0f,
+        TranslateY = 0f,
+        Opacity = 0f,
+    };
+
     private static void HideNodeVisual(NodeArena arena, RenderFramePipeline? pipeline, NodeId node)
     {
         if (node.IsNone || !arena.IsAlive(node))
@@ -1553,15 +1660,18 @@ public sealed partial class VelaTerminalControl
         }
         ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
         ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        bool changed = vis.BackgroundRgba != 0u || vis.BorderColorRgba != 0u || spec.Width != 0f || spec.Height != 0f;
-        vis.BackgroundRgba = 0u;
-        vis.BorderColorRgba = 0u;
-        spec.Border = EdgeInsets.Zero;
+        bool changed = vis.BackgroundRgba != 0u
+            || vis.BorderColorRgba != 0u
+            || spec.Border != EdgeInsets.Zero
+            || spec.Width != 0f
+            || spec.Height != 0f
+            || vis.Opacity != 0f;
         arena.SetText(node, null);
         pipeline?.SetNodeTextStyle(node, null);
         if (changed)
         {
-            SetAbsoluteNodeRect(arena, node, default);
+            SetAbsoluteLayoutBox(arena, node, default);
+            StyleResolver.SetInlineStyle(arena, node, HiddenVisualStyle);
             arena.MarkDirty(node, DirtyFlags.Paint);
         }
     }
@@ -1575,24 +1685,44 @@ public sealed partial class VelaTerminalControl
         VectorPathTable.For(arena).Set(arena, node, null);
     }
 
-    private static void SetAbsoluteNodeRect(NodeArena arena, NodeId node, LayoutRect rect)
+    private static void SetAbsoluteLayoutBox(NodeArena arena, NodeId node, LayoutRect rect)
     {
-        if (node.IsNone || !arena.IsAlive(node))
-        {
-            return;
-        }
-        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
-        spec.HasExplicitWidth = true;
-        spec.Width = MathF.Max(0f, rect.Width);
-        spec.HasExplicitHeight = true;
-        spec.Height = MathF.Max(0f, rect.Height);
-
         ref ExtendedLayoutStyle ext = ref LayoutStyleTable.Edit(arena, node);
         ext.Position = PositionType.Absolute;
         ext.InsetLeft = LayoutLength.Px(rect.X);
         ext.InsetTop = LayoutLength.Px(rect.Y);
         ext.Width = LayoutLength.Px(MathF.Max(0f, rect.Width));
         ext.Height = LayoutLength.Px(MathF.Max(0f, rect.Height));
+    }
+
+    private static void SetAbsoluteBoxStyle(NodeArena arena, NodeId node, LayoutRect rect, StyleDeclaration style)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        float w = MathF.Max(0f, rect.Width);
+        float h = MathF.Max(0f, rect.Height);
+        SetAbsoluteLayoutBox(arena, node, rect);
+        style.Width = w;
+        style.Height = h;
+        StyleResolver.SetInlineStyle(arena, node, style);
+    }
+
+    private static void SetAbsoluteNodeRect(NodeArena arena, NodeId node, LayoutRect rect)
+    {
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+        float w = MathF.Max(0f, rect.Width);
+        float h = MathF.Max(0f, rect.Height);
+        SetAbsoluteLayoutBox(arena, node, rect);
+        StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration
+        {
+            Width = w,
+            Height = h,
+        });
     }
 
     // ---- 行节点池槽位（背景 Div 池 + 文本 Text + 制表符 Path）---------------
@@ -1605,8 +1735,11 @@ public sealed partial class VelaTerminalControl
         private NodeId _pathNode = NodeId.None;
         private readonly List<NodeId> _bgNodes = [];
         private readonly List<LayoutRect> _bgRects = [];
+        private readonly List<uint> _bgColors = [];
         private LayoutRect _lastRowRect;
         private LayoutRect _lastTextRect;
+        private float _lastTextFontSize;
+        private uint _lastTextColor;
         private LayoutRect _lastPathRect;
         private bool _hidden;
 
@@ -1641,6 +1774,8 @@ public sealed partial class VelaTerminalControl
 
             _lastRowRect = default;
             _lastTextRect = default;
+            _lastTextFontSize = 0f;
+            _lastTextColor = 0u;
             _lastPathRect = default;
             _hidden = false;
         }
@@ -1680,35 +1815,35 @@ public sealed partial class VelaTerminalControl
                     arena.AppendChild(_bgHostNode, bgNode);
                     _bgNodes.Add(bgNode);
                     _bgRects.Add(default);
+                    _bgColors.Add(0u);
                 }
 
                 NodeId target = _bgNodes[i];
-                if (_bgRects[i] != localRect)
+                uint packed = run.Color.Packed;
+                if (_bgRects[i] != localRect || _bgColors[i] != packed
+                    || arena.GetVisualStyle(target).BackgroundRgba != packed)
                 {
                     _bgRects[i] = localRect;
-                    SetAbsoluteNodeRect(arena, target, localRect);
-                }
-                ref NodeVisualStyle vis = ref arena.GetVisualStyle(target);
-                if (vis.BackgroundRgba != run.Color.Packed)
-                {
-                    vis.BackgroundRgba = run.Color.Packed;
-                    arena.MarkDirty(target, DirtyFlags.Paint);
+                    _bgColors[i] = packed;
+                    SetAbsoluteBoxStyle(arena, target, localRect, new StyleDeclaration
+                    {
+                        Background = ColorRgba.FromPacked(packed),
+                    });
                 }
             }
 
             for (int i = runs.Count; i < _bgNodes.Count; i++)
             {
                 NodeId unused = _bgNodes[i];
-                ref NodeVisualStyle vis = ref arena.GetVisualStyle(unused);
-                if (vis.BackgroundRgba != 0u)
+                if (_bgColors[i] != 0u || _bgRects[i] != default
+                    || arena.GetVisualStyle(unused).BackgroundRgba != 0u)
                 {
-                    vis.BackgroundRgba = 0u;
-                    arena.MarkDirty(unused, DirtyFlags.Paint);
-                }
-                if (_bgRects[i] != default)
-                {
+                    _bgColors[i] = 0u;
                     _bgRects[i] = default;
-                    SetAbsoluteNodeRect(arena, unused, default);
+                    SetAbsoluteBoxStyle(arena, unused, default, new StyleDeclaration
+                    {
+                        Background = ColorRgba.FromPacked(0u),
+                    });
                 }
             }
         }
@@ -1724,14 +1859,22 @@ public sealed partial class VelaTerminalControl
             float height)
         {
             var rect = new LayoutRect(0f, 0f, width, height);
-            if (_lastTextRect != rect)
+            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_textNode);
+            if (_lastTextRect != rect
+                || _lastTextFontSize != fontSize
+                || _lastTextColor != defaultFg
+                || vis.FontSize != fontSize
+                || vis.TextColorRgba != defaultFg)
             {
                 _lastTextRect = rect;
-                SetAbsoluteNodeRect(arena, _textNode, rect);
+                _lastTextFontSize = fontSize;
+                _lastTextColor = defaultFg;
+                SetAbsoluteBoxStyle(arena, _textNode, rect, new StyleDeclaration
+                {
+                    FontSize = fontSize,
+                    Color = ColorRgba.FromPacked(defaultFg),
+                });
             }
-            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_textNode);
-            vis.FontSize = fontSize;
-            vis.TextColorRgba = defaultFg;
             arena.SetText(_textNode, plainText);
             pipeline?.SetNodeTextStyle(_textNode, style);
             arena.MarkDirty(_textNode, DirtyFlags.Paint);
@@ -1785,16 +1928,16 @@ public sealed partial class VelaTerminalControl
             ClearVectorPath(arena);
             for (int i = 0; i < _bgNodes.Count; i++)
             {
-                ref NodeVisualStyle vis = ref arena.GetVisualStyle(_bgNodes[i]);
-                if (vis.BackgroundRgba != 0u)
+                NodeId bgNode = _bgNodes[i];
+                if (_bgColors[i] != 0u || _bgRects[i] != default
+                    || arena.GetVisualStyle(bgNode).BackgroundRgba != 0u)
                 {
-                    vis.BackgroundRgba = 0u;
-                    arena.MarkDirty(_bgNodes[i], DirtyFlags.Paint);
-                }
-                if (_bgRects[i] != default)
-                {
+                    _bgColors[i] = 0u;
                     _bgRects[i] = default;
-                    SetAbsoluteNodeRect(arena, _bgNodes[i], default);
+                    SetAbsoluteBoxStyle(arena, bgNode, default, new StyleDeclaration
+                    {
+                        Background = ColorRgba.FromPacked(0u),
+                    });
                 }
             }
         }

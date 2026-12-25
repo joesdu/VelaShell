@@ -267,8 +267,12 @@ public partial class PluginPanelWindow
 
         if (!content.RootNode.IsNone && arena.IsAlive(content.RootNode))
         {
-            ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(content.RootNode);
-            spec.FlexGrow = 1f;
+            StyleDeclaration inline = StyleResolver.GetInlineStyle(arena, content.RootNode) ?? new StyleDeclaration();
+            if (!inline.FlexGrow.HasValue)
+            {
+                inline.FlexGrow = 1f;
+                StyleResolver.SetInlineStyle(arena, content.RootNode, inline);
+            }
             arena.MarkDirty(content.RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
 
