@@ -451,6 +451,7 @@ public partial class TerminalTabView
             _termControl.LostFocus -= OnTerminalLostFocus;
             _termControl.LayoutPaddingChanged -= OnTerminalPaddingChanged;
             _termControl.GutterContextMenuRequested -= OnGutterContextMenuRequested;
+            _termControl.CursorChanged -= OnTerminalCursorChanged;
             _termControl.ClearGhostSuggestion();
             if (MountedArena is { } unmountArena)
             {
@@ -469,9 +470,21 @@ public partial class TerminalTabView
             _termControl.LostFocus += OnTerminalLostFocus;
             _termControl.LayoutPaddingChanged += OnTerminalPaddingChanged;
             _termControl.GutterContextMenuRequested += OnGutterContextMenuRequested;
+            _termControl.CursorChanged += OnTerminalCursorChanged;
             SyncScrollBarGeometry();
         }
         SyncScrollBar();
+    }
+
+    private void OnTerminalCursorChanged(WowUI.Platform.Abstractions.CursorKind kind)
+    {
+        if (_termControl is { } ctrl
+            && VelaUiHost.MainSession is { IsClosed: false } session
+            && ReferenceEquals(session.Arena, MountedArena)
+            && session.Input.HoveredNode == ctrl.RootNode)
+        {
+            session.Window.SetCursor(kind);
+        }
     }
 
     private void EnsureTerminalMounted(VelaTerminalControl? ctrl)

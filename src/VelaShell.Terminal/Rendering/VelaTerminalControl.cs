@@ -3485,6 +3485,10 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
             return;
         }
         CurrentCursor = kind;
+        if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        {
+            SyncRootInlineStyle(arena, RootNode, force: true);
+        }
         CursorChanged?.Invoke(kind);
     }
 

@@ -231,16 +231,14 @@
   height: 100%;
   flex-shrink: 0;
   background: transparent;
-
-  &:hover {
-    background: {token.AccentSubtle};
-  }
+  cursor: ew-resize;
 }
 
 .vela-mw-v-splitter-line {
   width: 1px;
   height: 100%;
   background: {token.Border};
+  pointer-events: none;
 }
 
 .vela-mw-main-area {
@@ -268,16 +266,14 @@
   width: 100%;
   flex-shrink: 0;
   background: transparent;
-
-  &:hover {
-    background: {token.AccentSubtle};
-  }
+  cursor: ns-resize;
 }
 
 .vela-mw-h-splitter-line {
   height: 1px;
   width: 100%;
   background: {token.Border};
+  pointer-events: none;
 }
 
 .vela-mw-file-pane {
@@ -376,6 +372,7 @@
   left: 10px;
   right: 10px;
   height: 5px;
+  cursor: ns-resize;
 }
 
 .vela-mw-grip-s {
@@ -383,6 +380,7 @@
   left: 10px;
   right: 10px;
   height: 5px;
+  cursor: ns-resize;
 }
 
 .vela-mw-grip-w {
@@ -390,6 +388,7 @@
   top: 10px;
   bottom: 10px;
   width: 5px;
+  cursor: ew-resize;
 }
 
 .vela-mw-grip-e {
@@ -397,6 +396,7 @@
   top: 10px;
   bottom: 10px;
   width: 5px;
+  cursor: ew-resize;
 }
 
 .vela-mw-grip-nw {
@@ -404,6 +404,7 @@
   left: 0px;
   width: 10px;
   height: 10px;
+  cursor: nwse-resize;
 }
 
 .vela-mw-grip-ne {
@@ -411,6 +412,7 @@
   right: 0px;
   width: 10px;
   height: 10px;
+  cursor: nesw-resize;
 }
 
 .vela-mw-grip-sw {
@@ -418,6 +420,7 @@
   left: 0px;
   width: 10px;
   height: 10px;
+  cursor: nesw-resize;
 }
 
 .vela-mw-grip-se {
@@ -425,5 +428,6 @@
   right: 0px;
   width: 10px;
   height: 10px;
+  cursor: nwse-resize;
 }
 </style>

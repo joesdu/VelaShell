@@ -7,6 +7,7 @@ using VelaShell.Services;
 using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Desktop;
+using WowUI.Hosting;
 using WowUI.Platform.Abstractions;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
@@ -41,6 +42,7 @@ internal sealed class WowUiTestSession : IDisposable
         builder.Window.FileDialogs = _fileDialogs;
         builder.Services.AddSingleton(_scheduler);
         builder.UseArcDesign(o => o.Theme = VelaThemeBridge.BuildArcTheme(activeTheme).ArcConfig);
+        builder.Services.AddSingleton<IWowUIDesignSystem, VelaCursorDesignSystem>();
         builder.Services.AddSingleton(sp => new VelaThemeState(
             activeTheme,
             customAccentHex: null,

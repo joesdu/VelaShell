@@ -102,6 +102,7 @@ public partial class MainWindow
     private NodeId _rootNode = NodeId.None;
     private NodeId _contentAreaNode = NodeId.None;
     private NodeId _dockHostNode = NodeId.None;
+    private NodeId _splitterCaptureNode = NodeId.None;
 
     private TitleBarView? _titleBar;
     private SidebarView? _sidebar;
@@ -111,8 +112,11 @@ public partial class MainWindow
     private DockWorkspace? _tabRenameHooked;
 
     private float _lastExpandedSidebarWidth = 260f;
+    private float _lastMeasuredContentWidth;
+    private float _lastMeasuredSidebarWidth;
     private bool _draggingSidebarSplitter;
     private bool _draggingFileSplitter;
+    private int _splitterPointerId;
     private float _splitterStartPos;
     private float _splitterStartSize;
 
@@ -237,6 +241,23 @@ public partial class MainWindow
 
             session.Closing += OnSessionClosing;
             disposables.Add(new ActionDisposable(() => session.Closing -= OnSessionClosing));
+
+            session.FrameRendered += OnMainWindowFrameRendered;
+            disposables.Add(new ActionDisposable(() => session.FrameRendered -= OnMainWindowFrameRendered));
+        }
+
+        NodeArena builtArena = ctx.Arena;
+        if (!_rootNode.IsNone && builtArena.IsAlive(_rootNode))
+        {
+            builtArena.AddEventListener(_rootNode, EventKind.LostPointerCapture, HandleShellLostPointerCapture);
+            disposables.Add(new ActionDisposable(() =>
+            {
+                EndShellSplitterDrag();
+                if (builtArena.IsAlive(_rootNode))
+                {
+                    builtArena.RemoveEventListener(_rootNode, EventKind.LostPointerCapture, HandleShellLostPointerCapture);
+                }
+            }));
         }
 
         if (_sidebar is { } sidebar)
@@ -385,6 +406,11 @@ public partial class MainWindow
                     }
                 });
             }
+        }
+        if (ReferenceEquals(sender, ViewModel?.Sidebar)
+            && e.PropertyName == nameof(SidebarViewModel.IsCollapsed))
+        {
+            VelaUiDispatcher.Post(UpdateAiRegionSize);
         }
         BumpRevision();
     }
@@ -686,6 +712,25 @@ public partial class MainWindow
         }
     }
 
+    private void OnMainWindowFrameRendered(WowUI.Rendering.Abstractions.FrameMetrics _)
+    {
+        if (MountedArena is not { } arena || _contentAreaNode.IsNone || !arena.IsAlive(_contentAreaNode))
+        {
+            return;
+        }
+        float contentWidth = arena.GetBoxModel(_contentAreaNode).BorderBox.Width;
+        float sidebarWidth = SidebarWidthPx;
+        if (contentWidth <= 0f)
+        {
+            return;
+        }
+        if (MathF.Abs(contentWidth - _lastMeasuredContentWidth) > 0.5f
+            || MathF.Abs(sidebarWidth - _lastMeasuredSidebarWidth) > 0.5f)
+        {
+            UpdateAiRegionSize();
+        }
+    }
+
     private void UpdateAiRegionSize()
     {
         if (ViewModel is not { } vm)
@@ -693,16 +738,19 @@ public partial class MainWindow
             return;
         }
         double width = 1280d;
+        float sidebarWidth = SidebarWidthPx;
         if (MountedArena is { } arena && !_contentAreaNode.IsNone && arena.IsAlive(_contentAreaNode))
         {
-            double measured = arena.GetBoxModel(_contentAreaNode).BorderBox.Width;
-            if (measured > 0d)
+            float measured = arena.GetBoxModel(_contentAreaNode).BorderBox.Width;
+            if (measured > 0f)
             {
                 width = measured;
+                _lastMeasuredContentWidth = measured;
+                _lastMeasuredSidebarWidth = sidebarWidth;
             }
         }
         vm.AiAssistant.SetAvailableWidth(
-            width - SidebarWidthPx - 410d,
+            width - sidebarWidth - 410d,
             Math.Max(0d, width - AiAssistantRegionViewModel.RailWidth - 5d));
     }
 
@@ -734,8 +782,18 @@ public partial class MainWindow
             return;
         }
         _draggingSidebarSplitter = true;
+        _splitterPointerId = e.PointerId;
         _splitterStartPos = e.PointerX;
         _splitterStartSize = _sidebarWidth.Peek();
+        if (MountedArena is { } arena)
+        {
+            if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+            {
+                arena.SetPointerCapture(_rootNode, e.PointerId);
+                _splitterCaptureNode = _rootNode;
+            }
+            VelaCursorDesignSystem.SetDragCursor(arena, CursorKind.ResizeEW);
+        }
         e.StopPropagation();
     }
 
@@ -746,8 +804,18 @@ public partial class MainWindow
             return;
         }
         _draggingFileSplitter = true;
+        _splitterPointerId = e.PointerId;
         _splitterStartPos = e.PointerY;
         _splitterStartSize = _fileRowHeight.Peek();
+        if (MountedArena is { } arena)
+        {
+            if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+            {
+                arena.SetPointerCapture(_rootNode, e.PointerId);
+                _splitterCaptureNode = _rootNode;
+            }
+            VelaCursorDesignSystem.SetDragCursor(arena, CursorKind.ResizeNS);
+        }
         e.StopPropagation();
     }
 
@@ -773,10 +841,30 @@ public partial class MainWindow
         }
     }
 
-    private void HandleShellPointerUp(RoutedEvent _)
+    private void HandleShellPointerUp(RoutedEvent _) => EndShellSplitterDrag();
+
+    private void HandleShellLostPointerCapture(RoutedEvent _) => EndShellSplitterDrag();
+
+    private void EndShellSplitterDrag()
     {
+        bool wasDragging = _draggingSidebarSplitter || _draggingFileSplitter;
         _draggingSidebarSplitter = false;
         _draggingFileSplitter = false;
+        if (MountedArena is { } arena)
+        {
+            if (!_splitterCaptureNode.IsNone
+                && arena.IsAlive(_splitterCaptureNode)
+                && arena.HasPointerCapture(_splitterCaptureNode, _splitterPointerId))
+            {
+                arena.ReleasePointerCapture(_splitterCaptureNode, _splitterPointerId);
+            }
+            if (wasDragging)
+            {
+                VelaCursorDesignSystem.ClearDragCursor(arena);
+            }
+        }
+        _splitterCaptureNode = NodeId.None;
+        _splitterPointerId = 0;
     }
 
     private void HandleResizeGripPointerDown(WindowResizeEdge edge, RoutedEvent e)

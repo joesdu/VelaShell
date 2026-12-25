@@ -122,6 +122,7 @@ public sealed class App
     private void ConfigureServices(IServiceCollection services)
     {
         // 先注册与 ArcConfigProvider 配对的 VelaThemeState,AddVelaShellControls 的 TryAddSingleton 会保留它。
+        services.AddSingleton<IWowUIDesignSystem, VelaCursorDesignSystem>();
         services.AddSingleton(sp => new VelaThemeState(
             UiThemeCatalog.DefaultDark,
             customAccentHex: null,

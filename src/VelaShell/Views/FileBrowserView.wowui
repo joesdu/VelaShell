@@ -597,10 +597,7 @@
   height: 100%;
   flex-shrink: 0;
   background: transparent;
-
-  &:hover {
-    background: {token.AccentSubtle};
-  }
+  cursor: col-resize;
 }
 
 .vela-fb-col-gap {

@@ -24,7 +24,9 @@
       @if (IsRegionVisible) {
         @if (ShowPane) {
           <div class="vela-ai-pane-shell">
-            <div class="vela-ai-resize-handle" onPointerDown={HandleResizeStart}>
+            <div ref={_resizeHandleNode}
+                 class="vela-ai-resize-handle"
+                 onPointerDown={HandleResizeStart}>
               <div class="vela-ai-resize-line" />
             </div>
             <div class="vela-ai-pane" style:width={PaneWidthPx}>
@@ -102,11 +104,13 @@
   width: 5px;
   background: transparent;
   flex-shrink: 0;
+  cursor: ew-resize;
 }
 
 .vela-ai-resize-line {
   width: 1px;
   background: {token.Border};
+  pointer-events: none;
 }
 
 .vela-ai-pane {

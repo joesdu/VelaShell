@@ -217,6 +217,116 @@ public sealed class MainWindowWowUiTests
     });
 
     [TestMethod]
+    public void SplittersAndAiResizeHandle_ResolveResizeCursorsWithoutHoverHighlightAndDrag() => HeadlessUi.RunOnUi(session =>
+    {
+        var vm = new MainWindowViewModel();
+        vm.StatusMetrics.Dispose();
+        var terminal = new VelaTerminalControl { CursorBlink = false };
+        terminal.Feed("splitter cursor regression\r\n"u8.ToArray());
+        var tab = new TerminalTabViewModel(terminal)
+        {
+            Title = "Splitter cursor terminal",
+            ConnectionStatus = SessionStatus.Connected,
+        };
+        vm.Layout.AddDocument(new TerminalDocument(tab));
+        vm.FileBrowser.IsVisible = true;
+
+        var main = session.Mount(new MainWindow(vm, session.Session));
+        vm.AiAssistant.Attach(new StyledAiPluginContent(), "VelaShell Copilot");
+        for (int i = 0; i < 4; i++)
+        {
+            session.RenderFrame();
+        }
+
+        NodeArena arena = session.Arena;
+        NodeId vSplitter = FindFirstByClass(arena, main.RootNode, CssAtomRegistry.Intern("vela-mw-v-splitter"));
+        NodeId hSplitter = FindFirstByClass(arena, main.RootNode, CssAtomRegistry.Intern("vela-mw-h-splitter"));
+        NodeId aiHandle = FindFirstByClass(arena, main.RootNode, CssAtomRegistry.Intern("vela-ai-resize-handle"));
+        Assert.IsFalse(vSplitter.IsNone, "应找到左侧边栏垂直分隔条。");
+        Assert.IsFalse(hSplitter.IsNone, "应找到底部 SFTP 水平分隔条。");
+        Assert.IsFalse(aiHandle.IsNone, "应找到右侧 AI 助手面板分隔条。");
+
+        // 1. 悬停终端区应为 Default，不再因 tabindex="0" 误显示手指光标。
+        LayoutRect termBox = arena.GetBoxModel(terminal.RootNode).BorderBox;
+        session.Session.Input.OnPointerMoved(termBox.X + (termBox.Width * 0.5f), termBox.Y + (termBox.Height * 0.5f));
+        Assert.AreEqual(CursorKind.Default, session.Session.Window.Cursor,
+            "终端正文区默认应显示普通箭头光标，而非手指光标。");
+
+        // 2. 左侧边栏垂直分隔条：悬停保持透明无高亮，显示左右双向箭头光标，拖动可调宽。
+        LayoutRect vBox = arena.GetBoxModel(vSplitter).BorderBox;
+        float vx = vBox.X + (vBox.Width * 0.5f);
+        float vy = vBox.Y + (vBox.Height * 0.5f);
+        session.Session.Input.OnPointerMoved(vx, vy);
+        session.RenderFrame();
+        Assert.AreEqual(CursorKind.ResizeEW, session.Session.Window.Cursor,
+            "左侧边栏拖动条悬停时必须显示左右双向箭头光标（ResizeEW）。");
+        Assert.AreEqual(0u, arena.GetVisualStyle(vSplitter).BackgroundRgba,
+            "左侧边栏拖动条悬停时应保持透明背景，不显示背景高亮。");
+
+        float sidebarBefore = main.SidebarWidthPx;
+        session.Session.Input.OnPointerDown(vx, vy);
+        session.Session.Input.OnPointerMoved(vx + 40f, vy);
+        Assert.AreEqual(CursorKind.ResizeEW, session.Session.Window.Cursor,
+            "拖动左侧边栏分隔条过程中应保持左右双向箭头光标。");
+        session.Session.Input.OnPointerUp(vx + 40f, vy);
+        session.RenderFrame();
+        Assert.AreEqual(sidebarBefore + 40f, main.SidebarWidthPx, 1f,
+            "拖动左侧边栏分隔条应同步更新侧边栏宽度。");
+
+        // 3. 底部 SFTP 水平分隔条：悬停保持透明无高亮，显示上下双向箭头光标，拖动可调高。
+        LayoutRect hBox = arena.GetBoxModel(hSplitter).BorderBox;
+        float hx = hBox.X + (hBox.Width * 0.5f);
+        float hy = hBox.Y + (hBox.Height * 0.5f);
+        session.Session.Input.OnPointerMoved(hx, hy);
+        session.RenderFrame();
+        Assert.AreEqual(CursorKind.ResizeNS, session.Session.Window.Cursor,
+            "底部 SFTP 拖动条悬停时必须显示上下双向箭头光标（ResizeNS）。");
+        Assert.AreEqual(0u, arena.GetVisualStyle(hSplitter).BackgroundRgba,
+            "底部 SFTP 拖动条悬停时应保持透明背景，不显示背景高亮。");
+
+        float fileHeightBefore = main.FileRowHeightPx;
+        session.Session.Input.OnPointerDown(hx, hy);
+        session.Session.Input.OnPointerMoved(hx, hy - 36f);
+        Assert.AreEqual(CursorKind.ResizeNS, session.Session.Window.Cursor,
+            "拖动底部 SFTP 分隔条过程中应保持上下双向箭头光标。");
+        session.Session.Input.OnPointerUp(hx, hy - 36f);
+        session.RenderFrame();
+        Assert.AreEqual(fileHeightBefore + 36f, main.FileRowHeightPx, 1f,
+            "向上拖动底部 SFTP 分隔条应增高文件面板。");
+
+        // 4. 右侧 AI 助手面板分隔条：悬停保持透明无高亮、显示左右双向箭头光标、宽窗口支持拖宽并在跨区松手后干净结束拖拽。
+        LayoutRect aiBox = arena.GetBoxModel(aiHandle).BorderBox;
+        float ax = aiBox.X + (aiBox.Width * 0.5f);
+        float ay = aiBox.Y + (aiBox.Height * 0.5f);
+        session.Session.Input.OnPointerMoved(ax, ay);
+        session.RenderFrame();
+        Assert.AreEqual(CursorKind.ResizeEW, session.Session.Window.Cursor,
+            "右侧 AI 面板拖动条悬停时必须显示左右双向箭头光标（ResizeEW）。");
+        Assert.AreEqual(0u, arena.GetVisualStyle(aiHandle).BackgroundRgba,
+            "右侧 AI 面板拖动条悬停时应保持透明背景，不显示背景高亮。");
+
+        double aiWidthBefore = vm.AiAssistant.PaneWidth;
+        session.Session.Input.OnPointerDown(ax, ay);
+        session.Session.Input.OnPointerMoved(ax - 350f, ay);
+        session.RenderFrame();
+        Assert.AreEqual(CursorKind.ResizeEW, session.Session.Window.Cursor,
+            "拖动右侧 AI 面板分隔条过程中应保持左右双向箭头光标。");
+        double aiWidthAfterDrag = vm.AiAssistant.PaneWidth;
+        Assert.IsGreaterThan(aiWidthBefore + 250d, aiWidthAfterDrag,
+            $"宽窗口下向左拖动 AI 面板应突破默认 1280px 的 610px 上限: before={aiWidthBefore}, after={aiWidthAfterDrag}");
+
+        // 在左侧终端区松手后，必须立刻结束拖拽且恢复终端光标，后续移动不再改变 AI 面板宽度。
+        session.Session.Input.OnPointerUp(termBox.X + 40f, ay);
+        session.RenderFrame();
+        Assert.AreEqual(CursorKind.Default, session.Session.Window.Cursor,
+            "在终端区松开 AI 面板拖动条后应立即恢复终端默认光标。");
+        session.Session.Input.OnPointerMoved(termBox.X + 120f, ay);
+        session.RenderFrame();
+        Assert.AreEqual(aiWidthAfterDrag, vm.AiAssistant.PaneWidth, 0.5d,
+            "跨区松手后移动鼠标不得继续改动 AI 面板宽度。");
+    }, width: 2560, height: 1440);
+
+    [TestMethod]
     public void AiAndSidebarLayout_UpdatesTerminalGridBoundsPtyAndPaint() => HeadlessUi.RunOnUi(session =>
     {
         var vm = new MainWindowViewModel();

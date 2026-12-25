@@ -2,11 +2,12 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using VelaShell.Controls.Themes;
 using VelaShell.Docking.Model;
+using VelaShell.Services;
 using VelaShell.Themes;
 using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Reactive;
+using WowUI.Platform.Abstractions;
 using WowUI.Style;
 
 namespace VelaShell.Docking.Controls;
@@ -495,6 +496,9 @@ public sealed class DockWorkspaceControl : ArcComponentBase
         handleExt.AlignItems = AlignItems.Stretch;
 
         VelaThemeTokens tokens = VelaShellDesignTokens.ResolveTokens(arena);
+        CssCursor splitCursor = horizontal ? CssCursor.EwResize : CssCursor.NsResize;
+        CursorKind dragCursor = horizontal ? CursorKind.ResizeEW : CursorKind.ResizeNS;
+
         if (horizontal)
         {
             StyleResolver.SetInlineStyle(arena, handle, new StyleDeclaration
@@ -503,11 +507,13 @@ public sealed class DockWorkspaceControl : ArcComponentBase
                 Width = VelaShellDesignTokens.SplitterThickness,
                 JustifyContent = (byte)JustifyContent.Center,
                 AlignItems = (byte)AlignItems.Stretch,
+                Cursor = splitCursor,
             });
             StyleResolver.SetInlineStyle(arena, line, new StyleDeclaration
             {
                 Width = VelaShellDesignTokens.SplitterLineThickness,
                 Background = tokens.BorderPrimary,
+                PointerEvents = CssPointerEvents.None,
             });
         }
         else
@@ -518,11 +524,13 @@ public sealed class DockWorkspaceControl : ArcComponentBase
                 Height = VelaShellDesignTokens.SplitterThickness,
                 JustifyContent = (byte)JustifyContent.Center,
                 AlignItems = (byte)AlignItems.Stretch,
+                Cursor = splitCursor,
             });
             StyleResolver.SetInlineStyle(arena, line, new StyleDeclaration
             {
                 Height = VelaShellDesignTokens.SplitterLineThickness,
                 Background = tokens.BorderPrimary,
+                PointerEvents = CssPointerEvents.None,
             });
         }
 
@@ -532,6 +540,24 @@ public sealed class DockWorkspaceControl : ArcComponentBase
         float startLeftPx = 0f;
         float startRightPx = 0f;
         float totalPairWeight = 2f;
+        IDisposable? dragEndHook = null;
+
+        void FinishDrag()
+        {
+            IDisposable? hook = dragEndHook;
+            dragEndHook = null;
+            hook?.Dispose();
+            if (!dragging)
+            {
+                return;
+            }
+            dragging = false;
+            if (arena.IsAlive(handle) && arena.HasPointerCapture(handle, pointerId))
+            {
+                arena.ReleasePointerCapture(handle, pointerId);
+            }
+            VelaCursorDesignSystem.ClearDragCursor(arena);
+        }
 
         void OnPointerDown(RoutedEvent evt)
         {
@@ -567,6 +593,32 @@ public sealed class DockWorkspaceControl : ArcComponentBase
             pointerId = evt.PointerId;
             dragging = true;
             arena.SetPointerCapture(handle, pointerId);
+            VelaCursorDesignSystem.SetDragCursor(arena, dragCursor);
+
+            NodeId topRoot = handle;
+            while (!topRoot.IsNone && arena.IsAlive(topRoot))
+            {
+                NodeId parent = arena.GetTopology(topRoot).Parent;
+                if (parent.IsNone || !arena.IsAlive(parent))
+                {
+                    break;
+                }
+                topRoot = parent;
+            }
+            Action<RoutedEvent> onGlobalEnd = _ => FinishDrag();
+            if (!topRoot.IsNone && arena.IsAlive(topRoot))
+            {
+                arena.AddEventListener(topRoot, EventKind.PointerUp, onGlobalEnd, useCapture: true);
+                arena.AddEventListener(topRoot, EventKind.PointerCancel, onGlobalEnd, useCapture: true);
+                dragEndHook = new ActionDisposable(() =>
+                {
+                    if (arena.IsAlive(topRoot))
+                    {
+                        arena.RemoveEventListener(topRoot, EventKind.PointerUp, onGlobalEnd, useCapture: true);
+                        arena.RemoveEventListener(topRoot, EventKind.PointerCancel, onGlobalEnd, useCapture: true);
+                    }
+                });
+            }
             evt.StopPropagation();
         }
 
@@ -593,15 +645,11 @@ public sealed class DockWorkspaceControl : ArcComponentBase
             {
                 return;
             }
-            dragging = false;
-            if (arena.IsAlive(handle) && arena.HasPointerCapture(handle, pointerId))
-            {
-                arena.ReleasePointerCapture(handle, pointerId);
-            }
+            FinishDrag();
             evt.StopPropagation();
         }
 
-        void OnLostCapture(RoutedEvent _) => dragging = false;
+        void OnLostCapture(RoutedEvent _) => FinishDrag();
 
         void OnDoubleClick(RoutedEvent evt)
         {
@@ -621,6 +669,7 @@ public sealed class DockWorkspaceControl : ArcComponentBase
 
         _treeDisposables.Add(new ActionDisposable(() =>
         {
+            FinishDrag();
             if (!arena.IsAlive(handle)) return;
             arena.RemoveEventListener(handle, EventKind.PointerDown, OnPointerDown);
             arena.RemoveEventListener(handle, EventKind.PointerMove, OnPointerMove);

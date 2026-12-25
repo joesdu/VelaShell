@@ -6,6 +6,7 @@ using VelaShell.Terminal.Emulation;
 using VelaShell.Terminal.Semantics;
 using WowUI.Core;
 using WowUI.Layout;
+using WowUI.Platform.Abstractions;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
@@ -51,6 +52,7 @@ public sealed partial class VelaTerminalControl
     private uint _lastRootBgPacked;
     private uint _lastRootFgPacked;
     private float _lastRootFontSize;
+    private CssCursor _lastRootCursor;
     private uint _lastBellColor;
 
     // 缓存的光标合成层位移，供 BlinkTick 零重绘翻转不透明度。
@@ -289,6 +291,7 @@ public sealed partial class VelaTerminalControl
         _lastRootBgPacked = 0u;
         _lastRootFgPacked = 0u;
         _lastRootFontSize = 0f;
+        _lastRootCursor = CssCursor.Auto;
         _lastBellColor = 0u;
         _bodyHostNode = NodeId.None;
         _gutterLayerNode = NodeId.None;
@@ -428,6 +431,7 @@ public sealed partial class VelaTerminalControl
             : new Rgba((byte)Math.Round(bg.A * BackgroundOpacity), bg.R, bg.G, bg.B).Packed;
         uint fgPacked = Emulator.Palette.DefaultForeground.Packed;
         float fontSize = (float)FontSize;
+        CssCursor cursor = CurrentCursor == CursorKind.Hand ? CssCursor.Pointer : CssCursor.Default;
 
         ref NodeVisualStyle visual = ref arena.GetVisualStyle(root);
         ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(root);
@@ -436,6 +440,7 @@ public sealed partial class VelaTerminalControl
             && _lastRootBgPacked == bgPacked
             && _lastRootFgPacked == fgPacked
             && _lastRootFontSize == fontSize
+            && _lastRootCursor == cursor
             && visual.BackgroundRgba == bgPacked
             && spec.FlexGrow == 1f)
         {
@@ -446,6 +451,7 @@ public sealed partial class VelaTerminalControl
         _lastRootBgPacked = bgPacked;
         _lastRootFgPacked = fgPacked;
         _lastRootFontSize = fontSize;
+        _lastRootCursor = cursor;
 
         var decl = new StyleDeclaration
         {
@@ -453,6 +459,7 @@ public sealed partial class VelaTerminalControl
             Background = ColorRgba.FromPacked(bgPacked),
             Color = ColorRgba.FromPacked(fgPacked),
             FontSize = fontSize,
+            Cursor = cursor,
         };
         if (_explicitArrangeWidth is { } explicitW)
         {

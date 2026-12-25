@@ -360,12 +360,14 @@
   justify-content: center;
   height: 5px;
   flex-shrink: 0;
+  background: transparent;
   cursor: row-resize;
 }
 
 .vela-sidebar-divider {
   height: 1px;
   background: {token.Border};
+  pointer-events: none;
 }
 
 .vela-sidebar-sub-section {
