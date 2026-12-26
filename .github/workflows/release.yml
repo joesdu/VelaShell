@@ -2,7 +2,7 @@
 # 三平台原生 runner 构建 self-contained 产物,统一附加到该 Release:
 #   Windows x64/arm64 → zip + exe 安装包(离线包 x64/arm64 各一 + 在线安装器;未签名;
 #                       打包脚本在 VelaShell/velashell-installer,见 build-windows 的打包一步)
-#   macOS   x64/arm64 → tar.gz + dmg(未签名/未公证;Unix 可执行位在原生 runner 上保留)
+#   macOS arm64 → tar.gz + dmg(未签名/未公证;Unix 可执行位在原生 runner 上保留)
 #   Linux   x64/arm64 → tar.gz + AppImage + deb + rpm(后三者均未签名;四种格式全部在同一台
 #                       x64 runner 上交叉打包出 amd64/arm64 两份,理由见各自的打包脚本:
 #                       build/appimage/ 与 build/linux-packages/)
@@ -342,7 +342,7 @@ jobs:
           sudo rm -rf "$HOME/Library/Android" /usr/local/share/boost
           sudo rm -rf "$HOME/.rustup" "$HOME/.cargo"
           echo "== after =="; df -h /System/Volumes/Data | tail -1
-      - name: Publish (osx-x64 / osx-arm64)
+      - name: Publish (osx-arm64)
         run: |
           set -euo pipefail
           [[ "$TAG_NAME" =~ $VERSION_TAG_PATTERN ]] || { echo '::error::Release 标签不是合法版本'; exit 1; }
@@ -359,7 +359,7 @@ jobs:
           done
           iconutil -c icns out/AppIcon.iconset -o out/AppIcon.icns
 
-          for rid in osx-x64 osx-arm64; do
+          for rid in osx-arm64; do
             name="VelaShell-$version-$rid"
             dotnet publish "$PROJECT" -c Release -r "$rid" -o "out/$name" \
               -p:Version="$version" -p:SelfContained=true -p:DebugType=None --nologo

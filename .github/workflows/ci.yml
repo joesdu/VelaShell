@@ -61,7 +61,7 @@ jobs:
             launcher: 'xvfb-run -a -e /dev/stderr -s "-screen 0 1280x1024x24 -noreset"'
           # macOS 上路径、进程与文件系统的行为都自成一套(大小写不敏感但保留大小写的卷、
           # 应用包结构、`open -a` 起编辑器、区分 /tmp 与 /private/tmp 的真实路径)。
-          # release.yml 早就在 macos-latest 上完整构建并打包 osx-x64/osx-arm64,
+          # release.yml 早就在 macos-latest 上完整构建并打包 osx-arm64,
           # 但那要等到 publish Release 才跑 —— 在此之前 macOS 上的回归无人拦截。
           # runner 是带图形会话的真机,PluginHost 子进程不需要额外的虚拟屏。
           - os: macos-latest

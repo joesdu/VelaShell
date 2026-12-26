@@ -48,7 +48,7 @@ VelaShell 把 **SSH 终端、文件传输、隧道、远程图形应用与运维
 | --- | --- | --- |
 | **Windows 10 / 11** | x64 · arm64 | 便携 `.zip` · `.exe` 安装包（离线 / 在线，未签名） · Microsoft Store MSIX |
 | **Linux** | x64 · arm64 | 便携 `.tar.gz` · `.AppImage` · `.deb` · `.rpm` |
-| **macOS** | x64 · arm64 | `.tar.gz` · `.dmg`（未签名、未公证） |
+| **macOS** | arm64 | `.tar.gz` · `.dmg`（未签名、未公证） |
 
 ### 建立第一个 SSH 连接
 
@@ -346,7 +346,7 @@ headless UI 测试约定见 [`AGENTS.md`](AGENTS.md)。
 pwsh scripts\publish-all.ps1
 ```
 
-发布包输出到 `publish/`，覆盖三平台 x64 / arm64，包含运行时、`VelaShell.PluginHost` 与 AI 插件。
+发布包输出到 `publish/`：Windows 与 Linux 提供 x64 / arm64，macOS 提供 arm64；所有包包含运行时、`VelaShell.PluginHost` 与 AI 插件。
 `.dmg` 在 macOS runner 生成；Linux 打包说明见 [AppImage](build/appimage/README.md) 与 [deb / rpm](build/linux-packages/README.md)。
 
 | 流水线 | 触发与职责 |

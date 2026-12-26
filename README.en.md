@@ -48,7 +48,7 @@ Choose a package for your operating system and CPU architecture from **[GitHub R
 | --- | --- | --- |
 | **Windows 10 / 11** | x64 · arm64 | Portable `.zip` · `.exe` installers (offline / online, unsigned) · Microsoft Store MSIX |
 | **Linux** | x64 · arm64 | Portable `.tar.gz` · `.AppImage` · `.deb` · `.rpm` |
-| **macOS** | x64 · arm64 | `.tar.gz` · `.dmg` (unsigned, not notarised) |
+| **macOS** | arm64 | `.tar.gz` · `.dmg` (unsigned, not notarised) |
 
 ### Make your first SSH connection
 
@@ -346,7 +346,7 @@ or set `-p:VelaPluginsStageDir=<directory>`; builds mirror them into the output'
 pwsh scripts\publish-all.ps1
 ```
 
-Packages go to `publish/` for all three platforms on x64 / arm64, including the runtime, `VelaShell.PluginHost` and the AI plugin.
+Packages go to `publish/`: Windows and Linux provide x64 / arm64, while macOS provides arm64; every package includes the runtime, `VelaShell.PluginHost` and the AI plugin.
 `.dmg` files are built on a macOS runner. See the Linux packaging guides for [AppImage](build/appimage/README.md) and [deb / rpm](build/linux-packages/README.md).
 
 | Pipeline | Triggers and responsibilities |

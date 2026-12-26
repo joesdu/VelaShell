@@ -218,11 +218,16 @@ public sealed class ZModemBridgeRouterTests
         await using var bridge = new SshTerminalBridge(terminal, stream);
 
         var loggedBytes = new List<byte>();
+        var promptTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bridge.DataReceived += chunk =>
         {
             lock (loggedBytes)
             {
                 loggedBytes.AddRange(chunk);
+                if (Encoding.Latin1.GetString([.. loggedBytes]).Contains("after-prompt$ ", StringComparison.Ordinal))
+                {
+                    promptTcs.TrySetResult();
+                }
             }
         };
 
@@ -281,6 +286,7 @@ public sealed class ZModemBridgeRouterTests
         stream.PushRemote("OOafter-prompt$ "u8.ToArray());
 
         ZModemSessionEndedEventArgs ended = await endedTcs.Task.WaitAsync(cts.Token);
+        await promptTcs.Task.WaitAsync(cts.Token);
         Assert.AreEqual(ZModemState.Completed, ended.Session.Status);
         Assert.IsTrue(ended.StartedInAlternateScreen, "进入前处于备用屏的标记必须保留");
         Assert.AreEqual(0, stream.ConcurrentWriteViolations, "底层流绝不允许发生并发写");

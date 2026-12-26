@@ -44,7 +44,7 @@
 
 ### 2.1 选择发行包
 
-**入口与前提：** 从 [GitHub Releases](https://github.com/joesdu/VelaShell/releases) 或 Microsoft Store 的官方入口获取与系统及 CPU 架构匹配的发行包。Windows 有 x64/arm64 便携 zip、exe 安装包（x64/arm64 离线包各一个，以及两种架构通用的在线安装器，1.9.6 起）和 Microsoft Store 版；Linux 有 x64/arm64 的 tar.gz、AppImage、deb/rpm；macOS 有 x64/arm64 的 tar.gz、dmg。发行包带运行时，普通用户不需要安装 .NET SDK。
+**入口与前提：** 从 [GitHub Releases](https://github.com/joesdu/VelaShell/releases) 或 Microsoft Store 的官方入口获取与系统及 CPU 架构匹配的发行包。Windows 有 x64/arm64 便携 zip、exe 安装包（x64/arm64 离线包各一个，以及两种架构通用的在线安装器，1.9.6 起）和 Microsoft Store 版；Linux 有 x64/arm64 的 tar.gz、AppImage、deb/rpm；macOS 仅提供 arm64 的 tar.gz、dmg。发行包带运行时，普通用户不需要安装 .NET SDK。
 
 **步骤：** 解压便携包或按所选包格式安装，启动 VelaShell。便携版本应放在当前用户可写、不会被临时目录清理的位置。Windows exe 安装包需要管理员权限，安装目录可自选，默认是剩余空间最大的本地磁盘下的 `\VelaShell`；不能直接装到磁盘根目录，也不能装进别的软件的非空文件夹（卸载会删除整个安装目录）。`VelaShell-<版本>-win-x64-setup.exe` / `-win-arm64-setup.exe` 不需要联网；`VelaShell-<版本>-online-setup.exe` 只有几 MB，会按本机的 CPU 架构（ARM64 设备装原生 ARM64 版）从 GitHub 下载这一版并核对 SHA-256，装上的就是文件名里的那个版本。覆盖安装新版不会动你的数据；卸载只删安装目录，`%USERPROFILE%\.velashell` 里的连接、密钥和设置会保留。安装包没有代码签名，Windows 可能弹出 SmartScreen 提示。macOS 包未签名/未公证时可能被系统拦截，应先确认来源和下载文件，不要为不明来源程序整体关闭系统保护。Store 版按商店流程安装、更新。
 
