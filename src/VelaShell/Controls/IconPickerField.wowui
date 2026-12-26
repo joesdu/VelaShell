@@ -79,6 +79,8 @@
   display: flex;
   flex-direction: column;
   width: 248px;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 12px;
   gap: 10px;
   background: {token.SurfaceRaised};

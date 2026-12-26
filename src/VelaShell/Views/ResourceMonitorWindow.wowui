@@ -366,10 +366,10 @@
               </div>
             </div>
           } @else {
-            <scroll-view class="vela-mon-scroll">
+            <scroll-view ref={_detailScrollNode} class="vela-mon-scroll">
               @if (IsCpuPage) {
                 <div class="vela-mon-page">
-                  <div class="vela-mon-row-split vela-mon-row-220">
+                  <div ref={_cpuTopRowNode} class="vela-mon-row-split vela-mon-row-220">
                     <div class="vela-mon-card vela-mon-grow">
                       <div class="vela-mon-card-head">
                         <div class="vela-mon-card-title-row">

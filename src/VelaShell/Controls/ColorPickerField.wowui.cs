@@ -83,6 +83,10 @@ public partial class ColorPickerField
         {
             return candidate;
         }
+        if (PortalOverlayManager.TryGetForArena(arena) is { } ambient && ReferenceEquals(ambient.Arena, arena))
+        {
+            return ambient;
+        }
         if (VelaUiHost.TryGetContext(arena)?.Overlays is { } windowOverlays && ReferenceEquals(windowOverlays.Arena, arena))
         {
             return windowOverlays;

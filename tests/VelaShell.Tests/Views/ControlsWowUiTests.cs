@@ -1,14 +1,20 @@
 using System.Net;
+using System.Text;
+using NSubstitute;
 using VelaShell.Controls;
 using VelaShell.Core.Diagnostics;
 using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
+using VelaShell.Core.Services;
 using VelaShell.Localization;
 using VelaShell.Services;
 using VelaShell.Terminal.Emulation;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
+using VelaShell.Views;
+using WowUI.Controls;
 using WowUI.Core;
+using WowUI.Layout;
 using WowUI.Platform.Abstractions;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
@@ -266,6 +272,143 @@ public sealed class ControlsWowUiTests
         Assert.IsGreaterThan(0, populatedMapFrame.ActiveNodes);
         Assert.IsGreaterThan(0, populatedMapFrame.DrawCommands);
     });
+
+    [TestMethod]
+    public void IconPickerField_InScrolledConnectionProfile_UsesWindowPortalAndHugsTrigger() => HeadlessUi.RunOnUi(session =>
+    {
+        var cpVm = new ConnectionProfileViewModel
+        {
+            Name = "prod-web-01",
+            Host = "10.0.12.34",
+            Port = 22,
+            Username = "ops",
+            SelectedSection = ConnectionProfileSection.General,
+        };
+        var cpView = session.Mount(new ConnectionProfileView { ViewModel = cpVm });
+        _ = session.RenderFrame();
+
+        IconPickerField? iconPicker = null;
+        foreach (WowComponent comp in session.Arena.MountedComponents)
+        {
+            if (comp is IconPickerField found)
+            {
+                iconPicker = found;
+                break;
+            }
+        }
+        Assert.IsNotNull(iconPicker, "Expected IconPickerField to be mounted on ConnectionProfileView General tab.");
+
+        // Scroll the form scroll-view down before opening the icon picker.
+        NodeId formScroll = FindFormScrollView(session.Arena, cpView.RootNode);
+        Assert.IsFalse(formScroll.IsNone);
+        Assert.IsTrue(LayoutStyleTable.SetScrollOffset(session.Arena, formScroll, 0f, 120f));
+        _ = session.RenderFrame();
+
+        iconPicker.Open();
+        _ = session.RenderFrame();
+        _ = session.RenderFrame();
+
+        Assert.AreEqual(1, session.Session.Context.Overlays.Count, "IconPickerField must open in the window's top-level PortalOverlayManager.");
+        OverlayEntry entry = session.Session.Context.Overlays.Topmost!;
+        LayoutRect triggerVp = OverlayPositioner.ComputeNodeViewportRect(session.Arena, entry.AnchorNode);
+        NodeId popoverCard = session.Arena.GetTopology(entry.ContentNode).FirstChild;
+        Assert.IsFalse(popoverCard.IsNone);
+        LayoutRect popBox = session.Arena.GetBoxModel(popoverCard).BorderBox;
+
+        // Popover must sit directly adjacent (~6px offset) above or below the trigger's scrolled viewport rect.
+        float gapAbove = triggerVp.Y - popBox.Bottom;
+        float gapBelow = popBox.Y - triggerVp.Bottom;
+        bool adjacentAbove = MathF.Abs(gapAbove - 6f) <= 2f;
+        bool adjacentBelow = MathF.Abs(gapBelow - 6f) <= 2f;
+        Assert.IsTrue(adjacentAbove || adjacentBelow, $"Expected popover 6px above or below trigger; triggerVp={triggerVp}, popBox={popBox}.");
+
+        iconPicker.Close();
+        _ = session.RenderFrame();
+        Assert.AreEqual(0, session.Session.Context.Overlays.Count);
+    });
+
+    [TestMethod]
+    public void ResourceMonitorWindow_CpuCoreGrid_DoesNotGrowAcrossRepeatedSampleTicks() => HeadlessUi.RunOnUi(session =>
+    {
+        Guid monSessionId = Guid.NewGuid();
+        ISessionMetricsService metricsSvc = Substitute.For<ISessionMetricsService>();
+        metricsSvc.GetStaticInfoAsync(monSessionId, Arg.Any<CancellationToken>()).Returns(new SessionStaticInfo
+        {
+            CpuModel = "Intel(R) Core(TM) Ultra 7 270K Plus",
+            Sockets = 1,
+            CoresPerSocket = 24,
+            ThreadsPerCore = 1,
+            MaxMhz = 6600,
+        });
+        metricsSvc.GetMetricsAsync(monSessionId, Arg.Any<MetricsScope>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("__P__\n24\n__L__\n0.32 0.26 0.21 1/1751 485");
+            sb.AppendLine("__M__\n32400000000 3970000000 0 0\n__D__\n960000000000 418000000000");
+            sb.AppendLine("__O__\nUbuntu 26.04.1 LTS\n__K__\n7.0.0-43-generic");
+            sb.AppendLine("__S__\ncpu  120000 1000 45000 820000 12000 0 2000 0\n__C__");
+            for (int c = 0; c < 24; c++) sb.AppendLine($"cpu{c} 10000 100 3000 40000 500 0 100 0");
+            SessionMetrics sample = SessionMetrics.Parse(sb.ToString())!;
+            sample.CpuPercent = 1.5;
+            sample.CorePercents = Enumerable.Range(0, 24).Select(i => (double)(i % 7)).ToArray();
+            return Task.FromResult<SessionMetrics?>(sample);
+        });
+
+        using var monVm = new ResourceMonitorWindowViewModel(metricsSvc, monSessionId, "P3Tiny");
+        monVm.RefreshAsync().GetAwaiter().GetResult();
+        monVm.IsPaused = true;
+
+        var monWin = session.Mount(new ResourceMonitorWindow(monVm));
+        ((System.Windows.Input.ICommand)monVm.SelectPageCommand).Execute("Cpu");
+        _ = session.RenderFrame();
+        monVm.IsPaused = false;
+        monVm.RefreshAsync().GetAwaiter().GetResult();
+        monVm.IsPaused = true;
+        _ = session.RenderFrame();
+
+        NodeId gridNode = FindNodeByDebugName(session.Arena, monWin.RootNode, "UsageHeatGrid");
+        Assert.IsFalse(gridNode.IsNone, "Expected UsageHeatGrid to be mounted on CPU page.");
+        float settledHeight = session.Arena.GetBoxModel(gridNode).BorderBox.Height;
+        Assert.IsGreaterThan(150f, settledHeight);
+
+        for (int tick = 0; tick < 6; tick++)
+        {
+            monVm.IsPaused = false;
+            monVm.RefreshAsync().GetAwaiter().GetResult();
+            monVm.IsPaused = true;
+            _ = session.RenderFrame();
+            float tickHeight = session.Arena.GetBoxModel(gridNode).BorderBox.Height;
+            Assert.AreEqual(settledHeight, tickHeight, 0.5f, $"CPU core grid height must remain constant on tick #{tick + 1} ({settledHeight} -> {tickHeight}).");
+        }
+    });
+
+    private static NodeId FindFormScrollView(NodeArena arena, NodeId root)
+    {
+        if (root.IsNone || !arena.IsAlive(root)) return NodeId.None;
+        if (arena.GetTag(root) == ElementTag.ScrollView)
+        {
+            LayoutRect box = arena.GetBoxModel(root).BorderBox;
+            if (box.X > 150f && box.Height > 100f) return root;
+        }
+        for (NodeId c = arena.GetTopology(root).FirstChild; !c.IsNone; c = arena.GetTopology(c).NextSibling)
+        {
+            NodeId found = FindFormScrollView(arena, c);
+            if (!found.IsNone) return found;
+        }
+        return NodeId.None;
+    }
+
+    private static NodeId FindNodeByDebugName(NodeArena arena, NodeId root, string exactName)
+    {
+        if (root.IsNone || !arena.IsAlive(root)) return NodeId.None;
+        if (string.Equals(arena.GetDebugName(root), exactName, StringComparison.Ordinal)) return root;
+        for (NodeId c = arena.GetTopology(root).FirstChild; !c.IsNone; c = arena.GetTopology(c).NextSibling)
+        {
+            NodeId found = FindNodeByDebugName(arena, c, exactName);
+            if (!found.IsNone) return found;
+        }
+        return NodeId.None;
+    }
 
     private sealed class LifecycleTrackingComponent : WowComponent
     {

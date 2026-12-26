@@ -304,13 +304,20 @@ public sealed class StatusMetricsPoller(
         if (m.CorePercents is { Count: > 0 } percents)
         {
             string corePrefix = Strings.Get("Msg_CpuCorePrefix");
-            for (int i = 0; i < percents.Count; i++)
+            int columns = percents.Count > 8 ? 4 : percents.Count > 4 ? 2 : 1;
+            int limit = Math.Min(percents.Count, 32);
+            for (int i = 0; i < limit; i++)
             {
                 string name =
                     i < m.CoreCounters.Count
                         ? m.CoreCounters[i].Name.Replace("cpu", corePrefix)
                         : $"{corePrefix}{i}";
-                sb.Append('\n').Append($"{name}: {percents[i]:F0}%");
+                sb.Append(i % columns == 0 ? "\n" : "  ·  ")
+                  .Append($"{name}: {percents[i]:F0}%");
+            }
+            if (percents.Count > limit)
+            {
+                sb.Append($"\n… (+{percents.Count - limit})");
             }
         }
         else if (m.CoreCounters.Count > 0)

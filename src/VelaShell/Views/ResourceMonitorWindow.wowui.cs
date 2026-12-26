@@ -36,6 +36,8 @@ public partial class ResourceMonitorWindow
 
     private readonly ArcScopedState<int> _vmRevision = new(0);
     private ResourceMonitorWindowViewModel? _viewModel;
+    private NodeId _detailScrollNode = NodeId.None;
+    private NodeId _cpuTopRowNode = NodeId.None;
     private NodeId _coreGridHostNode = NodeId.None;
     private NodeId _gpuStripNode = NodeId.None;
     private NodeId _nicStripNode = NodeId.None;
@@ -239,7 +241,9 @@ public partial class ResourceMonitorWindow
                     return measured;
                 }
             }
-            return Math.Max(320d, _windowLogicalWidth - 200d - 32d - 26d);
+            LayoutRect vp = ResolveViewportRect(default);
+            double winW = vp.Width > 100f ? vp.Width : _windowLogicalWidth;
+            return Math.Max(320d, winW - 200d - 32d - 26d);
         }
     }
 
@@ -248,15 +252,31 @@ public partial class ResourceMonitorWindow
         get
         {
             _ = _vmRevision.Value;
-            if (MountedArena is { } arena && !_coreGridHostNode.IsNone && arena.IsAlive(_coreGridHostNode))
+            LayoutRect vp = ResolveViewportRect(default);
+            double winH = vp.Height > 100f ? vp.Height : _windowLogicalHeight;
+            double scrollHeight = winH - 56d;
+            double topRowHeight = 220d;
+            if (MountedArena is { } arena)
             {
-                float measured = arena.GetBoxModel(_coreGridHostNode).BorderBox.Height;
-                if (measured > 120f)
+                if (!_detailScrollNode.IsNone && arena.IsAlive(_detailScrollNode))
                 {
-                    return measured;
+                    float measuredScroll = arena.GetBoxModel(_detailScrollNode).BorderBox.Height;
+                    if (measuredScroll > 120f)
+                    {
+                        scrollHeight = measuredScroll;
+                    }
+                }
+                if (!_cpuTopRowNode.IsNone && arena.IsAlive(_cpuTopRowNode))
+                {
+                    float measuredTop = arena.GetBoxModel(_cpuTopRowNode).BorderBox.Height;
+                    if (measuredTop > 100f)
+                    {
+                        topRowHeight = measuredTop;
+                    }
                 }
             }
-            return Math.Max(220d, _windowLogicalHeight - 28d - 28d - 220d - 12d - 32d - 84d);
+            double chrome = 44d + 56d + (IsHeatView ? 26d : 0d);
+            return Math.Max(180d, scrollHeight - topRowHeight - chrome);
         }
     }
     private string PauseButtonTip => LocalizedStrings.Instance[IsPaused ? "Monitor_Resume" : "Monitor_Pause"];

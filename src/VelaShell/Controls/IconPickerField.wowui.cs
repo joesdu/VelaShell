@@ -3,6 +3,7 @@ using VelaShell.Controls.Themes;
 using VelaShell.Core.Models;
 using VelaShell.Core.Resources;
 using VelaShell.Localization;
+using VelaShell.Services;
 using VelaShell.Themes;
 using WowUI.ArcDesign;
 using WowUI.Controls;
@@ -34,7 +35,7 @@ public partial class IconPickerField
     private NodeId _popoverNode = NodeId.None;
     private bool _closingInternally;
 
-    /// <summary>可选外部覆盖层管理器；未指定时在组件内部创建隔离 Portal。</summary>
+    /// <summary>可选外部覆盖层管理器；未指定或属于其他窗口 Arena 时优先接入窗口顶层 Portal。</summary>
     public PortalOverlayManager? OverlayManager
     {
         get => _overlayManager;
@@ -42,17 +43,38 @@ public partial class IconPickerField
         {
             if (ReferenceEquals(_overlayManager, value)) return;
             _overlayManager = value;
-            if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
+            if (MountedArena is { } arena)
             {
-                CloseOverlayCore();
-                _activeOverlays = value;
-                if (!_ownedPortalRoot.IsNone && arena.IsAlive(_ownedPortalRoot))
+                PortalOverlayManager? resolved = ResolveOverlayManagerForArena(arena, value);
+                if (resolved is not null && !ReferenceEquals(_activeOverlays, resolved))
                 {
-                    arena.DestroySubtree(_ownedPortalRoot);
-                    _ownedPortalRoot = NodeId.None;
+                    CloseOverlayCore();
+                    _activeOverlays = resolved;
+                    if (!_ownedPortalRoot.IsNone && arena.IsAlive(_ownedPortalRoot))
+                    {
+                        arena.DestroySubtree(_ownedPortalRoot);
+                        _ownedPortalRoot = NodeId.None;
+                    }
                 }
             }
         }
+    }
+
+    private static PortalOverlayManager? ResolveOverlayManagerForArena(NodeArena arena, PortalOverlayManager? candidate)
+    {
+        if (candidate is not null && ReferenceEquals(candidate.Arena, arena))
+        {
+            return candidate;
+        }
+        if (PortalOverlayManager.TryGetForArena(arena) is { } ambient && ReferenceEquals(ambient.Arena, arena))
+        {
+            return ambient;
+        }
+        if (VelaUiHost.TryGetContext(arena)?.Overlays is { } windowOverlays && ReferenceEquals(windowOverlays.Arena, arena))
+        {
+            return windowOverlays;
+        }
+        return null;
     }
 
     /// <summary>可选显式视口矩形，用于浮层自动翻转 / 防出界定位。</summary>
@@ -123,9 +145,9 @@ public partial class IconPickerField
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         NodeArena arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (ResolveOverlayManagerForArena(arena, _overlayManager) is { } externalOverlays)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = externalOverlays;
         }
         else
         {
@@ -211,13 +233,15 @@ public partial class IconPickerField
         ResolvedTheme theme = CurrentTheme;
         ArcGlobalToken token = ResolveArcToken(in theme, Config, out _);
         ushort scopeId = StyleKey.ScopeId;
+        LayoutRect viewport = ResolveViewportRect(ViewportRect);
+        float popupHeight = ComputePopoverHeight(in viewport);
 
         _openEntry = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Popover,
             anchorNode: _triggerNode,
-            viewportRect: ResolveViewportRect(ViewportRect),
+            viewportRect: viewport,
             popupWidth: 248f,
-            popupHeight: 340f,
+            popupHeight: popupHeight,
             placement: OverlayPlacement.BottomLeft,
             offset: 6f,
             viewportPadding: 8f,
@@ -369,6 +393,46 @@ public partial class IconPickerField
         }
         _openEntry = null;
         _popoverNode = NodeId.None;
+    }
+
+    private static float ComputePopoverHeight(in LayoutRect viewport)
+    {
+        const float popupWidth = 248f;
+        const float cardPadding = 12f;
+        const float cardBorder = 1f;
+        const float cardGap = 10f;
+        const float cellSize = 28f;
+        const float gridGap = 4f;
+        const float dividerHeight = 1f;
+        const float resetButtonHeight = 28f;
+
+        float innerWidth = popupWidth - ((cardPadding + cardBorder) * 2f);
+        int columns = Math.Max(1, (int)MathF.Floor((innerWidth + gridGap) / (cellSize + gridGap)));
+
+        int monoCount = 0;
+        int logoCount = 0;
+        foreach (SessionTabIconChoice choice in SessionTabIcons.All)
+        {
+            if (choice.IsLogo) logoCount++;
+            else monoCount++;
+        }
+
+        int monoRows = (monoCount + columns - 1) / columns;
+        int logoRows = (logoCount + columns - 1) / columns;
+        float monoHeight = monoRows > 0 ? (monoRows * cellSize) + ((monoRows - 1) * gridGap) : 0f;
+        float logoHeight = logoRows > 0 ? (logoRows * cellSize) + ((logoRows - 1) * gridGap) : 0f;
+
+        float naturalHeight = ((cardPadding + cardBorder) * 2f)
+            + monoHeight
+            + cardGap + dividerHeight + cardGap
+            + logoHeight
+            + cardGap + resetButtonHeight;
+
+        if (viewport.Height > 196f)
+        {
+            return MathF.Min(naturalHeight, viewport.Height - 16f);
+        }
+        return naturalHeight;
     }
 
     private void SelectValue(string? id)

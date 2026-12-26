@@ -61,7 +61,7 @@
           <ArcPopover Placement={OverlayPlacement.Top}
                       PopupWidth={276f}
                       PopupHeight={BackgroundPopoverHeightPx}>
-            <ArcTooltip Text={BackgroundTooltip} Placement={OverlayPlacement.Left}>
+            <ArcTooltip Text={BackgroundTooltip} Placement={OverlayPlacement.Top}>
               <button class="vela-sb-btn" tabindex="0">
                 <CircularProgressRing Size={13}
                                       StrokeThickness={2}
@@ -97,7 +97,7 @@
           <div class="vela-sb-divider" />
         }
 
-        <ArcTooltip Text={MetricsTooltip} Placement={OverlayPlacement.Left}>
+        <ArcTooltip Text={MetricsTooltip} Placement={OverlayPlacement.Top}>
           <button class="vela-sb-btn" tabindex="0" state:disabled={!CanOpenMonitor} onClick={OpenResourceMonitor}>
             <LucideIcon IconKey="Icon.square-activity" Size={13} Foreground={AccentColor} />
           </button>
@@ -124,7 +124,7 @@
         }
 
         <div class="vela-sb-divider" />
-        <ArcTooltip Text={IssuesLinkTip} Placement={OverlayPlacement.Left}>
+        <ArcTooltip Text={IssuesLinkTip} Placement={OverlayPlacement.Top}>
           <button class="vela-sb-btn" tabindex="0" onClick={OpenIssues}>
             <LucideIcon IconKey="Icon.bug" Size={13} Foreground={AccentColor} />
             <CapCenteredTextBlock Text={IssuesLinkText} FontFamily={MonoFont} FontSize={StatusSize} Foreground={MutedColor} />
