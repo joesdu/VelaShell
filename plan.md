@@ -4928,3 +4928,14 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 
 **验证**:
 - `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore`：23/23 通过。
+
+## 424. 发布架构收敛与 ZMODEM CI 时序修复 (#946, 2026-12-27)
+
+- 发布目标保留 Windows `win-x64` / `win-arm64`、Linux `linux-x64` / `linux-arm64` 与 macOS `osx-arm64`；移除 macOS `osx-x64`，不再在宿主工程的发布内容清单里保留 Windows `win-x86` 的 OpenConsole 资产。`release.yml`、`publish-all.ps1` 与 `release-manifest.sh` 三处保持同一 RID 集合，`latest.json` 不再登记被移除的资产。
+- README、手册及 velashell-docs 中英说明同步到新的架构范围。
+- CI 失败的 `Bridge_DuringActiveZModem_EnforcesSingleWriterBlocksAllSideWritesAndIsolatesDataReceived` 是测试竞态：会话结束事件可能先于读循环分发 `OOafter-prompt$ `，Linux runner 上因此在日志尚未收到提示符时断言。测试现在等待实际 `DataReceived` 收到提示符，不改变产品路径。
+
+**验证**:
+- `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo`：0 警告 / 0 错误。
+- `dotnet test tests/VelaShell.Terminal.Tests/VelaShell.Terminal.Tests.csproj --filter "FullyQualifiedName~Bridge_DuringActiveZModem_EnforcesSingleWriterBlocksAllSideWritesAndIsolatesDataReceived" --no-restore`：1/1 通过。
+- `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore --nologo`：23/23 通过。
