@@ -62,13 +62,10 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     // 远端程序留在默认颜色下的文本,使普通日志/MOTD 也能被高亮,
     // 且绝不破坏显式 SGR 颜色(ls --color、git 等)。正则结果按行文本缓存,
     // 因为可见行每一帧都会被重新扫描(光标闪烁、输出)。
-    // 用 StringComparer.Ordinal 建表是为了能取到 span 备用查找(GetAlternateLookup):
-    // 缓存命中路径因此不必先把行文本物化成 string 才查得了表 —— 只有 miss 时才建键。
-    // 用户的输出规则(设置 → 输出规则)与内置语义高亮共用这张缓存:一次查表拿到两样,
+    // 缓存命中路径走 ReadOnlySpan<char>,不必先把行文本物化成 string —— 只有 miss 时才建键。
+    // 用户的输出规则(设置 → 输出规则)与内置语义高亮共用这张有界 LRU 缓存:一次查表拿到两样,
     // 规则只在新到 / 变了的行上跑一遍(miss),帧间不变的行一个正则都不跑。换规则集时整表清掉。
-    private readonly Dictionary<string, LineHighlights> _semanticSpanCache = [with(StringComparer.Ordinal)];
-
-    private readonly Dictionary<string, LineHighlights>.AlternateLookup<ReadOnlySpan<char>> _semanticSpanCacheBySpan;
+    private readonly LruStringCache<LineHighlights> _semanticSpanCache = new(1024);
 
     /// <summary>一行文本的高亮命中:内置语义(互不重叠)与用户规则(未去重叠,逐列先到先得)。</summary>
     private sealed record LineHighlights(IReadOnlyList<SemanticSpan> Semantic, OutputHighlightSpan[] User)
@@ -79,8 +76,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     // 侧栏文本(时间戳/行号/折叠标记)的 FormattedText 缓存:这些文本帧间高度重复
     // (行号在滚动稳定时完全不变),不缓存则每行每帧做一次文本塑形。
     // 键为文本本身;暗色画刷随主题变化时整体失效(见 GutterText)。
-    private readonly Dictionary<string, FormattedText> _gutterTextCache = [with(StringComparer.Ordinal)];
-    private readonly Dictionary<string, FormattedText>.AlternateLookup<ReadOnlySpan<char>> _gutterTextCacheBySpan;
+    private readonly LruStringCache<FormattedText> _gutterTextCache = new(512);
     private ImmutableSolidColorBrush? _gutterTextCacheBrush;
 
     // ComputeSemanticColumns 的复用缓冲:该方法对每个可见行、每一帧都会执行,
@@ -334,10 +330,6 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
 
     private VelaTerminalControl(TerminalEmulator emulator)
     {
-        // span 备用查找必须在字典建好之后取一次并留住:它是个包住底层桶的结构体视图,
-        // 每次现取虽然也对,但在每行每帧的热路径上白白多做一次比较器类型检查。
-        _semanticSpanCacheBySpan = _semanticSpanCache.GetAlternateLookup<ReadOnlySpan<char>>();
-        _gutterTextCacheBySpan = _gutterTextCache.GetAlternateLookup<ReadOnlySpan<char>>();
         _overlay = new(this);
         VisualChildren.Add(_overlay);
         Emulator = emulator;
@@ -2911,7 +2903,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// <summary>
     /// 侧栏文本的缓存取用:命中直接复用已塑形的 <see cref="FormattedText" />。
     /// 画刷实例变化(主题切换/画刷缓存重建)时整体失效;字体/字号变化时随
-    /// <c>_glyphCache</c> 一起清空。上限防长会话滚动把历史行号无界积累。
+    /// <c>_glyphCache</c> 一起清空。有界 LRU 防长会话滚动把历史行号无界积累。
     /// </summary>
     /// <remarks>
     /// 取 span 而非 string:调用方在栈上拼好 "[HH:mm:ss.fff] " / 右对齐行号,命中缓存时
@@ -2924,18 +2916,14 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
             _gutterTextCache.Clear();
             _gutterTextCacheBrush = brush;
         }
-        if (_gutterTextCacheBySpan.TryGetValue(text, out FormattedText? cached))
+        if (_gutterTextCache.TryGet(text, out FormattedText? cached))
         {
             return cached;
-        }
-        if (_gutterTextCache.Count > 512)
-        {
-            _gutterTextCache.Clear();
         }
         string key = new(text);
         var formatted = new FormattedText(
             key, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
-        _gutterTextCache[key] = formatted;
+        _gutterTextCache.Set(key, formatted);
         return formatted;
     }
 
@@ -3895,16 +3883,11 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
     /// </remarks>
     private LineHighlights HighlightsFor(ReadOnlySpan<char> text)
     {
-        if (_semanticSpanCacheBySpan.TryGetValue(text, out LineHighlights? cached))
+        if (_semanticSpanCache.TryGet(text, out LineHighlights? cached))
         {
             return cached;
         }
 
-        // 限制缓存大小;终端输出行的变化极多,因此增长时直接重置即可。
-        if (_semanticSpanCache.Count > 1024)
-        {
-            _semanticSpanCache.Clear();
-        }
         IReadOnlyList<SemanticSpan> semantic = SemanticMatcher.Match(text);
         OutputHighlightSpan[] user = [];
         bool complete = true;
@@ -3919,7 +3902,7 @@ public sealed partial class VelaTerminalControl : Control, ITerminalEmulator
         // 缓存下来等于这一行的高亮永久消失(规则集不变就再也不会重算),下一帧重试通常就好了。
         if (complete)
         {
-            _semanticSpanCache[new(text)] = matches;
+            _semanticSpanCache.Set(new(text), matches);
         }
         HighlightMissCountForTest++;
         return matches;
