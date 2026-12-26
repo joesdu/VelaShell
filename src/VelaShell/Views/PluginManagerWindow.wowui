@@ -280,14 +280,14 @@
                         OnChange={HandleMarketQueryChanged}
                         OnSubmit={HandleMarketSearchSubmit} />
             </div>
-            <div class="vela-pm-market-sort-box">
-              <ArcTooltip Text={LocalizedStrings.Instance["PluginMarket_Sort"]} Placement={OverlayPlacement.Top}>
+            <ArcTooltip Text={LocalizedStrings.Instance["PluginMarket_Sort"]} Placement={OverlayPlacement.Top}>
+              <div class="vela-pm-market-sort-box">
                 <VelaStringSelect Options={MarketSortOptions}
                                   Value={MarketSortIndexText}
                                   Size={ArcControlSize.Small}
                                   OnChange={HandleMarketSortSelect} />
-              </ArcTooltip>
-            </div>
+              </div>
+            </ArcTooltip>
             <ArcButton Text={MarketSearchLabel}
                        Size={ArcControlSize.Small}
                        Variant={ArcButtonVariant.Outline}

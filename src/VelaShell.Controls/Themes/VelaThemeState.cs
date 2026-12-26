@@ -20,6 +20,8 @@ public sealed class VelaThemeState
     public const float MinScaledFontSize = 6f;
 
     private static readonly ConditionalWeakTable<NodeArena, VelaThemeState> s_arenaStates = new();
+    // 宿主侧临时兜底样式（对应上游 joesdu/wow-ui#20 与 joesdu/wow-ui#21），待上游发版修复后可移除。
+    private static readonly ResolvedStyleSheet s_compatStyleSheet = BuildCompatStyleSheet();
 
     private sealed class SchedulerBucket(
         ReactiveScheduler scheduler,
@@ -372,7 +374,21 @@ public sealed class VelaThemeState
     {
         ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(state);
+        bool firstAttach = !s_arenaStates.TryGetValue(arena, out _);
         s_arenaStates.AddOrUpdate(arena, state);
+        if (firstAttach)
+        {
+            StyleResolver.AddGlobalStyleSheet(arena, s_compatStyleSheet);
+        }
+    }
+
+    private static ResolvedStyleSheet BuildCompatStyleSheet()
+    {
+        var styles = new StyleSheetBuilder(scopeId: 0);
+        styles.Rule(".arc-segmented .arc-segmented-label").WhiteSpaceNoWrap();
+        styles.Rule(".arc-segmented-block .arc-segmented-label").FlexGrow(1f).TextAlign(CssTextAlign.Center).TextOverflowEllipsis();
+        styles.Rule("div.arc-slider").Padding(4f, 8f);
+        return styles.Build();
     }
 
     /// <summary>获取关联到 <paramref name="arena" /> 的 <see cref="VelaThemeState" />,未关联时返回 null。</summary>

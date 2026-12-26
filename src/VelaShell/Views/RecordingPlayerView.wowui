@@ -98,7 +98,8 @@
           <div class="vela-rec-timeline">
             <text class="vela-rec-time">{PositionText}</text>
             <div ref={_sliderWrapNode} class="vela-rec-slider-wrap">
-              <ArcSlider Value={PositionMs}
+              <ArcSlider ref={_timelineSlider}
+                         Value={PositionMs}
                          Min={0.0}
                          Max={SliderMaxMs}
                          Step={100.0}
@@ -385,7 +386,6 @@
   align-items: center;
   flex-grow: 1;
   min-width: 0px;
-  overflow: hidden;
 }
 
 .vela-rec-time {

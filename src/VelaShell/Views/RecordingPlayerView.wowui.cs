@@ -35,6 +35,7 @@ public partial class RecordingPlayerView
     private readonly VelaTerminalControl _terminal = new();
     private NodeId _terminalHost = NodeId.None;
     private NodeId _sliderWrapNode = NodeId.None;
+    private ArcSlider? _timelineSlider;
     private ArcTooltip? _resizeGripTooltip;
     private INativeDesktopWindow? _observedWindow;
     private RecordingPlayerViewModel? _viewModel;
@@ -338,21 +339,65 @@ public partial class RecordingPlayerView
         _ => $"{bytes / 1024.0 / 1024 / 1024:0.##} GB"
     };
 
-    private void SyncSliderTrackLength()
+    private bool SyncSliderTrackLength()
     {
         if (MountedArena is not { } arena || _sliderWrapNode.IsNone || !arena.IsAlive(_sliderWrapNode))
         {
-            return;
+            return false;
         }
         float measured = arena.GetBoxModel(_sliderWrapNode).BorderBox.Width;
-        if (measured >= 160f)
+        if (measured < 160f)
         {
-            float target = MathF.Max(160f, MathF.Floor(measured - 16f));
-            if (MathF.Abs(target - _timelineTrackLengthPx.Peek()) >= 4f)
-            {
-                _timelineTrackLengthPx.Value = target;
-            }
+            return false;
         }
+        float target = MathF.Max(160f, MathF.Floor(measured - 24f));
+        if (MathF.Abs(target - _timelineTrackLengthPx.Peek()) >= 4f)
+        {
+            _timelineTrackLengthPx.Value = target;
+            ApplySliderTrackWidth(arena, target);
+        }
+        return true;
+    }
+
+    private void ApplySliderTrackWidth(NodeArena arena, float width)
+    {
+        if (_timelineSlider is not { } slider)
+        {
+            return;
+        }
+        slider.TrackLengthPx = width;
+        NodeId sliderRoot = slider.RootNode;
+        if (sliderRoot.IsNone || !arena.IsAlive(sliderRoot))
+        {
+            return;
+        }
+        // ArcSlider.TrackLengthPx 并非响应式 Signal 参数，更新后需同步 stage 与 rail 的内联宽度。
+        NodeId stage = arena.GetTopology(sliderRoot).FirstChild;
+        while (!stage.IsNone && arena.IsAlive(stage))
+        {
+            StyleResolver.SetInlineStyle(arena, stage, new StyleDeclaration { Width = width });
+            NodeId rail = arena.GetTopology(stage).FirstChild;
+            if (!rail.IsNone && arena.IsAlive(rail))
+            {
+                StyleResolver.SetInlineStyle(arena, rail, new StyleDeclaration { Width = width });
+            }
+            stage = arena.GetTopology(stage).NextSibling;
+        }
+    }
+
+    private void ScheduleInitialSliderSync(int attemptsRemaining = 4)
+    {
+        VelaUiDispatcher.Post(() =>
+        {
+            if (MountedArena is not { } arena || _sliderWrapNode.IsNone || !arena.IsAlive(_sliderWrapNode))
+            {
+                return;
+            }
+            if (!SyncSliderTrackLength() && attemptsRemaining > 1)
+            {
+                ScheduleInitialSliderSync(attemptsRemaining - 1);
+            }
+        });
     }
 
     private void HandleKeyDown(RoutedEvent evt)
@@ -467,6 +512,7 @@ public partial class RecordingPlayerView
         AttachWindowResize(WindowSession?.Window);
         disposables.Add(new ActionDisposable(DetachWindowResize));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
+        ScheduleInitialSliderSync();
     }
 
     /// <inheritdoc />

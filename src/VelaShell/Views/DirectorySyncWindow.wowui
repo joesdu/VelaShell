@@ -156,11 +156,13 @@
           <text class="vela-sync-label">{FileMaskLabel}</text>
           <div class="vela-sync-field-grow">
             <ArcTooltip Text={FileMaskTip} Placement={OverlayPlacement.Bottom}>
-              <ArcInput Value={FileMaskText}
-                        Placeholder={FileMaskPlaceholder}
-                        Size={ArcControlSize.Small}
-                        Disabled={!CanEditOptions}
-                        OnChange={HandleFileMaskChanged} />
+              <div class="vela-sync-tip-fill">
+                <ArcInput Value={FileMaskText}
+                          Placeholder={FileMaskPlaceholder}
+                          Size={ArcControlSize.Small}
+                          Disabled={!CanEditOptions}
+                          OnChange={HandleFileMaskChanged} />
+              </div>
             </ArcTooltip>
           </div>
         </div>
@@ -329,7 +331,16 @@
 }
 
 .vela-sync-field-grow {
+  display: flex;
+  flex-direction: column;
   flex-grow: 1;
+  min-width: 0px;
+}
+
+.vela-sync-tip-fill {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   min-width: 0px;
 }
 

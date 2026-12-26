@@ -25,14 +25,14 @@
                     OnChange={OnSearchQueryChanged} />
         </div>
         <div class="km-spacer" />
-        <div class="km-algo">
-          <ArcTooltip Text={AlgorithmLabel} Placement={OverlayPlacement.Top}>
+        <ArcTooltip Text={AlgorithmLabel} Placement={OverlayPlacement.Top}>
+          <div class="km-algo">
             <SettingsIndexSelect Options={AlgorithmOptions}
                                  Value={SelectedAlgorithmIndex}
                                  Size={ArcControlSize.Small}
                                  OnChange={OnSelectedAlgorithmChanged} />
-          </ArcTooltip>
-        </div>
+          </div>
+        </ArcTooltip>
         <ArcButton Text={ImportLabel}
                    Variant={ArcButtonVariant.Outline}
                    Size={ArcControlSize.Small}

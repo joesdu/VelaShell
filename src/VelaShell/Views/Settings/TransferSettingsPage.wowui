@@ -23,14 +23,14 @@
           <text class="set-row-desc">{DownloadDirDesc}</text>
         </div>
         <div class="set-inline-row">
-          <div class="set-input-lg">
-            <ArcTooltip Text={LocalDownloadDirectory} Placement={OverlayPlacement.Top}>
+          <ArcTooltip Text={LocalDownloadDirectory} Placement={OverlayPlacement.Top}>
+            <div class="set-input-lg">
               <ArcInput Value={LocalDownloadDirectory}
                         Placeholder={DownloadsPathPlaceholder}
                         Size={ArcControlSize.Small}
                         OnChange={OnLocalDownloadDirectoryChanged} />
-            </ArcTooltip>
-          </div>
+            </div>
+          </ArcTooltip>
           <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseDownloadDir} />
         </div>
       </div>
@@ -41,14 +41,14 @@
           <text class="set-row-desc">{DefaultEditorDesc}</text>
         </div>
         <div class="set-inline-row">
-          <div class="set-input-lg">
-            <ArcTooltip Text={DefaultEditorPath} Placement={OverlayPlacement.Top}>
+          <ArcTooltip Text={DefaultEditorPath} Placement={OverlayPlacement.Top}>
+            <div class="set-input-lg">
               <ArcInput Value={DefaultEditorPath}
                         Placeholder="notepad"
                         Size={ArcControlSize.Small}
                         OnChange={OnDefaultEditorPathChanged} />
-            </ArcTooltip>
-          </div>
+            </div>
+          </ArcTooltip>
           <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseEditor} />
         </div>
       </div>

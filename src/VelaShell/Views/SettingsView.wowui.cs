@@ -412,8 +412,12 @@ public partial class SettingsView
                     .Background(colors.BgInput).Padding(0f, 10f);
             }
             Rule(".arc-input-control").FontFamily(mono).FontSize(theme.FontSize11);
+            Rule(".set-page .arc-number-field").Gap(0f);
             Rule(".arc-number-input").FontFamily(mono).FontSize(theme.FontSize11);
-            Rule(".arc-number-steppers").Width(0f).Visibility(CssVisibility.Hidden);
+            Rule(".arc-number-steppers").Width(0f).Height(0f).Gap(0f).Opacity(0f)
+                .Visibility(CssVisibility.Hidden).PointerEvents(CssPointerEvents.None);
+            Rule(".arc-number-step-btn").Width(0f).Height(0f).Opacity(0f)
+                .Visibility(CssVisibility.Hidden).PointerEvents(CssPointerEvents.None);
             Rule(".arc-select-value").FontSize(theme.FontSize12);
             Rule(".arc-select-option-label").FontSize(theme.FontSize12);
 

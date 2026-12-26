@@ -846,10 +846,12 @@
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindKex")}</text>
                             <div class="vela-cp-col-grow">
                               <ArcTooltip Text={SshKexAlgorithmsTip} Placement={OverlayPlacement.Top}>
-                                <ArcInput Value={SshKexAlgorithms}
-                                          Placeholder={Loc("Profile_SshAlgoDefault")}
-                                          Size={ArcControlSize.Small}
-                                          OnChange={HandleKexAlgorithmsChange} />
+                                <div class="vela-cp-tip-fill">
+                                  <ArcInput Value={SshKexAlgorithms}
+                                            Placeholder={Loc("Profile_SshAlgoDefault")}
+                                            Size={ArcControlSize.Small}
+                                            OnChange={HandleKexAlgorithmsChange} />
+                                </div>
                               </ArcTooltip>
                             </div>
                           </div>
@@ -857,10 +859,12 @@
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindHostKey")}</text>
                             <div class="vela-cp-col-grow">
                               <ArcTooltip Text={SshHostKeyAlgorithmsTip} Placement={OverlayPlacement.Top}>
-                                <ArcInput Value={SshHostKeyAlgorithms}
-                                          Placeholder={Loc("Profile_SshAlgoDefault")}
-                                          Size={ArcControlSize.Small}
-                                          OnChange={HandleHostKeyAlgorithmsChange} />
+                                <div class="vela-cp-tip-fill">
+                                  <ArcInput Value={SshHostKeyAlgorithms}
+                                            Placeholder={Loc("Profile_SshAlgoDefault")}
+                                            Size={ArcControlSize.Small}
+                                            OnChange={HandleHostKeyAlgorithmsChange} />
+                                </div>
                               </ArcTooltip>
                             </div>
                           </div>
@@ -868,10 +872,12 @@
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindEncryption")}</text>
                             <div class="vela-cp-col-grow">
                               <ArcTooltip Text={SshCiphersTip} Placement={OverlayPlacement.Top}>
-                                <ArcInput Value={SshCiphers}
-                                          Placeholder={Loc("Profile_SshAlgoDefault")}
-                                          Size={ArcControlSize.Small}
-                                          OnChange={HandleCiphersChange} />
+                                <div class="vela-cp-tip-fill">
+                                  <ArcInput Value={SshCiphers}
+                                            Placeholder={Loc("Profile_SshAlgoDefault")}
+                                            Size={ArcControlSize.Small}
+                                            OnChange={HandleCiphersChange} />
+                                </div>
                               </ArcTooltip>
                             </div>
                           </div>
@@ -879,10 +885,12 @@
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindMac")}</text>
                             <div class="vela-cp-col-grow">
                               <ArcTooltip Text={SshMacsTip} Placement={OverlayPlacement.Top}>
-                                <ArcInput Value={SshMacs}
-                                          Placeholder={Loc("Profile_SshAlgoDefault")}
-                                          Size={ArcControlSize.Small}
-                                          OnChange={HandleMacsChange} />
+                                <div class="vela-cp-tip-fill">
+                                  <ArcInput Value={SshMacs}
+                                            Placeholder={Loc("Profile_SshAlgoDefault")}
+                                            Size={ArcControlSize.Small}
+                                            OnChange={HandleMacsChange} />
+                                </div>
                               </ArcTooltip>
                             </div>
                           </div>
@@ -1795,6 +1803,13 @@
   flex-grow: 1;
   min-width: 0px;
   gap: 5px;
+}
+
+.vela-cp-tip-fill {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
 }
 
 .vela-cp-intervals .vela-cp-col-grow {

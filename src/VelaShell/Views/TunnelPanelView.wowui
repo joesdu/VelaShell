@@ -284,14 +284,14 @@
           <ArcTooltip Text={RateLimitTip} Placement={OverlayPlacement.Top}>
             <text class="vela-tun-label">{RateLimitLabel}</text>
           </ArcTooltip>
-          <div class="vela-tun-field-port">
-            <ArcTooltip Text={RateLimitTip} Placement={OverlayPlacement.Top}>
+          <ArcTooltip Text={RateLimitTip} Placement={OverlayPlacement.Top}>
+            <div class="vela-tun-field-port">
               <ArcInput Value={RateLimitText}
                         Placeholder="0"
                         Size={ArcControlSize.Small}
                         OnChange={HandleRateLimitChange} />
-            </ArcTooltip>
-          </div>
+            </div>
+          </ArcTooltip>
         </div>
 
         <ArcTooltip Text={AutoReconnectTip} Placement={OverlayPlacement.Top}>
