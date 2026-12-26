@@ -14,7 +14,7 @@
       <text class="launch-hint" style:font-family={Theme.UiMonoFontFamily.Value} style:font-size={Theme.FontSize10}>{Hint}</text>
       <div class="launch-row">
         <button class="launch-action launch-new" tabindex="0" onClick={NewConnection}>
-          <LucideIcon IconKey="Icon.plus" Size={13} Foreground={Colors.AccentForeground} />
+          <LucideIcon IconKey="Icon.plus" Size={13} Foreground={Colors.Accent} />
           <text class="launch-name" style:font-size={Theme.FontSize11}>{NewConnectionLabel}</text>
         </button>
         @if (HasLocalShells) {
@@ -50,6 +50,7 @@
   color: {token.TextMuted};
   opacity: 0.75;
   text-align: center;
+  white-space: normal;
 }
 .launch-row {
   display: flex;
@@ -71,6 +72,7 @@
   border-radius: 3px;
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
   &:hover { background: {token.ControlTrackHover}; }
   &:focus-visible { border-color: {token.Accent}; border-width: 1px; }
 }

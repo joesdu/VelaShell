@@ -23,7 +23,9 @@
           <text class="ab-app-name">VelaShell</text>
           <div class="ab-version-row">
             <text class="ab-version">{AppVersion}</text>
-            <ArcBadge Text={InDevelopmentLabel} Status={ArcStatus.Info} />
+            <div class="ab-dev-pill">
+              <text class="ab-dev-pill-text">{InDevelopmentLabel}</text>
+            </div>
           </div>
         </div>
       </div>
@@ -44,11 +46,15 @@
         </div>
         <div class="ab-info-row">
           <text class="ab-info-key">{OperatingSystemLabel}</text>
-          <text class="ab-info-val">{AboutOs}</text>
+          <ArcTooltip Text={AboutOs} Placement={OverlayPlacement.Top}>
+            <text class="ab-info-val">{AboutOs}</text>
+          </ArcTooltip>
         </div>
         <div class="ab-info-row ab-info-row-last">
           <text class="ab-info-key">{ConfigPathLabel}</text>
-          <text class="ab-info-val">{AboutConfigPath}</text>
+          <ArcTooltip Text={AboutConfigPath} Placement={OverlayPlacement.Top}>
+            <text class="ab-info-val">{AboutConfigPath}</text>
+          </ArcTooltip>
         </div>
       </div>
 
@@ -136,17 +142,15 @@
                 <ArcIcon Name={ArcIconName.Box} Size={13f} />
               </div>
               <ArcTooltip Text={dep.Url} Placement={OverlayPlacement.Top}>
-                <ArcButton Text={dep.Name}
-                           Variant={ArcButtonVariant.Link}
-                           Size={ArcControlSize.Small}
-                           OnClick={() => OpenExternalUrl(dep.Url)} />
+                <button class="ab-link-btn" tabindex="0" onClick={() => OpenExternalUrl(dep.Url)}>
+                  <text class="ab-dep-name">{dep.Name}</text>
+                </button>
               </ArcTooltip>
             </div>
             <ArcTooltip Text={ViewLicenseTip} Placement={OverlayPlacement.Top}>
-              <ArcButton Text={dep.License}
-                         Variant={ArcButtonVariant.Link}
-                         Size={ArcControlSize.Small}
-                         OnClick={() => OpenExternalUrl(dep.LicenseUrl)} />
+              <button class="ab-link-btn" tabindex="0" onClick={() => OpenExternalUrl(dep.LicenseUrl)}>
+                <text class="ab-dep-license">{dep.License}</text>
+              </button>
             </ArcTooltip>
           </div>
         }
@@ -163,9 +167,13 @@
         @for (var c in ContributorRows; key: c.Handle) {
           <ArcTooltip Text={c.Url} Placement={OverlayPlacement.Top}>
             <button class="ab-contrib-item" tabindex="0" onClick={() => OpenExternalUrl(c.Url)}>
-              <ArcAvatar Initials={c.Initial}
-                         Name={c.Display}
-                         Size={ArcAvatarSize.MD} />
+              <div class="ab-contrib-avatar">
+                @if (c.HasAvatar) {
+                  <img src={c.AvatarUri} fit="cover" class="ab-contrib-img" />
+                } @else {
+                  <text class="ab-contrib-initial">{c.Initial}</text>
+                }
+              </div>
               <text class="ab-contrib-name">{c.Display}</text>
             </button>
           </ArcTooltip>
@@ -206,6 +214,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -224,6 +233,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -246,8 +256,8 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: {token.RadiusSurface};
-  background: {token.Accent};
+  border-radius: 10px;
+  background: linear-gradient(135deg, {token.Accent}, {token.AccentStrong});
   color: {token.AccentForeground};
   flex-shrink: 0;
 }
@@ -259,6 +269,7 @@
 }
 
 .ab-app-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXL};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
@@ -272,7 +283,19 @@
 }
 
 .ab-version {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
+  color: {token.Accent};
+}
+
+.ab-dev-pill {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: {token.AccentSubtle};
+}
+
+.ab-dev-pill-text {
+  font-size: {token.TypeXS};
   color: {token.Accent};
 }
 
@@ -310,8 +333,12 @@
 .ab-info-val {
   flex-grow: 1;
   min-width: 0px;
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ab-actions {
@@ -352,6 +379,34 @@
   flex-shrink: 0;
 }
 
+.ab-link-btn {
+  display: flex;
+  align-items: center;
+  padding: 0px;
+  border-width: 0px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover .ab-dep-name,
+  &:hover .ab-dep-license {
+    color: {token.Accent};
+    text-decoration: underline;
+  }
+}
+
+.ab-dep-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+}
+
+.ab-dep-license {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
+}
+
 .ab-contributors {
   display: flex;
   flex-direction: row;
@@ -363,21 +418,51 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 78px;
+  width: 72px;
   padding: 6px 4px;
   gap: 6px;
   border-width: 0px;
   border-radius: {token.RadiusControl};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
+.ab-contrib-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: {token.AccentSubtle};
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ab-contrib-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+
+.ab-contrib-initial {
+  font-size: {token.TypeBase};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+}
+
 .ab-contrib-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ab-footer {
@@ -391,5 +476,7 @@
 .ab-free-notice {
   font-size: {token.TypeXS};
   color: {token.Accent};
+  white-space: normal;
+  text-align: center;
 }
 </style>

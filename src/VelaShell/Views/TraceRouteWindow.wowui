@@ -168,7 +168,7 @@
 }
 
 .vela-trace-label {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }
@@ -190,6 +190,7 @@
   border-color: {token.BorderStrong};
   border-radius: {token.RadiusSM};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -203,10 +204,11 @@
 
 .vela-trace-tool-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-trace-tool-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -259,8 +261,9 @@
 }
 
 .vela-trace-geo-desc {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-trace-geo-actions {
@@ -272,13 +275,17 @@
 
 .vela-trace-geo-url {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 9px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-trace-geo-err {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-trace-geo-attr-wrap {
@@ -297,7 +304,7 @@
 }
 
 .vela-trace-geo-attr {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
 }
 
@@ -324,7 +331,7 @@
 }
 
 .vela-trace-col-label {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -341,6 +348,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .vela-trace-hop-row {
@@ -350,6 +358,7 @@
   min-height: 22px;
   padding: 1px 20px 1px 12px;
   overflow: hidden;
+  flex-shrink: 0;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -408,15 +417,17 @@
 
 .vela-trace-cell-ttl {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
 .vela-trace-cell-host {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 
   &.vela-trace-cell-quiet {
     color: {token.TextMuted};
@@ -431,20 +442,22 @@
 }
 
 .vela-trace-extra-text {
-  font-size: 9px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-trace-cell-loc {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-trace-cell-num {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-trace-cell-suspect {
@@ -465,8 +478,10 @@
 }
 
 .vela-trace-status {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

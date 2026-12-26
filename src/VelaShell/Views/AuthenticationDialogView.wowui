@@ -267,6 +267,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-auth-header-icon {
@@ -293,6 +294,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -339,6 +341,7 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-auth-notice {
@@ -366,6 +369,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-auth-scroll {
@@ -381,6 +385,7 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .vela-auth-steps {
@@ -462,6 +467,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-auth-remember-row {

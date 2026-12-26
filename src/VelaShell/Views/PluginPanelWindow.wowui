@@ -63,9 +63,10 @@
   border-radius: {token.RadiusSM};
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
     color: {token.Foreground};
   }
 }

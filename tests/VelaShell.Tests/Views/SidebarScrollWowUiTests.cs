@@ -87,7 +87,9 @@ public sealed class SidebarScrollWowUiTests(TestContext context)
         var button = Nodes(ui.Arena, view.RootNode, "vela-qc-target-btn").Single();
         ui.Arena.DispatchEvent(new RoutedEvent(EventKind.Click, button));
         Settle(ui);
-        var popup = Nodes(ui.Arena, view.RootNode, "vela-qc-target-popover").Single();
+        var overlay = ui.Session.Context.Overlays.Topmost;
+        Assert.IsNotNull(overlay);
+        var popup = Nodes(ui.Arena, overlay.ContentNode, "vela-qc-target-popover").Single();
         var port = Descendants(ui.Arena, popup).Single(n => ui.Arena.GetTag(n) == ElementTag.ScrollView);
         var state = LayoutStyleTable.GetScrollState(ui.Arena, port);
         context.WriteLine($"Targets: viewport {state.ViewportHeight}, content {state.ScrollContentHeight}");

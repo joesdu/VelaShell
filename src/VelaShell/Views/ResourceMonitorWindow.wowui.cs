@@ -12,6 +12,7 @@ using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Platform.Abstractions;
+using WowUI.Platform.Desktop;
 using WowUI.Style;
 using FireAndForget = VelaShell.Services.FireAndForget;
 
@@ -35,6 +36,12 @@ public partial class ResourceMonitorWindow
 
     private readonly ArcScopedState<int> _vmRevision = new(0);
     private ResourceMonitorWindowViewModel? _viewModel;
+    private NodeId _coreGridHostNode = NodeId.None;
+    private NodeId _gpuStripNode = NodeId.None;
+    private NodeId _nicStripNode = NodeId.None;
+    private INativeDesktopWindow? _observedWindow;
+    private double _windowLogicalWidth = 1296d;
+    private double _windowLogicalHeight = 836d;
 
     /// <summary>构造无参资源监视窗口。</summary>
     public ResourceMonitorWindow()
@@ -99,6 +106,7 @@ public partial class ResourceMonitorWindow
             minWidth: 976f,
             minHeight: 636f,
             owner: owner);
+        AttachWindowResize(session?.Window);
         if (_viewModel is { } vm)
         {
             FireAndForget.Run(vm.RefreshAsync);
@@ -216,8 +224,41 @@ public partial class ResourceMonitorWindow
     private bool IsPaused { get { _ = _vmRevision.Value; return _viewModel?.IsPaused == true; } }
     private bool IsStale { get { _ = _vmRevision.Value; return _viewModel?.IsStale == true; } }
     private bool HasGpu { get { _ = _vmRevision.Value; return _viewModel?.HasGpu == true; } }
-    private double OverviewChartWidth => HasGpu ? 316d : 488d;
     private int Revision { get { _ = _vmRevision.Value; return _viewModel?.Revision ?? 0; } }
+    private int ChartRevision { get { int r = _vmRevision.Value; return unchecked((_viewModel?.Revision ?? 0) * 397 ^ r); } }
+    private double CoreGridWidth
+    {
+        get
+        {
+            _ = _vmRevision.Value;
+            if (MountedArena is { } arena && !_coreGridHostNode.IsNone && arena.IsAlive(_coreGridHostNode))
+            {
+                float measured = arena.GetBoxModel(_coreGridHostNode).BorderBox.Width;
+                if (measured > 60f)
+                {
+                    return measured;
+                }
+            }
+            return Math.Max(320d, _windowLogicalWidth - 200d - 32d - 26d);
+        }
+    }
+
+    private double CoreGridViewportHeight
+    {
+        get
+        {
+            _ = _vmRevision.Value;
+            if (MountedArena is { } arena && !_coreGridHostNode.IsNone && arena.IsAlive(_coreGridHostNode))
+            {
+                float measured = arena.GetBoxModel(_coreGridHostNode).BorderBox.Height;
+                if (measured > 120f)
+                {
+                    return measured;
+                }
+            }
+            return Math.Max(220d, _windowLogicalHeight - 28d - 28d - 220d - 12d - 32d - 84d);
+        }
+    }
     private string PauseButtonTip => LocalizedStrings.Instance[IsPaused ? "Monitor_Resume" : "Monitor_Pause"];
 
     private bool IsOverview { get { _ = _vmRevision.Value; return _viewModel?.IsOverview ?? true; } }
@@ -629,6 +670,53 @@ public partial class ResourceMonitorWindow
     private void HandleSelectDisk(DiskDeviceRow row) => ExecuteCommand(_viewModel?.SelectDiskCommand, row);
     private void HandleSelectNic(NicRow row) => ExecuteCommand(_viewModel?.SelectNicCommand, row);
 
+    private void HandleGpuStripScroll(RoutedEvent evt) => ScrollHorizontalStrip(_gpuStripNode, evt);
+    private void HandleNicStripScroll(RoutedEvent evt) => ScrollHorizontalStrip(_nicStripNode, evt);
+
+    private void ScrollHorizontalStrip(NodeId stripNode, RoutedEvent evt)
+    {
+        if (MountedArena is not { } arena || stripNode.IsNone || !arena.IsAlive(stripNode))
+        {
+            return;
+        }
+        float delta = MathF.Abs(evt.DeltaX) > 0.01f ? evt.DeltaX : evt.DeltaY;
+        if (MathF.Abs(delta) > 0.01f && WowUI.Layout.LayoutStyleTable.ScrollBy(arena, stripNode, delta, 0f))
+        {
+            evt.PreventDefault();
+            evt.StopPropagation();
+        }
+    }
+
+    private void AttachWindowResize(INativeDesktopWindow? window)
+    {
+        DetachWindowResize();
+        if (window is null)
+        {
+            return;
+        }
+        _observedWindow = window;
+        if (window.LogicalWidth > 0f) _windowLogicalWidth = window.LogicalWidth;
+        if (window.LogicalHeight > 0f) _windowLogicalHeight = window.LogicalHeight;
+        window.Resized += OnWindowResized;
+    }
+
+    private void DetachWindowResize()
+    {
+        if (_observedWindow is not null)
+        {
+            _observedWindow.Resized -= OnWindowResized;
+            _observedWindow = null;
+        }
+    }
+
+    private void OnWindowResized(int physicalWidth, int physicalHeight, float scaleFactor)
+    {
+        float scale = scaleFactor > 0f ? scaleFactor : 1f;
+        _windowLogicalWidth = physicalWidth / scale;
+        _windowLogicalHeight = physicalHeight / scale;
+        VelaUiDispatcher.Post(BumpRevision);
+    }
+
     private void HandleKeyDown(RoutedEvent evt)
     {
         if (evt.KeyCode == (ushort)VirtualKey.Escape && evt.Modifiers == KeyModifiers.None)
@@ -640,6 +728,7 @@ public partial class ResourceMonitorWindow
 
     private void HandleClosed()
     {
+        DetachWindowResize();
         ResourceMonitorWindowViewModel? vm = _viewModel;
         DetachViewModel();
         vm?.Dispose();
@@ -697,6 +786,8 @@ public partial class ResourceMonitorWindow
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
+        AttachWindowResize(WindowSession?.Window);
+        disposables.Add(new ActionDisposable(DetachWindowResize));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }
 

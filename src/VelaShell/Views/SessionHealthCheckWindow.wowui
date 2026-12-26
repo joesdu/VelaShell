@@ -148,13 +148,15 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 
   &:disabled {
     opacity: 0.4;
+    cursor: default;
   }
 }
 
@@ -171,8 +173,11 @@
 
 .vela-health-subtitle {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-health-col-head {
@@ -194,7 +199,7 @@
 .vela-health-h-step,
 .vela-health-h-detail,
 .vela-health-h-elapsed {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
@@ -216,13 +221,16 @@
 }
 
 .vela-health-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-health-rows {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-health-row {
@@ -234,9 +242,10 @@
   gap: 8px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -248,8 +257,10 @@
 }
 
 .vela-health-c-status {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 
   &.vela-health-st-ok {
     color: {token.Success};
@@ -280,9 +291,11 @@
 }
 
 .vela-health-c-name {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-health-h-target,
@@ -294,8 +307,10 @@
 
 .vela-health-c-target {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-health-h-step,
@@ -306,8 +321,10 @@
 }
 
 .vela-health-c-step {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-health-h-detail,
@@ -318,8 +335,10 @@
 }
 
 .vela-health-c-detail {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-health-h-elapsed,
@@ -331,8 +350,10 @@
 
 .vela-health-c-elapsed {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-health-h-actions,
@@ -354,9 +375,10 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.Surface};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -372,7 +394,8 @@
 }
 
 .vela-health-hint {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 </style>

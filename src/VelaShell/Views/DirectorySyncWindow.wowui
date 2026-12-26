@@ -316,7 +316,7 @@
 .vela-sync-label {
   width: 108px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   margin: 0px 6px 0px 0px;
 }
@@ -341,6 +341,7 @@
   padding: 0px 12px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -352,11 +353,12 @@
 
   &.vela-sync-seg-disabled {
     opacity: 0.45;
+    cursor: default;
   }
 }
 
 .vela-sync-seg-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-sync-seg-text-active {
@@ -387,7 +389,7 @@
 }
 
 .vela-sync-col-text {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -409,15 +411,18 @@
 }
 
 .vela-sync-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
   max-width: 520px;
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-sync-rows {
   display: flex;
   flex-direction: column;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .vela-sync-row {
@@ -427,6 +432,7 @@
   min-height: 26px;
   padding: 2px 14px;
   overflow: hidden;
+  flex-shrink: 0;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -439,12 +445,14 @@
   align-items: center;
   min-height: 26px;
   padding: 2px 14px;
+  flex-shrink: 0;
 }
 
 .vela-sync-watch-line {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-sync-w-check {
@@ -466,7 +474,7 @@
 }
 
 .vela-sync-act-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-sync-act-delete {
@@ -483,9 +491,11 @@
 
 .vela-sync-c-path {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sync-w-detail {
@@ -497,9 +507,11 @@
 
 .vela-sync-c-detail {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sync-messages {
@@ -512,18 +524,21 @@
 }
 
 .vela-sync-summary {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-sync-note {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-sync-error {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-sync-footer {
@@ -559,10 +574,12 @@
 }
 
 .vela-sync-status-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   max-width: 440px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sync-btn-accent {
@@ -577,6 +594,7 @@
   border-width: 1px;
   border-color: {token.Accent};
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -584,12 +602,13 @@
 }
 
 .vela-sync-btn-accent-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Accent};
 }
 
 .vela-sync-btn-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 </style>

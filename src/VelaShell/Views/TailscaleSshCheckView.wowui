@@ -98,6 +98,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-ts-header-icon {
@@ -124,6 +125,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -144,6 +146,7 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-ts-target {
@@ -151,24 +154,28 @@
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: normal;
 }
 
 .vela-ts-desc {
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-ts-warn {
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-ts-error {
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-ts-footer {

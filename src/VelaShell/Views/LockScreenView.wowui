@@ -194,12 +194,16 @@
   font-size: {token.TypeLG};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-ls-desc {
   align-self: center;
   font-size: {token.TypeSM};
   color: {token.TextSecondary};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-ls-field {
@@ -217,18 +221,24 @@
   align-self: center;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-ls-warn {
   align-self: center;
   font-size: {token.TypeXS};
   color: {token.Warning};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-ls-error {
   align-self: center;
   font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-ls-busy {

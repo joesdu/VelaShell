@@ -71,13 +71,19 @@
                 <div class="vela-tun-row-head">
                   <div class="vela-tun-row-title-group">
                     <div class="vela-tun-dot" class:vela-tun-dot-online={item.IsActive} />
-                    <text class="vela-tun-item-name">{item.Name}</text>
+                    <ArcTooltip Text={item.Name} Placement={OverlayPlacement.Top}>
+                      <text class="vela-tun-item-name">{item.Name}</text>
+                    </ArcTooltip>
                     <ArcBadge Text={item.TypeBadge} Status={ArcStatus.Info} />
                     @if (item.AutoReconnect) {
-                      <ArcBadge Text={AutoBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                      <ArcTooltip Text={AutoReconnectTip} Placement={OverlayPlacement.Top}>
+                        <ArcBadge Text={AutoBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                      </ArcTooltip>
                     }
                     @if (item.AutoStart) {
-                      <ArcBadge Text={AutoStartBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                      <ArcTooltip Text={AutoStartTip} Placement={OverlayPlacement.Top}>
+                        <ArcBadge Text={AutoStartBadgeText} Status={ArcStatus.Default} Variant={ArcBadgeVariant.Outline} />
+                      </ArcTooltip>
                     }
                   </div>
                   <div class="vela-tun-row-actions">
@@ -90,9 +96,11 @@
                       </button>
                     </ArcTooltip>
                     @if (item.IsBusy) {
-                      <div class="vela-tun-busy-box">
-                        <CircularProgressRing Size={12} StrokeThickness={1.5} IsIndeterminate={true} />
-                      </div>
+                      <ArcTooltip Text={item.BusyText} Placement={OverlayPlacement.Top}>
+                        <div class="vela-tun-busy-box">
+                          <CircularProgressRing Size={12} StrokeThickness={1.5} IsIndeterminate={true} />
+                        </div>
+                      </ArcTooltip>
                     } @else if (item.ShowStopButton) {
                       <ArcTooltip Text={StopTip} Placement={OverlayPlacement.Top}>
                         <button class="vela-tun-icon-btn" tabindex="0" onClick={() => StopTunnel(item.Id)}>
@@ -118,14 +126,18 @@
                 </div>
 
                 <text class="vela-tun-route">{item.DisplayRoute}</text>
-                <text class="vela-tun-desc">{item.EndpointSummary}</text>
+                <ArcTooltip Text={item.EndpointSummary} Placement={OverlayPlacement.Top}>
+                  <text class="vela-tun-desc vela-tun-ellipsis">{item.EndpointSummary}</text>
+                </ArcTooltip>
                 @if (item.HasPermitText) {
                   <text class="vela-tun-desc">{item.PermitText}</text>
                 }
                 <text class="vela-tun-desc">{item.StatusText}</text>
                 <text class="vela-tun-desc">{item.StatsText}</text>
                 @if (item.HasTrafficText) {
-                  <text class="vela-tun-desc">{item.TrafficText}</text>
+                  <ArcTooltip Text={item.TrafficToolTip ?? string.Empty} Placement={OverlayPlacement.Top}>
+                    <text class="vela-tun-desc vela-tun-ellipsis">{item.TrafficText}</text>
+                  </ArcTooltip>
                 }
                 @if (item.HasConnections) {
                   <button class="vela-tun-conn-toggle" tabindex="0" onClick={() => ToggleConnections(item)}>
@@ -139,7 +151,9 @@
                   <div class="vela-tun-conn-list">
                     @for (var conn in GetConnections(item); key: conn.Key) {
                       <div class="vela-tun-conn-item">
-                        <text class="vela-tun-route">{conn.Row.Route}</text>
+                        <ArcTooltip Text={conn.Row.Route} Placement={OverlayPlacement.Top}>
+                          <text class="vela-tun-route vela-tun-ellipsis">{conn.Row.Route}</text>
+                        </ArcTooltip>
                         <text class="vela-tun-desc">{conn.Row.Detail}</text>
                       </div>
                     }
@@ -149,7 +163,7 @@
                   <text class="vela-tun-desc">{item.HiddenConnectionsText}</text>
                 }
                 @if (item.HasError) {
-                  <text class="vela-tun-warn">{item.LastError}</text>
+                  <text class="vela-tun-warn">{$"⚠ {item.LastError}"}</text>
                 }
               </div>
             }
@@ -173,10 +187,12 @@
           </div>
           <div class="vela-tun-field-type">
             <text class="vela-tun-label">{TypeLabel}</text>
-            <VelaSelectInt Options={TunnelTypeOptions}
-                           Value={NewTunnelTypeIndex}
-                           Size={ArcControlSize.Small}
-                           OnChange={HandleTypeChanged} />
+            <ArcTooltip Text={SelectedTunnelTypeTip} Placement={OverlayPlacement.Top}>
+              <VelaSelectInt Options={TunnelTypeOptions}
+                             Value={NewTunnelTypeIndex}
+                             Size={ArcControlSize.Small}
+                             OnChange={HandleTypeChanged} />
+            </ArcTooltip>
           </div>
         </div>
 
@@ -220,10 +236,12 @@
         }
 
         @if (IsUnixSocketOptionVisible) {
-          <ArcCheckbox Checked={NewUseUnixSocket}
-                       Label={UnixSocketOptionText}
-                       Size={ArcControlSize.Small}
-                       OnChange={HandleUseUnixSocketChange} />
+          <ArcTooltip Text={UnixSocketTip} Placement={OverlayPlacement.Top}>
+            <ArcCheckbox Checked={NewUseUnixSocket}
+                         Label={UnixSocketOptionText}
+                         Size={ArcControlSize.Small}
+                         OnChange={HandleUseUnixSocketChange} />
+          </ArcTooltip>
         }
 
         @if (IsUnixSocketFormVisible) {
@@ -263,24 +281,32 @@
         }
 
         <div class="vela-tun-rate-row">
-          <text class="vela-tun-label">{RateLimitLabel}</text>
+          <ArcTooltip Text={RateLimitTip} Placement={OverlayPlacement.Top}>
+            <text class="vela-tun-label">{RateLimitLabel}</text>
+          </ArcTooltip>
           <div class="vela-tun-field-port">
-            <ArcInput Value={RateLimitText}
-                      Placeholder="0"
-                      Size={ArcControlSize.Small}
-                      OnChange={HandleRateLimitChange} />
+            <ArcTooltip Text={RateLimitTip} Placement={OverlayPlacement.Top}>
+              <ArcInput Value={RateLimitText}
+                        Placeholder="0"
+                        Size={ArcControlSize.Small}
+                        OnChange={HandleRateLimitChange} />
+            </ArcTooltip>
           </div>
         </div>
 
-        <ArcCheckbox Checked={NewAutoReconnect}
-                     Label={AutoReconnectLabel}
-                     Size={ArcControlSize.Small}
-                     OnChange={HandleAutoReconnectChange} />
+        <ArcTooltip Text={AutoReconnectTip} Placement={OverlayPlacement.Top}>
+          <ArcCheckbox Checked={NewAutoReconnect}
+                       Label={AutoReconnectLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleAutoReconnectChange} />
+        </ArcTooltip>
 
-        <ArcCheckbox Checked={NewAutoStart}
-                     Label={AutoStartLabel}
-                     Size={ArcControlSize.Small}
-                     OnChange={HandleAutoStartChange} />
+        <ArcTooltip Text={AutoStartTip} Placement={OverlayPlacement.Top}>
+          <ArcCheckbox Checked={NewAutoStart}
+                       Label={AutoStartLabel}
+                       Size={ArcControlSize.Small}
+                       OnChange={HandleAutoStartChange} />
+        </ArcTooltip>
 
         @if (!string.IsNullOrEmpty(ErrorMessage)) {
           <text class="vela-tun-error">{ErrorMessage}</text>
@@ -324,6 +350,7 @@
   padding: 0px 14px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  cursor: move;
 }
 
 .vela-tun-title-group {
@@ -354,13 +381,15 @@
   height: 24px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &:disabled {
     opacity: 0.4;
+    cursor: default;
   }
 }
 
@@ -403,15 +432,17 @@
 .vela-tun-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-tun-row {
   display: flex;
   flex-direction: column;
-  padding: 10px 14px;
-  gap: 4px;
+  padding: 12px 22px 12px 14px;
+  gap: 5px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 }
 
 .vela-tun-row-head {
@@ -443,22 +474,36 @@
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vela-tun-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-tun-route {
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-tun-desc {
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-tun-warn {
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-tun-error {
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-tun-conn-toggle {
@@ -468,6 +513,7 @@
   align-self: flex-start;
   gap: 4px;
   background: transparent;
+  cursor: pointer;
 }
 
 .vela-tun-conn-list {

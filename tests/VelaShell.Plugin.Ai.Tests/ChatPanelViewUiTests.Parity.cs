@@ -105,14 +105,14 @@ public sealed partial class ChatPanelViewUiTests
         ComputedStyle busy = StyleResolver.GetComputedStyle(host.Arena, wrap);
         Assert.AreEqual(idle.BorderColorRgba, busy.BorderColorRgba,
             "Streaming must not add a second composer border under the flow light.");
-        Assert.IsTrue(host.Session.Pipeline.HasActiveAnimations, "Busy composer must start one flow-light animation.");
-        Assert.AreEqual(1, host.Session.Pipeline.Animations.ActiveKeyframeCount);
+        Assert.IsTrue(host.Session.Pipeline.HasActiveAnimations, "Busy composer must start the perimeter flow-light animations.");
+        Assert.AreEqual(8, host.Session.Pipeline.Animations.ActiveKeyframeCount,
+            "Dual point-symmetric comets around all 4 edges must run 8 compositor keyframe tracks.");
 
-        NodeId flow = Nodes(host.Arena, panel.RootNode).Single(id =>
-            host.Session.Pipeline.GetNodeBackgroundGradient(id) is not null
-            && StyleResolver.GetComputedStyle(host.Arena, id).Width == StreamingFlowLight.LightWidth);
-        ComputedStyle flowStyle = StyleResolver.GetComputedStyle(host.Arena, flow);
-        Assert.AreEqual(1f, flowStyle.Opacity, 0.01f);
+        List<NodeId> comets = [.. Nodes(host.Arena, panel.RootNode).Where(id =>
+            host.Session.Pipeline.GetNodeBackgroundGradient(id) is not null)];
+        Assert.HasCount(8, comets, "All 8 perimeter comet segments (2 comets x 4 edges) must bind cached gradients.");
+        Assert.IsTrue(comets.All(id => MathF.Abs(StyleResolver.GetComputedStyle(host.Arena, id).Opacity - 1f) < 0.01f));
 
         ComputedStyle focusedSend = StyleResolver.GetComputedStyle(host.Arena, send);
         Assert.AreEqual(keyboardFocusBorder, focusedSend.BorderColorRgba,

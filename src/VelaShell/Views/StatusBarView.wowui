@@ -59,8 +59,8 @@
       <div class="vela-sb-right">
         @if (HasBackgroundActivity) {
           <ArcPopover Placement={OverlayPlacement.Top}
-                      Title={BackgroundTasksTitle}
-                      Content={BackgroundActivitiesSummary}>
+                      PopupWidth={276f}
+                      PopupHeight={BackgroundPopoverHeightPx}>
             <ArcTooltip Text={BackgroundTooltip} Placement={OverlayPlacement.Left}>
               <button class="vela-sb-btn" tabindex="0">
                 <CircularProgressRing Size={13}
@@ -70,6 +70,29 @@
                 <CapCenteredTextBlock Text={BackgroundSummary} FontFamily={MonoFont} FontSize={StatusSize} Foreground={SecondaryColor} />
               </button>
             </ArcTooltip>
+            <div slot="content" class="vela-sb-bg-popover">
+              <text class="vela-sb-bg-title" style:font-family={UiFont} style:font-size={StatusSize}>{BackgroundTasksTitle}</text>
+              <div class="vela-sb-bg-sep" />
+              <div class="vela-sb-bg-list">
+                @for (var item in BackgroundActivityRows; key: item.Key) {
+                  <div class="vela-sb-bg-row">
+                    <CircularProgressRing Size={12}
+                                          StrokeThickness={1.5}
+                                          IsIndeterminate={!item.Item.HasProgress}
+                                          Value={item.Item.Fraction} />
+                    <div class="vela-sb-bg-info">
+                      <text class="vela-sb-bg-item-title" style:font-family={UiFont} style:font-size={BodySize}>{item.Item.Title}</text>
+                      @if (item.Item.HasDetail) {
+                        <text class="vela-sb-bg-item-detail" style:font-family={MonoFont} style:font-size={StatusSize}>{item.Item.Detail}</text>
+                      }
+                    </div>
+                    @if (item.Item.HasProgress) {
+                      <text class="vela-sb-bg-item-pct" style:font-family={MonoFont} style:font-size={StatusSize}>{item.Item.Progress}</text>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
           </ArcPopover>
           <div class="vela-sb-divider" />
         }
@@ -157,7 +180,65 @@
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 4px;
+}
+
+.vela-sb-bg-popover {
+  display: flex;
+  flex-direction: column;
+  min-width: 248px;
+  gap: 8px;
+}
+
+.vela-sb-bg-title {
+  font-weight: {token.WeightSemibold};
+  letter-spacing: 1px;
+  color: {token.TextMuted};
+}
+
+.vela-sb-bg-sep {
+  height: 1px;
+  background: {token.Border};
+}
+
+.vela-sb-bg-list {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+}
+
+.vela-sb-bg-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.vela-sb-bg-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 1px;
+}
+
+.vela-sb-bg-item-title {
+  color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vela-sb-bg-item-detail {
+  color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vela-sb-bg-item-pct {
+  color: {token.Accent};
+  flex-shrink: 0;
 }
 
 .vela-sb-btn {
@@ -176,8 +257,9 @@
   }
 
   &:disabled {
-    background: {token.BorderStrong};
+    background: transparent;
     opacity: 0.55;
+    cursor: default;
   }
 }
 </style>

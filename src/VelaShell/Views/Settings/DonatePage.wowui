@@ -28,25 +28,17 @@
 
       <div class="dn-qr-grid">
         <div class="dn-qr-card">
-          <ArcQrCode Value={AfdianLink} SizePx={172f} Bordered={true} />
+          <div class="dn-qr-img-wrap">
+            <img src={AlipayImageUri} fit="contain" class="dn-qr-img" style:height={AlipayImageHeight} />
+          </div>
           <text class="dn-qr-label">{AlipayLabel}</text>
-          <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
-            <ArcButton Text={AfdianLink}
-                       Variant={ArcButtonVariant.Link}
-                       Size={ArcControlSize.Small}
-                       OnClick={HandleOpenAfdianLink} />
-          </ArcTooltip>
         </div>
 
         <div class="dn-qr-card">
-          <ArcQrCode Value={AfdianLink} SizePx={172f} Bordered={true} />
+          <div class="dn-qr-img-wrap">
+            <img src={WeChatImageUri} fit="contain" class="dn-qr-img" style:height={WeChatImageHeight} />
+          </div>
           <text class="dn-qr-label">{WeChatPayLabel}</text>
-          <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
-            <ArcButton Text={AfdianLink}
-                       Variant={ArcButtonVariant.Link}
-                       Size={ArcControlSize.Small}
-                       OnClick={HandleOpenAfdianLink} />
-          </ArcTooltip>
         </div>
       </div>
 
@@ -57,16 +49,15 @@
 
       <div class="dn-wise-card">
         <div class="dn-wise-qr">
-          <ArcQrCode Value={WiseLink} SizePx={164f} Bordered={true} />
+          <img src={WiseImageUri} fit="contain" class="dn-wise-img" style:height={WiseImageHeight} />
           <text class="dn-qr-label">Wise</text>
         </div>
         <div class="dn-wise-info">
           <text class="dn-wise-hint">{WiseHint}</text>
           <ArcTooltip Text={OpenInBrowserTip} Placement={OverlayPlacement.Top}>
-            <ArcButton Text={WiseLink}
-                       Variant={ArcButtonVariant.Link}
-                       Size={ArcControlSize.Small}
-                       OnClick={HandleOpenWiseLink} />
+            <button class="dn-link-btn" tabindex="0" onClick={HandleOpenWiseLink}>
+              <text class="dn-link-text">{WiseLink}</text>
+            </button>
           </ArcTooltip>
           <ArcButton Text={CopyWiseButtonText}
                      Icon={IsWiseCopied ? ArcIconName.Check : ArcIconName.Copy}
@@ -105,6 +96,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -117,6 +109,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -130,6 +123,7 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .dn-contribute-card {
@@ -153,6 +147,7 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .dn-qr-grid {
@@ -165,13 +160,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   flex-grow: 1;
-  padding: 16px 12px;
+  flex-basis: 0px;
+  padding: 12px;
   gap: 10px;
   border-radius: {token.RadiusPanel};
   border-width: 1px;
   border-color: {token.Border};
   background: {token.Surface};
+}
+
+.dn-qr-img-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex-grow: 1;
+}
+
+.dn-qr-img {
+  width: 220px;
+  border-radius: 4px;
 }
 
 .dn-qr-label {
@@ -184,8 +194,8 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 16px;
-  gap: 18px;
+  padding: 12px;
+  gap: 16px;
   border-radius: {token.RadiusPanel};
   border-width: 1px;
   border-color: {token.Border};
@@ -198,6 +208,11 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.dn-wise-img {
+  width: 180px;
+  border-radius: 4px;
 }
 
 .dn-wise-info {
@@ -213,5 +228,22 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
+}
+
+.dn-link-btn {
+  display: flex;
+  padding: 0px;
+  border-width: 0px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dn-link-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+  text-decoration: underline;
+  white-space: normal;
 }
 </style>

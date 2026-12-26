@@ -46,7 +46,9 @@
               <button class="sn-group-toggle" tabindex="0" onClick={() => ToggleGroup(group.Group)}>
                 <ArcIcon Name={group.IsExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={13f} />
                 <text class="sn-group-name">{group.Name}</text>
-                <ArcBadge Text={group.CountText} Status={ArcStatus.Default} />
+                <div class="sn-count-pill">
+                  <text class="sn-count-text">{group.CountText}</text>
+                </div>
               </button>
               @if (!group.IsDefault) {
                 <div class="sn-row-actions">
@@ -77,16 +79,20 @@
                       <text class="sn-cmd-text">{row.CommandText}</text>
                     </div>
                     <div class="sn-row-actions">
-                      <ArcButton Icon={ArcIconName.ArrowUp}
-                                 Variant={ArcButtonVariant.Ghost}
-                                 Size={ArcControlSize.Small}
-                                 Disabled={!row.CanMoveUp}
-                                 OnClick={() => HandleMoveCommand(group.Group, row.Command, -1)} />
-                      <ArcButton Icon={ArcIconName.ArrowDown}
-                                 Variant={ArcButtonVariant.Ghost}
-                                 Size={ArcControlSize.Small}
-                                 Disabled={!row.CanMoveDown}
-                                 OnClick={() => HandleMoveCommand(group.Group, row.Command, 1)} />
+                      <ArcTooltip Text={DragToReorderTip} Placement={OverlayPlacement.Top}>
+                        <ArcButton Icon={ArcIconName.ArrowUp}
+                                   Variant={ArcButtonVariant.Ghost}
+                                   Size={ArcControlSize.Small}
+                                   Disabled={!row.CanMoveUp}
+                                   OnClick={() => HandleMoveCommand(group.Group, row.Command, -1)} />
+                      </ArcTooltip>
+                      <ArcTooltip Text={DragToReorderTip} Placement={OverlayPlacement.Top}>
+                        <ArcButton Icon={ArcIconName.ArrowDown}
+                                   Variant={ArcButtonVariant.Ghost}
+                                   Size={ArcControlSize.Small}
+                                   Disabled={!row.CanMoveDown}
+                                   OnClick={() => HandleMoveCommand(group.Group, row.Command, 1)} />
+                      </ArcTooltip>
                       @if (row.IsBuiltInOverride) {
                         <ArcTooltip Text={RestoreDefaultsTip} Placement={OverlayPlacement.Top}>
                           <ArcButton Icon={ArcIconName.RotateCcw}
@@ -102,10 +108,9 @@
                                    OnClick={() => HandleEditSnippet(row.Command)} />
                       </ArcTooltip>
                       <ArcTooltip Text={DeleteTip} Placement={OverlayPlacement.Top}>
-                        <ArcButton Icon={ArcIconName.Trash2}
-                                   Variant={ArcButtonVariant.Ghost}
-                                   Size={ArcControlSize.Small}
-                                   OnClick={() => HandleDeleteSnippet(row.Command)} />
+                        <button class="sn-delete-btn" tabindex="0" onClick={() => HandleDeleteSnippet(row.Command)}>
+                          <ArcIcon Name={ArcIconName.Trash2} Size={13f} />
+                        </button>
                       </ArcTooltip>
                     </div>
                   </div>
@@ -224,12 +229,14 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .sn-intro {
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .set-row {
@@ -248,6 +255,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -258,6 +269,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -296,9 +308,21 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  background: {token.Surface};
+  background: {token.SurfaceMuted};
   padding: 4px 8px;
   gap: 8px;
+}
+
+.sn-count-pill {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: {token.Surface};
+  flex-shrink: 0;
+}
+
+.sn-count-text {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
 }
 
 .sn-group-toggle {
@@ -309,8 +333,14 @@
   gap: 8px;
   padding: 4px;
   border-width: 0px;
+  border-radius: {token.RadiusSM};
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
 }
 
 .sn-group-name {
@@ -336,7 +366,7 @@
   border-color: {token.Border};
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -352,11 +382,16 @@
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sn-cmd-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.Accent};
+  white-space: normal;
 }
 
 .sn-row-actions {
@@ -365,6 +400,23 @@
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+}
+
+.sn-delete-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-width: 0px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.Danger};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
 }
 
 .sn-form {

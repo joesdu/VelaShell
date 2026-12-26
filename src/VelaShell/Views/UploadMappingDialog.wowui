@@ -6,6 +6,7 @@
 @using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -16,9 +17,11 @@
         <div class="vela-um-header-drag" onPointerDown={BeginHeaderDrag}>
           <text class="vela-um-title">{Loc("Sftp_UploadMappingBindTitle")}</text>
         </div>
-        <button class="vela-um-close" tabindex="-1" onClick={HandleCancel}>
-          <LucideIcon IconKey="Icon.x" Size={13d} />
-        </button>
+        <ArcTooltip Text={Loc("Cancel")} Placement={OverlayPlacement.Bottom}>
+          <button class="vela-um-close" tabindex="-1" onClick={HandleCancel}>
+            <LucideIcon IconKey="Icon.x" Size={13d} />
+          </button>
+        </ArcTooltip>
       </div>
 
       <div class="vela-um-panes">
@@ -27,6 +30,7 @@
           <div class="vela-um-path-row">
             <div class="vela-um-path-input">
               <ArcInput Value={RemoteInputPath}
+                        AriaLabel={Loc("Sftp_UploadMappingPath")}
                         Disabled={!CanBrowse}
                         Size={ArcControlSize.Small}
                         OnChange={HandleRemoteInputChange}
@@ -71,7 +75,9 @@
               </div>
             </scroll-view>
           </div>
-          <text class="vela-um-selected">{RemoteSelectedPath}</text>
+          <ArcTooltip Text={RemoteSelectedPath} Placement={OverlayPlacement.Top}>
+            <text class="vela-um-selected">{RemoteSelectedPath}</text>
+          </ArcTooltip>
           @if (!string.IsNullOrEmpty(RemoteError)) {
             <text class="vela-um-error">{RemoteError}</text>
           }
@@ -82,6 +88,7 @@
           <div class="vela-um-path-row">
             <div class="vela-um-path-input">
               <ArcInput Value={LocalInputPath}
+                        AriaLabel={Loc("Sftp_UploadMappingPath")}
                         Disabled={!CanBrowse}
                         Size={ArcControlSize.Small}
                         OnChange={HandleLocalInputChange}
@@ -126,7 +133,9 @@
               </div>
             </scroll-view>
           </div>
-          <text class="vela-um-selected">{LocalSelectedPath}</text>
+          <ArcTooltip Text={LocalSelectedPath} Placement={OverlayPlacement.Top}>
+            <text class="vela-um-selected">{LocalSelectedPath}</text>
+          </ArcTooltip>
           @if (!string.IsNullOrEmpty(LocalError)) {
             <text class="vela-um-error">{LocalError}</text>
           }
@@ -180,6 +189,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-um-title {
@@ -198,6 +208,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -275,6 +286,7 @@
   flex-direction: column;
   padding: 4px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-um-row {
@@ -285,6 +297,8 @@
   padding: 4px 8px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -305,17 +319,24 @@
 .vela-um-row-name {
   font-size: {token.TypeSM};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-um-selected {
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-um-error {
   font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-um-footer {

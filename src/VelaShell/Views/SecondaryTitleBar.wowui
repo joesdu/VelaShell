@@ -3,7 +3,9 @@
 @stylekey "SecondaryTitleBar"
 @using System;
 @using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Platform.Abstractions;
 @using WowUI.Style;
@@ -71,9 +73,11 @@
             </button>
           }
           @if (ShowClose) {
-            <button class="vela-stb-caption vela-stb-caption-close" tabindex="-1" onClick={CloseClick}>
-              <LucideIcon IconKey="Icon.x" Size={13d} Foreground={TertiaryColor} />
-            </button>
+            <ArcTooltip Text={LocalizedStrings.Instance["Close"]} Placement={OverlayPlacement.Bottom}>
+              <button class="vela-stb-caption vela-stb-caption-close" tabindex="-1" onClick={CloseClick}>
+                <LucideIcon IconKey="Icon.x" Size={13d} />
+              </button>
+            </ArcTooltip>
           }
         </div>
       }
@@ -110,21 +114,28 @@
 }
 
 .vela-stb-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-stb-subtitle {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-stb-drag-spacer {
   flex-grow: 1;
   height: 100%;
   min-width: 12px;
+  cursor: move;
 }
 
 .vela-stb-actions {
@@ -147,13 +158,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  width: 27px;
   height: 27px;
   background: transparent;
+  color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover,
   &.vela-stb-nc-hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 }
 

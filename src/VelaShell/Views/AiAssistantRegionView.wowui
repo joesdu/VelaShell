@@ -148,6 +148,9 @@
 .vela-ai-title {
   font-size: {token.TypeSM};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-ai-actions {
@@ -166,6 +169,7 @@
   height: 24px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover,
   &.vela-ai-btn-pinned {
@@ -201,6 +205,7 @@
   height: 24px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.SurfaceRaised};

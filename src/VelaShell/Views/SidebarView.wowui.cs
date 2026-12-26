@@ -9,6 +9,7 @@ using VelaShell.Localization;
 using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using WowUI.ArcDesign;
+using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -116,7 +117,9 @@ public partial class SidebarView
 
     private void EndResize(RoutedEvent e) => MountedArena?.ReleasePointerCapture(e.CurrentTarget, e.PointerId);
 
+    internal OverlayPlacement RailTooltipPlacement => RailOnRight ? OverlayPlacement.Left : OverlayPlacement.Right;
     internal static string ExplorerTitle => LocalizedStrings.Instance["Sidebar_Explorer"];
+    internal static string ToggleSectionTip => LocalizedStrings.Instance["Sidebar_ToggleSection"];
     internal static string SessionsTip => LocalizedStrings.Instance["Sessions"];
     internal static string MoreTip => LocalizedStrings.Instance["Sidebar_More"];
     internal static string ToggleSidebarTip => LocalizedStrings.Instance["Cmd_ToggleSidebar"];

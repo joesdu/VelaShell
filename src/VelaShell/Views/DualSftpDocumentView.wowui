@@ -99,12 +99,21 @@
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  height: 24px;
+  padding: 0px 8px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
+    border-color: {token.TextMuted};
+  }
+
+  &:hover .vela-dualsftp-btn-text {
+    color: {token.Foreground};
   }
 }
 
@@ -116,7 +125,9 @@
 
 .vela-dualsftp-summary {
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-dualsftp-split {

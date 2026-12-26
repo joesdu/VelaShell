@@ -6,6 +6,7 @@
 @using VelaShell.Services;
 @using VelaShell.ViewModels;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -36,11 +37,13 @@
             <div class="vela-lp-sidebar-title-row">
               <text class="vela-lp-sidebar-title">{Loc("Sftp_UploadMappings")}</text>
               @if (CanAddMapping) {
-                <ArcButton Text="+"
-                           Variant={ArcButtonVariant.Outline}
-                           Size={ArcControlSize.Small}
-                           Disabled={IsRestoring}
-                           OnClick={HandleAddMapping} />
+                <ArcTooltip Text={Loc("Sftp_UploadMappingAdd")} Placement={OverlayPlacement.Top}>
+                  <ArcButton Text="+"
+                             Variant={ArcButtonVariant.Outline}
+                             Size={ArcControlSize.Small}
+                             Disabled={IsRestoring}
+                             OnClick={HandleAddMapping} />
+                </ArcTooltip>
               }
             </div>
             @if (!string.IsNullOrEmpty(UploadTargetText)) {
@@ -60,8 +63,12 @@
                       @if (mapping.IsCurrent) {
                         <text class="vela-lp-mapping-badge">{Loc("Sftp_UploadMappingCurrent")}</text>
                       }
-                      <text class="vela-lp-mapping-remote">{mapping.RemotePath}</text>
-                      <text class="vela-lp-mapping-local">{mapping.LocalPath}</text>
+                      <ArcTooltip Text={Loc("Sftp_UploadMappingTipRemote")} Placement={OverlayPlacement.Right}>
+                        <text class="vela-lp-mapping-remote">{mapping.RemotePath}</text>
+                      </ArcTooltip>
+                      <ArcTooltip Text={Loc("Sftp_UploadMappingTipLocal")} Placement={OverlayPlacement.Right}>
+                        <text class="vela-lp-mapping-local">{mapping.LocalPath}</text>
+                      </ArcTooltip>
                     </button>
                     @if (CanManageMappings) {
                       <ArcButton Text={Loc("Sftp_UploadMappingDelete")}
@@ -79,11 +86,13 @@
 
         <div class="vela-lp-browser">
           <div class="vela-lp-nav-bar">
-            <ArcButton Variant={ArcButtonVariant.Outline}
-                       Size={ArcControlSize.Small}
-                       Icon={ArcIconName.ArrowUp}
-                       Disabled={IsRestoring}
-                       OnClick={HandleGoUp} />
+            <ArcTooltip Text={Loc("GoUp")} Placement={OverlayPlacement.Bottom}>
+              <ArcButton Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Icon={ArcIconName.ArrowUp}
+                         Disabled={IsRestoring}
+                         OnClick={HandleGoUp} />
+            </ArcTooltip>
             <div class="vela-lp-path-input">
               <ArcInput ref={_pathInput}
                         Value={PathInputText}
@@ -97,11 +106,13 @@
                        Size={ArcControlSize.Small}
                        Disabled={IsRestoring}
                        OnClick={HandleChooseDirectory} />
-            <ArcButton Variant={ArcButtonVariant.Outline}
-                       Size={ArcControlSize.Small}
-                       Icon={ArcIconName.RefreshCw}
-                       Disabled={IsRestoring}
-                       OnClick={HandleRefresh} />
+            <ArcTooltip Text={Loc("Refresh")} Placement={OverlayPlacement.Bottom}>
+              <ArcButton Variant={ArcButtonVariant.Outline}
+                         Size={ArcControlSize.Small}
+                         Icon={ArcIconName.RefreshCw}
+                         Disabled={IsRestoring}
+                         OnClick={HandleRefresh} />
+            </ArcTooltip>
           </div>
 
           @if (IsIconsView) {
@@ -241,6 +252,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-lp-header-icon {
@@ -274,6 +286,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -328,12 +341,14 @@
 .vela-lp-hint {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-lp-mapping-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .vela-lp-mapping-card {
@@ -345,6 +360,7 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: {token.RadiusControl};
+  flex-shrink: 0;
 }
 
 .vela-lp-mapping-current {
@@ -358,6 +374,7 @@
   gap: 2px;
   background: transparent;
   align-items: flex-start;
+  cursor: pointer;
 }
 
 .vela-lp-mapping-badge {
@@ -466,6 +483,7 @@
 .vela-lp-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-lp-row {
@@ -477,6 +495,8 @@
   gap: 8px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -511,6 +531,9 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-lp-row-size {
@@ -535,6 +558,7 @@
   flex-wrap: wrap;
   padding: 6px 8px;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .vela-lp-tile {
@@ -548,6 +572,7 @@
   border-radius: {token.RadiusControl};
   border-width: 1px;
   border-color: {token.Border};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -569,6 +594,8 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-lp-footer {

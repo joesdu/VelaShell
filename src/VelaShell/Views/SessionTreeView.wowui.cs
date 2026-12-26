@@ -561,6 +561,13 @@ public partial class SessionTreeView
         {
             items.Add(new ArcMenuItem("s-tunnel", LocalizedStrings.Instance["Tree_PortForwarding"], ArcIconName.ArrowUpDown, OnSelect: () => Execute(vm.PortForwardCommand, null)));
         }
+        List<ArcMenuItem> moveTargets = BuildMoveToGroupChildren(vm, vm.MoveToGroupCommand, "s-move");
+        items.Add(ArcMenuItem.Submenu(
+            "s-move-group",
+            LocalizedStrings.Instance["MoveToGroup"],
+            moveTargets,
+            icon: ArcIconName.FolderOpen,
+            disabled: moveTargets.Count == 0));
         items.Add(new ArcMenuItem("s-diag", LocalizedStrings.Instance["Tree_Diagnostics"], ArcIconName.Activity, OnSelect: () => Execute(vm.DiagnoseCommand, null)));
         items.Add(ArcMenuItem.Separator("s-sep3"));
         items.Add(new ArcMenuItem("s-disc", LocalizedStrings.Instance["Disconnect"], ArcIconName.Unlink, Danger: true, OnSelect: () => Execute(vm.DisconnectCommand, null)));
@@ -586,11 +593,39 @@ public partial class SessionTreeView
             items.Add(new ArcMenuItem("m-dual-no", LocalizedStrings.Instance["Tree_OpenDualSftpUnsupported"], Disabled: true));
         }
         items.Add(ArcMenuItem.Separator("m-sep1"));
+        List<ArcMenuItem> moveTargets = BuildMoveToGroupChildren(vm, vm.MoveSelectionToGroupCommand, "m-move");
+        items.Add(ArcMenuItem.Submenu(
+            "m-move-group",
+            LocalizedStrings.Instance["MoveToGroup"],
+            moveTargets,
+            icon: ArcIconName.FolderOpen,
+            disabled: moveTargets.Count == 0));
         items.Add(new ArcMenuItem("m-batch", LocalizedStrings.Instance["Tree_BatchEdit"], ArcIconName.SlidersHorizontal, OnSelect: () => Execute(vm.BatchEditCommand, null)));
         items.Add(new ArcMenuItem("m-export", LocalizedStrings.Instance["Tree_ExportSelected"], ArcIconName.Download, OnSelect: () => Execute(vm.ExportSelectedCommand, null)));
         items.Add(ArcMenuItem.Separator("m-sep2"));
         items.Add(new ArcMenuItem("m-del", vm.DeleteSelectedText, ArcIconName.Trash2, Danger: true, OnSelect: () => Execute(vm.DeleteSelectedCommand, null)));
         return items;
+    }
+
+    private static List<ArcMenuItem> BuildMoveToGroupChildren(
+        SessionTreeViewModel vm,
+        ICommand? moveCommand,
+        string keyPrefix)
+    {
+        if (vm.GroupNodes is not { Count: > 0 } groups)
+        {
+            return [];
+        }
+        var children = new List<ArcMenuItem>(groups.Count);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            SessionTreeNodeViewModel target = groups[i];
+            children.Add(new ArcMenuItem(
+                $"{keyPrefix}-{target.Id:N}-{i}",
+                target.Name,
+                OnSelect: () => Execute(moveCommand, target)));
+        }
+        return children;
     }
 
     private static void RenameGroup(SessionTreeViewModel vm, SessionTreeNodeViewModel group) => FireAndForget.Run(async () =>

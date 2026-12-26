@@ -93,6 +93,9 @@ public partial class AppearanceSettingsPage
     private static string Ansi16Desc => L("SetAppear_Ansi16Desc");
     private static string AnsiNormalLabel => L("SetAppear_AnsiNormal");
     private static string AnsiBrightLabel => L("SetAppear_AnsiBright");
+    private static string SchemeColorsTitle => L("ColorPicker_SchemeColors");
+
+    private WowUI.Controls.PortalOverlayManager? ActiveOverlays => OwnerSession?.Context.Overlays;
 
     private int ThemeIndex { get { TrackRevision(); return ViewModel?.ThemeIndex ?? 0; } }
     private IReadOnlyList<ArcSelectOption<int>> ThemeOptions
@@ -125,17 +128,6 @@ public partial class AppearanceSettingsPage
                 rows[i] = new SwatchRow(i, hex, color, string.Equals(current, hex, StringComparison.OrdinalIgnoreCase));
             }
             return rows;
-        }
-    }
-
-    private static IReadOnlyList<ColorRgba> AccentPresetColors => ConnectionAccent.PaletteColors();
-
-    private ColorRgba AccentPickerColor
-    {
-        get
-        {
-            TrackRevision();
-            return ParseColorOrFallback(ViewModel?.AccentColor, VelaUiHost.ThemeState.Tokens.Peek().Accent);
         }
     }
 
@@ -210,43 +202,19 @@ public partial class AppearanceSettingsPage
         }
     }
 
-    private IReadOnlyList<ColorRgba> TerminalSchemeSwatchColors
+    private IReadOnlyList<string> TerminalSchemeSwatches
     {
         get
         {
             TrackRevision();
-            IReadOnlyList<string> hexes = ViewModel?.TerminalSchemeSwatches ?? [];
-            var colors = new List<ColorRgba>(hexes.Count);
-            for (int i = 0; i < hexes.Count; i++)
-            {
-                if (ColorHex.TryParseHex(hexes[i], out ColorRgba parsed))
-                {
-                    colors.Add(parsed);
-                }
-            }
-            return colors;
+            return ViewModel?.TerminalSchemeSwatches ?? [];
         }
     }
 
-    private ColorRgba TerminalForegroundColor
-    {
-        get { TrackRevision(); return ParseColorOrFallback(ViewModel?.Appearance.TerminalForeground, VelaUiHost.ThemeState.Tokens.Peek().TextPrimary); }
-    }
-
-    private ColorRgba TerminalBackgroundColor
-    {
-        get { TrackRevision(); return ParseColorOrFallback(ViewModel?.Appearance.TerminalBackground, VelaUiHost.ThemeState.Tokens.Peek().BgTerminal); }
-    }
-
-    private ColorRgba CursorColorValue
-    {
-        get { TrackRevision(); return ParseColorOrFallback(ViewModel?.Appearance.CursorColor, VelaUiHost.ThemeState.Tokens.Peek().Accent); }
-    }
-
-    private ColorRgba SelectionColorValue
-    {
-        get { TrackRevision(); return ParseColorOrFallback(ViewModel?.Appearance.SelectionColor, VelaUiHost.ThemeState.Tokens.Peek().AccentDim); }
-    }
+    private string TerminalForegroundHex { get { TrackRevision(); return ViewModel?.Appearance.TerminalForeground ?? string.Empty; } }
+    private string TerminalBackgroundHex { get { TrackRevision(); return ViewModel?.Appearance.TerminalBackground ?? string.Empty; } }
+    private string CursorColorHex { get { TrackRevision(); return ViewModel?.Appearance.CursorColor ?? string.Empty; } }
+    private string SelectionColorHex { get { TrackRevision(); return ViewModel?.Appearance.SelectionColor ?? string.Empty; } }
 
     internal IReadOnlyList<SwatchRow> AnsiNormalSwatches => BuildAnsiSwatches(ViewModel?.Appearance.AnsiNormal?.ToArray());
     internal IReadOnlyList<SwatchRow> AnsiBrightSwatches => BuildAnsiSwatches(ViewModel?.Appearance.AnsiBright?.ToArray());
@@ -271,7 +239,7 @@ public partial class AppearanceSettingsPage
     private void OnThemeIndexChanged(int value) { if (ViewModel is { } vm) vm.ThemeIndex = value; }
     private void HandleAccentFollowTheme() => ExecuteCommand(ViewModel?.SetAccentCommand, string.Empty);
     private void SelectAccentSwatch(string hex) => ExecuteCommand(ViewModel?.SetAccentCommand, hex);
-    private void OnAccentPickerChanged(ColorRgba color) { if (ViewModel is { } vm) vm.AccentColor = ColorHex.ToHex(color); }
+    private void OnAccentColorTextChanged(string? hex) { if (ViewModel is { } vm) vm.AccentColor = hex ?? string.Empty; }
     private void OnBackgroundImageOpacityChanged(double value) { if (ViewModel is { } vm) vm.Appearance.BackgroundImageOpacity = (int)Math.Round(value); }
     private void OnContentBackgroundOpacityChanged(double value) { if (ViewModel is { } vm) vm.Appearance.ContentBackgroundOpacity = (int)Math.Round(value); }
     private void OnHardwareAccelerationChanged(bool value) { if (ViewModel is { } vm) vm.Appearance.HardwareAcceleration = value; }
@@ -284,10 +252,10 @@ public partial class AppearanceSettingsPage
     private void OnWindowStateChanged(int value) { if (ViewModel is { } vm) vm.WindowStateIndex = value; }
     private void OnSplashStyleChanged(int value) { if (ViewModel is { } vm) vm.SplashStyleIndex = value; }
     private void OnColorSchemeChanged(int value) { if (ViewModel is { } vm) vm.ColorSchemeIndex = value; }
-    private void OnTerminalForegroundChanged(ColorRgba color) { if (ViewModel is { } vm) vm.Appearance.TerminalForeground = ColorHex.ToHex(color); }
-    private void OnTerminalBackgroundChanged(ColorRgba color) { if (ViewModel is { } vm) vm.Appearance.TerminalBackground = ColorHex.ToHex(color); }
-    private void OnCursorColorChanged(ColorRgba color) { if (ViewModel is { } vm) vm.Appearance.CursorColor = ColorHex.ToHex(color); }
-    private void OnSelectionColorChanged(ColorRgba color) { if (ViewModel is { } vm) vm.Appearance.SelectionColor = ColorHex.ToHex(color); }
+    private void OnTerminalForegroundHexChanged(string? hex) { if (ViewModel is { } vm && !string.IsNullOrWhiteSpace(hex)) vm.Appearance.TerminalForeground = hex; }
+    private void OnTerminalBackgroundHexChanged(string? hex) { if (ViewModel is { } vm && !string.IsNullOrWhiteSpace(hex)) vm.Appearance.TerminalBackground = hex; }
+    private void OnCursorColorHexChanged(string? hex) { if (ViewModel is { } vm && !string.IsNullOrWhiteSpace(hex)) vm.Appearance.CursorColor = hex; }
+    private void OnSelectionColorHexChanged(string? hex) { if (ViewModel is { } vm && !string.IsNullOrWhiteSpace(hex)) vm.Appearance.SelectionColor = hex; }
 
     /// <summary>“浏览…”：选一张本地图片作为应用背景；写入 Appearance.BackgroundImagePath（触发即时预览与保存）。</summary>
     private void HandlePickBackgroundImage() => FireAndForget.Run(async () =>

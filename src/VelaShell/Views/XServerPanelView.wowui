@@ -45,29 +45,39 @@
               <div class="vela-xs-row">
                 <div class="vela-xs-row-top">
                   <div class="vela-xs-row-left">
-                    <text class="vela-xs-name"
-                          style:font-size={VelaUiHost.ThemeState.FontSize11}>{entry.Client.Name}</text>
+                    <ArcTooltip Text={entry.Client.Name} Placement={OverlayPlacement.Top}>
+                      <text class="vela-xs-name"
+                            style:font-size={VelaUiHost.ThemeState.FontSize11}>{entry.Client.Name}</text>
+                    </ArcTooltip>
                     @if (entry.Client.HoldsServerGrab) {
-                      <ArcBadge Text={GrabbingText} Status={ArcStatus.Warning} Variant={ArcBadgeVariant.Solid} />
+                      <ArcTooltip Text={GrabbingTip} Placement={OverlayPlacement.Top}>
+                        <ArcBadge Text={GrabbingText} Status={ArcStatus.Warning} Variant={ArcBadgeVariant.Solid} />
+                      </ArcTooltip>
                     }
-                    <ArcBadge Text={entry.Client.Source} Status={ArcStatus.Info} />
+                    <ArcTooltip Text={entry.Client.Source} Placement={OverlayPlacement.Top}>
+                      <ArcBadge Text={entry.Client.Source} Status={ArcStatus.Info} />
+                    </ArcTooltip>
                   </div>
                   <ArcTooltip Text={DisconnectTip} Placement={OverlayPlacement.Left}>
-                    <button class="vela-xs-icon-btn" tabindex="0" onClick={() => DisconnectClient(entry.Client)}>
+                    <button class="vela-xs-icon-btn vela-xs-row-disconnect" tabindex="0" onClick={() => DisconnectClient(entry.Client)}>
                       <LucideIcon IconKey="Icon.unplug" Size={12} Foreground={ErrorColor} />
                     </button>
                   </ArcTooltip>
                 </div>
 
                 <div class="vela-xs-row-meta">
-                  <ArcBadge Text={entry.Client.Trusted ? TrustedText : UntrustedText}
-                            Status={entry.Client.Trusted ? ArcStatus.Default : ArcStatus.Info}
-                            Variant={ArcBadgeVariant.Outline} />
+                  <ArcTooltip Text={entry.Client.Trusted ? TrustedTip : UntrustedTip} Placement={OverlayPlacement.Top}>
+                    <ArcBadge Text={entry.Client.Trusted ? TrustedText : UntrustedText}
+                              Status={entry.Client.Trusted ? ArcStatus.Default : ArcStatus.Info}
+                              Variant={ArcBadgeVariant.Outline} />
+                  </ArcTooltip>
                   <text class="vela-xs-desc">{entry.Client.Stats}</text>
                 </div>
 
                 @if (!string.IsNullOrEmpty(entry.Client.Detail)) {
-                  <text class="vela-xs-desc">{entry.Client.Detail}</text>
+                  <ArcTooltip Text={entry.Client.Detail} Placement={OverlayPlacement.Top}>
+                    <text class="vela-xs-desc">{entry.Client.Detail}</text>
+                  </ArcTooltip>
                 }
                 @if (entry.Client.Retained) {
                   <text class="vela-xs-warn">{RetainedText}</text>
@@ -143,9 +153,10 @@
   height: 20px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -157,24 +168,35 @@
 
 .vela-xs-empty-text {
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-xs-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-xs-row {
   display: flex;
   flex-direction: column;
-  padding: 8px 12px;
+  padding: 8px 20px 8px 12px;
   gap: 4px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
+
+  &:hover .vela-xs-row-disconnect {
+    opacity: 1;
+  }
+}
+
+.vela-xs-row-disconnect {
+  opacity: 0;
 }
 
 .vela-xs-row-top {
@@ -197,6 +219,10 @@
 .vela-xs-name {
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-xs-row-meta {
@@ -208,10 +234,12 @@
 
 .vela-xs-desc {
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-xs-warn {
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-xs-footer {

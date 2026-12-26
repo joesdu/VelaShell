@@ -43,9 +43,12 @@ public partial class XServerPanelView
     internal static string CloseTip => LocalizedStrings.Instance["Tunnel_ClosePanel"];
     internal static string EmptyText => LocalizedStrings.Instance["XServer_PanelEmpty"];
     internal static string GrabbingText => LocalizedStrings.Instance["XServer_PanelGrabbing"];
+    internal static string GrabbingTip => LocalizedStrings.Instance["XServer_PanelGrabbingTip"];
     internal static string DisconnectTip => LocalizedStrings.Instance["XServer_PanelDisconnectTip"];
     internal static string TrustedText => LocalizedStrings.Instance["XServer_PanelTrusted"];
+    internal static string TrustedTip => LocalizedStrings.Instance["XServer_PanelTrustedTip"];
     internal static string UntrustedText => LocalizedStrings.Instance["XServer_PanelUntrusted"];
+    internal static string UntrustedTip => LocalizedStrings.Instance["XServer_PanelUntrustedTip"];
     internal static string RetainedText => LocalizedStrings.Instance["XServer_PanelRetained"];
     internal static string BreakGrabsText => LocalizedStrings.Instance["XServer_PanelBreakGrabs"];
     internal static string BreakGrabsTip => LocalizedStrings.Instance["XServer_PanelBreakGrabsTip"];

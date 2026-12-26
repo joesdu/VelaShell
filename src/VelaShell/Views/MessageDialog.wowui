@@ -104,6 +104,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-msg-icon {
@@ -154,12 +155,14 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-msg-text {
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-msg-custom-host {

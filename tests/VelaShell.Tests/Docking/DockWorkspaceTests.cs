@@ -636,6 +636,9 @@ public class DockWorkspaceTests
         var release = new TaskCompletionSource();
 
         (Task lingering, WeakReference pane) = await TicketHeldByALingeringTaskAsync(ws, release.Task);
+        // 同步延续会直接压在内层 MoveNext() 栈帧上执行；Debug JIT 会把内层临时局部变量根保留到
+        // MoveNext 返回，先让出一次调度以退掉内层栈帧，确保 GC 只检验真正的堆上引用。
+        await Task.Yield();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -653,7 +656,7 @@ public class DockWorkspaceTests
         TestDocument a = NewDoc("a");
         ws.AddDocument(a);
         ws.SplitDocument(a, DockOrientation.Horizontal);
-        DockGroup empty = ws.AllGroups().Single(g => g.Documents.Count == 0);
+        DockGroup? empty = ws.AllGroups().Single(g => g.Documents.Count == 0);
         Task lingering;
         using (ws.TargetNewDocumentsAt(empty))
         {
@@ -662,7 +665,9 @@ public class DockWorkspaceTests
         }
         ws.ClosePane(empty);
         Assert.DoesNotContain(empty, ws.AllGroups().ToList());
-        return (lingering, new WeakReference(empty));
+        var pane = new WeakReference(empty);
+        empty = null;
+        return (lingering, pane);
     }
 
     // ---- 关闭窗格 / 最大化 / 平分 ----

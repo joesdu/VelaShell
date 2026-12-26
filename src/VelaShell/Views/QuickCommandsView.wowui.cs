@@ -37,21 +37,12 @@ public partial class QuickCommandsView
 
     internal bool IsTargetPickerOpen => _targetPickerOpen.Value;
     internal bool HasTargets { get { _ = _rev.Value; return ViewModel?.HasTargets == true; } }
+    internal bool HasSelectedTargets { get { _ = _rev.Value; return ViewModel?.HasSelectedTargets == true; } }
+    internal string SelectedTargetCountText { get { _ = _rev.Value; return (ViewModel?.SelectedTargetCount ?? 0).ToString(); } }
     internal string SearchQuery { get { _ = _rev.Value; return ViewModel?.Library.SearchQuery ?? string.Empty; } }
 
-    internal string TargetSummaryText
-    {
-        get
-        {
-            _ = _rev.Value;
-            if (ViewModel is { HasSelectedTargets: true } vm)
-            {
-                return $"{vm.SelectedTargetCount} {LocalizedStrings.Instance["QuickCmd_SelectedTerminals"]}";
-            }
-            return LocalizedStrings.Instance["QuickCmd_CurrentTerminal"];
-        }
-    }
-
+    internal static string CurrentTerminalLabel => LocalizedStrings.Instance["QuickCmd_CurrentTerminal"];
+    internal static string SelectedTerminalsLabel => LocalizedStrings.Instance["QuickCmd_SelectedTerminals"];
     internal static string SelectTargetsLabel => LocalizedStrings.Instance["QuickCmd_SelectTargets"];
     internal static string SelectAllLabel => LocalizedStrings.Instance["QuickCmd_SelectAll"];
     internal static string ClearSelectionLabel => LocalizedStrings.Instance["QuickCmd_ClearSelection"];
@@ -168,7 +159,7 @@ public partial class QuickCommandsView
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => BumpRevision();
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
 
-    private void ToggleTargetPicker() => _targetPickerOpen.Value = !_targetPickerOpen.Value;
+    private void SetTargetPickerOpen(bool open) => _targetPickerOpen.Value = open;
 
     private void SetTargetSelected(QuickCommandTargetViewModel target, bool selected)
     {

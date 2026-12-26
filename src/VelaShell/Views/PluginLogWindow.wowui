@@ -118,9 +118,10 @@
   border-radius: {token.RadiusSM};
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
     color: {token.Foreground};
   }
 }
@@ -142,8 +143,11 @@
   flex-grow: 1;
   min-width: 0px;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-plog-tools {
@@ -180,13 +184,16 @@
 }
 
 .vela-plog-empty-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-plog-code-wrap {
   display: flex;
   flex-direction: column;
   width: 100%;
+  flex-shrink: 0;
 }
 </style>

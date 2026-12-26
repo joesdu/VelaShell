@@ -394,8 +394,10 @@
   padding: 4px 10px;
   background: {token.SurfaceRaised};
   border-width: 1px;
-  border-color: {token.Border};
-  border-radius: {token.RadiusSM};
+  border-color: {token.BorderStrong};
+  border-radius: 4px;
+  box-shadow: {token.ShadowFloating};
+  pointer-events: none;
   z-index: 20;
 }
 
@@ -410,8 +412,9 @@
   padding: 4px;
   background: {token.SurfaceRaised};
   border-width: 1px;
-  border-color: {token.Border};
-  border-radius: {token.RadiusControl};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
   z-index: 30;
 }
 
@@ -437,6 +440,7 @@
 .vela-tt-popup-warn {
   color: {token.Warning};
   padding: 4px 6px;
+  white-space: normal;
 }
 
 .vela-tt-popup-list {
@@ -444,6 +448,7 @@
   flex-direction: column;
   gap: 2px;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .vela-tt-popup-item {
@@ -456,9 +461,11 @@
   border-radius: {token.RadiusSM};
   border-width: 0px 0px 0px 2px;
   border-color: transparent;
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -487,10 +494,16 @@
 
 .vela-tt-suggest-cmd {
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-tt-suggest-detail {
   color: {token.TextSecondary};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-tt-suggest-badge {
@@ -533,8 +546,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: {token.Surface};
-  opacity: 0.92;
+  background: {token.Scrim};
   z-index: 40;
 }
 
@@ -548,8 +560,9 @@
   padding: 24px 32px;
   background: {token.SurfaceRaised};
   border-width: 1px;
-  border-color: {token.Border};
-  border-radius: {token.RadiusPanel};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSurface};
+  box-shadow: {token.ShadowFloating};
 }
 
 .vela-tt-overlay-error {
@@ -577,6 +590,8 @@
 
 .vela-tt-overlay-sub {
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-tt-detail-box {
@@ -584,20 +599,23 @@
   flex-direction: column;
   width: 100%;
   max-width: 496px;
-  padding: 10px 12px;
+  padding: 0px;
   border-radius: {token.RadiusControl};
-  background: {token.SurfaceMuted};
-  border-width: 1px;
-  border-color: {token.BorderSubtle};
+  background: transparent;
+  border-width: 0px;
 }
 
 .vela-tt-detail-error {
-  border-color: {token.Danger};
+  padding: 12px 14px;
+  background: {token.Surface};
+  border-width: 1px;
+  border-color: {token.Border};
 }
 
 .vela-tt-detail-text {
   color: {token.TextSecondary};
   line-height: {token.LeadingBody};
+  white-space: normal;
 }
 
 .vela-tt-overlay-actions {
@@ -610,6 +628,8 @@
 
 .vela-tt-overlay-hint {
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-tt-searchbar {
@@ -649,15 +669,24 @@
   border-width: 1px;
   border-color: transparent;
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
+  }
+
+  &:hover .vela-tt-search-opt-text {
+    color: {token.Foreground};
   }
 }
 
 .vela-tt-search-opt-active {
   background: {token.AccentSubtle};
   border-color: {token.Accent};
+
+  & .vela-tt-search-opt-text {
+    color: {token.Accent};
+  }
 }
 
 .vela-tt-search-opt-text {
@@ -684,9 +713,10 @@
   height: 22px;
   border-radius: 3px;
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 </style>

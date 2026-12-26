@@ -654,14 +654,18 @@ public partial class LocalFilePaneView
         {
             items.Add(ArcMenuItem.Separator("sep-archive"));
             bool canCompress = vm.CanCompressSelection;
-            items.Add(new("zip", $"{LocalizedStrings.Instance["Sftp_CompressTo"]} · {LocalizedStrings.Instance["Sftp_CompressZip"]}", ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressZipCommand.Execute().Subscribe(_ => { }, _ => { })));
-            items.Add(new("tar", $"{LocalizedStrings.Instance["Sftp_CompressTo"]} · {LocalizedStrings.Instance["Sftp_CompressTar"]}", ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarCommand.Execute().Subscribe(_ => { }, _ => { })));
-            items.Add(new("targz", $"{LocalizedStrings.Instance["Sftp_CompressTo"]} · {LocalizedStrings.Instance["Sftp_CompressTarGz"]}", ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarGzCommand.Execute().Subscribe(_ => { }, _ => { })));
-            items.Add(new("tarzst", $"{LocalizedStrings.Instance["Sftp_CompressTo"]} · {LocalizedStrings.Instance["Sftp_CompressTarZst"]}", ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarZstCommand.Execute().Subscribe(_ => { }, _ => { })));
+            var compressItems = new List<ArcMenuItem>(5)
+            {
+                new("zip", LocalizedStrings.Instance["Sftp_CompressZip"], ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressZipCommand.Execute().Subscribe(_ => { }, _ => { })),
+                new("tar", LocalizedStrings.Instance["Sftp_CompressTar"], ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarCommand.Execute().Subscribe(_ => { }, _ => { })),
+                new("targz", LocalizedStrings.Instance["Sftp_CompressTarGz"], ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarGzCommand.Execute().Subscribe(_ => { }, _ => { })),
+                new("tarzst", LocalizedStrings.Instance["Sftp_CompressTarZst"], ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressTarZstCommand.Execute().Subscribe(_ => { }, _ => { })),
+            };
             if (vm.CanCompressRar)
             {
-                items.Add(new("rar", $"{LocalizedStrings.Instance["Sftp_CompressTo"]} · {LocalizedStrings.Instance["Local_CompressRar"]}", ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressRarCommand.Execute().Subscribe(_ => { }, _ => { })));
+                compressItems.Add(new("rar", LocalizedStrings.Instance["Local_CompressRar"], ArcIconName.Archive, Disabled: !canCompress, OnSelect: () => vm.CompressRarCommand.Execute().Subscribe(_ => { }, _ => { })));
             }
+            items.Add(ArcMenuItem.Submenu("compress-to", LocalizedStrings.Instance["Sftp_CompressTo"], compressItems, icon: ArcIconName.Archive, disabled: !canCompress));
         }
 
         if (vm.CanExtractSelection)
@@ -674,17 +678,17 @@ public partial class LocalFilePaneView
         if (vm.CanOpenLocalTerminalHere)
         {
             items.Add(ArcMenuItem.Separator("sep-term"));
+            var shellChildren = new List<ArcMenuItem>(vm.LocalShellMenuEntries.Count);
             int shellIdx = 0;
             foreach (LocalShellMenuEntry shellEntry in vm.LocalShellMenuEntries)
             {
                 LocalShellMenuEntry captured = shellEntry;
                 string label = string.IsNullOrEmpty(captured.Item.DefaultTag)
-                    ? $"{LocalizedStrings.Instance["Local_OpenTerminalHere"]} · {captured.Item.Name}"
-                    : $"{LocalizedStrings.Instance["Local_OpenTerminalHere"]} · {captured.Item.Name} ({captured.Item.DefaultTag})";
-                items.Add(new(
+                    ? captured.Item.Name
+                    : $"{captured.Item.Name} ({captured.Item.DefaultTag})";
+                shellChildren.Add(new(
                     $"term-{shellIdx++}",
                     label,
-                    ArcIconName.Terminal,
                     OnSelect: () =>
                     {
                         if (captured.Command.CanExecute(captured.Item.Shell))
@@ -693,6 +697,7 @@ public partial class LocalFilePaneView
                         }
                     }));
             }
+            items.Add(ArcMenuItem.Submenu("open-term-here", LocalizedStrings.Instance["Local_OpenTerminalHere"], shellChildren, icon: ArcIconName.Terminal));
         }
 
         items.Add(ArcMenuItem.Separator("sep-edit"));

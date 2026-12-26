@@ -197,6 +197,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-sfi-header-icon {
@@ -222,6 +223,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -252,12 +254,14 @@
   font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: normal;
 }
 
 .vela-sfi-detail {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-sfi-meta-row {
@@ -387,6 +391,7 @@
   flex-direction: column;
   padding: 4px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-sfi-item {
@@ -397,6 +402,7 @@
   padding: 6px 12px;
   background: {token.SurfaceRaised};
   border-radius: {token.RadiusSM};
+  flex-shrink: 0;
 }
 
 .vela-sfi-item-main {
@@ -429,6 +435,7 @@
 .vela-sfi-item-status {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-sfi-status-dup {
@@ -442,6 +449,7 @@
 .vela-sfi-item-warn {
   font-size: {token.TypeXS};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-sfi-item-group {
@@ -460,6 +468,7 @@
 .vela-sfi-error {
   font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-sfi-footer {

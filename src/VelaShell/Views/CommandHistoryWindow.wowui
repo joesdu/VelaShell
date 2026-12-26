@@ -5,6 +5,7 @@
 @using VelaShell.Localization;
 @using VelaShell.Services;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -26,7 +27,9 @@
                     OnChange={HandleSearchChanged}
                     OnSubmit={HandleSearchSubmit} />
         </div>
-        <div ref={_scopeHost} class="vela-cmdhist-scope-select" />
+        <ArcTooltip Text={LocalizedStrings.Instance["CommandHistory_ScopeLabel"]} Placement={OverlayPlacement.Top}>
+          <div ref={_scopeHost} class="vela-cmdhist-scope-select" />
+        </ArcTooltip>
         <ArcCheckbox Checked={OnlyFailed}
                      Label={OnlyFailedLabel}
                      Size={ArcControlSize.Small}
@@ -60,9 +63,15 @@
                       onClick={() => SelectRow(item.Row)}
                       onDoubleClick={() => InsertRow(item.Row)}>
                 <text class="vela-cmdhist-c-time">{item.Row.Time}</text>
-                <text class="vela-cmdhist-c-host">{item.Row.Host}</text>
-                <text class="vela-cmdhist-c-dir">{item.Row.Directory}</text>
-                <text class="vela-cmdhist-c-cmd">{item.Row.Command}</text>
+                <ArcTooltip Text={item.Row.Host} Placement={OverlayPlacement.Top}>
+                  <text class="vela-cmdhist-c-host">{item.Row.Host}</text>
+                </ArcTooltip>
+                <ArcTooltip Text={item.Row.Directory} Placement={OverlayPlacement.Top}>
+                  <text class="vela-cmdhist-c-dir">{item.Row.Directory}</text>
+                </ArcTooltip>
+                <ArcTooltip Text={item.Row.Command} Placement={OverlayPlacement.Top}>
+                  <text class="vela-cmdhist-c-cmd">{item.Row.Command}</text>
+                </ArcTooltip>
                 <div class="vela-cmdhist-c-exit-wrap">
                   <text class="vela-cmdhist-c-exit" class:vela-cmdhist-failed={item.Row.IsFailure}>{item.Row.ExitCode}</text>
                 </div>
@@ -76,7 +85,9 @@
       </scroll-view>
 
       <div class="vela-cmdhist-footer">
-        <text class="vela-cmdhist-status">{StatusText}</text>
+        <ArcTooltip Text={StatusText} Placement={OverlayPlacement.Top}>
+          <text class="vela-cmdhist-status">{StatusText}</text>
+        </ArcTooltip>
         <div class="vela-cmdhist-footer-actions">
           <button class="vela-cmdhist-btn-outline"
                   tabindex="0"
@@ -96,7 +107,7 @@
                   tabindex="0"
                   state:disabled={!HasSelection}
                   onClick={HandleInsert}>
-            <LucideIcon IconKey="Icon.terminal" Size={12d} Foreground={AccentForegroundColor} />
+            <LucideIcon IconKey="Icon.terminal" Size={12d} />
             <text class="vela-cmdhist-btn-primary-text">{InsertLabel}</text>
           </button>
         </div>
@@ -157,7 +168,7 @@
 .vela-cmdhist-h-host,
 .vela-cmdhist-h-dir,
 .vela-cmdhist-h-cmd {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
   color: {token.TextMuted};
 }
@@ -179,14 +190,17 @@
 }
 
 .vela-cmdhist-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
   max-width: 460px;
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-cmdhist-rows {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-cmdhist-row {
@@ -199,9 +213,11 @@
   background: transparent;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-cmdhist-row-selected {
@@ -218,8 +234,10 @@
 
 .vela-cmdhist-c-time {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-cmdhist-h-host,
@@ -230,8 +248,10 @@
 }
 
 .vela-cmdhist-c-host {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-cmdhist-h-dir,
@@ -243,8 +263,10 @@
 
 .vela-cmdhist-c-dir {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-cmdhist-h-cmd,
@@ -256,8 +278,10 @@
 
 .vela-cmdhist-c-cmd {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .vela-cmdhist-h-exit-wrap,
@@ -271,7 +295,7 @@
 
 .vela-cmdhist-c-exit {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-cmdhist-failed {
@@ -291,7 +315,7 @@
 
 .vela-cmdhist-c-dur {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -310,10 +334,13 @@
 }
 
 .vela-cmdhist-status {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-grow: 1;
   min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-cmdhist-footer-actions {
@@ -334,20 +361,22 @@
   gap: 6px;
   border-radius: {token.RadiusControl};
   border-width: 1px;
-  border-color: {token.Border};
+  border-color: {token.BorderStrong};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &:disabled {
     opacity: 0.45;
+    cursor: default;
   }
 }
 
 .vela-cmdhist-btn-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -362,21 +391,29 @@
   gap: 6px;
   border-radius: {token.RadiusControl};
   border-width: 1px;
-  border-color: {token.Accent};
-  background: {token.Accent};
+  border-color: transparent;
+  background: {token.AccentSubtle};
+  color: {token.Accent};
+  cursor: pointer;
 
   &:hover {
-    background: {token.AccentStrong};
+    border-color: {token.Accent};
+    color: {token.Foreground};
+  }
+
+  &:hover .vela-cmdhist-btn-primary-text {
+    color: {token.Foreground};
   }
 
   &:disabled {
     opacity: 0.45;
+    cursor: default;
   }
 }
 
 .vela-cmdhist-btn-primary-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
-  color: {token.AccentForeground};
+  color: {token.Accent};
 }
 </style>

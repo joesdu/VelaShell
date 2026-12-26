@@ -2,7 +2,9 @@
 @inherits DockTabItemBase
 @stylekey "DockTabItem"
 @using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -33,9 +35,11 @@
                       Size={13d} />
         }
         @if (IsElevatedLocalShell) {
-          <LucideIcon IconKey="Icon.shield"
-                      Foreground={WarningColor}
-                      Size={12d} />
+          <ArcTooltip Text={LocalizedStrings.Instance["Terminal_ElevatedTip"]} Placement={OverlayPlacement.Bottom}>
+            <LucideIcon IconKey="Icon.shield"
+                        Foreground={WarningColor}
+                        Size={12d} />
+          </ArcTooltip>
         }
       </div>
 
@@ -64,11 +68,13 @@
             <LucideIcon IconKey="Icon.x" Size={11d} />
           </button>
         } @else {
-          <button class="vela-dock-tab-action"
-                  tabindex="-1"
-                  onClick={HandleUnpinClick}>
-            <LucideIcon IconKey="Icon.pin" Size={11d} />
-          </button>
+          <ArcTooltip Text={LocalizedStrings.Instance["Dock_UnpinTab"]} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-dock-tab-action"
+                    tabindex="-1"
+                    onClick={HandleUnpinClick}>
+              <LucideIcon IconKey="Icon.pin" Size={11d} />
+            </button>
+          </ArcTooltip>
         }
       </div>
     </div>
@@ -85,6 +91,7 @@
   gap: 6px;
   background: {token.SurfaceMuted};
   color: {token.TextMuted};
+  cursor: pointer;
   flex-shrink: 0;
 
   &:hover {
@@ -144,6 +151,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   font-weight: {token.WeightRegular};
   color: {token.TextMuted};
@@ -164,6 +172,7 @@
   border-radius: 4px;
   background: {token.Surface};
   color: {token.Foreground};
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
 }
 
@@ -171,7 +180,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0px 0px 0px 2px;
+  margin: 0px 0px 0px 6px;
   flex-shrink: 0;
 }
 
@@ -186,6 +195,7 @@
   border-radius: 2px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};

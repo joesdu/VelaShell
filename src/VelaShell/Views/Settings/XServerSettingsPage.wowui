@@ -344,6 +344,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -372,6 +373,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -382,6 +387,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -411,14 +417,17 @@
 }
 
 .xs-code-accent {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.Accent};
 }
 
 .xs-code-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .xs-inline-row {

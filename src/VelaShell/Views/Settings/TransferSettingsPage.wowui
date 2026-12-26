@@ -3,6 +3,7 @@
 @stylekey "TransferSettingsPage"
 @using System.Collections.Generic;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -23,10 +24,12 @@
         </div>
         <div class="set-inline-row">
           <div class="set-input-lg">
-            <ArcInput Value={LocalDownloadDirectory}
-                      Placeholder={DownloadsPathPlaceholder}
-                      Size={ArcControlSize.Small}
-                      OnChange={OnLocalDownloadDirectoryChanged} />
+            <ArcTooltip Text={LocalDownloadDirectory} Placement={OverlayPlacement.Top}>
+              <ArcInput Value={LocalDownloadDirectory}
+                        Placeholder={DownloadsPathPlaceholder}
+                        Size={ArcControlSize.Small}
+                        OnChange={OnLocalDownloadDirectoryChanged} />
+            </ArcTooltip>
           </div>
           <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseDownloadDir} />
         </div>
@@ -39,10 +42,12 @@
         </div>
         <div class="set-inline-row">
           <div class="set-input-lg">
-            <ArcInput Value={DefaultEditorPath}
-                      Placeholder="notepad"
-                      Size={ArcControlSize.Small}
-                      OnChange={OnDefaultEditorPathChanged} />
+            <ArcTooltip Text={DefaultEditorPath} Placement={OverlayPlacement.Top}>
+              <ArcInput Value={DefaultEditorPath}
+                        Placeholder="notepad"
+                        Size={ArcControlSize.Small}
+                        OnChange={OnDefaultEditorPathChanged} />
+            </ArcTooltip>
           </div>
           <ArcButton Text={BrowseLabel} Variant={ArcButtonVariant.Outline} Size={ArcControlSize.Small} OnClick={HandleBrowseEditor} />
         </div>
@@ -323,6 +328,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -347,6 +353,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -357,6 +367,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -395,6 +406,7 @@
 }
 
 .set-unit {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
 }

@@ -221,6 +221,43 @@ public class MigratedControlsTests
     }
 
     [TestMethod]
+    public void TimeSeriesChart_FillContainer_AdaptsVectorViewBoxToLaidOutBox()
+    {
+        var scheduler = new ReactiveScheduler();
+        using var scope = scheduler.EnterScope();
+        var arena = new NodeArena();
+        var layout = new FlexLayoutEngine();
+        NodeId host = arena.CreateNode(ElementTag.Root, "Host");
+        StyleResolver.SetInlineStyle(arena, host, new StyleDeclaration { Width = 640f, Height = 220f });
+
+        VelaThemeTokens dark = VelaThemeTokens.DefaultDark;
+        var chart = new TimeSeriesChart
+        {
+            FillContainer = true,
+            GridColor = dark.BorderPrimary,
+            Series = [new ChartSeries { Values = [10, 50, 80, 40], Stroke = dark.ShellBlue, Fill = dark.ShellBlueDim }],
+        };
+
+        NodeId node = chart.Mount(arena, host);
+        StyleResolver.ResolveTree(arena, host);
+        layout.ComputeLayout(arena, host, 640f, 220f);
+
+        chart.Revision++;
+        scheduler.FlushFrame();
+
+        VectorPathTable? table = VectorPathTable.TryGetFor(arena);
+        Assert.IsNotNull(table);
+        Assert.IsTrue(table.TryGet(arena, node, out NodeVectorPathSpec? spec));
+        Assert.IsNotNull(spec);
+        Assert.IsGreaterThan(0, spec.Layers.Length);
+        Assert.AreEqual(640f, spec.Layers[0].ViewBoxWidth, 1f);
+        Assert.AreEqual(220f, spec.Layers[0].ViewBoxHeight, 1f);
+
+        chart.Unmount(arena);
+        chart.Dispose();
+    }
+
+    [TestMethod]
     public void UsageHeatGrid_HeadlessMount_HeatMapSparklineAndSelectionToggle()
     {
         var scheduler = new ReactiveScheduler();

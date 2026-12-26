@@ -303,9 +303,11 @@ public sealed class DockWorkspaceWowUiTests
             NodeId Item(string key) => Nodes(arena, menu, "arc-context-menu-item")
                 .Single(node => SemanticsTree.ResolveNode(arena, node).Name == Strings.Get(key));
             // arc-menu-icon 是节点调试名；ArcContextMenu 实际挂载的样式类是 arc-context-menu-icon。
+            // WowUI 0.1.12 起开启默认 ReserveIconColumn 图标列对齐占位，无图标行也会挂空占位容器，因此只统计实际挂有图标子节点的槽位。
             foreach (string key in new[] { "Dock_TabsTop", "Dock_TabsBottom", "Dock_TabsLeft", "Dock_TabsRight" })
             {
-                int checkCount = Nodes(arena, Item(key), "arc-context-menu-icon").Count();
+                int checkCount = Nodes(arena, Item(key), "arc-context-menu-icon")
+                    .Count(node => !arena.GetTopology(node).FirstChild.IsNone);
                 Assert.AreEqual(key == selectedKey ? 1 : 0, checkCount, key);
             }
             Assert.AreEqual(wrapEnabled, SemanticsTree.ResolveNode(arena, Item("Dock_MultiRowTabs")).IsEnabled);

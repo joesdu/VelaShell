@@ -164,14 +164,26 @@ public partial class DockTabItem
 
         if (term is { CanJoinSyncChannel: true })
         {
-            items.Add(new ArcMenuItem("sync-a", Strings.Get("SyncInput_JoinChannelA"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.A)));
-            items.Add(new ArcMenuItem("sync-b", Strings.Get("SyncInput_JoinChannelB"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.B)));
-            items.Add(new ArcMenuItem("sync-c", Strings.Get("SyncInput_JoinChannelC"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.C)));
-            items.Add(new ArcMenuItem("sync-d", Strings.Get("SyncInput_JoinChannelD"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.D)));
-            items.Add(new ArcMenuItem("sync-e", Strings.Get("SyncInput_JoinChannelE"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.E)));
-            items.Add(new ArcMenuItem("sync-f", Strings.Get("SyncInput_JoinChannelF"), ArcIconName.Link2, OnSelect: () => term.JoinSyncChannel(SyncInputChannel.F)));
-            items.Add(new ArcMenuItem("sync-mgr", Strings.Get("ChannelManager_Title"), ArcIconName.Link2, OnSelect: () => OwnerGroupControl?.WorkspaceControl?.RequestOpenChannelManager()));
-            items.Add(new ArcMenuItem("sync-leave", Strings.Get("SyncInput_LeaveAll"), ArcIconName.Unlink, OnSelect: () => term.LeaveSyncChannel()));
+            ArcMenuItem ChannelItem(string key, string labelKey, SyncInputChannel ch) => new(
+                key,
+                Strings.Get(labelKey),
+                LeadingColor: SyncInputChannels.ColorFor(ch),
+                Checked: term.SyncChannel == ch,
+                OnSelect: () => term.JoinSyncChannel(ch));
+
+            IReadOnlyList<ArcMenuItem> syncChildren =
+            [
+                ChannelItem("sync-a", "SyncInput_JoinChannelA", SyncInputChannel.A),
+                ChannelItem("sync-b", "SyncInput_JoinChannelB", SyncInputChannel.B),
+                ChannelItem("sync-c", "SyncInput_JoinChannelC", SyncInputChannel.C),
+                ChannelItem("sync-d", "SyncInput_JoinChannelD", SyncInputChannel.D),
+                ChannelItem("sync-e", "SyncInput_JoinChannelE", SyncInputChannel.E),
+                ChannelItem("sync-f", "SyncInput_JoinChannelF", SyncInputChannel.F),
+                ArcMenuItem.Separator("sep-sync-mgr"),
+                new ArcMenuItem("sync-mgr", Strings.Get("ChannelManager_Title"), ArcIconName.Link2, OnSelect: () => OwnerGroupControl?.WorkspaceControl?.RequestOpenChannelManager()),
+                new ArcMenuItem("sync-leave", Strings.Get("SyncInput_LeaveAll"), ArcIconName.Unlink, OnSelect: () => term.LeaveSyncChannel()),
+            ];
+            items.Add(ArcMenuItem.Submenu("sync-menu", Strings.Get("SyncInput_Menu"), syncChildren, icon: ArcIconName.Link2));
             items.Add(ArcMenuItem.Separator("sep-sync"));
         }
 

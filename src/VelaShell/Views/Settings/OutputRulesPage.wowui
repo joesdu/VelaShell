@@ -2,6 +2,7 @@
 @inherits SettingsPageBase
 @stylekey "OutputRulesPage"
 @using System.Collections.Generic;
+@using VelaShell.Localization;
 @using WowUI.ArcDesign;
 @using WowUI.Controls;
 @using WowUI.Core;
@@ -38,9 +39,11 @@
         <div class="or-table">
           @for (var row in RuleRows; key: row.Key) {
             <div class="or-rule-row">
-              <ArcCheckbox Checked={row.Enabled}
-                           Size={ArcControlSize.Small}
-                           OnChange={(bool v) => OnRowEnabledChanged(row.Row, v)} />
+              <ArcTooltip Text={LocalizedStrings.Instance["OutRule_Enabled"]} Placement={OverlayPlacement.Top}>
+                <ArcCheckbox Checked={row.Enabled}
+                             Size={ArcControlSize.Small}
+                             OnChange={(bool v) => OnRowEnabledChanged(row.Row, v)} />
+              </ArcTooltip>
               <div class="or-rule-info">
                 <div class="or-rule-title-row">
                   <text class="or-rule-name">{row.DisplayName}</text>
@@ -63,7 +66,9 @@
                   <ArcButton Icon={ArcIconName.Pencil} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleEditRule(row.Row)} />
                 </ArcTooltip>
                 <ArcTooltip Text={DeleteTip} Placement={OverlayPlacement.Top}>
-                  <ArcButton Icon={ArcIconName.Trash2} Variant={ArcButtonVariant.Ghost} Size={ArcControlSize.Small} OnClick={() => HandleDeleteRule(row.Row)} />
+                  <button class="or-delete-btn" tabindex="0" onClick={() => HandleDeleteRule(row.Row)}>
+                    <ArcIcon Name={ArcIconName.Trash2} Size={13f} />
+                  </button>
                 </ArcTooltip>
               </div>
             </div>
@@ -329,6 +334,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -341,6 +347,7 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .set-row {
@@ -359,6 +366,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -369,6 +380,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -405,7 +417,7 @@
   border-color: {token.Border};
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -436,8 +448,10 @@
 }
 
 .or-rule-pattern {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.Accent};
+  white-space: normal;
 }
 
 .or-rule-actions {
@@ -448,9 +462,27 @@
   flex-shrink: 0;
 }
 
+.or-delete-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-width: 0px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.Danger};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+  }
+}
+
 .or-error-text {
   font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .or-editor {
@@ -557,7 +589,8 @@
 }
 
 .or-test-linenum {
-  width: 32px;
+  width: 36px;
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
@@ -588,6 +621,7 @@
 }
 
 .or-test-seg-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
 }
 
@@ -598,5 +632,6 @@
 .or-respond-note {
   font-size: {token.TypeXS};
   color: {token.Accent};
+  white-space: normal;
 }
 </style>

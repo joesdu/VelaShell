@@ -545,10 +545,12 @@
                                              OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
                               </div>
                               @if (row.IsDynamicChoice) {
-                                <ArcButton Variant={ArcButtonVariant.Outline}
-                                           Size={ArcControlSize.Medium}
-                                           Icon={ArcIconName.RefreshCw}
-                                           OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                                <ArcTooltip Text={Loc("Profile_RefreshDevices")} Placement={OverlayPlacement.Top}>
+                                  <ArcButton Variant={ArcButtonVariant.Outline}
+                                             Size={ArcControlSize.Medium}
+                                             Icon={ArcIconName.RefreshCw}
+                                             OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                                </ArcTooltip>
                               }
                             </div>
                           } @else if (row.IsSshSession) {
@@ -630,13 +632,15 @@
                     </div>
 
                     <div class="vela-cp-row">
-                      <div class="vela-cp-icon-picker-col">
+                      <div class="vela-cp-col-grow">
                         <text class="vela-cp-label">{Loc("Profile_TabIcon")}</text>
                         <IconPickerField Value={TabIcon}
                                          DefaultIconKey={TabIconDefaultKey}
                                          EmptyText={Loc("Profile_TabIconDefault")}
                                          OnValueChanged={HandleTabIconChange} />
                       </div>
+                      <div class="vela-cp-col-grow" />
+                      <div class="vela-cp-col-grow" />
                     </div>
 
                     <div class="vela-cp-field">
@@ -838,37 +842,45 @@
                           <div class="vela-cp-algo-row">
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindKex")}</text>
                             <div class="vela-cp-col-grow">
-                              <ArcInput Value={SshKexAlgorithms}
-                                        Placeholder={Loc("Profile_SshAlgoDefault")}
-                                        Size={ArcControlSize.Small}
-                                        OnChange={HandleKexAlgorithmsChange} />
+                              <ArcTooltip Text={SshKexAlgorithmsTip} Placement={OverlayPlacement.Top}>
+                                <ArcInput Value={SshKexAlgorithms}
+                                          Placeholder={Loc("Profile_SshAlgoDefault")}
+                                          Size={ArcControlSize.Small}
+                                          OnChange={HandleKexAlgorithmsChange} />
+                              </ArcTooltip>
                             </div>
                           </div>
                           <div class="vela-cp-algo-row">
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindHostKey")}</text>
                             <div class="vela-cp-col-grow">
-                              <ArcInput Value={SshHostKeyAlgorithms}
-                                        Placeholder={Loc("Profile_SshAlgoDefault")}
-                                        Size={ArcControlSize.Small}
-                                        OnChange={HandleHostKeyAlgorithmsChange} />
+                              <ArcTooltip Text={SshHostKeyAlgorithmsTip} Placement={OverlayPlacement.Top}>
+                                <ArcInput Value={SshHostKeyAlgorithms}
+                                          Placeholder={Loc("Profile_SshAlgoDefault")}
+                                          Size={ArcControlSize.Small}
+                                          OnChange={HandleHostKeyAlgorithmsChange} />
+                              </ArcTooltip>
                             </div>
                           </div>
                           <div class="vela-cp-algo-row">
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindEncryption")}</text>
                             <div class="vela-cp-col-grow">
-                              <ArcInput Value={SshCiphers}
-                                        Placeholder={Loc("Profile_SshAlgoDefault")}
-                                        Size={ArcControlSize.Small}
-                                        OnChange={HandleCiphersChange} />
+                              <ArcTooltip Text={SshCiphersTip} Placement={OverlayPlacement.Top}>
+                                <ArcInput Value={SshCiphers}
+                                          Placeholder={Loc("Profile_SshAlgoDefault")}
+                                          Size={ArcControlSize.Small}
+                                          OnChange={HandleCiphersChange} />
+                              </ArcTooltip>
                             </div>
                           </div>
                           <div class="vela-cp-algo-row">
                             <text class="vela-cp-algo-label">{Loc("Ssh_AlgoKindMac")}</text>
                             <div class="vela-cp-col-grow">
-                              <ArcInput Value={SshMacs}
-                                        Placeholder={Loc("Profile_SshAlgoDefault")}
-                                        Size={ArcControlSize.Small}
-                                        OnChange={HandleMacsChange} />
+                              <ArcTooltip Text={SshMacsTip} Placement={OverlayPlacement.Top}>
+                                <ArcInput Value={SshMacs}
+                                          Placeholder={Loc("Profile_SshAlgoDefault")}
+                                          Size={ArcControlSize.Small}
+                                          OnChange={HandleMacsChange} />
+                              </ArcTooltip>
                             </div>
                           </div>
                         </div>
@@ -1001,15 +1013,15 @@
                                  OnChange={HandleX11ForwardingChange} />
                     @if (SshX11Forwarding) {
                       <div class="vela-cp-indent-group">
-                        <div class="vela-cp-row">
-                          <div class="vela-cp-col-grow">
-                            <text class="vela-cp-label">{Loc("Profile_SshX11Display")}</text>
-                            <ArcInput Value={SshX11Display}
-                                      Placeholder={SshX11DisplayPlaceholder}
-                                      Size={ArcControlSize.Medium}
-                                      OnChange={HandleX11DisplayChange} />
-                          </div>
-                          <div class="vela-cp-x11-trust">
+                        <div class="vela-cp-field">
+                          <text class="vela-cp-label">{Loc("Profile_SshX11Display")}</text>
+                          <div class="vela-cp-x11-row">
+                            <div class="vela-cp-col-grow">
+                              <ArcInput Value={SshX11Display}
+                                        Placeholder={SshX11DisplayPlaceholder}
+                                        Size={ArcControlSize.Medium}
+                                        OnChange={HandleX11DisplayChange} />
+                            </div>
                             <ArcTooltip Text={Loc("Profile_SshX11TrustedHint")} Placement={OverlayPlacement.Top}>
                               <ArcCheckbox Checked={SshX11Trusted}
                                            Label={Loc("Profile_SshX11Trusted")}
@@ -1077,10 +1089,12 @@
                                              OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
                               </div>
                               @if (row.IsDynamicChoice) {
-                                <ArcButton Variant={ArcButtonVariant.Outline}
-                                           Size={ArcControlSize.Medium}
-                                           Icon={ArcIconName.RefreshCw}
-                                           OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                                <ArcTooltip Text={Loc("Profile_RefreshDevices")} Placement={OverlayPlacement.Top}>
+                                  <ArcButton Variant={ArcButtonVariant.Outline}
+                                             Size={ArcControlSize.Medium}
+                                             Icon={ArcIconName.RefreshCw}
+                                             OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                                </ArcTooltip>
                               }
                             </div>
                           } @else if (row.IsSshSession) {
@@ -1266,7 +1280,9 @@
             <div class="vela-cp-muted-icon">
               <LucideIcon IconKey={EndpointPreviewIconKey} Size={12d} />
             </div>
-            <text class="vela-cp-preview-text">{EndpointPreview}</text>
+            <ArcTooltip Text={EndpointPreview} Placement={OverlayPlacement.Top}>
+              <text class="vela-cp-preview-text">{EndpointPreview}</text>
+            </ArcTooltip>
           }
         </div>
 
@@ -1296,10 +1312,6 @@
                        Icon={ArcIconName.Zap}
                        Disabled={!CanTest}
                        OnClick={HandleTest} />
-            <ArcButton Text={Loc("Cancel")}
-                       Variant={ArcButtonVariant.Outline}
-                       Size={ArcControlSize.Medium}
-                       OnClick={HandleCancel} />
             <ArcButton Text={Loc("Save")}
                        Variant={ArcButtonVariant.Outline}
                        Size={ArcControlSize.Medium}
@@ -1335,8 +1347,8 @@
 .vela-cp-header {
   display: flex;
   flex-direction: row;
-  align-items: stretch;
-  height: 48px;
+  align-items: center;
+  height: 28px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   background: {token.SurfaceRaised};
@@ -1351,6 +1363,7 @@
   min-width: 0px;
   gap: 10px;
   padding: 0px 12px 0px 20px;
+  cursor: move;
 }
 
 .vela-cp-header-icon {
@@ -1361,21 +1374,25 @@
 }
 
 .vela-cp-title {
-  font-size: 13px;
+  font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-cp-close-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 100%;
+  width: 27px;
+  height: 27px;
   border-width: 0px;
   background: transparent;
   color: {token.TextSecondary};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.Danger};
@@ -1405,11 +1422,13 @@
   flex-direction: column;
   padding: 6px 10px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-cp-rail-group {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
+  letter-spacing: 0.6px;
   color: {token.TextMuted};
   padding: 10px 9px 6px 9px;
 }
@@ -1423,14 +1442,15 @@
 }
 
 .vela-cp-rail-group-inline {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
+  letter-spacing: 0.6px;
   color: {token.TextMuted};
 }
 
 .vela-cp-rail-count {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -1446,10 +1466,15 @@
   border-radius: 4px;
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
     color: {token.Foreground};
+  }
+
+  &:focus-visible {
+    border-color: {token.Accent};
   }
 }
 
@@ -1465,14 +1490,17 @@
 
 .vela-cp-proto-name {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   flex-grow: 1;
   min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-cp-proto-kind {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }
@@ -1499,6 +1527,7 @@
   border-radius: 4px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -1507,7 +1536,7 @@
 }
 
 .vela-cp-rail-link-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
 }
 
 .vela-cp-content {
@@ -1543,9 +1572,14 @@
   border-width: 0px 0px 2px 0px;
   border-color: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
+    color: {token.TextSecondary};
+  }
+
+  &:hover .vela-cp-tab-text {
     color: {token.TextSecondary};
   }
 }
@@ -1558,10 +1592,14 @@
     background: transparent;
     color: {token.Foreground};
   }
+
+  & .vela-cp-tab-text {
+    color: {token.Foreground};
+  }
 }
 
 .vela-cp-tab-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
 }
 
@@ -1578,7 +1616,7 @@
 
 .vela-cp-count-badge-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -1603,10 +1641,11 @@
   flex-direction: column;
   padding: 20px 24px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-cp-picker-heading {
-  font-size: 13px;
+  font-size: {token.TypeBase};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
@@ -1632,10 +1671,16 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 4px;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
     color: {token.Foreground};
+  }
+
+  &:focus-visible {
+    border-width: 2px;
+    border-color: {token.Accent};
   }
 }
 
@@ -1652,8 +1697,13 @@
 }
 
 .vela-cp-type-tile-name {
-  font-size: 11px;
+  max-width: 100%;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
 .vela-cp-type-tile-name-selected {
@@ -1666,6 +1716,7 @@
   flex-direction: column;
   padding: 20px 24px;
   gap: 24px;
+  flex-shrink: 0;
 }
 
 .vela-cp-type-header {
@@ -1685,7 +1736,7 @@
 }
 
 .vela-cp-type-val {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
@@ -1704,8 +1755,9 @@
 }
 
 .vela-cp-sec-title {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightSemibold};
+  letter-spacing: 0.6px;
   color: {token.TextMuted};
   flex-shrink: 0;
 }
@@ -1790,8 +1842,11 @@
   width: 248px;
 }
 
-.vela-cp-x11-trust {
-  padding: 20px 0px 0px 0px;
+.vela-cp-x11-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
 }
 
 .vela-cp-field {
@@ -1820,22 +1875,24 @@
 }
 
 .vela-cp-label {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
 
 .vela-cp-hint {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-cp-indent-hint {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
   padding: 0px 0px 0px 26px;
+  white-space: normal;
 }
 
 .vela-cp-indent-group {
@@ -1855,7 +1912,7 @@
 .vela-cp-algo-label {
   width: 88px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -1903,33 +1960,36 @@
 }
 
 .vela-cp-error {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-cp-warn-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-cp-muted {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-cp-mono-muted {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-cp-mono-detail {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-cp-feedback {
@@ -1946,13 +2006,14 @@
 .vela-cp-feedback-row {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
 }
 
 .vela-cp-err-icon {
   display: flex;
   align-items: center;
+  padding: 2px 0px 0px 0px;
   color: {token.Danger};
   flex-shrink: 0;
 }
@@ -1960,22 +2021,24 @@
 .vela-cp-ok-icon {
   display: flex;
   align-items: center;
-  color: {token.Success};
+  color: {token.Accent};
   flex-shrink: 0;
 }
 
 .vela-cp-feedback-err {
   flex-grow: 1;
   min-width: 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-cp-feedback-ok {
   flex-grow: 1;
-  font-size: 11px;
-  color: {token.Success};
+  font-size: {token.TypeXS};
+  color: {token.Accent};
+  white-space: normal;
 }
 
 .vela-cp-footer {
@@ -2010,8 +2073,11 @@
 
 .vela-cp-preview-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-cp-footer-actions {

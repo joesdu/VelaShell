@@ -72,6 +72,9 @@ public sealed class TimeSeriesChart : WowComponent
     private double _height = DefaultHeight;
     private Signal<double>? _heightSig;
 
+    private bool _fillContainer;
+    private Signal<bool>? _fillContainerSig;
+
     /// <summary>按绘制顺序叠加的曲线列表。</summary>
     public IReadOnlyList<ChartSeries>? Series
     {
@@ -192,6 +195,20 @@ public sealed class TimeSeriesChart : WowComponent
             double safe = double.IsFinite(value) && value > 0d ? value : DefaultHeight;
             _heightSig?.Value = safe;
             _height = safe;
+        }
+    }
+
+    /// <summary>
+    /// 为 <see langword="true" /> 时铺满父容器(100% × 100%)并优先按实际布局框尺寸构建网格与曲线，
+    /// 窗口缩放时避免固定像素宽高造成的裁切或留白。
+    /// </summary>
+    public bool FillContainer
+    {
+        get => _fillContainerSig is not null ? _fillContainerSig.Value : _fillContainer;
+        set
+        {
+            _fillContainerSig?.Value = value;
+            _fillContainer = value;
         }
     }
 
@@ -406,13 +423,28 @@ public sealed class TimeSeriesChart : WowComponent
                 return;
             }
             _ = Revision;
+            bool fill = FillContainer;
             float w = (float)Width;
             float h = (float)Height;
-            StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration
+            if (fill)
             {
-                Width = w,
-                Height = h,
-            });
+                StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration
+                {
+                    WidthLength = CssLength.Percent(100f),
+                    HeightLength = CssLength.Percent(100f),
+                });
+                LayoutRect box = arena.GetBoxModel(node).BorderBox;
+                if (box.Width > 1f) w = box.Width;
+                if (box.Height > 1f) h = box.Height;
+            }
+            else
+            {
+                StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration
+                {
+                    Width = w,
+                    Height = h,
+                });
+            }
 
             VelaThemeTokens? theme = VelaThemeState.TryGet(arena)?.Tokens.Value;
             NodeVectorPathSpec spec = BuildVectorPathSpec(w, h, theme);
@@ -458,6 +490,7 @@ public sealed class TimeSeriesChart : WowComponent
         _revisionSig = new Signal<int>(_revision, scheduler);
         _widthSig = new Signal<double>(_width, scheduler);
         _heightSig = new Signal<double>(_height, scheduler);
+        _fillContainerSig = new Signal<bool>(_fillContainer, scheduler);
     }
 
     private void ClearSignals()
@@ -473,5 +506,6 @@ public sealed class TimeSeriesChart : WowComponent
         _revisionSig = null;
         _widthSig = null;
         _heightSig = null;
+        _fillContainerSig = null;
     }
 }

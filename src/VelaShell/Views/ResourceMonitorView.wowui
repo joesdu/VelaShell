@@ -103,6 +103,7 @@
 .vela-resmon-unavailable {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-resmon-body {
@@ -145,12 +146,16 @@
 }
 
 .vela-resmon-info-label {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  flex-shrink: 0;
 }
 
 .vela-resmon-info-value {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

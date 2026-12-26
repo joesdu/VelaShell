@@ -153,6 +153,7 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -161,6 +162,7 @@
 
 .vela-audit-tb-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-audit-filters {
@@ -193,7 +195,7 @@
 }
 
 .vela-audit-dash {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -217,7 +219,7 @@
 }
 
 .vela-audit-status {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -247,7 +249,7 @@
 }
 
 .vela-audit-h-text {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
@@ -267,14 +269,16 @@
 }
 
 .vela-audit-empty-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-audit-rows {
   display: flex;
   flex-direction: column;
   padding: 0px 16px 0px 0px;
+  flex-shrink: 0;
 }
 
 .vela-audit-row {
@@ -283,6 +287,7 @@
   align-items: center;
   padding: 6px 12px;
   overflow: hidden;
+  flex-shrink: 0;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -340,9 +345,11 @@
 }
 
 .vela-audit-c-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 
   &.vela-audit-problem {
     color: {token.Danger};
@@ -352,9 +359,11 @@
 
 .vela-audit-c-mono {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-audit-open-btn {
@@ -365,6 +374,7 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -373,5 +383,6 @@
 
 .vela-audit-open-disabled {
   opacity: 0.4;
+  cursor: default;
 }
 </style>

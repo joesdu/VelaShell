@@ -61,10 +61,16 @@
               <div class="km-key-icon">
                 <ArcIcon Name={ArcIconName.Key} Size={13f} />
               </div>
-              <text class="km-name-text">{row.Name}</text>
+              <ArcTooltip Text={row.Name} Placement={OverlayPlacement.Top}>
+                <text class="km-name-text">{row.Name}</text>
+              </ArcTooltip>
             </div>
             <text class="km-col-type km-type-text">{row.Type}</text>
-            <text class="km-col-fp km-fp-text">{row.Fingerprint}</text>
+            <div class="km-col-fp">
+              <ArcTooltip Text={row.Fingerprint} Placement={OverlayPlacement.Top}>
+                <text class="km-fp-text">{row.Fingerprint}</text>
+              </ArcTooltip>
+            </div>
             <div class="km-col-actions km-actions-cell">
               <ArcTooltip Text={CopyPublicKeyTip} Placement={OverlayPlacement.Top}>
                 <ArcButton Icon={ArcIconName.Copy}
@@ -72,18 +78,13 @@
                            Size={ArcControlSize.Small}
                            OnClick={() => HandleCopyPublicKey(row.Info)} />
               </ArcTooltip>
-              <ArcTooltip Text={ExportPublicKeyTip} Placement={OverlayPlacement.Top}>
-                <ArcButton Icon={ArcIconName.Download}
-                           Variant={ArcButtonVariant.Ghost}
-                           Size={ArcControlSize.Small}
-                           OnClick={() => HandleExportPublicKey(row.Info)} />
-              </ArcTooltip>
-              <ArcTooltip Text={ExportPrivateKeyTip} Placement={OverlayPlacement.Top}>
-                <ArcButton Icon={ArcIconName.Key}
-                           Variant={ArcButtonVariant.Ghost}
-                           Size={ArcControlSize.Small}
-                           OnClick={() => HandleExportPrivateKey(row.Info)} />
-              </ArcTooltip>
+              <ArcDropdownMenu Items={row.ExportMenuItems} Placement={OverlayPlacement.BottomRight}>
+                <ArcTooltip Text={ExportKeyTip} Placement={OverlayPlacement.Top}>
+                  <button class="km-icon-btn" tabindex="0">
+                    <ArcIcon Name={ArcIconName.Download} Size={13f} />
+                  </button>
+                </ArcTooltip>
+              </ArcDropdownMenu>
               <ArcTooltip Text={DeleteKeyTip} Placement={OverlayPlacement.Top}>
                 <ArcButton Icon={ArcIconName.Trash2}
                            Variant={ArcButtonVariant.Ghost}
@@ -172,6 +173,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -204,6 +206,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -214,6 +220,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -287,12 +294,12 @@
   border-color: {token.Border};
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
 .km-col-name {
-  width: 140px;
+  width: 130px;
   flex-shrink: 0;
 }
 
@@ -304,10 +311,11 @@
 .km-col-fp {
   flex-grow: 1;
   min-width: 0px;
+  overflow: hidden;
 }
 
 .km-col-actions {
-  width: 112px;
+  width: 88px;
   flex-shrink: 0;
 }
 
@@ -324,18 +332,27 @@
 }
 
 .km-name-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .km-type-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
 .km-fp-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .km-actions-cell {
@@ -344,6 +361,24 @@
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
+}
+
+.km-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-width: 0px;
+  border-radius: 3px;
+  background: transparent;
+  color: {token.TextMuted};
+  cursor: pointer;
+
+  &:hover {
+    background: {token.ControlTrackHover};
+    color: {token.Foreground};
+  }
 }
 
 .km-hint-row {

@@ -145,7 +145,7 @@
 }
 
 .vela-rsearch-label {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -169,6 +169,7 @@
   border-width: 1px;
   border-color: {token.Accent};
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -176,7 +177,7 @@
 }
 
 .vela-rsearch-btn-accent-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Accent};
 }
@@ -193,6 +194,7 @@
   border-width: 1px;
   border-color: {token.BorderStrong};
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -200,7 +202,7 @@
 }
 
 .vela-rsearch-btn-outline-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -217,6 +219,7 @@
 .vela-rsearch-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-rsearch-item {
@@ -227,6 +230,8 @@
   gap: 10px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -253,17 +258,21 @@
 }
 
 .vela-rsearch-item-name {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-rsearch-item-dir {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-rsearch-reveal-btn {
@@ -275,6 +284,7 @@
   border-radius: {token.RadiusSM};
   background: transparent;
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -300,9 +310,11 @@
 }
 
 .vela-rsearch-status {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 
   &.vela-rsearch-status-warn {
     color: {token.Warning};

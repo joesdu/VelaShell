@@ -9,6 +9,7 @@ using VelaShell.ViewModels;
 using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;
+using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 using FireAndForget = VelaShell.Services.FireAndForget;
 
@@ -18,7 +19,7 @@ namespace VelaShell.Views.Settings;
 public partial class AboutPage
 {
     internal sealed record DependencyRow(string Key, string Name, string License, string Url, string LicenseUrl);
-    internal sealed record ContributorRow(string Handle, string Display, string Initial, string Url);
+    internal sealed record ContributorRow(string Handle, string Display, string Initial, string Url, bool HasAvatar, string AvatarUri);
 
     private bool _showingChangelog;
     private bool _exportingDiagnostics;
@@ -41,6 +42,10 @@ public partial class AboutPage
         ICollection<INotifyCollectionChanged> nccTargets)
     {
         npcTargets.Add(viewModel);
+        foreach (ContributorViewModel contributor in viewModel.Contributors)
+        {
+            npcTargets.Add(contributor);
+        }
     }
 
     private static string PageTitle => L("SetAbout_Title");
@@ -108,12 +113,26 @@ public partial class AboutPage
     {
         get
         {
+            TrackRevision();
             ContributorViewModel[] contributors = ViewModel?.Contributors ?? [];
+            RenderFramePipeline? pipeline = MountedArena is { } arena
+                ? NodeImageBinding.TryGetPipeline(arena) ?? OwnerSession?.Pipeline
+                : OwnerSession?.Pipeline;
             var rows = new ContributorRow[contributors.Length];
             for (int i = 0; i < contributors.Length; i++)
             {
                 ContributorViewModel c = contributors[i];
-                rows[i] = new ContributorRow(c.Handle, c.Display, c.Initial, c.Url);
+                if (c.Avatar is { } avatar && pipeline is not null)
+                {
+                    pipeline.Images.Register(c.AvatarKey, avatar);
+                }
+                rows[i] = new ContributorRow(
+                    c.Handle,
+                    c.Display,
+                    c.Initial,
+                    c.Url,
+                    c.HasAvatar,
+                    c.HasAvatar ? $"velashell://contributor/{c.Handle}" : string.Empty);
             }
             return rows;
         }

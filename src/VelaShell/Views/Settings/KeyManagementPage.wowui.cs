@@ -15,7 +15,13 @@ namespace VelaShell.Views.Settings;
 /// <summary>密钥管理设置页：搜索、生成、导入、导出（公钥/私钥）、复制公钥、删除 ~/.ssh 密钥及 Agent 加载策略。</summary>
 public partial class KeyManagementPage
 {
-    internal sealed record SshKeyRow(string Key, SshKeyInfo Info, string Name, string Type, string Fingerprint);
+    internal sealed record SshKeyRow(
+        string Key,
+        SshKeyInfo Info,
+        string Name,
+        string Type,
+        string Fingerprint,
+        IReadOnlyList<ArcMenuItem> ExportMenuItems);
 
     /// <summary>初始化密钥管理设置页。</summary>
     public KeyManagementPage()
@@ -55,6 +61,7 @@ public partial class KeyManagementPage
     private static string FingerprintHeader => L("Fingerprint");
     private static string ActionsHeader => L("SetSync_Actions");
     private static string CopyPublicKeyTip => L("SetKeys_CopyPublicKey");
+    private static string ExportKeyTip => L("SetKeys_ExportKey");
     private static string ExportPublicKeyTip => L("SetKeys_ExportPublicKey");
     private static string ExportPrivateKeyTip => L("SetKeys_ExportPrivateKey");
     private static string DeleteKeyTip => L("SetKeys_DeleteKey");
@@ -122,7 +129,12 @@ public partial class KeyManagementPage
             for (int i = 0; i < keys.FilteredKeys.Count; i++)
             {
                 SshKeyInfo info = keys.FilteredKeys[i];
-                rows[i] = new SshKeyRow(info.PrivateKeyPath, info, info.Name, info.Type, info.Fingerprint);
+                ArcMenuItem[] exportMenu =
+                [
+                    new ArcMenuItem("export-pub", ExportPublicKeyTip, OnSelect: () => HandleExportPublicKey(info)),
+                    new ArcMenuItem("export-priv", ExportPrivateKeyTip, OnSelect: () => HandleExportPrivateKey(info)),
+                ];
+                rows[i] = new SshKeyRow(info.PrivateKeyPath, info, info.Name, info.Type, info.Fingerprint, exportMenu);
             }
             return rows;
         }

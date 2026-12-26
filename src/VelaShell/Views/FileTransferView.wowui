@@ -59,7 +59,7 @@
 
           @if (IsPreparing) {
             <div class="vela-ft-preparing">
-              <text class="vela-ft-detail">{PreparingText}</text>
+              <text class="vela-ft-preparing-text">{PreparingText}</text>
             </div>
           }
 
@@ -155,8 +155,9 @@
   width: 400px;
   background: {token.SurfaceRaised};
   border-width: 1px;
-  border-color: {token.Border};
-  border-radius: {token.RadiusControl};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
 }
 
 .vela-ft-header {
@@ -168,6 +169,7 @@
   padding: 0px 12px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderSubtle};
+  cursor: move;
 }
 
 .vela-ft-title-group {
@@ -195,9 +197,10 @@
   padding: 2px 4px;
   background: transparent;
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -222,9 +225,10 @@
   padding: 2px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -235,10 +239,16 @@
   border-color: {token.BorderSubtle};
 }
 
+.vela-ft-preparing-text {
+  color: {token.TextMuted};
+  white-space: normal;
+}
+
 .vela-ft-list {
   display: flex;
   flex-direction: column;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .vela-ft-row {
@@ -248,6 +258,7 @@
   padding: 8px 16px 8px 12px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderSubtle};
+  flex-shrink: 0;
 }
 
 .vela-ft-row-head {
@@ -262,6 +273,8 @@
   flex-grow: 1;
   min-width: 0px;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: {token.Foreground};
   font-weight: {token.WeightMedium};
 }
@@ -281,5 +294,7 @@
 .vela-ft-detail {
   color: {token.TextMuted};
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 </style>

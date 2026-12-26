@@ -23,7 +23,14 @@ namespace VelaShell.Views;
 public partial class SettingsView
 {
     private static readonly ILogger Log = AppLog.For("SettingsView");
-    private static readonly string[] FieldSelectors = [".arc-input-wrapper", ".arc-number-field", ".arc-select-trigger"];
+    private static readonly string[] FieldSelectors =
+    [
+        ".arc-input-wrapper",
+        ".arc-password-wrapper",
+        ".arc-number-field",
+        ".arc-select-trigger",
+        ".vela-color-field"
+    ];
 
     internal sealed record SettingsNavRow(int Index, string Name, string Icon, bool IsSelected);
 

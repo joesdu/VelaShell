@@ -281,10 +281,12 @@
                         OnSubmit={HandleMarketSearchSubmit} />
             </div>
             <div class="vela-pm-market-sort-box">
-              <VelaStringSelect Options={MarketSortOptions}
-                                Value={MarketSortIndexText}
-                                Size={ArcControlSize.Small}
-                                OnChange={HandleMarketSortSelect} />
+              <ArcTooltip Text={LocalizedStrings.Instance["PluginMarket_Sort"]} Placement={OverlayPlacement.Top}>
+                <VelaStringSelect Options={MarketSortOptions}
+                                  Value={MarketSortIndexText}
+                                  Size={ArcControlSize.Small}
+                                  OnChange={HandleMarketSortSelect} />
+              </ArcTooltip>
             </div>
             <ArcButton Text={MarketSearchLabel}
                        Size={ArcControlSize.Small}
@@ -515,6 +517,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -524,6 +527,7 @@
 
 .vela-pm-tb-action-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-pm-security-bar {
@@ -549,9 +553,10 @@
 .vela-pm-security-text {
   flex-grow: 1;
   min-width: 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-pm-tabs-bar {
@@ -576,6 +581,7 @@
   border-width: 0px;
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
     color: {token.Foreground};
@@ -592,7 +598,7 @@
 
 .vela-pm-tab-label {
   margin: 8px 0px 6px 0px;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -641,8 +647,11 @@
 .vela-pm-summary {
   flex-grow: 1;
   min-width: 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-pm-scroll {
@@ -671,9 +680,11 @@
 }
 
 .vela-pm-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-pm-cards {
@@ -681,6 +692,7 @@
   flex-direction: column;
   padding: 10px 20px 14px 14px;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .vela-pm-card {
@@ -693,6 +705,7 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 6px;
+  flex-shrink: 0;
 
   &:hover {
     border-color: {token.BorderStrong};
@@ -718,7 +731,7 @@
 }
 
 .vela-pm-avatar-initial {
-  font-size: 14px;
+  font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
 }
 
@@ -742,14 +755,14 @@
 }
 
 .vela-pm-name {
-  font-size: 13px;
+  font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
 
 .vela-pm-version {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -763,7 +776,7 @@
 }
 
 .vela-pm-tag-text {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
@@ -801,7 +814,7 @@
 }
 
 .vela-pm-status-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-pm-warn { color: {token.Warning}; }
@@ -809,23 +822,23 @@
 }
 
 .vela-pm-sep {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-pm-meta-mono {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-pm-meta-muted {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-pm-meta {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -838,13 +851,14 @@
 
 .vela-pm-pub-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-pm-pstatus-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 
   &.vela-pm-warn { color: {token.Warning}; }
   &.vela-pm-err { color: {token.Danger}; }
@@ -872,17 +886,19 @@
 .vela-pm-err-text {
   flex-grow: 1;
   min-width: 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-pm-warn-text {
   flex-grow: 1;
   min-width: 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-pm-card-actions {
@@ -965,6 +981,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .vela-pm-market-item {
@@ -976,6 +993,8 @@
   border-width: 1px;
   border-color: transparent;
   border-radius: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -988,15 +1007,19 @@
 }
 
 .vela-pm-market-item-title {
-  font-size: 14px;
+  font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-pm-market-item-summary {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-pm-market-item-meta {
@@ -1018,7 +1041,7 @@
 }
 
 .vela-pm-market-page-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -1027,24 +1050,27 @@
   flex-direction: column;
   padding: 0px 8px 10px 0px;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .vela-pm-detail-name {
-  font-size: 20px;
+  font-size: {token.Type2XL};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: normal;
 }
 
 .vela-pm-detail-id {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
 }
 
 .vela-pm-detail-summary {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-pm-detail-meta-row {
@@ -1055,7 +1081,7 @@
 }
 
 .vela-pm-detail-meta {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextSecondary};
 }
 
@@ -1077,8 +1103,9 @@
 }
 
 .vela-pm-detail-state {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-pm-detail-btns {
@@ -1130,7 +1157,7 @@
 }
 
 .vela-pm-transfer-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
@@ -1144,7 +1171,7 @@
 }
 
 .vela-pm-pct {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Accent};
   flex-shrink: 0;
@@ -1159,9 +1186,10 @@
 }
 
 .vela-pm-notice {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 
   &.vela-pm-err {
     color: {token.Danger};

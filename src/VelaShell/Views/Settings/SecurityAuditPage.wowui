@@ -171,8 +171,8 @@
                 <div class="sec-list-row">
                   <div class="sec-list-info">
                     <div class="sec-list-head">
-                      <ArcBadge Text={row.KindText} Status={row.IsRevoked ? ArcStatus.Danger : ArcStatus.Info} />
-                      <text class="sec-host-addr">{row.Patterns}</text>
+                      <text class="sec-kind-tag" class:sec-kind-revoked={row.IsRevoked}>{row.KindText}</text>
+                      <text class="sec-ca-patterns">{row.Patterns}</text>
                       <text class="sec-meta-text">{row.KeyType}</text>
                     </div>
                     <text class="sec-fp-text">{row.Fingerprint}</text>
@@ -343,6 +343,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -377,6 +378,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -387,6 +392,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-field-block {
@@ -430,6 +436,7 @@
 .sec-list-inner {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .sec-list-row {
@@ -437,10 +444,11 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 8px 20px 8px 12px;
   gap: 12px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 }
 
 .sec-list-info {
@@ -465,14 +473,34 @@
   color: {token.Foreground};
 }
 
+.sec-kind-tag {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightSemibold};
+  color: {token.Accent};
+
+  &.sec-kind-revoked {
+    color: {token.Danger};
+  }
+}
+
+.sec-ca-patterns {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: {token.TypeSM};
+  font-weight: {token.WeightMedium};
+  color: {token.Foreground};
+  white-space: normal;
+}
+
 .sec-meta-text {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .sec-fp-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .sec-ca-form {
@@ -496,5 +524,6 @@
 .sec-error-text {
   font-size: {token.TypeXS};
   color: {token.Danger};
+  white-space: normal;
 }
 </style>

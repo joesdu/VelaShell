@@ -136,6 +136,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-rn-header-icon {
@@ -162,6 +163,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -224,6 +226,7 @@
 .vela-rn-check-status {
   font-size: {token.TypeSM};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-rn-scroll {
@@ -238,6 +241,7 @@
   display: flex;
   flex-direction: column;
   padding: 8px 0px;
+  flex-shrink: 0;
 }
 
 .vela-rn-center {
@@ -252,6 +256,7 @@
 .vela-rn-status {
   font-size: {token.TypeSM};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-rn-footer {
@@ -272,6 +277,7 @@
 .vela-rn-footer-note {
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-rn-footer-bar {

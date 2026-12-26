@@ -2,7 +2,9 @@
 @inherits DockTabItemBase
 @stylekey "WorkspaceDockTabItem"
 @using VelaShell.Controls.Controls;
+@using VelaShell.Localization;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -50,11 +52,13 @@
             <LucideIcon IconKey="Icon.x" Size={11d} />
           </button>
         } @else {
-          <button class="vela-dock-tab-action"
-                  tabindex="-1"
-                  onClick={HandleUnpinClick}>
-            <LucideIcon IconKey="Icon.pin" Size={11d} />
-          </button>
+          <ArcTooltip Text={LocalizedStrings.Instance["Dock_UnpinTab"]} Placement={OverlayPlacement.Bottom}>
+            <button class="vela-dock-tab-action"
+                    tabindex="-1"
+                    onClick={HandleUnpinClick}>
+              <LucideIcon IconKey="Icon.pin" Size={11d} />
+            </button>
+          </ArcTooltip>
         }
       </div>
     </div>
@@ -71,6 +75,7 @@
   gap: 8px;
   background: {token.SurfaceMuted};
   color: {token.TextMuted};
+  cursor: pointer;
   flex-shrink: 0;
 
   &:hover {
@@ -120,6 +125,11 @@
 }
 
 .vela-dock-tab-title {
+  min-width: 0px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   font-weight: {token.WeightRegular};
   color: {token.TextMuted};
@@ -140,6 +150,7 @@
   border-radius: 4px;
   background: {token.Surface};
   color: {token.Foreground};
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
 }
 
@@ -161,6 +172,7 @@
   border-radius: 2px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};

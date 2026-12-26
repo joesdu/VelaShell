@@ -111,11 +111,8 @@ public partial class ChatPanelView
             {
                 if (IsStandaloneTool(tool.Name))
                 {
-                    if (currentGroup is not null)
-                    {
-                        currentGroup.Sealed = true;
-                        currentGroup = null;
-                    }
+                    currentGroup?.Sealed = true;
+                    currentGroup = null;
                     list.Add(new TimelineEntry { Id = "tool:" + tool.Id, Kind = TimelineEntryKind.StandaloneTool, Tool = tool });
                 }
                 else
@@ -130,11 +127,8 @@ public partial class ChatPanelView
             }
             else if (step.SteeringText is { Length: > 0 } steer)
             {
-                if (currentGroup is not null)
-                {
-                    currentGroup.Sealed = true;
-                    currentGroup = null;
-                }
+                currentGroup?.Sealed = true;
+                currentGroup = null;
                 list.Add(new TimelineEntry { Id = "steer:" + step.Id, Kind = TimelineEntryKind.Steering, SteeringText = steer });
             }
         }

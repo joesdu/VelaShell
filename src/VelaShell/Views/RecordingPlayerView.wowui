@@ -151,6 +151,7 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -159,6 +160,7 @@
 
 .vela-rec-tb-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-rec-subtitle-bar {
@@ -174,9 +176,11 @@
 
 .vela-rec-subtitle {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-rec-body {
@@ -226,7 +230,7 @@
 }
 
 .vela-rec-pane-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -246,8 +250,9 @@
 }
 
 .vela-rec-empty-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-rec-list {
@@ -255,6 +260,7 @@
   flex-direction: column;
   padding: 4px 10px 4px 4px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-rec-item {
@@ -265,6 +271,8 @@
   padding: 8px 10px;
   gap: 8px;
   border-radius: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -284,10 +292,12 @@
 }
 
 .vela-rec-item-label {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 
   &.vela-rec-item-label-active {
     color: {token.Accent};
@@ -296,9 +306,11 @@
 
 .vela-rec-item-meta {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-rec-del-btn {
@@ -312,6 +324,7 @@
   border-color: {token.Danger};
   border-radius: {token.RadiusSM};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.DangerSubtle};
@@ -319,7 +332,7 @@
 }
 
 .vela-rec-del-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Danger};
 }
 
@@ -354,7 +367,7 @@
 
 .vela-rec-time {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }
@@ -387,6 +400,7 @@
   border-width: 1px;
   border-color: {token.Accent};
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -394,7 +408,7 @@
 }
 
 .vela-rec-btn-primary-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Accent};
 }
@@ -410,6 +424,7 @@
   border-width: 1px;
   border-color: {token.BorderStrong};
   border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -417,13 +432,14 @@
 }
 
 .vela-rec-btn-outline-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
 
 .vela-rec-btn-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-rec-skip-idle {
@@ -434,14 +450,16 @@
 }
 
 .vela-rec-skip-label {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
 .vela-rec-status {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   max-width: 320px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

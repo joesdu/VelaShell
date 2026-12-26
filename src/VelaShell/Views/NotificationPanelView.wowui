@@ -63,9 +63,7 @@
           <div class="vela-notify-list">
             @for (var item in Items; key: item.Id) {
               <div class="vela-notify-row">
-                @if (item.IsUnread) {
-                  <div class="vela-notify-unread-bar" />
-                }
+                <div class="vela-notify-unread-bar" class:vela-notify-unread-bar-active={item.IsUnread} />
                 <div class="vela-notify-row-main">
                   <button class="vela-notify-row-btn" tabindex="0" onClick={() => ActivateItem(item.Id)}>
                     <div class="vela-notify-meta">
@@ -100,7 +98,7 @@
                   }
                 </div>
                 <ArcTooltip Text={RemoveTip} Placement={OverlayPlacement.Left}>
-                  <button class="vela-notify-icon-btn" tabindex="0" onClick={() => RemoveItem(item.Id)}>
+                  <button class="vela-notify-icon-btn vela-notify-row-close" tabindex="0" onClick={() => RemoveItem(item.Id)}>
                     <LucideIcon IconKey="Icon.x" Size={12} Foreground={TertiaryColor} />
                   </button>
                 </ArcTooltip>
@@ -132,10 +130,11 @@
   align-items: center;
   justify-content: space-between;
   height: 36px;
-  padding: 0px 12px;
+  padding: 0px 16px 0px 12px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-notify-title-group {
@@ -166,19 +165,24 @@
   padding: 0px 6px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-notify-toggle-active {
     background: {token.AccentSubtle};
   }
+
+  &.vela-notify-toggle-active .vela-notify-toggle-text {
+    color: {token.Accent};
+  }
 }
 
 .vela-notify-toggle-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -191,9 +195,10 @@
   border-radius: {token.RadiusSM};
   background: transparent;
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -206,36 +211,43 @@
 
 .vela-notify-empty-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-notify-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-notify-row {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
-  padding: 10px 12px;
-  gap: 8px;
+  padding: 0px 16px 0px 0px;
+  gap: 0px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   background: transparent;
+  flex-shrink: 0;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-notify-unread-bar {
   width: 2px;
   align-self: stretch;
-  background: {token.Accent};
-  border-radius: {token.RadiusXS};
+  background: transparent;
   flex-shrink: 0;
+
+  &.vela-notify-unread-bar-active {
+    background: {token.Accent};
+  }
 }
 
 .vela-notify-row-main {
@@ -243,7 +255,12 @@
   flex-direction: column;
   flex-grow: 1;
   min-width: 0px;
+  padding: 10px 4px 10px 10px;
   gap: 4px;
+}
+
+.vela-notify-row-close {
+  margin: 10px 0px 0px 0px;
 }
 
 .vela-notify-row-btn {
@@ -252,6 +269,7 @@
   align-items: stretch;
   gap: 4px;
   background: transparent;
+  cursor: pointer;
 }
 
 .vela-notify-meta {
@@ -263,18 +281,19 @@
 
 .vela-notify-time {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-notify-source {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-notify-item-title {
   font-size: {token.TypeBase};
   color: {token.TextSecondary};
+  white-space: normal;
 
   &.vela-notify-item-unread {
     color: {token.Foreground};
@@ -284,7 +303,9 @@
 
 .vela-notify-item-body {
   font-size: {token.TypeSM};
+  line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-notify-link-row {
@@ -297,8 +318,11 @@
 
 .vela-notify-link-host {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-notify-link-action {
@@ -306,6 +330,7 @@
   flex-direction: row;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .vela-notify-link-label {
@@ -318,6 +343,11 @@
   display: flex;
   align-self: flex-start;
   background: transparent;
+  cursor: pointer;
+
+  &:hover .vela-notify-secondary-text {
+    color: {token.Accent};
+  }
 }
 
 .vela-notify-secondary-text {

@@ -1,4 +1,5 @@
 using NSubstitute;
+using VelaShell.Controls;
 using VelaShell.Core.Data;
 using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
@@ -209,6 +210,49 @@ public sealed class SettingsViewsWowUiTests
         Assert.AreEqual(scroll.Y + scroll.Height, footer.Y, 1f);
         Assert.AreEqual(52f, footer.Height, 1f);
         Assert.IsGreaterThan(scroll.Height, Box("set-content-body").Height);
+    });
+
+    [TestMethod]
+    public void AppearanceAndDonatePages_RestoreColorPickerFieldsAndEmbeddedQrAssets() => HeadlessUi.RunOnUi(session =>
+    {
+        SettingsViewModel vm = CreateSettingsViewModel();
+
+        var appearance = session.Mount(new AppearanceSettingsPage(vm) { OwnerSession = session.Session });
+        WowUiViewTestHelpers.AssertRendered(session, nameof(AppearanceSettingsPage), appearance.RootNode);
+        ColorPickerField[] pickers = [.. appearance.MountedChildren.OfType<ColorPickerField>()];
+        Assert.HasCount(5, pickers, "外观页应包含强调色 + 终端四色共 5 个 ColorPickerField。");
+        Assert.AreEqual(LocalizedStrings.Instance["SetAppear_AccentFollowTheme"], pickers[0].EmptyText);
+        for (int i = 1; i < pickers.Length; i++)
+        {
+            Assert.AreEqual(LocalizedStrings.Instance["ColorPicker_SchemeColors"], pickers[i].SwatchesTitle);
+        }
+
+        var donate = session.Mount(new DonatePage(vm) { OwnerSession = session.Session });
+        WowUiViewTestHelpers.AssertRendered(session, nameof(DonatePage), donate.RootNode);
+        Assert.IsTrue(session.Pipeline.Images.TryGet(ImageKey.FromUri("velashell://asset/donate-alipay.png"), out DecodedImage? alipay, out _));
+        Assert.IsTrue(session.Pipeline.Images.TryGet(ImageKey.FromUri("velashell://asset/donate-wechat.png"), out DecodedImage? wechat, out _));
+        Assert.IsTrue(session.Pipeline.Images.TryGet(ImageKey.FromUri("velashell://asset/donate-wise.png"), out DecodedImage? wise, out _));
+        Assert.IsNotNull(alipay);
+        Assert.IsNotNull(wechat);
+        Assert.IsNotNull(wise);
+        Assert.IsEmpty(donate.MountedChildren.OfType<ArcQrCode>(), "捐赠页应展示内置真实收款码图片而非占位二维码。");
+    });
+
+    [TestMethod]
+    public void ResourceMonitorWindow_CyclesAllPagesAndRendersResponsiveCharts() => HeadlessUi.RunOnUi(session =>
+    {
+        ISessionMetricsService metricsService = Substitute.For<ISessionMetricsService>();
+        var vm = new ResourceMonitorWindowViewModel(metricsService, Guid.NewGuid(), "prod-node-1");
+        var window = session.Mount(new ResourceMonitorWindow(vm));
+
+        foreach (string page in (string[])["Overview", "Cpu", "Gpu", "Memory", "Disk", "Network"])
+        {
+            vm.SelectPageCommand.Execute(page);
+            session.PumpPending();
+            FrameMetrics metrics = WowUiViewTestHelpers.ForceRenderFrame(session, window.RootNode);
+            Assert.IsGreaterThan(0, metrics.ActiveNodes, $"资源监视器 '{page}' 页应产出有效节点。");
+            Assert.IsGreaterThan(0, metrics.DrawCommands, $"资源监视器 '{page}' 页应产出绘制指令。");
+        }
     });
 
     private static SettingsViewModel CreateSettingsViewModel()

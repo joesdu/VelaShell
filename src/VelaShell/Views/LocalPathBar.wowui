@@ -98,12 +98,17 @@
 .vela-lpb-crumb {
   display: flex;
   align-items: center;
-  padding: 2px 6px;
+  padding: 2px 4px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
+  }
+
+  &:hover .vela-lpb-crumb-text {
+    color: {token.Accent};
   }
 }
 
@@ -122,9 +127,10 @@
   margin: 0px 0px 0px 6px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 }
 

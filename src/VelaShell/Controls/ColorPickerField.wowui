@@ -19,17 +19,19 @@
 ) {
   return (
     <div class="vela-color-picker-host">
-      <button ref={_triggerNode}
-              class="vela-color-field"
-              class:vela-color-field-open={IsOpen}
-              tabindex="0"
-              onClick={HandleTriggerClick}>
-        <div class="vela-color-chip"
-             style:background={DisplayChipBackground} />
-        <text class="vela-color-value"
-              class:vela-color-value-empty={!HasValidColor}>{DisplayLabel}</text>
-        <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
-      </button>
+      <ArcTooltip Text={LocalizedStrings.Instance["ColorPicker_Tip"]} Placement={OverlayPlacement.Top}>
+        <button ref={_triggerNode}
+                class="vela-color-field"
+                class:vela-color-field-open={IsOpen}
+                tabindex="0"
+                onClick={HandleTriggerClick}>
+          <div class="vela-color-chip"
+               style:background={DisplayChipBackground} />
+          <text class="vela-color-value"
+                class:vela-color-value-empty={!HasValidColor}>{DisplayLabel}</text>
+          <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
+        </button>
+      </ArcTooltip>
     </div>
   );
 }
@@ -53,6 +55,7 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 4px;
+  cursor: pointer;
 
   &:hover {
     border-color: {token.BorderStrong};
@@ -75,6 +78,11 @@
 
 .vela-color-value {
   flex-grow: 1;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.Foreground};
 
@@ -158,6 +166,7 @@
   border-width: 1px;
   border-color: {token.BorderStrong};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     border-color: {token.TextSecondary};
@@ -187,6 +196,7 @@
   color: {token.TextSecondary};
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};

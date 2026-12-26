@@ -18,6 +18,8 @@ public partial class StatusBarView
 {
     private const string IssuesUrl = "https://github.com/joesdu/VelaShell/issues";
 
+    internal readonly record struct BackgroundActivityRow(string Key, BackgroundActivityItem Item);
+
     private readonly ArcScopedState<int> _rev = new(0);
     private StatusBarViewModel? _observed;
     private ICommand? _monitorCommand;
@@ -59,8 +61,10 @@ public partial class StatusBarView
 
     private VelaThemeState ChromeTheme => MountedArena is { } arena && VelaThemeState.TryGet(arena) is { } state
         ? state : VelaUiHost.ThemeState;
+    private string UiFont => ChromeTheme.UiFontFamily.Value;
     private string MonoFont => ChromeTheme.UiMonoFontFamily.Value;
     private float StatusSize => ChromeTheme.FontSize10;
+    private float BodySize => ChromeTheme.FontSize11;
     private string BackgroundTooltip { get { _ = _rev.Value; return ViewModel?.BackgroundTooltip ?? string.Empty; } }
     private bool CanOpenMonitor { get { _ = _rev.Value; return ViewModel?.OpenResourceMonitorCommand?.CanExecute(null) == true; } }
     internal ColorRgba ConnectedColor => ChromeTheme.Tokens.Value.StatusConnected;
@@ -69,6 +73,35 @@ public partial class StatusBarView
     internal ColorRgba AccentColor => ChromeTheme.Tokens.Value.Accent;
     private ColorRgba SecondaryColor => ChromeTheme.Tokens.Value.TextSecondary;
     private ColorRgba TertiaryColor => ChromeTheme.Tokens.Value.TextTertiary;
+
+    internal float BackgroundPopoverHeightPx
+    {
+        get
+        {
+            _ = _rev.Value;
+            int count = ViewModel?.BackgroundActivities.Count ?? 0;
+            return Math.Clamp(58f + (count * 38f), 96f, 320f);
+        }
+    }
+
+    internal IReadOnlyList<BackgroundActivityRow> BackgroundActivityRows
+    {
+        get
+        {
+            _ = _rev.Value;
+            if (ViewModel is not { BackgroundActivities.Count: > 0 } vm)
+            {
+                return [];
+            }
+            var list = new List<BackgroundActivityRow>(vm.BackgroundActivities.Count);
+            for (int i = 0; i < vm.BackgroundActivities.Count; i++)
+            {
+                BackgroundActivityItem item = vm.BackgroundActivities[i];
+                list.Add(new BackgroundActivityRow($"bg-{i}-{item.Title}", item));
+            }
+            return list;
+        }
+    }
 
     internal string BackgroundActivitiesSummary
     {

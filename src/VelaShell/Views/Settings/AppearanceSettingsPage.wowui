@@ -52,10 +52,12 @@
               </ArcTooltip>
             }
           </div>
-          <ArcColorPicker Value={AccentPickerColor}
-                          ShowAlpha={false}
-                          Presets={AccentPresetColors}
-                          OnChange={OnAccentPickerChanged} />
+          <div class="set-color-field">
+            <ColorPickerField Value={AccentColorValue}
+                              EmptyText={AccentFollowThemeLabel}
+                              OverlayManager={ActiveOverlays}
+                              OnValueChanged={OnAccentColorTextChanged} />
+          </div>
         </div>
       </div>
 
@@ -66,9 +68,11 @@
         </div>
         <div class="set-inline-row">
           <div class="set-input-lg">
-            <ArcInput Value={BackgroundImagePath}
-                      ReadOnly={true}
-                      Size={ArcControlSize.Small} />
+            <ArcTooltip Text={BackgroundImagePath} Placement={OverlayPlacement.Top}>
+              <ArcInput Value={BackgroundImagePath}
+                        ReadOnly={true}
+                        Size={ArcControlSize.Small} />
+            </ArcTooltip>
           </div>
           <ArcButton Text={BackgroundImageBrowseLabel}
                      Variant={ArcButtonVariant.Outline}
@@ -206,7 +210,7 @@
                                Value={TabBarPositionIndex}
                                AriaLabel={TabBarPositionLabel}
                                AriaHelpText={TabBarPositionDesc}
-                               Size={ArcControlSize.Medium}
+                               Size={ArcControlSize.Small}
                                OnChange={OnTabBarPositionChanged} />
         </div>
       </div>
@@ -281,10 +285,13 @@
           <text class="set-row-label">{ForegroundLabel}</text>
           <text class="set-row-desc">{ForegroundDesc}</text>
         </div>
-        <ArcColorPicker Value={TerminalForegroundColor}
-                        ShowAlpha={false}
-                        Presets={TerminalSchemeSwatchColors}
-                        OnChange={OnTerminalForegroundChanged} />
+        <div class="set-color-field">
+          <ColorPickerField Value={TerminalForegroundHex}
+                            Swatches={TerminalSchemeSwatches}
+                            SwatchesTitle={SchemeColorsTitle}
+                            OverlayManager={ActiveOverlays}
+                            OnValueChanged={OnTerminalForegroundHexChanged} />
+        </div>
       </div>
 
       <div class="set-row">
@@ -292,10 +299,13 @@
           <text class="set-row-label">{BackgroundLabel}</text>
           <text class="set-row-desc">{BackgroundDesc}</text>
         </div>
-        <ArcColorPicker Value={TerminalBackgroundColor}
-                        ShowAlpha={false}
-                        Presets={TerminalSchemeSwatchColors}
-                        OnChange={OnTerminalBackgroundChanged} />
+        <div class="set-color-field">
+          <ColorPickerField Value={TerminalBackgroundHex}
+                            Swatches={TerminalSchemeSwatches}
+                            SwatchesTitle={SchemeColorsTitle}
+                            OverlayManager={ActiveOverlays}
+                            OnValueChanged={OnTerminalBackgroundHexChanged} />
+        </div>
       </div>
 
       <div class="set-row">
@@ -303,10 +313,13 @@
           <text class="set-row-label">{CursorColorLabel}</text>
           <text class="set-row-desc">{CursorColorDesc}</text>
         </div>
-        <ArcColorPicker Value={CursorColorValue}
-                        ShowAlpha={false}
-                        Presets={TerminalSchemeSwatchColors}
-                        OnChange={OnCursorColorChanged} />
+        <div class="set-color-field">
+          <ColorPickerField Value={CursorColorHex}
+                            Swatches={TerminalSchemeSwatches}
+                            SwatchesTitle={SchemeColorsTitle}
+                            OverlayManager={ActiveOverlays}
+                            OnValueChanged={OnCursorColorHexChanged} />
+        </div>
       </div>
 
       <div class="set-row">
@@ -314,10 +327,13 @@
           <text class="set-row-label">{SelectionColorLabel}</text>
           <text class="set-row-desc">{SelectionColorDesc}</text>
         </div>
-        <ArcColorPicker Value={SelectionColorValue}
-                        ShowAlpha={false}
-                        Presets={TerminalSchemeSwatchColors}
-                        OnChange={OnSelectionColorChanged} />
+        <div class="set-color-field">
+          <ColorPickerField Value={SelectionColorHex}
+                            Swatches={TerminalSchemeSwatches}
+                            SwatchesTitle={SchemeColorsTitle}
+                            OverlayManager={ActiveOverlays}
+                            OnValueChanged={OnSelectionColorHexChanged} />
+        </div>
       </div>
 
       <div class="set-sep" />
@@ -377,6 +393,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -415,6 +432,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-sep {
@@ -437,20 +455,26 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .set-accent-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 11px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
   border-width: 1px;
   border-color: {token.BorderStrong};
+  cursor: pointer;
 }
 
 .set-accent-dot-selected {
   border-width: 2px;
   border-color: {token.Foreground};
+}
+
+.set-color-field {
+  width: 120px;
+  flex-shrink: 0;
 }
 
 .set-inline-row {

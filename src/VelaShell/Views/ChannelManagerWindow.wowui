@@ -238,9 +238,10 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -261,14 +262,15 @@
 }
 
 .vela-chm-heading {
-  font-size: 16px;
+  font-size: {token.TypeLG};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
 }
 
 .vela-chm-hint {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-chm-chips {
@@ -289,9 +291,10 @@
   border-width: 1px;
   border-color: {token.Border};
   background: {token.SurfaceRaised};
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-chm-chip-active {
@@ -301,7 +304,7 @@
 }
 
 .vela-chm-chip-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextSecondary};
 
   &.vela-chm-chip-text-active {
@@ -331,13 +334,13 @@
 }
 
 .vela-chm-col-label {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
 
 .vela-chm-ch-label {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
 }
 
@@ -358,13 +361,16 @@
 }
 
 .vela-chm-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-chm-rows {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-chm-row {
@@ -375,13 +381,14 @@
   gap: 4px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 
   &.vela-chm-row-group {
     background: {token.SurfaceMuted};
   }
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -427,18 +434,22 @@
   height: 24px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-chm-label {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.Foreground};
   min-width: 0px;
   flex-grow: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-chm-h-ch,
@@ -460,6 +471,7 @@
   border-width: 1px;
   border-color: {token.TextSecondary};
   background: transparent;
+  cursor: pointer;
 
   &.vela-chm-radio-on {
     border-color: {token.Accent};
@@ -468,6 +480,7 @@
 
   &:disabled {
     opacity: 0.45;
+    cursor: default;
   }
 }
 
@@ -493,8 +506,11 @@
 }
 
 .vela-chm-status-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-chm-footer {
@@ -507,7 +523,7 @@
 }
 
 .vela-chm-selected-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 

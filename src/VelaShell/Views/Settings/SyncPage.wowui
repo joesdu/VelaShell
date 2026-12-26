@@ -265,6 +265,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-section-title {
@@ -277,6 +278,7 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .set-row {
@@ -295,6 +297,10 @@
   gap: 2px;
 }
 
+.set-row > .set-row-info {
+  flex-basis: 0px;
+}
+
 .set-row-label {
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
@@ -305,6 +311,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-field-block {
@@ -341,6 +348,7 @@
   font-size: {token.TypeSM};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .sync-links-row {
@@ -379,6 +387,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Accent};
+  white-space: normal;
 }
 
 .sync-rev-table {
@@ -396,6 +405,7 @@
 .sync-rev-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .sync-rev-row {
@@ -403,10 +413,11 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 8px 20px 8px 12px;
   gap: 12px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
 }
 
 .sync-rev-info {
@@ -429,6 +440,7 @@
 }
 
 .sync-rev-sha {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
 }

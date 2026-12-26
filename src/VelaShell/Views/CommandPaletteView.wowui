@@ -119,6 +119,7 @@
   display: flex;
   flex-direction: column;
   padding: 4px 0px;
+  flex-shrink: 0;
 }
 
 .vela-palette-cat {
@@ -126,10 +127,11 @@
   flex-direction: row;
   align-items: center;
   padding: 6px 16px 2px 16px;
+  flex-shrink: 0;
 }
 
 .vela-palette-cat-text {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
@@ -139,15 +141,17 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
+  height: 38px;
   margin: 0px 6px;
   padding: 0px 10px;
   gap: 8px;
   border-radius: {token.RadiusControl};
   background: transparent;
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-palette-item-selected {
@@ -159,7 +163,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-grow: 1;
   min-width: 0px;
 }
@@ -176,11 +180,14 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-palette-item-hint {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }
@@ -213,12 +220,12 @@
 }
 
 .vela-palette-hint-label {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
 .vela-palette-count {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -238,7 +245,7 @@
 
 .vela-palette-kbd-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 </style>

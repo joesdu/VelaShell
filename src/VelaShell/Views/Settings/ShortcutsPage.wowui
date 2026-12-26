@@ -45,7 +45,9 @@
             <button class="sc-group-header" tabindex="0" onClick={() => ToggleGroup(group.Group)}>
               <ArcIcon Name={group.IsExpanded ? ArcIconName.ChevronDown : ArcIconName.ChevronRight} Size={13f} />
               <text class="sc-group-title">{group.Title}</text>
-              <ArcBadge Text={group.CountText} Status={ArcStatus.Default} />
+              <div class="sc-count-pill">
+                <text class="sc-count-pill-text">{group.CountText}</text>
+              </div>
             </button>
 
             @if (group.IsExpanded) {
@@ -164,12 +166,14 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .set-row-desc {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .sc-toolbar {
@@ -213,12 +217,25 @@
   gap: 8px;
   padding: 8px 12px;
   border-width: 0px;
-  background: {token.Surface};
+  background: {token.SurfaceMuted};
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
+}
+
+.sc-count-pill {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: {token.Surface};
+  flex-shrink: 0;
+}
+
+.sc-count-pill-text {
+  font-size: {token.TypeXS};
+  color: {token.TextMuted};
 }
 
 .sc-group-title {
@@ -255,18 +272,21 @@
 .sc-row-label {
   font-size: {token.TypeSM};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .sc-warn-text {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .sc-error-text {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .sc-conflict-actions {
@@ -310,6 +330,7 @@
 }
 
 .sc-keycap-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
@@ -324,8 +345,8 @@
   flex-direction: row;
   align-items: center;
   justify-content: flex-end;
-  width: 84px;
-  gap: 2px;
+  width: 78px;
+  gap: 3px;
   flex-shrink: 0;
 }
 </style>

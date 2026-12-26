@@ -102,12 +102,24 @@ public partial class TunnelPanelView
     internal static string LocalPortLabel => LocalizedStrings.Instance["LocalPort"];
     internal static string PortLabel => LocalizedStrings.Instance["Port"];
     internal static string UnixSocketOptionText => LocalizedStrings.Instance["Tunnel_UnixSocketOption"];
+    internal static string UnixSocketTip => LocalizedStrings.Instance["Tunnel_UnixSocketTip"];
     internal static string PermitRemoteOpenLabel => LocalizedStrings.Instance["Tunnel_PermitRemoteOpenLabel"];
     internal static string PermitRemoteOpenHint => LocalizedStrings.Instance["Tunnel_PermitRemoteOpenHint"];
     internal static string RateLimitLabel => LocalizedStrings.Instance["Tunnel_RateLimitLabel"];
+    internal static string RateLimitTip => LocalizedStrings.Instance["Tunnel_RateLimitTip"];
     internal static string AutoReconnectLabel => LocalizedStrings.Instance["Tunnel_AutoReconnect"];
+    internal static string AutoReconnectTip => LocalizedStrings.Instance["Tunnel_AutoReconnectTip"];
     internal static string AutoStartLabel => LocalizedStrings.Instance["Tunnel_AutoStart"];
+    internal static string AutoStartTip => LocalizedStrings.Instance["Tunnel_AutoStartTip"];
     internal static string CancelText => LocalizedStrings.Instance["Cancel"];
+
+    internal string SelectedTunnelTypeTip => NewTunnelTypeIndex switch
+    {
+        1 => LocalizedStrings.Instance["Tunnel_RemoteForwardTip"],
+        2 => LocalizedStrings.Instance["Tunnel_DynamicSocksTip"],
+        3 => LocalizedStrings.Instance["Tunnel_RemoteDynamicSocksTip"],
+        _ => LocalizedStrings.Instance["Tunnel_LocalForwardTip"],
+    };
 
     internal static ColorRgba AccentColor => VelaUiHost.ThemeState.Tokens.Value.Accent;
     internal static ColorRgba SecondaryColor => VelaUiHost.ThemeState.Tokens.Value.TextSecondary;

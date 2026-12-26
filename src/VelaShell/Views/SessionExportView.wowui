@@ -136,6 +136,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-se-header-icon {
@@ -161,6 +162,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -181,6 +183,7 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .vela-se-summary-card {
@@ -198,11 +201,13 @@
   font-size: {token.TypeBase};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: normal;
 }
 
 .vela-se-dep-note {
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-se-field {
@@ -221,6 +226,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-se-secrets-box {
@@ -240,6 +246,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-se-footer {

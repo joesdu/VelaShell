@@ -15,46 +15,56 @@
   return (
     <div class="vela-qc">
       <div class="vela-qc-target-bar">
-        <button class="vela-qc-target-btn" tabindex="0" onClick={ToggleTargetPicker}>
-          <LucideIcon IconKey="Icon.terminal" Size={12} Foreground={AccentColor} />
-          <text class="vela-qc-target-label" style:font-size={ChromeTheme.FontSize10}>{TargetSummaryText}</text>
-          <LucideIcon IconKey={IsTargetPickerOpen ? "Icon.chevron-up" : "Icon.chevron-down"}
-                      Size={11}
-                      Foreground={MutedColor} />
-        </button>
-      </div>
-
-      @if (IsTargetPickerOpen) {
-        <div class="vela-qc-target-popover">
-          <div class="vela-qc-target-header">
-            <text class="vela-qc-target-title" style:font-size={ChromeTheme.FontSize11}>{SelectTargetsLabel}</text>
-            <div class="vela-qc-target-actions">
-              <ArcButton Text={SelectAllLabel}
-                         Variant={ArcButtonVariant.Outline}
-                         Size={ArcControlSize.Small}
-                         OnClick={SelectAllTargets} />
-              <ArcButton Text={ClearSelectionLabel}
-                         Variant={ArcButtonVariant.Outline}
-                         Size={ArcControlSize.Small}
-                         OnClick={ClearTargetSelection} />
-            </div>
-          </div>
-          @if (!HasTargets) {
-            <text class="vela-qc-empty" style:font-size={ChromeTheme.FontSize10}>{NoTargetsText}</text>
-          } @else {
-            <ArcScrollArea MaxHeightPx={180f}>
-              <div class="vela-qc-target-list">
-                @for (var target in TargetRows; key: target.Key) {
-                  <ArcCheckbox Checked={target.Target.IsSelected}
-                               Label={target.Target.DisplayName}
-                               Size={ArcControlSize.Small}
-                               OnChange={(bool val) => SetTargetSelected(target.Target, val)} />
-                }
+        <ArcPopover Open={IsTargetPickerOpen}
+                    OnOpenChange={SetTargetPickerOpen}
+                    Placement={OverlayPlacement.BottomLeft}
+                    PopupWidth={256f}
+                    PopupHeight={260f}>
+          <button class="vela-qc-target-btn" tabindex="0">
+            <LucideIcon IconKey="Icon.terminal" Size={12} Foreground={AccentColor} />
+            @if (HasSelectedTargets) {
+              <div class="vela-qc-target-count-row">
+                <text class="vela-qc-target-count" style:font-size={ChromeTheme.FontSize10}>{SelectedTargetCountText}</text>
+                <text class="vela-qc-target-label" style:font-size={ChromeTheme.FontSize10}>{SelectedTerminalsLabel}</text>
               </div>
-            </ArcScrollArea>
-          }
-        </div>
-      }
+            } @else {
+              <text class="vela-qc-target-label" style:font-size={ChromeTheme.FontSize10}>{CurrentTerminalLabel}</text>
+            }
+            <LucideIcon IconKey={IsTargetPickerOpen ? "Icon.chevron-up" : "Icon.chevron-down"}
+                        Size={11}
+                        Foreground={MutedColor} />
+          </button>
+          <div slot="content" class="vela-qc-target-popover">
+            <div class="vela-qc-target-header">
+              <text class="vela-qc-target-title" style:font-size={ChromeTheme.FontSize11}>{SelectTargetsLabel}</text>
+              <div class="vela-qc-target-actions">
+                <ArcButton Text={SelectAllLabel}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={SelectAllTargets} />
+                <ArcButton Text={ClearSelectionLabel}
+                           Variant={ArcButtonVariant.Outline}
+                           Size={ArcControlSize.Small}
+                           OnClick={ClearTargetSelection} />
+              </div>
+            </div>
+            @if (!HasTargets) {
+              <text class="vela-qc-empty" style:font-size={ChromeTheme.FontSize10}>{NoTargetsText}</text>
+            } @else {
+              <ArcScrollArea MaxHeightPx={180f}>
+                <div class="vela-qc-target-list">
+                  @for (var target in TargetRows; key: target.Key) {
+                    <ArcCheckbox Checked={target.Target.IsSelected}
+                                 Label={target.Target.DisplayName}
+                                 Size={ArcControlSize.Small}
+                                 OnChange={(bool val) => SetTargetSelected(target.Target, val)} />
+                  }
+                </div>
+              </ArcScrollArea>
+            }
+          </div>
+        </ArcPopover>
+      </div>
 
       <div class="vela-qc-search">
         <ArcInput ref={_search} Value={SearchQuery}
@@ -75,7 +85,9 @@
                             Size={11}
                             Foreground={TertiaryColor} />
                 <text class="vela-qc-group-name" style:font-size={ChromeTheme.FontSize10}>{group.Group.Name}</text>
-                <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{group.Commands.Count}</text>
+                <div class="vela-qc-count-pill">
+                  <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{group.Commands.Count}</text>
+                </div>
               </button>
               @if (group.Group.IsExpanded) {
                 <div class="vela-qc-cmd-list">
@@ -88,11 +100,15 @@
                             <text class="vela-qc-cmd-preview" style:font-size={ChromeTheme.FontSize9}
                                   style:font-family={ChromeTheme.UiMonoFontFamily.Value}>{cmd.Command.CommandPreview}</text>
                             @if (cmd.Command.IsMultiline) {
-                              <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{cmd.Command.MoreLinesText}</text>
+                              <div class="vela-qc-more-pill">
+                                <text class="vela-qc-hint" style:font-size={ChromeTheme.FontSize9}>{cmd.Command.MoreLinesText}</text>
+                              </div>
                             }
                           </div>
                         </div>
-                        <LucideIcon IconKey="Icon.send" Size={12} Foreground={AccentColor} />
+                        <div class="vela-qc-send-hint">
+                          <LucideIcon IconKey="Icon.send" Size={12} Foreground={AccentColor} />
+                        </div>
                       </button>
                     </ArcTooltip>
                   }
@@ -117,7 +133,7 @@
 
 .vela-qc-target-bar {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   padding: 6px 8px 4px 8px;
   flex-shrink: 0;
 }
@@ -126,35 +142,52 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  flex-grow: 1;
+  width: 100%;
+  min-width: 0px;
   height: 24px;
   padding: 0px 8px;
   gap: 6px;
-  background: {token.Surface};
+  background: transparent;
   border-width: {token.EdgeWidth};
-  border-color: {token.Border};
-  border-radius: {token.RadiusControl};
+  border-color: {token.BorderStrong};
+  border-radius: {token.RadiusSM};
+  cursor: pointer;
 
   &:hover {
-    border-color: {token.BorderStrong};
+    background: {token.ControlTrackHover};
+    border-color: {token.TextMuted};
   }
+}
+
+.vela-qc-target-count-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  gap: 4px;
+}
+
+.vela-qc-target-count {
+  color: {token.Accent};
+  font-weight: {token.WeightSemibold};
+  flex-shrink: 0;
 }
 
 .vela-qc-target-label {
   flex-grow: 1;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: {token.TextSecondary};
 }
 
 .vela-qc-target-popover {
   display: flex;
   flex-direction: column;
-  margin: 0px 8px 6px 8px;
-  padding: 8px;
   gap: 8px;
-  background: {token.SurfaceRaised};
-  border-width: {token.EdgeWidth};
-  border-color: {token.BorderStrong};
-  border-radius: {token.RadiusPanel};
+  min-height: 0px;
 }
 
 .vela-qc-target-header {
@@ -181,11 +214,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .vela-qc-hint, .vela-qc-empty {
   flex-shrink: 0;
   color: {token.TextMuted};
+}
+
+.vela-qc-empty {
+  white-space: normal;
 }
 
 .vela-qc-search {
@@ -198,13 +236,35 @@
 .vela-qc-groups {
   display: flex;
   flex-direction: column;
-  padding: 0px 6px 6px 4px;
+  padding: 0px 14px 6px 4px;
   gap: 2px;
+  flex-shrink: 0;
+}
+
+.vela-qc-count-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 7px;
+  background: {token.Surface};
+  flex-shrink: 0;
+}
+
+.vela-qc-more-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0px 4px;
+  border-radius: 3px;
+  background: {token.Surface};
+  flex-shrink: 0;
 }
 
 .vela-qc-group {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-qc-group-header {
@@ -215,14 +275,19 @@
   gap: 6px;
   border-radius: {token.RadiusControl};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-qc-group-name {
   flex-grow: 1;
+  min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: {token.WeightSemibold};
   color: {token.TextSecondary};
 }
@@ -242,10 +307,23 @@
   gap: 8px;
   border-radius: {token.RadiusControl};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
+
+  &:hover .vela-qc-send-hint {
+    opacity: 1;
+  }
+}
+
+.vela-qc-send-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0;
 }
 
 .vela-qc-cmd-body {

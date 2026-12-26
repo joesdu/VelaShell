@@ -62,6 +62,8 @@ public partial class SharedCredentialsPage
     private static string DeleteTip => L("SetCred_Delete");
     private static string EmptyText => L("SetCred_Empty");
     private static string StorageHint => L("SetCred_StorageHint");
+    private static ColorRgba AccentColor => Services.VelaUiHost.ThemeState.Tokens.Value.Accent;
+    private static ColorRgba IconMutedColor => Services.VelaUiHost.ThemeState.Tokens.Value.TextTertiary;
 
     private string SearchQuery { get { TrackRevision(); return Credentials?.SearchQuery ?? string.Empty; } }
     private bool IsAvailable { get { TrackRevision(); return Credentials?.IsAvailable ?? false; } }

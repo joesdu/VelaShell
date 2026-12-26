@@ -206,13 +206,15 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 
   &:disabled {
     opacity: 0.4;
+    cursor: default;
   }
 }
 
@@ -229,8 +231,11 @@
 
 .vela-diag-target {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-diag-body {
@@ -297,9 +302,10 @@
   border-width: 1px;
   border-color: transparent;
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-diag-tab-active {
@@ -308,7 +314,7 @@
 }
 
 .vela-diag-tab-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 
   &.vela-diag-tab-text-active {
@@ -317,7 +323,7 @@
 }
 
 .vela-diag-panel-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -335,6 +341,7 @@
   flex-direction: column;
   padding: 10px 12px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-diag-step-item {
@@ -353,14 +360,14 @@
 
 .vela-diag-step-name {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
   flex-grow: 1;
 }
 
 .vela-diag-step-status {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
   flex-shrink: 0;
 }
@@ -387,9 +394,10 @@
 
 .vela-diag-step-detail {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   padding: 0px 0px 0px 14px;
+  white-space: normal;
 }
 
 .vela-diag-results-pane {
@@ -397,12 +405,14 @@
   flex-direction: column;
   padding: 12px 14px;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .vela-diag-running {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-diag-status-card {
@@ -416,9 +426,10 @@
 }
 
 .vela-diag-passed-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Success};
+  white-space: normal;
 }
 
 .vela-diag-issue-card {
@@ -438,14 +449,17 @@
 }
 
 .vela-diag-issue-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-diag-issue-desc {
-  font-size: 11px;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-diag-remedy-row {
@@ -463,23 +477,26 @@
   padding: 0px 10px;
   border-radius: {token.RadiusControl};
   border-width: 1px;
-  border-color: {token.Border};
+  border-color: {token.BorderStrong};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-diag-remedy-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
 }
 
 .vela-diag-error {
-  font-size: 11px;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
   color: {token.Danger};
+  white-space: normal;
 }
 
 .vela-diag-suggestions {
@@ -504,10 +521,11 @@
 }
 
 .vela-diag-suggestion-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.Foreground};
   flex-grow: 1;
+  white-space: normal;
 }
 
 .vela-diag-trace-pane {
@@ -520,21 +538,24 @@
 }
 
 .vela-diag-hint {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   padding: 0px 6px 0px 0px;
+  white-space: normal;
 }
 
 .vela-diag-trace-empty {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   padding: 0px 6px 0px 0px;
+  white-space: normal;
 }
 
 .vela-diag-warn {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Warning};
   padding: 0px 6px 0px 0px;
+  white-space: normal;
 }
 
 .vela-diag-trace-list {
@@ -542,17 +563,19 @@
   flex-direction: column;
   padding: 0px 14px 0px 0px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-diag-trace-entry {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .vela-diag-hop-header {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
   margin: 4px 0px 2px 0px;
@@ -567,14 +590,14 @@
 
 .vela-diag-trace-time {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }
 
 .vela-diag-trace-dir {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
   flex-shrink: 0;
 }
@@ -585,22 +608,25 @@
 
 .vela-diag-trace-msg {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
   flex-grow: 1;
   min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-diag-trace-len {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
   flex-shrink: 0;
 }
 
 .vela-diag-trace-meta {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-shrink: 0;
 }

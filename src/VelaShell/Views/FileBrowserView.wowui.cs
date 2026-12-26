@@ -1096,11 +1096,14 @@ public partial class FileBrowserView
                 CompressTarGzCommand: { } tarGz, CompressTarZstCommand: { } tarZst })
             {
                 items.Add(ArcMenuItem.Separator("sep-arc"));
-                string prefix = LocalizedStrings.Instance["Sftp_CompressTo"];
-                items.Add(new("zip", $"{prefix} · {LocalizedStrings.Instance["Sftp_CompressZip"]}", ArcIconName.Box, OnSelect: () => zip.Execute(row).Subscribe(_ => { }, _ => { })));
-                items.Add(new("tar", $"{prefix} · {LocalizedStrings.Instance["Sftp_CompressTar"]}", ArcIconName.Box, OnSelect: () => tar.Execute(row).Subscribe(_ => { }, _ => { })));
-                items.Add(new("targz", $"{prefix} · {LocalizedStrings.Instance["Sftp_CompressTarGz"]}", ArcIconName.Box, OnSelect: () => tarGz.Execute(row).Subscribe(_ => { }, _ => { })));
-                items.Add(new("tarzst", $"{prefix} · {LocalizedStrings.Instance["Sftp_CompressTarZst"]}", ArcIconName.Box, OnSelect: () => tarZst.Execute(row).Subscribe(_ => { }, _ => { })));
+                IReadOnlyList<ArcMenuItem> compressItems =
+                [
+                    new("zip", LocalizedStrings.Instance["Sftp_CompressZip"], ArcIconName.Archive, OnSelect: () => zip.Execute(row).Subscribe(_ => { }, _ => { })),
+                    new("tar", LocalizedStrings.Instance["Sftp_CompressTar"], ArcIconName.Archive, OnSelect: () => tar.Execute(row).Subscribe(_ => { }, _ => { })),
+                    new("targz", LocalizedStrings.Instance["Sftp_CompressTarGz"], ArcIconName.Archive, OnSelect: () => tarGz.Execute(row).Subscribe(_ => { }, _ => { })),
+                    new("tarzst", LocalizedStrings.Instance["Sftp_CompressTarZst"], ArcIconName.Archive, OnSelect: () => tarZst.Execute(row).Subscribe(_ => { }, _ => { })),
+                ];
+                items.Add(ArcMenuItem.Submenu("compress-to", LocalizedStrings.Instance["Sftp_CompressTo"], compressItems, icon: ArcIconName.Archive));
                 if (row.IsArchive && vm is { ExtractHereCommand: { } here, ExtractToNamedFolderCommand: { } folder, ExtractToCommand: { } extract })
                 {
                     items.Add(new("ext-here", LocalizedStrings.Instance["Sftp_ExtractHere"], ArcIconName.FolderOpen, OnSelect: () => here.Execute(row).Subscribe(_ => { }, _ => { })));
@@ -1145,16 +1148,17 @@ public partial class FileBrowserView
         {
             items.Add(ArcMenuItem.Separator("sep-proto-top"));
         }
+        var protoChildren = new List<ArcMenuItem>(vm.ProtocolActions.Count);
         int i = 0;
         foreach (ProtocolActionViewModel action in vm.ProtocolActions)
         {
             ProtocolActionViewModel captured = action;
-            items.Add(new(
+            protoChildren.Add(new(
                 $"proto-{i++}",
-                $"{vm.ProtocolActionsHeader} · {captured.Title}",
-                ArcIconName.Database,
+                captured.Title,
                 OnSelect: () => vm.InvokeProtocolActionCommand.Execute(captured).Subscribe(_ => { }, _ => { })));
         }
+        items.Add(ArcMenuItem.Submenu("proto-actions", vm.ProtocolActionsHeader, protoChildren, icon: ArcIconName.Database));
         items.Add(ArcMenuItem.Separator("sep-proto-bottom"));
     }
 

@@ -109,8 +109,9 @@
 }
 
 .vela-lt-hint {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-lt-scroll {
@@ -130,13 +131,16 @@
 }
 
 .vela-lt-empty-text {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-lt-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .vela-lt-row {
@@ -148,9 +152,11 @@
   gap: 6px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
+  flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 
   &.vela-lt-row-selected {
@@ -167,15 +173,21 @@
 }
 
 .vela-lt-name {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-lt-summary {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-lt-row-actions {
@@ -194,9 +206,10 @@
   height: 24px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.Surface};
+    background: {token.ControlTrackHover};
   }
 }
 
@@ -232,16 +245,17 @@
   gap: 6px;
   border-radius: {token.RadiusControl};
   border-width: 1px;
-  border-color: {token.Border};
+  border-color: {token.BorderStrong};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceMuted};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-lt-btn-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
 }
@@ -259,6 +273,7 @@
   border-color: {token.Accent};
   background: {token.Accent};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.AccentStrong};
@@ -266,7 +281,7 @@
 }
 
 .vela-lt-btn-primary-text {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.AccentForeground};
 }

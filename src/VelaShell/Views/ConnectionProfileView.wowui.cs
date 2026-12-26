@@ -35,7 +35,7 @@ public partial class ConnectionProfileView
             dialog,
             LocalizedStrings.Instance["Profile_Title"],
             width: 952,
-            height: 700,
+            height: 720,
             minWidth: 720f,
             minHeight: 500f,
             owner: owner);
@@ -164,9 +164,13 @@ public partial class ConnectionProfileView
     private bool SshLegacyAlgorithms { get { _ = _vmRevision.Value; return ViewModel?.SshLegacyAlgorithms == true; } }
     private bool SshCustomAlgorithms { get { _ = _vmRevision.Value; return ViewModel?.SshCustomAlgorithms == true; } }
     private string SshKexAlgorithms { get { _ = _vmRevision.Value; return ViewModel?.SshKexAlgorithms ?? string.Empty; } }
+    private string SshKexAlgorithmsTip { get { _ = _vmRevision.Value; return ViewModel?.SshKexAlgorithmsTip ?? string.Empty; } }
     private string SshHostKeyAlgorithms { get { _ = _vmRevision.Value; return ViewModel?.SshHostKeyAlgorithms ?? string.Empty; } }
+    private string SshHostKeyAlgorithmsTip { get { _ = _vmRevision.Value; return ViewModel?.SshHostKeyAlgorithmsTip ?? string.Empty; } }
     private string SshCiphers { get { _ = _vmRevision.Value; return ViewModel?.SshCiphers ?? string.Empty; } }
+    private string SshCiphersTip { get { _ = _vmRevision.Value; return ViewModel?.SshCiphersTip ?? string.Empty; } }
     private string SshMacs { get { _ = _vmRevision.Value; return ViewModel?.SshMacs ?? string.Empty; } }
+    private string SshMacsTip { get { _ = _vmRevision.Value; return ViewModel?.SshMacsTip ?? string.Empty; } }
     private string SshAlgorithmsError { get { _ = _vmRevision.Value; return ViewModel?.SshAlgorithmsError ?? string.Empty; } }
     private string SshAgentEndpoint { get { _ = _vmRevision.Value; return ViewModel?.SshAgentEndpoint ?? string.Empty; } }
     private static string SshAgentEndpointPlaceholder => ConnectionProfileViewModel.SshAgentEndpointPlaceholder;

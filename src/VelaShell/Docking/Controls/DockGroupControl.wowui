@@ -4,6 +4,7 @@
 @using VelaShell.Controls.Controls;
 @using VelaShell.Localization;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -41,12 +42,14 @@
               <LucideIcon IconKey="Icon.plus" Size={14d} />
             </button>
             @if (CanRequestNewTabMenu) {
-              <button ref={_newTabMenuBtnNode}
-                      class="vela-dock-nav-menu-btn"
-                      tabindex="0"
-                      onClick={HandleNewTabMenuClick}>
-                <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
-              </button>
+              <ArcTooltip Text={LocalizedStrings.Instance["Dock_NewTabMenu"]} Placement={OverlayPlacement.Bottom}>
+                <button ref={_newTabMenuBtnNode}
+                        class="vela-dock-nav-menu-btn"
+                        tabindex="0"
+                        onClick={HandleNewTabMenuClick}>
+                  <LucideIcon IconKey="Icon.chevron-down" Size={12d} />
+                </button>
+              </ArcTooltip>
             }
           </div>
         }
@@ -66,12 +69,14 @@
                     onClick={HandleScrollForwardClick}>
               <LucideIcon IconKey={ScrollForwardIconKey} Size={14d} />
             </button>
-            <button ref={_tabListBtnNode}
-                    class="vela-dock-nav-btn"
-                    tabindex="0"
-                    onClick={HandleTabListDropClick}>
-              <LucideIcon IconKey={TabListIconKey} Size={14d} />
-            </button>
+            <ArcTooltip Text={LocalizedStrings.Instance["Dock_AllTabs"]} Placement={OverlayPlacement.Bottom}>
+              <button ref={_tabListBtnNode}
+                      class="vela-dock-nav-btn"
+                      tabindex="0"
+                      onClick={HandleTabListDropClick}>
+                <LucideIcon IconKey={TabListIconKey} Size={14d} />
+              </button>
+            </ArcTooltip>
           </div>
         }
       </div>
@@ -251,6 +256,7 @@
   border-radius: 3px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
   flex-shrink: 0;
 
   &:hover {
@@ -260,6 +266,7 @@
 
   &:disabled {
     opacity: 0.35;
+    cursor: default;
   }
 }
 
@@ -274,6 +281,7 @@
   border-radius: 3px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
   flex-shrink: 0;
 
   &:hover {
@@ -336,14 +344,18 @@
 }
 
 .vela-dock-empty-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-dock-empty-hint {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
   opacity: 0.75;
+  white-space: normal;
 }
 
 .vela-dock-empty-actions {
@@ -359,10 +371,11 @@
   height: 28px;
   padding: 0px 10px;
   border-width: 1px;
-  border-color: {token.TextMuted};
+  border-color: {token.BorderStrong};
   border-radius: 3px;
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -371,6 +384,7 @@
 }
 
 .vela-dock-pane-action-text {
+  font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
 }

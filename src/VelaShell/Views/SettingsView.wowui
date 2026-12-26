@@ -129,6 +129,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .set-sidebar-title {
@@ -165,16 +166,23 @@
   border-width: 0px;
   background: transparent;
   color: {token.TextSecondary};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
     color: {token.Foreground};
+  }
+
+  &.set-nav-item-active {
+    background: {token.ControlFill};
+    color: {token.Accent};
   }
 }
 
 .set-nav-label {
   flex-grow: 1;
   min-width: 0px;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: {token.TypeSM};

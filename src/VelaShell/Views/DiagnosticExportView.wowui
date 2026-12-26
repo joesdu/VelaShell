@@ -101,6 +101,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-de-header-icon {
@@ -127,6 +128,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -147,12 +149,14 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-de-hint {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-de-list {
@@ -189,6 +193,7 @@
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
   padding: 0px 0px 0px 24px;
+  white-space: normal;
 }
 
 .vela-de-footer {

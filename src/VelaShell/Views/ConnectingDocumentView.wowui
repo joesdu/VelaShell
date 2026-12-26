@@ -100,8 +100,9 @@
   padding: 24px 32px;
   background: {token.SurfaceRaised};
   border-width: 1px;
-  border-color: {token.Border};
+  border-color: {token.BorderStrong};
   border-radius: {token.RadiusPanel};
+  box-shadow: {token.ShadowFloating};
 }
 
 .vela-conn-card-error {
@@ -124,13 +125,15 @@
 
 .vela-conn-title {
   color: {token.Foreground};
-  font-size: 16px;
+  font-size: {token.TypeLG};
   font-weight: {token.WeightSemibold};
+  white-space: normal;
+  text-align: center;
 }
 
 .vela-conn-type {
   color: {token.TextMuted};
-  font-size: 11px;
+  font-size: {token.TypeXS};
 }
 
 .vela-conn-detail-box {
@@ -151,8 +154,9 @@
 
 .vela-conn-detail-text {
   color: {token.TextSecondary};
-  font-size: 11px;
-  line-height: 16px;
+  font-size: {token.TypeXS};
+  line-height: {token.LeadingBody};
+  white-space: normal;
 }
 
 .vela-conn-actions {

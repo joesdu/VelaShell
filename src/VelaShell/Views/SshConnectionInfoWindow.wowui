@@ -176,9 +176,12 @@
 
 .vela-sshinfo-session-name {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
   min-width: 0px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sshinfo-title-action {
@@ -189,13 +192,15 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
-    background: {token.SurfaceRaised};
+    background: {token.ControlTrackHover};
   }
 
   &:disabled {
     opacity: 0.4;
+    cursor: default;
   }
 }
 
@@ -212,8 +217,11 @@
 
 .vela-sshinfo-subtitle {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sshinfo-scroll {
@@ -229,6 +237,7 @@
   flex-direction: column;
   padding: 14px 20px 20px 20px;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .vela-sshinfo-card {
@@ -247,20 +256,22 @@
 }
 
 .vela-sshinfo-block-title {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.TextSecondary};
   margin: 0px 0px 4px 0px;
 }
 
 .vela-sshinfo-empty {
-  font-size: 12px;
+  font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-sshinfo-no-channels {
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-sshinfo-fields {
@@ -279,7 +290,7 @@
   width: 190px;
   flex-shrink: 0;
   margin: 0px 12px 0px 0px;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -287,8 +298,9 @@
   flex-grow: 1;
   min-width: 0px;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.Foreground};
+  white-space: normal;
 }
 
 .vela-sshinfo-ch-header {
@@ -310,7 +322,7 @@
 .vela-sshinfo-col-state,
 .vela-sshinfo-col-age,
 .vela-sshinfo-col-bytes {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.TextMuted};
 }
@@ -321,9 +333,11 @@
 .vela-sshinfo-cell-age,
 .vela-sshinfo-cell-bytes {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-sshinfo-col-id,
@@ -372,7 +386,7 @@
   width: 24px;
   flex-shrink: 0;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -392,14 +406,15 @@
 }
 
 .vela-sshinfo-hop-down {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.Danger};
   flex-shrink: 0;
 }
 
 .vela-sshinfo-hop-summary {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 </style>

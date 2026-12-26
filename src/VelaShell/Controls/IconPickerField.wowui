@@ -53,6 +53,7 @@
   border-width: 1px;
   border-color: {token.Border};
   border-radius: 4px;
+  cursor: pointer;
 
   &:hover {
     border-color: {token.BorderStrong};
@@ -112,6 +113,7 @@
   border-color: {token.Border};
   border-radius: 4px;
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -143,6 +145,7 @@
   color: {token.TextSecondary};
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -153,6 +156,7 @@
     border-color: {token.Border};
     color: {token.TextMuted};
     opacity: 0.45;
+    cursor: default;
   }
 }
 </style>

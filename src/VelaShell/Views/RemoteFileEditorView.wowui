@@ -170,6 +170,7 @@
   height: 22px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -178,6 +179,7 @@
 
 .vela-editor-tb-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 .vela-editor-path-bar {
@@ -195,11 +197,13 @@
 
 .vela-editor-path {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-grow: 1;
   min-width: 0px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-editor-path-tools {
@@ -219,7 +223,7 @@
 
 .vela-editor-syntax-text {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 9px;
+  font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
   color: {token.Accent};
 }
@@ -255,6 +259,7 @@
   padding: 0px 7px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -266,7 +271,7 @@
 }
 
 .vela-editor-mode-text {
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 
   &.vela-editor-mode-text-active {
@@ -294,7 +299,7 @@
 
 .vela-editor-match-count {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextSecondary};
 }
 
@@ -327,6 +332,7 @@
   display: flex;
   flex-direction: column;
   padding: 6px 0px;
+  flex-shrink: 0;
 }
 
 .vela-editor-pline {
@@ -335,6 +341,7 @@
   align-items: flex-start;
   padding: 1px 12px;
   gap: 12px;
+  flex-shrink: 0;
 
   &.vela-editor-pline-active {
     background: {token.AccentSubtle};
@@ -349,7 +356,7 @@
   width: 44px;
   flex-shrink: 0;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 
@@ -363,7 +370,7 @@
 
 .vela-editor-tok {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
+  font-size: {token.TypeBase};
 }
 
 .vela-editor-footer {
@@ -382,11 +389,13 @@
 
 .vela-editor-status {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
   flex-grow: 1;
   min-width: 0px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-editor-footer-right {
@@ -399,7 +408,7 @@
 
 .vela-editor-meta {
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: {token.TypeXS};
   color: {token.TextMuted};
 }
 </style>

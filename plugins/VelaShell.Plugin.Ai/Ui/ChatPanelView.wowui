@@ -363,65 +363,67 @@
             }
           </div>
         }
-        <div ref={_inputWrapNode} class="ai-chat-input-wrap" class:ai-chat-busy={IsBusy}>
-          <StreamingFlowLight Active={IsBusy} />
-          <div class="ai-chat-editor">
-            <ArcTextarea ref={_composer} Value={InputText} AriaLabel={InputPlaceholder}
-                         Rows={4} MaxRows={11} AutoResize={true}
-                         SyntaxLanguage={ArcSyntaxLanguage.Markdown}
-                         HighlightDecorator={DecorateComposerReferences}
-                         OnChange={OnInputChanged} />
-            @if (InputText.Length == 0) {
-              <text class="ai-chat-placeholder">{InputPlaceholder}</text>
-            }
-          </div>
-          <div class="ai-chat-toolbar">
-            <ArcTooltip Text={AttachTip} Placement={OverlayPlacement.Top}>
-              <button class="ai-chat-plain" tabindex="0" onClick={HandleAttachLocal}>
-                <ArcIcon Name={ArcIconName.Plus} Size={13f} />
-              </button>
-            </ArcTooltip>
-            <div class="ai-chat-model-wrap">
-              <ArcDropdownMenu Items={ModelMenu} Placement={OverlayPlacement.TopLeft}>
-                <button class="ai-chat-plain ai-chat-model" tabindex="0">
-                  <ArcIcon Name={ArcIconName.Sparkles} Size={12f} />
-                  <text class="ai-chat-truncate">{ActiveModelLabel}</text>
+        <div ref={_inputWrapNode} class="ai-chat-input-host">
+          <div class="ai-chat-input-wrap" class:ai-chat-busy={IsBusy}>
+            <div class="ai-chat-editor">
+              <ArcTextarea ref={_composer} Value={InputText} AriaLabel={InputPlaceholder}
+                           Rows={4} MaxRows={11} AutoResize={true}
+                           SyntaxLanguage={ArcSyntaxLanguage.Markdown}
+                           HighlightDecorator={DecorateComposerReferences}
+                           OnChange={OnInputChanged} />
+              @if (InputText.Length == 0) {
+                <text class="ai-chat-placeholder">{InputPlaceholder}</text>
+              }
+            </div>
+            <div class="ai-chat-toolbar">
+              <ArcTooltip Text={AttachTip} Placement={OverlayPlacement.Top}>
+                <button class="ai-chat-plain" tabindex="0" onClick={HandleAttachLocal}>
+                  <ArcIcon Name={ArcIconName.Plus} Size={13f} />
+                </button>
+              </ArcTooltip>
+              <div class="ai-chat-model-wrap">
+                <ArcDropdownMenu Items={ModelMenu} Placement={OverlayPlacement.TopLeft}>
+                  <button class="ai-chat-plain ai-chat-model" tabindex="0">
+                    <ArcIcon Name={ArcIconName.Sparkles} Size={12f} />
+                    <text class="ai-chat-truncate">{ActiveModelLabel}</text>
+                  </button>
+                </ArcDropdownMenu>
+              </div>
+              @if (ActiveProvider is not null) {
+                <div class="ai-chat-divider" />
+                <ArcDropdownMenu Items={ReasoningMenu} Disabled={!CanAdjustReasoning} Placement={OverlayPlacement.Top}>
+                  <ArcTooltip Text={ReasoningTip} Placement={OverlayPlacement.Top}>
+                    <button class="ai-chat-plain ai-chat-level" class:ai-chat-override={HasReasoningOverride} tabindex="0">
+                      <text class="ai-chat-truncate">{ReasoningLabel}</text>
+                    </button>
+                  </ArcTooltip>
+                </ArcDropdownMenu>
+              }
+              <ArcTooltip Text={ToolsTip} Placement={OverlayPlacement.Top}>
+                <button class="ai-chat-plain" tabindex="0" onClick={OpenToolsDialog}>
+                  <ArcIcon Name={ArcIconName.Wrench} Size={13f} />
+                </button>
+              </ArcTooltip>
+              <div class="ai-chat-spacer" />
+              <ArcDropdownMenu Items={ModeMenu} Placement={OverlayPlacement.TopRight}>
+                <button class="ai-chat-plain" tabindex="0">
+                  <ArcIcon Name={CurrentModeIcon} Size={11f} />
+                  <text>{CurrentModeLabel}</text>
                 </button>
               </ArcDropdownMenu>
+              <ArcTooltip Text={SendTip} Placement={OverlayPlacement.Top}>
+                <button ref={_sendButton} class="ai-chat-send" class:ai-chat-stop={IsBusy}
+                        tabindex="0" onClick={HandleComposerAction}>
+                  @if (IsBusy) {
+                    <div class="ai-chat-stop-square" />
+                  } @else {
+                    <ArcIcon Name={ArcIconName.ArrowUp} Size={15f} StrokeWidth={2f} />
+                  }
+                </button>
+              </ArcTooltip>
             </div>
-            @if (ActiveProvider is not null) {
-              <div class="ai-chat-divider" />
-              <ArcDropdownMenu Items={ReasoningMenu} Disabled={!CanAdjustReasoning} Placement={OverlayPlacement.Top}>
-                <ArcTooltip Text={ReasoningTip} Placement={OverlayPlacement.Top}>
-                  <button class="ai-chat-plain ai-chat-level" class:ai-chat-override={HasReasoningOverride} tabindex="0">
-                    <text class="ai-chat-truncate">{ReasoningLabel}</text>
-                  </button>
-                </ArcTooltip>
-              </ArcDropdownMenu>
-            }
-            <ArcTooltip Text={ToolsTip} Placement={OverlayPlacement.Top}>
-              <button class="ai-chat-plain" tabindex="0" onClick={OpenToolsDialog}>
-                <ArcIcon Name={ArcIconName.Wrench} Size={13f} />
-              </button>
-            </ArcTooltip>
-            <div class="ai-chat-spacer" />
-            <ArcDropdownMenu Items={ModeMenu} Placement={OverlayPlacement.TopRight}>
-              <button class="ai-chat-plain" tabindex="0">
-                <ArcIcon Name={CurrentModeIcon} Size={11f} />
-                <text>{CurrentModeLabel}</text>
-              </button>
-            </ArcDropdownMenu>
-            <ArcTooltip Text={SendTip} Placement={OverlayPlacement.Top}>
-              <button ref={_sendButton} class="ai-chat-send" class:ai-chat-stop={IsBusy}
-                      tabindex="0" onClick={HandleComposerAction}>
-                @if (IsBusy) {
-                  <div class="ai-chat-stop-square" />
-                } @else {
-                  <ArcIcon Name={ArcIconName.ArrowUp} Size={15f} StrokeWidth={2f} />
-                }
-              </button>
-            </ArcTooltip>
           </div>
+          <StreamingFlowLight Active={IsBusy} />
         </div>
 
         <div class="ai-chat-footbar">
@@ -1099,10 +1101,19 @@
   flex-shrink: 0;
 }
 
+.ai-chat-input-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0px;
+}
+
 .ai-chat-input-wrap {
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
   overflow: hidden;
   border-width: 1px;
   border-color: {token.Border};

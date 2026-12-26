@@ -222,5 +222,6 @@
 
 .vela-tree-empty {
   padding: 6px 12px 0px 12px;
+  white-space: normal;
 }
 </style>

@@ -133,6 +133,7 @@
   flex-grow: 1;
   height: 100%;
   min-width: 0px;
+  cursor: move;
 }
 
 .vela-hk-header-icon {
@@ -163,6 +164,7 @@
   background: transparent;
   color: {token.TextMuted};
   flex-shrink: 0;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -183,6 +185,7 @@
   flex-direction: column;
   padding: 16px 20px;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .vela-hk-banner {
@@ -222,6 +225,7 @@
   font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Warning};
+  white-space: normal;
 }
 
 .vela-hk-banner-title-danger {
@@ -232,6 +236,7 @@
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   color: {token.TextSecondary};
+  white-space: normal;
 }
 
 .vela-hk-card {
@@ -272,6 +277,7 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
   color: {token.Accent};
+  white-space: normal;
 }
 
 .vela-hk-mono-muted {
@@ -280,6 +286,7 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeSM};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-hk-art {
@@ -289,6 +296,7 @@
   font-size: {token.TypeXS};
   line-height: 1.25;
   color: {token.Accent};
+  white-space: pre-wrap;
 }
 
 .vela-hk-ca-col {
@@ -302,6 +310,7 @@
 .vela-hk-hint {
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+  white-space: normal;
 }
 
 .vela-hk-footer {

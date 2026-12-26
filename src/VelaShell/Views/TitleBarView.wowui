@@ -183,6 +183,7 @@
   padding: 0px;
   border-radius: {token.RadiusSM};
   background: transparent;
+  cursor: pointer;
 
   &:hover {
     background: {token.ControlTrackHover};
@@ -191,6 +192,7 @@
   &:disabled {
     background: transparent;
     opacity: 0.5;
+    cursor: default;
   }
 }
 
@@ -211,6 +213,7 @@
   border-radius: 0px;
   background: transparent;
   color: {token.TextMuted};
+  cursor: pointer;
 
   &:hover,
   &.vela-tb-nc-hover {
@@ -221,7 +224,7 @@
 .vela-tb-caption-close {
   &:hover {
     background: {token.Danger};
-    color: {token.Foreground};
+    color: {token.AccentForeground};
   }
 }
 </style>
