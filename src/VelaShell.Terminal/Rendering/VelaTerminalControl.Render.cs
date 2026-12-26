@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using VelaShell.Core.OutputRules;
 using VelaShell.Terminal.Emulation;
@@ -40,6 +41,41 @@ public sealed partial class VelaTerminalControl
     private readonly List<LayoutRect> _gutterTextRects = [];
     private readonly List<uint> _gutterTextColors = [];
     private readonly List<float> _gutterTextFontSizes = [];
+    private readonly List<TextParagraphStyle?> _gutterTextStyles = [];
+    private LayoutRect _lastMainContentRect;
+    private LayoutRect _lastGutterLayerRect;
+    private LayoutRect _lastGutterVectorRect;
+    private bool _hasGutterVectorSpec;
+    private ulong _lastGutterVectorHash;
+    private bool _gutterWasHidden;
+    private bool _preeditWasVisible;
+    private TextParagraphStyle? _cursorCharAppliedStyle;
+    private TextParagraphStyle? _ghostTextAppliedStyle;
+    private TextParagraphStyle? _preeditTextAppliedStyle;
+    private TextParagraphStyle? _preeditCaretCharAppliedStyle;
+    private (NodeId Node, float Width, float Height, float BorderWidth, uint BgPacked, uint BorderPacked) _lastCursorShapeVisual;
+    private (NodeId Node, float Width, float Height, float BorderWidth, uint BgPacked, uint BorderPacked) _lastPreeditCaretVisual;
+    private int _rowRenderEpoch = 1;
+    private MainBodyRenderConfig _lastMainBodyConfig;
+
+    private readonly record struct MainBodyRenderConfig(
+        double OriginX,
+        double OriginY,
+        double Scale,
+        float ContentLeft,
+        float ContentTop,
+        float ContentWidth,
+        int Cols,
+        int Rows,
+        double CellW,
+        double CellH,
+        double FontSize,
+        bool ReverseVideo,
+        bool IsAlternate,
+        string OutputRulesFingerprint,
+        uint DefaultFg,
+        uint DefaultBg,
+        uint SelectionBg);
 
     private bool _bodyDirty = true;
     private bool _overlayDirty = true;
@@ -92,6 +128,9 @@ public sealed partial class VelaTerminalControl
 
     /// <summary>本控件正文（不含叠加层）的累计同步/渲染次数。</summary>
     internal int BodyRenderCountForTest { get; private set; }
+
+    /// <summary>主屏单行累计实际重建次数（用于回归测试验证未变化行被增量跳过）。</summary>
+    internal int MainRowSyncCountForTest { get; private set; }
 
     /// <summary>光标/幽灵/组字叠加层的累计同步/渲染次数。</summary>
     internal int OverlayRenderCountForTest { get; private set; }
@@ -179,6 +218,7 @@ public sealed partial class VelaTerminalControl
         _arena = arena;
 
         NodeId root = ctx.CreateElement(ElementTag.Div, "VelaTerminalRoot");
+        arena.SetBoundaries(root, NodeBoundaryFlags.RelayoutBoundary);
         arena.SetTabIndex(root, 0);
         ref ExtendedLayoutStyle rootExt = ref LayoutStyleTable.Edit(arena, root);
         rootExt.Position = PositionType.Relative;
@@ -194,10 +234,10 @@ public sealed partial class VelaTerminalControl
         }
         SyncRootInlineStyle(arena, root, force: true);
 
-        // 正文宿主层（RepaintBoundary）：光标闪烁走叠加层合成属性，绝不触发正文重录。
+        // 正文宿主层（RepaintBoundary + RelayoutBoundary）：光标闪烁走叠加层合成属性，绝不触发正文重录，且内部布局更新绝不冒泡到宿主窗口。
         // 必须通过 StyleResolver 声明 PointerEvents=None，避免全局样式表触发 ResolveTree 时清掉 IgnoreHitTest。
         _bodyHostNode = ctx.CreateElement(ElementTag.Div, "TerminalBodyHost");
-        arena.SetBoundaries(_bodyHostNode, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.IgnoreHitTest);
+        arena.SetBoundaries(_bodyHostNode, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.RelayoutBoundary | NodeBoundaryFlags.IgnoreHitTest);
         ref ExtendedLayoutStyle bodyExt = ref LayoutStyleTable.Edit(arena, _bodyHostNode);
         bodyExt.Position = PositionType.Absolute;
         bodyExt.SetInset(LayoutLength.Px(0f));
@@ -242,7 +282,7 @@ public sealed partial class VelaTerminalControl
 
         // 光标 / 幽灵文本 / IME 预编辑独立叠加层（永远画在正文之上）。
         _cursorOverlayNode = ctx.CreateElement(ElementTag.Div, "TerminalCursorOverlay");
-        arena.SetBoundaries(_cursorOverlayNode, NodeBoundaryFlags.IgnoreHitTest);
+        arena.SetBoundaries(_cursorOverlayNode, NodeBoundaryFlags.RelayoutBoundary | NodeBoundaryFlags.IgnoreHitTest);
         ref ExtendedLayoutStyle overlayExt = ref LayoutStyleTable.Edit(arena, _cursorOverlayNode);
         overlayExt.Position = PositionType.Absolute;
         overlayExt.SetInset(LayoutLength.Px(0f));
@@ -293,6 +333,21 @@ public sealed partial class VelaTerminalControl
         _gutterTextRects.Clear();
         _gutterTextColors.Clear();
         _gutterTextFontSizes.Clear();
+        _gutterTextStyles.Clear();
+        _lastMainContentRect = default;
+        _lastGutterLayerRect = default;
+        _lastGutterVectorRect = default;
+        _hasGutterVectorSpec = false;
+        _lastGutterVectorHash = 0UL;
+        _gutterWasHidden = false;
+        _preeditWasVisible = false;
+        _cursorCharAppliedStyle = null;
+        _ghostTextAppliedStyle = null;
+        _preeditTextAppliedStyle = null;
+        _preeditCaretCharAppliedStyle = null;
+        _lastCursorShapeVisual = default;
+        _lastPreeditCaretVisual = default;
+        _lastMainBodyConfig = default;
         _alternateBands.Clear();
         _rootInlineApplied = false;
         _lastRootBgPacked = 0u;
@@ -506,17 +561,28 @@ public sealed partial class VelaTerminalControl
         int rows = screen.Rows;
         int cols = screen.Columns;
         BuildScreenRowMap(screen, rows);
+        bool selectionMatchesWereDirty = _selectionMatchesDirty && _selectionMatchQuery is not null;
         RefreshSelectionMatches(screen);
 
         // 同步侧栏。
-        SyncGutterNodes(arena, pipeline, screen, palette, rows);
+        bool bodyVisualChanged = forceBands;
+        if (SyncGutterNodes(arena, pipeline, screen, palette, rows, forceBands))
+        {
+            bodyVisualChanged = true;
+        }
 
-        // 备用屏增量分带模式 vs 主屏全行模式。
-        SyncAlternateBands(arena, pipeline, bounds, forceBands);
+        // 备用屏增量分带模式 vs 主屏逐行快照增量模式。
+        if (SyncAlternateBands(arena, pipeline, bounds, forceBands))
+        {
+            bodyVisualChanged = true;
+        }
 
         if (_alternateBands.Count > 0)
         {
-            HideMainRows(arena, pipeline);
+            if (HideMainRows(arena, pipeline))
+            {
+                bodyVisualChanged = true;
+            }
         }
         else
         {
@@ -525,31 +591,90 @@ public sealed partial class VelaTerminalControl
             float contentTop = (float)ContentPadding;
             float contentWidth = MathF.Max(0f, (float)(cols * CellWidthForTest));
             float contentHeight = MathF.Max(0f, (float)(rows * CellHeightForTest));
-            SetAbsoluteNodeRect(arena, _mainContentNode, new(contentLeft, contentTop, contentWidth, contentHeight));
+            var mainRect = new LayoutRect(contentLeft, contentTop, contentWidth, contentHeight);
+            if (_lastMainContentRect != mainRect)
+            {
+                _lastMainContentRect = mainRect;
+                SetAbsoluteNodeRect(arena, _mainContentNode, mainRect);
+                bodyVisualChanged = true;
+            }
+
+            var currentConfig = new MainBodyRenderConfig(
+                _pixels.OriginX,
+                _pixels.OriginY,
+                _pixels.Scale,
+                contentLeft,
+                contentTop,
+                contentWidth,
+                cols,
+                rows,
+                CellWidthForTest,
+                CellHeightForTest,
+                FontSize,
+                Emulator.Modes.ReverseVideo,
+                Emulator.IsAlternateScreen,
+                OutputRules.Fingerprint,
+                palette.DefaultForeground.Packed,
+                palette.DefaultBackground.Packed,
+                palette.SelectionBackground.Packed);
+            if (forceBands || selectionMatchesWereDirty || currentConfig != _lastMainBodyConfig)
+            {
+                _lastMainBodyConfig = currentConfig;
+                if (++_rowRenderEpoch == 0)
+                {
+                    _rowRenderEpoch = 1;
+                }
+            }
 
             List<SelectionSpan> spans = SelectionSpans();
             while (_mainRowSlots.Count < rows)
             {
+                int slotIdx = _mainRowSlots.Count;
                 var slot = new RowVisualSlot();
-                slot.EnsureCreated(arena, _mainContentNode, $"TermRow_{_mainRowSlots.Count}");
+                slot.EnsureCreated(arena, _mainContentNode, $"TermRow_{slotIdx}", isolateRowLayout: true);
                 _mainRowSlots.Add(slot);
+                bodyVisualChanged = true;
             }
+
             for (int sr = rows; sr < _mainRowSlots.Count; sr++)
             {
-                _mainRowSlots[sr].Hide(arena, pipeline);
+                if (_mainRowSlots[sr].Hide(arena, pipeline))
+                {
+                    bodyVisualChanged = true;
+                }
             }
 
             for (int sr = 0; sr < rows; sr++)
             {
+                RowVisualSlot slot = _mainRowSlots[sr];
                 int absRow = _screenToAbs[sr];
                 if (absRow < 0)
                 {
-                    _mainRowSlots[sr].Hide(arena, pipeline);
+                    if (slot.Hide(arena, pipeline))
+                    {
+                        bodyVisualChanged = true;
+                    }
                     continue;
                 }
+
                 TerminalRow line = screen.ViewLine(absRow);
+                int rowSpanCount = CollectRowSpans(spans, absRow, cols);
+                ReadOnlySpan<(int From, int To)> rowSelSpans = _rowSpanBuffer.AsSpan(0, rowSpanCount);
+                bool hasSearch = _searchHighlights is not null && _searchHighlights.ContainsKey(absRow);
+                bool hasSelMatch = _selectionMatchRows is not null && _selectionMatchRows.ContainsKey(absRow);
+
+                if (!forceBands && slot.MatchesSnapshot(_rowRenderEpoch, line, cols, rowSelSpans, hasSearch, hasSelMatch))
+                {
+                    BackgroundRectCountForTest += slot.LastBackgroundRectCount;
+                    continue;
+                }
+
                 double y = sr * CellHeightForTest;
-                SyncRowSlot(arena, pipeline, _mainRowSlots[sr], palette, line, cols, y, 0.0, absRow, spans, contentWidth);
+                SyncRowSlot(arena, pipeline, slot, palette, line, cols, y, 0.0, absRow, spans, contentWidth);
+                int postSpanCount = CollectRowSpans(spans, absRow, cols);
+                slot.RecordSnapshot(_rowRenderEpoch, line, cols, _rowSpanBuffer.AsSpan(0, postSpanCount), hasSearch || hasSelMatch);
+                MainRowSyncCountForTest++;
+                bodyVisualChanged = true;
             }
         }
 
@@ -562,18 +687,27 @@ public sealed partial class VelaTerminalControl
             {
                 Background = ColorRgba.FromPacked(bellColor),
             });
+            bodyVisualChanged = true;
         }
 
-        arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
+        if (bodyVisualChanged)
+        {
+            arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
+        }
         _automationPeer.SyncTo(arena, RootNode);
     }
 
-    private void HideMainRows(NodeArena arena, RenderFramePipeline? pipeline)
+    private bool HideMainRows(NodeArena arena, RenderFramePipeline? pipeline)
     {
+        bool changed = false;
         for (int i = 0; i < _mainRowSlots.Count; i++)
         {
-            _mainRowSlots[i].Hide(arena, pipeline);
+            if (_mainRowSlots[i].Hide(arena, pipeline))
+            {
+                changed = true;
+            }
         }
+        return changed;
     }
 
     /// <summary>
@@ -882,6 +1016,7 @@ public sealed partial class VelaTerminalControl
 
         // ---- 落地背景矩形节点 ----
         slot.SyncBackgroundRects(arena, _rowBgRuns, rowSnapped, contentY, this);
+        slot.LastBackgroundRectCount = _rowBgRuns.Count;
         BackgroundRectCountForTest += _rowBgRuns.Count;
 
         // ---- 落地文本节点（纯 ASCII 仍为单节点合批；含宽字符/非 ASCII 时按格锚定）----
@@ -1005,24 +1140,32 @@ public sealed partial class VelaTerminalControl
 
     // ---- 侧栏同步（时间戳 / 行号 / OSC 133 命令标记 / 折叠列）----------------
 
-    private void SyncGutterNodes(
+    private bool SyncGutterNodes(
         NodeArena arena,
         RenderFramePipeline? pipeline,
         TerminalScreen screen,
         TerminalPalette palette,
-        int rows)
+        int rows,
+        bool force = false)
     {
         if (!GutterEnabled)
         {
-            HideGutterNodes(arena, pipeline);
-            return;
+            return HideGutterNodes(arena, pipeline);
         }
+        bool changed = false;
+        _gutterWasHidden = false;
 
         GutterLayout g = Gutter;
         float pad = (float)ContentPadding;
         float gutterW = (float)g.TotalWidth;
         float gutterH = MathF.Max(1f, (float)(rows * CellHeightForTest));
-        SetAbsoluteNodeRect(arena, _gutterLayerNode, new(pad, pad, gutterW, gutterH));
+        var gutterRect = new LayoutRect(pad, pad, gutterW, gutterH);
+        if (_lastGutterLayerRect != gutterRect)
+        {
+            _lastGutterLayerRect = gutterRect;
+            SetAbsoluteNodeRect(arena, _gutterLayerNode, gutterRect);
+            changed = true;
+        }
 
         Rgba dim = Blend(palette.DefaultForeground, palette.DefaultBackground, 0.45);
         int cursorAbsoluteRow = screen.ScrollbackCount + screen.CursorY;
@@ -1033,6 +1176,17 @@ public sealed partial class VelaTerminalControl
         Span<char> numberBuffer = stackalloc char[GutterLayout.NumberDigits + 16];
         TextParagraphStyle gutterStyle = _gutterTextStyle ??= GetPlainTextStyle();
 
+        ulong vectorHash = 14695981039346656037UL;
+        MixHash(ref vectorHash, BitConverter.SingleToUInt32Bits(gutterW));
+        MixHash(ref vectorHash, BitConverter.SingleToUInt32Bits(gutterH));
+        MixHash(ref vectorHash, BitConverter.DoubleToUInt64Bits(CellHeightForTest));
+        MixHash(ref vectorHash, dim.Packed);
+        MixHash(ref vectorHash, palette.DefaultBackground.Packed);
+        MixHash(ref vectorHash, palette[9].Packed);
+        MixHash(ref vectorHash, (ShowFoldMarker ? 1UL : 0UL) | (ShowFoldGuideLine ? 2UL : 0UL) | (Emulator.HasPromptMarks ? 4UL : 0UL));
+        MixHash(ref vectorHash, unchecked((ulong)(uint)_foldHoverAbs));
+        MixHash(ref vectorHash, unchecked((ulong)(uint)_foldModel.Count));
+
         for (int sr = 0; sr < rows; sr++)
         {
             int absRow = _screenToAbs[sr];
@@ -1041,6 +1195,20 @@ public sealed partial class VelaTerminalControl
                 continue;
             }
             TerminalRow line = screen.ViewLine(absRow);
+            if (Emulator.HasPromptMarks && line.Mark == PromptMark.Prompt)
+            {
+                MixHash(ref vectorHash, (ulong)sr);
+                MixHash(ref vectorHash, (ulong)(line.ExitCode is not null and not 0 ? 2 : 1));
+            }
+            if (ShowFoldMarker)
+            {
+                bool anchor = _foldModel.IsAnchor(screen, absRow);
+                bool hover = !anchor && absRow == _foldHoverAbs;
+                if (anchor || hover)
+                {
+                    MixHash(ref vectorHash, (ulong)(uint)sr | (anchor ? 0x10000UL : 0x20000UL));
+                }
+            }
             if (!ShowsGutterFor(line, absRow, cursorAbsoluteRow))
             {
                 continue;
@@ -1050,52 +1218,61 @@ public sealed partial class VelaTerminalControl
 
             if (ShowLineTimestamp && line.Timestamp is { } ts)
             {
-                string stamp = new(FormatGutterTimestamp(ts, stampBuffer, ShowLineTimestampMillis));
-                SetGutterTextSlot(
+                ReadOnlySpan<char> stampSpan = FormatGutterTimestamp(ts, stampBuffer, ShowLineTimestampMillis);
+                if (SetGutterTextSlot(
                     arena,
                     pipeline,
                     usedTextNodes++,
-                    stamp,
+                    stampSpan,
                     new(0f, y, (float)g.TimeWidth, (float)CellHeightForTest),
                     dim.Packed,
-                    gutterStyle);
+                    gutterStyle))
+                {
+                    changed = true;
+                }
             }
             if (ShowLineNumber)
             {
-                string num = new(FormatGutterLineNumber(absRow, numberBuffer));
-                SetGutterTextSlot(
+                ReadOnlySpan<char> numSpan = FormatGutterLineNumber(absRow, numberBuffer);
+                if (SetGutterTextSlot(
                     arena,
                     pipeline,
                     usedTextNodes++,
-                    num,
+                    numSpan,
                     new((float)g.NumberLeft, y, (float)g.NumberWidth, (float)CellHeightForTest),
                     dim.Packed,
-                    gutterStyle);
+                    gutterStyle))
+                {
+                    changed = true;
+                }
             }
         }
+        MixHash(ref vectorHash, unchecked((ulong)lastContentRow));
 
         // 隐藏多余的侧栏文本槽位。
         for (int i = usedTextNodes; i < _gutterTextPool.Count; i++)
         {
-            NodeId node = _gutterTextPool[i];
-            if (!node.IsNone && arena.IsAlive(node))
+            if (ClearGutterTextSlot(arena, pipeline, i))
             {
-                arena.SetText(node, null);
-                pipeline?.SetNodeTextStyle(node, null);
-                if (_gutterTextRects[i] != default)
-                {
-                    _gutterTextRects[i] = default;
-                    _gutterTextColors[i] = 0u;
-                    _gutterTextFontSizes[i] = 0f;
-                    SetAbsoluteNodeRect(arena, node, default);
-                }
+                changed = true;
             }
         }
 
         if (lastContentRow < 0)
         {
-            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
-            return;
+            if (_hasGutterVectorSpec)
+            {
+                _hasGutterVectorSpec = false;
+                _lastGutterVectorHash = 0UL;
+                VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+                changed = true;
+            }
+            return changed;
+        }
+
+        if (!force && _hasGutterVectorSpec && _lastGutterVectorHash == vectorHash)
+        {
+            return changed;
         }
 
         var gutterLayers = new List<VectorPathLayer>(8);
@@ -1227,24 +1404,48 @@ public sealed partial class VelaTerminalControl
 
         if (gutterLayers.Count > 0)
         {
-            SetAbsoluteNodeRect(arena, _gutterVectorNode, new(0f, 0f, gutterW, gutterH));
+            var vecRect = new LayoutRect(0f, 0f, gutterW, gutterH);
+            if (_lastGutterVectorRect != vecRect)
+            {
+                _lastGutterVectorRect = vecRect;
+                SetAbsoluteNodeRect(arena, _gutterVectorNode, vecRect);
+            }
             VectorPathTable.For(arena).Set(arena, _gutterVectorNode, new NodeVectorPathSpec([.. gutterLayers]));
+            _hasGutterVectorSpec = true;
+            _lastGutterVectorHash = vectorHash;
+            changed = true;
+        }
+        else if (_hasGutterVectorSpec)
+        {
+            _hasGutterVectorSpec = false;
+            _lastGutterVectorHash = 0UL;
+            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+            changed = true;
         }
         else
         {
-            VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+            _lastGutterVectorHash = vectorHash;
         }
+        return changed;
     }
 
-    private void SetGutterTextSlot(
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void MixHash(ref ulong hash, ulong value)
+    {
+        hash ^= value;
+        hash *= 1099511628211UL;
+    }
+
+    private bool SetGutterTextSlot(
         NodeArena arena,
         RenderFramePipeline? pipeline,
         int index,
-        string text,
+        ReadOnlySpan<char> textSpan,
         LayoutRect rect,
         uint colorRgba,
         TextParagraphStyle style)
     {
+        bool changed = false;
         while (_gutterTextPool.Count <= index)
         {
             NodeId node = arena.CreateNode(ElementTag.Text, $"GutterText_{_gutterTextPool.Count}");
@@ -1255,6 +1456,8 @@ public sealed partial class VelaTerminalControl
             _gutterTextRects.Add(default);
             _gutterTextColors.Add(0u);
             _gutterTextFontSizes.Add(0f);
+            _gutterTextStyles.Add(null);
+            changed = true;
         }
         NodeId target = _gutterTextPool[index];
         float fontSize = (float)FontSize;
@@ -1270,33 +1473,76 @@ public sealed partial class VelaTerminalControl
                 Color = ColorRgba.FromPacked(colorRgba),
                 FontSize = fontSize,
             });
+            changed = true;
         }
-        arena.SetText(target, text);
-        pipeline?.SetNodeTextStyle(target, style);
+        string? existingText = arena.GetText(target);
+        if (existingText is null || !existingText.AsSpan().SequenceEqual(textSpan))
+        {
+            arena.SetText(target, new string(textSpan));
+            changed = true;
+        }
+        if (!ReferenceEquals(_gutterTextStyles[index], style))
+        {
+            _gutterTextStyles[index] = style;
+            pipeline?.SetNodeTextStyle(target, style);
+            changed = true;
+        }
+        return changed;
     }
 
-    private void HideGutterNodes(NodeArena arena, RenderFramePipeline? pipeline)
+    private bool ClearGutterTextSlot(NodeArena arena, RenderFramePipeline? pipeline, int index)
     {
+        NodeId node = _gutterTextPool[index];
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return false;
+        }
+        bool changed = false;
+        if (arena.GetText(node) is not null)
+        {
+            arena.SetText(node, null);
+            changed = true;
+        }
+        if (_gutterTextStyles[index] is not null)
+        {
+            _gutterTextStyles[index] = null;
+            pipeline?.SetNodeTextStyle(node, null);
+            changed = true;
+        }
+        if (_gutterTextRects[index] != default)
+        {
+            _gutterTextRects[index] = default;
+            _gutterTextColors[index] = 0u;
+            _gutterTextFontSizes[index] = 0f;
+            SetAbsoluteNodeRect(arena, node, default);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private bool HideGutterNodes(NodeArena arena, RenderFramePipeline? pipeline)
+    {
+        if (_gutterWasHidden)
+        {
+            return false;
+        }
+        _gutterWasHidden = true;
+        bool changed = false;
         for (int i = 0; i < _gutterTextPool.Count; i++)
         {
-            NodeId node = _gutterTextPool[i];
-            if (!node.IsNone && arena.IsAlive(node))
+            if (ClearGutterTextSlot(arena, pipeline, i))
             {
-                arena.SetText(node, null);
-                pipeline?.SetNodeTextStyle(node, null);
-                if (_gutterTextRects[i] != default)
-                {
-                    _gutterTextRects[i] = default;
-                    _gutterTextColors[i] = 0u;
-                    _gutterTextFontSizes[i] = 0f;
-                    SetAbsoluteNodeRect(arena, node, default);
-                }
+                changed = true;
             }
         }
-        if (!_gutterVectorNode.IsNone && arena.IsAlive(_gutterVectorNode))
+        if (_hasGutterVectorSpec && !_gutterVectorNode.IsNone && arena.IsAlive(_gutterVectorNode))
         {
+            _hasGutterVectorSpec = false;
+            _lastGutterVectorHash = 0UL;
             VectorPathTable.For(arena).Set(arena, _gutterVectorNode, null);
+            changed = true;
         }
+        return changed;
     }
 
     // ---- 光标 / 幽灵文本 / IME 预编辑叠加层同步 -----------------------------
@@ -1428,7 +1674,12 @@ public sealed partial class VelaTerminalControl
                 Opacity = blinkVisible ? 1f : 0f,
             });
             arena.SetText(_cursorCharNode, cell.GetText());
-            pipeline?.SetNodeTextStyle(_cursorCharNode, GetPlainTextStyle());
+            TextParagraphStyle plainStyle = GetPlainTextStyle();
+            if (!ReferenceEquals(_cursorCharAppliedStyle, plainStyle))
+            {
+                _cursorCharAppliedStyle = plainStyle;
+                pipeline?.SetNodeTextStyle(_cursorCharNode, plainStyle);
+            }
             _cursorHasInvertedChar = true;
         }
     }
@@ -1451,15 +1702,7 @@ public sealed partial class VelaTerminalControl
             // 未聚焦块状光标画空心轮廓，使光标位置保持可见且不遮挡文字。
             tx = originX + cellRect.X;
             ty = originY + cellRect.Y;
-            SetAbsoluteBoxStyle(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height), new StyleDeclaration
-            {
-                Border = EdgeInsets.All(1f),
-                Background = ColorRgba.FromPacked(0u),
-                BorderColor = ColorRgba.FromPacked(cursorColor.Packed),
-                TranslateX = tx,
-                TranslateY = ty,
-                Opacity = opacity,
-            });
+            ApplyCursorBoxOrTransform(arena, node, cellRect.Width, cellRect.Height, 1f, 0u, cursorColor.Packed, tx, ty, opacity);
             return false;
         }
 
@@ -1478,15 +1721,7 @@ public sealed partial class VelaTerminalControl
                         cellRect.Height));
                     tx = originX + bar.X;
                     ty = originY + bar.Y;
-                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, bar.Width, bar.Height), new StyleDeclaration
-                    {
-                        Border = EdgeInsets.Zero,
-                        Background = ColorRgba.FromPacked(color.Packed),
-                        BorderColor = ColorRgba.FromPacked(0u),
-                        TranslateX = tx,
-                        TranslateY = ty,
-                        Opacity = opacity,
-                    });
+                    ApplyCursorBoxOrTransform(arena, node, bar.Width, bar.Height, 0f, color.Packed, 0u, tx, ty, opacity);
                     return false;
                 }
             case "underline":
@@ -1498,33 +1733,55 @@ public sealed partial class VelaTerminalControl
                         2f));
                     tx = originX + ul.X;
                     ty = originY + ul.Y;
-                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, ul.Width, ul.Height), new StyleDeclaration
-                    {
-                        Border = EdgeInsets.Zero,
-                        Background = ColorRgba.FromPacked(color.Packed),
-                        BorderColor = ColorRgba.FromPacked(0u),
-                        TranslateX = tx,
-                        TranslateY = ty,
-                        Opacity = opacity,
-                    });
+                    ApplyCursorBoxOrTransform(arena, node, ul.Width, ul.Height, 0f, color.Packed, 0u, tx, ty, opacity);
                     return false;
                 }
             default: // block
                 {
                     tx = originX + cellRect.X;
                     ty = originY + cellRect.Y;
-                    SetAbsoluteBoxStyle(arena, node, new(0f, 0f, cellRect.Width, cellRect.Height), new StyleDeclaration
-                    {
-                        Border = EdgeInsets.Zero,
-                        Background = ColorRgba.FromPacked(color.Packed),
-                        BorderColor = ColorRgba.FromPacked(0u),
-                        TranslateX = tx,
-                        TranslateY = ty,
-                        Opacity = opacity,
-                    });
+                    ApplyCursorBoxOrTransform(arena, node, cellRect.Width, cellRect.Height, 0f, color.Packed, 0u, tx, ty, opacity);
                     return true;
                 }
         }
+    }
+
+    private void ApplyCursorBoxOrTransform(
+        NodeArena arena,
+        NodeId node,
+        float width,
+        float height,
+        float borderWidth,
+        uint bgPacked,
+        uint borderPacked,
+        float tx,
+        float ty,
+        float opacity)
+    {
+        var key = (node, width, height, borderWidth, bgPacked, borderPacked);
+        ref var cached = ref (node == _preeditCaretNode ? ref _lastPreeditCaretVisual : ref _lastCursorShapeVisual);
+        ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
+        ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
+        if (cached == key
+            && spec.Width == width
+            && spec.Height == height
+            && vis.BackgroundRgba == bgPacked
+            && vis.BorderColorRgba == borderPacked)
+        {
+            StyleResolver.SetInlineTransform(arena, node, tx, ty, opacity);
+            return;
+        }
+
+        cached = key;
+        SetAbsoluteBoxStyle(arena, node, new(0f, 0f, width, height), new StyleDeclaration
+        {
+            Border = borderWidth > 0f ? EdgeInsets.All(borderWidth) : EdgeInsets.Zero,
+            Background = ColorRgba.FromPacked(bgPacked),
+            BorderColor = ColorRgba.FromPacked(borderPacked),
+            TranslateX = tx,
+            TranslateY = ty,
+            Opacity = opacity,
+        });
     }
 
     private void ApplyCursorBlinkCompositorTransform(NodeArena arena)
@@ -1589,8 +1846,16 @@ public sealed partial class VelaTerminalControl
             FontSize = (float)FontSize,
         });
         arena.SetText(_ghostTextNode, ghost);
-        pipeline?.SetNodeTextStyle(_ghostTextNode, GetPlainTextStyle());
-        pipeline?.SetNodeClip(_ghostTextNode, true);
+        TextParagraphStyle plainStyle = GetPlainTextStyle();
+        if (!ReferenceEquals(_ghostTextAppliedStyle, plainStyle))
+        {
+            _ghostTextAppliedStyle = plainStyle;
+            pipeline?.SetNodeTextStyle(_ghostTextNode, plainStyle);
+        }
+        if (pipeline?.GetNodeClip(_ghostTextNode) is not { Enabled: true })
+        {
+            pipeline?.SetNodeClip(_ghostTextNode, true);
+        }
     }
 
     private void SyncPreeditNodes(
@@ -1614,6 +1879,7 @@ public sealed partial class VelaTerminalControl
             HidePreeditNodes(arena, pipeline);
             return;
         }
+        _preeditWasVisible = true;
 
         double y = screenRow * CellHeightForTest;
         float x = (float)(screen.CursorX * CellWidthForTest);
@@ -1638,7 +1904,12 @@ public sealed partial class VelaTerminalControl
             FontSize = (float)FontSize,
         });
         arena.SetText(_preeditTextNode, PreeditTextForTest);
-        pipeline?.SetNodeTextStyle(_preeditTextNode, GetPlainTextStyle());
+        TextParagraphStyle plainPreeditStyle = GetPlainTextStyle();
+        if (!ReferenceEquals(_preeditTextAppliedStyle, plainPreeditStyle))
+        {
+            _preeditTextAppliedStyle = plainPreeditStyle;
+            pipeline?.SetNodeTextStyle(_preeditTextNode, plainPreeditStyle);
+        }
 
         // 下方 2px 下划线。
         LayoutRect ulRect = _pixels.Snap(new LayoutRect(
@@ -1693,7 +1964,11 @@ public sealed partial class VelaTerminalControl
                     Opacity = visible ? 1f : 0f,
                 });
                 arena.SetText(_preeditCaretCharNode, text);
-                pipeline?.SetNodeTextStyle(_preeditCaretCharNode, GetPlainTextStyle());
+                if (!ReferenceEquals(_preeditCaretCharAppliedStyle, plainPreeditStyle))
+                {
+                    _preeditCaretCharAppliedStyle = plainPreeditStyle;
+                    pipeline?.SetNodeTextStyle(_preeditCaretCharNode, plainPreeditStyle);
+                }
                 _preeditCaretHasInvertedChar = true;
                 return;
             }
@@ -1711,6 +1986,11 @@ public sealed partial class VelaTerminalControl
 
     private void HidePreeditNodes(NodeArena arena, RenderFramePipeline? pipeline)
     {
+        if (!_preeditWasVisible)
+        {
+            return;
+        }
+        _preeditWasVisible = false;
         SetAbsoluteNodeRect(arena, _preeditHostNode, default);
         HideNodeVisual(arena, pipeline, _preeditBgNode);
         HideNodeVisual(arena, pipeline, _preeditTextNode);
@@ -1731,12 +2011,37 @@ public sealed partial class VelaTerminalControl
         Opacity = 0f,
     };
 
-    private static void HideNodeVisual(NodeArena arena, RenderFramePipeline? pipeline, NodeId node)
+    private void HideNodeVisual(NodeArena arena, RenderFramePipeline? pipeline, NodeId node)
     {
         if (node.IsNone || !arena.IsAlive(node))
         {
             return;
         }
+        if (node == _cursorShapeNode)
+        {
+            _lastCursorShapeVisual = default;
+        }
+        else if (node == _preeditCaretNode)
+        {
+            _lastPreeditCaretVisual = default;
+        }
+        else if (node == _cursorCharNode)
+        {
+            _cursorCharAppliedStyle = null;
+        }
+        else if (node == _ghostTextNode)
+        {
+            _ghostTextAppliedStyle = null;
+        }
+        else if (node == _preeditTextNode)
+        {
+            _preeditTextAppliedStyle = null;
+        }
+        else if (node == _preeditCaretCharNode)
+        {
+            _preeditCaretCharAppliedStyle = null;
+        }
+
         ref NodeVisualStyle vis = ref arena.GetVisualStyle(node);
         ref NodeLayoutSpec spec = ref arena.GetLayoutSpec(node);
         bool changed = vis.BackgroundRgba != 0u
@@ -1745,8 +2050,14 @@ public sealed partial class VelaTerminalControl
             || spec.Width != 0f
             || spec.Height != 0f
             || vis.Opacity != 0f;
-        arena.SetText(node, null);
-        pipeline?.SetNodeTextStyle(node, null);
+        if (arena.GetText(node) is not null)
+        {
+            arena.SetText(node, null);
+        }
+        if (pipeline?.GetNodeTextStyle(node) is not null)
+        {
+            pipeline.SetNodeTextStyle(node, null);
+        }
         if (changed)
         {
             SetAbsoluteLayoutBox(arena, node, default);
@@ -1761,7 +2072,11 @@ public sealed partial class VelaTerminalControl
         {
             return;
         }
-        VectorPathTable.For(arena).Set(arena, node, null);
+        VectorPathTable? table = VectorPathTable.TryGetFor(arena);
+        if (table is not null && table.TryGet(arena, node, out _))
+        {
+            table.Set(arena, node, null);
+        }
     }
 
     private static void SetAbsoluteLayoutBox(NodeArena arena, NodeId node, LayoutRect rect)
@@ -1801,6 +2116,7 @@ public sealed partial class VelaTerminalControl
         {
             Width = w,
             Height = h,
+            PointerEvents = CssPointerEvents.None,
         });
     }
 
@@ -1819,11 +2135,92 @@ public sealed partial class VelaTerminalControl
         private readonly List<LayoutRect> _textRects = [];
         private readonly List<float> _textFontSizes = [];
         private readonly List<uint> _textColors = [];
+        private readonly List<TextParagraphStyle?> _textStyles = [];
         private LayoutRect _lastRowRect;
         private LayoutRect _lastPathRect;
         private bool _hidden;
 
-        public void EnsureCreated(NodeArena arena, NodeId parent, string name)
+        // 增量快照缓存：未变化行直接跳过正则/语义扫描、Span 分配与节点同步。
+        private int _snapshotEpoch;
+        private TerminalCell[] _cachedCells = [];
+        private int _cachedCols;
+        private int _cachedCellCount;
+        private (int From, int To)[] _cachedSelSpans = [];
+        private int _cachedSelSpanCount;
+        private bool _hadLinks;
+        private bool _hadSearchOrMatch;
+
+        public int LastBackgroundRectCount { get; set; }
+
+        public bool MatchesSnapshot(
+            int epoch,
+            TerminalRow line,
+            int cols,
+            ReadOnlySpan<(int From, int To)> rowSelectionSpans,
+            bool hasSearch,
+            bool hasSelectionMatch)
+        {
+            if (_hidden
+                || _snapshotEpoch != epoch
+                || _hadLinks
+                || line.HasLinks
+                || _hadSearchOrMatch
+                || hasSearch
+                || hasSelectionMatch
+                || _cachedCols != cols
+                || _cachedSelSpanCount != rowSelectionSpans.Length)
+            {
+                return false;
+            }
+
+            int cellCount = Math.Min(cols, line.Span.Length);
+            if (_cachedCellCount != cellCount)
+            {
+                return false;
+            }
+
+            if (rowSelectionSpans.Length > 0
+                && !_cachedSelSpans.AsSpan(0, rowSelectionSpans.Length).SequenceEqual(rowSelectionSpans))
+            {
+                return false;
+            }
+
+            return MemoryMarshal.AsBytes(line.Span[..cellCount])
+                .SequenceEqual(MemoryMarshal.AsBytes(_cachedCells.AsSpan(0, cellCount)));
+        }
+
+        public void RecordSnapshot(
+            int epoch,
+            TerminalRow line,
+            int cols,
+            ReadOnlySpan<(int From, int To)> rowSelectionSpans,
+            bool hasSearchOrMatch)
+        {
+            int cellCount = Math.Min(cols, line.Span.Length);
+            if (_cachedCells.Length < cellCount)
+            {
+                _cachedCells = new TerminalCell[Math.Max(cols, cellCount)];
+            }
+            line.Span[..cellCount].CopyTo(_cachedCells);
+
+            if (rowSelectionSpans.Length > 0)
+            {
+                if (_cachedSelSpans.Length < rowSelectionSpans.Length)
+                {
+                    _cachedSelSpans = new (int From, int To)[Math.Max(4, rowSelectionSpans.Length)];
+                }
+                rowSelectionSpans.CopyTo(_cachedSelSpans);
+            }
+
+            _snapshotEpoch = epoch;
+            _cachedCols = cols;
+            _cachedCellCount = cellCount;
+            _cachedSelSpanCount = rowSelectionSpans.Length;
+            _hadLinks = line.HasLinks;
+            _hadSearchOrMatch = hasSearchOrMatch;
+        }
+
+        public void EnsureCreated(NodeArena arena, NodeId parent, string name, bool isolateRowLayout = false)
         {
             if (!_rowNode.IsNone && arena.IsAlive(_rowNode))
             {
@@ -1831,7 +2228,10 @@ public sealed partial class VelaTerminalControl
             }
             _name = name;
             _rowNode = arena.CreateNode(ElementTag.Div, name);
-            arena.SetBoundaries(_rowNode, NodeBoundaryFlags.IgnoreHitTest);
+            NodeBoundaryFlags rowFlags = isolateRowLayout
+                ? (NodeBoundaryFlags.RelayoutBoundary | NodeBoundaryFlags.IgnoreHitTest)
+                : NodeBoundaryFlags.IgnoreHitTest;
+            arena.SetBoundaries(_rowNode, rowFlags);
             LayoutStyleTable.Edit(arena, _rowNode).Position = PositionType.Absolute;
             arena.AppendChild(parent, _rowNode);
 
@@ -1847,6 +2247,7 @@ public sealed partial class VelaTerminalControl
             _textRects.Clear();
             _textFontSizes.Clear();
             _textColors.Clear();
+            _textStyles.Clear();
             NodeId primaryText = arena.CreateNode(ElementTag.Text, name + "_Text");
             arena.SetBoundaries(primaryText, NodeBoundaryFlags.IgnoreHitTest);
             LayoutStyleTable.Edit(arena, primaryText).Position = PositionType.Absolute;
@@ -1855,6 +2256,7 @@ public sealed partial class VelaTerminalControl
             _textRects.Add(default);
             _textFontSizes.Add(0f);
             _textColors.Add(0u);
+            _textStyles.Add(null);
 
             _pathNode = arena.CreateNode(ElementTag.Path, name + "_Path");
             arena.SetBoundaries(_pathNode, NodeBoundaryFlags.IgnoreHitTest);
@@ -1864,6 +2266,7 @@ public sealed partial class VelaTerminalControl
             _lastRowRect = default;
             _lastPathRect = default;
             _hidden = false;
+            _snapshotEpoch = 0;
         }
 
         public void SetRowRect(NodeArena arena, LayoutRect rect)
@@ -1961,6 +2364,7 @@ public sealed partial class VelaTerminalControl
                     _textRects.Add(default);
                     _textFontSizes.Add(0f);
                     _textColors.Add(0u);
+                    _textStyles.Add(null);
                 }
 
                 RowTextSegment seg = segments[i];
@@ -1990,21 +2394,24 @@ public sealed partial class VelaTerminalControl
                     });
                 }
 
-                var paragraphStyle = new TextParagraphStyle
-                {
-                    FontFamily = primaryFontFamily,
-                    FontFallbackChain = fallbackChain,
-                    FontWeight = 400,
-                    FontStyle = TextFontStyle.Normal,
-                    LineHeight = lineHeightRatio,
-                    MaxLines = 1,
-                    Alignment = TextAlignment.Left,
-                    BaselineAlignment = TextBaselineAlignment.Middle,
-                    Spans = seg.Spans,
-                }.CreateImmutableSnapshot();
-
                 arena.SetText(target, seg.PlainText);
-                pipeline?.SetNodeTextStyle(target, paragraphStyle);
+                if (!MatchesAppliedParagraphStyle(_textStyles[i], primaryFontFamily, fallbackChain, lineHeightRatio, seg.Spans))
+                {
+                    var paragraphStyle = new TextParagraphStyle
+                    {
+                        FontFamily = primaryFontFamily,
+                        FontFallbackChain = fallbackChain,
+                        FontWeight = 400,
+                        FontStyle = TextFontStyle.Normal,
+                        LineHeight = lineHeightRatio,
+                        MaxLines = 1,
+                        Alignment = TextAlignment.Left,
+                        BaselineAlignment = TextBaselineAlignment.Middle,
+                        Spans = seg.Spans,
+                    }.CreateImmutableSnapshot();
+                    _textStyles[i] = paragraphStyle;
+                    pipeline?.SetNodeTextStyle(target, paragraphStyle);
+                }
                 arena.MarkDirty(target, DirtyFlags.Paint);
             }
 
@@ -2012,6 +2419,49 @@ public sealed partial class VelaTerminalControl
             {
                 ClearTextNode(arena, pipeline, i);
             }
+        }
+
+        private static bool MatchesAppliedParagraphStyle(
+            TextParagraphStyle? existing,
+            string primaryFontFamily,
+            string[] fallbackChain,
+            float lineHeightRatio,
+            TextSpanRun[] spans)
+        {
+            if (existing is null
+                || existing.LineHeight != lineHeightRatio
+                || !string.Equals(existing.FontFamily, primaryFontFamily, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            IReadOnlyList<string>? existingFc = existing.FontFallbackChain;
+            if (existingFc is null || existingFc.Count != fallbackChain.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < fallbackChain.Length; i++)
+            {
+                if (!string.Equals(existingFc[i], fallbackChain[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            IReadOnlyList<TextSpanRun>? existingSpans = existing.Spans;
+            if (existingSpans is null || existingSpans.Count != spans.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < spans.Length; i++)
+            {
+                if (existingSpans[i] != spans[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public void ClearText(NodeArena arena, RenderFramePipeline? pipeline)
@@ -2029,9 +2479,13 @@ public sealed partial class VelaTerminalControl
             {
                 return;
             }
-            if (arena.GetText(node) is not null || pipeline?.GetNodeTextStyle(node) is not null)
+            if (arena.GetText(node) is not null)
             {
                 arena.SetText(node, null);
+            }
+            if (_textStyles[index] is not null)
+            {
+                _textStyles[index] = null;
                 pipeline?.SetNodeTextStyle(node, null);
             }
             if (_textRects[index] != default)
@@ -2067,13 +2521,15 @@ public sealed partial class VelaTerminalControl
             }
         }
 
-        public void Hide(NodeArena arena, RenderFramePipeline? pipeline)
+        public bool Hide(NodeArena arena, RenderFramePipeline? pipeline)
         {
             if (_hidden || _rowNode.IsNone || !arena.IsAlive(_rowNode))
             {
-                return;
+                return false;
             }
             _hidden = true;
+            _snapshotEpoch = 0;
+            LastBackgroundRectCount = 0;
             ClearText(arena, pipeline);
             ClearVectorPath(arena);
             for (int i = 0; i < _bgNodes.Count; i++)
@@ -2090,6 +2546,7 @@ public sealed partial class VelaTerminalControl
                     });
                 }
             }
+            return true;
         }
 
         public void ClearPipelineMetadata(RenderFramePipeline? pipeline)
@@ -2100,6 +2557,7 @@ public sealed partial class VelaTerminalControl
             }
             for (int i = 0; i < _textNodes.Count; i++)
             {
+                _textStyles[i] = null;
                 if (!_textNodes[i].IsNone)
                 {
                     pipeline.SetNodeTextStyle(_textNodes[i], null);
@@ -2158,11 +2616,11 @@ public sealed partial class VelaTerminalControl
 
         private void OnStyleRecalc()
         {
-            _previousStyleHook?.Invoke();
             for (int i = 0; i < _controls.Count; i++)
             {
                 _controls[i].OnBeforeFrameLayout();
             }
+            _previousStyleHook?.Invoke();
         }
 
         private void OnOverlayPaint(DisplayList displayList)

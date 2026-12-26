@@ -417,6 +417,17 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
     /// <summary>失效整个终端（正文 + 光标/幽灵/组字叠加层）。</summary>
     public void InvalidateTerminal() => InvalidateLayers(forceBands: true);
 
+    private void InvalidateOverlayOnly()
+    {
+        _overlayDirty = true;
+        _overlayBlinkOnly = false;
+        if (_arena is { } arena && !_cursorOverlayNode.IsNone && arena.IsAlive(_cursorOverlayNode))
+        {
+            arena.MarkDirty(_cursorOverlayNode, DirtyFlags.Paint);
+        }
+        _pipeline?.RequestFrame();
+    }
+
     private void InvalidateLayers(bool forceBands)
     {
         _bodyDirty = true;
@@ -425,7 +436,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         _forceBands |= forceBands;
         if (_arena is { } arena)
         {
-            if (!_bodyHostNode.IsNone && arena.IsAlive(_bodyHostNode))
+            if (forceBands && !_bodyHostNode.IsNone && arena.IsAlive(_bodyHostNode))
             {
                 arena.MarkDirty(_bodyHostNode, DirtyFlags.Paint);
             }
@@ -2256,7 +2267,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         _selectionCaret = (block.LastRow, Emulator.Screen.Columns);
         _selecting = false;
         _blockSelection = false;
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         if (CopyOnSelect)
         {
             _ = CopyAsync();
@@ -2961,7 +2972,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         {
             _automationPeer.SyncTo(arena, RootNode);
         }
-        InvalidateTerminal();
+        InvalidateOverlayOnly();
         GotFocus?.Invoke();
     }
 
@@ -2977,7 +2988,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         {
             _automationPeer.SyncTo(arena, RootNode);
         }
-        InvalidateTerminal();
+        InvalidateOverlayOnly();
         LostFocus?.Invoke();
     }
 
@@ -3009,7 +3020,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
         ClearSelection();
         ResetCursorBlink();
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         e.StopPropagation();
         e.PreventDefault();
     }
@@ -3092,7 +3103,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
                 }
                 ClearSelection();
                 ResetCursorBlink();
-                InvalidateTerminal();
+                InvalidateLayers(forceBands: false);
                 e.StopPropagation();
                 e.PreventDefault();
                 break;
@@ -3197,7 +3208,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         if (isLeft)
         {
             ClearSelectionMatches();
-            InvalidateTerminal();
+            InvalidateLayers(forceBands: false);
 
             if (e.ClickCount == 2 && DoubleClickSelectsWord)
             {
@@ -3218,7 +3229,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
                 _selectionAnchor = PointToCell(lx, ly);
                 _selectionCaret = _selectionAnchor;
                 CapturePointer(e.PointerId);
-                InvalidateTerminal();
+                InvalidateLayers(forceBands: false);
                 e.StopPropagation();
                 e.PreventDefault();
                 return;
@@ -3229,7 +3240,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
                 _selectionCaret = PointToCell(lx, ly);
                 _selecting = true;
                 CapturePointer(e.PointerId);
-                InvalidateTerminal();
+                InvalidateLayers(forceBands: false);
                 e.StopPropagation();
                 e.PreventDefault();
                 return;
@@ -3241,7 +3252,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
             _selectionAnchor = PointToCell(lx, ly);
             _selectionCaret = _selectionAnchor;
             CapturePointer(e.PointerId);
-            InvalidateTerminal();
+            InvalidateLayers(forceBands: false);
         }
         else if (isRight && RightClickPaste)
         {
@@ -3359,7 +3370,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         _selecting = false;
         _blockSelection = false;
         CommitSelectionMatches();
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         if (CopyOnSelect)
         {
             _ = CopyAsync();
@@ -3400,7 +3411,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
             if (hover != _foldHoverAbs)
             {
                 _foldHoverAbs = hover;
-                InvalidateTerminal();
+                InvalidateLayers(forceBands: false);
             }
         }
 
@@ -3427,8 +3438,12 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
                     return;
                 }
             case true:
-                _selectionCaret = PointToCell(lx, ly);
-                InvalidateTerminal();
+                (int Row, int Col) nextCaret = PointToCell(lx, ly);
+                if (_selectionCaret != nextCaret)
+                {
+                    _selectionCaret = nextCaret;
+                    InvalidateLayers(forceBands: false);
+                }
                 break;
         }
     }
@@ -3521,7 +3536,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         if (_foldHoverAbs != -1)
         {
             _foldHoverAbs = -1;
-            InvalidateTerminal();
+            InvalidateLayers(forceBands: false);
         }
     }
 
@@ -3550,7 +3565,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
         _selecting = false;
         CommitSelectionMatches();
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         if (CopyOnSelect)
         {
             _ = CopyAsync();
@@ -3686,7 +3701,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
         _scrollOffset = nextOffset;
         _selectionMatchesDirty = true;
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         ScrollChanged?.Invoke();
         e.StopPropagation();
         e.PreventDefault();
@@ -3767,7 +3782,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
         _ = CopyAsync();
         ClearSelection();
-        InvalidateTerminal();
+        InvalidateLayers(forceBands: false);
         return true;
     }
 

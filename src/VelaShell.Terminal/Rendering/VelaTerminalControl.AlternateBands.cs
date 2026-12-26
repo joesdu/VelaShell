@@ -32,22 +32,24 @@ public sealed partial class VelaTerminalControl
             && screen.Columns <= Math.Ceiling(bounds.Width / CellWidthForTest);
     }
 
-    private void SyncAlternateBands(NodeArena arena, RenderFramePipeline? pipeline, LayoutRect bounds, bool force)
+    private bool SyncAlternateBands(NodeArena arena, RenderFramePipeline? pipeline, LayoutRect bounds, bool force)
     {
         TerminalScreen screen = Emulator.Screen;
         bool eligible = IsAlternateBandEligible(bounds);
         int count = eligible ? (screen.Rows + RowsPerBand - 1) / RowsPerBand : 0;
+        bool changed = false;
 
         while (_alternateBands.Count > count)
         {
             int last = _alternateBands.Count - 1;
             _alternateBands[last].Destroy(arena, pipeline);
             _alternateBands.RemoveAt(last);
+            changed = true;
         }
 
         if (count == 0)
         {
-            return;
+            return changed;
         }
 
         var geometry = (
@@ -75,6 +77,7 @@ public sealed partial class VelaTerminalControl
                 var band = new AlternateBand(i * RowsPerBand);
                 band.EnsureCreated(arena, _alternateBandsHostNode);
                 _alternateBands.Add(band);
+                changed = true;
             }
 
             AlternateBand current = _alternateBands[i];
@@ -86,14 +89,18 @@ public sealed partial class VelaTerminalControl
             if (force || added)
             {
                 current.SetBounds(arena, bandRect);
+                changed = true;
             }
 
             if (force || added || !current.Matches(screen))
             {
                 current.RenderBand(this, arena, pipeline, screen, Emulator.Palette, spans, bandRect);
                 AlternateBandRenderCountForTest++;
+                changed = true;
             }
         }
+
+        return changed;
     }
 
     private void DestroyAlternateBands(NodeArena? arena, RenderFramePipeline? pipeline)

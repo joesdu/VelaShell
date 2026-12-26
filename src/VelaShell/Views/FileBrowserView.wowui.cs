@@ -61,6 +61,8 @@ public partial class FileBrowserView
     private readonly ArcScopedState<IReadOnlyList<ArcMenuItem>> _listMenuItems = new(Array.Empty<ArcMenuItem>());
 
     private FileBrowserViewModel? _observedVm;
+    private IReadOnlyList<RemoteFileInfoViewModel>? _cachedFiles;
+    private IReadOnlyList<BreadcrumbSegment>? _cachedBreadcrumbs;
     private NodeId _rootNode = NodeId.None;
     private NodeId _listNode = NodeId.None;
     private NodeId _marqueeNode = NodeId.None;
@@ -184,9 +186,11 @@ public partial class FileBrowserView
         get
         {
             _ = _rev.Value;
-            return ViewModel?.Breadcrumbs is { } list
-                ? list.ToArray()
-                : Array.Empty<BreadcrumbSegment>();
+            if (ViewModel?.Breadcrumbs is not { } list)
+            {
+                return Array.Empty<BreadcrumbSegment>();
+            }
+            return _cachedBreadcrumbs ??= list.ToArray();
         }
     }
 
@@ -195,9 +199,11 @@ public partial class FileBrowserView
         get
         {
             _ = _rev.Value;
-            return ViewModel?.Files is { } list
-                ? list.ToArray()
-                : Array.Empty<RemoteFileInfoViewModel>();
+            if (ViewModel?.Files is not { } list)
+            {
+                return Array.Empty<RemoteFileInfoViewModel>();
+            }
+            return _cachedFiles ??= list.ToArray();
         }
     }
 
@@ -368,12 +374,37 @@ public partial class FileBrowserView
             FilePaneLayoutMemory.RestoreColumns(() => ViewModel, vm);
         }
         _selectionAnchorIndex = -1;
+        _cachedFiles = null;
+        _cachedBreadcrumbs = null;
         _typeAhead?.Reset();
         BumpRevision();
     }
 
-    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e) => BumpRevision();
-    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => BumpRevision();
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(FileBrowserViewModel.Files))
+        {
+            _cachedFiles = null;
+        }
+        else if (e.PropertyName is nameof(FileBrowserViewModel.Breadcrumbs))
+        {
+            _cachedBreadcrumbs = null;
+        }
+        BumpRevision();
+    }
+
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, _observedVm?.Files))
+        {
+            _cachedFiles = null;
+        }
+        else if (ReferenceEquals(sender, _observedVm?.Breadcrumbs))
+        {
+            _cachedBreadcrumbs = null;
+        }
+        BumpRevision();
+    }
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
 
     private void OnDirectoryChanged(object? sender, EventArgs e)

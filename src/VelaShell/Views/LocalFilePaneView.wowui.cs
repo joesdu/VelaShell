@@ -33,6 +33,7 @@ public partial class LocalFilePaneView
     private readonly ArcScopedState<IReadOnlyList<ArcMenuItem>> _contextMenuItems = new(Array.Empty<ArcMenuItem>());
 
     private LocalFilePaneViewModel? _observedVm;
+    private IReadOnlyList<LocalFileEntry>? _cachedEntries;
     private NodeId _rootNode = NodeId.None;
     private NodeId _listNode = NodeId.None;
     private NodeId _marqueeNode = NodeId.None;
@@ -95,9 +96,11 @@ public partial class LocalFilePaneView
         get
         {
             _ = _rev.Value;
-            return ViewModel?.Entries is { } list
-                ? list.ToArray()
-                : Array.Empty<LocalFileEntry>();
+            if (ViewModel?.Entries is not { } list)
+            {
+                return Array.Empty<LocalFileEntry>();
+            }
+            return _cachedEntries ??= list.ToArray();
         }
     }
 
@@ -246,6 +249,7 @@ public partial class LocalFilePaneView
             _observedVm.ShowArchiveToolMissing = ShowArchiveToolMissingAsync;
         }
         _selectionAnchorIndex = -1;
+        _cachedEntries = null;
         _typeAhead?.Reset();
         BumpRevision();
     }
@@ -260,7 +264,14 @@ public partial class LocalFilePaneView
         BumpRevision();
     }
 
-    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => BumpRevision();
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, _observedVm?.Entries))
+        {
+            _cachedEntries = null;
+        }
+        BumpRevision();
+    }
     private void BumpRevision() => VelaUiDispatcher.Post(() => _rev.Value++);
 
     private void FocusList() => ListBoxFocus.FocusSelectedOrFirstRow(

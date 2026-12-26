@@ -11,6 +11,12 @@ namespace VelaShell.Terminal.Rendering;
 /// </remarks>
 public sealed class TerminalAutomationPeer(VelaTerminalControl owner)
 {
+    private NodeArena? _lastArena;
+    private NodeId _lastNode = NodeId.None;
+    private string? _lastName;
+    private string? _lastValue;
+    private bool _lastFocused;
+
     /// <summary>无障碍角色（对应 WowUI 的文本输入控件角色）。</summary>
     public static SemanticsRole Role => SemanticsRole.TextBox;
 
@@ -33,14 +39,30 @@ public sealed class TerminalAutomationPeer(VelaTerminalControl owner)
         {
             return;
         }
+        string name = Name;
+        string value = Value;
+        bool focused = owner.IsFocused;
+        if (ReferenceEquals(_lastArena, arena)
+            && _lastNode == node
+            && _lastFocused == focused
+            && string.Equals(_lastName, name, StringComparison.Ordinal)
+            && string.Equals(_lastValue, value, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _lastArena = arena;
+        _lastNode = node;
+        _lastName = name;
+        _lastValue = value;
+        _lastFocused = focused;
         SemanticsTree.SetSemantics(
             arena,
             node,
             role: Role,
-            name: Name,
-            value: Value,
+            name: name,
+            value: value,
             isEnabled: true,
             isFocusable: true,
-            isFocused: owner.IsFocused);
+            isFocused: focused);
     }
 }

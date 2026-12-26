@@ -3,7 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <PropertyGroup>
-    <WowUISdkVersion>0.1.14</WowUISdkVersion>
+    <WowUISdkVersion Condition="'$(WowUISdkVersion)' == ''">0.1.15</WowUISdkVersion>
   </PropertyGroup>
   <ItemGroup Condition="'$(WowUISdkVersion)' != ''">
     <!-- WowUI 核心框架、开发期包与下列独立组件/图标/MVVM 库统一跟随根目录 global.json 中
