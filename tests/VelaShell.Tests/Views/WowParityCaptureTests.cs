@@ -22,7 +22,6 @@ using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
-using WowUI.Rendering.Impeller;
 using WowUI.Rendering.Web;
 using WowUI.Style;
 
@@ -229,7 +228,7 @@ public sealed class WowParityCaptureTests
 
         void Save(string scene)
         {
-            var gpu = (ImpellerRenderBackend)session.Backend;
+            var gpu = session.Backend;
             for (int i = 0; i < 16; i++) Pump();
             gpu.Flush();
             int presented = gpu.GpuPresentedFrames;
@@ -326,7 +325,7 @@ public sealed class WowParityCaptureTests
 
             void Save(string name)
             {
-                var gpu = (ImpellerRenderBackend)session.Backend;
+                var gpu = session.Backend;
                 for (int i = 0; i < 12; i++) Pump();
                 gpu.Flush();
                 var commands = new DisplayList();
@@ -555,7 +554,7 @@ public sealed class WowParityCaptureTests
 
             void Save(string name)
             {
-                var gpu = (ImpellerRenderBackend)session.Backend;
+                var gpu = session.Backend;
                 for (int i = 0; i < 12; i++) Pump();
                 gpu.Flush();
                 var commands = new DisplayList();

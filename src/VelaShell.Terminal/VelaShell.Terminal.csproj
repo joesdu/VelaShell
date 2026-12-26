@@ -1,13 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" />
 
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Controls" />
-    <PackageReference Include="WowUI.Hosting" />
+    <PackageReference Include="WowUI" />
   </ItemGroup>
 
   <ItemGroup>

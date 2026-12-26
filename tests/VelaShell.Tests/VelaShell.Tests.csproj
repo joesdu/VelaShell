@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>

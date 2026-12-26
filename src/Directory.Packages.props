@@ -2,16 +2,15 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
-  <PropertyGroup>
-    <WowUISdkVersion Condition="'$(WowUISdkVersion)' == ''">0.1.16</WowUISdkVersion>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(WowUISdkVersion)' != ''">
-    <!-- WowUI 核心框架、开发期包与下列独立组件/图标/MVVM 库统一跟随根目录 global.json 中
-         msbuild-sdks.WowUI.Sdk 暴露的 $(WowUISdkVersion)，升级版本时只需修改 global.json 一处。 -->
-    <PackageVersion Include="WowUI.ArcDesign" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.LiveMarkdown" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.Lucide.Icons" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.Mvvm" Version="$(WowUISdkVersion)" />
+  <ItemGroup>
+    <!-- WowUI 核心聚合包、桌面宿主与独立组件/图标/MVVM 库(直写字面量版本号,便于直接通过 NuGet 管理器升级)。 -->
+    <PackageVersion Include="WowUI" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Desktop" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Desktop.DevTools" Version="0.1.18" />
+    <PackageVersion Include="WowUI.ArcDesign" Version="0.1.18" />
+    <PackageVersion Include="WowUI.LiveMarkdown" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Mvvm" Version="0.1.18" />
   </ItemGroup>
   <ItemGroup>
     <!-- Microsoft.Extensions -->

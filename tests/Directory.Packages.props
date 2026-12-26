@@ -19,11 +19,12 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="ReactiveUI.Testing" Version="28.1.0" />
   </ItemGroup>
-  <ItemGroup Condition="'$(WowUISdkVersion)' != ''">
-    <!-- WowUI 核心框架、开发期包与下列独立 UI/图标/离屏渲染库统一跟随根目录 global.json 的 $(WowUISdkVersion)。 -->
-    <PackageVersion Include="WowUI.ArcDesign" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.LiveMarkdown" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.Lucide.Icons" Version="$(WowUISdkVersion)" />
-    <PackageVersion Include="WowUI.Rendering.Web" Version="$(WowUISdkVersion)" />
+  <ItemGroup>
+    <!-- WowUI 桌面宿主与独立 UI/图标/离屏渲染库(直写字面量版本号,便于直接通过 NuGet 管理器升级)。 -->
+    <PackageVersion Include="WowUI.Desktop" Version="0.1.18" />
+    <PackageVersion Include="WowUI.ArcDesign" Version="0.1.18" />
+    <PackageVersion Include="WowUI.LiveMarkdown" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Lucide.Icons" Version="0.1.18" />
+    <PackageVersion Include="WowUI.Rendering.Web" Version="0.1.18" />
   </ItemGroup>
 </Project>

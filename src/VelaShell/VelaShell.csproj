@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" />
   <!--<Sdk Name="PublishWithSatoriGC" Version="11.0.1-satori.44643583273.1" />-->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -153,6 +152,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="WowUI.Desktop" />
+    <PackageReference Include="WowUI.Desktop.DevTools" />
     <PackageReference Include="WowUI.ArcDesign" />
     <PackageReference Include="WowUI.LiveMarkdown" />
     <PackageReference Include="WowUI.Lucide.Icons" />

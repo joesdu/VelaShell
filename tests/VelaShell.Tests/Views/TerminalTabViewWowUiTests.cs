@@ -349,8 +349,8 @@ public sealed class TerminalTabViewWowUiTests
             _ = window.SimulateDpiChange(96);
         }
         _ = window.SetClientSize(1280, 360);
-        var backend = (WowUI.Rendering.Impeller.ImpellerRenderBackend)session.Backend;
-        Assert.IsTrue(session.Pipeline.TextMeasurer.IsNativeBacked, "实时 GPU 会话应启用原生 Impeller 字体排版上下文。");
+        var backend = session.Backend;
+        Assert.IsTrue(session.Pipeline.TextMeasurer.IsNativeBacked, "实时 GPU 会话应启用原生 GPU 字体排版上下文。");
 
         var control = new VelaTerminalControl
         {
@@ -390,7 +390,7 @@ public sealed class TerminalTabViewWowUiTests
                 new TextSpanRun(longAscii[15..], 0xFFF8F8F2u, 14f, FontWeight: 400, FontFamily: "Cascadia Mono"),
             ],
         };
-        RichTextMetrics actualLine = backend.MeasureRichText(longAscii, 14f, float.PositiveInfinity, rowStyle);
+        RichTextMetrics actualLine = backend.RichTextMeasurer!.MeasureRichText(longAscii, 14f, float.PositiveInfinity, rowStyle);
         double cursorContentX = cursorAfterLongAscii.X - control.ContentPadding;
         Assert.AreEqual(actualLine.Width, cursorContentX, 1.0,
             $"长命令({longAscii.Length} 列)实测绘制宽 {actualLine.Width:F2}px 与光标 X {cursorContentX:F2}px 偏差超限。");

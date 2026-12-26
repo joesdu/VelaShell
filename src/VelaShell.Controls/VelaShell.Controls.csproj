@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="WowUI.Sdk" />
 
   <ItemGroup>
     <PackageReference Include="WowUI.ArcDesign" />
