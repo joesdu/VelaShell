@@ -63,6 +63,45 @@ public sealed class LocalPathPickerKeyboardUiTests
     }
 
     [TestMethod]
+    public void ClickingUploadPickerColumnHeaders_SortsEntriesAndShowsDirectionGlyphs()
+    {
+        RunWithPicker((dialog, _, vm, tempRoot) =>
+        {
+            File.SetLastWriteTimeUtc(Path.Combine(tempRoot, "a000.txt"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            File.SetLastWriteTimeUtc(Path.Combine(tempRoot, "a001.txt"), new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            PumpUntil(vm.RefreshAsync());
+            Pump(dialog);
+
+            Button nameHeader = ColumnHeader(dialog, "name");
+            Click(dialog, Center(dialog, nameHeader));
+            Assert.IsTrue(vm.SortDescending);
+            Assert.AreEqual(" ▼", vm.NameSortGlyph);
+            Assert.AreEqual("fz.txt", vm.Entries.First(entry => !entry.IsDirectory).Name);
+
+            Button modifiedHeader = ColumnHeader(dialog, "modified");
+            Click(dialog, Center(dialog, modifiedHeader));
+            Assert.AreEqual("modified", vm.SortColumn);
+            Assert.IsFalse(vm.SortDescending);
+            Assert.AreEqual(" ▲", vm.ModifiedSortGlyph);
+            Assert.IsTrue(IndexOfFile(vm, "a000.txt") < IndexOfFile(vm, "a001.txt"), "修改时间升序应把较早修改的文件排在前面。");
+
+            Click(dialog, Center(dialog, modifiedHeader));
+            Assert.IsTrue(vm.SortDescending);
+            Assert.AreEqual(" ▼", vm.ModifiedSortGlyph);
+            Assert.IsTrue(IndexOfFile(vm, "a000.txt") > IndexOfFile(vm, "a001.txt"), "再次点击修改时间应切换为降序。");
+
+            Assert.AreSequenceEqual(
+                ["name", "size", "modified"],
+                dialog.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.Classes.Contains("col-header"))
+                    .Select(button => button.CommandParameter as string)
+                    .ToArray(),
+                SequenceOrder.InAnyOrder,
+                "上传窗口的三个列头都应可点击。");
+        });
+    }
+
+    [TestMethod]
     public void RepeatingOneLetter_CyclesThroughTheNamesStartingWithIt()
     {
         RunWithPicker((dialog, _, vm, _) =>
@@ -254,6 +293,20 @@ public sealed class LocalPathPickerKeyboardUiTests
     }
 
     // ---- 工具 ----
+
+    private static Button ColumnHeader(Window dialog, string column) =>
+        dialog.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Classes.Contains("col-header") && Equals(button.CommandParameter, column));
+
+    private static Point Center(Window dialog, Control control) =>
+        control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), dialog)!.Value;
+
+    private static int IndexOfFile(LocalFilePaneViewModel vm, string name) =>
+        vm.Entries
+            .Where(static entry => !entry.IsParentEntry)
+            .Select(entry => entry.Name)
+            .ToList()
+            .IndexOf(name);
 
     private static string[] SelectedNames(LocalFilePaneViewModel vm) =>
         [.. vm.SelectedEntries.Select(entry => entry.Name)];
