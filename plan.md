@@ -4917,3 +4917,14 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`VelaShell.Core.Tests`(SessionTerminalSettings / AppSettings / SessionProfile) **80/80** 通过;`VelaShell.Terminal.Tests`(AntiIdle / TerminalBridge) **37/37** 通过;`VelaShell.Tests`(ConnectionProfile / TerminalTab / MainWindow / Settings / SettingsBindingError / SettingsViewUi / Design / 五语资源校验) **409 通过 / 0 失败 / 4 跳过**(4 条 Linux 专属更新测试)。
 - **没验证的**:未在真实桌面设置窗口中手工打开「常规」页与「连接配置 → 终端」页核对视觉排布。
 - **文档**:仓库内 `manual.md` / `manual.en.md`(§6.3、§15.1);velashell-docs 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§13)与 `host/settings-audit.md`。
+
+## 423. 上传选择窗口按列排序 (#946, 2026-12-26)
+
+上传目录文件很多时，用户需要按名称定位文件或按修改时间优先挑选最近文件；上传选择窗口原先的列头只是文字，必须滚动列表查找。
+
+- `LocalPathPickerDialog.axaml` 将文件名、大小、修改时间三个列头接到 `LocalFilePaneViewModel.SortCommand`，显示当前列的升降序箭头；复用本地文件栏已有的规则：目录始终在前，重复点击同一列切换方向，换列从升序开始。
+- `LocalPathPickerKeyboardUiTests` 增加真实窗口点击回归，覆盖名称降序、修改时间升降序切换、箭头和三个列头的接线。
+- 手册中英两份 §9.3 补充上传选择窗口的排序操作。
+
+**验证**:
+- `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore`：23/23 通过。
