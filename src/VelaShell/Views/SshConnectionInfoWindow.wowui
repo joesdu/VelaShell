@@ -15,6 +15,8 @@
       <SecondaryTitleBar IconKey="Icon.info"
                          Title={TitleText}
                          ShowMinMax={true}
+                         ShowMinimize={false}
+                         MaximizeTooltip={MaximizeTipText}
                          WindowController={WindowController}>
         @if (!string.IsNullOrEmpty(SessionNameText)) {
           <ArcTooltip Text={SessionNameText} Placement={OverlayPlacement.Bottom}>
@@ -49,7 +51,9 @@
 
       @if (!string.IsNullOrEmpty(SubtitleText)) {
         <div class="vela-sshinfo-subtitle-bar" onPointerDown={BeginHeaderDrag}>
-          <text class="vela-sshinfo-subtitle">{SubtitleText}</text>
+          <ArcTooltip Text={SubtitleText} Placement={OverlayPlacement.Bottom}>
+            <text class="vela-sshinfo-subtitle">{SubtitleText}</text>
+          </ArcTooltip>
         </div>
       }
 
@@ -92,7 +96,11 @@
                 @for (var ch in ChannelItems; key: ch.Key) {
                   <div class="vela-sshinfo-ch-row">
                     <text class="vela-sshinfo-cell-id">{ch.Id}</text>
-                    <text class="vela-sshinfo-cell-type">{ch.Type}</text>
+                    <div class="vela-sshinfo-cell-type-wrap">
+                      <ArcTooltip Text={ch.Type} Placement={OverlayPlacement.Top}>
+                        <text class="vela-sshinfo-cell-type">{ch.Type}</text>
+                      </ArcTooltip>
+                    </div>
                     <text class="vela-sshinfo-cell-state">{ch.Phase}</text>
                     <text class="vela-sshinfo-cell-age">{ch.Age}</text>
                     <text class="vela-sshinfo-cell-bytes">{ch.Sent}</text>
@@ -126,12 +134,27 @@
           }
         </div>
       </scroll-view>
+
+      @if (ShowResizeGrip) {
+        <div class="vela-sshinfo-resize-grip" onPointerDown={BeginResizeBottomRight}>
+          <ArcTooltip Text={ResizeTipText} Placement={OverlayPlacement.Top}>
+            <div class="vela-sshinfo-resize-grip-hit">
+              <LucideIcon PathData="M14,4 L4,14 M14,9 L9,14"
+                          ViewBoxSize={16d}
+                          Size={14d}
+                          StrokeWidth={1.5d}
+                          Foreground={MutedColor} />
+            </div>
+          </ArcTooltip>
+        </div>
+      }
     </div>
   );
 }
 
 <style scoped lang="less" token="ArcGlobalToken">
 .vela-sshinfo-root {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -213,6 +236,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-sshinfo-subtitle {
@@ -347,9 +371,10 @@
 }
 
 .vela-sshinfo-col-type,
-.vela-sshinfo-cell-type {
+.vela-sshinfo-cell-type-wrap {
   flex-grow: 1;
   min-width: 0px;
+  overflow: hidden;
 }
 
 .vela-sshinfo-col-state,
@@ -416,5 +441,25 @@
   font-size: {token.TypeXS};
   color: {token.TextMuted};
   white-space: normal;
+}
+
+.vela-sshinfo-resize-grip {
+  position: absolute;
+  right: 0px;
+  bottom: 0px;
+  width: 20px;
+  height: 20px;
+  z-index: 10;
+  cursor: nwse-resize;
+}
+
+.vela-sshinfo-resize-grip-hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 20px;
+  height: 20px;
+  padding: 0px 3px 3px 0px;
+  cursor: nwse-resize;
 }
 </style>

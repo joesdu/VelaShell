@@ -168,7 +168,7 @@
                           </div>
                         }
                         <text class="ai-set-label">{KeyEditLabel}</text>
-                        <ArcPasswordField Value={ProviderApiKeyDraft} Placeholder={ApiKeyLabel} OnChange={OnProviderApiKeyChanged} />
+                        <ArcPasswordField Value={ProviderApiKeyDraft} Placeholder={ApiKeyLabel} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={OnProviderApiKeyChanged} />
                         <text class="ai-set-hint">{L("SetupKeySaveHint")}</text>
                         <ArcButton Text={L("SetupAddApiKey")} Size={ArcControlSize.Small} Variant={ArcButtonVariant.Outline} Disabled={Busy || string.IsNullOrWhiteSpace(ProviderApiKeyDraft)} OnClick={HandleAddKey} />
                         <ArcSwitch Checked={BalanceKeysValue} Label={BalanceKeysLabel} Description={L("SetupBalanceApiKeysHint")} Size={ArcControlSize.Small} OnChange={OnBalanceKeysChanged} />
@@ -266,7 +266,7 @@
                       <text class="ai-set-hint">{L("BaseUrlOverrideHint")}</text>
                       <ArcSwitch Checked={ModelOwnKeyValue} Label={OwnKeyLabel} Description={L("OwnApiKeyHint")} Size={ArcControlSize.Small} OnChange={OnModelOwnKeyChanged} />
                       @if (ModelOwnKeyValue) {
-                        <ArcPasswordField Value={ModelApiKeyValue} Placeholder={ApiKeyLabel} OnChange={OnModelApiKeyChanged} />
+                        <ArcPasswordField Value={ModelApiKeyValue} Placeholder={ApiKeyLabel} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={OnModelApiKeyChanged} />
                       }
                       @if (ShowCrossOriginKeyWarning) {
                         <ArcAlert Status={ArcStatus.Warning} Description={CrossOriginHintText} />

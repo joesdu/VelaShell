@@ -18,6 +18,7 @@
       <SecondaryTitleBar IconKey="Icon.stethoscope"
                          Title={Loc("Diag_Header")}
                          ShowMinMax={false}
+                         CloseTooltip={Loc("Diag_CloseTip")}
                          WindowController={WindowController}
                          OnCloseClick={HandleClose}>
         <ArcTooltip Text={Loc("Diag_ExportReport")} Placement={OverlayPlacement.Bottom}>
@@ -39,7 +40,9 @@
       </SecondaryTitleBar>
 
       <div class="vela-diag-target-bar" onPointerDown={BeginHeaderDrag}>
-        <text class="vela-diag-target">{TargetSummary}</text>
+        <ArcTooltip Text={TargetSummary} Placement={OverlayPlacement.Bottom}>
+          <text class="vela-diag-target">{TargetSummary}</text>
+        </ArcTooltip>
       </div>
 
       <div class="vela-diag-body">
@@ -227,6 +230,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-diag-target {

@@ -2,6 +2,7 @@
 @inherits SettingsPageBase
 @stylekey "ProxySettingsPage"
 @using System.Collections.Generic;
+@using VelaShell.Localization;
 @using WowUI.ArcDesign;
 @using WowUI.Core;
 @using WowUI.Style;
@@ -72,6 +73,7 @@
             <ArcPasswordField Value={ProxyPassword}
                               Disabled={!IsProxyEditable}
                               Size={ArcControlSize.Small}
+                              ToggleTooltip={LocalizedStrings.Instance["Profile_ShowHidePassword"]}
                               OnChange={OnProxyPasswordChanged} />
           </div>
         </div>

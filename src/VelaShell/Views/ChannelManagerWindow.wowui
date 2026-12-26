@@ -14,7 +14,7 @@
     <div class="vela-chm-root" tabindex="0" onKeyDown={HandleKeyDown}>
       <SecondaryTitleBar IconKey="Icon.link-2"
                          Title={TitleText}
-                         ShowMinMax={true}
+                         ShowMinMax={false}
                          WindowController={WindowController}>
         <ArcTooltip Text={SearchPlaceholder} Placement={OverlayPlacement.Bottom}>
           <button class="vela-chm-title-action"
@@ -133,7 +133,9 @@
                                     Foreground={PrimaryTextColor} />
                       }
                     </div>
-                    <text class="vela-chm-label">{item.Row.Label}</text>
+                    <ArcTooltip Text={item.Row.Label} Placement={OverlayPlacement.Top}>
+                      <text class="vela-chm-label">{item.Row.Label}</text>
+                    </ArcTooltip>
                   </div>
 
                   @if (!item.Row.IsGroup) {
@@ -326,6 +328,7 @@
   flex-direction: row;
   align-items: center;
   height: 28px;
+  padding: 0px 16px 0px 0px;
   gap: 4px;
   background: {token.SurfaceMuted};
   border-width: 1px 0px 1px 0px;
@@ -370,6 +373,7 @@
 .vela-chm-rows {
   display: flex;
   flex-direction: column;
+  padding: 0px 16px 0px 0px;
   flex-shrink: 0;
 }
 

@@ -78,6 +78,7 @@ public partial class SessionImportView
                 cards[s] = new SourceCardView(
                     s,
                     src.SourceKey,
+                    src.SourceLabel,
                     src.HasItems,
                     src.Items.Count,
                     src.StatusLine,
@@ -232,6 +233,7 @@ public partial class SessionImportView
     private readonly record struct SourceCardView(
         int Index,
         string SourceKey,
+        string SourceLabel,
         bool HasItems,
         int ItemCount,
         string StatusLine,

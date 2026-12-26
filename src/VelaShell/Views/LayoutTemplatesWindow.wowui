@@ -34,8 +34,12 @@
                    onClick={() => SelectTemplate(item.Item)}
                    onDoubleClick={() => HandleOpen(item.Item)}>
                 <div class="vela-lt-info">
-                  <text class="vela-lt-name">{item.Item.Name}</text>
-                  <text class="vela-lt-summary">{item.Item.Summary}</text>
+                  <ArcTooltip Text={item.Item.Name} Placement={OverlayPlacement.Top}>
+                    <text class="vela-lt-name">{item.Item.Name}</text>
+                  </ArcTooltip>
+                  <ArcTooltip Text={item.Item.Summary} Placement={OverlayPlacement.Top}>
+                    <text class="vela-lt-summary">{item.Item.Summary}</text>
+                  </ArcTooltip>
                 </div>
                 <div class="vela-lt-row-actions">
                   <ArcTooltip Text={OpenTipText} Placement={OverlayPlacement.Top}>
@@ -77,7 +81,7 @@
           </button>
         </div>
         <button class="vela-lt-btn-primary" tabindex="0" onClick={HandleSaveCurrent}>
-          <LucideIcon IconKey="Icon.save" Size={12d} Foreground={AccentForegroundColor} />
+          <LucideIcon IconKey="Icon.save" Size={12d} Foreground={AccentColor} />
           <text class="vela-lt-btn-primary-text">{SaveCurrentLabel}</text>
         </button>
       </div>
@@ -148,7 +152,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 8px 20px 8px 14px;
   gap: 6px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
@@ -271,18 +275,18 @@
   border-radius: {token.RadiusControl};
   border-width: 1px;
   border-color: {token.Accent};
-  background: {token.Accent};
+  background: {token.AccentSubtle};
   flex-shrink: 0;
   cursor: pointer;
 
   &:hover {
-    background: {token.AccentStrong};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-lt-btn-primary-text {
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
-  color: {token.AccentForeground};
+  color: {token.Accent};
 }
 </style>

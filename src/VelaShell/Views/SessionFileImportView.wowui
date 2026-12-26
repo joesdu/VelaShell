@@ -57,6 +57,7 @@
                   <ArcPasswordField Value={PassphraseText}
                                     Placeholder={Loc("SessImport_PassphrasePlaceholder")}
                                     Size={ArcControlSize.Medium}
+                                    ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                     OnChange={HandlePassphraseChange}
                                     OnSubmit={HandleUnlockSubmit} />
                 </div>

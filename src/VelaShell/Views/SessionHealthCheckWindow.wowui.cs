@@ -114,6 +114,8 @@ public partial class SessionHealthCheckWindow
     public void Close() => RequestClose();
 
     private static string TitleText => LocalizedStrings.Instance["Health_Title"];
+    private static string MaximizeTipText => LocalizedStrings.Instance["Recorder_MaximizeTip"];
+    private static string ResizeTipText => LocalizedStrings.Instance["Recorder_ResizeTip"];
     private static string StopTipText => LocalizedStrings.Instance["Health_Stop"];
     private static string RerunTipText => LocalizedStrings.Instance["Health_Rerun"];
     private static string CopyTipText => LocalizedStrings.Instance["Health_Copy"];

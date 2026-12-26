@@ -120,6 +120,8 @@ public partial class SshConnectionInfoWindow
     public void Close() => RequestClose();
 
     private static string TitleText => LocalizedStrings.Instance["SshInfo_Title"];
+    private static string MaximizeTipText => LocalizedStrings.Instance["Recorder_MaximizeTip"];
+    private static string ResizeTipText => LocalizedStrings.Instance["Recorder_ResizeTip"];
     private static string CopyTipText => LocalizedStrings.Instance["SshInfo_Copy"];
     private static string RefreshTipText => LocalizedStrings.Instance["SshInfo_Refresh"];
     private static string UnavailableText => LocalizedStrings.Instance["SshInfo_Unavailable"];

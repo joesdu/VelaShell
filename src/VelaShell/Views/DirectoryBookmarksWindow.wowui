@@ -35,8 +35,12 @@
                    onDoubleClick={() => HandleApply(item.Bookmark)}>
                 <div class="vela-bm-info">
                   <text class="vela-bm-name">{item.Bookmark.Name}</text>
-                  <text class="vela-bm-path">{item.Bookmark.LocalPath}</text>
-                  <text class="vela-bm-path">{item.Bookmark.RemotePath}</text>
+                  <ArcTooltip Text={item.Bookmark.LocalPath} Placement={OverlayPlacement.Top}>
+                    <text class="vela-bm-path">{item.Bookmark.LocalPath}</text>
+                  </ArcTooltip>
+                  <ArcTooltip Text={item.Bookmark.RemotePath} Placement={OverlayPlacement.Top}>
+                    <text class="vela-bm-path">{item.Bookmark.RemotePath}</text>
+                  </ArcTooltip>
                 </div>
                 <div class="vela-bm-row-actions">
                   <ArcTooltip Text={ApplyTipText} Placement={OverlayPlacement.Top}>
@@ -63,12 +67,14 @@
 
       <div class="vela-bm-footer">
         @if (HasError) {
-          <text class="vela-bm-error">{ErrorMessageText}</text>
+          <ArcTooltip Text={ErrorMessageText} Placement={OverlayPlacement.Top}>
+            <text class="vela-bm-error">{ErrorMessageText}</text>
+          </ArcTooltip>
         } @else {
           <text class="vela-bm-footer-hint">{ManageHintText}</text>
         }
         <button class="vela-bm-btn-primary" tabindex="0" onClick={HandleAdd}>
-          <LucideIcon IconKey="Icon.star" Size={12d} Foreground={AccentForegroundColor} />
+          <LucideIcon IconKey="Icon.star" Size={12d} Foreground={AccentColor} />
           <text class="vela-bm-btn-primary-text">{AddLabel}</text>
         </button>
       </div>
@@ -139,7 +145,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  padding: 8px 20px 8px 14px;
   gap: 6px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
@@ -247,18 +253,18 @@
   border-radius: {token.RadiusControl};
   border-width: 1px;
   border-color: {token.Accent};
-  background: {token.Accent};
+  background: {token.AccentSubtle};
   flex-shrink: 0;
   cursor: pointer;
 
   &:hover {
-    background: {token.AccentStrong};
+    background: {token.ControlTrackHover};
   }
 }
 
 .vela-bm-btn-primary-text {
   font-size: {token.TypeXS};
   font-weight: {token.WeightMedium};
-  color: {token.AccentForeground};
+  color: {token.Accent};
 }
 </style>

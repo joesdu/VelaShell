@@ -30,7 +30,8 @@
         </button>
         <button class="vela-trace-tool-btn"
                 class:vela-trace-tool-disabled={!IsRunning}
-                tabindex="0"
+                state:disabled={!IsRunning}
+                tabindex={IsRunning ? 0 : -1}
                 onClick={HandleStop}>
           <text class="vela-trace-tool-text">{StopLabel}</text>
         </button>
@@ -120,8 +121,10 @@
                     </ArcTooltip>
                   </div>
                   <div class="vela-trace-c-num">
-                    <text class="vela-trace-cell-num"
-                          class:vela-trace-cell-suspect={item.Hop.IsSuspect}>{item.Hop.Loss}</text>
+                    <ArcTooltip Text={item.Hop.VerdictHint} Placement={OverlayPlacement.Top}>
+                      <text class="vela-trace-cell-num"
+                            class:vela-trace-cell-suspect={item.Hop.IsSuspect}>{item.Hop.Loss}</text>
+                    </ArcTooltip>
                   </div>
                   <div class="vela-trace-c-num">
                     <text class="vela-trace-cell-num">{item.Hop.Average}</text>
@@ -277,9 +280,7 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 .vela-trace-geo-err {
@@ -323,7 +324,7 @@
   align-items: center;
   height: 22px;
   padding: 0px 20px 0px 12px;
-  background: {token.SurfaceRaised};
+  background: {token.SurfaceMuted};
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderStrong};
   flex-shrink: 0;
@@ -332,6 +333,7 @@
 
 .vela-trace-col-label {
   font-size: {token.TypeXS};
+  letter-spacing: 1px;
   color: {token.TextMuted};
 }
 

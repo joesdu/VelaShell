@@ -91,14 +91,14 @@
                       <ArcCheckbox Checked={ch.International} Label={L("ChannelInternational")} OnChange={(bool v) => EditCredential(ch, () => ch.International = v)} />
                     }
                     <text class="ai-collab-label">{SecretLabel(ch.Config.Kind)}</text>
-                    <ArcPasswordField Value={ch.Secret} OnChange={(string v) => EditCredential(ch, () => ch.Secret = v)} />
+                    <ArcPasswordField Value={ch.Secret} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={(string v) => EditCredential(ch, () => ch.Secret = v)} />
                     @if (ch.IsWeCom) {
                       <text class="ai-collab-label">{nameof(ChannelConfig.AgentId)}</text>
                       <ArcInput Value={ch.AgentId} Size={ArcControlSize.Small} OnChange={(string v) => EditCredential(ch, () => ch.AgentId = v)} />
                       <text class="ai-collab-label">{L("ChannelCallbackToken")}</text>
-                      <ArcPasswordField Value={ch.CallbackToken} OnChange={(string v) => ch.CallbackToken = v} />
+                      <ArcPasswordField Value={ch.CallbackToken} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={(string v) => ch.CallbackToken = v} />
                       <text class="ai-collab-label">{AesKeyLabel}</text>
-                      <ArcPasswordField Value={ch.AesKey} OnChange={(string v) => EditCredential(ch, () => ch.AesKey = v)} />
+                      <ArcPasswordField Value={ch.AesKey} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={(string v) => EditCredential(ch, () => ch.AesKey = v)} />
                       <div class="ai-collab-grid-2">
                         <div class="ai-collab-field-col">
                           <text class="ai-collab-label">{L("ChannelWebhookPort")}</text>

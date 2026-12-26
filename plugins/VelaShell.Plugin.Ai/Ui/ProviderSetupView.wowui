@@ -70,7 +70,7 @@
                 <ArcCard Title={L("SetupCredentials")} Compact={true}>
                   <div class="ai-setup-field">
                     <text class="ai-setup-label">{ApiKeyLabel}</text>
-                    <ArcPasswordField Value={ApiKeyValue} Disabled={IsSaving} Placeholder={ApiKeyPlaceholder} OnChange={OnApiKeyChanged} />
+                    <ArcPasswordField Value={ApiKeyValue} Disabled={IsSaving} Placeholder={ApiKeyPlaceholder} ToggleTooltip={L("ToggleSecretVisibility")} OnChange={OnApiKeyChanged} />
                     <text class="ai-setup-hint">{L("ApiKeyHint")}</text>
                     <text class="ai-setup-hint">{L("ProviderCredentialInheritance")}</text>
                   </div>

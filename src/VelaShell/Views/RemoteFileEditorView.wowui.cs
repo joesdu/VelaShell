@@ -172,6 +172,7 @@ public partial class RemoteFileEditorView
     private string TitleBarDisplayText => IsDirty ? $"• {HeaderTitleText}" : HeaderTitleText;
     private string RemotePathText => _remotePath;
     private static string WordWrapLabel => LocalizedStrings.Instance["Editor_WordWrap"];
+    private static string MaximizeTipText => LocalizedStrings.Instance["Editor_MaximizeTip"];
     private static string ReloadLabel => LocalizedStrings.Instance["Refresh"];
     private static string SaveTooltip => $"{LocalizedStrings.Instance["Save"]} (Ctrl+S)";
     private static string SearchTipText => $"{LocalizedStrings.Instance["PluginMarket_Search"]} (Ctrl+F)";

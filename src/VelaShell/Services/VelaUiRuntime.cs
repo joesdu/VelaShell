@@ -465,6 +465,20 @@ public abstract class VelaToolWindowComponent : ArcComponentBase
         evt.StopPropagation();
     }
 
+    /// <summary>是否显示右下角自绘缩放手柄（macOS 与最大化状态自动隐去）。</summary>
+    protected bool ShowResizeGrip => !OperatingSystem.IsMacOS() && WindowSession?.Window.IsMaximized != true;
+
+    /// <summary>拖动右下角缩放手柄进入原生窗口缩放。</summary>
+    protected void BeginResizeBottomRight(RoutedEvent evt)
+    {
+        if (evt.PointerButton != 0 || WindowSession?.Window is not { IsMaximized: false } window)
+        {
+            return;
+        }
+        window.BeginResizeDrag(WindowResizeEdge.BottomRight);
+        evt.StopPropagation();
+    }
+
     /// <summary>最小化当前工具窗口。</summary>
     protected void MinimizeWindow() => WindowSession?.Window.Minimize();
 

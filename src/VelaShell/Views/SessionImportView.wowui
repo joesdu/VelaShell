@@ -7,6 +7,7 @@
 @using VelaShell.Presentation.ViewModels;
 @using VelaShell.Services;
 @using WowUI.ArcDesign;
+@using WowUI.Controls;
 @using WowUI.Core;
 @using WowUI.Style;
 
@@ -76,10 +77,12 @@
                 @if (src.ShowSourceActions) {
                   <div class="vela-si-source-actions">
                     @if (src.CanBrowse) {
-                      <ArcButton Text={Loc("XImport_Browse")}
-                                 Variant={ArcButtonVariant.Outline}
-                                 Size={ArcControlSize.Small}
-                                 OnClick={() => HandleBrowseSource(src.Index)} />
+                      <ArcTooltip Text={src.SourceLabel} Placement={OverlayPlacement.Top}>
+                        <ArcButton Text={Loc("XImport_Browse")}
+                                   Variant={ArcButtonVariant.Outline}
+                                   Size={ArcControlSize.Small}
+                                   OnClick={() => HandleBrowseSource(src.Index)} />
+                      </ArcTooltip>
                     }
                     <ArcButton Text={Loc("XImport_Rescan")}
                                Variant={ArcButtonVariant.Outline}
@@ -166,8 +169,8 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  height: 48px;
-  padding: 0px 20px;
+  height: 28px;
+  padding: 0px 0px 0px 20px;
   gap: 8px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
@@ -193,26 +196,28 @@
 }
 
 .vela-si-title {
-  font-size: {token.TypeBase};
+  font-size: {token.TypeSM};
   font-weight: {token.WeightSemibold};
   color: {token.Foreground};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vela-si-close {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: {token.RadiusControl};
+  width: 27px;
+  height: 27px;
   background: transparent;
-  color: {token.TextMuted};
+  color: {token.TextSecondary};
   flex-shrink: 0;
   cursor: pointer;
 
   &:hover {
-    background: {token.ControlTrackHover};
-    color: {token.Foreground};
+    background: {token.Danger};
+    color: {token.AccentForeground};
   }
 }
 
@@ -293,7 +298,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px 20px 10px 12px;
   background: {token.Surface};
   border-width: 1px;
   border-color: {token.Border};

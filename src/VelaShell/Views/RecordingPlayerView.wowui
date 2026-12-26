@@ -15,11 +15,14 @@
       <SecondaryTitleBar IconKey="Icon.circle-dot"
                          Title={TitleText}
                          ShowMinMax={true}
+                         ShowMinimize={false}
+                         MaximizeTooltip={MaximizeTipText}
                          WindowController={WindowController}>
         <ArcTooltip Text={ExportTooltip} Placement={OverlayPlacement.Bottom}>
           <button class="vela-rec-tb-action"
                   class:vela-rec-tb-disabled={!HasSelection}
-                  tabindex="0"
+                  state:disabled={!HasSelection}
+                  tabindex={HasSelection ? 0 : -1}
                   onClick={HandleExport}>
             <LucideIcon IconKey="Icon.download" Size={12d} Foreground={MutedColor} />
           </button>
@@ -32,7 +35,8 @@
         <ArcTooltip Text={CleanupTooltip} Placement={OverlayPlacement.Bottom}>
           <button class="vela-rec-tb-action"
                   class:vela-rec-tb-disabled={IsCleaningUp}
-                  tabindex="0"
+                  state:disabled={IsCleaningUp}
+                  tabindex={IsCleaningUp ? -1 : 0}
                   onClick={HandleCleanup}>
             <LucideIcon IconKey="Icon.trash-2" Size={12d} Foreground={MutedColor} />
           </button>
@@ -67,7 +71,9 @@
                        class:vela-rec-item-selected={item.IsSelected}
                        onClick={() => SelectRecording(item.Item)}>
                     <div class="vela-rec-item-info">
-                      <text class="vela-rec-item-label" class:vela-rec-item-label-active={item.IsSelected}>{item.Item.Label}</text>
+                      <ArcTooltip Text={item.Item.Label} Placement={OverlayPlacement.Top}>
+                        <text class="vela-rec-item-label" class:vela-rec-item-label-active={item.IsSelected}>{item.Item.Label}</text>
+                      </ArcTooltip>
                       <text class="vela-rec-item-meta">{item.MetaLine}</text>
                     </div>
                     <button class="vela-rec-del-btn"
@@ -107,7 +113,8 @@
             <div class="vela-rec-controls-left">
               <button class="vela-rec-btn-primary"
                       class:vela-rec-btn-disabled={!HasSelection}
-                      tabindex="0"
+                      state:disabled={!HasSelection}
+                      tabindex={HasSelection ? 0 : -1}
                       onClick={HandleTogglePlay}>
                 <text class="vela-rec-btn-primary-text">{PlayButtonText}</text>
               </button>
@@ -127,12 +134,27 @@
           </div>
         </div>
       </div>
+
+      @if (ShowResizeGrip) {
+        <div class="vela-rec-resize-grip" onPointerDown={BeginResizeBottomRight}>
+          <ArcTooltip ref={_resizeGripTooltip} Text={ResizeTipText} Placement={OverlayPlacement.Top}>
+            <div class="vela-rec-resize-grip-hit">
+              <LucideIcon PathData="M14,4 L4,14 M14,9 L9,14"
+                          ViewBoxSize={16d}
+                          Size={14d}
+                          StrokeWidth={1.5d}
+                          Foreground={MutedColor} />
+            </div>
+          </ArcTooltip>
+        </div>
+      }
     </div>
   );
 }
 
 <style scoped lang="less" token="ArcGlobalToken">
 .vela-rec-root {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -172,6 +194,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-rec-subtitle {
@@ -458,8 +481,26 @@
   font-size: {token.TypeXS};
   color: {token.TextMuted};
   max-width: 320px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+.vela-rec-resize-grip {
+  position: absolute;
+  right: 0px;
+  bottom: 0px;
+  width: 20px;
+  height: 20px;
+  z-index: 10;
+  cursor: nwse-resize;
+}
+
+.vela-rec-resize-grip-hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 20px;
+  height: 20px;
+  padding: 0px 3px 3px 0px;
+  cursor: nwse-resize;
 }
 </style>

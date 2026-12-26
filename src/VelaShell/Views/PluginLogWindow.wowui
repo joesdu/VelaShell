@@ -38,7 +38,9 @@
       </SecondaryTitleBar>
 
       <div class="vela-plog-subtitle-bar" onPointerDown={HandleSubtitlePointerDown}>
-        <text class="vela-plog-subtitle">{SubtitleText}</text>
+        <ArcTooltip Text={SubtitleText} Placement={OverlayPlacement.Bottom}>
+          <text class="vela-plog-subtitle">{SubtitleText}</text>
+        </ArcTooltip>
         <div class="vela-plog-tools">
           <div class="vela-plog-filter-box">
             <ArcInput Value={FilterText}
@@ -124,6 +126,11 @@
     background: {token.ControlTrackHover};
     color: {token.Foreground};
   }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 .vela-plog-subtitle-bar {
@@ -137,6 +144,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-plog-subtitle {

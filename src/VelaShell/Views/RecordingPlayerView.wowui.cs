@@ -12,6 +12,7 @@ using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Platform.Abstractions;
+using WowUI.Platform.Desktop;
 using WowUI.Style;
 using FireAndForget = VelaShell.Services.FireAndForget;
 
@@ -34,7 +35,11 @@ public partial class RecordingPlayerView
     private readonly VelaTerminalControl _terminal = new();
     private NodeId _terminalHost = NodeId.None;
     private NodeId _sliderWrapNode = NodeId.None;
+    private ArcTooltip? _resizeGripTooltip;
+    private INativeDesktopWindow? _observedWindow;
     private RecordingPlayerViewModel? _viewModel;
+
+    internal ArcTooltip? ResizeGripTooltipForTest => _resizeGripTooltip;
 
     /// <summary>构造无参会话录制回放中心窗口。</summary>
     public RecordingPlayerView()
@@ -94,6 +99,7 @@ public partial class RecordingPlayerView
             owner: owner);
         if (session is not null)
         {
+            AttachWindowResize(session.Window);
             _terminal.AttachContext(session.Context, session.Pipeline, session.Dispatcher, session.Platform.Clipboard);
         }
         return session;
@@ -132,6 +138,8 @@ public partial class RecordingPlayerView
     private static string RefreshLabel => LocalizedStrings.Instance["Refresh"];
     private static string CleanupTooltip => $"{LocalizedStrings.Instance["Recorder_Cleanup"]} — {LocalizedStrings.Instance["Recorder_CleanupTip"]}";
     private static string SpeedTipText => LocalizedStrings.Instance["Recorder_SpeedTip"];
+    private static string MaximizeTipText => LocalizedStrings.Instance["Recorder_MaximizeTip"];
+    private static string ResizeTipText => LocalizedStrings.Instance["Recorder_ResizeTip"];
     private static string SkipIdleLabel => LocalizedStrings.Instance["Recorder_SkipIdle"];
     private static string DeleteLabel => LocalizedStrings.Instance["Delete"];
 
@@ -356,8 +364,35 @@ public partial class RecordingPlayerView
         }
     }
 
+    private void AttachWindowResize(INativeDesktopWindow? window)
+    {
+        DetachWindowResize();
+        if (window is null)
+        {
+            return;
+        }
+        _observedWindow = window;
+        window.Resized += OnWindowResized;
+        window.WindowStateChanged += OnWindowStateChanged;
+    }
+
+    private void DetachWindowResize()
+    {
+        if (_observedWindow is not null)
+        {
+            _observedWindow.Resized -= OnWindowResized;
+            _observedWindow.WindowStateChanged -= OnWindowStateChanged;
+            _observedWindow = null;
+        }
+    }
+
+    private void OnWindowResized(int _, int __, float ___) => VelaUiDispatcher.Post(BumpRevision);
+
+    private void OnWindowStateChanged(WindowVisualState _) => VelaUiDispatcher.Post(BumpRevision);
+
     private void HandleClosed()
     {
+        DetachWindowResize();
         _viewModel?.StopPlayback();
         _terminal.DetachPipeline();
         DetachViewModel();
@@ -429,6 +464,8 @@ public partial class RecordingPlayerView
                 _terminal.AttachContext(mainCtx, mainPipe);
             }
         }
+        AttachWindowResize(WindowSession?.Window);
+        disposables.Add(new ActionDisposable(DetachWindowResize));
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }
 

@@ -15,7 +15,7 @@
       <SecondaryTitleBar IconKey="Icon.search"
                          Title={TitleText}
                          Subtitle={ServerNameText}
-                         ShowMinMax={true}
+                         ShowMinMax={false}
                          WindowController={WindowController} />
 
       <div class="vela-rsearch-criteria">
@@ -77,7 +77,9 @@
               </div>
               <div class="vela-rsearch-item-info">
                 <text class="vela-rsearch-item-name">{item.Result.Name}</text>
-                <text class="vela-rsearch-item-dir">{item.Result.Directory}</text>
+                <ArcTooltip Text={item.Result.Directory} Placement={OverlayPlacement.Top}>
+                  <text class="vela-rsearch-item-dir">{item.Result.Directory}</text>
+                </ArcTooltip>
               </div>
               <ArcTooltip Text={RevealTipText} Placement={OverlayPlacement.Left}>
                 <button class="vela-rsearch-reveal-btn"
@@ -97,7 +99,9 @@
             <ArcProgress Indeterminate={true} Size={ArcControlSize.Small} />
           </div>
         }
-        <text class="vela-rsearch-status" class:vela-rsearch-status-warn={IsStatusWarning}>{StatusText}</text>
+        <ArcTooltip Text={StatusText} Placement={OverlayPlacement.Top}>
+          <text class="vela-rsearch-status" class:vela-rsearch-status-warn={IsStatusWarning}>{StatusText}</text>
+        </ArcTooltip>
       </div>
     </div>
   );
@@ -226,7 +230,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 6px 14px;
+  padding: 6px 20px 6px 14px;
   gap: 10px;
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};

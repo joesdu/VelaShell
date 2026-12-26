@@ -93,6 +93,7 @@ public static class KeyboardInteractivePromptDialog
                         Value = string.Empty,
                         Size = ArcControlSize.Medium,
                         AriaLabel = label,
+                        ToggleTooltip = Strings.Get("Profile_ShowHidePassword"),
                         OnChange = val => _answers[idx] = val,
                         OnSubmit = _ => _confirm?.Confirm()
                     };

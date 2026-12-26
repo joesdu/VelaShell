@@ -18,9 +18,11 @@ using VelaShell.Services.Layouts;
 using VelaShell.Tests.TestSupport;
 using VelaShell.ViewModels;
 using VelaShell.Views;
+using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
+using ViewModelUiHost = VelaShell.Tests.ViewModels.ViewModelUiHost;
 
 namespace VelaShell.Tests.Views;
 
@@ -195,6 +197,38 @@ public sealed class ToolWindowsWowUiTests
         ITraceRouteService traceService = Substitute.For<ITraceRouteService>();
         var traceWindow = new TraceRouteWindow(new TraceRouteViewModel(traceService));
         MountAndAssertRendered(session, traceWindow, nameof(TraceRouteWindow));
+    });
+
+    [TestMethod]
+    public void ProcessManagerAndRecordingPlayer_ExposeContextMenuSubmenuAndChromeTips() => HeadlessUi.RunOnUi(session =>
+    {
+        IRemoteProcessService procService = Substitute.For<IRemoteProcessService>();
+        var procVm = new ProcessManagerViewModel(procService, Guid.NewGuid(), "srv-proc");
+        var procView = session.Mount(new ProcessManagerView(procVm));
+        WowUiViewTestHelpers.AssertRendered(session, nameof(ProcessManagerView), procView.RootNode);
+
+        ArcContextMenu menu = procView.MountedChildren.OfType<ArcContextMenu>().Single();
+        ArcMenuItem prioItem = menu.Items.Single(item => item.Key == "ctx-prio");
+        Assert.IsNotNull(prioItem.Children);
+        Assert.HasCount(6, prioItem.Children, "进程右键菜单的优先级子菜单应包含 6 个档位。");
+
+        ISessionRecordingStore recordingStore = Substitute.For<ISessionRecordingStore>();
+        var recView = session.Mount(new RecordingPlayerView(new RecordingPlayerViewModel(recordingStore)));
+        WowUiViewTestHelpers.AssertRendered(session, nameof(RecordingPlayerView), recView.RootNode);
+
+        SecondaryTitleBar titleBar = recView.MountedChildren.OfType<SecondaryTitleBar>().Single();
+        Assert.IsFalse(titleBar.ShowMinimize, "录制回放中心标题栏应与原版一致，不显示最小化按钮。");
+        Assert.AreEqual(LocalizedStrings.Instance["Recorder_MaximizeTip"], titleBar.MaximizeTooltip);
+
+        ushort gripAtom = CssAtomRegistry.Intern("vela-rec-resize-grip");
+        Assert.IsTrue(
+            ViewModelUiHost.NodesAndSelf(session.Arena, recView.RootNode)
+                .Any(id => session.Arena.GetClassAtoms(id).Contains(gripAtom)),
+            "录制回放中心应挂载右下角缩放手柄节点。");
+        ArcTooltip? gripTip = recView.ResizeGripTooltipForTest;
+        Assert.IsNotNull(gripTip, "录制回放中心右下角缩放手柄应挂载 ArcTooltip。");
+        Assert.IsTrue(session.Arena.IsAlive(gripTip.RootNode));
+        Assert.AreEqual(LocalizedStrings.Instance["Recorder_ResizeTip"], gripTip.Text);
     });
 
     private static void MountAndAssertRendered(WowUiTestSession session, WowComponent component, string name) =>

@@ -201,6 +201,7 @@ public static class SudoPromptDialog
                     Value = string.Empty,
                     Size = ArcControlSize.Medium,
                     AriaLabel = Strings.Get("Sudo_Password"),
+                    ToggleTooltip = Strings.Get("Profile_ShowHidePassword"),
                     OnChange = val => PasswordValue = val,
                     OnSubmit = _ => _confirm?.Confirm()
                 };

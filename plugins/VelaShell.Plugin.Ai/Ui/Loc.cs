@@ -113,6 +113,7 @@ public sealed class Loc(string locale)
         ["SetupLeaveTitle"] = ["Leave this connection?", "离开当前接入配置？", "離開目前的接入設定？", "接続設定を終了しますか？", "연결 설정을 나갈까요?"],
         ["SetupLeaveBody"] = ["Unsaved changes will be discarded.", "未保存的修改将被放弃。", "未儲存的修改將被捨棄。", "未保存の変更は破棄されます。", "저장하지 않은 변경 사항은 삭제됩니다."],
         ["SetupLeaveAction"] = ["Leave", "离开", "離開", "終了", "나가기"],
+        ["ToggleSecretVisibility"] = ["Show / hide secret", "显示或隐藏密钥", "顯示或隱藏金鑰", "シークレットを表示 / 非表示", "시크릿 표시 / 숨기기"],
         ["ToolsSearch"] = ["Type to search…", "输入以搜索…", "輸入以搜尋…", "入力して検索…", "입력하여 검색…"],
         ["ToolsNoMatch"] = ["Nothing matches.", "没有匹配的项。", "沒有相符的項目。", "一致する項目はありません。", "일치하는 항목이 없습니다."],
         ["McpUserServers"] = ["Your servers", "我的服务器", "我的伺服器", "自分のサーバー", "내 서버"],

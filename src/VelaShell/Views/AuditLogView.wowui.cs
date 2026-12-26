@@ -120,6 +120,8 @@ public partial class AuditLogView
     private static ColorRgba TertiaryColor => ThemeTokens.TextTertiary;
 
     private static string TitleText => LocalizedStrings.Instance["AuditLog_Title"];
+    private static string MaximizeTipText => LocalizedStrings.Instance["Recorder_MaximizeTip"];
+    private static string ResizeTipText => LocalizedStrings.Instance["Recorder_ResizeTip"];
     private static string ExportCsvTooltip => $"{LocalizedStrings.Instance["AuditLog_ExportCsv"]} — {LocalizedStrings.Instance["AuditLog_ExportCsvTip"]}";
     private static string RefreshLabel => LocalizedStrings.Instance["Refresh"];
     private static string RangeFromPlaceholder => LocalizedStrings.Instance["AuditLog_RangeFrom"];

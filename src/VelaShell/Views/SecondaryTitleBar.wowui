@@ -17,7 +17,10 @@
   string? IconPathData = null,
   double IconViewBoxSize = 24d,
   bool ShowMinMax = true,
+  bool ShowMinimize = true,
   bool ShowClose = true,
+  string? MaximizeTooltip = null,
+  string? CloseTooltip = null,
   IWindowChromeController? WindowController = null,
   Action? OnCloseClick = null
 ) {
@@ -59,21 +62,37 @@
       @if (!UsesNativeTrafficLights && (ShowMinMax || ShowClose)) {
         <div class="vela-stb-captions">
           @if (ShowMinMax) {
-            <button class="vela-stb-caption" tabindex="-1" onClick={MinimizeClick}>
-              <LucideIcon IconKey="Icon.minus" Size={13d} Foreground={TertiaryColor} />
-            </button>
-            <button ref={_maximizeBtnNode}
-                    class="vela-stb-caption"
-                    class:vela-stb-nc-hover={IsMaximizeNcHovered}
-                    tabindex="-1"
-                    onClick={MaximizeClick}>
-              <LucideIcon IconKey={IsMaximized ? "Icon.copy" : "Icon.square"}
-                          Size={11d}
-                          Foreground={TertiaryColor} />
-            </button>
+            @if (ShowMinimize) {
+              <button class="vela-stb-caption" tabindex="-1" onClick={MinimizeClick}>
+                <LucideIcon IconKey="Icon.minus" Size={13d} Foreground={TertiaryColor} />
+              </button>
+            }
+            @if (!string.IsNullOrEmpty(MaximizeTooltip)) {
+              <ArcTooltip Text={MaximizeTooltip ?? string.Empty} Placement={OverlayPlacement.Bottom}>
+                <button ref={_maximizeBtnNode}
+                        class="vela-stb-caption"
+                        class:vela-stb-nc-hover={IsMaximizeNcHovered}
+                        tabindex="-1"
+                        onClick={MaximizeClick}>
+                  <LucideIcon IconKey={IsMaximized ? "Icon.copy" : "Icon.square"}
+                              Size={11d}
+                              Foreground={TertiaryColor} />
+                </button>
+              </ArcTooltip>
+            } @else {
+              <button ref={_maximizeBtnNode}
+                      class="vela-stb-caption"
+                      class:vela-stb-nc-hover={IsMaximizeNcHovered}
+                      tabindex="-1"
+                      onClick={MaximizeClick}>
+                <LucideIcon IconKey={IsMaximized ? "Icon.copy" : "Icon.square"}
+                            Size={11d}
+                            Foreground={TertiaryColor} />
+              </button>
+            }
           }
           @if (ShowClose) {
-            <ArcTooltip Text={LocalizedStrings.Instance["Close"]} Placement={OverlayPlacement.Bottom}>
+            <ArcTooltip Text={CloseTooltip ?? LocalizedStrings.Instance["Close"]} Placement={OverlayPlacement.Bottom}>
               <button class="vela-stb-caption vela-stb-caption-close" tabindex="-1" onClick={CloseClick}>
                 <LucideIcon IconKey="Icon.x" Size={13d} />
               </button>

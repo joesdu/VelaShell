@@ -110,6 +110,7 @@
                                     Value={Password}
                                     Visible={ShowPassword}
                                     Size={ArcControlSize.Medium}
+                                    ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                     OnChange={HandlePasswordChange}
                                     OnVisibleChange={HandleShowPasswordChange}
                                     OnSubmit={HandleStep2Submit} />
@@ -169,6 +170,7 @@
                     <text class="vela-auth-label">{Loc("Profile_PassphraseOptional")}</text>
                     <ArcPasswordField Value={PrivateKeyPassphrase}
                                       Size={ArcControlSize.Medium}
+                                      ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                       OnChange={HandlePassphraseChange}
                                       OnSubmit={HandleStep2Submit} />
                   </div>

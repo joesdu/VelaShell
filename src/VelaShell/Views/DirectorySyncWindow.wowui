@@ -49,21 +49,24 @@
             <button class="vela-sync-seg-btn"
                     class:vela-sync-seg-active={IsDirectionToRemote}
                     class:vela-sync-seg-disabled={!CanEditOptions}
-                    tabindex="0"
+                    state:disabled={!CanEditOptions}
+                    tabindex={CanEditOptions ? 0 : -1}
                     onClick={() => HandleSetDirection("ToRemote")}>
               <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionToRemote}>{DirToRemoteLabel}</text>
             </button>
             <button class="vela-sync-seg-btn"
                     class:vela-sync-seg-active={IsDirectionToLocal}
                     class:vela-sync-seg-disabled={!CanEditOptions}
-                    tabindex="0"
+                    state:disabled={!CanEditOptions}
+                    tabindex={CanEditOptions ? 0 : -1}
                     onClick={() => HandleSetDirection("ToLocal")}>
               <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionToLocal}>{DirToLocalLabel}</text>
             </button>
             <button class="vela-sync-seg-btn"
                     class:vela-sync-seg-active={IsDirectionBoth}
                     class:vela-sync-seg-disabled={!CanEditOptions}
-                    tabindex="0"
+                    state:disabled={!CanEditOptions}
+                    tabindex={CanEditOptions ? 0 : -1}
                     onClick={() => HandleSetDirection("Both")}>
               <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsDirectionBoth}>{DirBothLabel}</text>
             </button>
@@ -77,7 +80,8 @@
               <button class="vela-sync-seg-btn"
                       class:vela-sync-seg-active={IsModeSynchronize}
                       class:vela-sync-seg-disabled={!CanEditOptions}
-                      tabindex="0"
+                      state:disabled={!CanEditOptions}
+                      tabindex={CanEditOptions ? 0 : -1}
                       onClick={() => HandleSetMode("Synchronize")}>
                 <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeSynchronize}>{ModeSyncLabel}</text>
               </button>
@@ -86,7 +90,8 @@
               <button class="vela-sync-seg-btn"
                       class:vela-sync-seg-active={IsModeMirror}
                       class:vela-sync-seg-disabled={!CanEditOptions || !CanChooseMode}
-                      tabindex="0"
+                      state:disabled={!CanEditOptions || !CanChooseMode}
+                      tabindex={(CanEditOptions && CanChooseMode) ? 0 : -1}
                       onClick={() => HandleSetMode("Mirror")}>
                 <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeMirror}>{ModeMirrorLabel}</text>
               </button>
@@ -95,7 +100,8 @@
               <button class="vela-sync-seg-btn"
                       class:vela-sync-seg-active={IsModeTimestamps}
                       class:vela-sync-seg-disabled={!CanEditOptions || !CanChooseMode}
-                      tabindex="0"
+                      state:disabled={!CanEditOptions || !CanChooseMode}
+                      tabindex={(CanEditOptions && CanChooseMode) ? 0 : -1}
                       onClick={() => HandleSetMode("Timestamps")}>
                 <text class="vela-sync-seg-text" class:vela-sync-seg-text-active={IsModeTimestamps}>{ModeTimestampsLabel}</text>
               </button>
@@ -266,7 +272,8 @@
                        OnClick={HandleCompare} />
             <button class="vela-sync-btn-accent"
                     class:vela-sync-btn-disabled={!CanSynchronize}
-                    tabindex="0"
+                    state:disabled={!CanSynchronize}
+                    tabindex={CanSynchronize ? 0 : -1}
                     onClick={HandleSynchronize}>
               <LucideIcon IconKey="Icon.folder-sync" Size={13d} Foreground={AccentColor} />
               <text class="vela-sync-btn-accent-text">{StartSyncLabel}</text>
@@ -380,8 +387,8 @@
   flex-direction: row;
   align-items: center;
   height: 26px;
-  padding: 0px 14px;
-  background: {token.SurfaceRaised};
+  padding: 0px 20px 0px 14px;
+  background: {token.SurfaceMuted};
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderStrong};
   flex-shrink: 0;
@@ -390,6 +397,7 @@
 
 .vela-sync-col-text {
   font-size: {token.TypeXS};
+  letter-spacing: 1px;
   color: {token.TextMuted};
 }
 
@@ -430,7 +438,7 @@
   flex-direction: row;
   align-items: center;
   min-height: 26px;
-  padding: 2px 14px;
+  padding: 2px 20px 2px 14px;
   overflow: hidden;
   flex-shrink: 0;
 

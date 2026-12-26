@@ -61,6 +61,7 @@
                     <ArcPasswordField Value={PassphraseText}
                                       Visible={ShowPassphrase}
                                       Size={ArcControlSize.Medium}
+                                      ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                       OnChange={HandlePassphraseChange}
                                       OnVisibleChange={HandleShowPassphraseChange} />
                   </div>
@@ -69,6 +70,7 @@
                     <ArcPasswordField Value={PassphraseConfirmText}
                                       Visible={ShowPassphrase}
                                       Size={ArcControlSize.Medium}
+                                      ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                       OnChange={HandlePassphraseConfirmChange}
                                       OnVisibleChange={HandleShowPassphraseChange} />
                   </div>

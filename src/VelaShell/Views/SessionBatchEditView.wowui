@@ -101,6 +101,7 @@
                                     Visible={ShowPassword}
                                     Disabled={!ChangeAuth}
                                     Size={ArcControlSize.Medium}
+                                    ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                     OnChange={HandlePasswordChange}
                                     OnVisibleChange={HandleShowPasswordChange} />
                   <text class="vela-be-hint">{Loc("BatchEdit_PasswordHint")}</text>
@@ -127,6 +128,7 @@
                                     Placeholder={Loc("Profile_PassphraseOptional")}
                                     Disabled={!ChangeAuth}
                                     Size={ArcControlSize.Medium}
+                                    ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                     OnChange={HandlePassphraseChange} />
                 </div>
               }

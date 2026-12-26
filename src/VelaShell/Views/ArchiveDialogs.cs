@@ -276,6 +276,7 @@ internal static class ArchiveDialogs
                     Value = string.Empty,
                     Size = ArcControlSize.Medium,
                     AriaLabel = Strings.Get("Archive_Password"),
+                    ToggleTooltip = Strings.Get("Profile_ShowHidePassword"),
                     OnChange = val => { PasswordText = val; Validate(); _rev.Value = _rev.Peek() + 1; },
                     OnSubmit = _ => _confirm?.Confirm()
                 };
@@ -288,6 +289,7 @@ internal static class ArchiveDialogs
                     Value = string.Empty,
                     Size = ArcControlSize.Medium,
                     AriaLabel = Strings.Get("Archive_ConfirmPassword"),
+                    ToggleTooltip = Strings.Get("Profile_ShowHidePassword"),
                     OnChange = val => { ConfirmPasswordText = val; Validate(); _rev.Value = _rev.Peek() + 1; },
                     OnSubmit = _ => _confirm?.Confirm()
                 };
@@ -433,6 +435,7 @@ internal static class ArchiveDialogs
                 Value = string.Empty,
                 Size = ArcControlSize.Medium,
                 AriaLabel = Strings.Get("Archive_Password"),
+                ToggleTooltip = Strings.Get("Profile_ShowHidePassword"),
                 OnChange = val =>
                 {
                     PasswordText = val;

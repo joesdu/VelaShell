@@ -15,6 +15,8 @@
       <SecondaryTitleBar IconKey="Icon.file-text"
                          Title={TitleBarDisplayText}
                          ShowMinMax={true}
+                         ShowMinimize={false}
+                         MaximizeTooltip={MaximizeTipText}
                          WindowController={WindowController}>
         <ArcTooltip Text={SearchTipText} Placement={OverlayPlacement.Bottom}>
           <button class="vela-editor-tb-action" tabindex="0" onClick={ToggleSearch}>
@@ -33,7 +35,8 @@
         <ArcTooltip Text={ReloadLabel} Placement={OverlayPlacement.Bottom}>
           <button class="vela-editor-tb-action"
                   class:vela-editor-tb-disabled={IsReadOnly && !IsLoaded}
-                  tabindex="0"
+                  state:disabled={IsReadOnly && !IsLoaded}
+                  tabindex={(IsReadOnly && !IsLoaded) ? -1 : 0}
                   onClick={HandleReload}>
             <LucideIcon IconKey="Icon.refresh-cw" Size={12d} Foreground={MutedColor} />
           </button>
@@ -41,7 +44,8 @@
         <ArcTooltip Text={SaveTooltip} Placement={OverlayPlacement.Bottom}>
           <button class="vela-editor-tb-action"
                   class:vela-editor-tb-disabled={IsReadOnly || IsSaving}
-                  tabindex="0"
+                  state:disabled={IsReadOnly || IsSaving}
+                  tabindex={(IsReadOnly || IsSaving) ? -1 : 0}
                   onClick={HandleSave}>
             <LucideIcon IconKey="Icon.save"
                         Size={12d}
@@ -51,7 +55,9 @@
       </SecondaryTitleBar>
 
       <div class="vela-editor-path-bar" onPointerDown={BeginHeaderDrag}>
-        <text class="vela-editor-path">{RemotePathText}</text>
+        <ArcTooltip Text={RemotePathText} Placement={OverlayPlacement.Bottom}>
+          <text class="vela-editor-path">{RemotePathText}</text>
+        </ArcTooltip>
         <div class="vela-editor-path-tools">
           @if (!string.IsNullOrEmpty(SyntaxLabel)) {
             <div class="vela-editor-syntax-pill">
@@ -139,11 +145,22 @@
       </div>
 
       <div class="vela-editor-footer">
-        <text class="vela-editor-status">{StatusText}</text>
+        <ArcTooltip Text={StatusText} Placement={OverlayPlacement.Top}>
+          <text class="vela-editor-status">{StatusText}</text>
+        </ArcTooltip>
         <div class="vela-editor-footer-right">
           <text class="vela-editor-meta">{EncodingLabel}</text>
           <text class="vela-editor-meta">{LineEndingLabel}</text>
           <text class="vela-editor-meta">{CaretStatusText}</text>
+          @if (ShowResizeGrip) {
+            <div class="vela-editor-resize-grip" onPointerDown={BeginResizeBottomRight}>
+              <LucideIcon PathData="M14,4 L4,14 M14,9 L9,14"
+                          ViewBoxSize={16d}
+                          Size={12d}
+                          StrokeWidth={1.5d}
+                          Foreground={MutedColor} />
+            </div>
+          }
         </div>
       </div>
     </div>
@@ -193,6 +210,7 @@
   border-color: {token.Border};
   gap: 8px;
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-editor-path {
@@ -410,5 +428,15 @@
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   color: {token.TextMuted};
+}
+
+.vela-editor-resize-grip {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  flex-shrink: 0;
 }
 </style>

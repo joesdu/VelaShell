@@ -35,16 +35,10 @@ public partial class UnusedLocalizedKeyTests
     /// </summary>
     private static readonly HashSet<string> PreservedUiKeys = new(StringComparer.Ordinal)
     {
-        "Diag_CloseTip",
         "Dock_TabsPosition",
-        "Editor_MaximizeTip",
-        "Profile_ShowHidePassword",
         "QuickConnect",
-        "Recorder_MaximizeTip",
-        "Recorder_ResizeTip",
         "SessImport_HasPassword",
         "Toast_Dismiss",
-        "Trace_LocationHint",
         "Tree_FilterClear",
         "XServer_TrayClick",
         "XServer_TrayMenu",

@@ -347,6 +347,7 @@
                           <ArcPasswordField Value={PasswordText}
                                             Visible={ShowPassword}
                                             Size={ArcControlSize.Medium}
+                                            ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                             OnChange={HandlePasswordChange}
                                             OnVisibleChange={HandleShowPasswordChange} />
                         </div>
@@ -404,6 +405,7 @@
                               <ArcPasswordField Value={PrivateKeyPassphrase}
                                                 Disabled={!RequiresSshAuth}
                                                 Size={ArcControlSize.Medium}
+                                                ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                                 OnChange={HandlePassphraseChange} />
                             </div>
                           </div>
@@ -529,6 +531,7 @@
                           } @else if (row.IsPassword) {
                             <ArcPasswordField Value={row.Text}
                                               Size={ArcControlSize.Medium}
+                                              ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                               OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
                           } @else if (row.IsChoice) {
                             <VelaStringSelect Options={row.SelectOptions}
@@ -1073,6 +1076,7 @@
                           } @else if (row.IsPassword) {
                             <ArcPasswordField Value={row.Text}
                                               Size={ArcControlSize.Medium}
+                                              ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                               OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
                           } @else if (row.IsChoice) {
                             <VelaStringSelect Options={row.SelectOptions}
@@ -1162,6 +1166,7 @@
                         } @else if (row.IsPassword) {
                           <ArcPasswordField Value={row.Text}
                                             Size={ArcControlSize.Medium}
+                                            ToggleTooltip={Loc("Profile_ShowHidePassword")}
                                             OnChange={(string val) => HandlePluginFieldTextChange(row.Key, val)} />
                         } @else if (row.IsChoice) {
                           <VelaStringSelect Options={row.SelectOptions}
@@ -1178,10 +1183,12 @@
                                            OnChange={(string? val) => HandlePluginFieldTextChange(row.Key, val ?? string.Empty)} />
                             </div>
                             @if (row.IsDynamicChoice) {
-                              <ArcButton Variant={ArcButtonVariant.Outline}
-                                         Size={ArcControlSize.Medium}
-                                         Icon={ArcIconName.RefreshCw}
-                                         OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                              <ArcTooltip Text={Loc("Profile_RefreshDevices")} Placement={OverlayPlacement.Top}>
+                                <ArcButton Variant={ArcButtonVariant.Outline}
+                                           Size={ArcControlSize.Medium}
+                                           Icon={ArcIconName.RefreshCw}
+                                           OnClick={() => HandlePluginFieldRefresh(row.Key)} />
+                              </ArcTooltip>
                             }
                           </div>
                         } @else if (row.IsSshSession) {

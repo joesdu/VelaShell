@@ -55,7 +55,8 @@
           <ArcTooltip Text="Delete" Placement={OverlayPlacement.Bottom}>
             <button class="vela-proc-tool-btn vela-proc-tool-danger"
                     class:vela-proc-tool-disabled={!HasSelectedProcess}
-                    tabindex="0"
+                    state:disabled={!HasSelectedProcess}
+                    tabindex={HasSelectedProcess ? 0 : -1}
                     onClick={HandleEndTask}>
               <text class="vela-proc-tool-danger-text">{EndTaskLabel}</text>
             </button>
@@ -93,27 +94,6 @@
           <text class="vela-proc-gauge-mem">{MemorySummaryText}</text>
         </div>
       </div>
-
-      @if (HasSelectedProcess) {
-        <div class="vela-proc-selbar">
-          <button class="vela-proc-tool-btn" tabindex="0" onClick={HandleEndTree}>
-            <text class="vela-proc-tool-label">{EndTreeLabel}</text>
-          </button>
-          <button class="vela-proc-tool-btn vela-proc-tool-danger" tabindex="0" onClick={HandleForceEnd}>
-            <text class="vela-proc-tool-danger-text">{ForceEndLabel}</text>
-          </button>
-          <ArcDropdownMenu Items={PriorityMenuItems} Placement={OverlayPlacement.BottomLeft}>
-            <button class="vela-proc-tool-btn" tabindex="0">
-              <text class="vela-proc-tool-label">{SetPriorityLabel}</text>
-              <LucideIcon IconKey="Icon.chevron-down" Size={9d} Foreground={MutedColor} />
-            </button>
-          </ArcDropdownMenu>
-          <button class="vela-proc-tool-btn" tabindex="0" onClick={HandleCopyCommand}>
-            <LucideIcon IconKey="Icon.copy" Size={11d} Foreground={SecondaryColor} />
-            <text class="vela-proc-tool-label">{CopyCommandLabel}</text>
-          </button>
-        </div>
-      }
 
       <div class="vela-proc-col-head">
         <button class="vela-proc-h-btn vela-proc-w-name" tabindex="0" onClick={() => HandleSort("name")}>
@@ -185,7 +165,8 @@
               <div class="vela-proc-row"
                    class:vela-proc-row-selected={item.IsSelected}
                    tabindex="0"
-                   onClick={() => SelectProcess(item.Row)}>
+                   onClick={() => SelectProcess(item.Row)}
+                   onContextMenu={(RoutedEvent e) => HandleRowContextMenu(e, item.Row)}>
                 <div class="vela-proc-cell-box vela-proc-w-name">
                   @if (ShowTree) {
                     @if (item.IndentPx > 0f) {
@@ -199,7 +180,9 @@
                       <div class="vela-proc-leaf-pad" />
                     }
                   }
-                  <text class="vela-proc-cell-name">{item.Row.Name}</text>
+                  <ArcTooltip Text={item.Row.CommandLine} Placement={OverlayPlacement.Top}>
+                    <text class="vela-proc-cell-name">{item.Row.Name}</text>
+                  </ArcTooltip>
                 </div>
                 <div class="vela-proc-cell-box vela-proc-cell-num vela-proc-w-pid">
                   <text class="vela-proc-num-text">{item.Row.PidText}</text>
@@ -223,13 +206,19 @@
                   <text class="vela-proc-num-text">{item.Row.ElapsedText}</text>
                 </div>
                 <div class="vela-proc-cell-box vela-proc-w-cmd">
-                  <text class="vela-proc-cmd-text">{item.Row.CommandLine}</text>
+                  <ArcTooltip Text={item.Row.CommandLine} Placement={OverlayPlacement.Top}>
+                    <text class="vela-proc-cmd-text">{item.Row.CommandLine}</text>
+                  </ArcTooltip>
                 </div>
               </div>
             }
           </div>
         }
       </scroll-view>
+
+      <ArcContextMenu ref={_rowMenu}
+                      Items={RowContextMenuItems}
+                      OverlayManager={ActiveOverlays} />
 
       <div class="vela-proc-footer">
         <text class="vela-proc-foot-meta">{CountSummaryText}</text>
@@ -371,25 +360,13 @@
   margin: 0px 0px 0px 10px;
 }
 
-.vela-proc-selbar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: 4px 12px;
-  gap: 8px;
-  background: {token.SurfaceMuted};
-  border-width: 0px 0px 1px 0px;
-  border-color: {token.Border};
-  flex-shrink: 0;
-}
-
 .vela-proc-col-head {
   display: flex;
   flex-direction: row;
   align-items: center;
   height: 26px;
   padding: 0px 20px 0px 12px;
-  background: {token.SurfaceRaised};
+  background: {token.SurfaceMuted};
   border-width: 0px 0px 1px 0px;
   border-color: {token.BorderStrong};
   flex-shrink: 0;
@@ -419,6 +396,7 @@
 
 .vela-proc-h-text {
   font-size: {token.TypeXS};
+  letter-spacing: 1px;
   color: {token.TextMuted};
 }
 

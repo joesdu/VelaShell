@@ -30,6 +30,7 @@ public partial class ProcessManagerView
 
     private readonly ArcScopedState<int> _vmRevision = new(0);
     private ProcessManagerViewModel? _viewModel;
+    private ArcContextMenu? _rowMenu;
 
     /// <summary>构造无参远端任务管理器窗口。</summary>
     public ProcessManagerView()
@@ -193,15 +194,27 @@ public partial class ProcessManagerView
     private string StatusMessageText { get { _ = _vmRevision.Value; return _viewModel?.StatusMessage ?? string.Empty; } }
     private bool IsUnavailable { get { _ = _vmRevision.Value; return _viewModel?.IsUnavailable == true; } }
     private bool HasSelectedProcess { get { _ = _vmRevision.Value; return _viewModel?.SelectedProcess is not null; } }
+    private WowUI.Controls.PortalOverlayManager? ActiveOverlays => WindowSession?.Context.Overlays;
 
-    private IReadOnlyList<ArcMenuItem> SpeedMenuItems =>
-    [
-        new("spd-high", LocalizedStrings.Instance["Proc_SpeedHigh"], OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "High")),
-        new("spd-normal", LocalizedStrings.Instance["Proc_SpeedNormal"], OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Normal")),
-        new("spd-low", LocalizedStrings.Instance["Proc_SpeedLow"], OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Low")),
-        ArcMenuItem.Separator("spd-sep"),
-        new("spd-paused", LocalizedStrings.Instance["Proc_SpeedPaused"], OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Paused")),
-    ];
+    private IReadOnlyList<ArcMenuItem> SpeedMenuItems
+    {
+        get
+        {
+            string current = SpeedLabelText;
+            string high = LocalizedStrings.Instance["Proc_SpeedHigh"];
+            string normal = LocalizedStrings.Instance["Proc_SpeedNormal"];
+            string low = LocalizedStrings.Instance["Proc_SpeedLow"];
+            string paused = LocalizedStrings.Instance["Proc_SpeedPaused"];
+            return
+            [
+                new("spd-high", high, Checked: string.Equals(current, high, StringComparison.Ordinal), OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "High")),
+                new("spd-normal", normal, Checked: string.Equals(current, normal, StringComparison.Ordinal), OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Normal")),
+                new("spd-low", low, Checked: string.Equals(current, low, StringComparison.Ordinal), OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Low")),
+                ArcMenuItem.Separator("spd-sep"),
+                new("spd-paused", paused, Checked: string.Equals(current, paused, StringComparison.Ordinal), OnSelect: () => ExecuteCommand(_viewModel?.SetSpeedCommand, "Paused")),
+            ];
+        }
+    }
 
     private IReadOnlyList<ArcMenuItem> PriorityMenuItems =>
     [
@@ -212,6 +225,25 @@ public partial class ProcessManagerView
         new("prio-bn", LocalizedStrings.Instance["Proc_PriorityBelowNormal"], OnSelect: () => ExecuteCommand(_viewModel?.SetPriorityCommand, "5")),
         new("prio-lo", LocalizedStrings.Instance["Proc_PriorityLow"], OnSelect: () => ExecuteCommand(_viewModel?.SetPriorityCommand, "10")),
     ];
+
+    private IReadOnlyList<ArcMenuItem> RowContextMenuItems
+    {
+        get
+        {
+            _ = _vmRevision.Value;
+            bool enabled = HasSelectedProcess;
+            return
+            [
+                new("ctx-end", EndTaskLabel, Disabled: !enabled, OnSelect: HandleEndTask),
+                new("ctx-tree", EndTreeLabel, Disabled: !enabled, OnSelect: HandleEndTree),
+                new("ctx-force", ForceEndLabel, Danger: true, Disabled: !enabled, OnSelect: HandleForceEnd),
+                ArcMenuItem.Separator("ctx-sep-1"),
+                new("ctx-prio", SetPriorityLabel, Disabled: !enabled, Children: PriorityMenuItems),
+                ArcMenuItem.Separator("ctx-sep-2"),
+                new("ctx-copy", CopyCommandLabel, Disabled: !enabled, OnSelect: HandleCopyCommand),
+            ];
+        }
+    }
 
     private IReadOnlyList<ProcessRowItem> ProcessItems
     {
@@ -257,6 +289,18 @@ public partial class ProcessManagerView
         }
     }
 
+    private void HandleRowContextMenu(RoutedEvent evt, ProcessRowViewModel row)
+    {
+        evt.PreventDefault();
+        evt.StopPropagation();
+        SelectProcess(row);
+        if (_rowMenu is not null)
+        {
+            _rowMenu.Items = RowContextMenuItems;
+            _rowMenu.OpenAt(evt.PointerX, evt.PointerY);
+        }
+    }
+
     private void HandleToggleExpand(RoutedEvent evt, ProcessRowViewModel row)
     {
         evt.StopPropagation();
@@ -275,11 +319,30 @@ public partial class ProcessManagerView
                 evt.StopPropagation();
                 HandleRefresh();
                 return;
-            case VirtualKey.Delete when HasSelectedProcess:
+            // Del 只在焦点不在输入框时结束任务，避免在搜索框按 Delete 误杀进程。
+            case VirtualKey.Delete when HasSelectedProcess && !IsInputTarget(evt.Target):
                 evt.StopPropagation();
                 HandleEndTask();
                 return;
         }
+    }
+
+    private bool IsInputTarget(NodeId target)
+    {
+        if (MountedArena is not { } arena || target.IsNone || !arena.IsAlive(target))
+        {
+            return false;
+        }
+        NodeId cur = target;
+        while (!cur.IsNone && arena.IsAlive(cur))
+        {
+            if (arena.GetTag(cur) == ElementTag.Input)
+            {
+                return true;
+            }
+            cur = arena.GetTopology(cur).Parent;
+        }
+        return false;
     }
 
     private void HandleClosed()

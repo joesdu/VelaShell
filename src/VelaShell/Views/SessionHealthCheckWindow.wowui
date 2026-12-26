@@ -15,6 +15,8 @@
       <SecondaryTitleBar IconKey="Icon.activity"
                          Title={TitleText}
                          ShowMinMax={true}
+                         ShowMinimize={false}
+                         MaximizeTooltip={MaximizeTipText}
                          WindowController={WindowController}>
         <ArcTooltip Text={ProblemsOnlyText} Placement={OverlayPlacement.Bottom}>
           <button class="vela-health-title-action"
@@ -95,10 +97,26 @@
                       class:vela-health-st-fail={row.StatusTone == ArcStatus.Danger}
                       class:vela-health-st-running={row.StatusTone == ArcStatus.Info}
                       class:vela-health-st-muted={row.StatusTone == ArcStatus.Default}>{row.StatusText}</text>
-                <text class="vela-health-c-name">{row.Name}</text>
-                <text class="vela-health-c-target">{row.Target}</text>
-                <text class="vela-health-c-step">{row.Step}</text>
-                <text class="vela-health-c-detail">{row.Detail}</text>
+                <div class="vela-health-c-name-wrap">
+                  <ArcTooltip Text={row.Name} Placement={OverlayPlacement.Top}>
+                    <text class="vela-health-c-name">{row.Name}</text>
+                  </ArcTooltip>
+                </div>
+                <div class="vela-health-c-target-wrap">
+                  <ArcTooltip Text={row.Target} Placement={OverlayPlacement.Top}>
+                    <text class="vela-health-c-target">{row.Target}</text>
+                  </ArcTooltip>
+                </div>
+                <div class="vela-health-c-step-wrap">
+                  <ArcTooltip Text={row.Step} Placement={OverlayPlacement.Top}>
+                    <text class="vela-health-c-step">{row.Step}</text>
+                  </ArcTooltip>
+                </div>
+                <div class="vela-health-c-detail-wrap">
+                  <ArcTooltip Text={row.Detail} Placement={OverlayPlacement.Top}>
+                    <text class="vela-health-c-detail">{row.Detail}</text>
+                  </ArcTooltip>
+                </div>
                 <text class="vela-health-c-elapsed">{row.ElapsedText}</text>
                 <div class="vela-health-c-actions">
                   @if (row.CanDiagnose) {
@@ -123,12 +141,27 @@
       <div class="vela-health-footer">
         <text class="vela-health-hint">{HintText}</text>
       </div>
+
+      @if (ShowResizeGrip) {
+        <div class="vela-health-resize-grip" onPointerDown={BeginResizeBottomRight}>
+          <ArcTooltip Text={ResizeTipText} Placement={OverlayPlacement.Top}>
+            <div class="vela-health-resize-grip-hit">
+              <LucideIcon PathData="M14,4 L4,14 M14,9 L9,14"
+                          ViewBoxSize={16d}
+                          Size={14d}
+                          StrokeWidth={1.5d}
+                          Foreground={MutedColor} />
+            </div>
+          </ArcTooltip>
+        </div>
+      }
     </div>
   );
 }
 
 <style scoped lang="less" token="ArcGlobalToken">
 .vela-health-root {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -169,6 +202,7 @@
   border-width: 0px 0px 1px 0px;
   border-color: {token.Border};
   flex-shrink: 0;
+  cursor: move;
 }
 
 .vela-health-subtitle {
@@ -284,9 +318,10 @@
 }
 
 .vela-health-h-name,
-.vela-health-c-name {
-  width: 132px;
-  flex-shrink: 0;
+.vela-health-c-name-wrap {
+  flex-grow: 12;
+  flex-basis: 0px;
+  min-width: 96px;
   overflow: hidden;
 }
 
@@ -295,13 +330,15 @@
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
   white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vela-health-h-target,
-.vela-health-c-target {
-  width: 162px;
-  flex-shrink: 0;
+.vela-health-c-target-wrap {
+  flex-grow: 14;
+  flex-basis: 0px;
+  min-width: 120px;
   overflow: hidden;
 }
 
@@ -310,11 +347,12 @@
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
   white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vela-health-h-step,
-.vela-health-c-step {
+.vela-health-c-step-wrap {
   width: 120px;
   flex-shrink: 0;
   overflow: hidden;
@@ -324,12 +362,14 @@
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
   white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vela-health-h-detail,
-.vela-health-c-detail {
-  flex-grow: 1;
+.vela-health-c-detail-wrap {
+  flex-grow: 20;
+  flex-basis: 0px;
   min-width: 0px;
   overflow: hidden;
 }
@@ -338,6 +378,7 @@
   font-size: {token.TypeXS};
   color: {token.TextSecondary};
   white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -397,5 +438,25 @@
   font-size: {token.TypeXS};
   color: {token.TextMuted};
   white-space: normal;
+}
+
+.vela-health-resize-grip {
+  position: absolute;
+  right: 0px;
+  bottom: 0px;
+  width: 20px;
+  height: 20px;
+  z-index: 10;
+  cursor: nwse-resize;
+}
+
+.vela-health-resize-grip-hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 20px;
+  height: 20px;
+  padding: 0px 3px 3px 0px;
+  cursor: nwse-resize;
 }
 </style>

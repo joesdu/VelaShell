@@ -46,6 +46,7 @@
               <text class="vela-ls-label">{FormModel?.PasswordLabel ?? string.Empty}</text>
               <ArcPasswordField Value={PasswordInput}
                                 Disabled={FormModel?.IsBusy == true}
+                                ToggleTooltip={LocalizedStrings.Instance["Profile_ShowHidePassword"]}
                                 OnChange={HandlePasswordChange}
                                 OnSubmit={HandlePasswordSubmit} />
             </div>
@@ -66,10 +67,12 @@
               <text class="vela-ls-label">{NewPasswordLabel}</text>
               <ArcPasswordField Value={NewPasswordInput}
                                 Disabled={FormModel?.IsBusy == true}
+                                ToggleTooltip={LocalizedStrings.Instance["Profile_ShowHidePassword"]}
                                 OnChange={HandleNewPasswordChange} />
               <text class="vela-ls-label">{ConfirmPasswordLabel}</text>
               <ArcPasswordField Value={ConfirmPasswordInput}
                                 Disabled={FormModel?.IsBusy == true}
+                                ToggleTooltip={LocalizedStrings.Instance["Profile_ShowHidePassword"]}
                                 OnChange={HandleConfirmPasswordChange}
                                 OnSubmit={HandlePasswordSubmit} />
               @if (FormModel?.IsWeak == true) {
