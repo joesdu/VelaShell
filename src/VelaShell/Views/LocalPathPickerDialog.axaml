@@ -364,15 +364,30 @@
                     IsThreeState="True" Click="OnSelectAllClick"
                     AutomationProperties.Name="{loc:Localize Sftp_UploadSelectAll}"
                     ToolTip.Tip="{loc:Localize Sftp_UploadSelectAll}" />
-          <TextBlock Grid.Column="1" Text="{loc:Localize FileName}" FontFamily="{DynamicResource VelaUiMonoFont}"
-                     FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}"
-                     VerticalAlignment="Center" />
-          <TextBlock Grid.Column="2" Text="{loc:Localize Size}" FontFamily="{DynamicResource VelaUiMonoFont}"
-                     FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}"
-                     VerticalAlignment="Center" />
-          <TextBlock Grid.Column="3" Text="{loc:Localize Modified}" FontFamily="{DynamicResource VelaUiMonoFont}"
-                     FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}"
-                     VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="col-header" Command="{Binding SortCommand}" CommandParameter="name">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{loc:Localize FileName}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}" />
+              <TextBlock Text="{Binding NameSortGlyph}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" Classes="col-header" Command="{Binding SortCommand}" CommandParameter="size">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{loc:Localize Size}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}" />
+              <TextBlock Text="{Binding SizeSortGlyph}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Classes="col-header" Command="{Binding SortCommand}" CommandParameter="modified">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{loc:Localize Modified}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" LetterSpacing="1" Foreground="{DynamicResource VelaTextMuted}" />
+              <TextBlock Text="{Binding ModifiedSortGlyph}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" />
+            </StackPanel>
+          </Button>
         </Grid>
       </Border>
 

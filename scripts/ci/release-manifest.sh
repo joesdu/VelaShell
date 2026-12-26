@@ -69,7 +69,7 @@ for rid in win-x64 win-arm64; do
 done
 # macOS 固定登记 tar.gz —— 更新器只会原地解包 zip/tar.gz,dmg 是给人手动安装的,
 # 写进清单会让全体 mac 用户的应用内更新直接报"不支持的包格式"(见 release.yml 文件头)。
-for rid in osx-x64 osx-arm64 linux-x64 linux-arm64; do
+for rid in osx-arm64 linux-x64 linux-arm64; do
   add_asset "$rid" "VelaShell-$VERSION-$rid.tar.gz"
 done
 # 正文始终作为 JSON 数据读取,不经 shell 展开或拼接为脚本。

@@ -4917,3 +4917,25 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 测试:`VelaShell.Core.Tests`(SessionTerminalSettings / AppSettings / SessionProfile) **80/80** 通过;`VelaShell.Terminal.Tests`(AntiIdle / TerminalBridge) **37/37** 通过;`VelaShell.Tests`(ConnectionProfile / TerminalTab / MainWindow / Settings / SettingsBindingError / SettingsViewUi / Design / 五语资源校验) **409 通过 / 0 失败 / 4 跳过**(4 条 Linux 专属更新测试)。
 - **没验证的**:未在真实桌面设置窗口中手工打开「常规」页与「连接配置 → 终端」页核对视觉排布。
 - **文档**:仓库内 `manual.md` / `manual.en.md`(§6.3、§15.1);velashell-docs 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`(§13)与 `host/settings-audit.md`。
+
+## 423. 上传选择窗口按列排序 (#946, 2026-12-26)
+
+上传目录文件很多时，用户需要按名称定位文件或按修改时间优先挑选最近文件；上传选择窗口原先的列头只是文字，必须滚动列表查找。
+
+- `LocalPathPickerDialog.axaml` 将文件名、大小、修改时间三个列头接到 `LocalFilePaneViewModel.SortCommand`，显示当前列的升降序箭头；复用本地文件栏已有的规则：目录始终在前，重复点击同一列切换方向，换列从升序开始。
+- `LocalPathPickerKeyboardUiTests` 增加真实窗口点击回归，覆盖名称降序、修改时间升降序切换、箭头和三个列头的接线。
+- 手册中英两份 §9.3 补充上传选择窗口的排序操作。
+
+**验证**:
+- `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore`：23/23 通过。
+
+## 424. 发布架构收敛与 ZMODEM CI 时序修复 (#946, 2026-12-27)
+
+- 发布目标保留 Windows `win-x64` / `win-arm64`、Linux `linux-x64` / `linux-arm64` 与 macOS `osx-arm64`；移除 macOS `osx-x64`，不再在宿主工程的发布内容清单里保留 Windows `win-x86` 的 OpenConsole 资产。`release.yml`、`publish-all.ps1` 与 `release-manifest.sh` 三处保持同一 RID 集合，`latest.json` 不再登记被移除的资产。
+- README、手册及 velashell-docs 中英说明同步到新的架构范围。
+- CI 失败的 `Bridge_DuringActiveZModem_EnforcesSingleWriterBlocksAllSideWritesAndIsolatesDataReceived` 是测试竞态：会话结束事件可能先于读循环分发 `OOafter-prompt$ `，Linux runner 上因此在日志尚未收到提示符时断言。测试现在等待实际 `DataReceived` 收到提示符，不改变产品路径。
+
+**验证**:
+- `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo`：0 警告 / 0 错误。
+- `dotnet test tests/VelaShell.Terminal.Tests/VelaShell.Terminal.Tests.csproj --filter "FullyQualifiedName~Bridge_DuringActiveZModem_EnforcesSingleWriterBlocksAllSideWritesAndIsolatesDataReceived" --no-restore`：1/1 通过。
+- `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore --nologo`：23/23 通过。
