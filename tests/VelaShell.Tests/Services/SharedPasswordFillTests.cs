@@ -767,6 +767,83 @@ public sealed class SharedPasswordFillTests
     }, width: 800, height: 480);
 
     [TestMethod]
+    public Task Keyboard_FocusedTerminal_DesktopInputRouter_InterceptsArrowsAndEnterBeforePty() => HeadlessUi.RunOnUiAsync(async ui =>
+    {
+        using var control = new VelaTerminalControl();
+        IShellStreamWrapper shell = Shell();
+        await using var tab = new TerminalTabViewModel(control, shell) { ConnectionStatus = SessionStatus.Connected };
+        var prod = new SharedCredentialMetadata(Guid.NewGuid(), "prod", "admin", AuthMethod.Password, true);
+        var staging = new SharedCredentialMetadata(Guid.NewGuid(), "staging", "ops", AuthMethod.Password, true);
+        ISharedCredentialRepository repository = Substitute.For<ISharedCredentialRepository>();
+        repository.ListMetadataAsync().Returns([prod, staging]);
+        repository.GetPasswordAsync(staging.Id).Returns("secret-staging");
+        List<byte> writes = CaptureWrites(shell);
+        using TerminalFixture fixture = ShowTerminal(ui, tab, repository);
+
+        control.Focus();
+        Paint(ui);
+        Assert.AreEqual(control.RootNode, ui.Session.Context.Focus.FocusedNode, "前提:焦点在终端控件上。");
+
+        control.Feed("[sudo] password for joe: "u8.ToArray());
+        Paint(ui);
+        Assert.IsTrue(fixture.View.PasswordPopupOpenForTest);
+        Assert.AreEqual(-1, fixture.View.PasswordHighlightForTest);
+
+        // 模拟真实桌面键盘路由（目标直接为聚焦的 VelaTerminalControl.RootNode）。
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Down, InputModifiers.None);
+        Paint(ui);
+        Assert.AreEqual(0, fixture.View.PasswordHighlightForTest, "首次按 ↓ 必须高亮第 0 项，不能落入终端。");
+        Assert.IsTrue(fixture.View.PasswordPopupOpenForTest, "按 ↓ 不得把 \\x1b[B 写入终端导致请求失效关闭弹层。");
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Down, InputModifiers.None);
+        Paint(ui);
+        Assert.AreEqual(1, fixture.View.PasswordHighlightForTest);
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Up, InputModifiers.None);
+        Paint(ui);
+        Assert.AreEqual(0, fixture.View.PasswordHighlightForTest);
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Up, InputModifiers.None);
+        Paint(ui);
+        Assert.AreEqual(1, fixture.View.PasswordHighlightForTest);
+
+        await DrainWritesAsync(tab);
+        Assert.IsEmpty(writes, "方向键导航密码弹层期间严禁向远端 PTY 写入任何转义序列（如 \\x1b[B）。");
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Enter, InputModifiers.None);
+        await fixture.View.PasswordFillForTest;
+        Paint(ui);
+        await DrainWritesAsync(tab);
+        Assert.AreEqual("secret-staging\r", Encoding.UTF8.GetString([.. writes]), "回车应仅提交选中的密码，不夹带方向键转义或多余回车。");
+        Assert.IsFalse(fixture.View.PasswordPopupOpenForTest);
+
+        // 再次出现提示时（经过中间输出清除上一条抑制记录），Escape 也不得把 \x1b 泄漏给远端。
+        writes.Clear();
+        control.Feed("\r\nSorry, try again.\r\n"u8.ToArray());
+        Paint(ui);
+        control.Feed("[sudo] password for joe: "u8.ToArray());
+        Paint(ui);
+        Assert.IsTrue(fixture.View.PasswordPopupOpenForTest);
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Escape, InputModifiers.None);
+        Paint(ui);
+        await DrainWritesAsync(tab);
+        Assert.IsFalse(fixture.View.PasswordPopupOpenForTest);
+        Assert.IsEmpty(writes, "Escape 关闭密码弹层不得向远端写入 \\x1b。");
+
+        // 新提示未高亮任何项时直接按 Enter，仍应透传给终端（用户手动回车）。
+        control.Feed("\r\nPassword: "u8.ToArray());
+        Paint(ui);
+        Assert.IsTrue(fixture.View.PasswordPopupOpenForTest);
+        Assert.AreEqual(-1, fixture.View.PasswordHighlightForTest);
+
+        ui.Session.Input.OnVirtualKeyDown(VirtualKey.Enter, InputModifiers.None);
+        Paint(ui);
+        await DrainWritesAsync(tab);
+        Assert.AreEqual("\r", Encoding.UTF8.GetString([.. writes]));
+    }, width: 800, height: 480);
+
+    [TestMethod]
     public Task Keyboard_EnterDuringRead_IsSwallowedSoItCannotOvertakeThePassword() => HeadlessUi.RunOnUiAsync(async ui =>
     {
         using var control = new VelaTerminalControl();

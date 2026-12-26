@@ -298,7 +298,7 @@ public sealed class HighlightTextBlock : WowComponent
             }
             StyleResolver.SetInlineStyle(arena, node, decl);
 
-            RenderFramePipeline? pipeline = Pipeline ?? VelaUiHost.MainPipeline;
+            RenderFramePipeline? pipeline = Pipeline ?? NodeImageBinding.TryGetPipeline(arena);
             if (attachedPipeline is not null && !ReferenceEquals(attachedPipeline, pipeline))
             {
                 attachedPipeline.SetNodeTextStyle(node, null);

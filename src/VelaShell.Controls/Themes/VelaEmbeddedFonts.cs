@@ -79,7 +79,7 @@ public static class VelaEmbeddedFonts
                 FilePath: null,
                 FontData: bytes,
                 LazyLoad: false,
-                ScriptCoverage: FontScriptCoverage.Monospace,
+                ScriptCoverage: FontScriptCoverage.Monospace | FontScriptCoverage.Latin,
                 Weight: weight,
                 Style: style);
         }

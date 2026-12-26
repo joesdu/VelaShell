@@ -81,15 +81,6 @@ public sealed class AiParityCaptureTests
             arc.UpdateTheme(arcTheme, globalPatch);
             UiThreadDispatcher.Current = session.Dispatcher;
 
-            // 与宿主 VelaThemeState.Attach 保持一致的兼容兜底表（对应 joesdu/wow-ui#20/#21/#22/#23）。
-            var compat = new StyleSheetBuilder(scopeId: 0);
-            compat.Rule(".arc-segmented .arc-segmented-label").WhiteSpaceNoWrap();
-            compat.Rule(".arc-segmented-block .arc-segmented-label").FlexGrow(1f).TextAlign(CssTextAlign.Center).TextOverflowEllipsis();
-            compat.Rule(".arc-metric-top .arc-metric-label").FlexGrow(1f).WhiteSpaceNoWrap().TextOverflowEllipsis();
-            compat.Rule(".arc-diff .arc-diff-span").WhiteSpaceNoWrap();
-            compat.Rule("div.arc-slider").Padding(4f, 8f);
-            StyleResolver.AddGlobalStyleSheet(session.Arena, compat.Build());
-
             window.Show();
             if (window.ScaleFactor != 1f) Assert.IsTrue(window.SimulateDpiChange(96));
 

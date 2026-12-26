@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using VelaShell.Controls;
 using VelaShell.Core.Data;
@@ -198,10 +199,13 @@ public sealed class SettingsViewsWowUiTests
             return arena.GetBoxModel(node).BorderBox;
         }
 
+        LayoutRect card = Box("set-card");
         LayoutRect header = Box("set-sidebar-header");
         LayoutRect scroll = Box("set-content-scroll");
         LayoutRect title = Box("set-page-title");
         LayoutRect footer = Box("set-footer");
+        Assert.AreEqual(0f, card.X, 0.5f, "不透明原生窗口下设置卡片应紧贴窗口左边界，不得留出透明/黑色外圈。");
+        Assert.AreEqual(0f, card.Y, 0.5f, "不透明原生窗口下设置卡片应紧贴窗口上边界，不得留出透明/黑色外圈。");
         Assert.AreEqual(200f, Box("set-sidebar").Width, 1f);
         Assert.AreEqual(48f, header.Height, 1f);
         Assert.AreEqual(header.Y, scroll.Y, 1f);
@@ -254,6 +258,106 @@ public sealed class SettingsViewsWowUiTests
             Assert.IsGreaterThan(0, metrics.DrawCommands, $"资源监视器 '{page}' 页应产出绘制指令。");
         }
     });
+
+    [TestMethod]
+    public void SettingsView_SecondaryWindow_AccentSwatchAndColorPickerDoNotCrash()
+    {
+        var scheduler = new WowUI.Reactive.ReactiveScheduler();
+        using var scope = scheduler.EnterScope();
+        var builder = WowUI.Desktop.WowUIDesktopApplication.CreateSlimBuilder(["--headless"]);
+        builder.Window.Headless = true;
+        builder.Window.Width = 1280;
+        builder.Window.Height = 800;
+        builder.Services.AddSingleton(scheduler);
+        builder.UseArcDesign(o => o.Theme = VelaShell.Controls.Themes.VelaThemeBridge.BuildArcTheme(UiThemeCatalog.DefaultDark).ArcConfig);
+        builder.Services.AddSingleton(sp => new VelaShell.Controls.Themes.VelaThemeState(
+            UiThemeCatalog.DefaultDark,
+            customAccentHex: null,
+            arcProvider: sp.GetRequiredService<ArcConfigProvider>(),
+            scheduler: scheduler));
+
+        var oldServices = VelaShell.Services.VelaUiHost.Services;
+        var oldArc = VelaShell.Services.VelaUiHost.ArcConfig;
+        var oldTheme = VelaShell.Services.VelaUiHost.ThemeState;
+        try
+        {
+            using var app = builder.Build();
+            using var mainSession = app.CreateSession();
+            var arc = app.Services.GetRequiredService<ArcConfigProvider>();
+            var themeState = app.Services.GetRequiredService<VelaShell.Controls.Themes.VelaThemeState>();
+            var desktopSvc = app.Services.GetRequiredService<WowUI.Desktop.IWowUIDesktopServices>();
+            VelaShell.Services.VelaUiHost.Attach(app.Services, desktopSvc, mainSession, arc, themeState);
+
+            var themeSvc = new ThemeService(UiThemeCatalog.DefaultDark.Id);
+            themeSvc.AccentChanged += _ =>
+            {
+                UiTheme resolved = UiThemeCatalog.Resolve(themeSvc.CurrentTheme, systemPrefersDark: true);
+                VelaShell.Services.ThemeTokenApplier.Apply(resolved, themeSvc.AccentColor);
+                VelaShell.Services.VelaUiHost.InvalidateAllOpenWindowsTheme();
+            };
+
+            ISettingsService settingsService = Substitute.For<ISettingsService>();
+            var defaults = new AppSettings();
+            settingsService.GetSettingsAsync().Returns(_ => Task.FromResult(defaults));
+            settingsService.SaveSettingsAsync(Arg.Any<AppSettings>()).Returns(Task.CompletedTask);
+            var vm = new SettingsViewModel(settingsService, themeSvc, new LocalizationService());
+            // 复现真实场景：SettingsViewModel 是 DI 单例，若切到外观页后再打开 SettingsView，
+            // OnBuilt 期间 WindowSession 尚未赋值会导致 OwnerSession 落到 MainSession！
+            vm.SelectSection(SettingsSectionKey.Appearance);
+
+            var settingsView = new SettingsView(vm);
+            WowUI.Desktop.WowUIDesktopSession? secSession = settingsView.Open(mainSession);
+            Assert.IsNotNull(secSession);
+            using (secSession)
+            {
+                using var secScope = secSession.Scheduler.EnterScope();
+                settingsView.SelectSection(SettingsSectionKey.Appearance);
+                ((UiDispatcher)mainSession.Dispatcher).DrainPending();
+                secSession.Scheduler.FlushFrame();
+                _ = secSession.RenderFrame(16.0);
+
+                // 1) 点击 7 个圆形主题色块之一
+                ushort dotAtom = CssAtomRegistry.Intern("set-accent-dot");
+                NodeId firstDot = ViewModelUiHost.NodesAndSelf(secSession.Arena, settingsView.RootNode)
+                    .First(id => secSession.Arena.GetClassAtoms(id).Contains(dotAtom));
+                LayoutRect dotBox = WowUI.Controls.OverlayPositioner.ComputeNodeViewportRect(secSession.Arena, firstDot);
+                secSession.Input.OnPointerDown(dotBox.X + (dotBox.Width * 0.5f), dotBox.Y + (dotBox.Height * 0.5f));
+                secSession.Input.OnPointerUp(dotBox.X + (dotBox.Width * 0.5f), dotBox.Y + (dotBox.Height * 0.5f));
+                ((UiDispatcher)mainSession.Dispatcher).DrainPending();
+                secSession.Scheduler.FlushFrame();
+                _ = secSession.RenderFrame(16.0);
+
+                // 2) 点击主题色 ColorPickerField 弹出取色浮层，并点选浮层色块
+                ushort triggerAtom = CssAtomRegistry.Intern("vela-color-field");
+                NodeId colorTrigger = ViewModelUiHost.NodesAndSelf(secSession.Arena, settingsView.RootNode)
+                    .First(id => secSession.Arena.GetClassAtoms(id).Contains(triggerAtom));
+                LayoutRect trigBox = WowUI.Controls.OverlayPositioner.ComputeNodeViewportRect(secSession.Arena, colorTrigger);
+                secSession.Input.OnPointerDown(trigBox.X + (trigBox.Width * 0.5f), trigBox.Y + (trigBox.Height * 0.5f));
+                secSession.Input.OnPointerUp(trigBox.X + (trigBox.Width * 0.5f), trigBox.Y + (trigBox.Height * 0.5f));
+                ((UiDispatcher)mainSession.Dispatcher).DrainPending();
+                secSession.Scheduler.FlushFrame();
+                _ = secSession.RenderFrame(16.0);
+
+                Assert.IsTrue(secSession.Context.Overlays.HasOpenOverlays, "取色浮层应挂载在设置窗口自身 Overlay 上。");
+                Assert.IsFalse(mainSession.Context.Overlays.HasOpenOverlays, "取色浮层不得跨窗口挂到主窗口 Overlay 上。");
+
+                ushort swatchAtom = CssAtomRegistry.Intern("vela-color-swatch-btn");
+                NodeId popSwatch = ViewModelUiHost.NodesAndSelf(secSession.Arena, secSession.Context.Overlays.OverlayLayerRoot)
+                    .First(id => secSession.Arena.GetClassAtoms(id).Contains(swatchAtom));
+                LayoutRect popBox = WowUI.Controls.OverlayPositioner.ComputeNodeViewportRect(secSession.Arena, popSwatch);
+                secSession.Input.OnPointerDown(popBox.X + (popBox.Width * 0.5f), popBox.Y + (popBox.Height * 0.5f));
+                secSession.Input.OnPointerUp(popBox.X + (popBox.Width * 0.5f), popBox.Y + (popBox.Height * 0.5f));
+                ((UiDispatcher)mainSession.Dispatcher).DrainPending();
+                secSession.Scheduler.FlushFrame();
+                _ = secSession.RenderFrame(16.0);
+            }
+        }
+        finally
+        {
+            VelaShell.Services.VelaUiHost.Detach();
+            VelaShell.Services.VelaUiHost.Attach(oldServices, null, null, oldArc, oldTheme);
+        }
+    }
 
     private static SettingsViewModel CreateSettingsViewModel()
     {

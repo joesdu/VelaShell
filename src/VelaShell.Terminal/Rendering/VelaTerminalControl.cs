@@ -59,6 +59,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
     private FocusManager? _focusManager;
     private Func<double>? _scalingProvider;
     private ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
+    private bool _metricsMeasuredNative;
     private readonly TerminalAutomationPeer _automationPeer;
 
     // 定时器（无 Avalonia DispatcherTimer 依赖）。
@@ -247,6 +248,7 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
         }
         _context = null;
         _textMeasurer = EstimatedTextMeasurer.Instance;
+        _metricsMeasuredNative = false;
     }
 
     /// <summary>关联的 UI 线程调度器；为空时在无头模式下同步内联执行。</summary>
@@ -1959,18 +1961,25 @@ public sealed partial class VelaTerminalControl : WowComponent, ITerminalEmulato
 
     // ---- 单元格度量与网格排布 ------------------------------------------------
 
+    // 用 64 个等宽 ASCII 字符均摊段落测量精度，避免单字或短串带来的取整误差在长命令行上放大。
+    private const string CellWidthProbe =
+        "0000000000000000000000000000000000000000000000000000000000000000";
+
     private void RecomputeMetrics()
     {
         float fontSize = (float)Math.Max(MinFontSize, FontSize);
-        var req = new TextMeasureRequest("0000000000", fontSize, float.PositiveInfinity, 400, 0f, _primaryFontFamily);
+        var req = new TextMeasureRequest(CellWidthProbe, fontSize, float.PositiveInfinity, 400, 0f, _measureFontFamily);
         TextMetrics metrics = _textMeasurer.Measure(in req);
-        double charWidth = metrics.Width > 0f ? metrics.Width / 10.0 : fontSize * 0.6;
+        _metricsMeasuredNative = _textMeasurer.IsNativeBacked;
+        double charWidth = metrics.Width > 0f ? metrics.Width / (double)CellWidthProbe.Length : fontSize * 0.6;
         // 内置 Cascadia Mono 的 hhea 为 1900 / -480 / 0，unitsPerEm 为 2048。
         // 段落测量包含平台行距；PTY 的格高只按字体本身和用户行高计算，避免不同后端的行数漂移。
         double naturalHeight = _primaryFontFamily.Equals("Cascadia Mono", StringComparison.OrdinalIgnoreCase)
             ? fontSize * (2380d / 2048d)
             : metrics.Height > 0f ? metrics.Height : fontSize * 1.4;
-        CellWidthForTest = Math.Max(1, Math.Round(charWidth));
+        // WowUI 文本段落按字体真实浮点步进排版，不能把格宽取整（否则 14px Cascadia Mono 的 8.203px
+        // 被截断为 8px，长命令行上光标会持续左漂到文字中间）。背景/光标矩形仍由 DevicePixelGrid 吸附无缝拼接。
+        CellWidthForTest = Math.Max(1.0, charWidth);
         CellHeightForTest = Math.Max(1, Math.Ceiling(naturalHeight * LineHeight));
         InvalidateCachedTextStyles();
     }

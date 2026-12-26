@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
@@ -43,22 +42,8 @@ namespace VelaShell;
 /// WowUI + ArcDesign 应用入口:构建宿主 DI 容器、接线本地化/主题/强调色热更新、
 /// 挂载主窗口与窗口级键盘快捷键拦截器、驱动托盘/云同步/插件延迟激活,并在退出时按有界预算释放服务与数据库。
 /// </summary>
-public sealed partial class App
+public sealed class App
 {
-    private const int DwmwaCloak = 13;
-
-    [LibraryImport("dwmapi.dll")]
-    private static partial int DwmSetWindowAttribute(nint hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
-
-    internal static void SetWindowCloaked(nint hwnd, bool cloaked)
-    {
-        if (!OperatingSystem.IsWindows() || hwnd == 0)
-        {
-            return;
-        }
-        int value = cloaked ? 1 : 0;
-        _ = DwmSetWindowAttribute(hwnd, DwmwaCloak, ref value, sizeof(int));
-    }
     private static readonly ILogger SecretsLog = AppLog.For("Secrets");
     private static readonly ILogger SyncLog = AppLog.For("Sync");
     private static readonly ILogger VelaShellLog = AppLog.For("VelaShell");
@@ -110,16 +95,10 @@ public sealed partial class App
         // 关闭默认直接挂接,改为在 RunSession 中经由主窗口快捷键/终端 Tab 拦截器转发至 session.Input。
         builder.Window.EnableInputRouting = false;
 
-        // 上游 WowUIDesktopApplication.CreateSessionCore 尚未支持主窗口 DeferShow（见 joesdu/wow-ui#25），
-        // 主窗口会在挂树与首帧绘制前提前 Show()，在 DirectComposition + Borderless 下呈现巨大透明空框。
-        // 非无头 Windows 启动时先以 0% 不透明度创建并施加 DWMWA_CLOAK，等首帧 Flush 后再原子显影。
+        // 启用 WowUI 0.1.14 原生主窗口延迟显影（joesdu/wow-ui#25）：首帧完成 GPU Flush 后再 Show()，
+        // 避免 Borderless + DirectComposition 冷启动期间在启动画面后方闪现透明空框。
         bool headless = Array.Exists(wowUiArgs, static a => string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase));
-        bool hideUntilFirstFrame = !headless && OperatingSystem.IsWindows();
-        if (hideUntilFirstFrame)
-        {
-            builder.Window.Opacity = 0f;
-            builder.Window.ConfigureNativeWindow = static window => SetWindowCloaked(window.NativeWindowHandle, cloaked: true);
-        }
+        builder.Window.DeferShow = !headless;
 
         builder.UseArcDesign(o => o.Theme = VelaThemeBridge.BuildArcTheme(UiThemeCatalog.DefaultDark).ArcConfig);
 
@@ -134,7 +113,7 @@ public sealed partial class App
         using WowUIDesktopApplication desktopApp = builder.Build();
         try
         {
-            return desktopApp.Run(session => instance.RunSession(desktopApp, session, hideUntilFirstFrame));
+            return desktopApp.Run(session => instance.RunSession(desktopApp, session));
         }
         finally
         {
@@ -233,15 +212,8 @@ public sealed partial class App
             .AddSingleton<MainWindowViewModel>();
     }
 
-    private int RunSession(WowUIDesktopApplication desktopApp, WowUIDesktopSession session, bool hideUntilFirstFrame = false)
+    private int RunSession(WowUIDesktopApplication desktopApp, WowUIDesktopSession session)
     {
-        if (hideUntilFirstFrame)
-        {
-            // 仅对主窗口创建阶段生效；立即还原 Options，防止后续次级窗口/模态弹窗经 Options.Clone() 继承隐身状态。
-            desktopApp.Options.Opacity = 1f;
-            desktopApp.Options.ConfigureNativeWindow = null;
-        }
-
         _services = desktopApp.Services;
         var desktopServices = _services.GetRequiredService<IWowUIDesktopServices>();
         var arcConfig = _services.GetRequiredService<ArcConfigProvider>();
@@ -327,7 +299,7 @@ public sealed partial class App
         }
         StartupTrace.Mark("MainWindowView");
 
-        ApplyStartupWindowState(session, _startupSettings);
+        bool maximizeAfterFirstFrame = ApplyStartupWindowState(session, _startupSettings, deferMaximize: desktopApp.Options.DeferShow);
         session.Mount(mainWindow, ownsComponent: true);
 
         using IDisposable inputHook = AttachWindowInputRouting(session, mainWindow);
@@ -346,21 +318,6 @@ public sealed partial class App
             : null;
 
         var firstFrameHandled = false;
-        void RevealMainWindowIfHidden()
-        {
-            if (!hideUntilFirstFrame)
-            {
-                return;
-            }
-            hideUntilFirstFrame = false;
-            session.Backend.Flush();
-            float targetOpacity = Math.Clamp((_startupSettings?.Appearance.WindowOpacityPercent ?? 100) / 100f, 0.1f, 1f);
-            _ = session.Window.TrySetWindowOpacity(targetOpacity);
-            SetWindowCloaked(session.Window.NativeWindowHandle, cloaked: false);
-            session.Pipeline.RequestFrame();
-            _ = session.Window.TryActivate();
-        }
-
         void OnFirstFrame(FrameMetrics _)
         {
             if (firstFrameHandled)
@@ -369,7 +326,17 @@ public sealed partial class App
             }
             firstFrameHandled = true;
             session.FrameRendered -= OnFirstFrame;
-            RevealMainWindowIfHidden();
+            if (maximizeAfterFirstFrame)
+            {
+                // 延迟到 WowUIDesktopSession 完成首帧 Flush 与 Show() 后再最大化，防止 SW_MAXIMIZE 提前显影空框。
+                VelaUiDispatcher.Post(() =>
+                {
+                    if (!session.IsClosed)
+                    {
+                        session.Window.Maximize();
+                    }
+                });
+            }
             SplashScreen.Close();
             StartupTrace.Mark("FirstFrame");
             StartupTrace.WriteSummaryOnce();
@@ -451,10 +418,6 @@ public sealed partial class App
         }
         finally
         {
-            if (hideUntilFirstFrame)
-            {
-                SetWindowCloaked(session.Window.NativeWindowHandle, cloaked: false);
-            }
             themeState.FontSettingsChanged -= OnFontSettingsChanged;
             session.FrameRendered -= OnFirstFrame;
             ExternalLaunchInbox.Detach();
@@ -876,16 +839,17 @@ public sealed partial class App
         VelaUiHost.InvalidateAllOpenWindowsTheme();
     }
 
-    private static void ApplyStartupWindowState(WowUIDesktopSession session, AppSettings? settings)
+    private static bool ApplyStartupWindowState(WowUIDesktopSession session, AppSettings? settings, bool deferMaximize)
     {
         if (settings is null)
         {
-            return;
+            return false;
         }
+        bool shouldMaximize = false;
         switch (settings.Appearance.StartupWindowState)
         {
             case "maximized":
-                session.Window.Maximize();
+                shouldMaximize = true;
                 break;
             case "default":
                 break;
@@ -895,12 +859,15 @@ public sealed partial class App
                 {
                     _ = MainWindowPlacement.TryRestorePosition(session, new WindowPoint(x, y));
                 }
-                if (a.LastWindowMaximized)
-                {
-                    session.Window.Maximize();
-                }
+                shouldMaximize = a.LastWindowMaximized;
                 break;
         }
+        if (shouldMaximize && !deferMaximize)
+        {
+            session.Window.Maximize();
+            return false;
+        }
+        return shouldMaximize;
     }
 
     /// <summary>只把 WowUI 桌面选项识别的命令行参数传给 WowUIDesktopApplicationBuilder,防止 VelaShell 自有开关触发配置解析异常。</summary>

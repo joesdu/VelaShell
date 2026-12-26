@@ -318,6 +318,35 @@ public static class VelaUiHost
         }
     }
 
+    /// <summary>按 <see cref="NodeArena" /> 解析所属的窗口会话（支持次级窗口挂载期间尚未赋值 <c>WindowSession</c> 的阶段）。</summary>
+    public static WowUIDesktopSession? TryGetSession(NodeArena? arena)
+    {
+        if (arena is null)
+        {
+            return null;
+        }
+        if (_mainSession is { IsClosed: false } main && ReferenceEquals(main.Arena, arena))
+        {
+            return main;
+        }
+        if (Windows is { } windows)
+        {
+            IReadOnlyList<WowUIDesktopSession> open = windows.OpenWindows;
+            for (int i = 0; i < open.Count; i++)
+            {
+                WowUIDesktopSession session = open[i];
+                if (!session.IsClosed && ReferenceEquals(session.Arena, arena))
+                {
+                    return session;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>按 <see cref="NodeArena" /> 解析所属的窗口上下文，供跨窗口控件获取本窗口焦点管理器。</summary>
+    public static WowUIContext? TryGetContext(NodeArena? arena) => TryGetSession(arena)?.Context;
+
     /// <summary>使主窗口与全部已打开次级窗口的主题缓存失效并请求重绘（覆盖仅 GlobalPatch/字号阶梯变化的场景）。</summary>
     public static void InvalidateAllOpenWindowsTheme()
     {

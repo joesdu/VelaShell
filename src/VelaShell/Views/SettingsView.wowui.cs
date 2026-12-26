@@ -34,7 +34,6 @@ public partial class SettingsView
 
     internal sealed record SettingsNavRow(int Index, string Name, string Icon, bool IsSelected);
 
-    private static bool UseWindowInset => OperatingSystem.IsWindows();
     private static ColorRgba AccentColor => VelaUiHost.ThemeState.Tokens.Value.Accent;
     private static ColorRgba IconColor => VelaUiHost.ThemeState.Tokens.Value.TextTertiary;
     private string? SettingsIcon
@@ -127,7 +126,7 @@ public partial class SettingsView
             Activate();
             return existing;
         }
-        int chrome = UseWindowInset ? 0 : 2 * (int)VelaShellDesignTokens.WindowCardMargin;
+        int chrome = 2 * (int)VelaShellDesignTokens.WindowCardMargin;
         WowUIDesktopSession? session = VelaWindowHost.OpenToolWindow(
             this,
             Strings.Get("Settings"),
@@ -321,7 +320,7 @@ public partial class SettingsView
             return;
         }
         _pageHost.ViewModel = _viewModel;
-        _pageHost.OwnerSession = WindowSession ?? VelaUiHost.MainSession;
+        _pageHost.OwnerSession = WindowSession ?? VelaUiHost.TryGetSession(MountedArena) ?? VelaUiHost.MainSession;
         _pageHost.Show(_viewModel?.SelectedSectionKey ?? _pendingSection);
     }
 

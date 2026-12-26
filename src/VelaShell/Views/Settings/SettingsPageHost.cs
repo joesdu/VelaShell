@@ -64,7 +64,15 @@ public abstract class SettingsPageBase : ArcComponentBase
     public WowUIDesktopSession? OwnerSession
     {
         get => _ownerSession ?? VelaUiHost.MainSession;
-        set => _ownerSession = value;
+        set
+        {
+            if (ReferenceEquals(_ownerSession, value))
+            {
+                return;
+            }
+            _ownerSession = value;
+            BumpRevision();
+        }
     }
 
     /// <summary>视图模型变更时供子类同步局部状态。</summary>

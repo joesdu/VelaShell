@@ -381,7 +381,7 @@ public sealed class ShortcutRecorder : ArcComponentBase
         {
             if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
             {
-                VelaUiHost.MainContext?.Focus.Focus(RootNode, FocusOrigin.Programmatic);
+                VelaUiHost.TryGetContext(arena)?.Focus.Focus(RootNode, FocusOrigin.Programmatic);
             }
         });
     }

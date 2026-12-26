@@ -404,6 +404,56 @@ public sealed class FilePaneViewsWowUiTests
     });
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FileBrowser_DoubleClickFolderOpensDirectoryUnderWin32MessageOrder(bool isDragEnabled) => HeadlessUi.RunOnUi(session =>
+    {
+        ISftpService sftp = CreateEmptySftp();
+        var sessionId = Guid.NewGuid();
+        var vm = new FileBrowserViewModel(sftp, sessionId)
+        {
+            IsVisible = true,
+            IsDragEnabled = isDragEnabled,
+            ServerDisplayName = "测试主机",
+            CurrentPath = "/demo",
+            TransferOptions = new()
+        };
+        vm.Files.Add(RemoteFileInfoViewModel.CreateParentEntry("/"));
+        vm.Files.Add(new RemoteFileInfoViewModel(new RemoteFileInfo
+        {
+            FullPath = "/demo/subdir",
+            Name = "subdir",
+            IsDirectory = true,
+            Size = 4096,
+            Owner = "root",
+            Group = "root",
+            Permissions = "drwxr-xr-x",
+            LastModified = DateTime.UnixEpoch
+        }));
+
+        var view = session.Mount(new FileBrowserView(vm));
+        WowUiViewTestHelpers.ForceRenderFrame(session);
+
+        NodeId folderRow = FindNodes(session.Arena, view.RootNode, "vela-fb-row").ElementAt(1);
+        LayoutRect rowBox = OverlayPositioner.ComputeNodeViewportRect(session.Arena, folderRow);
+        // 点在文件夹名称文字区域（同时覆盖 bottom SFTP 与 dual SFTP 行空白）
+        float clickX = rowBox.X + 40f;
+        float clickY = rowBox.Y + (rowBox.Height * 0.5f);
+        var input = session.Session.Input;
+
+        // 完整复现 Win32 双击消息序列：WM_LBUTTONDOWN -> WM_LBUTTONUP -> WM_LBUTTONDBLCLK(PointerDown + PointerDoubleClick) -> WM_LBUTTONUP
+        input.OnPointerDown(clickX, clickY);
+        input.OnPointerUp(clickX, clickY);
+        input.OnPointerDown(clickX, clickY);
+        input.OnPointerDoubleClick(clickX, clickY);
+        input.OnPointerUp(clickX, clickY);
+        session.RenderFrame();
+
+        Assert.AreEqual("/demo/subdir", vm.CurrentPath, "双击远端 SFTP 文件夹后应立即导航进入该目录。");
+        _ = sftp.Received(1).ListDirectoryAsync(sessionId, "/demo/subdir", Arg.Any<CancellationToken>());
+    });
+
+    [TestMethod]
     public void MarqueeSelection_SweepsRowsOnDragAndDetectsDndSurface() => HeadlessUi.RunOnUi(session =>
     {
         NodeArena arena = session.Arena;

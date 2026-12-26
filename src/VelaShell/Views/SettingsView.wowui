@@ -12,7 +12,7 @@
 
 @component SettingsView() {
   return (
-    <div class="set-window" class:set-window-inset={UseWindowInset} onKeyDown={HandleRootKeyDown}>
+    <div class="set-window" onKeyDown={HandleRootKeyDown}>
       <div class="set-card">
         <div class="set-root">
           <div class="set-sidebar">
@@ -81,6 +81,8 @@
   flex-grow: 1;
   flex-basis: 0px;
   min-height: 0px;
+  border-width: 1px;
+  border-color: {token.BorderStrong};
   background: {token.SurfaceRaised};
   color: {token.Foreground};
 }
@@ -92,21 +94,6 @@
   flex-basis: 0px;
   min-height: 0px;
   overflow: hidden;
-}
-
-.set-window-inset {
-  padding: 16px;
-}
-
-.set-window-inset .set-card {
-  border-width: 1px;
-  border-color: {token.BorderStrong};
-  border-radius: {token.RadiusOuter};
-  box-shadow: {token.ShadowFloating};
-}
-
-.set-window-inset .set-root {
-  border-radius: 7px;
 }
 
 .set-sidebar {

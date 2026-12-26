@@ -33,7 +33,7 @@ public class MigratedControlsTests
         {
             FontRegistration reg = regs[i];
             Assert.AreEqual(VelaEmbeddedFonts.CascadiaMonoFamily, reg.FamilyAlias);
-            Assert.AreEqual(FontScriptCoverage.Monospace, reg.ScriptCoverage);
+            Assert.AreEqual(FontScriptCoverage.Monospace | FontScriptCoverage.Latin, reg.ScriptCoverage);
             Assert.AreEqual(expected[i].Weight, reg.Weight);
             Assert.AreEqual(expected[i].Style, reg.Style);
             Assert.IsFalse(reg.LazyLoad);

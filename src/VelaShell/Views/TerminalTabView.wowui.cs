@@ -306,8 +306,8 @@ public partial class TerminalTabView
     {
         _mounted = true;
         MountedViews.Add(this);
-        // 终端在目标阶段就会编码方向键并停止冒泡，幽灵补全必须先于它处理。
-        ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
+        // 终端在目标阶段就会编码方向键/回车/Esc/Tab 并停止冒泡，密码弹层、命令补全弹层与幽灵补全必须先于它处理。
+        ctx.Arena.AddEventListener(rootNode, EventKind.KeyDown, PreviewTerminalKey, useCapture: true);
 
         _passwordHost = VelaUiHost.MainViewModel;
         _passwordHost?.PropertyChanged += OnPasswordHostChanged;
@@ -360,7 +360,7 @@ public partial class TerminalTabView
         MountedViews.Remove(this);
         if (MountedArena is { } arena && arena.IsAlive(RootNode))
         {
-            arena.RemoveEventListener(RootNode, EventKind.KeyDown, PreviewGhostKey, useCapture: true);
+            arena.RemoveEventListener(RootNode, EventKind.KeyDown, PreviewTerminalKey, useCapture: true);
         }
         ClosePasswordPopup();
         _searchDebounce?.Dispose();
@@ -1203,10 +1203,31 @@ public partial class TerminalTabView
         AcceptSuggestion();
     }
 
-    private void PreviewGhostKey(RoutedEvent e)
+    private void PreviewTerminalKey(RoutedEvent e)
+    {
+        TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
+        if (HandlePasswordKey(e, key))
+        {
+            e.StopImmediatePropagation();
+            return;
+        }
+        if (_suggestPopupOpen.Peek() && _termControl is { IsFocused: false })
+        {
+            DismissSuggestions(suppress: false);
+            FocusTerminal();
+        }
+        if (HandleSuggestionKey(e, key))
+        {
+            e.StopImmediatePropagation();
+            return;
+        }
+        PreviewGhostKey(e, key);
+    }
+
+    private void PreviewGhostKey(RoutedEvent e, TerminalKey key)
     {
         if (_ghostSuggestion is not { } candidate || e.Modifiers != WowUI.Core.KeyModifiers.None
-            || TerminalKeyExtensions.FromKeyCode(e.KeyCode) is not (TerminalKey.Right or TerminalKey.End)
+            || key is not (TerminalKey.Right or TerminalKey.End)
             || _passwordPopupOpen.Peek()
             || _termControl is not { IsFocused: true, IsImeComposing: false, IsAlternateScreenActive: false, ScrollOffset: 0 } terminal
             || e.Target != terminal.RootNode
@@ -1217,6 +1238,7 @@ public partial class TerminalTabView
 
         e.PreventDefault();
         e.StopPropagation();
+        e.StopImmediatePropagation();
         DismissSuggestions(suppress: false);
         if (!TryAcceptWithVariables(candidate))
         {
@@ -1862,20 +1884,12 @@ public partial class TerminalTabView
 
     private void HandleRootKeyDown(RoutedEvent e)
     {
+        if (e.IsPropagationStopped || e.IsDefaultPrevented)
+        {
+            return;
+        }
+
         TerminalKey key = TerminalKeyExtensions.FromKeyCode(e.KeyCode);
-        if (HandlePasswordKey(e, key))
-        {
-            return;
-        }
-        if (_suggestPopupOpen.Peek() && _termControl is { IsFocused: false })
-        {
-            DismissSuggestions(suppress: false);
-            FocusTerminal();
-        }
-        if (HandleSuggestionKey(e, key))
-        {
-            return;
-        }
 
         if ((ShortcutKeymapService.Resolve()?.Current ?? ShortcutKeymap.Default).Matches("search.terminal", e))
         {

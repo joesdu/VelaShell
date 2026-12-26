@@ -309,6 +309,192 @@ public sealed class TerminalTabViewWowUiTests
         Assert.IsGreaterThan(0, session.RenderFrame().DrawCommands);
     });
 
+    [TestMethod]
+    public void EmbeddedCascadiaMono_DeclaresLatinAndMonospaceCoverage()
+    {
+        IReadOnlyList<FontRegistration> regs = VelaShell.Controls.Themes.VelaEmbeddedFonts.GetRegistrations();
+        Assert.HasCount(4, regs);
+        foreach (FontRegistration reg in regs)
+        {
+            Assert.IsTrue(
+                reg.ScriptCoverage.HasFlag(FontScriptCoverage.Monospace)
+                && reg.ScriptCoverage.HasFlag(FontScriptCoverage.Latin),
+                $"内置字体 {reg.FamilyAlias} (weight={reg.Weight}, style={reg.Style}) 必须同时声明 Monospace | Latin 覆盖，否则拉丁字符会被字体回退链跳过。");
+        }
+    }
+
+    [STATestMethod]
+    public void LiveGpu_LongCommandCursor_AlignsWithRenderedCascadiaMonoAndMixedCjk()
+    {
+        if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
+        {
+            Assert.Inconclusive("Requires interactive Windows Vulkan desktop.");
+            return;
+        }
+
+        var builder = WowUI.Desktop.WowUIDesktopApplication.CreateSlimBuilder([]);
+        builder.Window.Title = "TerminalCursorCheck";
+        builder.Window.Width = 1280;
+        builder.Window.Height = 360;
+        builder.Window.ChromeMode = WindowChromeMode.Borderless;
+        builder.Window.Fonts = VelaShell.Controls.Themes.VelaEmbeddedFonts.CreateFontRegistryOptions();
+        builder.Window.Opacity = 0f;
+        builder.Window.EnableInputRouting = false;
+
+        using var app = builder.Build();
+        using var session = app.CreateSession();
+        var window = (WowUI.Platform.Desktop.Win32NativeWindow)session.Window;
+        if (window.ScaleFactor != 1f)
+        {
+            _ = window.SimulateDpiChange(96);
+        }
+        _ = window.SetClientSize(1280, 360);
+        var backend = (WowUI.Rendering.Impeller.ImpellerRenderBackend)session.Backend;
+        Assert.IsTrue(session.Pipeline.TextMeasurer.IsNativeBacked, "实时 GPU 会话应启用原生 Impeller 字体排版上下文。");
+
+        var control = new VelaTerminalControl
+        {
+            ContentPadding = 8,
+            ShowLineNumber = false,
+            ShowLineTimestamp = false,
+            ShowFoldMarker = false,
+            CursorBlink = false,
+            CursorStyle = "block",
+            FontSize = 14,
+        };
+        control.Mount(session.Arena, session.Context.Root);
+        control.AttachContext(session.Context, session.Pipeline);
+        control.Focus();
+
+        const string longAscii = "root@prod-01:~# docker compose -f /opt/velashell/docker-compose.prod.yml logs --tail=200 --follow api-gateway-service";
+        const string mixedCjk = "root@观星云:/root/国产系统部署文件x86# systemctl status nginx.service --no-pager --full";
+        control.Feed(Encoding.UTF8.GetBytes("\e[1;32m" + longAscii[..15] + "\e[0m" + longAscii[15..]));
+        session.RenderFrame(16.0);
+        session.RenderFrame(16.0);
+
+        // 1. 核对原生 Cascadia Mono 14px 实测格宽：应精确为 14 * 1200 / 2048 = 8.203125 DIP（不得取整为 8，不得回退 Segoe UI）。
+        LayoutRect cursorAfterLongAscii = control.GetCursorRect();
+        double expectedCascadia = 14.0 * 1200.0 / 2048.0;
+        Assert.AreEqual(expectedCascadia, cursorAfterLongAscii.Width, 0.05,
+            $"Cascadia Mono 14px 格宽应接近 {expectedCascadia:F4}，实际为 {cursorAfterLongAscii.Width:F4}。");
+
+        // 2. 核对 117 字符多样式（含粗体）ASCII 长命令的实际排版宽度与光标列位置误差 < 1px。
+        var rowStyle = new TextParagraphStyle
+        {
+            FontFamily = "Cascadia Mono",
+            FontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"],
+            MaxLines = 1,
+            Spans =
+            [
+                new TextSpanRun(longAscii[..15], 0xFF50FA7Bu, 14f, FontWeight: 700, FontFamily: "Cascadia Mono"),
+                new TextSpanRun(longAscii[15..], 0xFFF8F8F2u, 14f, FontWeight: 400, FontFamily: "Cascadia Mono"),
+            ],
+        };
+        RichTextMetrics actualLine = backend.MeasureRichText(longAscii, 14f, float.PositiveInfinity, rowStyle);
+        double cursorContentX = cursorAfterLongAscii.X - control.ContentPadding;
+        Assert.AreEqual(actualLine.Width, cursorContentX, 1.0,
+            $"长命令({longAscii.Length} 列)实测绘制宽 {actualLine.Width:F2}px 与光标 X {cursorContentX:F2}px 偏差超限。");
+
+        // 3. 同样验证中英混排长命令，并在设置 VELASHELL_CURSOR_PNG 时导出实机 Vulkan GPU 帧截图。
+        control.Feed(Encoding.UTF8.GetBytes("\r\n" + mixedCjk));
+        session.RenderFrame(16.0);
+        session.RenderFrame(16.0);
+
+        string? outPath = Environment.GetEnvironmentVariable("VELASHELL_CURSOR_PNG");
+        if (!string.IsNullOrWhiteSpace(outPath))
+        {
+            window.Show();
+            _ = window.SetClientSize(1280, 360);
+            for (int i = 0; i < 6; i++)
+            {
+                session.Window.PollEvents();
+                session.Arena.MarkDirty(session.Context.Root, DirtyFlags.Layout | DirtyFlags.Paint);
+                session.Pipeline.RequestFrame();
+                session.RenderFrame(16.0);
+            }
+            backend.Flush();
+            Assert.IsTrue(backend.TryCapturePresentedFrame(out FrameCaptureResult cap) && cap.Succeeded && cap.Frame.IsValid, cap.FailureReason);
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            WriteCapturedFramePng(outPath, cap.Frame);
+        }
+    }
+
+    private static void WriteCapturedFramePng(string path, CapturedFrame frame)
+    {
+        int w = frame.Width;
+        int h = frame.Height;
+        bool bgra = frame.PixelFormat == CapturedPixelFormat.Bgra8888;
+        byte[] src = frame.Pixels;
+        byte[] raw = new byte[h * (1 + w * 4)];
+        for (int y = 0; y < h; y++)
+        {
+            int dstRow = y * (1 + w * 4);
+            raw[dstRow] = 0; // filter None
+            int srcRow = y * w * 4;
+            for (int x = 0; x < w; x++)
+            {
+                int s = srcRow + x * 4;
+                int d = dstRow + 1 + x * 4;
+                if (bgra)
+                {
+                    raw[d] = src[s + 2];
+                    raw[d + 1] = src[s + 1];
+                    raw[d + 2] = src[s];
+                    raw[d + 3] = 255;
+                }
+                else
+                {
+                    raw[d] = src[s];
+                    raw[d + 1] = src[s + 1];
+                    raw[d + 2] = src[s + 2];
+                    raw[d + 3] = 255;
+                }
+            }
+        }
+        using var zms = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(zms, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            zlib.Write(raw);
+        }
+        byte[] idat = zms.ToArray();
+        using var fs = File.Create(path);
+        fs.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        byte[] ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), w);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), h);
+        ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+        WriteChunk(fs, "IHDR"u8, ihdr);
+        WriteChunk(fs, "IDAT"u8, idat);
+        WriteChunk(fs, "IEND"u8, []);
+
+        static void WriteChunk(Stream s, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+        {
+            Span<byte> len = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(len, data.Length);
+            s.Write(len);
+            s.Write(type);
+            s.Write(data);
+            uint crc = 0xFFFFFFFFu;
+            crc = UpdateCrc(crc, type);
+            crc = UpdateCrc(crc, data);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(len, ~crc);
+            s.Write(len);
+        }
+
+        static uint UpdateCrc(uint crc, ReadOnlySpan<byte> bytes)
+        {
+            foreach (byte b in bytes)
+            {
+                crc ^= b;
+                for (int k = 0; k < 8; k++)
+                {
+                    crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+                }
+            }
+            return crc;
+        }
+    }
+
     private static NodeId FindFirstInputNode(NodeArena arena, NodeId root)
     {
         if (root.IsNone || !arena.IsAlive(root))

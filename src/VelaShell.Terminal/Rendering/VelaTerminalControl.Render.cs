@@ -66,15 +66,17 @@ public sealed partial class VelaTerminalControl
     private bool _preeditCaretDrawn;
     private bool _preeditCaretHasInvertedChar;
 
-    // 字体解析缓存（主字体 + 回退链）。
+    // 字体解析缓存（主字体 + 回退链；_measureFontFamily 与绘制回退链保持完全一致）。
     private string _primaryFontFamily = "Cascadia Mono";
     private string[] _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+    private string _measureFontFamily = "Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI, monospace";
     private TextParagraphStyle? _gutterTextStyle;
     private TextParagraphStyle? _plainTextStyle;
 
     // 行渲染复用缓冲，避免热路径分配。
     private readonly List<BgRun> _rowBgRuns = [];
     private readonly List<TextSpanRun> _rowTextSpans = [];
+    private readonly List<RowTextSegment> _rowTextSegments = [];
     private readonly List<VectorPathLayer> _rowPathLayers = [];
     private readonly StringBuilder _spanTextScratch = new(128);
     private readonly StringBuilder _plainRowTextScratch = new(128);
@@ -96,6 +98,8 @@ public sealed partial class VelaTerminalControl
 
     private readonly record struct BgRun(int StartCol, int EndCol, Rgba Color);
 
+    private readonly record struct RowTextSegment(int StartCol, int ColSpan, string PlainText, TextSpanRun[] Spans);
+
     // ---- 字体族解析 ----------------------------------------------------------
 
     private void ParseFontFamily(string familyList)
@@ -104,6 +108,7 @@ public sealed partial class VelaTerminalControl
         {
             _primaryFontFamily = "Cascadia Mono";
             _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+            _measureFontFamily = "Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI, monospace";
             InvalidateCachedTextStyles();
             return;
         }
@@ -128,11 +133,13 @@ public sealed partial class VelaTerminalControl
         {
             _primaryFontFamily = "Cascadia Mono";
             _fontFallbackChain = ["JetBrains Mono", "Consolas", "Microsoft YaHei", "Segoe UI", "monospace"];
+            _measureFontFamily = "Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI, monospace";
         }
         else
         {
             _primaryFontFamily = normalized[0];
             _fontFallbackChain = normalized.Count > 1 ? [.. normalized.Skip(1)] : ["monospace"];
+            _measureFontFamily = string.Join(", ", normalized);
         }
         InvalidateCachedTextStyles();
     }
@@ -320,6 +327,16 @@ public sealed partial class VelaTerminalControl
         if (_arena is not { } arena || RootNode.IsNone || !arena.IsAlive(RootNode))
         {
             return;
+        }
+
+        // 原生 GPU 字体排版上下文晚于 AttachPipeline 就绪时，立刻按真实字体重算单元格宽度与网格。
+        if (_textMeasurer.IsNativeBacked != _metricsMeasuredNative)
+        {
+            RecomputeMetrics();
+            RelayoutFromBounds();
+            _bodyDirty = true;
+            _overlayDirty = true;
+            _forceBands = true;
         }
 
         // 先尝试从已有 BorderBox、显式尺寸或宿主上下文拿到当前视口尺寸，以便首帧即按正确网格排布。
@@ -591,6 +608,7 @@ public sealed partial class VelaTerminalControl
 
         _rowBgRuns.Clear();
         _rowTextSpans.Clear();
+        _rowTextSegments.Clear();
         _rowPathLayers.Clear();
         _spanTextScratch.Clear();
         _plainRowTextScratch.Clear();
@@ -604,14 +622,15 @@ public sealed partial class VelaTerminalControl
         int bgRunEnd = 0;
         Rgba bgRunColor = default;
 
-        // 文本 run 合并状态。
+        // 文本 run 合并状态（纯 ASCII 整行单段合批；遇到宽字符/非 ASCII/组合字形时按格重锚定防累计漂移）。
+        int segStartCol = 0;
+        bool segHasContent = false;
         bool hasOpenSpan = false;
         uint openFg = 0u;
         uint openBg = 0u;
         int openWeight = 400;
         TextFontStyle openFontStyle = TextFontStyle.Normal;
         TextDecorations openDecorations = TextDecorations.None;
-        bool hasAnyTextOrDecoration = false;
 
         int selectionMatchIndex = 0;
         int col = 0;
@@ -768,15 +787,54 @@ public sealed partial class VelaTerminalControl
             }
 
             bool isPrintableGlyph = !invisible && !isGeometry && cell.Rune != 0 && cell.Rune != ' ';
-            if (isPrintableGlyph || decorations != TextDecorations.None)
-            {
-                hasAnyTextOrDecoration = true;
-            }
-
             uint spanBg = !bg.Equals(palette.DefaultBackground) && bg.A == 0xFF ? bg.Packed : 0u;
             uint spanFg = fg.Packed;
             int spanWeight = bold ? 700 : 400;
             TextFontStyle spanFontStyle = italic ? TextFontStyle.Italic : TextFontStyle.Normal;
+
+            // 宽字符（如 CJK）、非 ASCII 回退字形与组合序列的实际步进通常不等于 width * CellWidth：
+            // 切出独立按列锚定段，使后续 ASCII 字符立刻回到精确列边界，彻底消除混合文本行尾光标偏移。
+            bool anchorSeparately = isPrintableGlyph && (width > 1 || cell.Rune > 0x7E || cell.Combining is not null);
+            if (anchorSeparately)
+            {
+                if (hasOpenSpan)
+                {
+                    FlushTextSpan(openFg, openBg, openWeight, openFontStyle, openDecorations);
+                    hasOpenSpan = false;
+                }
+                FlushRowTextSegment(segStartCol, col, segHasContent);
+
+                _spanTextScratch.Clear();
+                AppendCellText(_spanTextScratch, cell);
+                string glyphText = _spanTextScratch.ToString();
+                _spanTextScratch.Clear();
+                _rowTextSegments.Add(new RowTextSegment(
+                    col,
+                    width,
+                    glyphText,
+                    [
+                        new TextSpanRun(
+                            Text: glyphText,
+                            ColorRgba: spanFg,
+                            FontSize: (float)FontSize,
+                            FontWeight: spanWeight,
+                            FontStyle: spanFontStyle,
+                            FontFamily: _primaryFontFamily,
+                            BackgroundRgba: spanBg,
+                            Decorations: decorations,
+                            DecorationColorRgba: decorations != TextDecorations.None ? spanFg : 0u),
+                    ]));
+
+                segStartCol = col + width;
+                segHasContent = false;
+                col += width;
+                continue;
+            }
+
+            if (isPrintableGlyph || decorations != TextDecorations.None)
+            {
+                segHasContent = true;
+            }
 
             if (hasOpenSpan
                 && (openFg != spanFg || openBg != spanBg || openWeight != spanWeight || openFontStyle != spanFontStyle || openDecorations != decorations))
@@ -820,40 +878,29 @@ public sealed partial class VelaTerminalControl
         {
             FlushTextSpan(openFg, openBg, openWeight, openFontStyle, openDecorations);
         }
+        FlushRowTextSegment(segStartCol, cols, segHasContent);
 
         // ---- 落地背景矩形节点 ----
         slot.SyncBackgroundRects(arena, _rowBgRuns, rowSnapped, contentY, this);
         BackgroundRectCountForTest += _rowBgRuns.Count;
 
-        // ---- 落地文本节点（仅当本行确有文本或下划线/删除线时发出 DrawText）----
-        if (hasAnyTextOrDecoration)
+        // ---- 落地文本节点（纯 ASCII 仍为单节点合批；含宽字符/非 ASCII 时按格锚定）----
+        if (_rowTextSegments.Count > 0)
         {
-            TrimTrailingPlainSpaces(_rowTextSpans);
-        }
-
-        if (hasAnyTextOrDecoration && _rowTextSpans.Count > 0)
-        {
-            _plainRowTextScratch.Clear();
-            for (int i = 0; i < _rowTextSpans.Count; i++)
-            {
-                _plainRowTextScratch.Append(_rowTextSpans[i].Text);
-            }
-            string plainText = _plainRowTextScratch.ToString();
             float lineHeightRatio = FontSize > 0 ? (float)(CellHeightForTest / FontSize) : 1.4f;
-            var paragraphStyle = new TextParagraphStyle
-            {
-                FontFamily = _primaryFontFamily,
-                FontFallbackChain = _fontFallbackChain,
-                FontWeight = 400,
-                FontStyle = TextFontStyle.Normal,
-                LineHeight = lineHeightRatio,
-                MaxLines = 1,
-                Alignment = TextAlignment.Left,
-                BaselineAlignment = TextBaselineAlignment.Middle,
-                Spans = _rowTextSpans.ToArray(),
-            }.CreateImmutableSnapshot();
-
-            slot.SyncText(arena, pipeline, plainText, (float)FontSize, palette.DefaultForeground.Packed, paragraphStyle, contentWidth, rowHeight);
+            slot.SyncTextSegments(
+                arena,
+                pipeline,
+                _rowTextSegments,
+                (float)FontSize,
+                palette.DefaultForeground.Packed,
+                _primaryFontFamily,
+                _fontFallbackChain,
+                lineHeightRatio,
+                rowSnapped,
+                contentWidth,
+                rowHeight,
+                this);
         }
         else
         {
@@ -869,6 +916,31 @@ public sealed partial class VelaTerminalControl
         {
             slot.ClearVectorPath(arena);
         }
+    }
+
+    private void FlushRowTextSegment(int startCol, int endCol, bool hasContent)
+    {
+        if (!hasContent || _rowTextSpans.Count == 0)
+        {
+            _rowTextSpans.Clear();
+            return;
+        }
+        TrimTrailingPlainSpaces(_rowTextSpans);
+        if (_rowTextSpans.Count == 0)
+        {
+            return;
+        }
+        _plainRowTextScratch.Clear();
+        for (int i = 0; i < _rowTextSpans.Count; i++)
+        {
+            _plainRowTextScratch.Append(_rowTextSpans[i].Text);
+        }
+        _rowTextSegments.Add(new RowTextSegment(
+            startCol,
+            Math.Max(1, endCol - startCol),
+            _plainRowTextScratch.ToString(),
+            _rowTextSpans.ToArray()));
+        _rowTextSpans.Clear();
     }
 
     private void FlushTextSpan(uint fg, uint bg, int weight, TextFontStyle fontStyle, TextDecorations decorations)
@@ -1738,15 +1810,16 @@ public sealed partial class VelaTerminalControl
     {
         private NodeId _rowNode = NodeId.None;
         private NodeId _bgHostNode = NodeId.None;
-        private NodeId _textNode = NodeId.None;
         private NodeId _pathNode = NodeId.None;
+        private string _name = string.Empty;
         private readonly List<NodeId> _bgNodes = [];
         private readonly List<LayoutRect> _bgRects = [];
         private readonly List<uint> _bgColors = [];
+        private readonly List<NodeId> _textNodes = [];
+        private readonly List<LayoutRect> _textRects = [];
+        private readonly List<float> _textFontSizes = [];
+        private readonly List<uint> _textColors = [];
         private LayoutRect _lastRowRect;
-        private LayoutRect _lastTextRect;
-        private float _lastTextFontSize;
-        private uint _lastTextColor;
         private LayoutRect _lastPathRect;
         private bool _hidden;
 
@@ -1756,12 +1829,13 @@ public sealed partial class VelaTerminalControl
             {
                 return;
             }
+            _name = name;
             _rowNode = arena.CreateNode(ElementTag.Div, name);
             arena.SetBoundaries(_rowNode, NodeBoundaryFlags.IgnoreHitTest);
             LayoutStyleTable.Edit(arena, _rowNode).Position = PositionType.Absolute;
             arena.AppendChild(parent, _rowNode);
 
-            // 顺序决定绘制层序：背景矩形（底层） -> 文本 -> 制表符矢量路径。
+            // 顺序决定绘制层序：背景矩形（底层） -> 文本段 -> 制表符矢量路径。
             _bgHostNode = arena.CreateNode(ElementTag.Div, name + "_Bg");
             arena.SetBoundaries(_bgHostNode, NodeBoundaryFlags.IgnoreHitTest);
             ref ExtendedLayoutStyle bgExt = ref LayoutStyleTable.Edit(arena, _bgHostNode);
@@ -1769,10 +1843,18 @@ public sealed partial class VelaTerminalControl
             bgExt.SetInset(LayoutLength.Px(0f));
             arena.AppendChild(_rowNode, _bgHostNode);
 
-            _textNode = arena.CreateNode(ElementTag.Text, name + "_Text");
-            arena.SetBoundaries(_textNode, NodeBoundaryFlags.IgnoreHitTest);
-            LayoutStyleTable.Edit(arena, _textNode).Position = PositionType.Absolute;
-            arena.AppendChild(_rowNode, _textNode);
+            _textNodes.Clear();
+            _textRects.Clear();
+            _textFontSizes.Clear();
+            _textColors.Clear();
+            NodeId primaryText = arena.CreateNode(ElementTag.Text, name + "_Text");
+            arena.SetBoundaries(primaryText, NodeBoundaryFlags.IgnoreHitTest);
+            LayoutStyleTable.Edit(arena, primaryText).Position = PositionType.Absolute;
+            arena.AppendChild(_rowNode, primaryText);
+            _textNodes.Add(primaryText);
+            _textRects.Add(default);
+            _textFontSizes.Add(0f);
+            _textColors.Add(0u);
 
             _pathNode = arena.CreateNode(ElementTag.Path, name + "_Path");
             arena.SetBoundaries(_pathNode, NodeBoundaryFlags.IgnoreHitTest);
@@ -1780,9 +1862,6 @@ public sealed partial class VelaTerminalControl
             arena.AppendChild(_rowNode, _pathNode);
 
             _lastRowRect = default;
-            _lastTextRect = default;
-            _lastTextFontSize = 0f;
-            _lastTextColor = 0u;
             _lastPathRect = default;
             _hidden = false;
         }
@@ -1855,48 +1934,112 @@ public sealed partial class VelaTerminalControl
             }
         }
 
-        public void SyncText(
+        public void SyncTextSegments(
             NodeArena arena,
             RenderFramePipeline? pipeline,
-            string plainText,
+            List<RowTextSegment> segments,
             float fontSize,
             uint defaultFg,
-            TextParagraphStyle style,
-            float width,
-            float height)
+            string primaryFontFamily,
+            string[] fallbackChain,
+            float lineHeightRatio,
+            LayoutRect rowSnapped,
+            float contentWidth,
+            float height,
+            VelaTerminalControl owner)
         {
-            var rect = new LayoutRect(0f, 0f, width, height);
-            ref NodeVisualStyle vis = ref arena.GetVisualStyle(_textNode);
-            if (_lastTextRect != rect
-                || _lastTextFontSize != fontSize
-                || _lastTextColor != defaultFg
-                || vis.FontSize != fontSize
-                || vis.TextColorRgba != defaultFg)
+            float headroom = (float)(owner.CellWidthForTest * 2.0);
+            for (int i = 0; i < segments.Count; i++)
             {
-                _lastTextRect = rect;
-                _lastTextFontSize = fontSize;
-                _lastTextColor = defaultFg;
-                SetAbsoluteBoxStyle(arena, _textNode, rect, new StyleDeclaration
+                while (_textNodes.Count <= i)
                 {
-                    FontSize = fontSize,
-                    Color = ColorRgba.FromPacked(defaultFg),
-                });
+                    NodeId extra = arena.CreateNode(ElementTag.Text, $"{_name}_Text_{_textNodes.Count}");
+                    arena.SetBoundaries(extra, NodeBoundaryFlags.IgnoreHitTest);
+                    LayoutStyleTable.Edit(arena, extra).Position = PositionType.Absolute;
+                    arena.InsertBefore(_rowNode, extra, _pathNode);
+                    _textNodes.Add(extra);
+                    _textRects.Add(default);
+                    _textFontSizes.Add(0f);
+                    _textColors.Add(0u);
+                }
+
+                RowTextSegment seg = segments[i];
+                NodeId target = _textNodes[i];
+                float x = seg.StartCol == 0
+                    ? 0f
+                    : (float)(owner._pixels.SnapX(seg.StartCol * owner.CellWidthForTest) - rowSnapped.X);
+                float segWidth = segments.Count == 1 && seg.StartCol == 0
+                    ? MathF.Max(1f, contentWidth + headroom)
+                    : MathF.Max(1f, (float)(seg.ColSpan * owner.CellWidthForTest) + headroom);
+                var rect = new LayoutRect(x, 0f, segWidth, height);
+
+                ref NodeVisualStyle vis = ref arena.GetVisualStyle(target);
+                if (_textRects[i] != rect
+                    || _textFontSizes[i] != fontSize
+                    || _textColors[i] != defaultFg
+                    || vis.FontSize != fontSize
+                    || vis.TextColorRgba != defaultFg)
+                {
+                    _textRects[i] = rect;
+                    _textFontSizes[i] = fontSize;
+                    _textColors[i] = defaultFg;
+                    SetAbsoluteBoxStyle(arena, target, rect, new StyleDeclaration
+                    {
+                        FontSize = fontSize,
+                        Color = ColorRgba.FromPacked(defaultFg),
+                    });
+                }
+
+                var paragraphStyle = new TextParagraphStyle
+                {
+                    FontFamily = primaryFontFamily,
+                    FontFallbackChain = fallbackChain,
+                    FontWeight = 400,
+                    FontStyle = TextFontStyle.Normal,
+                    LineHeight = lineHeightRatio,
+                    MaxLines = 1,
+                    Alignment = TextAlignment.Left,
+                    BaselineAlignment = TextBaselineAlignment.Middle,
+                    Spans = seg.Spans,
+                }.CreateImmutableSnapshot();
+
+                arena.SetText(target, seg.PlainText);
+                pipeline?.SetNodeTextStyle(target, paragraphStyle);
+                arena.MarkDirty(target, DirtyFlags.Paint);
             }
-            arena.SetText(_textNode, plainText);
-            pipeline?.SetNodeTextStyle(_textNode, style);
-            arena.MarkDirty(_textNode, DirtyFlags.Paint);
+
+            for (int i = segments.Count; i < _textNodes.Count; i++)
+            {
+                ClearTextNode(arena, pipeline, i);
+            }
         }
 
         public void ClearText(NodeArena arena, RenderFramePipeline? pipeline)
         {
-            if (_textNode.IsNone || !arena.IsAlive(_textNode))
+            for (int i = 0; i < _textNodes.Count; i++)
+            {
+                ClearTextNode(arena, pipeline, i);
+            }
+        }
+
+        private void ClearTextNode(NodeArena arena, RenderFramePipeline? pipeline, int index)
+        {
+            NodeId node = _textNodes[index];
+            if (node.IsNone || !arena.IsAlive(node))
             {
                 return;
             }
-            if (arena.GetText(_textNode) is not null || pipeline?.GetNodeTextStyle(_textNode) is not null)
+            if (arena.GetText(node) is not null || pipeline?.GetNodeTextStyle(node) is not null)
             {
-                arena.SetText(_textNode, null);
-                pipeline?.SetNodeTextStyle(_textNode, null);
+                arena.SetText(node, null);
+                pipeline?.SetNodeTextStyle(node, null);
+            }
+            if (_textRects[index] != default)
+            {
+                _textRects[index] = default;
+                _textFontSizes[index] = 0f;
+                _textColors[index] = 0u;
+                SetAbsoluteNodeRect(arena, node, default);
             }
         }
 
@@ -1951,9 +2094,16 @@ public sealed partial class VelaTerminalControl
 
         public void ClearPipelineMetadata(RenderFramePipeline? pipeline)
         {
-            if (pipeline is not null && !_textNode.IsNone)
+            if (pipeline is null)
             {
-                pipeline.SetNodeTextStyle(_textNode, null);
+                return;
+            }
+            for (int i = 0; i < _textNodes.Count; i++)
+            {
+                if (!_textNodes[i].IsNone)
+                {
+                    pipeline.SetNodeTextStyle(_textNodes[i], null);
+                }
             }
         }
     }

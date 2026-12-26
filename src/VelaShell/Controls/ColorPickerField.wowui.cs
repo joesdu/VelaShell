@@ -7,6 +7,7 @@ using WowUI.ArcDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
 namespace VelaShell.Controls;
@@ -51,7 +52,7 @@ public partial class ColorPickerField
     private bool _hexInputFocused;
     private readonly List<(NodeId Node, ColorRgba Color)> _swatchButtons = [];
 
-    /// <summary>可选外部覆盖层管理器；未指定时在组件内部创建隔离 Portal。</summary>
+    /// <summary>可选外部覆盖层管理器；未指定或属于其他窗口 Arena 时在组件内部创建隔离 Portal。</summary>
     public PortalOverlayManager? OverlayManager
     {
         get => _overlayManager;
@@ -59,17 +60,34 @@ public partial class ColorPickerField
         {
             if (ReferenceEquals(_overlayManager, value)) return;
             _overlayManager = value;
-            if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
+            if (MountedArena is { } arena)
             {
-                CloseOverlayCore();
-                _activeOverlays = value;
-                if (!_ownedPortalRoot.IsNone && arena.IsAlive(_ownedPortalRoot))
+                PortalOverlayManager? resolved = ResolveOverlayManagerForArena(arena, value);
+                if (resolved is not null && !ReferenceEquals(_activeOverlays, resolved))
                 {
-                    arena.DestroySubtree(_ownedPortalRoot);
-                    _ownedPortalRoot = NodeId.None;
+                    CloseOverlayCore();
+                    _activeOverlays = resolved;
+                    if (!_ownedPortalRoot.IsNone && arena.IsAlive(_ownedPortalRoot))
+                    {
+                        arena.DestroySubtree(_ownedPortalRoot);
+                        _ownedPortalRoot = NodeId.None;
+                    }
                 }
             }
         }
+    }
+
+    private static PortalOverlayManager? ResolveOverlayManagerForArena(NodeArena arena, PortalOverlayManager? candidate)
+    {
+        if (candidate is not null && ReferenceEquals(candidate.Arena, arena))
+        {
+            return candidate;
+        }
+        if (VelaUiHost.TryGetContext(arena)?.Overlays is { } windowOverlays && ReferenceEquals(windowOverlays.Arena, arena))
+        {
+            return windowOverlays;
+        }
+        return null;
     }
 
     /// <summary>可选显式视口矩形，用于浮层自动翻转 / 防出界定位。</summary>
@@ -118,9 +136,9 @@ public partial class ColorPickerField
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         NodeArena arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (ResolveOverlayManagerForArena(arena, _overlayManager) is { } externalOverlays)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = externalOverlays;
         }
         else
         {
@@ -197,7 +215,9 @@ public partial class ColorPickerField
         if (_openEntry is { IsOpen: true }
             || MountedArena is not { } arena
             || _activeOverlays is null
-            || _triggerNode.IsNone)
+            || !ReferenceEquals(_activeOverlays.Arena, arena)
+            || _triggerNode.IsNone
+            || !arena.IsAlive(_triggerNode))
         {
             return;
         }
@@ -267,7 +287,8 @@ public partial class ColorPickerField
 
         d.Add(new ActionDisposable(ClearPopoverRefs));
 
-        // 1) 饱和度 / 明度面板
+        // 1) 饱和度 / 明度面板（必须绑定当前窗口自身的 RenderFramePipeline，禁止跨窗口写主窗口 Pipeline）
+        RenderFramePipeline? activePipeline = NodeImageBinding.TryGetPipeline(arena);
         var pad = new ColorSpectrumPad
         {
             Width = ColorSpectrumPad.DefaultWidth,
@@ -275,7 +296,7 @@ public partial class ColorPickerField
             Hue = _hsv.Hue,
             Saturation = _hsv.Saturation,
             Value = _hsv.Value,
-            Pipeline = VelaUiHost.MainPipeline,
+            Pipeline = activePipeline,
         };
         c.MountChild(pad, card, ref d);
         _pad = pad;
@@ -286,7 +307,7 @@ public partial class ColorPickerField
             Width = HueStrip.DefaultWidth,
             Height = HueStrip.DefaultHeight,
             Hue = _hsv.Hue,
-            Pipeline = VelaUiHost.MainPipeline,
+            Pipeline = activePipeline,
         };
         c.MountChild(hueBar, card, ref d);
         _hueBar = hueBar;

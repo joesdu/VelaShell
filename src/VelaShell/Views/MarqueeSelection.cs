@@ -173,7 +173,7 @@ internal sealed class MarqueeSelection : IDisposable
         && (_arena.GetState(_listNode) & ElementStateFlags.Active) != 0;
 
     private bool HasLivePress => IsListPressed && _arena.IsAlive(_pressTarget)
-        && _arena.HasPointerCapture(_listNode, _pointerId);
+        && (!_active || _arena.HasPointerCapture(_listNode, _pointerId));
 
     private void OnPointerDown(RoutedEvent e)
     {
@@ -191,7 +191,9 @@ internal sealed class MarqueeSelection : IDisposable
         _originScrollY = _scrollOffsetY();
         _lastPointerX = _originX;
         _lastPointerY = _originY;
-        _arena.SetPointerCapture(_listNode, _pointerId);
+        // 延迟到越过拖动阈值后再 SetPointerCapture(_listNode)：
+        // Win32 WM_LBUTTONDBLCLK 会连续触发 PointerDown -> PointerDoubleClick，
+        // 提前在父容器捕获指针会导致 WowUI.Core 把 DoubleClick 重定向到 _listNode 而吞掉行双击（见 joesdu/wow-ui#26）。
     }
 
     private void OnPointerMove(RoutedEvent e)
@@ -214,7 +216,13 @@ internal sealed class MarqueeSelection : IDisposable
             {
                 return;
             }
+            if (!_arena.GetPointerCapture(_pointerId).IsNone)
+            {
+                End();
+                return;
+            }
             _active = true;
+            _arena.SetPointerCapture(_listNode, _pointerId);
         }
         _lastPointerX = curX;
         _lastPointerY = curY;

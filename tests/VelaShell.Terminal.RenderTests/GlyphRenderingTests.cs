@@ -250,6 +250,23 @@ public class GlyphRenderingTests
             "失焦 block 光标内部应为空心，不应绘制实心填充矩形。");
     }
 
+    [TestMethod]
+    public void MixedCjkAndAscii_AnchorsSubsequentAsciiToExactCellColumns()
+    {
+        using RenderTestHost host = ShowTerminal("root@观星云:/root/国产# echo hello-world-long-command", width: 960f);
+        IReadOnlyList<RecordedDrawCommand> cmds = host.RenderFrame();
+        List<RecordedDrawCommand> textCmds = [.. cmds.Where(c => c.Kind == DisplayListCommandKind.DrawText)];
+
+        // root@(0..4) + 观(5..6) + 星(7..8) + 云(9..10) + :/root/(11..17) + 国(18..19) + 产(20..21) + # echo...(22..52)
+        RecordedDrawCommand middleAscii = textCmds.Single(c => c.Text == ":/root/");
+        RecordedDrawCommand tailAscii = textCmds.Single(c => c.Text == "# echo hello-world-long-command");
+        float originX = (float)(host.Control.ContentPadding + host.Control.GutterForTest.TotalWidth);
+
+        Assert.AreEqual(originX + host.Control.CellRectForTest(11, 0).X, middleAscii.WorldRect.X, 0.51f, "宽字符后的 ASCII 必须重锚定到第 11 列。");
+        Assert.AreEqual(originX + host.Control.CellRectForTest(22, 0).X, tailAscii.WorldRect.X, 0.51f, "第二段中文后的命令行必须重锚定到第 22 列。");
+        Assert.AreEqual(53, host.Control.CursorCol);
+    }
+
     private static (float MinY, float MaxY) PathWorldYBounds(RecordedDrawCommand cmd)
     {
         VectorPathLayer layer = cmd.VectorPath;
