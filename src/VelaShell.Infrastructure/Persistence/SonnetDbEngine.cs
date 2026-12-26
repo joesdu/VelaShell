@@ -77,6 +77,7 @@ public sealed class SonnetDbEngine : IDisposable
     private const string SegmentTempFilePattern = "*.SDBSEG.tmp";
 
     private readonly Tsdb _db;
+    private readonly bool _fsync;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, DocumentCollectionStore> _stores = new(StringComparer.Ordinal);
     private bool _disposed;
@@ -94,10 +95,22 @@ public sealed class SonnetDbEngine : IDisposable
         }
         Directory.CreateDirectory(rootDirectory);
         RootDirectory = rootDirectory;
+        _fsync = Environment.GetEnvironmentVariable(NoFsyncEnvironmentVariable) != "1";
+        TsdbOptions options = CreateOptions(rootDirectory, _fsync);
         // 快照要在开库**之前**取,删除要在开库**之后**做 —— 见 SweepOrphanSegmentTempFiles。
         SegmentTempFile[] orphans = SnapshotSegmentTempFiles(rootDirectory);
-        _db = Tsdb.Open(CreateOptions(rootDirectory,
-            fsync: Environment.GetEnvironmentVariable(NoFsyncEnvironmentVariable) != "1"));
+        try
+        {
+            _db = Tsdb.Open(options);
+        }
+        catch (InvalidDataException ex) when (
+            SonnetDbSegmentReplacementRepair.TryCollapseForOpenRecovery(rootDirectory, _fsync))
+        {
+            Log.LogWarning(
+                "Collapsed a multi-hop SonnetDB segment replacement chain after open failed ({Error}); retrying open.",
+                ex.Message);
+            _db = Tsdb.Open(options);
+        }
         SweepOrphanSegmentTempFiles(orphans);
         EnsureSchema();
     }
@@ -153,6 +166,7 @@ public sealed class SonnetDbEngine : IDisposable
             }
             _stores.Clear();
             _db.Dispose();
+            _ = SonnetDbSegmentReplacementRepair.TryCollapseForOpenRecovery(RootDirectory, _fsync);
         }
         finally
         {
@@ -342,7 +356,7 @@ public sealed class SonnetDbEngine : IDisposable
         InLockAsync(() =>
         {
             ThrowIfDisposed();
-            return _db.DropMeasurement(name);
+            return DropMeasurementLocked(name);
         }, cancellationToken);
 
     /// <summary>执行时序 SQL 查询(SELECT)。</summary>
@@ -392,9 +406,21 @@ public sealed class SonnetDbEngine : IDisposable
         InLockAsync(() =>
         {
             ThrowIfDisposed();
-            _db.DropMeasurement(measurement);
+            _ = DropMeasurementLocked(measurement);
             CreateMeasurementIfMissing(measurement);
         }, cancellationToken);
+
+    private bool DropMeasurementLocked(string name)
+    {
+        SonnetDbSegmentReplacementRepair.Snapshot before =
+            SonnetDbSegmentReplacementRepair.CaptureSnapshot(RootDirectory);
+        bool dropped = _db.DropMeasurement(name);
+        if (dropped)
+        {
+            _ = SonnetDbSegmentReplacementRepair.TryCollapseAfterMutation(RootDirectory, before, _fsync);
+        }
+        return dropped;
+    }
 
     /// <summary>一个段临时文件的身份(路径 + 大小 + 修改时间),用来判定开库前后它有没有被动过。</summary>
     private readonly record struct SegmentTempFile(string Path, long Length, DateTime WrittenUtc);
