@@ -139,7 +139,8 @@ public partial class TraceRouteWindow
         get
         {
             _ = _vmRevision.Value;
-            return _viewModel?.SessionLabel ?? LocalizedStrings.Instance["Trace_Title"];
+            string? label = _viewModel?.SessionLabel;
+            return string.IsNullOrWhiteSpace(label) ? LocalizedStrings.Instance["Trace_Title"] : label;
         }
     }
 

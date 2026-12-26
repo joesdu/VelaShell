@@ -9,6 +9,23 @@ public sealed partial class ProviderProxyNotice
 {
     internal sealed record IndexedPart(string Key, string Text, string? Url);
 
+    internal IReadOnlyList<IndexedPart> LinkItems
+    {
+        get
+        {
+            IReadOnlyList<ProviderProxyLinkPart> parsed = ProviderProxyLinks.ParseParts(NoticeText ?? "");
+            var links = new List<IndexedPart>(2);
+            for (int i = 0; i < parsed.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(parsed[i].Url))
+                {
+                    links.Add(new IndexedPart($"l{i}", parsed[i].Text, parsed[i].Url));
+                }
+            }
+            return links;
+        }
+    }
+
     internal IReadOnlyList<IndexedPart> Parts
     {
         get

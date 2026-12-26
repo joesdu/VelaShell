@@ -47,13 +47,13 @@
                     <path ref={_graphCanvasNode} class="ai-team-graph-canvas" style:width={GraphCanvasWidthPx} style:height={GraphCanvasHeightPx} />
                     @if (_labels.Value) {
                       @for (var edge in Links; key: edge.Edge.Key) {
-                        <button class="ai-team-link" tabindex="0" style:left={edge.X} style:top={edge.Y} onClick={() => OpenPair(edge.Edge.From, edge.Edge.To)}>
+                        <button class="ai-team-link" tabindex="0" style:translateX={edge.X} style:translateY={edge.Y} onClick={() => OpenPair(edge.Edge.From, edge.Edge.To)}>
                           <text class="ai-team-sub">{edge.Label}</text>
                         </button>
                       }
                     }
                     @for (var point in Points; key: point.Id) {
-                      <button class="ai-team-node" tabindex="0" style:left={point.X} style:top={point.Y} onClick={() => SelectMember(point.Id)}>
+                      <button class="ai-team-node" tabindex="0" style:translateX={point.X} style:translateY={point.Y} onClick={() => SelectMember(point.Id)}>
                         <text class="ai-team-strong">{point.Label}</text>
                       </button>
                     }
@@ -128,9 +128,9 @@
                       <text class="ai-team-sub">{task.Owner}</text>
                     </div>
                     <div class="ai-team-track">
-                      <div class="ai-team-bar" style:flexGrow={task.Before} />
-                      <div class="ai-team-bar" style:flexGrow={task.Length} style:background={task.Color} />
-                      <div class="ai-team-bar" style:flexGrow={task.After} />
+                      <div class="ai-team-bar" style:width={task.BeforeWidth} />
+                      <div class="ai-team-bar" style:width={task.LengthWidth} style:background={task.Color} />
+                      <div class="ai-team-bar" style:width={task.AfterWidth} />
                     </div>
                     <text class="ai-team-sub">{task.Timing}</text>
                     @if (task.Note.Length > 0) {
@@ -368,17 +368,21 @@
 .ai-team-graph-canvas { position: absolute; left: 0px; top: 0px; background: {token.SurfaceMuted}; }
 .ai-team-node, .ai-team-link {
   position: absolute;
+  left: 0px;
+  top: 0px;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 76px;
   height: 22px;
   background: {token.SurfaceRaised};
+  border-width: 1px;
+  border-color: {token.Border};
   border-radius: {token.RadiusControl};
   cursor: pointer;
   overflow: hidden;
 }
-.ai-team-link { width: 98px; height: 18px; }
+.ai-team-link { width: 98px; height: 18px; border-width: 0px; }
 .ai-team-rail { display: flex; flex-direction: column; max-height: 360px; overflow-y: auto; }
 .ai-team-stack, .ai-team-item {
   display: flex;
@@ -401,7 +405,7 @@
 .ai-team-error { color: {token.Danger}; font-size: {token.TypeSM}; white-space: normal; }
 .ai-team-dot { width: 7px; height: 7px; border-radius: 4px; flex-shrink: 0; }
 .ai-team-track { flex-wrap: nowrap; gap: 0px; background: {token.BorderSubtle}; height: 6px; }
-.ai-team-bar { height: 6px; flex-basis: 0px; }
+.ai-team-bar { height: 6px; min-width: 0px; flex-shrink: 1; }
 .ai-team-scrim, .ai-team-drawer { position: absolute; top: 0px; right: 0px; bottom: 0px; }
 .ai-team-scrim { left: 0px; background: {token.Background}; opacity: 0.55; cursor: pointer; }
 .ai-team-drawer {

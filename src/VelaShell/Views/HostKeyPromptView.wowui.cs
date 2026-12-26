@@ -40,8 +40,28 @@ public partial class HostKeyPromptView
     private string AdviceText { get { _ = _vmRevision.Value; return ViewModel?.AdviceText ?? string.Empty; } }
     private string KeyTypeText { get { _ = _vmRevision.Value; return ViewModel?.KeyType ?? string.Empty; } }
     private string FingerprintText { get { _ = _vmRevision.Value; return ViewModel?.Fingerprint ?? string.Empty; } }
+    internal readonly record struct RandomArtLine(int Index, string Text);
+
     private bool HasRandomArt { get { _ = _vmRevision.Value; return ViewModel?.HasRandomArt == true; } }
-    private string RandomArtText { get { _ = _vmRevision.Value; return ViewModel?.RandomArt ?? string.Empty; } }
+    private IReadOnlyList<RandomArtLine> RandomArtLines
+    {
+        get
+        {
+            _ = _vmRevision.Value;
+            string raw = ViewModel?.RandomArt ?? string.Empty;
+            if (raw.Length == 0)
+            {
+                return [];
+            }
+            string[] lines = raw.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+            var result = new RandomArtLine[lines.Length];
+            for (int i = 0; i < lines.Length; i++)
+            {
+                result[i] = new RandomArtLine(i, lines[i]);
+            }
+            return result;
+        }
+    }
     private bool HasKnownFingerprint { get { _ = _vmRevision.Value; return ViewModel?.HasKnownFingerprint == true; } }
     private string KnownFingerprintText { get { _ = _vmRevision.Value; return ViewModel?.KnownFingerprint ?? string.Empty; } }
     private bool HasCertificateAuthority { get { _ = _vmRevision.Value; return ViewModel?.HasCertificateAuthority == true; } }

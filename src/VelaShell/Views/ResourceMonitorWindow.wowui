@@ -740,9 +740,9 @@
                       <text class="vela-mon-card-title">{MemCompositionLabel}</text>
                     </div>
                     <div class="vela-mon-comp-bar">
-                      <div class="vela-mon-comp-seg" style:flexGrow={MemoryUsedWeight} style:background={ShellYellowColor} />
-                      <div class="vela-mon-comp-seg" style:flexGrow={MemoryCacheWeight} style:background={ShellSubtleColor} />
-                      <div class="vela-mon-comp-seg-free" style:flexGrow={MemoryFreeWeight} style:background={GaugeTrackColor} />
+                      <div class="vela-mon-comp-seg" style:width={MemoryUsedWidth} style:background={ShellYellowColor} />
+                      <div class="vela-mon-comp-seg" style:width={MemoryCacheWidth} style:background={ShellSubtleColor} />
+                      <div class="vela-mon-comp-seg-free" style:width={MemoryFreeWidth} style:background={GaugeTrackColor} />
                     </div>
                     <div class="vela-mon-comp-legend">
                       <div class="vela-mon-heat-item">
@@ -1765,11 +1765,15 @@
 }
 
 .vela-mon-comp-seg {
+  min-width: 0px;
+  flex-shrink: 1;
   border-radius: {token.RadiusSM};
   opacity: 0.8;
 }
 
 .vela-mon-comp-seg-free {
+  min-width: 0px;
+  flex-shrink: 1;
   border-radius: {token.RadiusSM};
 }
 

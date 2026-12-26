@@ -56,7 +56,11 @@
             @if (HasRandomArt) {
               <div class="vela-hk-row">
                 <text class="vela-hk-label">{Loc("HostKeyRandomArt")}</text>
-                <text class="vela-hk-art">{RandomArtText}</text>
+                <div class="vela-hk-art-box">
+                  @for (var line in RandomArtLines; key: line.Index) {
+                    <text class="vela-hk-art-line">{line.Text}</text>
+                  }
+                </div>
               </div>
             }
             @if (HasKnownFingerprint) {
@@ -289,14 +293,20 @@
   white-space: normal;
 }
 
-.vela-hk-art {
+.vela-hk-art-box {
+  display: flex;
+  flex-direction: column;
   flex-grow: 1;
   min-width: 0px;
+  gap: 0px;
+}
+
+.vela-hk-art-line {
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: {token.TypeXS};
   line-height: 1.25;
   color: {token.Accent};
-  white-space: pre-wrap;
+  white-space: pre;
 }
 
 .vela-hk-ca-col {

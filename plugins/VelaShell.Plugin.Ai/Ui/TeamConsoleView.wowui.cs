@@ -26,7 +26,7 @@ public sealed partial class TeamConsoleView
 {
     private sealed record MemberRow(string Id, string Name, string Role, string Model, string State, string Activity,
         TeamMemberUsage? Usage, string Context, string Total, IReadOnlyList<double> Rate);
-    private sealed record TaskRow(string Id, string Title, string Label, string Owner, string Note, string Timing, float Before, float Length, float After, ColorRgba Color);
+    private sealed record TaskRow(string Id, string Title, string Label, string Owner, string Note, string Timing, CssLength BeforeWidth, CssLength LengthWidth, CssLength AfterWidth, ColorRgba Color);
     private sealed record ModelRow(string Key, string Name, string Detail, float Tokens);
 
     internal const double WideBreakpoint = 1150;
@@ -41,6 +41,7 @@ public sealed partial class TeamConsoleView
     private bool _disposed;
     private NodeId _graphCanvasNode = NodeId.None;
     private IDisposable? _themeSub;
+    private ArcGlobalToken? _resolvedToken;
 
     internal string TeamId => _session.Team.TeamId;
     private TeamBoardSnapshot Team { get { _ = _revision.Value; return _session.Team; } }
@@ -239,14 +240,19 @@ public sealed partial class TeamConsoleView
             {
                 float offset = Math.Clamp((float)(t.StartOffset ?? TimeSpan.Zero).TotalSeconds, 0, span);
                 float length = Math.Clamp((float)t.Elapsed.TotalSeconds, 0, span - offset);
-                rows.Add(new(t.Id, t.Title, TaskLabel(t), t.Assignee, TaskNote(t), Timing(t), offset, length, span - offset - length, MemberColor(t.Assignee)));
+                float safeSpan = MathF.Max(0.001f, span);
+                float beforePct = offset * 100f / safeSpan;
+                float lengthPct = length * 100f / safeSpan;
+                float afterPct = MathF.Max(0f, 100f - beforePct - lengthPct);
+                rows.Add(new(t.Id, t.Title, TaskLabel(t), t.Assignee, TaskNote(t), Timing(t),
+                    CssLength.Percent(beforePct), CssLength.Percent(lengthPct), CssLength.Percent(afterPct), MemberColor(t.Assignee)));
             }
             return rows;
         }
     }
     private ColorRgba MemberColor(string name)
     {
-        ArcGlobalToken token = CurrentArcToken;
+        ArcGlobalToken token = _resolvedToken ?? CurrentArcToken;
         return (Team.Members.FirstOrDefault(m => m.Name == name)?.Color % 5) switch
         {
             0 => token.Info, 1 => token.Success, 2 => token.Warning, 3 => token.AccentStrong, _ => token.Accent
@@ -308,7 +314,7 @@ public sealed partial class TeamConsoleView
         }
     });
 
-    private void SyncTopologyVector(NodeArena arena)
+    private void SyncTopologyVector(NodeArena arena, ArcGlobalToken? explicitToken = null)
     {
         if (_graphCanvasNode.IsNone || !arena.IsAlive(_graphCanvasNode)) return;
         Dictionary<string, UiPoint> positions = TeamConsoleModel.Layout(Team, out double layoutW, out double layoutH);
@@ -322,7 +328,7 @@ public sealed partial class TeamConsoleView
         float ox = (w - ((float)layoutW * scale)) * 0.5f;
         float oy = (h - ((float)layoutH * scale)) * 0.5f;
 
-        ArcGlobalToken token = CurrentArcToken;
+        ArcGlobalToken token = explicitToken ?? _resolvedToken ?? CurrentArcToken;
         var layers = new List<VectorPathLayer>(edges.Count + positions.Count);
 
         foreach (TeamEdge edge in edges)
@@ -335,7 +341,7 @@ public sealed partial class TeamConsoleView
                 ox + ((float)g.Control.X * scale), oy + ((float)g.Control.Y * scale),
                 ox + ((float)g.End.X * scale), oy + ((float)g.End.Y * scale));
             ColorRgba stroke = edge.Kind == "review" ? token.Warning : edge.Kind == "handoff" ? token.Accent : token.BorderStrong;
-            layers.Add(new VectorPathLayer(pb.Build(), w, h, FillRgba: 0u, StrokeRgba: stroke.Packed, StrokeWidth: 1.5f));
+            layers.Add(new VectorPathLayer(pb.Build(), w, h, FillRgba: 0u, UseCurrentColorForFill: false, StrokeRgba: stroke.Packed, StrokeWidth: 1.5f));
         }
 
         foreach ((string name, UiPoint p) in positions)
@@ -347,7 +353,7 @@ public sealed partial class TeamConsoleView
             AppendCircle(nb, cx, cy, r);
             ColorRgba fill = token.SurfaceRaised;
             ColorRgba stroke = MemberColor(name);
-            layers.Add(new VectorPathLayer(nb.Build(), w, h, FillRgba: fill.Packed, StrokeRgba: token.BorderStrong.Packed, StrokeWidth: 1.5f));
+            layers.Add(new VectorPathLayer(nb.Build(), w, h, FillRgba: fill.Packed, UseCurrentColorForFill: false, StrokeRgba: stroke.Packed, StrokeWidth: 1.8f));
             double share = ContextFraction(Members.Find(m => m.Id == name)?.Usage);
             if (share <= 0) continue;
             var ring = new VectorPathBuilder(50);
@@ -357,7 +363,7 @@ public sealed partial class TeamConsoleView
                 double angle = 2 * Math.PI * share * i / 48;
                 ring.LineTo(cx + (float)Math.Sin(angle) * r, cy - (float)Math.Cos(angle) * r);
             }
-            layers.Add(new VectorPathLayer(ring.Build(), w, h, FillRgba: 0u, StrokeRgba: stroke.Packed, StrokeWidth: 3f));
+            layers.Add(new VectorPathLayer(ring.Build(), w, h, FillRgba: 0u, UseCurrentColorForFill: false, StrokeRgba: stroke.Packed, StrokeWidth: 3f));
         }
 
         VectorPathTable.For(arena).Set(arena, _graphCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
@@ -426,8 +432,9 @@ public sealed partial class TeamConsoleView
         ArcConfigProvider? config)
     {
         ArcGlobalToken token = ResolveArcToken(in theme, config, out uint patchHash);
+        _resolvedToken = token;
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
-        SyncTopologyVector(arena);
+        SyncTopologyVector(arena, token);
     }
 }
 

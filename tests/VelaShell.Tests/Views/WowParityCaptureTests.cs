@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using VelaShell.Controls.Themes;
 using VelaShell.Core.Data;
+using VelaShell.Core.Import;
 using VelaShell.Core.Localization;
 using VelaShell.Core.Models;
 using VelaShell.Core.Services;
 using VelaShell.Localization;
+using VelaShell.Presentation.ViewModels;
 using VelaShell.Services;
 using VelaShell.Terminal.Rendering;
 using VelaShell.Tests.TestSupport;
@@ -463,6 +465,256 @@ public sealed class WowParityCaptureTests
                 Pump();
                 tipHost.ShowAll();
                 Save("10-tooltip-0113");
+            });
+        }
+        finally
+        {
+            VelaUiHost.SetTestOverrides(null, null);
+            VelaUiHost.Detach();
+            VelaUiHost.Attach(oldServices, null, null, oldArc, oldTheme);
+            SynchronizationContext.SetSynchronizationContext(context);
+            CultureInfo.CurrentCulture = previous;
+            CultureInfo.CurrentUICulture = previousUi;
+            LocalizedStrings.Instance.Attach(new LocalizationService());
+        }
+    }
+
+    [STATestMethod]
+    public void CaptureDialogsAndToolsNativeFrames()
+    {
+        string? directory = Environment.GetEnvironmentVariable("VELASHELL_PARITY_DIALOGS_DIR");
+        if (string.IsNullOrWhiteSpace(directory) || !OperatingSystem.IsWindows() || !Environment.UserInteractive)
+        {
+            Assert.Inconclusive("Set VELASHELL_PARITY_DIALOGS_DIR on an interactive Windows desktop with Vulkan.");
+            return;
+        }
+        Directory.CreateDirectory(directory);
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        CultureInfo previousUi = CultureInfo.CurrentUICulture;
+        SynchronizationContext? context = SynchronizationContext.Current;
+        var scheduler = new ReactiveScheduler();
+        using var scope = scheduler.EnterScope();
+        var builder = WowUIDesktopApplication.CreateSlimBuilder([]);
+        builder.Window.Title = "VelaShell Dialogs Parity";
+        builder.Window.Width = 960;
+        builder.Window.Height = 680;
+        builder.Window.ChromeMode = WindowChromeMode.Borderless;
+        builder.Window.Fonts = VelaEmbeddedFonts.CreateFontRegistryOptions();
+        builder.Window.EnableInputRouting = false;
+        builder.Window.FileDialogs = new InMemoryFileDialogService();
+        builder.Services.AddSingleton(scheduler);
+        builder.UseArcDesign(o => o.Theme = VelaThemeBridge.BuildArcTheme(UiThemeCatalog.DefaultDark).ArcConfig);
+        builder.Services.AddSingleton(sp => new VelaThemeState(UiThemeCatalog.DefaultDark,
+            customAccentHex: null, arcProvider: sp.GetRequiredService<ArcConfigProvider>(), scheduler: scheduler));
+        var oldServices = VelaUiHost.Services;
+        var oldArc = VelaUiHost.ArcConfig;
+        var oldTheme = VelaUiHost.ThemeState;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            var locService = new LocalizationService();
+            locService.SetLanguage("zh-Hans");
+            LocalizedStrings.Instance.Attach(locService);
+
+            using var app = builder.Build();
+            using var session = app.CreateSession();
+            var window = (Win32NativeWindow)session.Window;
+            var arc = app.Services.GetRequiredService<ArcConfigProvider>();
+            var state = app.Services.GetRequiredService<VelaThemeState>();
+            VelaUiHost.Attach(app.Services, app.Services.GetRequiredService<IWowUIDesktopServices>(), session, arc, state);
+            VelaUiHost.SetTestOverrides(new InMemoryClipboard(), builder.Window.FileDialogs);
+            window.Show();
+            if (window.ScaleFactor != 1f) Assert.IsTrue(window.SimulateDpiChange(96));
+
+            using var raster = new SkiaWasmRenderBackend(builder.Window.Fonts);
+            int curW = 960;
+            int curH = 680;
+            Assert.IsTrue(window.SetClientSize(curW, curH));
+            raster.OnSurfaceChanged(curW, curH, 1f);
+            state.ApplyTheme(UiThemeCatalog.DefaultDark);
+            session.ApplyTheme();
+
+            void Resize(int w, int h)
+            {
+                if (curW == w && curH == h) return;
+                curW = w;
+                curH = h;
+                Assert.IsTrue(window.SetClientSize(w, h));
+                raster.OnSurfaceChanged(w, h, 1f);
+            }
+
+            void Pump()
+            {
+                session.Window.PollEvents();
+                ((UiDispatcher)session.Dispatcher).DrainPending();
+                session.Scheduler.FlushFrame();
+                session.Arena.MarkDirty(session.Context.Root, DirtyFlags.Layout | DirtyFlags.Paint);
+                session.Pipeline.RequestFrame();
+                session.RenderFrame(16.0);
+            }
+
+            void Save(string name)
+            {
+                var gpu = (ImpellerRenderBackend)session.Backend;
+                for (int i = 0; i < 12; i++) Pump();
+                gpu.Flush();
+                var commands = new DisplayList();
+                gpu.RasterFrameExecuting += commands.CopyFrom;
+                try { Pump(); gpu.Flush(); }
+                finally { gpu.RasterFrameExecuting -= commands.CopyFrom; }
+                raster.SubmitFrame(commands, curW, curH, 1f);
+                Assert.IsTrue(raster.SaveSnapshotPng(Path.Combine(directory, $"{name}.png")));
+            }
+
+            void Capture(string name, int w, int h, ArcComponentBase view, Action? afterMount = null)
+            {
+                Resize(w, h);
+                view.Mount(session.Arena, session.Context.Root);
+                try
+                {
+                    ((IArcThemedComponent)view).ApplyTheme(session.Arena, arc);
+                    afterMount?.Invoke();
+                    Save(name);
+                }
+                finally
+                {
+                    view.Unmount(session.Arena);
+                    ((UiDispatcher)session.Dispatcher).DrainPending();
+                }
+            }
+
+            var sampleProfile = new SessionProfile { Id = Guid.NewGuid(), Name = "prod-web-01", Host = "10.0.12.34", Port = 22, Username = "ops" };
+            var repo = Substitute.For<ISessionRepository>();
+            repo.GetAllSessionsAsync().Returns([sampleProfile]);
+            repo.GetAllGroupsAsync().Returns([new ServerGroup { Id = Guid.NewGuid(), Name = "生产环境" }]);
+
+            // 1. AuthenticationDialogView
+            Capture("01-auth-dialog", 520, 430, new AuthenticationDialogView { ViewModel = new AuthenticationDialogViewModel("10.0.12.34", 22, "ops") });
+
+            // 2. HostKeyPromptView (Changed warning + RandomArt)
+            Capture("02-host-key-mismatch", 580, 560, new HostKeyPromptView
+            {
+                ViewModel = new HostKeyPromptViewModel(
+                    "prod-web-01.corp.internal", 22, "ssh-ed25519",
+                    "SHA256:9xKmP4qR8vL2nT6yW1zA3bC5dE7fG0hJ2kM4nP6qR8s",
+                    VelaShell.Core.Ssh.HostKeyVerification.Changed,
+                    knownFingerprint: "SHA256:oldFp1234567890abcdef1234567890abcdef123456",
+                    randomArt: "+--[ED25519 256]--+\n|   .o+*+..       |\n|   ..+o*o        |\n|    o.O.=        |\n|   . = X o       |\n|    . = S .      |\n|     o + E       |\n|    . + = .      |\n|     o * +       |\n|      oo*+       |\n+----[SHA256]-----+")
+            });
+
+            // 3. AgentSignPromptView
+            Capture("03-agent-sign-prompt", 520, 380, new AgentSignPromptView
+            {
+                ViewModel = new AgentSignPromptViewModel(new VelaShell.Core.Ssh.AgentSignRequest(
+                    Target: "bastion.corp.internal", KeyType: "ssh-ed25519",
+                    Fingerprint: "SHA256:9xKmP4qR8vL2nT6yW1zA3bC5dE7fG0hJ2kM4nP6qR8s",
+                    Comment: "ops@workstation", Timeout: TimeSpan.FromSeconds(30)))
+            });
+
+            // 4. MasterPasswordDialogView
+            var masterSvc = Substitute.For<IMasterPasswordService>();
+            masterSvc.GetStatus().Returns(new MasterKeyStatus { Protection = MasterKeyProtection.UserBoundFile });
+            Capture("04-master-password", 460, 340, new MasterPasswordDialogView { ViewModel = new MasterPasswordDialogViewModel(masterSvc, MasterPasswordDialogMode.Unlock) });
+
+            // 5. SharedCredentialEditorView
+            Capture("05-shared-credential", 580, 560, new SharedCredentialEditorView { ViewModel = new SharedCredentialEditorViewModel(null, [sampleProfile]) });
+
+            // 6. CommandPaletteView
+            var paletteVm = new CommandPaletteViewModel(() =>
+            [
+                new CommandPaletteItem("会话", "prod-web-01", static () => { }, hint: "ops@10.0.12.34:22", tag: "SSH", isSession: true),
+                new CommandPaletteItem("会话", "db-master-01", static () => { }, hint: "postgres@10.0.12.50:22", tag: "SSH", isSession: true),
+                new CommandPaletteItem("命令", "打开系统资源监控", static () => { }, hint: "Ctrl+Shift+M", tag: "工具"),
+                new CommandPaletteItem("命令", "目录同步 (Directory Sync)", static () => { }, hint: "SFTP", tag: "工具"),
+                new CommandPaletteItem("命令", "切换主题 / 外观设置", static () => { }, hint: "Ctrl+,", tag: "设置")
+            ]);
+            paletteVm.Open();
+            Capture("06-command-palette", 640, 460, new CommandPaletteView { ViewModel = paletteVm });
+
+            // 7. SessionBatchEditView
+            Capture("07-session-batch-edit", 640, 580, new SessionBatchEditView { ViewModel = new SessionBatchEditViewModel([sampleProfile], [sampleProfile], [], repo) });
+
+            // 8. SessionExportView
+            Capture("08-session-export", 560, 520, new SessionExportView
+            {
+                ViewModel = new SessionExportViewModel(Substitute.For<ISessionArchiveService>(), new SessionExportRequest([sampleProfile.Id], null, ExportAll: true))
+            });
+
+            // 9. SessionImportView
+            Capture("09-session-import", 720, 540, new SessionImportView { ViewModel = new SessionImportViewModel([]) });
+
+            // 10. PluginManagerWindow
+            string tempPluginDir = Path.Combine(Path.GetTempPath(), $"vela-parity-plug-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempPluginDir);
+            try
+            {
+                var plugMgr = new VelaShell.Infrastructure.Plugins.PluginManager(new VelaShell.Infrastructure.Plugins.PluginManagerOptions
+                {
+                    PluginRoots = [tempPluginDir],
+                    DataRootDirectory = tempPluginDir
+                });
+                Capture("10-plugin-manager", 980, 660, new PluginManagerWindow(new PluginManagerViewModel(plugMgr, gate: null)));
+            }
+            finally { try { Directory.Delete(tempPluginDir, true); } catch { } }
+
+            // 11. DirectorySyncWindow (验证 FileMask Tooltip 修复)
+            var sftp = Substitute.For<VelaShell.Core.Sftp.ISftpService>();
+            sftp.ListDirectoryAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+            var remotePane = new FileBrowserViewModel(sftp, Guid.NewGuid()) { TransferOptions = new TransferOptions() };
+            var syncVm = new DirectorySyncViewModel(sftp, Guid.NewGuid(), remotePane, new DirectorySyncSettings(), Path.GetTempPath(), "/srv/app", false, "prod-web-01");
+            Capture("11-directory-sync", 1040, 680, new DirectorySyncWindow(syncVm));
+
+            // 12. TunnelPanelView (验证限速输入框 Tooltip 修复与建隧道表单)
+            var tunnelVm = new TunnelPanelViewModel(Substitute.For<VelaShell.Presentation.Services.ITunnelWorkflowService>(), () => Task.FromResult<IReadOnlyList<SessionProfile>>([sampleProfile]));
+            Capture("12-tunnel-panel", 420, 720, new TunnelPanelView { ViewModel = tunnelVm });
+
+            // 13. AuditLogView
+            Capture("13-audit-log", 1020, 660, new AuditLogView(new AuditLogViewModel(Substitute.For<IAuditLogService>())));
+
+            // 14. TraceRouteWindow
+            Capture("14-traceroute", 960, 620, new TraceRouteWindow(new TraceRouteViewModel(Substitute.For<VelaShell.Core.Diagnostics.ITraceRouteService>())));
+
+            // 15. RemoteFileEditorView
+            string tempEditDir = Path.Combine(Path.GetTempPath(), $"vela-parity-edit-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempEditDir);
+            string tempConf = Path.Combine(tempEditDir, "nginx.conf");
+            File.WriteAllText(tempConf, "worker_processes auto;\nevents {\n    worker_connections 4096;\n}\nhttp {\n    include mime.types;\n    server {\n        listen 80;\n        server_name prod.example.com;\n        location / {\n            proxy_pass http://127.0.0.1:5000;\n        }\n    }\n}\n");
+            try
+            {
+                Capture("15-remote-editor", 960, 640, new RemoteFileEditorView("nginx.conf", "/etc/nginx/nginx.conf", tempConf, static () => Task.CompletedTask));
+            }
+            finally { try { Directory.Delete(tempEditDir, true); } catch { } }
+
+            // 16. ConnectionDiagnosticsView
+            Capture("16-diagnostics", 780, 580, new ConnectionDiagnosticsView
+            {
+                ViewModel = new ConnectionDiagnosticsViewModel(sampleProfile, Substitute.For<VelaShell.Presentation.Services.IConnectionDiagnosticsService>())
+            });
+
+            // 17. MessageDialog (Danger Confirm)
+            Capture("17-message-dialog", 480, 250, new MessageDialog
+            {
+                DialogTitle = "重置全部设置？",
+                Message = "这将把界面外观、终端、快捷键和传输设置全部恢复为默认值，已保存的连接档案不受影响。",
+                Kind = MessageDialogKind.Warning,
+                ConfirmText = "恢复默认",
+                CancelText = "取消",
+                Danger = true
+            });
+
+            // 18. PluginPermissionDialog
+            Capture("18-plugin-permission", 540, 360, new PluginPermissionDialog
+            {
+                DialogTitle = "插件权限确认",
+                Message = "VelaShell Copilot 请求在 prod-web-01 上执行以下命令：",
+                Preview = "systemctl daemon-reload && systemctl restart polardbx.service",
+                IconKey = "Icon.terminal"
+            });
+
+            // 19. SettingsTransferView
+            Capture("19-settings-transfer", 580, 540, new SettingsTransferView
+            {
+                ViewModel = new SettingsTransferViewModel(SettingsTransferMode.Export, SettingsCategories.All)
             });
         }
         finally

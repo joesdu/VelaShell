@@ -113,8 +113,8 @@
 
         @if (SuggestPopupOpen) {
           <div class="vela-tt-popup vela-tt-suggest-popup"
-               style:left={SuggestPopupX}
-               style:top={SuggestPopupY}>
+               style:translateX={SuggestPopupX}
+               style:translateY={SuggestPopupY}>
             <ArcScrollArea MaxHeightPx={240f}>
               <div class="vela-tt-popup-list">
                 @for (var item in SuggestionRows; key: item.Index) {
@@ -147,7 +147,7 @@
                onPointerUp={HandleScrollTrackPointerUp}
                onPointerCancel={HandleScrollTrackPointerUp}>
             <div class="vela-tt-scroll-thumb"
-                 style:top={ScrollThumbTopPx}
+                 style:translateY={ScrollThumbTopPx}
                  style:height={ScrollThumbHeightPx} />
           </div>
         }
@@ -433,6 +433,8 @@
 }
 
 .vela-tt-suggest-popup {
+  left: 0px;
+  top: 0px;
   min-width: 320px;
   max-width: 560px;
 }
@@ -528,6 +530,7 @@
 
 .vela-tt-scroll-thumb {
   position: absolute;
+  top: 0px;
   left: 2px;
   right: 2px;
   border-radius: 3px;

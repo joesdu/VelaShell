@@ -18,18 +18,17 @@
         <ArcIcon Name={ArcIconName.Info} Size={13f} />
         <text class="ai-proxy-title">{Title}</text>
       </div>
-      <div class="ai-proxy-body">
-        @for (var part in Parts; key: part.Key) {
-          @if (part.Url is not null) {
-            <ArcButton Text={part.Text}
-                       Variant={ArcButtonVariant.Link}
-                       Size={ArcControlSize.Small}
-                       OnClick={() => OpenUrl(part.Url!)} />
-          } @else {
-            <text class="ai-proxy-text">{part.Text}</text>
+      <text class="ai-proxy-text">{NoticeText}</text>
+      @if (LinkItems.Count > 0) {
+        <div class="ai-proxy-links">
+          @for (var link in LinkItems; key: link.Key) {
+            <button class="ai-proxy-link-pill" tabindex="0" onClick={() => OpenUrl(link.Url!)}>
+              <text class="ai-proxy-link-text">{link.Text}</text>
+              <ArcIcon Name={ArcIconName.ExternalLink} Size={11f} />
+            </button>
           }
-        }
-      </div>
+        </div>
+      }
     </div>
   );
 }
@@ -63,18 +62,46 @@
   color: {token.Info};
 }
 
-.ai-proxy-body {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-}
-
 .ai-proxy-text {
   font-size: {token.TypeXS};
   line-height: {token.LeadingBody};
   white-space: normal;
   color: {token.TextSecondary};
+}
+
+.ai-proxy-links {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ai-proxy-link-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0px 8px;
+  border-width: 1px;
+  border-color: {token.Border};
+  border-radius: {token.RadiusControl};
+  background: {token.Surface};
+  color: {token.Accent};
+  cursor: pointer;
+
+  &:hover {
+    border-color: {token.Accent};
+    background: {token.AccentSubtle};
+  }
+}
+
+.ai-proxy-link-text {
+  font-size: {token.TypeXS};
+  font-weight: {token.WeightMedium};
+  color: {token.Accent};
+  white-space: nowrap;
 }
 </style>

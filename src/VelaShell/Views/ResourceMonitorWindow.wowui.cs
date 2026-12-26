@@ -308,9 +308,28 @@ public partial class ResourceMonitorWindow
     private string MemoryUsedText { get { _ = _vmRevision.Value; return _viewModel?.MemoryUsedText ?? "--"; } }
     private string MemoryCacheText { get { _ = _vmRevision.Value; return _viewModel?.MemoryCacheText ?? "--"; } }
     private string MemoryFreeText { get { _ = _vmRevision.Value; return _viewModel?.MemoryFreeText ?? "--"; } }
-    private float MemoryUsedWeight { get { _ = _vmRevision.Value; return MathF.Max(0.01f, (float)(_viewModel?.MemoryUsedRatio ?? 0d)); } }
-    private float MemoryCacheWeight { get { _ = _vmRevision.Value; return MathF.Max(0.01f, (float)(_viewModel?.MemoryCacheRatio ?? 0d)); } }
-    private float MemoryFreeWeight { get { _ = _vmRevision.Value; return MathF.Max(0.01f, (float)(_viewModel?.MemoryFreeRatio ?? 1d)); } }
+    private CssLength MemoryUsedWidth => CssLength.Percent(MemoryCompositionPercent(0));
+    private CssLength MemoryCacheWidth => CssLength.Percent(MemoryCompositionPercent(1));
+    private CssLength MemoryFreeWidth => CssLength.Percent(MemoryCompositionPercent(2));
+
+    private float MemoryCompositionPercent(int slot)
+    {
+        _ = _vmRevision.Value;
+        float used = MathF.Max(0f, (float)(_viewModel?.MemoryUsedRatio ?? 0d));
+        float cache = MathF.Max(0f, (float)(_viewModel?.MemoryCacheRatio ?? 0d));
+        float free = MathF.Max(0f, (float)(_viewModel?.MemoryFreeRatio ?? 1d));
+        float sum = used + cache + free;
+        if (sum <= 0.0001f)
+        {
+            return slot == 2 ? 100f : 0f;
+        }
+        return slot switch
+        {
+            0 => used * 100f / sum,
+            1 => cache * 100f / sum,
+            _ => free * 100f / sum
+        };
+    }
     private string SwapText { get { _ = _vmRevision.Value; return _viewModel?.SwapText ?? "--"; } }
     private double SwapPercent { get { _ = _vmRevision.Value; return _viewModel?.SwapPercent ?? 0d; } }
 

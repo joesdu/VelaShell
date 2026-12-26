@@ -620,6 +620,8 @@
 }
 
 .ai-chat-hist-title {
+  flex-grow: 1;
+  min-width: 0px;
   font-size: {token.TypeSM};
   font-weight: {token.WeightMedium};
   color: {token.Foreground};
@@ -680,7 +682,16 @@
   &:hover { opacity: 0.85; }
 }
 
-.ai-chat-examples, .ai-chat-group {
+.ai-chat-examples {
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  font-size: {token.TypeXS};
+  margin-top: 8px;
+  color: {token.TextSecondary};
+}
+
+.ai-chat-group {
   font-size: {token.TypeXS};
   margin-top: 8px;
   color: {token.TextSecondary};
