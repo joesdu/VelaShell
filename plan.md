@@ -4939,3 +4939,13 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo`：0 警告 / 0 错误。
 - `dotnet test tests/VelaShell.Terminal.Tests/VelaShell.Terminal.Tests.csproj --filter "FullyQualifiedName~Bridge_DuringActiveZModem_EnforcesSingleWriterBlocksAllSideWritesAndIsolatesDataReceived" --no-restore`：1/1 通过。
 - `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~LocalPathPicker" --no-restore --nologo`：23/23 通过。
+
+## 425. 终端文本缓存从整表清空改为有界 LRU (2026-12-27)
+
+`VelaTerminalControl` 的语义高亮与侧栏文本缓存达到上限后整表清空，长时间输出高基数文本时会产生周期性的整批重塑与 GC 尖峰。新增无额外字符串物化的 `LruStringCache`：命中仍通过 `ReadOnlySpan<char>` 查找，命中项提升到队头，超限只淘汰最久未使用项；主题、字体或规则变更仍按原路径整体清空。
+
+- `LruStringCacheTests` 覆盖 span 查找、命中提升、淘汰和清空。
+- 未改动字形缓存的所有权约束，也未改变语义高亮超时不缓存的规则。
+
+**验证**:
+- `dotnet test tests/VelaShell.Terminal.Tests/VelaShell.Terminal.Tests.csproj --no-restore --nologo`：738/738 通过。
