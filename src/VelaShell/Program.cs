@@ -74,11 +74,11 @@ internal static partial class Program
         // 调用约定拉起终端的。解析放在这里,是因为下面的单实例分支要用它决定「转发还是提示」。
         ExternalLaunchRequest? launch = XshellLaunchParser.TryParse(args);
 
-        // 每个用户只允许运行一个实例:SonnetDB 对其 WAL 持有独占锁,否则第二个进程会在启动时
+        // 每个用户只允许运行一个实例:SonnetDB 对其根目录锁与 WAL 持有独占锁,否则第二个进程会在启动时
         // 因文件被占用而抛出 IOException 崩溃。改为在启动前检测运行中的实例,并以友好提示干净退出。
         // 自更新后重启(--after-update)时,前一个进程仍在关闭中,因此等待其释放锁,而非立即退出。
         bool afterUpdate = args.Contains("--after-update", StringComparer.Ordinal);
-        // SonnetDB 的 WAL 与同一数据根下的 named launch pipe 都是单实例资源。
+        // SonnetDB 的独占锁与同一数据根下的 named launch pipe 都是单实例资源。
         // --newwin 因此禁止把互斥体直接跳过:只有显式指定不同的 --data-root 才能安全开第二个窗口。
         if (!TryAcquireSingleInstanceLock(afterUpdate ? TimeSpan.FromSeconds(15) : TimeSpan.Zero))
         {
@@ -109,39 +109,43 @@ internal static partial class Program
         SplashScreen.Start();
         try
         {
-            // 首次运行新版时，先完整迁移旧 LocalAppData 数据。失败则中止启动，绝不能在
-            // 新目录另建一个空数据库，让用户误以为原数据丢失。
-            VelaShellDataMigration.MigrateIfNeeded(new VelaShellStoragePaths());
-            StartupTrace.Mark("DataMigration");
-            FinalizePendingUpdate();
-            StartupTrace.Mark("UpdateFinalize");
+            RunGuardedStartup(
+                () =>
+                {
+                    // 首次运行新版时，先完整迁移旧 LocalAppData 数据。失败则中止启动，绝不能在
+                    // 新目录另建一个空数据库，让用户误以为原数据丢失。
+                    VelaShellDataMigration.MigrateIfNeeded(new VelaShellStoragePaths());
+                    StartupTrace.Mark("DataMigration");
+                    FinalizePendingUpdate();
+                    StartupTrace.Mark("UpdateFinalize");
 
-            // 数据库在后台先开起来,与 Avalonia 平台初始化和 XAML 加载并行 ——
-            // 打点量出来那两件事各占 ~600 ms 与 ~760 ms,而后者完全不碰数据库。
-            // **必须排在数据迁移之后**:迁移要在旧目录还没人打开时搬完。
-            // DI 那边由 StartupWarmup.Claim 认领同一个实例(绝不能各开一个,SonnetDB 的 WAL 是独占的)。
-            StartupWarmup.Begin(new VelaShellStoragePaths());
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-        }
-        catch (Exception ex) when (IsDatabaseLockedFailure(ex))
-        {
-            // 数据库被别的进程占着,是可预期且用户自己能处理的情况,不该以崩溃收场。
-            // 上面的单实例守卫挡不住这一类:持锁者可能压根不是一个正常实例(Avalonia 预览器 /
-            // VS 设计器曾经就会 —— 见 App.Initialize 的设计期守卫),也可能是上一个实例
-            // 尚未退干净;两种情况下互斥锁都是空的。给一句说得清的提示后干净退出,不再 rethrow。
-            DiagnosticLog.WriteStartupFailure("Database locked at startup.", ex);
-            // 先收掉启动画面再弹框,否则提示框会被画面压在底下。
-            SplashScreen.Close(wait: true);
-            ShowMessage(Strings.Get("Boot_DatabaseLocked"), Strings.Get("Boot_StartupErrorTitle"));
-        }
-        catch (Exception ex)
-        {
-            // 最后手段:向测试人员弹出可读对话框,而非原始的 .NET 崩溃框。
-            DiagnosticLog.WriteStartupFailure("Fatal startup error.", ex);
-            DiagnosticLog.WriteCrash("FatalStartupError", ex);
-            SplashScreen.Close(wait: true);
-            ShowMessage(Strings.Format("Boot_StartupFailed", ex.Message), Strings.Get("Boot_StartupErrorTitle"));
-            throw;
+                    // 数据库在后台先开起来,与 Avalonia 平台初始化和 XAML 加载并行 ——
+                    // 打点量出来那两件事各占 ~600 ms 与 ~760 ms,而后者完全不碰数据库。
+                    // **必须排在数据迁移之后**:迁移要在旧目录还没人打开时搬完。
+                    // DI 那边由 StartupWarmup.Claim 认领同一个实例(绝不能各开一个,SonnetDB 的锁是独占的)。
+                    StartupWarmup.Begin(new VelaShellStoragePaths());
+                    BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+                },
+                onDatabaseLocked: ex =>
+                {
+                    // 数据库被别的进程占着,是可预期且用户自己能处理的情况,不该以崩溃收场。
+                    // 上面的单实例守卫挡不住这一类:持锁者可能压根不是一个正常实例(Avalonia 预览器 /
+                    // VS 设计器曾经就会 —— 见 App.Initialize 的设计期守卫),也可能是上一个实例
+                    // 尚未退干净;两种情况下互斥锁都是空的。给一句说得清的提示后干净退出,不再 rethrow。
+                    DiagnosticLog.WriteStartupFailure("Database locked at startup.", ex);
+                    // 先收掉启动画面再弹框,否则提示框会被画面压在底下。
+                    SplashScreen.Close(wait: true);
+                    ShowMessage(Strings.Get("Boot_DatabaseLocked"), Strings.Get("Boot_StartupErrorTitle"));
+                },
+                onFatalError: ex =>
+                {
+                    // 最后手段:向测试人员弹出可读对话框,而非原始的 .NET 崩溃框。
+                    DiagnosticLog.WriteStartupFailure("Fatal startup error.", ex);
+                    DiagnosticLog.WriteCrash("FatalStartupError", ex);
+                    SplashScreen.Close(wait: true);
+                    ShowMessage(Strings.Format("Boot_StartupFailed", ex.Message), Strings.Get("Boot_StartupErrorTitle"));
+                    Environment.ExitCode = 1;
+                });
         }
         finally
         {
@@ -152,6 +156,34 @@ internal static partial class Program
             // 一个为了快半秒的优化反而把应用变成打不开。已认领的话这里是空操作。
             StartupWarmup.DiscardIfUnclaimed();
             ReleaseSingleInstanceLock();
+        }
+    }
+
+    /// <summary>
+    /// 执行启动主路径并分流启动期异常:数据库锁冲突走友好提示干净退出,
+    /// 其余致命启动异常交由 <paramref name="onFatalError" /> 记录一次崩溃报告后返回而不再向上重抛 ——
+    /// 重抛冲出 <see cref="Main" /> 会跳过外层 <c>finally</c>(预热引擎回收、单实例互斥锁释放与日志刷盘),
+    /// 还会在 <see cref="AppDomain.UnhandledException" /> 里把同一异常重复记出第二份崩溃日志(#954)。
+    /// </summary>
+    internal static void RunGuardedStartup(
+        Action startupAction,
+        Action<Exception> onDatabaseLocked,
+        Action<Exception> onFatalError)
+    {
+        ArgumentNullException.ThrowIfNull(startupAction);
+        ArgumentNullException.ThrowIfNull(onDatabaseLocked);
+        ArgumentNullException.ThrowIfNull(onFatalError);
+        try
+        {
+            startupAction();
+        }
+        catch (Exception ex) when (IsDatabaseLockedFailure(ex))
+        {
+            onDatabaseLocked(ex);
+        }
+        catch (Exception ex)
+        {
+            onFatalError(ex);
         }
     }
 
@@ -232,27 +264,54 @@ internal static partial class Program
         });
     }
 
+    // SonnetDB 独占锁与 WAL 文件名标记:
+    // - sonnetdb.lock: Tsdb.AcquireRootDirectoryOwnership 根目录生命周期独占锁(SonnetDB 5.x 最先获取)
+    // - keyspace.lock: KvKeyspace / GraphManager 子目录生命周期独占锁
+    // - .SDBWAL / .SDBKVWAL: 时序与 KV 引擎 WAL 段文件独占写句柄
+    private static readonly string[] DatabaseLockPathMarkers =
+    [
+        "sonnetdb.lock",
+        "keyspace.lock",
+        ".SDBWAL",
+        ".SDBKVWAL",
+    ];
+
     /// <summary>
-    /// 获取一个以本地数据目录为键、作用域限于会话的命名互斥体。当已有其他实例持有时返回 false
-    /// —— 常见情形是应用已打开时的双击启动。以存储路径为键,使不同的 Windows 用户
-    /// (不同的用户主目录)各自独立运行。使用 Local 命名空间(无需 Global 那样的
-    /// SeCreateGlobalPrivilege);罕见的同用户跨会话冲突,会在之后由 SonnetDB 的文件锁与启动错误
-    /// 对话框捕获,而非静默继续直至崩溃。
-    /// </summary>
-    /// <summary>
-    /// 判断启动失败是否源于「数据库文件被其他进程占用」(SonnetDB 对其 WAL 持独占锁)。
+    /// 判断启动失败是否源于「数据库文件被其他进程占用」(SonnetDB 对其根目录锁与 WAL 持独占锁)。
     /// </summary>
     /// <remarks>
-    /// 按 <c>.SDBWAL</c> 这个扩展名匹配而不是比对异常文本:共享冲突的 IOException 消息本身
-    /// 会随系统语言变化,但消息里带的那个文件路径不会 —— 用路径判断才跨语言可靠。
-    /// 逐层看 InnerException:DI 是在工厂委托里构造引擎的,异常常被包了一层。
+    /// 按锁文件与 WAL 文件名(<c>sonnetdb.lock</c>、<c>keyspace.lock</c>、<c>.SDBWAL</c>、<c>.SDBKVWAL</c>)
+    /// 匹配而不是比对异常文本:共享冲突的 <see cref="IOException" /> 消息本身会随系统语言变化,
+    /// 但消息里带的那个文件路径不会 —— 用路径判断才跨语言可靠。
+    /// 只认基类 <see cref="IOException" />(排除 <see cref="DirectoryNotFoundException" />、
+    /// <see cref="PathTooLongException" /> 等非锁冲突的派生异常),并逐层展开
+    /// <see cref="Exception.InnerException" /> 与 <see cref="AggregateException.InnerExceptions" />。
     /// </remarks>
-    private static bool IsDatabaseLockedFailure(Exception exception)
+    internal static bool IsDatabaseLockedFailure(Exception? exception)
     {
+        if (exception is null)
+        {
+            return false;
+        }
+        if (exception is AggregateException aggregate)
+        {
+            foreach (Exception inner in aggregate.InnerExceptions)
+            {
+                if (IsDatabaseLockedFailure(inner))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (current is IOException
-                && current.Message.Contains(".SDBWAL", StringComparison.OrdinalIgnoreCase))
+            if (current is AggregateException nestedAggregate)
+            {
+                return IsDatabaseLockedFailure(nestedAggregate);
+            }
+            if (current.GetType() == typeof(IOException)
+                && ContainsDatabaseLockPath(current.Message))
             {
                 return true;
             }
@@ -260,6 +319,29 @@ internal static partial class Program
         return false;
     }
 
+    private static bool ContainsDatabaseLockPath(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return false;
+        }
+        foreach (string marker in DatabaseLockPathMarkers)
+        {
+            if (message.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 获取一个以本地数据目录为键、作用域限于会话的命名互斥体。当已有其他实例持有时返回 false
+    /// —— 常见情形是应用已打开时的双击启动。以存储路径为键,使不同的 Windows 用户
+    /// (不同的用户主目录)各自独立运行。使用 Local 命名空间(无需 Global 那样的
+    /// SeCreateGlobalPrivilege);罕见的同用户跨会话冲突,会在之后由 SonnetDB 的文件锁与启动错误
+    /// 对话框捕获,而非静默继续直至崩溃。
+    /// </summary>
     private static bool TryAcquireSingleInstanceLock(TimeSpan waitTimeout)
     {
         try
@@ -325,7 +407,7 @@ internal static partial class Program
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-    /// <summary>在 Windows 上显示原生消息框;其他平台退路为写进诊断日志。</summary>
+    /// <summary>在 Windows 上显示原生消息框;其他平台退路为写进诊断日志与标准错误输出。</summary>
     private static void ShowMessage(string text, string caption)
     {
         if (OperatingSystem.IsWindows())
@@ -338,6 +420,14 @@ internal static partial class Program
             if (Log.IsEnabled(LogLevel.Information))
             {
                 Log.LogInformation("{Caption}: {Text}", caption, text);
+            }
+            try
+            {
+                Console.Error.WriteLine($"{caption}: {text}");
+            }
+            catch
+            {
+                // 无终端或标准错误流已关闭时忽略,上面已写入诊断日志。
             }
         }
     }
