@@ -49,6 +49,10 @@ internal sealed class TypeAheadSearch(TimeProvider? timeProvider = null)
     /// <summary>丢掉攒下的前缀,下一次键入从头开始(换了目录时用:接着敲的是新目录里的名字)。</summary>
     public void Reset() => _term.Clear();
 
+    /// <summary>当前是否有尚未过期的键入前缀(用于区分文件名中间的空格与列表快捷键)。</summary>
+    public bool HasActivePrefix =>
+        _term.Length > 0 && _time.GetElapsedTime(_lastInput, _time.GetTimestamp()) <= Timeout;
+
     /// <summary>
     /// 在 <paramref name="names" /> 里为前缀 <paramref name="term" /> 找该选中的下标,没有匹配时返回 -1。
     /// 名字为 null 的项(如合成的 ".." 行)永远不参与匹配;比较不分大小写。

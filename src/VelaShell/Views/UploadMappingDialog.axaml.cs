@@ -117,6 +117,21 @@ public partial class UploadMappingDialog : Window
             FireAndForget.Run(pane.GoUpAsync);
         }
     }
+    private void OnLocalRootSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (CanBrowse
+            && sender is ComboBox { SelectedItem: LocalRootEntry root } comboBox
+            && (comboBox.Parent as Control)?.DataContext is UploadDirectoryPane { IsLocal: true } pane
+            && !ReferenceEquals(root, pane.SelectedRoot))
+        {
+            if (!root.IsAccessible)
+            {
+                comboBox.SelectedItem = pane.SelectedRoot;
+                return;
+            }
+            FireAndForget.Run(async () => { await pane.SwitchRootAsync(root); });
+        }
+    }
     private void OnRefresh(object? sender, RoutedEventArgs e)
     {
         if (CanBrowse && sender is Control { DataContext: UploadDirectoryPane pane })

@@ -59,6 +59,7 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
             this.WhenAnyValue(x => x.CanOpenContainingDirectory));
         SelectedEntries.CollectionChanged += (_, _) => this.RaisePropertyChanged(nameof(CanOpenContainingDirectory));
         SortCommand = ReactiveCommand.Create<string>(ToggleSort);
+        ToggleHiddenFilesCommand = ReactiveCommand.Create(() => { ShowHiddenFiles = !ShowHiddenFiles; });
         BeginPathEditCommand = ReactiveCommand.Create(BeginPathEdit);
         CancelPathEditCommand = ReactiveCommand.Create(CancelPathEdit);
         CommitPathEditCommand = ReactiveCommand.CreateFromTask(() => CommitPathEditAsync(_lifetime.Token));
@@ -189,6 +190,12 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 
     /// <summary>按名称、大小或修改时间对可见行排序。</summary>
     public ReactiveCommand<string, RxVoid> SortCommand { get; }
+
+    /// <summary>切换是否显示隐藏文件与系统保护项。</summary>
+    public ReactiveCommand<RxVoid, RxVoid> ToggleHiddenFilesCommand { get; }
+
+    /// <summary>配置中「显示隐藏文件」的初始开关值,供上传选择框对齐默认可见性。</summary>
+    internal bool InitialShowHiddenFiles => _transferOptions.ShowHiddenFiles;
 
     /// <summary>注入的破坏性操作确认回调。</summary>
     public Func<string, Task<bool>>? ConfirmDelete { get; set; }
@@ -569,6 +576,13 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         }
         IsPathEditing = false;
 
+        // 输入的文件属于隐藏项而当前隐藏着时先翻开显示,否则导航到位也选不中它。
+        if (fileName is not null && !ShowHiddenFiles
+            && _listing.Any(entry => !entry.IsParentEntry && string.Equals(entry.Name, fileName, PathComparison) && entry.IsEffectivelyHidden))
+        {
+            ShowHiddenFiles = true;
+        }
+
         // 输入的文件就在当前目录里时不会换目录,过滤条件还在;它挡着那个文件就清掉,不然选不中。
         if (fileName is not null && _filterText.Length > 0
             && !Entries.Any(entry => !entry.IsParentEntry && string.Equals(entry.Name, fileName, PathComparison)))
@@ -609,6 +623,7 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
 
         value = Environment.ExpandEnvironmentVariables(value);
         string home = UserPathResolver.Home;
+        value = ExpandPosixEnvironmentVariables(value, home);
         if (value == "~")
         {
             value = home;
@@ -626,6 +641,84 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         // 双参重载:相对路径只认给定的基准,绝不落到进程工作目录上。
         return Path.GetFullPath(value, string.IsNullOrEmpty(currentDirectory) ? home : currentDirectory);
     }
+
+    /// <summary>
+    /// 展开路径中的 POSIX 风格 <c>$VAR</c> 与 <c>${VAR}</c> 环境变量(Linux / macOS 终端复制出的路径常见写法)。
+    /// 仅在变量存在(或变量名为 <c>HOME</c>)时替换,未知名称如 <c>$RECYCLE.BIN</c> 原样保留。
+    /// </summary>
+    internal static string ExpandPosixEnvironmentVariables(string input, string home)
+    {
+        if (!input.Contains('$'))
+        {
+            return input;
+        }
+        var result = new System.Text.StringBuilder(input.Length);
+        int i = 0;
+        while (i < input.Length)
+        {
+            if (input[i] != '$' || i + 1 >= input.Length)
+            {
+                result.Append(input[i++]);
+                continue;
+            }
+            if (input[i + 1] == '{')
+            {
+                int close = input.IndexOf('}', i + 2);
+                if (close > i + 2 && IsAsciiIdentifier(input.AsSpan(i + 2, close - i - 2)))
+                {
+                    string name = input[(i + 2)..close];
+                    if (ResolveEnvVar(name, home) is { Length: > 0 } resolved)
+                    {
+                        result.Append(resolved);
+                        i = close + 1;
+                        continue;
+                    }
+                }
+                result.Append(input[i++]);
+                continue;
+            }
+            if (char.IsAsciiLetter(input[i + 1]) || input[i + 1] == '_')
+            {
+                int end = i + 2;
+                while (end < input.Length && (char.IsAsciiLetterOrDigit(input[end]) || input[end] == '_'))
+                {
+                    end++;
+                }
+                string name = input[(i + 1)..end];
+                if (ResolveEnvVar(name, home) is { Length: > 0 } resolved)
+                {
+                    result.Append(resolved);
+                    i = end;
+                    continue;
+                }
+            }
+            result.Append(input[i++]);
+        }
+        return result.ToString();
+    }
+
+    private static bool IsAsciiIdentifier(ReadOnlySpan<char> span)
+    {
+        if (span.IsEmpty || (!char.IsAsciiLetter(span[0]) && span[0] != '_'))
+        {
+            return false;
+        }
+        for (int i = 1; i < span.Length; i++)
+        {
+            if (!char.IsAsciiLetterOrDigit(span[i]) && span[i] != '_')
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static string? ResolveEnvVar(string name, string home) =>
+        Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : string.Equals(name, "HOME", StringComparison.Ordinal)
+                ? home
+                : null;
 
     // ---- 目录变化自动刷新 ----
 
@@ -862,7 +955,8 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
                 entry.IsDirectory,
                 entry.SizeBytes,
                 entry.LastModified,
-                entry.IsReparsePoint
+                entry.IsReparsePoint,
+                IsHidden: entry.IsHiddenOrSystem
             )),
         ];
     }
@@ -952,6 +1046,43 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     private List<LocalFileEntry> _listing = [];
 
     private string _filterText = string.Empty;
+    private bool _showHiddenFiles = true;
+    internal bool IsShowHiddenFilesExplicit { get; private set; }
+
+    /// <summary>
+    /// 是否显示隐藏与系统保护项(如 <c>$RECYCLE.BIN</c>、<c>pagefile.sys</c> 与点文件)。
+    /// 双栏本地面板默认保持全显;上传选择框初始跟随 <c>Transfer.ShowHiddenFiles</c>,并可在工具栏随时切换。
+    /// </summary>
+    public bool ShowHiddenFiles
+    {
+        get => _showHiddenFiles;
+        set
+        {
+            IsShowHiddenFilesExplicit = true;
+            if (_showHiddenFiles == value)
+            {
+                return;
+            }
+            this.RaiseAndSetIfChanged(ref _showHiddenFiles, value);
+            var selected = SelectedEntries
+                .Where(entry => !entry.IsParentEntry)
+                .Select(entry => entry.FullPath)
+                .ToHashSet(PathComparisonComparer);
+            RebuildEntries(_listing);
+            RestoreSelection(selected);
+        }
+    }
+
+    /// <summary>按当前隐藏文件开关过滤后的目录条目(尚未套用名称过滤词)。</summary>
+    internal IEnumerable<LocalFileEntry> VisibleCandidates =>
+        _showHiddenFiles ? _listing : _listing.Where(entry => !entry.IsEffectivelyHidden);
+
+    /// <summary>给定的完整路径集合中是否包含当前目录里的隐藏或系统条目。</summary>
+    internal bool HasHiddenMatch(IEnumerable<string> fullPaths)
+    {
+        HashSet<string> targets = [with(PathComparisonComparer), .. fullPaths];
+        return targets.Count > 0 && _listing.Any(entry => entry.IsEffectivelyHidden && targets.Contains(entry.FullPath));
+    }
 
     /// <summary>过滤框是否展开。收起即清空过滤。</summary>
     public bool IsFilterOpen
@@ -998,9 +1129,10 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     private void RebuildEntries(IEnumerable<LocalFileEntry> entries)
     {
         _listing = [.. entries.Where(entry => !entry.IsParentEntry)];
+        IEnumerable<LocalFileEntry> candidates = VisibleCandidates;
         IEnumerable<LocalFileEntry> sorted = _filterText.Length == 0
-            ? _listing
-            : _listing.Where(entry => entry.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase));
+            ? candidates
+            : candidates.Where(entry => entry.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase));
         IOrderedEnumerable<LocalFileEntry> directories = sorted.OrderByDescending(entry => entry.IsDirectory);
         sorted = SortColumn switch
         {

@@ -519,6 +519,207 @@ public sealed class UploadPickerCheckboxUiTests
         }
     });
 
+    [TestMethod]
+    public Task LocationsSidebarAndRootDropdown_SwitchLocalDirectory_WithoutChangingRemoteTarget() => _session.RunOnUiAsync(async () =>
+    {
+        string driveA = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "vela-upload-root-a-" + Guid.NewGuid().ToString("N")));
+        string driveB = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "vela-upload-root-b-" + Guid.NewGuid().ToString("N")));
+        string inaccessible = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "vela-upload-root-x-" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(driveA);
+        Directory.CreateDirectory(driveB);
+        string fileA = Path.Combine(driveA, "a.txt");
+        string fileB = Path.Combine(driveB, "b.txt");
+        await File.WriteAllTextAsync(fileA, "a");
+        await File.WriteAllTextAsync(fileB, "b");
+
+        var roots = new FixedRootProvider(
+            new LocalRootEntry("A:\\ (System)", driveA, true, driveA, LocalRootKind.Drive),
+            new LocalRootEntry("B:\\ (Data)", driveB, true, driveB, LocalRootKind.Drive),
+            new LocalRootEntry("Z:\\", inaccessible, false, inaccessible, LocalRootKind.Drive));
+        var store = new UploadPickerStateStore(new UploadMemoryStore());
+        var context = new UploadPickerContext(Guid.NewGuid(), "/srv/app", "prod");
+        await store.SaveAsync(context, driveA, [fileA], true);
+        using var browser = new LocalFilePaneViewModel(new TransferOptions(), new UnwatchedLocalFileSystem(), roots);
+        var dialog = new LocalPathPickerDialog(browser, false, store, context);
+        try
+        {
+            await dialog.Picker.InitializeAsync();
+            dialog.Show();
+            Pump(dialog);
+
+            Assert.HasCount(3, browser.Roots, "恢复映射目录时也应加载全部快捷位置与盘符。");
+            Assert.AreEqual("A:\\ (System)", browser.SelectedRoot?.DisplayName);
+            Assert.AreSame(browser.SelectedRoot, dialog.RootComboBox.SelectedItem);
+            Button buttonA = dialog.LocationList.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.DataContext is LocalRootEntry { DisplayName: "A:\\ (System)" });
+            Button buttonB = dialog.LocationList.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.DataContext is LocalRootEntry { DisplayName: "B:\\ (Data)" });
+            Assert.Contains("active", buttonA.Classes);
+            Assert.DoesNotContain("active", buttonB.Classes);
+
+            Click(dialog, buttonB);
+            await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
+            Pump(dialog);
+            Assert.AreEqual(driveB, browser.CurrentPath);
+            Assert.AreEqual("/srv/app", dialog.Picker.TargetRemotePath, "点击左侧快捷位置只切本地目录,不改远端目标。");
+            Assert.IsEmpty(dialog.Picker.CheckedEntries);
+            Assert.Contains("active", buttonB.Classes);
+            Assert.AreSame(browser.SelectedRoot, dialog.RootComboBox.SelectedItem);
+
+            dialog.RootComboBox.SelectedItem = browser.Roots[2];
+            Pump(dialog);
+            Assert.AreEqual(driveB, browser.CurrentPath, "不可访问的盘符不切换当前目录。");
+            Assert.AreSame(browser.SelectedRoot, dialog.RootComboBox.SelectedItem);
+
+            dialog.RootComboBox.SelectedItem = browser.Roots[0];
+            await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
+            Pump(dialog);
+            Assert.AreEqual(driveA, browser.CurrentPath);
+            Assert.AreSequenceEqual([fileA], [.. dialog.Picker.CheckedEntries.Select(entry => entry.FullPath)],
+                "切回当前激活映射所在的本地目录时应恢复该映射记住的勾选。");
+        }
+        finally
+        {
+            await dialog.Picker.PrepareCloseAsync();
+            dialog.Close();
+            Dispatcher.UIThread.RunJobs();
+            if (Directory.Exists(driveA)) { Directory.Delete(driveA, true); }
+            if (Directory.Exists(driveB)) { Directory.Delete(driveB, true); }
+        }
+    });
+
+    [TestMethod]
+    public Task HiddenAndSystemEntries_AreFilteredByDefault_AndToggleReconcilesHiddenChecks() => RunAsync(async (dialog, browser, root) =>
+    {
+        string dotFile = Path.Combine(root, ".env");
+        await File.WriteAllTextAsync(dotFile, "SECRET=1");
+        string sysFile = Path.Combine(root, "pagefile.sys");
+        await File.WriteAllTextAsync(sysFile, "page");
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(sysFile, FileAttributes.Hidden | FileAttributes.System);
+        }
+        await browser.RefreshAsync();
+        Pump(dialog);
+
+        Assert.IsFalse(browser.ShowHiddenFiles);
+        Assert.DoesNotContain(entry => entry.Name == ".env", browser.Entries);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.DoesNotContain(entry => entry.Name == "pagefile.sys", browser.Entries);
+        }
+
+        Click(dialog, dialog.SelectAllCheck);
+        Assert.DoesNotContain(entry => entry.Name == ".env", dialog.Picker.CheckedEntries, "默认隐藏时全选不得把隐藏文件勾进去。");
+        dialog.Picker.SetAll(false);
+
+        Click(dialog, dialog.ToggleHiddenButton);
+        Pump(dialog);
+        Assert.IsTrue(browser.ShowHiddenFiles);
+        LocalFileEntry hiddenEntry = browser.Entries.Single(entry => entry.Name == ".env");
+        dialog.Picker.SetChecked(hiddenEntry, true);
+        Assert.Contains(entry => entry.Name == ".env", dialog.Picker.CheckedEntries);
+
+        Click(dialog, dialog.ToggleHiddenButton);
+        Pump(dialog);
+        Assert.IsFalse(browser.ShowHiddenFiles);
+        Assert.DoesNotContain(entry => entry.Name == ".env", dialog.Picker.CheckedEntries, "重新隐藏时必须剔除隐藏项勾选,防止静默上传。");
+    });
+
+    [TestMethod]
+    public Task FilterAndHistoryToolbarButtons_PreserveChecksAcrossFilters_AndNavigateBackForwardUp() => RunAsync(async (dialog, browser, root) =>
+    {
+        LocalFileEntry first = browser.Entries.Single(entry => entry.Name == "file-000.txt");
+        dialog.Picker.SetChecked(first, true);
+
+        Click(dialog, dialog.FilterToggle);
+        Pump(dialog);
+        Assert.IsTrue(browser.IsFilterOpen);
+        browser.FilterText = "005";
+        Pump(dialog);
+        Assert.AreSequenceEqual(["file-005.txt"], [.. browser.Entries.Where(e => !e.IsParentEntry).Select(e => e.Name)]);
+        Assert.AreSequenceEqual([first.FullPath], [.. dialog.Picker.CheckedEntries.Select(e => e.FullPath)],
+            "输入过滤词不应冲掉同目录已勾选的其他文件。");
+
+        Click(dialog, dialog.SelectAllCheck);
+        Pump(dialog);
+        Assert.HasCount(2, dialog.Picker.CheckedEntries, "过滤态全选只叠加当前过滤结果,保留既有勾选。");
+
+        string sub = Path.Combine(root, "sub");
+        await browser.NavigateToAsync(sub);
+        Pump(dialog);
+        Assert.AreEqual(sub, browser.CurrentPath);
+
+        Click(dialog, dialog.PickerBackButton);
+        await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
+        Pump(dialog);
+        Assert.AreEqual(root, browser.CurrentPath);
+
+        Click(dialog, dialog.PickerForwardButton);
+        await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
+        Pump(dialog);
+        Assert.AreEqual(sub, browser.CurrentPath);
+
+        Click(dialog, dialog.PickerGoUpButton);
+        await WaitForAsync(dialog, () => browser.IsDirectoryLoading);
+        Pump(dialog);
+        Assert.AreEqual(root, browser.CurrentPath);
+    });
+
+    [TestMethod]
+    public Task SidebarSplitter_DragsUpAndDownToResizeLocationsAndMappings_AndDoubleClickResets() => RunAsync(async (_, _, root) =>
+    {
+        var roots = new FixedRootProvider(
+            new LocalRootEntry("~", root, true, root, LocalRootKind.Home),
+            new LocalRootEntry("C:\\", root, true, root, LocalRootKind.Drive));
+        using var browser = new LocalFilePaneViewModel(new TransferOptions(), new UnwatchedLocalFileSystem(), roots);
+        var dialog = new LocalPathPickerDialog(browser, false);
+        try
+        {
+            await dialog.Picker.InitializeAsync();
+            dialog.Show();
+            Pump(dialog);
+
+            Assert.IsTrue(dialog.SidebarSplitter.IsVisible);
+            double initialTop = dialog.LocationsArea.Bounds.Height;
+            double initialBottom = dialog.MappingArea.Bounds.Height;
+            Assert.IsGreaterThan(220, initialTop, "快捷位置区默认高度应足够充裕。");
+
+            Point splitterCenter = dialog.SidebarSplitter
+                .TranslatePoint(new(dialog.SidebarSplitter.Bounds.Width / 2, dialog.SidebarSplitter.Bounds.Height / 2), dialog)!.Value;
+            Point draggedDown = new(splitterCenter.X, splitterCenter.Y + 80);
+            dialog.MouseDown(splitterCenter, MouseButton.Left);
+            Pump(dialog);
+            dialog.MouseMove(draggedDown, RawInputModifiers.LeftMouseButton);
+            Pump(dialog);
+            dialog.MouseUp(draggedDown, MouseButton.Left);
+            Pump(dialog);
+
+            Assert.IsGreaterThan(initialTop + 50, dialog.LocationsArea.Bounds.Height, "向下拖动分割条应增高快捷位置区域。");
+            Assert.IsLessThan(initialBottom - 50, dialog.MappingArea.Bounds.Height, "向下拖动分割条应同步收窄下方目录映射区域。");
+            Assert.IsGreaterThan(LocalPathPickerDialog.DefaultSidebarSplitRatio, dialog.CaptureSidebarSplitRatio());
+
+            Point newCenter = dialog.SidebarSplitter
+                .TranslatePoint(new(dialog.SidebarSplitter.Bounds.Width / 2, dialog.SidebarSplitter.Bounds.Height / 2), dialog)!.Value;
+            ClickAt(dialog, newCenter);
+            ClickAt(dialog, newCenter);
+            Assert.AreEqual(LocalPathPickerDialog.DefaultSidebarSplitRatio, dialog.SidebarSplitRatio, 0.01, "双击分割条应复位默认上下比例。");
+            Assert.AreEqual(initialTop, dialog.LocationsArea.Bounds.Height, 2.0);
+        }
+        finally
+        {
+            await dialog.Picker.PrepareCloseAsync();
+            dialog.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    });
+
+    private sealed class FixedRootProvider(params LocalRootEntry[] roots) : ILocalRootProvider
+    {
+        public Task<IReadOnlyList<LocalRootEntry>> EnumerateAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LocalRootEntry>>(roots);
+    }
+
     private static MenuItem RightClickMenu(LocalPathPickerDialog dialog, Control control, Point local)
     {
         Point point = control.TranslatePoint(local, dialog)!.Value;

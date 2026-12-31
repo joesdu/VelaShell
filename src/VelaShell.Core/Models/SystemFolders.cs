@@ -3,20 +3,15 @@ using System.Runtime.InteropServices;
 namespace VelaShell.Core.Models;
 
 /// <summary>
-/// 系统标准目录的平台实现(目前只有"下载")。
+/// 系统标准用户目录(桌面、下载、文档)的平台真实位置查询。
 /// </summary>
 /// <remarks>
-/// .NET 的 <see cref="Environment.SpecialFolder" /> 没有"下载"这一项,历史上只能拼
-/// <c>~/Downloads</c> —— 而这个目录在 Windows 上是可以被用户改到任意位置的
-/// (资源管理器 → 下载 → 属性 → 位置),改过之后 <c>%USERPROFILE%\Downloads</c> 要么不存在,
-/// 要么是个没人往里放东西的空壳(#257)。Linux 同理:XDG 用户目录允许把下载目录
-/// 指到 <c>~/下载</c> 之类的本地化名字上。因此这里按平台问系统要真实位置:
 /// <list type="bullet">
-///   <item>Windows:<c>SHGetKnownFolderPath(FOLDERID_Downloads)</c>,重定向后返回的就是新位置;</item>
-///   <item>Linux:<c>XDG_DOWNLOAD_DIR</c> 环境变量,没有则读 <c>user-dirs.dirs</c>;</item>
-///   <item>macOS:系统不支持重定向,由调用方回落到 <c>~/Downloads</c>。</item>
+///   <item>Windows:<c>下载</c> 经 <c>SHGetKnownFolderPath(FOLDERID_Downloads)</c> 取重定向后的真实位置(#257),桌面与文档由系统已知文件夹给出;</item>
+///   <item>Linux:按 freedesktop XDG 用户目录规范依次读 <c>XDG_DESKTOP_DIR</c> / <c>XDG_DOWNLOAD_DIR</c> / <c>XDG_DOCUMENTS_DIR</c> 环境变量与 <c>$XDG_CONFIG_HOME/user-dirs.dirs</c>(支持 <c>~/桌面</c>、<c>~/下载</c>、<c>~/文档</c> 等本地化目录;禁用项指向 <c>$HOME</c> 时由调用方去重);</item>
+///   <item>macOS:.NET 的 <c>SpecialFolder.MyDocuments</c> 等同 <c>Personal</c> 返回 <c>$HOME</c>,因此由 <see cref="UserPathResolver" /> 显式按 Finder 约定落到 <c>~/Desktop</c>、<c>~/Downloads</c>、<c>~/Documents</c>。</item>
 /// </list>
-/// 取不到一律返回 null,由 <see cref="UserPathResolver.Downloads" /> 回落到 <c>~/Downloads</c>。
+/// 取不到一律返回 null,由 <see cref="UserPathResolver" /> 按平台默认子目录兜底。
 /// </remarks>
 internal static partial class SystemFolders
 {
@@ -25,6 +20,23 @@ internal static partial class SystemFolders
 
     /// <summary>KF_FLAG_DONT_VERIFY:目录暂时不可达(如重定向到未连接的移动盘)时也返回路径,存在性由调用方判。</summary>
     private const uint KfFlagDontVerify = 0x00004000;
+
+    /// <summary>系统"桌面"目录;取不到返回 null。</summary>
+    internal static string? Desktop()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) is { Length: > 0 } path ? path : null;
+            }
+            return OperatingSystem.IsLinux() ? LinuxXdgDirectory("XDG_DESKTOP_DIR") : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>系统"下载"目录;取不到返回 null。</summary>
     /// <remarks>不做缓存:用户在运行期改了下载目录位置,下一次用到时就该生效。</remarks>
@@ -36,11 +48,28 @@ internal static partial class SystemFolders
             {
                 return WindowsDownloads();
             }
-            return OperatingSystem.IsLinux() ? LinuxDownloads() : null;
+            return OperatingSystem.IsLinux() ? LinuxXdgDirectory("XDG_DOWNLOAD_DIR") : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
         {
             // 问不到就当没有:下载目录不值得让调用方炸掉。
+            return null;
+        }
+    }
+
+    /// <summary>系统"文档"目录;取不到返回 null。</summary>
+    internal static string? Documents()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) is { Length: > 0 } path ? path : null;
+            }
+            return OperatingSystem.IsLinux() ? LinuxXdgDirectory("XDG_DOCUMENTS_DIR") : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
+        {
             return null;
         }
     }
@@ -68,47 +97,51 @@ internal static partial class SystemFolders
     /// XDG 用户目录:先看环境变量(桌面会话通常不导出,但用户可以自己导),
     /// 再读 <c>$XDG_CONFIG_HOME/user-dirs.dirs</c>(默认 <c>~/.config/user-dirs.dirs</c>)。
     /// </summary>
-    private static string? LinuxDownloads()
+    private static string? LinuxXdgDirectory(string variableName)
     {
-        if (Environment.GetEnvironmentVariable("XDG_DOWNLOAD_DIR") is { Length: > 0 } fromEnv)
+        string home = UserPathResolver.Home;
+        if (Environment.GetEnvironmentVariable(variableName) is { Length: > 0 } fromEnv)
         {
-            return ExpandXdgValue(fromEnv);
+            return ExpandXdgValue(fromEnv, home);
         }
 
         string configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } xdgConfig
             ? xdgConfig
-            : Path.Combine(UserPathResolver.Home, ".config");
+            : Path.Combine(home, ".config");
         string file = Path.Combine(configHome, "user-dirs.dirs");
-        if (!File.Exists(file))
-        {
-            return null;
-        }
+        return !File.Exists(file) ? null : ParseXdgUserDirs(File.ReadLines(file), variableName, home);
+    }
 
-        foreach (string raw in File.ReadLines(file))
+    /// <summary>从 <c>user-dirs.dirs</c> 行序列中提取指定 XDG 目录键并展开 <c>$HOME</c>。</summary>
+    internal static string? ParseXdgUserDirs(IEnumerable<string> lines, string variableName, string home)
+    {
+        string keyPrefix = variableName + "=";
+        foreach (string raw in lines)
         {
             string line = raw.Trim();
-            if (line.StartsWith('#') || !line.StartsWith("XDG_DOWNLOAD_DIR=", StringComparison.Ordinal))
+            if (line.StartsWith('#') || !line.StartsWith(keyPrefix, StringComparison.Ordinal))
             {
                 continue;
             }
-            string value = line["XDG_DOWNLOAD_DIR=".Length..].Trim().Trim('"');
-            return value.Length == 0 ? null : ExpandXdgValue(value);
+            string value = line[keyPrefix.Length..].Trim().Trim('"');
+            return value.Length == 0 ? null : ExpandXdgValue(value, home);
         }
         return null;
     }
 
     /// <summary>展开 user-dirs.dirs 里的 <c>$HOME</c> / <c>${HOME}</c> 前缀(该文件只用这一个变量)。</summary>
-    private static string ExpandXdgValue(string value)
+    internal static string ExpandXdgValue(string value, string home)
     {
         ReadOnlySpan<string> prefixes = ["$HOME/", "${HOME}/"];
         foreach (string prefix in prefixes)
         {
             if (value.StartsWith(prefix, StringComparison.Ordinal))
             {
-                return Path.Combine(UserPathResolver.Home, value[prefix.Length..]);
+                string tail = value[prefix.Length..].TrimStart('/');
+                return tail.Length == 0 ? home : Path.Combine(home, tail);
             }
         }
-        return value is "$HOME" or "${HOME}" ? UserPathResolver.Home : value;
+        return value is "$HOME" or "${HOME}" ? home : value;
     }
 
     [LibraryImport("shell32.dll", EntryPoint = "SHGetKnownFolderPath")]

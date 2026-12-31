@@ -1,5 +1,7 @@
+using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -58,7 +60,12 @@ public partial class LocalPathPickerDialog : Window
         InitializeComponent();
         WindowChrome.Apply(this, WindowChromeKind.Dialog, ResizeGrips);
         ViewModel = viewModel;
+        if (!viewModel.IsShowHiddenFilesExplicit)
+        {
+            viewModel.ShowHiddenFiles = viewModel.InitialShowHiddenFiles;
+        }
         DataContext = ViewModel;
+        ViewModel.Roots.CollectionChanged += OnRootsCollectionChanged;
         Picker = new(viewModel, store, context);
         MappingList.ItemsSource = Picker.Mappings;
         Picker.Changed += OnPickerChanged;
@@ -78,7 +85,11 @@ public partial class LocalPathPickerDialog : Window
         );
 
         // 键入定位:在窗口里直接敲文件名开头几个字母就选中它,资源管理器同款。
-        TypeAheadSelection.Attach(FileList, this, item => item is LocalFileEntry { IsParentEntry: false } entry ? entry.Name : null);
+        _typeAhead = TypeAheadSelection.Attach(FileList, this, item => item is LocalFileEntry { IsParentEntry: false } entry ? entry.Name : null);
+        FileList.KeepFocusAcrossReloads();
+
+        // 空格切换高亮项勾选必须走隧道:ListBox 自己的 KeyDown 会在冒泡前把多选坍缩成当前焦点单行。
+        FileList.AddHandler(KeyDownEvent, OnFileListKeyDownTunnel, RoutingStrategies.Tunnel);
 
         // 列表里的回车。ListBoxItem 自己把回车标成已处理,默认的「上传」按钮因此收不到,
         // 所以这里连已处理的也收 —— 否则定位到文件之后还得伸手去点按钮。
@@ -99,9 +110,20 @@ public partial class LocalPathPickerDialog : Window
     /// <summary>尺寸与视图记在 windowLayout 里的键(见 <see cref="WindowLayoutStore" />)。</summary>
     private const string LayoutKey = "uploadPicker";
 
+    /// <summary>左侧栏「快捷位置」与「目录映射」的出厂上下高度比例(快捷位置占 45%)。</summary>
+    internal const double DefaultSidebarSplitRatio = 0.45;
+    private const double MinSidebarSplitRatio = 0.16;
+    private const double MaxSidebarSplitRatio = 0.80;
+    private const double SidebarSplitterHeight = 8;
+    private const double LocationsMinHeight = 88;
+    private const double MappingMinHeight = 110;
+
     private LocalFilePaneViewModel ViewModel { get; }
 
     internal UploadPickerSelection Picker { get; }
+    internal double SidebarSplitRatio => _sidebarSplitRatio;
+    private double _sidebarSplitRatio = DefaultSidebarSplitRatio;
+    private bool _locationsVisible = true;
     private bool _updatingChecks;
     private bool _allowClose;
     private bool _closing;
@@ -118,6 +140,7 @@ public partial class LocalPathPickerDialog : Window
     internal Func<string, CancellationToken, Task<bool>>? NavigateRemoteForMapping { get; set; }
 
     private readonly MarqueeSelection _marquee;
+    private readonly TypeAheadSelection _typeAhead;
 
     /// <summary>
     /// 文件列表的视图形态。两种视图共用一个格子面板(<see cref="VirtualizingTilePanel" />),
@@ -149,6 +172,7 @@ public partial class LocalPathPickerDialog : Window
         _closed = true;
         MappingContextMenu?.Close();
         _marquee.End();
+        ViewModel.Roots.CollectionChanged -= OnRootsCollectionChanged;
         Picker.Changed -= OnPickerChanged;
         Picker.Dispose();
         ViewModel.Dispose();
@@ -238,7 +262,11 @@ public partial class LocalPathPickerDialog : Window
             {
                 dialog.View = view;
             }
-            dialog.Closing += (_, _) => _ = layoutStore.SaveAsync(LayoutKey, dialog, dialog.View.ToString());
+            if (layout?.SplitRatio is { } splitRatio)
+            {
+                dialog.ApplySidebarSplitRatio(splitRatio);
+            }
+            dialog.Closing += (_, _) => _ = layoutStore.SaveAsync(LayoutKey, dialog, dialog.View.ToString(), dialog.CaptureSidebarSplitRatio());
         }
         return await dialog.ShowDialog<UploadSelectionResult?>(owner);
     }
@@ -301,6 +329,29 @@ public partial class LocalPathPickerDialog : Window
     }
 
     /// <summary>
+    /// 列表里的空格(走隧道):不在键入定位拼写前缀中时,赶在 ListBox 把多选坍缩成单行之前,
+    /// 批量切换所有高亮条目的勾选状态(有未勾项则全勾,已全勾则全取消)。
+    /// </summary>
+    private void OnFileListKeyDownTunnel(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+        if (IsCheckBoxSource(e.Source) || _typeAhead.HasActivePrefix)
+        {
+            return;
+        }
+        LocalFileEntry[] highlighted = [.. ViewModel.SelectedEntries.Where(entry => !entry.IsParentEntry)];
+        if (highlighted.Length > 0)
+        {
+            bool shouldCheck = highlighted.Any(entry => !Picker.IsChecked(entry));
+            Picker.SetCheckedRange(highlighted, shouldCheck);
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>
     /// 列表里的回车:单个目录(含 "..")高亮时进入,其余情况与「上传」按钮一样提交勾选项。
     /// 进目录后焦点给新列表的第一行,接着能按方向键、敲字定位。
     /// </summary>
@@ -323,19 +374,148 @@ public partial class LocalPathPickerDialog : Window
         Confirm();
     }
 
+    private void OnRootsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshLocationButtons();
+
     private void OnPickerChanged(object? sender, EventArgs e)
     {
         UpdateSelectionSummary();
         // 删掉当前映射后照常可以上传,目标沿用窗口显示的远端目录,只是不再记到任何映射上。
         UploadTargetText.Text = Strings.Format("Sftp_UploadTarget", Picker.ServerName, Picker.TargetRemotePath);
         BrowserArea.IsEnabled = !Picker.IsRestoring;
+        LocationsArea.IsEnabled = !Picker.IsRestoring;
         // 映射仍可点击:用户的新选择取消上一笔在飞读取,内容区则等待成功后整体提交。
         MappingEmptyHint.IsVisible = Picker.Mappings.Count == 0;
         QueueInitialMappingLocation();
         string? error = Picker.ErrorMessage ?? ViewModel.ErrorMessage;
         PickerErrorText.Text = error;
         PickerErrorBanner.IsVisible = !string.IsNullOrEmpty(error);
+        RefreshLocationButtons();
         RefreshCheckboxes();
+    }
+
+    private void RefreshLocationButtons()
+    {
+        bool hasRoots = ViewModel.Roots.Count > 0;
+        if (_locationsVisible != hasRoots)
+        {
+            _locationsVisible = hasRoots;
+            LocationsArea.IsVisible = hasRoots;
+            SidebarSplitter.IsVisible = hasRoots;
+            if (hasRoots)
+            {
+                ApplySidebarSplitRatio(_sidebarSplitRatio);
+            }
+            else
+            {
+                SidebarGrid.RowDefinitions[0].MinHeight = 0;
+                SidebarGrid.RowDefinitions[0].Height = new GridLength(0, GridUnitType.Pixel);
+                SidebarGrid.RowDefinitions[1].Height = new GridLength(0, GridUnitType.Pixel);
+                SidebarGrid.RowDefinitions[2].MinHeight = 0;
+                SidebarGrid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
+            }
+        }
+        foreach (Button button in LocationList.GetVisualDescendants().OfType<Button>())
+        {
+            SyncLocationButton(button);
+        }
+        if (!ReferenceEquals(RootComboBox.SelectedItem, ViewModel.SelectedRoot))
+        {
+            RootComboBox.SelectedItem = ViewModel.SelectedRoot;
+        }
+    }
+
+    internal void ApplySidebarSplitRatio(double ratio)
+    {
+        if (!double.IsFinite(ratio))
+        {
+            return;
+        }
+        _sidebarSplitRatio = Math.Clamp(ratio, MinSidebarSplitRatio, MaxSidebarSplitRatio);
+        if (!_locationsVisible)
+        {
+            return;
+        }
+        SidebarGrid.RowDefinitions[0].MinHeight = LocationsMinHeight;
+        SidebarGrid.RowDefinitions[0].Height = new GridLength(_sidebarSplitRatio, GridUnitType.Star);
+        SidebarGrid.RowDefinitions[1].Height = new GridLength(SidebarSplitterHeight, GridUnitType.Pixel);
+        SidebarGrid.RowDefinitions[2].MinHeight = MappingMinHeight;
+        SidebarGrid.RowDefinitions[2].Height = new GridLength(1 - _sidebarSplitRatio, GridUnitType.Star);
+    }
+
+    internal double CaptureSidebarSplitRatio()
+    {
+        if (_locationsVisible)
+        {
+            double top = SidebarGrid.RowDefinitions[0].ActualHeight;
+            double bottom = SidebarGrid.RowDefinitions[2].ActualHeight;
+            if (top + bottom > 0)
+            {
+                _sidebarSplitRatio = Math.Clamp(top / (top + bottom), MinSidebarSplitRatio, MaxSidebarSplitRatio);
+            }
+        }
+        return _sidebarSplitRatio;
+    }
+
+    private void OnSidebarSplitterDragCompleted(object? sender, VectorEventArgs e) =>
+        _ = CaptureSidebarSplitRatio();
+
+    private void OnSidebarSplitterDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        ApplySidebarSplitRatio(DefaultSidebarSplitRatio);
+        e.Handled = true;
+    }
+
+    private void OnLocationButtonAttached(object? sender, VisualTreeAttachmentEventArgs e) => SyncLocationButton(sender);
+    private void OnLocationButtonDataContextChanged(object? sender, EventArgs e) => SyncLocationButton(sender);
+
+    private void SyncLocationButton(object? sender)
+    {
+        if (sender is Button { DataContext: LocalRootEntry root } button)
+        {
+            button.Classes.Set("active", ReferenceEquals(root, ViewModel.SelectedRoot));
+        }
+    }
+
+    private void OnLocationClick(object? sender, RoutedEventArgs e) => FireAndForget.Run(async () =>
+    {
+        if (!_closed && sender is Button { DataContext: LocalRootEntry { IsAccessible: true } root })
+        {
+            await ViewModel.SwitchRootAsync(root);
+            if (!_closed)
+            {
+                FocusList();
+            }
+        }
+    });
+
+    private void OnRootSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedItem: LocalRootEntry root } comboBox
+            && !ReferenceEquals(root, ViewModel.SelectedRoot))
+        {
+            if (!root.IsAccessible)
+            {
+                comboBox.SelectedItem = ViewModel.SelectedRoot;
+                return;
+            }
+            ViewModel.SwitchRootCommand.Execute(root).Subscribe(_ => FocusList(), _ => { });
+        }
+    }
+
+    private void OnFilterToggleClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { IsChecked: true })
+        {
+            FilePaneFilter.FocusWhenShown(FilterBox);
+        }
+    }
+
+    private void OnFilterBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (FilePaneFilter.HandleKey(e, FileList, () => ViewModel.IsFilterOpen = false))
+        {
+            e.Handled = true;
+        }
     }
 
     private void RefreshCheckboxes()
@@ -520,14 +700,56 @@ public partial class LocalPathPickerDialog : Window
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => _ = CloseAfterSaveAsync(null);
 
-    // ---- 手动输入路径 ----
+    // ---- 手动输入路径、当前目录过滤与导航快捷键 ----
 
     private void OnDialogKeyDownTunnel(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.L && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if ((e.Key == Key.L && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+            || (e.Key == Key.G && e.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift)))
         {
             ViewModel.BeginPathEdit();
             e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            ViewModel.IsFilterOpen = true;
+            FilePaneFilter.FocusWhenShown(FilterBox);
+            e.Handled = true;
+            return;
+        }
+        if (e.Handled || Picker.IsRestoring || FilePaneKeys.IsInTextBox(e.Source))
+        {
+            return;
+        }
+        switch (e.Key, e.KeyModifiers)
+        {
+            case (Key.F5, KeyModifiers.None):
+                ViewModel.RefreshCommand.Execute().Subscribe(_ => { }, _ => { });
+                e.Handled = true;
+                return;
+            case (Key.Left, KeyModifiers.Alt):
+            case (Key.Left, KeyModifiers.Meta):
+            case (Key.OemOpenBrackets, KeyModifiers.Meta):
+                FilePaneKeys.Run(ViewModel.GoBackCommand);
+                e.Handled = true;
+                return;
+            case (Key.Right, KeyModifiers.Alt):
+            case (Key.Right, KeyModifiers.Meta):
+            case (Key.OemCloseBrackets, KeyModifiers.Meta):
+                FilePaneKeys.Run(ViewModel.GoForwardCommand);
+                e.Handled = true;
+                return;
+            case (Key.Up, KeyModifiers.Alt):
+            case (Key.Up, KeyModifiers.Meta):
+            case (Key.Back, KeyModifiers.None):
+                FilePaneKeys.Run(ViewModel.GoUpCommand);
+                e.Handled = true;
+                return;
+            case (Key.Down or Key.O, KeyModifiers.Meta) when ViewModel.SelectedEntries is [{ IsDirectory: true } directory]:
+                ViewModel.ActivateCommand.Execute(directory).Subscribe(_ => FocusList(), _ => { });
+                e.Handled = true;
+                return;
         }
     }
 

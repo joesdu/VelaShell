@@ -246,6 +246,10 @@ public sealed class UploadMappingEditorTests
         await UntilAsync(dialog, () => dialog.SaveButton.IsEnabled);
         Assert.AreEqual(tree.Root, editor.Local.CurrentPath);
         Assert.AreEqual("/other", editor.Remote.CurrentPath);
+        ComboBox localRoots = dialog.GetVisualDescendants().OfType<ComboBox>()
+            .Single(combo => ReferenceEquals(combo.DataContext, editor.Local.Roots));
+        Assert.IsTrue(localRoots.IsVisible);
+        Assert.IsNotEmpty(editor.Local.Roots);
         dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await UntilAsync(dialog, () => result.IsCompleted);
         Assert.IsNull(await result);

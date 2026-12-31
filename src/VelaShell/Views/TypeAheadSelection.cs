@@ -36,6 +36,9 @@ internal sealed class TypeAheadSelection
         _search = search;
     }
 
+    /// <summary>当前是否有尚未过期的键入前缀。</summary>
+    public bool HasActivePrefix => _search.HasActivePrefix;
+
     /// <summary>
     /// 把键入定位接到 <paramref name="list" /> 上。
     /// </summary>
@@ -45,7 +48,7 @@ internal sealed class TypeAheadSelection
     /// 嵌在主窗口里的文件栏传它自己:终端、另一栏里的键入不归它管。
     /// </param>
     /// <param name="nameOf">数据项的名字;返回 null 的项不参与匹配(用来排除合成的 ".." 行)。</param>
-    public static void Attach(ListBox list, InputElement scope, Func<object, string?> nameOf)
+    public static TypeAheadSelection Attach(ListBox list, InputElement scope, Func<object, string?> nameOf)
     {
         var typeAhead = new TypeAheadSelection(list, nameOf, new(Clock));
 
@@ -54,6 +57,7 @@ internal sealed class TypeAheadSelection
 
         // 行整批换了(进了别的目录、刷新)就从头攒:敲 sub、双击进去、再敲 in,找的是 in 而不是 subin。
         list.Items.CollectionChanged += (_, _) => typeAhead._search.Reset();
+        return typeAhead;
     }
 
     private void OnTextInput(object? sender, TextInputEventArgs e)

@@ -187,6 +187,68 @@ public sealed class LocalFilePaneViewModelTests
     }
 
     [TestMethod]
+    public void LinuxMountFilteringAndFormatting_FollowNautilusAndPosixConventions()
+    {
+        Assert.IsTrue(PhysicalLocalRootProvider.IsRelevantLinuxMount("/run/media/joe/USB_DATA", "exfat"));
+        Assert.IsTrue(PhysicalLocalRootProvider.IsRelevantLinuxMount("/media/joe/BackupSSD", "ext4"));
+        Assert.IsTrue(PhysicalLocalRootProvider.IsRelevantLinuxMount("/mnt/c", "drvfs"));
+        Assert.IsTrue(PhysicalLocalRootProvider.IsRelevantLinuxMount("/mnt/nas", "cifs"));
+        Assert.IsTrue(PhysicalLocalRootProvider.IsRelevantLinuxMount("/data", "xfs"));
+
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/", "ext4"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/home", "ext4"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/boot/efi", "vfat"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/proc", "proc"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/sys/fs/cgroup", "cgroup2"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/run/user/1000", "tmpfs"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/run/media/joe", "tmpfs"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/snap/core22/1722", "squashfs"));
+        Assert.IsFalse(PhysicalLocalRootProvider.IsRelevantLinuxMount("/var/lib/docker/overlay2/abc", "overlay"));
+
+        Assert.AreEqual("USB_DATA", PhysicalLocalRootProvider.FormatLinuxMountLabel("/run/media/joe/USB_DATA", "joe"));
+        Assert.AreEqual("BackupSSD", PhysicalLocalRootProvider.FormatLinuxMountLabel("/media/joe/BackupSSD/", "joe"));
+        Assert.AreEqual("/mnt/c", PhysicalLocalRootProvider.FormatLinuxMountLabel("/mnt/c", "joe"));
+        Assert.AreEqual("/data", PhysicalLocalRootProvider.FormatLinuxMountLabel("/data/", "joe"));
+    }
+
+    [TestMethod]
+    public void MacVolumesEnumeration_ListsVisibleVolumesByFinderName_AndSkipsHiddenEntries()
+    {
+        using TempDirectory temp = new();
+        Directory.CreateDirectory(Path.Combine(temp.Path, "Samsung_T7"));
+        Directory.CreateDirectory(Path.Combine(temp.Path, "ProjectDMG"));
+        Directory.CreateDirectory(Path.Combine(temp.Path, ".timemachine"));
+        Directory.CreateDirectory(Path.Combine(temp.Path, ".Spotlight-V100"));
+
+        IReadOnlyList<(string DisplayName, string FullPath)> volumes = PhysicalLocalRootProvider.EnumerateMacVolumes(temp.Path);
+
+        Assert.AreSequenceEqual(
+            ["ProjectDMG", "Samsung_T7"],
+            [.. volumes.Select(v => v.DisplayName)]);
+        Assert.AreSequenceEqual(
+            [Path.GetFullPath(Path.Combine(temp.Path, "ProjectDMG")), Path.GetFullPath(Path.Combine(temp.Path, "Samsung_T7"))],
+            [.. volumes.Select(v => v.FullPath)]);
+    }
+
+    [TestMethod]
+    public void ResolvePathInput_ExpandsPosixVariables_WhilePreservingUnknownDollarNames()
+    {
+        string home = UserPathResolver.Home;
+        string baseDir = Path.GetFullPath(Path.GetTempPath());
+
+        Assert.AreEqual(
+            Path.GetFullPath(Path.Combine(home, "Downloads")),
+            LocalFilePaneViewModel.ResolvePathInput("$HOME/Downloads", baseDir));
+        Assert.AreEqual(
+            Path.GetFullPath(Path.Combine(home, "Documents", "spec.md")),
+            LocalFilePaneViewModel.ResolvePathInput("${HOME}/Documents/spec.md", baseDir));
+        Assert.AreEqual(
+            Path.GetFullPath(Path.Combine(baseDir, "$RECYCLE.BIN")),
+            LocalFilePaneViewModel.ResolvePathInput("$RECYCLE.BIN", baseDir),
+            "未定义为环境变量的 $RECYCLE.BIN 等目录名不得被清空或误替换。");
+    }
+
+    [TestMethod]
     public async Task InitialPath_FallsBackToHome_WhenConfiguredDirectoryIsInvalid()
     {
         TransferOptions options = new()
