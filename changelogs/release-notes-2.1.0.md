@@ -59,6 +59,7 @@
 - `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo -warnaserror`：通过，0 警告 / 0 错误。
 - `dotnet test tests/VelaShell.Infrastructure.Tests/VelaShell.Infrastructure.Tests.csproj --no-restore --nologo --filter "FullyQualifiedName~SonnetDbSegmentReplacementRepairTests"`：通过，5/5。
 - `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --no-restore --nologo --filter "FullyQualifiedName~ProgramStartupErrorHandlingTests"`：通过，8/8。
+- `dotnet test tests/VelaShell.Infrastructure.Tests/VelaShell.Infrastructure.Tests.csproj --no-restore --nologo`：通过，1576/1576 已执行测试通过，43 项按环境跳过。
 - GitHub Actions 的跨平台 CI 与 Release 专属打包任务在 Release 发布后由 `.github/workflows/release.yml` 执行；本地未重复运行 Release 专属打包任务。
 
 ## 🔗 相关变更
