@@ -48,6 +48,7 @@ internal sealed class McpToolHost : IAsyncDisposable
     private readonly AgentToolbox? _subagentTemplate;
     private string? _sessionId;
     private string _target = "";
+    private int _activeCalls;
 
     /// <summary>暴露给外部 agent 的工具(建好就不变)。</summary>
     public IReadOnlyList<AIFunction> Tools { get; }
@@ -55,8 +56,35 @@ internal sealed class McpToolHost : IAsyncDisposable
     /// <summary>本会话在 initialize 中协商出的 MCP 协议版本。</summary>
     public string NegotiatedProtocolVersion { get; set; } = "2025-06-18";
 
+    /// <summary>MCP 客户端友好展示名(如 Codex / Claude Code / Cursor)。</summary>
+    public string ClientDisplayName { get; set; } = "MCP Client";
+
+    /// <summary>initialize 中上报的原始客户端名。</summary>
+    public string ClientRawName { get; set; } = "";
+
+    /// <summary>initialize 中上报的客户端版本号。</summary>
+    public string ClientVersion { get; set; } = "";
+
+    /// <summary>会话建立时刻。</summary>
+    public DateTimeOffset ConnectedAtUtc { get; } = DateTimeOffset.UtcNow;
+
     /// <summary>最后一次活动时刻(空闲会话回收看它)。</summary>
     public DateTimeOffset LastActivity { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>当前选中的目标 SSH 会话标识(未选时为空串)。</summary>
+    public string SelectedSessionId => _sessionId ?? "";
+
+    /// <summary>当前选中的目标主机描述(未选时为空串)。</summary>
+    public string CurrentTarget => _target;
+
+    /// <summary>最近一次调用的工具名。</summary>
+    public string LastToolName { get; private set; } = "";
+
+    /// <summary>此刻是否有工具调用正在执行。</summary>
+    public bool IsExecuting => Volatile.Read(ref _activeCalls) > 0;
+
+    /// <summary>会话活动状态(选机器、调工具开始/结束)变化时回调。</summary>
+    public Action? StateChanged { get; set; }
 
     /// <summary>
     /// 仍在启动或运行的传输不因外部模型暂时没有调用而被闲置回收。已终结、停止未确认的
@@ -178,6 +206,9 @@ internal sealed class McpToolHost : IAsyncDisposable
         if (serialize) await _calls.WaitAsync(linked.Token).ConfigureAwait(false);
         string? previous = AgentToolbox.InvocationIdentity.Value;
         AgentToolbox.InvocationIdentity.Value = invocationId ?? Guid.NewGuid().ToString("N");
+        LastToolName = name;
+        Interlocked.Increment(ref _activeCalls);
+        StateChanged?.Invoke();
         try
         {
             object? result = await tool.InvokeAsync([with(arguments)], linked.Token).ConfigureAwait(false);
@@ -185,8 +216,11 @@ internal sealed class McpToolHost : IAsyncDisposable
         }
         finally
         {
+            Interlocked.Decrement(ref _activeCalls);
+            LastActivity = DateTimeOffset.UtcNow;
             AgentToolbox.InvocationIdentity.Value = previous;
             if (serialize) _calls.Release();
+            StateChanged?.Invoke();
         }
     }
 
@@ -232,6 +266,7 @@ internal sealed class McpToolHost : IAsyncDisposable
         }
         _sessionId = session.SessionId;
         _target = SessionTargets.Format(session);
+        StateChanged?.Invoke();
         return $"Now acting on {_target}.";
     }
 
@@ -266,6 +301,7 @@ internal sealed class McpToolHost : IAsyncDisposable
         }
         _sessionId = connected[0].SessionId;
         _target = SessionTargets.Format(connected[0]);
+        StateChanged?.Invoke();
     }
 
     /// <summary>给 <c>initialize</c> 的服务端说明里带一句"现在对着哪台机器"。</summary>

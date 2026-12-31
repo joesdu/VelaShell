@@ -28,6 +28,9 @@ namespace VelaShell.Plugin.Ai.Interop;
 public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore store,
     Configuration.AiSettingsStore? aiStore = null) : IAsyncDisposable
 {
+    /// <summary>向宿主实时投递 MCP 监听与客户端会话快照的约定内存键(宿主侧拦截转发,不落盘)。</summary>
+    public const string RuntimeStateStorageKey = "mcp-server:runtime-live";
+
     /// <summary>本实现对齐的最新协议版本。</summary>
     private const string LatestProtocolVersion = "2025-11-25";
 
@@ -75,9 +78,14 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
     private Timer? _sweeper;
     private McpServerSettings _settings = new();
     private string _token = "";
+    private readonly Lock _publishGate = new();
+    private Task _publishChain = Task.CompletedTask;
 
     /// <summary>此刻在不在监听。</summary>
     public bool IsRunning => _listener?.IsListening == true;
+
+    /// <summary>监听端口。</summary>
+    public int Port => _settings.Port;
 
     /// <summary>给设置页显示的接入地址(没开时为 null)。</summary>
     public string? Url => IsRunning ? $"http://127.0.0.1:{_settings.Port}/mcp" : null;
@@ -108,6 +116,7 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
             // 因此永远不会被清掉。改成定时扫。
             _sweeper = new Timer(_ => Track(EvictIdleSessionsAsync()), null, SessionSweepInterval, SessionSweepInterval);
             context.Log.Info($"MCP server listening on {Url} (mode {settings.Mode}, approval {settings.Approval}).");
+            PublishRuntimeSnapshot();
         }
         catch (HttpListenerException ex)
         {
@@ -183,6 +192,20 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
             if (_sessions.TryRemove(id, out McpToolHost? host))
                 await host.DisposeAsync().ConfigureAwait(false);
         }
+        await PublishRuntimeSnapshotAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>主动断开一个已建立的外部 MCP 会话。</summary>
+    public async Task<bool> DisconnectSessionAsync(string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || !_sessions.TryRemove(sessionId, out McpToolHost? host))
+        {
+            return false;
+        }
+        host.StateChanged = null;
+        await host.DisposeAsync().ConfigureAwait(false);
+        await PublishRuntimeSnapshotAsync().ConfigureAwait(false);
+        return true;
     }
 
     private async Task AcceptLoopAsync(HttpListener listener, CancellationToken cancellationToken)
@@ -309,7 +332,9 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
                     await WriteSessionErrorAsync(response, ending, null, cancellationToken).ConfigureAwait(false);
                     return;
                 }
+                endingHost.StateChanged = null;
                 await endingHost.DisposeAsync().ConfigureAwait(false);
+                PublishRuntimeSnapshot();
                 response.StatusCode = 200;
                 return;
 
@@ -438,10 +463,15 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
                     }
                     string sessionId = Guid.NewGuid().ToString("n");
                     McpToolHost host = await McpToolHost.CreateAsync(context, _settings, aiStore, cancellationToken).ConfigureAwait(false);
+                    (string rawName, string displayName, string clientVersion) = ParseClientInfo(parameters);
+                    host.ClientRawName = rawName;
+                    host.ClientDisplayName = displayName;
+                    host.ClientVersion = clientVersion;
                     try
                     {
                         await host.AutoSelectAsync(cancellationToken).ConfigureAwait(false);
                         cancellationToken.ThrowIfCancellationRequested();
+                        host.StateChanged = PublishRuntimeSnapshot;
                         _sessions[sessionId] = host;
                     }
                     catch
@@ -451,6 +481,7 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
                     }
                     string version = NegotiateProtocolVersion(parameters);
                     host.NegotiatedProtocolVersion = version;
+                    PublishRuntimeSnapshot();
                     response.AddHeader("Mcp-Session-Id", sessionId);
                     await WriteAsync(response, Result(id.Value, new
                     {
@@ -663,13 +694,112 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
     private async Task EvictIdleSessionsAsync()
     {
         DateTimeOffset cutoff = DateTimeOffset.UtcNow - SessionIdleTimeout;
+        bool evicted = false;
         foreach (KeyValuePair<string, McpToolHost> entry in _sessions)
         {
             if (entry.Value.LastActivity < cutoff && !entry.Value.HasActiveTransfers && !entry.Value.HasActiveSubagents)
             {
                 if (_sessions.TryRemove(entry.Key, out McpToolHost? host))
+                {
+                    host.StateChanged = null;
                     await host.DisposeAsync().ConfigureAwait(false);
+                    evicted = true;
+                }
             }
+        }
+        if (evicted)
+        {
+            PublishRuntimeSnapshot();
+        }
+    }
+
+    /// <summary>解析 initialize 请求里的 clientInfo,并将常见外部 Agent 归一化为简短友好名。</summary>
+    internal static (string RawName, string DisplayName, string Version) ParseClientInfo(JsonElement parameters)
+    {
+        string rawName = "";
+        string title = "";
+        string version = "";
+        if (parameters.ValueKind == JsonValueKind.Object
+            && parameters.TryGetProperty("clientInfo", out JsonElement info)
+            && info.ValueKind == JsonValueKind.Object)
+        {
+            if (info.TryGetProperty("name", out JsonElement n) && n.ValueKind == JsonValueKind.String)
+                rawName = (n.GetString() ?? "").Trim();
+            if (info.TryGetProperty("title", out JsonElement t) && t.ValueKind == JsonValueKind.String)
+                title = (t.GetString() ?? "").Trim();
+            if (info.TryGetProperty("version", out JsonElement v) && v.ValueKind == JsonValueKind.String)
+                version = (v.GetString() ?? "").Trim();
+        }
+        string display = FriendlyClientName(rawName, title);
+        return (rawName.Length > 0 ? rawName : display, display, version);
+    }
+
+    internal static string FriendlyClientName(string rawName, string title = "")
+    {
+        string probe = $"{rawName} {title}";
+        if (probe.Contains("codex", StringComparison.OrdinalIgnoreCase)) return "Codex";
+        if (probe.Contains("claude", StringComparison.OrdinalIgnoreCase)) return "Claude Code";
+        if (probe.Contains("cursor", StringComparison.OrdinalIgnoreCase)) return "Cursor";
+        if (probe.Contains("windsurf", StringComparison.OrdinalIgnoreCase)) return "Windsurf";
+        if (probe.Contains("cline", StringComparison.OrdinalIgnoreCase)) return "Cline";
+        if (probe.Contains("antigravity", StringComparison.OrdinalIgnoreCase)) return "Antigravity";
+        if (!string.IsNullOrWhiteSpace(title)) return title.Trim();
+        if (!string.IsNullOrWhiteSpace(rawName)) return rawName.Trim();
+        return "MCP Client";
+    }
+
+    private object BuildRuntimeSnapshotPayload()
+    {
+        object[] clients =
+        [
+            .. _sessions
+                .OrderByDescending(pair => pair.Value.LastActivity)
+                .Select(pair => new
+                {
+                    sessionId = pair.Key,
+                    displayName = pair.Value.ClientDisplayName,
+                    rawName = pair.Value.ClientRawName,
+                    version = pair.Value.ClientVersion,
+                    selectedSessionId = pair.Value.SelectedSessionId,
+                    target = pair.Value.CurrentTarget,
+                    lastTool = pair.Value.LastToolName,
+                    isExecuting = pair.Value.IsExecuting,
+                    connectedAtUtc = pair.Value.ConnectedAtUtc,
+                    lastActivityUtc = pair.Value.LastActivity,
+                })
+        ];
+        return new
+        {
+            isRunning = IsRunning,
+            port = _settings.Port,
+            mode = _settings.Mode.ToString(),
+            clients,
+        };
+    }
+
+    private void PublishRuntimeSnapshot() => _ = PublishRuntimeSnapshotAsync();
+
+    private Task PublishRuntimeSnapshotAsync()
+    {
+        object payload = BuildRuntimeSnapshotPayload();
+        lock (_publishGate)
+        {
+            _publishChain = PushAfterAsync(_publishChain, payload);
+            return _publishChain;
+        }
+    }
+
+    private async Task PushAfterAsync(Task previous, object payload)
+    {
+        try { await previous.ConfigureAwait(false); }
+        catch { /* 忽略上一拍异常 */ }
+        try
+        {
+            await context.Storage.SetAsync(RuntimeStateStorageKey, payload, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 状态栏实时回显失败不影响 MCP 协议服务本身。
         }
     }
 

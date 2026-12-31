@@ -423,12 +423,28 @@ public sealed class VelaSshClientWrapper : ISshClientWrapper
         }
     }
 
+    /// <summary>当前活连接实例在宿主内的唯一键(未连接时为空串),供提权票据与活动监视器对齐。</summary>
+    internal string CurrentConnectionKey =>
+        _connection is { } conn && !conn.Disconnected.IsCancellationRequested
+            ? $"ssh:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(conn):X8}:{_target}"
+            : string.Empty;
+
     /// <inheritdoc />
     public Task<SudoExecutionResult> StreamSudoCommandAsync(
         string commandText, SudoExecutionContext context, ISudoPrompt prompt,
-        Func<SudoExecutionEvent, ValueTask> onEvent, CancellationToken cancellationToken = default) =>
-        SudoCommandExecutor.ExecuteAsync(EnsureConnected(), commandText,
-            context with { Target = _target }, prompt, onEvent, cancellationToken);
+        Func<SudoExecutionEvent, ValueTask> onEvent, CancellationToken cancellationToken = default)
+    {
+        SshConnection connection = EnsureConnected();
+        string connectionKey = $"ssh:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(connection):X8}:{_target}";
+        return SudoCommandExecutor.ExecuteAsync(connection, commandText,
+            context with
+            {
+                Target = _target,
+                ConnectionKey = connectionKey,
+                ConnectionDisconnected = connection.Disconnected,
+            },
+            prompt, onEvent, cancellationToken);
+    }
 
     /// <summary>
     /// 这个会话的 x11 通道交给内置 X 服务端时带上的来历:哪个会话(user@host:port)、勾没勾「受信任」、

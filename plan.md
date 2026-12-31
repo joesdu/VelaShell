@@ -4989,3 +4989,27 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - 构建与扫描:`tests/VelaShell.Tests/VelaShell.Tests.csproj` Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
 - 测试:`LocalPathPicker*` / `UploadPicker*` / `UploadMapping*` / `LocalFilePane*` / `ShortcutCatalog*` / `LocalizedKey*` / `Design/*` / `DialogButtonStyle*` / `BreadcrumbUnderscore*` 共 **204 通过 / 0 失败 / 1 跳过**(Windows 符号链接用例)。
 - 视觉快照:经 headless 渲染核对暗色/亮色主题列表视图、图标视图与绑定映射弹窗布局。
+
+
+## 428. AI / MCP 实时命令与服务器监视窗口、状态栏 MCP 连接指示器及 sudo 限时免批自动认证 (2026-12-31)
+
+内置 AI 助手与对外 MCP 客户端(如 Codex、Claude Code)通过独立 SSH `exec` 通道执行远端命令时,主界面原先看不到实时执行的命令流、输出与服务器负载,对外 MCP 建连后状态栏也没有在线指示;同时连续执行多条 `sudo` 运维命令时每次都需切回 VelaShell 重复点确认并输入 root 口令。在不改动 `VelaShell.PluginSdk` NuGet 包的前提下补齐三项能力:
+
+- **AI / MCP 实时命令与服务器状态监视窗口(`IRemoteExecActivityService.cs`、`RemoteExecActivityService.cs`、`RemoteExecCapability.cs`、`CommandMonitorViewModel.cs`、`CommandMonitorWindow.axaml`)**:
+  - 宿主新增线程安全的 `RemoteExecActivityService`(有界保留最近 100 条任务、单任务环形缓冲 400 行标准输出/错误流及关联 `CancellationTokenSource`),在 `RemoteExecCapability` 的 `RunAsync`、`StreamAsync`、`StreamSudoAsync` 统一采集命令生命周期(`AwaitingApproval` / `Running` / `Succeeded` / `Failed` / `Cancelled`)与实时输出分片,按调用端是否来自隔离工作进程自动归属为 `AI 助手` 或当前活跃的 `MCP · <客户端>`,并标记 `ROOT` / `ROOT · 免批`;
+  - 新增非模态工具窗口 `CommandMonitorWindow`(`WindowChromeKind.Tool`,窗口布局记忆键 `aiCommandMonitor`),标题栏新增脉冲图标入口(`AiCommandMonitorButton`,执行中转强调色并显示并发计数)及命令面板 `tools.aiMonitor`;左侧支持按「全部 / AI 助手 / 对外 MCP / sudo」过滤与单行停止,右侧顶部复用 `ISessionMetricsService` 每秒刷新选中命令目标会话的 CPU、内存、磁盘与网络速率四格仪表,下方等宽实时输出流支持智能贴底滚动、一键复制与立即终止执行通道。
+- **对外 MCP 状态栏连接指示器与会话管理(`IMcpServerRuntimeTracker.cs`、`McpServerRuntimeTracker.cs`、`McpToolHost.cs`、`McpEndpoint.cs`、`AiMcpWorker.cs`、`StatusBarView.axaml`)**:
+  - `McpToolHost` 解析 `initialize` 握手的 `params.clientInfo`(`name` / `title` / `version`),规范化识别 `Codex`、`Claude Code`、`Cursor` 等客户端友好名称,实时跟踪各会话绑定的目标主机、最近工具名与执行中计数,并新增 `DisconnectSessionAsync` 与 `"disconnect"` worker RPC;
+  - `McpEndpoint` 将运行时快照写入虚拟键 `"mcp-server:runtime-live"`,`PluginManager` 经 `McpServerRuntimeTracker.WrapStorage` 在内存层零落盘、零轮询拦截转发至宿主 UI(工作进程退出或插件停用时自动清零且不持有插件 ALC 类型);
+  - `StatusBarView` 右侧新增 21px 奇数高度、采用 `CapCenteredTextBlock` 对齐 `Y = 12.5` 中线的 `McpStatusButton`(如 `MCP: Codex 已连接` / `MCP: Codex · 执行中`),点击弹出浮层列出已连接客户端详情、单客户端「断开」、打开实时命令监视器及 MCP 设置。
+- **sudo 15 分钟限时免批自动认证与多层内存防护(`AppSettings.cs`、`ISudoPrompt.cs`、`SudoCommandExecutor.cs`、`ProtectedSecretMemory.cs`、`SudoSecretInput.cs`、`SudoSessionCache.cs`、`SudoPromptDialogService.cs`、`SudoPromptDialog.cs`、`GeneralSettingsPage.axaml`)**:
+  - `SecurityOptions` 新增默认关闭的 `SudoAutoAuthEnabled = false` 与 `SudoAutoAuthMinutes = 15`(`ClampNumbers()` 限制 `1..60`,归属敏感的 `Security` 设置分类,变更记审计、导出默认不勾),可在「设置 → 常规 → 隐私与安全」或 `SudoPromptDialog` 快捷复选框开启/关闭(关闭即清空全部内存票据);
+  - 消除受管堆明文残留与同进程密钥共驻:`SudoSecretInput` 在输入阶段以非托管一次性随机掩码异或接管按键与粘贴,`TextBox.Text` 全程只存掩码字符(`●`);`SudoPassword` 改为在 Pinned Object Heap(POH)上固定分配并支持 `FromUtf8` 直建,防止 GC 紧缩复制留下无法抹除的明文副本;`ProtectedSecretVault` 将两份物理隔离的 256-bit 异或密钥分片与经 64 字节长度掩蔽填充、绑定连接 AAD 的 AES-256-GCM 密文全部置于页对齐的非托管锁定内存页(`VirtualLock` / `mlock` 防写入交换文件,Linux 标记 `MADV_DONTDUMP` 排除核心转储,Windows 叠加内核态 `CryptProtectMemory(SAME_PROCESS)` 使根封装密钥留在操作系统内核态而非进程地址空间),销毁时经 `CryptographicOperations.ZeroMemory` 全页清零;
+  - 仅在该连接首次人工批准并通过远端 `VELA_START_` 校验进入 `SudoExecutionState.Running` 后才提交固定窗口票据;有效期内同一连接的后续 `sudo` 命令自动放行审批并响应首轮索密,若远端第 2 次索密(`attempt > 1`)立即吊销票据回退人工弹窗以防触发 PAM `faillock`;SSH 断线、操作系统会话锁屏(`Win+L`,即使未开启主密码)、主密码锁定、进程退出、到期或点击状态栏 `sudo 免密 MM:SS` 胶囊浮层「立即清除缓存并恢复逐次认证」时即刻清零。
+- **五语资源与文档**:
+  - 五份 `Strings*.resx`(`Strings`、`zh-Hans`、`zh-Hant`、`ja`、`ko`)同步新增 37 个本地化键;
+  - 更新仓库内 `manual.md` / `manual.en.md`(§15.1、§19.1、§19.6)及 `velashell-docs` 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`、`plugins/协作接入.md` / `plugins/collaboration.md`。
+
+**验证**:
+- 构建与扫描:`tests/VelaShell.Tests/VelaShell.Tests.csproj` Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
+- 测试:`VelaShell.Plugin.Ai.Tests`(`McpClientInfoRuntimeTests` / `AiMcpWorkerTests`) **8/8 通过**;`VelaShell.Core.Tests`(`AppSettingsClampTests` / `SettingsCategoriesTests`)与 `VelaShell.Tests`(`SudoSessionCacheTests` / `SudoPromptDialogUiTests` / `CommandMonitorAndMcpStatusBarTests` / `StatusBarAlignmentTests` / `WindowChromeCoverageTests` / `LocalizedKey*` / `Design/*`)全部通过。

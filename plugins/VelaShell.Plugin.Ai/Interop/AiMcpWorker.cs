@@ -33,6 +33,15 @@ public sealed class AiMcpWorker : IPluginWorker
             case "reload":
                 await endpoint.ReloadAsync(cancellationToken).ConfigureAwait(false);
                 break;
+            case "disconnect":
+                if (payload is { ValueKind: JsonValueKind.Object } obj
+                    && obj.TryGetProperty("sessionId", out JsonElement sid)
+                    && sid.ValueKind == JsonValueKind.String
+                    && sid.GetString() is { Length: > 0 } sessionId)
+                {
+                    await endpoint.DisconnectSessionAsync(sessionId).ConfigureAwait(false);
+                }
+                break;
             case "status":
                 break;
             default:
@@ -135,6 +144,41 @@ public sealed class AiMcpWorkerClient(IPluginContext context, AiSettingsStore? a
                 await endpoint.DisposeAsync().ConfigureAwait(false);
                 _inProcess = null;
             }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>主动断开指定的外部 MCP 客户端会话(兼容 worker 与进程内退路)。</summary>
+    public async Task<bool> DisconnectSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return false;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.Shutdown, cancellationToken);
+        await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+            if (_inProcess is { } endpoint)
+            {
+                return await endpoint.DisconnectSessionAsync(sessionId).ConfigureAwait(false);
+            }
+            if (_worker is { IsRunning: true } worker)
+            {
+                await worker.InvokeAsync(
+                    "disconnect",
+                    JsonSerializer.SerializeToElement(new { sessionId }),
+                    linked.Token).ConfigureAwait(false);
+                return true;
+            }
+            return false;
         }
         finally
         {

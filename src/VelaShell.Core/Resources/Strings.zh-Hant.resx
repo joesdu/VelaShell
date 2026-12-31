@@ -10862,6 +10862,43 @@ Windows 填 exe 完整路徑或命令名稱(如 notepad);Linux 填命令名稱(�
   <data name="Sc_NavigateUp" xml:space="preserve"><value>返回上一層目錄</value></data>
   <data name="Sc_NoteUploadPickerList" xml:space="preserve"><value>上傳選擇視窗的檔案清單</value></data>
   <data name="Sc_NoteUploadPicker" xml:space="preserve"><value>上傳選擇視窗(輸入框除外)</value></data>
+  <data name="SetGeneral_SudoAutoAuth" xml:space="preserve"><value>提權（sudo）限時免批自動認證</value></data>
+  <data name="SetGeneral_SudoAutoAuthDesc" xml:space="preserve"><value>預設關閉。開啟後，同一條活 SSH 連線首次人工核准並驗證通過 sudo 密碼後，有效期內後續提權命令自動核准並自動認證，無需重複確認；僅加密保存在宿主記憶體中，斷線、關閉分頁或主密碼鎖定時立即清零。</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutes" xml:space="preserve"><value>自動認證有效時長（分鐘）</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutesDesc" xml:space="preserve"><value>自首次認證成功起固定倒數計時（1–60 分鐘，預設 15 分鐘）。</value></data>
+  <data name="Sudo_AutoAuthCheckLabel" xml:space="preserve"><value>驗證通過後，本連線 {0} 分鐘內免批自動認證</value></data>
+  <data name="StatusBar_McpConnected" xml:space="preserve"><value>MCP: {0} 已連線</value></data>
+  <data name="StatusBar_McpRunning" xml:space="preserve"><value>MCP: {0} · 執行中</value></data>
+  <data name="StatusBar_McpNoTarget" xml:space="preserve"><value>目標工作階段: 尚未選擇</value></data>
+  <data name="StatusBar_McpTargetFormat" xml:space="preserve"><value>目標工作階段: {0}</value></data>
+  <data name="StatusBar_McpNoCallsYet" xml:space="preserve"><value>已交握就緒，等待呼叫</value></data>
+  <data name="StatusBar_McpLastToolFormat" xml:space="preserve"><value>最近呼叫: {0}</value></data>
+  <data name="StatusBar_McpFlyoutTitle" xml:space="preserve"><value>對外 MCP 伺服器</value></data>
+  <data name="StatusBar_McpOpenSettings" xml:space="preserve"><value>MCP 設定</value></data>
+  <data name="StatusBar_SudoAutoAuthActive" xml:space="preserve"><value>sudo 免密 {0}</value></data>
+  <data name="StatusBar_SudoFlyoutTitle" xml:space="preserve"><value>sudo 限時免批自動認證生效中</value></data>
+  <data name="StatusBar_SudoFlyoutHint" xml:space="preserve"><value>倒數結束前，上述連線的提權命令將自動核准並填入記憶體快取口令。</value></data>
+  <data name="StatusBar_SudoRevokeNow" xml:space="preserve"><value>立即清除快取並恢復逐次認證</value></data>
+  <data name="Cmd_AiCommandMonitor" xml:space="preserve"><value>AI / MCP 即時命令監視器</value></data>
+  <data name="AiMon_ClearCompleted" xml:space="preserve"><value>清空已結束記錄</value></data>
+  <data name="AiMon_FilterAll" xml:space="preserve"><value>全部</value></data>
+  <data name="AiMon_SourceAi" xml:space="preserve"><value>AI 助手</value></data>
+  <data name="AiMon_SourceMcp" xml:space="preserve"><value>對外 MCP</value></data>
+  <data name="AiMon_RootAutoBadge" xml:space="preserve"><value>ROOT · 免批</value></data>
+  <data name="AiMon_SummaryRunning" xml:space="preserve"><value>{0} 條執行中 · 共 {1} 條</value></data>
+  <data name="AiMon_SummaryIdle" xml:space="preserve"><value>共 {0} 條記錄</value></data>
+  <data name="AiMon_StatusAwaitingApproval" xml:space="preserve"><value>等待核准</value></data>
+  <data name="AiMon_StatusAwaitingAuth" xml:space="preserve"><value>等待密碼</value></data>
+  <data name="AiMon_StatusRunning" xml:space="preserve"><value>執行中 {0}</value></data>
+  <data name="AiMon_StatusFailed" xml:space="preserve"><value>執行失敗</value></data>
+  <data name="AiMon_StatusCancelled" xml:space="preserve"><value>已停止</value></data>
+  <data name="AiMon_StatusTimedOut" xml:space="preserve"><value>已逾時</value></data>
+  <data name="AiMon_StatusUnknown" xml:space="preserve"><value>狀態未知</value></data>
+  <data name="AiMon_EmptyHint" xml:space="preserve"><value>AI 助手或外部 MCP 用戶端（如 Codex、Claude Code）執行的遠端命令將在此處即時顯示輸出與伺服器負載。</value></data>
+  <data name="AiMon_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="AiMon_StopCommand" xml:space="preserve"><value>終止命令</value></data>
+  <data name="AiMon_WaitingOutput" xml:space="preserve"><value>正在等待遠端輸出…</value></data>
+  <data name="AiMon_NoOutput" xml:space="preserve"><value>（命令已結束，無標準輸出）</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>暫停所選</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>未加入</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>全部終端</value></data>

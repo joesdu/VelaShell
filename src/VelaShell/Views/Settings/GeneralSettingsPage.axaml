@@ -339,6 +339,24 @@
     </Grid>
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetGeneral_SudoAutoAuth}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetGeneral_SudoAutoAuthDesc}" />
+      </StackPanel>
+      <ToggleSwitch x:Name="SudoAutoAuthToggle" Grid.Column="1"
+                    IsChecked="{Binding Security.SudoAutoAuthEnabled}" VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Security.SudoAutoAuthEnabled}">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="row-label" Text="{loc:Localize SetGeneral_SudoAutoAuthMinutes}" />
+        <TextBlock Classes="row-desc" Text="{loc:Localize SetGeneral_SudoAutoAuthMinutesDesc}" />
+      </StackPanel>
+      <NumericUpDown x:Name="SudoAutoAuthMinutesInput" Grid.Column="1" Width="88"
+                     Value="{Binding Security.SudoAutoAuthMinutes}"
+                     Minimum="1" Maximum="60" Increment="5" FormatString="0"
+                     VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
         <TextBlock Classes="row-label" Text="{loc:Localize SetGeneral_ClearHistory}" />
         <TextBlock Classes="row-desc" Text="{loc:Localize SetGeneral_ClearHistoryDesc}" />
       </StackPanel>

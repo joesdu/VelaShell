@@ -160,7 +160,10 @@ public class App : Application
             .AddSingleton<IAgentSignPrompt, AgentSignPromptDialogService>()
             // keyboard-interactive(2FA / OTP):服务端要动态码时弹框问。
             .AddSingleton<IKeyboardInteractivePrompt, KeyboardInteractivePromptDialogService>()
-            .AddSingleton<ISudoPrompt, SudoPromptDialogService>()
+            .AddSingleton(sp => new SudoPromptDialogService(
+                sp.GetService<ISettingsService>(),
+                sp.GetService<IMasterPasswordService>()))
+            .AddSingleton<ISudoPrompt>(sp => sp.GetRequiredService<SudoPromptDialogService>())
             // 主密码的交互式解锁(启动时、主动连接、手动重连、插件读机密…):交给主窗口的锁屏,等它解开;
             // 锁屏用不上时(没有主窗口、有模态框开着)才弹解锁框。「忘了主密码」之后的那句说明投成主窗口的浮层提示。
             .AddSingleton<IMasterPasswordPrompt>(sp => new Services.MasterPassword.MasterPasswordPromptDialogService(
@@ -198,7 +201,15 @@ public class App : Application
             .AddSingleton(sp => new UploadPickerStateStore(sp.GetService<IAppDataStore>()))
             .AddSingleton<QuickCommandsViewModel>()
             .AddSingleton<SettingsViewModel>()
-            .AddSingleton<MainWindowViewModel>()
+            .AddSingleton(sp =>
+            {
+                var vm = ActivatorUtilities.CreateInstance<MainWindowViewModel>(sp);
+                vm.ConnectRuntimeMonitors(
+                    sp.GetService<IMcpServerRuntimeTracker>(),
+                    sp.GetService<IRemoteExecActivityService>(),
+                    sp.GetService<SudoPromptDialogService>());
+                return vm;
+            })
             .BuildServiceProvider();
         // 容器建完 ≠ 服务建完:这里注册的全是惰性单例,数据库要到第一次解析才真打开。
         // 所以这个点量的是 Avalonia 平台初始化 + XAML 加载 + 容器构造,不含 IO。

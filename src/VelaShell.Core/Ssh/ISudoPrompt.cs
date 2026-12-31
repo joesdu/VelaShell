@@ -1,10 +1,15 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace VelaShell.Core.Ssh;
 
-/// <summary>宿主可信来源及真实连接目标；不由插件或远端提供。</summary>
-public sealed record SudoExecutionContext(string SourcePluginId, string Target);
+/// <summary>宿主可信来源、真实连接目标及活连接生命周期标识；不由插件或远端提供。</summary>
+public sealed record SudoExecutionContext(
+    string SourcePluginId,
+    string Target,
+    string ConnectionKey = "",
+    CancellationToken ConnectionDisconnected = default);
 
 /// <summary>受控 sudo 执行的无秘密状态。</summary>
 public enum SudoExecutionState
@@ -46,17 +51,30 @@ public interface ISudoPrompt
 
     /// <summary>取得本次认证的可清零 UTF-8 密码；null 表示拒绝/无 UI。</summary>
     Task<SudoPassword?> RequestPasswordAsync(SudoExecutionContext context, string command, int attempt, CancellationToken cancellationToken);
+
+    /// <summary>远端 root 命令已确认启动(认证通过)时回调,供宿主可信层激活限时缓存。</summary>
+    void NotifyAuthenticationSucceeded(SudoExecutionContext context) { }
+
+    /// <summary>本次执行在到达 Running 前取消或失败时回调,供宿主销毁暂存待验口令。</summary>
+    void NotifyAuthenticationAborted(SudoExecutionContext context) { }
+
+    /// <summary>查询本次连接上的提权是否命中了宿主限时免批自动认证。</summary>
+    bool WasLastAutoApproved(SudoExecutionContext context) => false;
 }
 
-/// <summary>短命的可清零 UTF-8 密码。禁止换行、NUL、终端控制字符及不合法 UTF-16。</summary>
+/// <summary>
+/// 短命的可清零 UTF-8 密码。固定在 Pinned Object Heap(POH)上分配,杜绝 GC 压缩搬移在托管堆留下无法抹除的明文残影。
+/// 禁止换行、NUL、终端控制字符及不合法 UTF-8 / UTF-16。
+/// </summary>
 public sealed class SudoPassword : IDisposable
 {
+    private const int MaxCharacterCount = 4096;
     private byte[]? _bytes;
 
     /// <summary>复制并编码输入；此类型不保存字符串且不提供可泄漏密码的 ToString。</summary>
     public SudoPassword(ReadOnlySpan<char> password)
     {
-        if (password.Length > 4096)
+        if (password.Length > MaxCharacterCount)
         {
             throw new ArgumentException("Password exceeds the input limit.", nameof(password));
         }
@@ -68,15 +86,70 @@ public sealed class SudoPassword : IDisposable
             }
         }
         UTF8Encoding encoding = new(false, true);
-        _bytes = new byte[encoding.GetByteCount(password)];
-        encoding.GetBytes(password, _bytes);
+        int byteCount = encoding.GetByteCount(password);
+        byte[] pinned = GC.AllocateArray<byte>(byteCount, pinned: true);
+        try
+        {
+            encoding.GetBytes(password, pinned);
+            _bytes = pinned;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(pinned);
+            throw;
+        }
+    }
+
+    private SudoPassword(byte[] pinnedValidatedUtf8)
+    {
+        _bytes = pinnedValidatedUtf8;
+    }
+
+    /// <summary>兜底析构：即使异常路径遗漏显式释放，也在回收前将固定内存清零。</summary>
+    ~SudoPassword() => ZeroCore();
+
+    /// <summary>
+    /// 直接从已解密的 UTF-8 字节构造固定内存密码，全程不经过 <see cref="string" /> 或可搬移 <c>char[]</c>。
+    /// </summary>
+    public static SudoPassword FromUtf8(ReadOnlySpan<byte> utf8Password)
+    {
+        int utf16Chars = 0;
+        ReadOnlySpan<byte> cursor = utf8Password;
+        while (!cursor.IsEmpty)
+        {
+            OperationStatus status = Rune.DecodeFromUtf8(cursor, out Rune rune, out int consumed);
+            if (status != OperationStatus.Done || consumed <= 0)
+            {
+                throw new ArgumentException("Password contains invalid UTF-8 sequences.", nameof(utf8Password));
+            }
+            if (Rune.IsControl(rune) || rune.Value is 0x2028 or 0x2029)
+            {
+                throw new ArgumentException("Password contains unsupported control characters.", nameof(utf8Password));
+            }
+            utf16Chars += rune.Utf16SequenceLength;
+            if (utf16Chars > MaxCharacterCount)
+            {
+                throw new ArgumentException("Password exceeds the input limit.", nameof(utf8Password));
+            }
+            cursor = cursor[consumed..];
+        }
+
+        byte[] pinned = GC.AllocateArray<byte>(utf8Password.Length, pinned: true);
+        utf8Password.CopyTo(pinned);
+        return new SudoPassword(pinned);
     }
 
     /// <summary>认证发送期间借用；不允许写入日志、文件或其它通道。</summary>
     public ReadOnlyMemory<byte> Utf8 => _bytes ?? throw new ObjectDisposedException(nameof(SudoPassword));
 
-    /// <summary>清零可控缓冲；重复释放安全。</summary>
+    /// <summary>清零固定缓冲；重复释放安全。</summary>
     public void Dispose()
+    {
+        ZeroCore();
+        GC.SuppressFinalize(this);
+    }
+
+    private void ZeroCore()
     {
         if (Interlocked.Exchange(ref _bytes, null) is { } bytes)
         {
