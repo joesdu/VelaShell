@@ -96,6 +96,24 @@ public sealed class PluginWorkerTests
     }
 
     [TestMethod]
+    public async Task PluginWorker_SurvivesGarbageCollection_AndCanLazyLoadAssembliesAfterActivation()
+    {
+        // PluginHost 使用可收集 ALC 装载插件与 worker。若激活返回后未持有 ALC 强引用,
+        // GC 终结器会将 ALC 置为 Unloading,导致后续首次按需装载依赖程序集抛 0x80131509 (如 AiMcpWorker 首次收请求)。
+        using var fake = new TestPluginContext();
+        using PluginContext context = WorkerTestContext.Create(fake);
+        await using PluginProcessClient client = await StartAsync(context, typeof(EchoWorker).FullName!, CancellationToken.None);
+        string siblingAssembly = Path.Combine(AppContext.BaseDirectory, "VelaShell.TestPlugin.Terminal.dll");
+        Assert.IsTrue(File.Exists(siblingAssembly), $"Missing test assembly: {siblingAssembly}");
+
+        JsonElement payload = JsonSerializer.SerializeToElement(new { Path = siblingAssembly });
+        JsonElement result = await client.InvokeAsync("gc-and-lazy-load", payload);
+
+        Assert.IsFalse(result.GetProperty("Unloading").GetBoolean(), "PluginAssemblyLoadContext must not enter Unloading while the worker is active.");
+        Assert.AreEqual("VelaShell.TestPlugin.Terminal", result.GetProperty("LoadedName").GetString());
+    }
+
+    [TestMethod]
     public async Task PluginWorker_EntryThatIsNotAWorker_FailsToStart()
     {
         using var fake = new TestPluginContext();

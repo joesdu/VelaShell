@@ -243,6 +243,16 @@ public sealed class McpEndpoint(IPluginContext context, McpServerSettingsStore s
         catch (Exception ex)
         {
             context.Log.Warn($"MCP server: request failed: {ex.Message}");
+            try
+            {
+                http.Response.StatusCode = 500;
+                await WriteAsync(http.Response, Error(null, -32603, "Internal server error."), CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 响应头已发出或客户端已断开时不可再写,由 finally 关闭响应。
+            }
         }
         finally
         {

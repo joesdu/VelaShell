@@ -22,6 +22,12 @@ internal static class Program
     private static readonly TaskCompletionSource<int> ExitCode = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
+    /// 进程存活期间持有插件可收集 ALC 的强引用。若只作激活期的局部变量,首次 GC 终结器就会调用
+    /// <c>InitiateUnload</c> 将上下文置为 <c>Unloading</c>,导致后续按需延迟装载依赖程序集抛 <c>0x80131509</c>。
+    /// </summary>
+    private static PluginAssemblyLoadContext? _loadContext;
+
+    /// <summary>
     /// worker 模式要装载的类型完整名(宿主经 <c>VELA_PLUGIN_WORKER_TYPE</c> 传入);普通隔离插件为 null。
     /// worker 进程不建 Avalonia,也不按 <see cref="VelaPluginAttribute" /> 找入口。
     /// </summary>
@@ -158,6 +164,7 @@ internal static class Program
                             .ConfigureAwait(false);
                         // 装载与激活合并在此:失败以错误应答回宿主(那边标 Failed 并回收本进程)。
                         var loadContext = new PluginAssemblyLoadContext(pluginId, entryPath);
+                        _loadContext = loadContext;
                         Assembly assembly = loadContext.LoadFromAssemblyPath(entryPath);
                         plugin = (IVelaPlugin)Activator.CreateInstance(ResolveEntryType(assembly))!;
                         await plugin.ActivateAsync(ready, shutdownSource.Token).ConfigureAwait(false);
@@ -222,6 +229,7 @@ internal static class Program
 
         int code = await ExitCode.Task.ConfigureAwait(false);
         await connection.DisposeAsync().ConfigureAwait(false);
+        GC.KeepAlive(_loadContext);
         return code;
     }
 
