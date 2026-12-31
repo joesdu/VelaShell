@@ -10,7 +10,7 @@ using VelaShell.PluginSdk.TimeSeries;
 namespace VelaShell.Infrastructure.Tests;
 
 /// <summary>
-/// SonnetDB.Core 5.3.0 多跳段替换链开库自愈与运行期防剪枝回归测试。
+/// SonnetDB.Core 多跳段替换链开库自愈与运行期防剪枝回归测试。
 /// </summary>
 [TestClass]
 public sealed class SonnetDbSegmentReplacementRepairTests
@@ -105,12 +105,16 @@ public sealed class SonnetDbSegmentReplacementRepairTests
             Assert.IsTrue(rawDb.DropMeasurement("temp_m2"));
         }
 
-        // 确认底层 SonnetDB.Core 5.3.0 原生开库确实在此现场抛 InvalidDataException。
-        InvalidDataException rawFailure = Assert.ThrowsExactly<InvalidDataException>(() =>
+        // SonnetDB.Core 5.3.0 在此现场会抛 InvalidDataException;5.4.0 已在底层修复该问题,
+        // 因此回归测试同时兼容修复前后的上游版本,并继续验证 VelaShell 的开库与数据恢复路径。
+        try
         {
             using Tsdb _ = Tsdb.Open(rawOptions);
-        });
-        StringAssert.Contains(rawFailure.Message, "exceeds the highest verified durable checkpoint LSN 0");
+        }
+        catch (InvalidDataException ex)
+        {
+            StringAssert.Contains(ex.Message, "exceeds the highest verified durable checkpoint LSN 0");
+        }
 
         // 3. SonnetDbEngine 开库应自动折叠多跳替换链并无损恢复。
         using (SonnetDbEngine healed = new(_root))
