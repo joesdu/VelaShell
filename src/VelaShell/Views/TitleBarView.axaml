@@ -150,6 +150,20 @@
           <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.zap}"
                          Foreground="{DynamicResource VelaTextMuted}" />
         </Button>
+        <Button x:Name="AiCommandMonitorButton"
+                Theme="{StaticResource VelaTitleActionButtonTheme}"
+                ToolTip.Tip="{loc:Localize Cmd_AiCommandMonitor}"
+                AutomationProperties.Name="{loc:Localize Cmd_AiCommandMonitor}"
+                Command="{Binding OpenCommandMonitorCommand}">
+          <Panel>
+            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.square-terminal}"
+                           Foreground="{DynamicResource VelaTextMuted}"
+                           IsVisible="{Binding !HasActiveRemoteExecJobs}" />
+            <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.square-terminal}"
+                           Foreground="{DynamicResource VelaAccent}"
+                           IsVisible="{Binding HasActiveRemoteExecJobs}" />
+          </Panel>
+        </Button>
         <Button x:Name="AiAssistantButton"
                 Theme="{StaticResource VelaTitleActionButtonTheme}"
                 ToolTip.Tip="{loc:Localize Menu_AiAssistantTip}"

@@ -24,6 +24,26 @@ internal sealed class PluginWorkers(Func<string, CancellationToken, Task<PluginP
     /// <summary>名下是否还有运行中的 worker(空闲回收据此判忙)。</summary>
     internal bool HasRunningWorkers => _clients.Keys.Any(static client => client.IsRunning);
 
+    /// <summary>向该插件名下当前运行中的 worker 广播调用一个方法(如对外 MCP 会话主动断连)。</summary>
+    internal async Task<bool> TryInvokeOnRunningWorkersAsync(string method, JsonElement payload,
+        CancellationToken cancellationToken = default)
+    {
+        bool invoked = false;
+        foreach (PluginProcessClient client in _clients.Keys.Where(static c => c.IsRunning))
+        {
+            try
+            {
+                await client.InvokeAsync(method, payload, cancellationToken).ConfigureAwait(false);
+                invoked = true;
+            }
+            catch
+            {
+                // 单个 worker 不响应此方法时忽略。
+            }
+        }
+        return invoked;
+    }
+
     /// <inheritdoc />
     public async Task<IPluginWorkerClient> StartAsync(string entryType, CancellationToken cancellationToken = default)
     {

@@ -173,6 +173,165 @@
         </Button>
         <Border Classes="divider" IsVisible="{Binding HasBackgroundActivity}" />
 
+        <!-- sudo 限时免批自动认证倒计时锁:仅在有生效票据时显示,点开可查看连接与一键清零锁定。 -->
+        <Button x:Name="SudoAutoAuthButton" Classes="monitor" Padding="5,0" Height="21" VerticalAlignment="Center"
+                VerticalContentAlignment="Stretch"
+                Background="Transparent" BorderThickness="0" CornerRadius="4" Cursor="Hand"
+                IsVisible="{Binding HasSudoAutoAuth}"
+                ToolTip.Tip="{Binding SudoAutoAuthTooltip}" ToolTip.Placement="Left"
+                AutomationProperties.Name="{Binding SudoAutoAuthText}">
+          <Button.Styles>
+            <Style Selector="Button.monitor:pointerover /template/ ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+            </Style>
+          </Button.Styles>
+          <Button.Flyout>
+            <Flyout Placement="Top" HorizontalOffset="0" VerticalOffset="-8">
+              <StackPanel MinWidth="264" MaxWidth="320" Spacing="8">
+                <TextBlock Text="{loc:Localize StatusBar_SudoFlyoutTitle}"
+                           FontFamily="{DynamicResource VelaUiFont}"
+                           FontSize="{DynamicResource VelaFontSize10}"
+                           FontWeight="SemiBold"
+                           LetterSpacing="1"
+                           Foreground="{DynamicResource VelaWarning}" />
+                <Border Height="1" Background="{DynamicResource VelaBorderPrimary}" />
+                <ItemsControl ItemsSource="{Binding SudoAutoAuthTickets}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="pvm:StatusBarSudoTicketItem">
+                      <Grid ColumnDefinitions="*,12,Auto" Margin="0,2">
+                        <TextBlock Text="{Binding Target}"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontFamily="{DynamicResource VelaUiMonoFont}"
+                                   FontSize="{DynamicResource VelaFontSize11}"
+                                   Foreground="{DynamicResource VelaTextPrimary}" />
+                        <TextBlock Grid.Column="2" Text="{Binding RemainingText}"
+                                   FontFamily="{DynamicResource VelaUiMonoFont}"
+                                   FontSize="{DynamicResource VelaFontSize11}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource VelaWarning}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{loc:Localize StatusBar_SudoFlyoutHint}"
+                           TextWrapping="Wrap"
+                           FontFamily="{DynamicResource VelaUiFont}"
+                           FontSize="{DynamicResource VelaFontSize10}"
+                           Foreground="{DynamicResource VelaTextMuted}" />
+                <Button Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding RevokeSudoAutoAuthCommand}"
+                        Content="{loc:Localize StatusBar_SudoRevokeNow}"
+                        Foreground="{DynamicResource VelaError}"
+                        BorderBrush="{DynamicResource VelaError}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.lock-open}"
+                           Foreground="{DynamicResource VelaWarning}" VerticalAlignment="Center" />
+            <ctl:CapCenteredTextBlock Text="{Binding SudoAutoAuthText}"
+                                      Foreground="{DynamicResource VelaWarning}" />
+          </StackPanel>
+        </Button>
+        <Border Classes="divider" IsVisible="{Binding HasSudoAutoAuth}" />
+
+        <!-- 对外 MCP 客户端连接状态指示器:外部 Agent(如 Codex / Claude Code)连入后显示,点击查看详情、断开或打开监视器。 -->
+        <Button x:Name="McpStatusButton" Classes="monitor" Padding="5,0" Height="21" VerticalAlignment="Center"
+                VerticalContentAlignment="Stretch"
+                Background="Transparent" BorderThickness="0" CornerRadius="4" Cursor="Hand"
+                IsVisible="{Binding HasMcpClients}"
+                ToolTip.Tip="{Binding McpIndicatorTooltip}" ToolTip.Placement="Left"
+                AutomationProperties.Name="{Binding McpIndicatorText}">
+          <Button.Styles>
+            <Style Selector="Button.monitor:pointerover /template/ ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+            </Style>
+          </Button.Styles>
+          <Button.Flyout>
+            <Flyout Placement="Top" HorizontalOffset="0" VerticalOffset="-8">
+              <StackPanel MinWidth="296" MaxWidth="360" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{loc:Localize StatusBar_McpFlyoutTitle}"
+                             FontFamily="{DynamicResource VelaUiFont}"
+                             FontSize="{DynamicResource VelaFontSize10}"
+                             FontWeight="SemiBold"
+                             LetterSpacing="1"
+                             Foreground="{DynamicResource VelaTextTertiary}" />
+                  <TextBlock Grid.Column="1" Text="{Binding McpFlyoutEndpointText}"
+                             FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}"
+                             Foreground="{DynamicResource VelaStatusConnected}" />
+                </Grid>
+                <Border Height="1" Background="{DynamicResource VelaBorderPrimary}" />
+                <ItemsControl ItemsSource="{Binding McpClients}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="pvm:StatusBarMcpClientItem">
+                      <Border Padding="8,6" Margin="0,2" CornerRadius="4"
+                              Background="{DynamicResource VelaBgInput}"
+                              BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="1">
+                        <StackPanel Spacing="3">
+                          <Grid ColumnDefinitions="Auto,6,*,8,Auto">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource VelaStatusConnected}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding Title}"
+                                       TextTrimming="CharacterEllipsis"
+                                       FontFamily="{DynamicResource VelaUiFont}"
+                                       FontSize="{DynamicResource VelaFontSize11}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource VelaTextPrimary}"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="4" Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                                    Command="{Binding $parent[UserControl].((pvm:StatusBarViewModel)DataContext).DisconnectMcpClientCommand}"
+                                    CommandParameter="{Binding SessionId}"
+                                    Content="{loc:Localize Disconnect}"
+                                    Foreground="{DynamicResource VelaError}" />
+                          </Grid>
+                          <TextBlock Text="{Binding TargetText}"
+                                     TextTrimming="CharacterEllipsis"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaTextSecondary}" />
+                          <TextBlock Text="{Binding ActivityText}"
+                                     TextTrimming="CharacterEllipsis"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaTextMuted}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Height="1" Background="{DynamicResource VelaBorderPrimary}" />
+                <Grid ColumnDefinitions="*,8,Auto">
+                  <Button Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center"
+                          Command="{Binding OpenCommandMonitorCommand}"
+                          Content="{loc:Localize Cmd_AiCommandMonitor}" />
+                  <Button Grid.Column="2" Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                          Command="{Binding OpenMcpSettingsCommand}"
+                          Content="{loc:Localize StatusBar_McpOpenSettings}" />
+                </Grid>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <pc:CircularProgressRing Width="13" Height="13" StrokeThickness="2"
+                                     VerticalAlignment="Center"
+                                     IsIndeterminate="True"
+                                     IsVisible="{Binding IsMcpExecuting}"
+                                     TrackBrush="{DynamicResource VelaBorderSecondary}"
+                                     ArcBrush="{DynamicResource VelaInfo}" />
+            <pc:LucideIcon Width="13" Height="13" Data="{StaticResource Icon.plug}"
+                           IsVisible="{Binding !IsMcpExecuting}"
+                           Foreground="{DynamicResource VelaStatusConnected}" VerticalAlignment="Center" />
+            <ctl:CapCenteredTextBlock Text="{Binding McpIndicatorText}"
+                                      Foreground="{DynamicResource VelaStatusConnected}" />
+          </StackPanel>
+        </Button>
+        <Border Classes="divider" IsVisible="{Binding HasMcpClients}" />
+
         <!-- 实时指标收进资源监视窗口:状态栏只留一个图标按钮,点击开窗;
              悬停仍给出 CPU 逐核心 / 内存含交换 / 磁盘逐挂载点 / 网速逐网卡的完整详情。 -->
         <Button Classes="monitor" Padding="4,0" Height="21" VerticalAlignment="Center"

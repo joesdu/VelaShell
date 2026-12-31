@@ -44,6 +44,10 @@ public static class PluginServiceCollectionExtensions
             : null!);
         // 插件在「插件管理」自己那一行上显示的状态:同样是两条路共用一个实例。
         services.AddSingleton(sp => new PluginStatusService(sp.GetService<Core.Data.IAppDataStore>()));
+        services.AddSingleton<McpServerRuntimeTracker>();
+        services.AddSingleton<IMcpServerRuntimeTracker>(sp => sp.GetRequiredService<McpServerRuntimeTracker>());
+        services.AddSingleton<RemoteExecActivityService>();
+        services.AddSingleton<IRemoteExecActivityService>(sp => sp.GetRequiredService<RemoteExecActivityService>());
         services.AddSingleton<PluginManager>(sp =>
         {
             VelaShellStoragePaths paths = sp.GetRequiredService<VelaShellStoragePaths>();
@@ -87,6 +91,8 @@ public static class PluginServiceCollectionExtensions
                 SessionProfiles = sp.GetService<Core.Data.ISessionRepository>(),
                 SessionOpener = sp.GetService<IPluginSessionOpener>(),
                 SudoPrompt = sp.GetService<ISudoPrompt>(),
+                ExecActivity = sp.GetRequiredService<RemoteExecActivityService>(),
+                McpRuntimeTracker = sp.GetRequiredService<McpServerRuntimeTracker>(),
                 Sftp = sp.GetService<ISftpService>(),
                 UploadPermissions = sp.GetService<PluginPermissionGate>(),
                 Notifications = sp.GetService<PluginNotificationService>(),

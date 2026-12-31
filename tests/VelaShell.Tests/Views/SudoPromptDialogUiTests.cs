@@ -249,4 +249,60 @@ public sealed class SudoPromptDialogUiTests
             return true;
         }, CancellationToken.None).GetAwaiter().GetResult();
     }
+
+    [TestMethod]
+    public void TypingIntoPasswordBox_NeverStoresPlaintextInTextBoxText_AndHandlesSurrogateBackspaceCleanly()
+    {
+        _session.Dispatch(async () =>
+        {
+            Window owner = new();
+            owner.Show();
+            try
+            {
+                Task<SudoPassword?> pending = SudoPromptDialog.RequestPasswordAsync(
+                    owner,
+                    new("real.plugin", "joe@host:22"),
+                    "systemctl reload nginx",
+                    1,
+                    CancellationToken.None);
+                Dispatcher.UIThread.RunJobs();
+
+                Window dialog = owner.OwnedWindows.Single();
+                TextBox password = dialog.GetVisualDescendants().OfType<TextBox>().Single(input => input.Name == "SudoPasswordInput");
+
+                // 逐次模拟真实键盘文本输入(含中文与 4 字节代理对 Emoji):TextBox.Text 全程只能出现掩码 '●'。
+                foreach (string chunk in new[] { "r", "o", "o", "t", "密", "🙂" })
+                {
+                    var textEvent = new TextInputEventArgs
+                    {
+                        RoutedEvent = InputElement.TextInputEvent,
+                        Text = chunk,
+                    };
+                    password.RaiseEvent(textEvent);
+                }
+
+                Assert.AreEqual(new string('●', 6), password.Text, "输入框 Text 属性绝不能拼接存放明文字符串");
+
+                // 一次退格应完整删掉末尾的代理对 Emoji '🙂'(1 个码点 = 1 个掩码位),不留下孤立高代理项。
+                password.RaiseEvent(new KeyEventArgs
+                {
+                    RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.Back,
+                });
+                Assert.AreEqual(new string('●', 5), password.Text);
+
+                dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfirmButton")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.IsTrue(pending.IsCompletedSuccessfully);
+                using SudoPassword secret = pending.Result!;
+                Assert.AreEqual("root密", Encoding.UTF8.GetString(secret.Utf8.Span));
+                Assert.AreEqual(string.Empty, password.Text);
+                await Task.CompletedTask;
+            }
+            finally { owner.Close(); }
+            return true;
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
 }

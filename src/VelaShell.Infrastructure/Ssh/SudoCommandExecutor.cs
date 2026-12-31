@@ -185,6 +185,7 @@ internal static class SudoCommandExecutor
                 if (start >= 0)
                 {
                     running = true; // 不可逆：启动后的输出永远不能重新打开认证入口。
+                    prompt.NotifyAuthenticationSucceeded(context);
                     // 先报 Running 再做别的等待：其后撞上死线时，调用方必须知道 root 命令可能已经在跑
                     // （记 Unknown），不能当成没启动（TimedOut）去重试一遍。
                     await onEvent(new(SudoExecutionState.Running)).ConfigureAwait(false);
@@ -227,6 +228,10 @@ internal static class SudoCommandExecutor
         }
         finally
         {
+            if (!running)
+            {
+                prompt.NotifyAuthenticationAborted(context);
+            }
             await passwordLifetime.CancelAsync().ConfigureAwait(false);
             await authentication.CancelAsync().ConfigureAwait(false);
             if (pendingPassword is not null)

@@ -573,9 +573,12 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             );
         OpenProcessManagerCommand = ReactiveCommand.Create(OpenProcessManager, canOpenProcessManager);
         OpenResourceMonitorCommand = ReactiveCommand.Create(OpenResourceMonitor, canOpenProcessManager);
+        OpenCommandMonitorCommand = ReactiveCommand.Create(() => CommandMonitorRequested?.Invoke());
         // 命令注入状态栏,而不是让状态栏去 $parent[Window].DataContext 找:
         // 视图加载早于窗口 DataContext 赋值,跨树查找会在启动时刷一条绑定错误。
         StatusBar.OpenResourceMonitorCommand = OpenResourceMonitorCommand;
+        StatusBar.OpenCommandMonitorCommand = OpenCommandMonitorCommand;
+        StatusBar.OpenMcpSettingsCommand = ReactiveCommand.Create(() => Commands.Execute("velashell.ai.collaboration"));
         // 状态栏点编码 → 当场切当前会话的编码。只影响本会话,不写回设置:
         // 用户多半是在试"这台机器到底是 GBK 还是 UTF-8",试错不该污染全局配置。
         StatusBar.AvailableEncodings = TerminalEncodings.All;
@@ -1035,6 +1038,23 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
     /// <summary>打开当前 SSH 会话的资源监视窗口(状态栏右下角的指示器按钮)。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenResourceMonitorCommand { get; }
 
+    /// <summary>打开 AI / MCP 实时命令与服务器监视窗口。</summary>
+    public ReactiveCommand<RxVoid, RxVoid> OpenCommandMonitorCommand { get; }
+
+    /// <summary>请求打开 AI / MCP 实时命令监视窗口(非模态单例,由 MainWindow 承接)。</summary>
+    public event Action? CommandMonitorRequested;
+
+    /// <summary>当前是否有正在执行的 AI 或对外 MCP 远端命令(点亮标题栏监视器图标)。</summary>
+    public bool HasActiveRemoteExecJobs
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    internal IRemoteExecActivityService? ExecActivityService { get; private set; }
+    private SudoPromptDialogService? _sudoPromptService;
+    private DispatcherTimer? _sudoCountdownTimer;
+
     /// <summary>
     /// 请求为某个会话打开资源监视窗口。参数依次为会话标识与窗口标题用的会话名称;
     /// 由 MainWindow 承接(视图层才建得了窗口)。
@@ -1218,6 +1238,15 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
                 )
             );
         }
+        Commands.Register(
+            new(
+                "tools.aiMonitor",
+                Strings.Get("Cmd_AiCommandMonitor"),
+                Strings.Get("CmdCat_Tools"),
+                () => OpenCommandMonitorCommand.Execute().Subscribe(),
+                Icon: "Icon.square-terminal"
+            )
+        );
         Commands.Register(
             new(
                 "tools.healthCheck",
@@ -7702,6 +7731,7 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
         AppSettings? previous = _latestSettings;
         bool proxyChanged = previous is not null && ProxyChanged(previous.Proxy, settings.Proxy);
         _latestSettings = settings;
+        _sudoPromptService?.SyncPolicy(settings.Security);
 
         // SaveSettingsAsync 可能在线程池的回调中完成;字体/字号涉及布局,
         // 因此编组到 UI 线程(主调度器即 Avalonia 的 Dispatcher)。
@@ -8140,6 +8170,89 @@ public partial class MainWindowViewModel : ReactiveObject, Services.Plugins.ITer
             Dispatcher.UIThread.Post(() => StatusBar.ApplyBackgroundActivities(activity.Activities),
                 DispatcherPriority.Background);
         StatusBar.ApplyBackgroundActivities(activity.Activities);
+    }
+
+    /// <summary>
+    /// 接线对外 MCP 状态栏连接指示器、AI/MCP 实时命令活动流与 sudo 限时自动认证倒计时。
+    /// 独立方法供宿主容器在构造完成后注入,保持既有几百条单元测试的构造签名不变。
+    /// </summary>
+    public void ConnectRuntimeMonitors(
+        IMcpServerRuntimeTracker? mcpTracker,
+        IRemoteExecActivityService? execActivity,
+        SudoPromptDialogService? sudoPrompt)
+    {
+        ExecActivityService = execActivity;
+        _sudoPromptService = sudoPrompt;
+        if (_latestSettings is { } currentSettings)
+        {
+            sudoPrompt?.SyncPolicy(currentSettings.Security);
+        }
+
+        if (mcpTracker is not null)
+        {
+            StatusBar.DisconnectMcpClientCommand = ReactiveCommand.CreateFromTask<string>(async sessionId =>
+            {
+                if (!string.IsNullOrWhiteSpace(sessionId))
+                {
+                    await mcpTracker.DisconnectClientAsync(sessionId);
+                }
+            });
+            mcpTracker.Changed += snapshot =>
+                Dispatcher.UIThread.Post(() => StatusBar.ApplyMcpRuntime(snapshot), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => StatusBar.ApplyMcpRuntime(mcpTracker.Current), DispatcherPriority.Background);
+        }
+
+        if (execActivity is not null)
+        {
+            void SyncExecActive() => HasActiveRemoteExecJobs = execActivity.ActiveCount > 0;
+            execActivity.Changed += () =>
+                Dispatcher.UIThread.Post(SyncExecActive, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(SyncExecActive, DispatcherPriority.Background);
+        }
+
+        if (sudoPrompt is not null)
+        {
+            StatusBar.RevokeSudoAutoAuthCommand = ReactiveCommand.Create(() => sudoPrompt.Cache.RevokeAll());
+            sudoPrompt.Cache.Changed += () =>
+                Dispatcher.UIThread.Post(RefreshSudoCountdown, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(RefreshSudoCountdown, DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>按会话 Guid 查找当前已打开终端标签的友好标题(供实时命令监视器展示)。</summary>
+    public string? FindOpenSessionDisplayName(Guid sessionId)
+    {
+        if (sessionId == Guid.Empty)
+        {
+            return null;
+        }
+        TerminalTabViewModel? tab = TerminalTabs.FirstOrDefault(t => t.SessionId == sessionId);
+        return tab?.Title;
+    }
+
+    private void RefreshSudoCountdown()
+    {
+        if (_sudoPromptService is null)
+        {
+            return;
+        }
+        IReadOnlyList<SudoCachedTicketInfo> active = _sudoPromptService.Cache.GetActiveTickets();
+        StatusBar.ApplySudoAutoAuthTickets([.. active.Select(t => (t.ConnectionKey, t.Target, t.Remaining))]);
+        if (active.Count > 0)
+        {
+            if (_sudoCountdownTimer is null && Application.Current is not null)
+            {
+                _sudoCountdownTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshSudoCountdown());
+            }
+            if (_sudoCountdownTimer is { IsEnabled: false } timer)
+            {
+                timer.Start();
+            }
+        }
+        else
+        {
+            _sudoCountdownTimer?.Stop();
+        }
     }
 
     private void UpdateStatusBarForActiveTab()

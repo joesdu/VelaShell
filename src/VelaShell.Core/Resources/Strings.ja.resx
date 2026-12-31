@@ -10377,6 +10377,43 @@ Windows は exe のフルパスまたはコマンド名(例: notepad)、Linux �
   <data name="Sc_NavigateUp" xml:space="preserve"><value>親フォルダーへ移動</value></data>
   <data name="Sc_NoteUploadPickerList" xml:space="preserve"><value>アップロード選択ウィンドウのファイル一覧</value></data>
   <data name="Sc_NoteUploadPicker" xml:space="preserve"><value>アップロード選択ウィンドウ(入力欄を除く)</value></data>
+  <data name="SetGeneral_SudoAutoAuth" xml:space="preserve"><value>sudo 期限付き自動承認・自動認証</value></data>
+  <data name="SetGeneral_SudoAutoAuthDesc" xml:space="preserve"><value>既定はオフ。オンにすると、接続中の SSH セッションで最初の sudo コマンドを承認・認証した後、有効期間内はその接続での後続 sudo コマンドを確認なしで自動認証します。ホストのメモリ内のみで暗号化保持され、切断・タブ終了・マスターパスワードロック時に即座に消去されます。</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutes" xml:space="preserve"><value>自動認証の有効時間（分）</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutesDesc" xml:space="preserve"><value>初回認証成功時からの固定カウントダウン（1〜60 分、既定 15 分）。</value></data>
+  <data name="Sudo_AutoAuthCheckLabel" xml:space="preserve"><value>認証成功後、この接続では {0} 分間 sudo を自動承認・自動認証する</value></data>
+  <data name="StatusBar_McpConnected" xml:space="preserve"><value>MCP: {0} 接続済み</value></data>
+  <data name="StatusBar_McpRunning" xml:space="preserve"><value>MCP: {0} · 実行中</value></data>
+  <data name="StatusBar_McpNoTarget" xml:space="preserve"><value>対象セッション: 未選択</value></data>
+  <data name="StatusBar_McpTargetFormat" xml:space="preserve"><value>対象セッション: {0}</value></data>
+  <data name="StatusBar_McpNoCallsYet" xml:space="preserve"><value>接続完了・待機中</value></data>
+  <data name="StatusBar_McpLastToolFormat" xml:space="preserve"><value>直近のツール: {0}</value></data>
+  <data name="StatusBar_McpFlyoutTitle" xml:space="preserve"><value>外部 MCP サーバー</value></data>
+  <data name="StatusBar_McpOpenSettings" xml:space="preserve"><value>MCP 設定</value></data>
+  <data name="StatusBar_SudoAutoAuthActive" xml:space="preserve"><value>sudo 自動 {0}</value></data>
+  <data name="StatusBar_SudoFlyoutTitle" xml:space="preserve"><value>sudo 期限付き自動認証が有効</value></data>
+  <data name="StatusBar_SudoFlyoutHint" xml:space="preserve"><value>残り時間内は上記接続の sudo コマンドが自動承認・認証されます。</value></data>
+  <data name="StatusBar_SudoRevokeNow" xml:space="preserve"><value>キャッシュを消去して都度確認に戻す</value></data>
+  <data name="Cmd_AiCommandMonitor" xml:space="preserve"><value>AI / MCP リアルタイムコマンドモニター</value></data>
+  <data name="AiMon_ClearCompleted" xml:space="preserve"><value>完了した履歴をクリア</value></data>
+  <data name="AiMon_FilterAll" xml:space="preserve"><value>すべて</value></data>
+  <data name="AiMon_SourceAi" xml:space="preserve"><value>AI アシスタント</value></data>
+  <data name="AiMon_SourceMcp" xml:space="preserve"><value>外部 MCP</value></data>
+  <data name="AiMon_RootAutoBadge" xml:space="preserve"><value>ROOT · 自動</value></data>
+  <data name="AiMon_SummaryRunning" xml:space="preserve"><value>{0} 件実行中 · 計 {1} 件</value></data>
+  <data name="AiMon_SummaryIdle" xml:space="preserve"><value>計 {0} 件の履歴</value></data>
+  <data name="AiMon_StatusAwaitingApproval" xml:space="preserve"><value>承認待ち</value></data>
+  <data name="AiMon_StatusAwaitingAuth" xml:space="preserve"><value>パスワード待ち</value></data>
+  <data name="AiMon_StatusRunning" xml:space="preserve"><value>実行中 {0}</value></data>
+  <data name="AiMon_StatusFailed" xml:space="preserve"><value>失敗</value></data>
+  <data name="AiMon_StatusCancelled" xml:space="preserve"><value>停止済み</value></data>
+  <data name="AiMon_StatusTimedOut" xml:space="preserve"><value>タイムアウト</value></data>
+  <data name="AiMon_StatusUnknown" xml:space="preserve"><value>不明</value></data>
+  <data name="AiMon_EmptyHint" xml:space="preserve"><value>AI アシスタントや外部 MCP クライアント（Codex・Claude Code など）が実行したリモートコマンドの出力とサーバー負荷がここにリアルタイム表示されます。</value></data>
+  <data name="AiMon_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="AiMon_StopCommand" xml:space="preserve"><value>コマンドを終了</value></data>
+  <data name="AiMon_WaitingOutput" xml:space="preserve"><value>リモート出力を待機中…</value></data>
+  <data name="AiMon_NoOutput" xml:space="preserve"><value>（出力なしで終了しました）</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>選択を一時停止</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>未参加</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>すべてのターミナル</value></data>

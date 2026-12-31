@@ -6,8 +6,19 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using VelaShell.Core.Resources;
 using VelaShell.Core.Ssh;
+using VelaShell.Security;
 
 namespace VelaShell.Views;
+
+/// <summary>sudo 弹窗底部的「限时免批自动认证」快捷勾选配置。</summary>
+public sealed class SudoAutoAuthPromptOption(bool initiallyEnabled, int minutes)
+{
+    /// <summary>当前是否勾选开启限时免批自动认证。</summary>
+    public bool IsEnabled { get; set; } = initiallyEnabled;
+
+    /// <summary>有效时长(分钟)。</summary>
+    public int Minutes { get; } = minutes;
+}
 
 /// <summary>宿主专用 sudo 弹窗，不接受远端可伪造的来源或密码提示文字。</summary>
 public static class SudoPromptDialog
@@ -50,7 +61,8 @@ public static class SudoPromptDialog
     };
 
     /// <summary>建立包含真实来源、目标及完整 root 命令的可信内容。</summary>
-    public static StackPanel CreateContent(SudoExecutionContext context, string command, int? attempt, out TextBox? password)
+    public static StackPanel CreateContent(SudoExecutionContext context, string command, int? attempt, out TextBox? password,
+        SudoAutoAuthPromptOption? autoAuthOption = null)
     {
         StackPanel content = new() { Spacing = 10 };
         content.Children.Add(new TextBlock { Text = Strings.Format("Sudo_Source", context.SourcePluginId), TextWrapping = TextWrapping.Wrap });
@@ -86,16 +98,33 @@ public static class SudoPromptDialog
             content.Children.Add(input);
             content.Children.Add(new TextBlock { Text = Strings.Get("Sudo_NoStorage"), TextWrapping = TextWrapping.Wrap });
         }
+        if (autoAuthOption is not null)
+        {
+            var autoCheck = new CheckBox
+            {
+                Name = "SudoAutoAuthCheck",
+                IsChecked = autoAuthOption.IsEnabled,
+                Content = new TextBlock
+                {
+                    Text = Strings.Format("Sudo_AutoAuthCheckLabel", autoAuthOption.Minutes),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            };
+            autoCheck.IsCheckedChanged += (_, _) => autoAuthOption.IsEnabled = autoCheck.IsChecked == true;
+            content.Children.Add(autoCheck);
+        }
         return content;
     }
 
     /// <summary>逐次审批，即使 sudo 不需要密码也必须取得批准。</summary>
-    public static Task<bool> ConfirmAsync(Window owner, SudoExecutionContext context, string command, CancellationToken cancellationToken) =>
-        ShowConfirmationAsync(owner, context, command, cancellationToken);
+    public static Task<bool> ConfirmAsync(Window owner, SudoExecutionContext context, string command,
+        CancellationToken cancellationToken, SudoAutoAuthPromptOption? autoAuthOption = null) =>
+        ShowConfirmationAsync(owner, context, command, cancellationToken, autoAuthOption);
 
-    private static async Task<bool> ShowConfirmationAsync(Window owner, SudoExecutionContext context, string command, CancellationToken cancellationToken)
+    private static async Task<bool> ShowConfirmationAsync(Window owner, SudoExecutionContext context, string command,
+        CancellationToken cancellationToken, SudoAutoAuthPromptOption? autoAuthOption)
     {
-        StackPanel content = CreateContent(context, command, null, out _);
+        StackPanel content = CreateContent(context, command, null, out _, autoAuthOption);
         if (cancellationToken.IsCancellationRequested)
         {
             return false;
@@ -117,10 +146,12 @@ public static class SudoPromptDialog
             confirmDelay: ApproveDelay) && !cancellationToken.IsCancellationRequested;
     }
 
-    /// <summary>支持 UTF-8 的遮罩输入，关闭或取出后清空控件及撤销记录。</summary>
-    public static async Task<SudoPassword?> RequestPasswordAsync(Window owner, SudoExecutionContext context, string command, int attempt, CancellationToken cancellationToken)
+    /// <summary>支持 UTF-8 的遮罩输入，输入期以异或非托管掩码接管按键防止托管堆残留明文 string，关闭或取出后立即清零。</summary>
+    public static async Task<SudoPassword?> RequestPasswordAsync(Window owner, SudoExecutionContext context, string command,
+        int attempt, CancellationToken cancellationToken, SudoAutoAuthPromptOption? autoAuthOption = null)
     {
-        StackPanel content = CreateContent(context, command, attempt, out TextBox? password);
+        StackPanel content = CreateContent(context, command, attempt, out TextBox? password, autoAuthOption);
+        using var secretInput = new SudoSecretInput(password!);
         if (cancellationToken.IsCancellationRequested)
         {
             return null;
@@ -144,7 +175,7 @@ public static class SudoPromptDialog
             }
             try
             {
-                return new SudoPassword((password!.Text ?? string.Empty).AsSpan());
+                return secretInput.CreatePassword();
             }
             catch (ArgumentException)
             {
@@ -154,6 +185,7 @@ public static class SudoPromptDialog
         }
         finally
         {
+            secretInput.Dispose();
             password!.Text = string.Empty;
             password.IsUndoEnabled = false;
         }

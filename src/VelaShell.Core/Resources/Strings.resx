@@ -10383,6 +10383,43 @@ Send anyway?</value>
   <data name="Sc_NavigateUp" xml:space="preserve"><value>Go to the parent directory</value></data>
   <data name="Sc_NoteUploadPickerList" xml:space="preserve"><value>File list of the upload picker</value></data>
   <data name="Sc_NoteUploadPicker" xml:space="preserve"><value>Upload picker (not inside an input field)</value></data>
+  <data name="SetGeneral_SudoAutoAuth" xml:space="preserve"><value>Timed sudo auto-authentication</value></data>
+  <data name="SetGeneral_SudoAutoAuthDesc" xml:space="preserve"><value>Off by default. When enabled, after the first sudo command on a live SSH connection is approved and authenticated, subsequent sudo commands on that connection run automatically during the validity window without prompting again. Cached encrypted in host memory only; cleared on disconnect, tab close, or master password lock.</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutes" xml:space="preserve"><value>Auto-authentication validity (minutes)</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutesDesc" xml:space="preserve"><value>Fixed countdown from the initial successful authentication (1–60 minutes, default 15).</value></data>
+  <data name="Sudo_AutoAuthCheckLabel" xml:space="preserve"><value>Auto-approve and authenticate sudo on this connection for {0} minutes after verification</value></data>
+  <data name="StatusBar_McpConnected" xml:space="preserve"><value>MCP: {0} connected</value></data>
+  <data name="StatusBar_McpRunning" xml:space="preserve"><value>MCP: {0} · running</value></data>
+  <data name="StatusBar_McpNoTarget" xml:space="preserve"><value>Target: not selected</value></data>
+  <data name="StatusBar_McpTargetFormat" xml:space="preserve"><value>Target: {0}</value></data>
+  <data name="StatusBar_McpNoCallsYet" xml:space="preserve"><value>Connected and ready</value></data>
+  <data name="StatusBar_McpLastToolFormat" xml:space="preserve"><value>Last tool: {0}</value></data>
+  <data name="StatusBar_McpFlyoutTitle" xml:space="preserve"><value>EXTERNAL MCP SERVER</value></data>
+  <data name="StatusBar_McpOpenSettings" xml:space="preserve"><value>MCP Settings</value></data>
+  <data name="StatusBar_SudoAutoAuthActive" xml:space="preserve"><value>sudo auto {0}</value></data>
+  <data name="StatusBar_SudoFlyoutTitle" xml:space="preserve"><value>TIMED SUDO AUTO-AUTH ACTIVE</value></data>
+  <data name="StatusBar_SudoFlyoutHint" xml:space="preserve"><value>Subsequent sudo commands on these connections run automatically until expiry.</value></data>
+  <data name="StatusBar_SudoRevokeNow" xml:space="preserve"><value>Clear Cache &amp; Require Prompt Now</value></data>
+  <data name="Cmd_AiCommandMonitor" xml:space="preserve"><value>AI / MCP Live Command Monitor</value></data>
+  <data name="AiMon_ClearCompleted" xml:space="preserve"><value>Clear finished commands</value></data>
+  <data name="AiMon_FilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="AiMon_SourceAi" xml:space="preserve"><value>AI Assistant</value></data>
+  <data name="AiMon_SourceMcp" xml:space="preserve"><value>External MCP</value></data>
+  <data name="AiMon_RootAutoBadge" xml:space="preserve"><value>ROOT · AUTO</value></data>
+  <data name="AiMon_SummaryRunning" xml:space="preserve"><value>{0} running · {1} total</value></data>
+  <data name="AiMon_SummaryIdle" xml:space="preserve"><value>{0} recorded</value></data>
+  <data name="AiMon_StatusAwaitingApproval" xml:space="preserve"><value>Awaiting approval</value></data>
+  <data name="AiMon_StatusAwaitingAuth" xml:space="preserve"><value>Awaiting password</value></data>
+  <data name="AiMon_StatusRunning" xml:space="preserve"><value>Running {0}</value></data>
+  <data name="AiMon_StatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="AiMon_StatusCancelled" xml:space="preserve"><value>Stopped</value></data>
+  <data name="AiMon_StatusTimedOut" xml:space="preserve"><value>Timed out</value></data>
+  <data name="AiMon_StatusUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="AiMon_EmptyHint" xml:space="preserve"><value>Commands executed by the AI Assistant or external MCP clients (such as Codex or Claude Code) will stream here in real time.</value></data>
+  <data name="AiMon_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="AiMon_StopCommand" xml:space="preserve"><value>Stop Command</value></data>
+  <data name="AiMon_WaitingOutput" xml:space="preserve"><value>Waiting for remote output…</value></data>
+  <data name="AiMon_NoOutput" xml:space="preserve"><value>(Command finished with no output)</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>Pause selected</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>Not joined</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>All terminals</value></data>

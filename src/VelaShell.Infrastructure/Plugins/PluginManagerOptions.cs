@@ -164,6 +164,12 @@ public sealed class PluginManagerOptions
     /// <summary>宿主可信 sudo 授权及认证交互;缺席必须明确不支持,不读取 SSH 登录密码。</summary>
     public ISudoPrompt? SudoPrompt { get; init; }
 
+    /// <summary>AI 与对外 MCP 远端命令的实时活动流记录器;缺席时不记录。</summary>
+    public RemoteExecActivityService? ExecActivity { get; init; }
+
+    /// <summary>对外 MCP 服务端连接状态跟踪器;缺席时不拦截。</summary>
+    public McpServerRuntimeTracker? McpRuntimeTracker { get; init; }
+
     /// <summary>SFTP 服务(远程文件能力的来源)。</summary>
     public ISftpService? Sftp { get; init; }
 

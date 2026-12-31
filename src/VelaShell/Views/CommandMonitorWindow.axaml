@@ -1,0 +1,395 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:VelaShell.ViewModels"
+        xmlns:pc="using:VelaShell.Controls.Controls"
+        xmlns:loc="using:VelaShell.Localization"
+        mc:Ignorable="d" d:DesignWidth="1060" d:DesignHeight="640"
+        x:Class="VelaShell.Views.CommandMonitorWindow"
+        x:DataType="vm:CommandMonitorViewModel"
+        Icon="/Assets/velashell.ico"
+        Title="{loc:Localize Cmd_AiCommandMonitor}"
+        Width="1080" Height="660"
+        MinWidth="820" MinHeight="440"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <Style Selector="Button.filter-pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaTextTertiary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="{DynamicResource VelaFontSize11}" />
+    </Style>
+    <Style Selector="Button.filter-pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+    </Style>
+    <Style Selector="Button.filter-pill.active">
+      <Setter Property="Background" Value="{DynamicResource VelaAccentDim}" />
+      <Setter Property="Foreground" Value="{DynamicResource VelaAccent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ProgressBar.mini-gauge">
+      <Setter Property="Background" Value="{DynamicResource VelaGaugeTrack}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Width" Value="48" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgHover}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource VelaBgActive}" />
+    </Style>
+  </Window.Styles>
+
+  <Panel>
+    <Border x:Name="RootCard" Classes="window-card"
+            ClipToBounds="True"
+            Background="{DynamicResource VelaBgPage}"
+            BorderBrush="{DynamicResource VelaBorderSecondary}">
+      <Grid RowDefinitions="Auto,Auto,*">
+
+        <!-- 标题栏 -->
+        <Border x:Name="TitleBarStrip" Grid.Row="0"
+                Background="{DynamicResource VelaBgSurface}"
+                BorderBrush="{DynamicResource VelaBorderSecondary}"
+                BorderThickness="0,0,0,1"
+                Classes="window-card-top window-titlebar"
+                PointerPressed="Header_PointerPressed">
+          <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,0,0,0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Panel Classes="traffic-light-spacer" />
+              <pc:LucideIcon Width="14" Height="14"
+                             Data="{StaticResource Icon.square-terminal}"
+                             Foreground="{DynamicResource VelaAccent}"
+                             VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Localize Cmd_AiCommandMonitor}"
+                         Foreground="{DynamicResource VelaTextPrimary}"
+                         FontSize="{DynamicResource VelaFontSize12}" FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SummaryText}"
+                         Margin="8,0,0,0"
+                         FontFamily="{DynamicResource VelaUiMonoFont}"
+                         FontSize="{DynamicResource VelaFontSize10}"
+                         Foreground="{DynamicResource VelaTextTertiary}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0">
+              <Button Theme="{StaticResource VelaTitleActionButtonTheme}"
+                      Command="{Binding ClearCompletedCommand}"
+                      ToolTip.Tip="{loc:Localize AiMon_ClearCompleted}"
+                      AutomationProperties.Name="{loc:Localize AiMon_ClearCompleted}">
+                <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.trash-2}"
+                               Foreground="{DynamicResource VelaTextMuted}" />
+              </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+              <Button Classes="caption window-caption" Click="Minimize_Click">
+                <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.minus}"
+                               Foreground="{DynamicResource VelaTextSecondary}" />
+              </Button>
+              <Button x:Name="MaximizeButton" Classes="caption window-caption" Click="Maximize_Click">
+                <pc:LucideIcon Width="10" Height="10" Data="{StaticResource Icon.square}"
+                               Foreground="{DynamicResource VelaTextSecondary}" />
+              </Button>
+              <Button Classes="caption caption-close window-caption" Click="Close_Click"
+                      AutomationProperties.Name="{loc:Localize Close}">
+                <pc:LucideIcon Width="12" Height="12" Data="{StaticResource Icon.x}"
+                               Foreground="{DynamicResource VelaTextSecondary}" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- 顶栏:来源筛选分段 + 目标服务器实时性能态势条 -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource VelaBgSidebar}"
+                BorderBrush="{DynamicResource VelaBorderPrimary}"
+                BorderThickness="0,0,0,1"
+                Padding="12,6">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Padding="2" CornerRadius="4"
+                    Background="{DynamicResource VelaBgInput}"
+                    BorderBrush="{DynamicResource VelaBorderSecondary}" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="filter-pill" Classes.active="{Binding IsFilterAll}"
+                        Command="{Binding SetFilterCommand}" CommandParameter="all"
+                        Content="{loc:Localize AiMon_FilterAll}" />
+                <Button Classes="filter-pill" Classes.active="{Binding IsFilterAi}"
+                        Command="{Binding SetFilterCommand}" CommandParameter="ai"
+                        Content="{loc:Localize AiMon_SourceAi}" />
+                <Button Classes="filter-pill" Classes.active="{Binding IsFilterMcp}"
+                        Command="{Binding SetFilterCommand}" CommandParameter="mcp"
+                        Content="{loc:Localize AiMon_SourceMcp}" />
+                <Button Classes="filter-pill" Classes.active="{Binding IsFilterSudo}"
+                        Command="{Binding SetFilterCommand}" CommandParameter="sudo"
+                        Content="sudo" />
+              </StackPanel>
+            </Border>
+
+            <!-- 所选命令所在服务器的实时 CPU / 内存 / 磁盘 / 网速指标 -->
+            <Border Grid.Column="2" Padding="10,4" CornerRadius="4"
+                    IsVisible="{Binding HasServerTarget}"
+                    Background="{DynamicResource VelaBgSurface}"
+                    BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Ellipse Width="7" Height="7" Fill="{DynamicResource VelaStatusConnected}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ServerHostText}"
+                             FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize11}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource VelaTextPrimary}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Rectangle Width="1" Height="12" Fill="{DynamicResource VelaBorderSecondary}" />
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <TextBlock Text="CPU" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaTextMuted}" VerticalAlignment="Center" />
+                  <ProgressBar Classes="mini-gauge" Value="{Binding ServerCpuPercent}" Maximum="100"
+                               Foreground="{DynamicResource VelaGaugeCpu}" />
+                  <TextBlock Text="{Binding ServerCpuText}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaInfo}" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <TextBlock Text="MEM" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaTextMuted}" VerticalAlignment="Center" />
+                  <ProgressBar Classes="mini-gauge" Value="{Binding ServerMemPercent}" Maximum="100"
+                               Foreground="{DynamicResource VelaGaugeMemory}" />
+                  <TextBlock Text="{Binding ServerMemText}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaAccent}" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Text="DISK" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaTextMuted}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ServerDiskText}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaTextSecondary}" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Text="NET" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaTextMuted}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ServerNetText}" FontFamily="{DynamicResource VelaUiMonoFont}"
+                             FontSize="{DynamicResource VelaFontSize10}" Foreground="{DynamicResource VelaStatusConnected}" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- 主体:左栏命令队列 | 分隔条 | 右栏实时输出流 -->
+        <Grid Grid.Row="2" ColumnDefinitions="360,5,*">
+          <!-- 左栏:命令队列 -->
+          <Panel Grid.Column="0" Background="{DynamicResource VelaBgSidebar}">
+            <TextBlock Text="{loc:Localize AiMon_EmptyHint}"
+                       IsVisible="{Binding !HasJobs}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="24" TextWrapping="Wrap" TextAlignment="Center"
+                       FontSize="{DynamicResource VelaFontSize11}"
+                       Foreground="{DynamicResource VelaTextMuted}" />
+            <ListBox x:Name="JobList"
+                     ItemsSource="{Binding Jobs}"
+                     SelectedItem="{Binding SelectedJob, Mode=TwoWay}"
+                     IsVisible="{Binding HasJobs}"
+                     Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:CommandMonitorJobItem">
+                  <Border Padding="12,8"
+                          BorderBrush="{DynamicResource VelaBorderPrimary}"
+                          BorderThickness="0,0,0,1">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,8,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <Border Padding="5,1" CornerRadius="3"
+                                  IsVisible="{Binding IsAiSource}"
+                                  Background="{DynamicResource VelaAccentDim}">
+                            <TextBlock Text="{Binding SourceBadgeText}"
+                                       FontSize="{DynamicResource VelaFontSize9}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource VelaAccent}" />
+                          </Border>
+                          <Border Padding="5,1" CornerRadius="3"
+                                  IsVisible="{Binding IsMcpSource}"
+                                  Background="{DynamicResource VelaBgSurface}"
+                                  BorderBrush="{DynamicResource VelaInfo}" BorderThickness="1">
+                            <TextBlock Text="{Binding SourceBadgeText}"
+                                       FontSize="{DynamicResource VelaFontSize9}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource VelaInfo}" />
+                          </Border>
+                          <Border Padding="5,1" CornerRadius="3"
+                                  IsVisible="{Binding IsElevated}"
+                                  Background="{DynamicResource VelaBgSurface}"
+                                  BorderBrush="{DynamicResource VelaWarning}" BorderThickness="1">
+                            <TextBlock Text="{Binding RootBadgeText}"
+                                       FontFamily="{DynamicResource VelaUiMonoFont}"
+                                       FontSize="{DynamicResource VelaFontSize9}" FontWeight="Bold"
+                                       Foreground="{DynamicResource VelaWarning}" />
+                          </Border>
+                          <TextBlock Text="{Binding HostLabel}"
+                                     TextTrimming="CharacterEllipsis"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaTextSecondary}"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <pc:CircularProgressRing Width="11" Height="11" StrokeThickness="1.6"
+                                                   IsIndeterminate="True"
+                                                   IsVisible="{Binding IsActive}"
+                                                   TrackBrush="{DynamicResource VelaBorderSecondary}"
+                                                   ArcBrush="{DynamicResource VelaAccent}" />
+                          <TextBlock Text="{Binding StatusText}"
+                                     IsVisible="{Binding IsActive}"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaAccent}" />
+                          <TextBlock Text="{Binding StatusText}"
+                                     IsVisible="{Binding IsSucceeded}"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaStatusConnected}" />
+                          <TextBlock Text="{Binding StatusText}"
+                                     IsVisible="{Binding IsFailed}"
+                                     FontFamily="{DynamicResource VelaUiMonoFont}"
+                                     FontSize="{DynamicResource VelaFontSize10}"
+                                     Foreground="{DynamicResource VelaWarning}" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,8,Auto">
+                        <TextBlock Text="{Binding Command}"
+                                   MaxLines="2" TextTrimming="CharacterEllipsis"
+                                   FontFamily="{DynamicResource VelaUiMonoFont}"
+                                   FontSize="{DynamicResource VelaFontSize11}"
+                                   Foreground="{DynamicResource VelaTextPrimary}"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="2"
+                                IsVisible="{Binding IsActive}"
+                                Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                                Command="{Binding $parent[Window].((vm:CommandMonitorViewModel)DataContext).StopJobCommand}"
+                                CommandParameter="{Binding JobId}"
+                                Content="{loc:Localize AiMon_Stop}"
+                                Foreground="{DynamicResource VelaError}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+
+          <!-- 分隔条 -->
+          <Panel Grid.Column="1">
+            <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource VelaBorderPrimary}" />
+            <GridSplitter Background="Transparent" ResizeDirection="Columns"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+          </Panel>
+
+          <!-- 右栏:所选命令详情头 + 实时流式输出 -->
+          <DockPanel Grid.Column="2" Background="{DynamicResource VelaBgTerminal}">
+            <Border DockPanel.Dock="Top" Padding="14,8"
+                    IsVisible="{Binding HasSelectedJob}"
+                    Background="{DynamicResource VelaBgSurface}"
+                    BorderBrush="{DynamicResource VelaBorderPrimary}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,12,Auto">
+                <StackPanel Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding SelectedHeaderSource}"
+                               FontFamily="{DynamicResource VelaUiMonoFont}"
+                               FontSize="{DynamicResource VelaFontSize11}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource VelaAccent}" />
+                    <TextBlock Text="→"
+                               FontFamily="{DynamicResource VelaUiMonoFont}"
+                               FontSize="{DynamicResource VelaFontSize11}"
+                               Foreground="{DynamicResource VelaTextMuted}" />
+                    <TextBlock Text="{Binding SelectedHeaderTarget}"
+                               FontFamily="{DynamicResource VelaUiMonoFont}"
+                               FontSize="{DynamicResource VelaFontSize11}"
+                               Foreground="{DynamicResource VelaTextPrimary}" />
+                  </StackPanel>
+                  <SelectableTextBlock Text="{Binding SelectedHeaderCommand}"
+                                       TextWrapping="Wrap"
+                                       FontFamily="{DynamicResource VelaUiMonoFont}"
+                                       FontSize="{DynamicResource VelaFontSize11}"
+                                       Foreground="{DynamicResource VelaInfo}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                          Command="{Binding CopyOutputCommand}"
+                          Content="{loc:Localize Copy}" />
+                  <Button Theme="{DynamicResource VelaOutlineCompactButtonTheme}"
+                          IsVisible="{Binding CanStopSelected}"
+                          Command="{Binding StopSelectedCommand}"
+                          Content="{loc:Localize AiMon_StopCommand}"
+                          Foreground="{DynamicResource VelaError}"
+                          BorderBrush="{DynamicResource VelaError}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <ScrollViewer x:Name="OutputScroller" Padding="14,10"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding OutputRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CommandMonitorOutputRow">
+                    <Grid ColumnDefinitions="64,10,*" Margin="0,1">
+                      <TextBlock Text="{Binding TimestampText}"
+                                 FontFamily="{DynamicResource VelaUiMonoFont}"
+                                 FontSize="{DynamicResource VelaFontSize10}"
+                                 Foreground="{DynamicResource VelaTextMuted}"
+                                 VerticalAlignment="Top" />
+                      <SelectableTextBlock Grid.Column="2" Text="{Binding Text}"
+                                           IsVisible="{Binding IsError}"
+                                           TextWrapping="Wrap"
+                                           FontFamily="{DynamicResource VelaUiMonoFont}"
+                                           FontSize="{DynamicResource VelaFontSize11}"
+                                           Foreground="{DynamicResource VelaError}" />
+                      <SelectableTextBlock Grid.Column="2" Text="{Binding Text}"
+                                           IsVisible="{Binding IsMeta}"
+                                           TextWrapping="Wrap"
+                                           FontFamily="{DynamicResource VelaUiMonoFont}"
+                                           FontSize="{DynamicResource VelaFontSize11}"
+                                           Foreground="{DynamicResource VelaTextTertiary}" />
+                      <SelectableTextBlock Grid.Column="2" Text="{Binding Text}"
+                                           IsVisible="{Binding IsStandard}"
+                                           TextWrapping="Wrap"
+                                           FontFamily="{DynamicResource VelaUiMonoFont}"
+                                           FontSize="{DynamicResource VelaFontSize11}"
+                                           Foreground="{DynamicResource VelaTextPrimary}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Panel x:Name="ResizeGrips" ZIndex="200">
+      <Border Tag="North" Height="16" VerticalAlignment="Top" Margin="22,0" Background="Transparent" Cursor="TopSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="South" Height="16" VerticalAlignment="Bottom" Margin="22,0" Background="Transparent" Cursor="BottomSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="West" Width="16" HorizontalAlignment="Left" Margin="0,22" Background="Transparent" Cursor="LeftSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="East" Width="16" HorizontalAlignment="Right" Margin="0,22" Background="Transparent" Cursor="RightSide" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="NorthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthWest" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="ResizeEdge_PointerPressed" />
+      <Border Tag="SouthEast" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" PointerPressed="ResizeEdge_PointerPressed" />
+    </Panel>
+  </Panel>
+</Window>

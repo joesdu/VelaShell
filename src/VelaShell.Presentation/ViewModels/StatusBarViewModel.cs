@@ -30,6 +30,20 @@ public sealed record BackgroundActivityItem(
     bool HasProgress,
     double Fraction);
 
+/// <summary>状态栏对外 MCP 弹出浮层里的单个已连接客户端行。</summary>
+public sealed record StatusBarMcpClientItem(
+    string SessionId,
+    string Title,
+    string TargetText,
+    string ActivityText,
+    bool IsExecuting);
+
+/// <summary>状态栏 sudo 自动认证浮层里的单条有效连接缓存行。</summary>
+public sealed record StatusBarSudoTicketItem(
+    string ConnectionKey,
+    string Target,
+    string RemainingText);
+
 /// <summary>状态栏视图模型:维护连接状态、终端信息与 CPU/内存/磁盘/网络等实时指标,并驱动运行时长计时。</summary>
 public sealed class StatusBarViewModel(ISequencer scheduler) : ReactiveObject, IDisposable
 {
@@ -169,6 +183,7 @@ public sealed class StatusBarViewModel(ISequencer scheduler) : ReactiveObject, I
         }
         this.RaisePropertyChanged(nameof(SelectionLabel));
         this.RaisePropertyChanged(nameof(MetricsTooltip));
+        ApplyMcpRuntime(_lastMcpSnapshot);
     }
 
     /// <summary>
@@ -411,6 +426,194 @@ public sealed class StatusBarViewModel(ISequencer scheduler) : ReactiveObject, I
                 item.HasDetail ? $"— {item.Detail}" : string.Empty,
                 item.HasProgress ? $"({item.Progress})" : string.Empty
             }.Where(part => part.Length > 0))));
+    }
+
+    // ---- 对外 MCP 连接状态指示器与浮层 ----
+
+    private McpServerRuntimeSnapshot _lastMcpSnapshot = McpServerRuntimeSnapshot.Stopped;
+
+    /// <summary>是否有外部 MCP 客户端已连接(连接成功后在状态栏显示指示器)。</summary>
+    public bool HasMcpClients
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>当前连接的外部 MCP 客户端是否正在执行工具调用。</summary>
+    public bool IsMcpExecuting
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>状态栏上的简短连接标签(如 "MCP: Codex 已连接" 或 "MCP: Codex · 执行中")。</summary>
+    public string McpIndicatorText
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
+    /// <summary>MCP 状态栏指示器的悬停提示。</summary>
+    public string McpIndicatorTooltip
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
+    /// <summary>MCP 浮层头部说明(如 "127.0.0.1:8391 · Agent")。</summary>
+    public string McpFlyoutEndpointText
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
+    /// <summary>已连接外部 MCP 客户端明细。</summary>
+    public IReadOnlyList<StatusBarMcpClientItem> McpClients
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = [];
+
+    /// <summary>断开指定 MCP 客户端会话的命令(参数为 SessionId)。</summary>
+    public ICommand? DisconnectMcpClientCommand
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>打开 AI / MCP 实时命令执行监视器的命令。</summary>
+    public ICommand? OpenCommandMonitorCommand
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>打开对外 MCP 协作设置窗口的命令。</summary>
+    public ICommand? OpenMcpSettingsCommand
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>在 UI 线程应用最新的对外 MCP 运行快照。</summary>
+    public void ApplyMcpRuntime(McpServerRuntimeSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _lastMcpSnapshot = snapshot;
+        if (!snapshot.IsRunning || snapshot.Clients.Count == 0)
+        {
+            HasMcpClients = false;
+            IsMcpExecuting = false;
+            McpIndicatorText = string.Empty;
+            McpIndicatorTooltip = string.Empty;
+            McpFlyoutEndpointText = string.Empty;
+            McpClients = [];
+            return;
+        }
+
+        HasMcpClients = true;
+        bool executing = snapshot.Clients.Any(c => c.IsExecuting);
+        IsMcpExecuting = executing;
+        McpClientSessionInfo primary = snapshot.Clients.FirstOrDefault(c => c.IsExecuting) ?? snapshot.Clients[0];
+        string clientSummary = snapshot.Clients.Count > 1
+            ? $"{primary.DisplayName} +{snapshot.Clients.Count - 1}"
+            : primary.DisplayName;
+        McpIndicatorText = Strings.Format(
+            executing ? "StatusBar_McpRunning" : "StatusBar_McpConnected",
+            clientSummary);
+        McpFlyoutEndpointText = $"127.0.0.1:{snapshot.Port} · {snapshot.Mode}";
+
+        McpClients =
+        [
+            .. snapshot.Clients.Select(c =>
+            {
+                string title = string.IsNullOrWhiteSpace(c.Version)
+                    ? c.DisplayName
+                    : $"{c.DisplayName} v{c.Version}";
+                string target = string.IsNullOrWhiteSpace(c.Target)
+                    ? Strings.Get("StatusBar_McpNoTarget")
+                    : Strings.Format("StatusBar_McpTargetFormat", c.Target);
+                string activity = string.IsNullOrWhiteSpace(c.LastTool)
+                    ? Strings.Get("StatusBar_McpNoCallsYet")
+                    : Strings.Format("StatusBar_McpLastToolFormat", c.LastTool);
+                return new StatusBarMcpClientItem(c.SessionId, title, target, activity, c.IsExecuting);
+            })
+        ];
+        McpIndicatorTooltip = string.Join('\n', McpClients.Select(c => $"{c.Title} — {c.TargetText}"));
+    }
+
+    // ---- sudo 15分钟限时免批自动认证状态指示器与浮层 ----
+
+    /// <summary>当前是否有生效中的 sudo 免批自动认证票据。</summary>
+    public bool HasSudoAutoAuth
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>状态栏上的倒计时标签(如 "sudo 免密 14:52")。</summary>
+    public string SudoAutoAuthText
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
+    /// <summary>状态栏 sudo 倒计时徽章的悬停提示。</summary>
+    public string SudoAutoAuthTooltip
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = string.Empty;
+
+    /// <summary>生效中的单连接 sudo 票据列表,供点击浮层展示。</summary>
+    public IReadOnlyList<StatusBarSudoTicketItem> SudoAutoAuthTickets
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = [];
+
+    /// <summary>立即清空全部 sudo 缓存票据并恢复逐次认证的命令。</summary>
+    public ICommand? RevokeSudoAutoAuthCommand
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    /// <summary>在 UI 线程刷新当前生效的 sudo 限时自动认证票据倒计时。</summary>
+    public void ApplySudoAutoAuthTickets(IReadOnlyList<(string ConnectionKey, string Target, TimeSpan Remaining)> tickets)
+    {
+        ArgumentNullException.ThrowIfNull(tickets);
+        if (tickets.Count == 0)
+        {
+            HasSudoAutoAuth = false;
+            SudoAutoAuthText = string.Empty;
+            SudoAutoAuthTooltip = string.Empty;
+            SudoAutoAuthTickets = [];
+            return;
+        }
+
+        HasSudoAutoAuth = true;
+        TimeSpan shortest = tickets.Min(t => t.Remaining);
+        string clock = FormatCountdown(shortest);
+        SudoAutoAuthText = tickets.Count > 1
+            ? $"{Strings.Format("StatusBar_SudoAutoAuthActive", clock)} ({tickets.Count})"
+            : Strings.Format("StatusBar_SudoAutoAuthActive", clock);
+        SudoAutoAuthTickets =
+        [
+            .. tickets.Select(t => new StatusBarSudoTicketItem(
+                t.ConnectionKey,
+                t.Target,
+                FormatCountdown(t.Remaining)))
+        ];
+        SudoAutoAuthTooltip = string.Join('\n', SudoAutoAuthTickets.Select(t => $"{t.Target} ({t.RemainingText})"));
+    }
+
+    private static string FormatCountdown(TimeSpan remaining)
+    {
+        int totalSeconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+        return $"{minutes:00}:{seconds:00}";
     }
 
     /// <summary>释放内部订阅资源并停止运行时长计时。</summary>

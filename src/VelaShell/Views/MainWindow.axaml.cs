@@ -573,6 +573,9 @@ public partial class MainWindow : Window
             // 命令面板「命令历史」/ Ctrl+Shift+H:非模态,全程至多一扇。
             vm.CommandHistoryRequested += () =>
                 Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowCommandHistoryWindowAsync(vm)));
+            // 标题栏 / 状态栏 / 命令面板「AI / MCP 实时命令监视器」:非模态,全程至多一扇。
+            vm.CommandMonitorRequested += () =>
+                Dispatcher.UIThread.Post(() => FireAndForget.Run(() => ShowCommandMonitorWindowAsync(vm)));
             // 标题栏"链路追踪":每个目标最多一扇窗,非模态。
             vm.TraceRouteRequested += (host, label) =>
                 Dispatcher.UIThread.Post(() => _ = OpenTraceRouteAsync(vm, host, label));
@@ -1641,6 +1644,44 @@ public partial class MainWindow : Window
         if (Application.Current is App app && app.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
         {
             await layoutStore.RememberAsync(CommandHistoryLayoutKey, window);
+        }
+        window.Show(this);
+    }
+
+    private const string CommandMonitorLayoutKey = "aiCommandMonitor";
+    private CommandMonitorWindow? _commandMonitorWindow;
+
+    private async Task ShowCommandMonitorWindowAsync(MainWindowViewModel host)
+    {
+        if (_commandMonitorWindow is { } open)
+        {
+            if (open.IsVisible)
+            {
+                if (open.WindowState == WindowState.Minimized)
+                {
+                    open.WindowState = WindowState.Normal;
+                }
+                open.Activate();
+            }
+            return;
+        }
+        App? app = Application.Current as App;
+        IRemoteExecActivityService? execActivity = host.ExecActivityService
+            ?? app?.Services?.GetService<IRemoteExecActivityService>();
+        if (execActivity is null)
+        {
+            return;
+        }
+        ISessionMetricsService? metricsService = app?.Services?.GetService<ISessionMetricsService>();
+        var window = new CommandMonitorWindow
+        {
+            DataContext = new CommandMonitorViewModel(execActivity, metricsService, host.FindOpenSessionDisplayName),
+        };
+        _commandMonitorWindow = window;
+        window.Closed += (_, _) => _commandMonitorWindow = null;
+        if (app?.Services?.GetService<WindowLayoutStore>() is { } layoutStore)
+        {
+            await layoutStore.RememberAsync(CommandMonitorLayoutKey, window);
         }
         window.Show(this);
     }

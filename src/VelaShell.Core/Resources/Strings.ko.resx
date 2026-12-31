@@ -10377,6 +10377,43 @@ Windows는 exe 전체 경로 또는 명령 이름(예: notepad), Linux는 명령
   <data name="Sc_NavigateUp" xml:space="preserve"><value>상위 폴더로 이동</value></data>
   <data name="Sc_NoteUploadPickerList" xml:space="preserve"><value>업로드 선택 창의 파일 목록</value></data>
   <data name="Sc_NoteUploadPicker" xml:space="preserve"><value>업로드 선택 창(입력란 제외)</value></data>
+  <data name="SetGeneral_SudoAutoAuth" xml:space="preserve"><value>sudo 시간 제한 자동 승인 및 인증</value></data>
+  <data name="SetGeneral_SudoAutoAuthDesc" xml:space="preserve"><value>기본값은 꺼짐입니다. 켜면 활성 SSH 연결에서 첫 sudo 명령을 승인·인증한 뒤 유효 시간 동안 해당 연결의 후속 sudo 명령을 다시 묻지 않고 자동 인증합니다. 호스트 메모리에만 암호화되어 보관되며 연결 해제, 탭 닫기 또는 마스터 비밀번호 잠금 시 즉시 삭제됩니다。</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutes" xml:space="preserve"><value>자동 인증 유효 시간(분)</value></data>
+  <data name="SetGeneral_SudoAutoAuthMinutesDesc" xml:space="preserve"><value>첫 인증 성공 시점부터의 고정 카운트다운(1~60분, 기본 15분).</value></data>
+  <data name="Sudo_AutoAuthCheckLabel" xml:space="preserve"><value>인증 성공 후 이 연결에서 {0}분 동안 sudo 자동 승인 및 인증</value></data>
+  <data name="StatusBar_McpConnected" xml:space="preserve"><value>MCP: {0} 연결됨</value></data>
+  <data name="StatusBar_McpRunning" xml:space="preserve"><value>MCP: {0} · 실행 중</value></data>
+  <data name="StatusBar_McpNoTarget" xml:space="preserve"><value>대상 세션: 미선택</value></data>
+  <data name="StatusBar_McpTargetFormat" xml:space="preserve"><value>대상 세션: {0}</value></data>
+  <data name="StatusBar_McpNoCallsYet" xml:space="preserve"><value>연결 완료 및 대기 중</value></data>
+  <data name="StatusBar_McpLastToolFormat" xml:space="preserve"><value>최근 도구: {0}</value></data>
+  <data name="StatusBar_McpFlyoutTitle" xml:space="preserve"><value>외부 MCP 서버</value></data>
+  <data name="StatusBar_McpOpenSettings" xml:space="preserve"><value>MCP 설정</value></data>
+  <data name="StatusBar_SudoAutoAuthActive" xml:space="preserve"><value>sudo 자동 {0}</value></data>
+  <data name="StatusBar_SudoFlyoutTitle" xml:space="preserve"><value>sudo 시간 제한 자동 인증 활성</value></data>
+  <data name="StatusBar_SudoFlyoutHint" xml:space="preserve"><value>남은 시간 동안 위 연결의 sudo 명령이 자동 승인 및 인증됩니다.</value></data>
+  <data name="StatusBar_SudoRevokeNow" xml:space="preserve"><value>캐시 즉시 지우기 및 매번 인증으로 복귀</value></data>
+  <data name="Cmd_AiCommandMonitor" xml:space="preserve"><value>AI / MCP 실시간 명령 모니터</value></data>
+  <data name="AiMon_ClearCompleted" xml:space="preserve"><value>완료된 기록 지우기</value></data>
+  <data name="AiMon_FilterAll" xml:space="preserve"><value>전체</value></data>
+  <data name="AiMon_SourceAi" xml:space="preserve"><value>AI 어시스턴트</value></data>
+  <data name="AiMon_SourceMcp" xml:space="preserve"><value>외부 MCP</value></data>
+  <data name="AiMon_RootAutoBadge" xml:space="preserve"><value>ROOT · 자동</value></data>
+  <data name="AiMon_SummaryRunning" xml:space="preserve"><value>{0}개 실행 중 · 총 {1}개</value></data>
+  <data name="AiMon_SummaryIdle" xml:space="preserve"><value>총 {0}개 기록</value></data>
+  <data name="AiMon_StatusAwaitingApproval" xml:space="preserve"><value>승인 대기 중</value></data>
+  <data name="AiMon_StatusAwaitingAuth" xml:space="preserve"><value>비밀번호 대기 중</value></data>
+  <data name="AiMon_StatusRunning" xml:space="preserve"><value>실행 중 {0}</value></data>
+  <data name="AiMon_StatusFailed" xml:space="preserve"><value>실패</value></data>
+  <data name="AiMon_StatusCancelled" xml:space="preserve"><value>중지됨</value></data>
+  <data name="AiMon_StatusTimedOut" xml:space="preserve"><value>시간 초과</value></data>
+  <data name="AiMon_StatusUnknown" xml:space="preserve"><value>알 수 없음</value></data>
+  <data name="AiMon_EmptyHint" xml:space="preserve"><value>AI 어시스턴트 또는 외부 MCP 클라이언트(Codex, Claude Code 등)가 실행하는 원격 명령의 출력과 서버 부하가 여기에 실시간으로 표시됩니다.</value></data>
+  <data name="AiMon_Stop" xml:space="preserve"><value>중지</value></data>
+  <data name="AiMon_StopCommand" xml:space="preserve"><value>명령 종료</value></data>
+  <data name="AiMon_WaitingOutput" xml:space="preserve"><value>원격 출력을 기다리는 중…</value></data>
+  <data name="AiMon_NoOutput" xml:space="preserve"><value>(출력 없이 명령이 종료되었습니다)</value></data>
   <data name="ChannelManager_PauseSelected" xml:space="preserve"><value>선택 항목 일시 중지</value></data>
   <data name="ChannelManager_NotJoinedFilter" xml:space="preserve"><value>참여하지 않음</value></data>
   <data name="ChannelManager_All" xml:space="preserve"><value>모든 터미널</value></data>

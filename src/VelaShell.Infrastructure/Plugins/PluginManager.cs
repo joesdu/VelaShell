@@ -2527,12 +2527,17 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     private PluginWorkers CreateWorkers(PluginRuntime runtime, PluginManifest manifest, string entryPath, PluginContext owner)
     {
         HostPluginLogger log = GetOrCreateLogger(runtime);
-        return new PluginWorkers(async (entryType, token) =>
+        bool isAiPlugin = string.Equals(manifest.Id, "velashell.ai", StringComparison.OrdinalIgnoreCase);
+        var workers = new PluginWorkers(async (entryType, token) =>
         {
             var workerRuntime = new PluginRuntime { Descriptor = runtime.Descriptor, Logger = log };
             PluginContext workerContext = CreateContext(manifest, workerRuntime, owner);
             void CleanupWorker()
             {
+                if (isAiPlugin)
+                {
+                    options.McpRuntimeTracker?.Clear();
+                }
                 CancelLifetime(workerRuntime);
                 try
                 {
@@ -2549,6 +2554,15 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
                 options.IsolatedStartupTimeout, token, processOutput: log.WriteProcessOutput,
                 workerType: entryType, workerCleanup: CleanupWorker).ConfigureAwait(false);
         }, options.HeartbeatInterval, owner.Shutdown);
+        if (isAiPlugin && options.McpRuntimeTracker is { } tracker)
+        {
+            tracker.SetDisconnectHandler((mcpSessionId, ct) =>
+                workers.TryInvokeOnRunningWorkersAsync(
+                    "disconnect",
+                    System.Text.Json.JsonSerializer.SerializeToElement(new { sessionId = mcpSessionId }),
+                    ct));
+        }
+        return workers;
     }
 
     /// <summary>调试期的激活超时:够人看完一屏变量,又不至于真挂死时永远等下去。</summary>
@@ -2746,6 +2760,12 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
         runtime.Lifetime?.Dispose();
         runtime.Lifetime = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, parent?.Shutdown ?? default);
         IPluginStorage storage = parent?.Storage ?? options.DataStore?.CreateStorage(manifest.Id) ?? new JsonFilePluginStorage(dataDirectory);
+        if (parent is null
+            && string.Equals(manifest.Id, "velashell.ai", StringComparison.OrdinalIgnoreCase)
+            && options.McpRuntimeTracker is { } mcpTracker)
+        {
+            storage = mcpTracker.WrapStorage(storage);
+        }
         return new()
         {
             PluginId = manifest.Id,
@@ -2767,7 +2787,8 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
                     uploadPermissions: options.UploadPermissions, storage: storage)
                 : new UnavailableRemoteFs(),
             RemoteExec = options.Connections is { } execConnections
-                ? new RemoteExecCapability(execConnections, manifest.Id, options.SudoPrompt, runtime.Lifetime.Token)
+                ? new RemoteExecCapability(execConnections, manifest.Id, options.SudoPrompt, runtime.Lifetime.Token,
+                    isWorker: worker, activity: options.ExecActivity, mcpTracker: options.McpRuntimeTracker)
                 : new UnavailableRemoteExec(),
             RemoteTunnel = options.Connections is { } tunnelConnections
                 ? new RemoteTunnelCapability(tunnelConnections)
@@ -2932,6 +2953,11 @@ public sealed class PluginManager(PluginManagerOptions options) : IAsyncDisposab
     /// </summary>
     private void CleanupRuntime(PluginRuntime runtime)
     {
+        if (string.Equals(runtime.Descriptor.Id, "velashell.ai", StringComparison.OrdinalIgnoreCase))
+        {
+            options.McpRuntimeTracker?.SetDisconnectHandler(null);
+            options.McpRuntimeTracker?.Clear();
+        }
         // worker 收尾自己吞异常,后台尽力而为;紧接着的 CancelLifetime 会打断进行中的启动。
         if (runtime.Context?.Workers is PluginWorkers workers)
         {

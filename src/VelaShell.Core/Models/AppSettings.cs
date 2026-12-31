@@ -272,6 +272,8 @@ public class AppSettings
         Transfer.TransferMaxRetries = Math.Clamp(Transfer.TransferMaxRetries, 0, 10);
         Security.AuditLogRetentionDays = Math.Clamp(
             Security.AuditLogRetentionDays, 1, SecurityOptions.MaxAuditLogRetentionDays);
+        Security.SudoAutoAuthMinutes = Math.Clamp(
+            Security.SudoAutoAuthMinutes, 1, SecurityOptions.MaxSudoAutoAuthMinutes);
         XServer.DisplayNumber = Math.Clamp(
             XServer.DisplayNumber, XServerOptions.AutoDisplayNumber, XServerOptions.MaxDisplayNumber);
     }
@@ -1488,6 +1490,30 @@ public class SecurityOptions : ObservableOptions
 
     /// <summary>审计日志与连接历史的保留上限(十年)。</summary>
     public const int MaxAuditLogRetentionDays = 3650;
+
+    /// <summary>提权(sudo)限时免批自动认证的默认有效时长(分钟)。</summary>
+    public const int DefaultSudoAutoAuthMinutes = 15;
+
+    /// <summary>提权(sudo)限时免批自动认证的最大有效时长(分钟)。</summary>
+    public const int MaxSudoAutoAuthMinutes = 60;
+
+    /// <summary>
+    /// 是否开启提权(sudo)限时免批自动认证(设置 → 常规 → 隐私与安全,归属敏感安全分类)。
+    /// 默认关闭:开启后同一条活 SSH 连接首次人工批准并验证通过 sudo 密码后,有效期内后续提权命令自动批准并自动认证;
+    /// 密码仅以临时密钥加密保存在宿主内存中,断线、关标签或主密码锁定时立即清零。
+    /// </summary>
+    public bool SudoAutoAuthEnabled
+    {
+        get;
+        set => Set(ref field, value);
+    }
+
+    /// <summary>提权(sudo)限时免批自动认证的有效时长(分钟,1–60,默认 15)。</summary>
+    public int SudoAutoAuthMinutes
+    {
+        get;
+        set => Set(ref field, value);
+    } = DefaultSudoAutoAuthMinutes;
 
     /// <summary>
     /// 审计日志(<c>audit_log</c>)与连接历史(<c>conn_history</c>)保留多少天;启动时删掉更早的记录
