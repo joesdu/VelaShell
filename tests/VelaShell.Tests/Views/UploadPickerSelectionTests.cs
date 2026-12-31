@@ -1,4 +1,5 @@
 using Avalonia.Headless;
+using ReactiveUI.Primitives;
 using VelaShell.Core.Models;
 using VelaShell.Services;
 using VelaShell.Tests.TestSupport;
@@ -709,6 +710,56 @@ public sealed class UploadPickerSelectionTests
         Assert.AreEqual("/old", picker.TargetRemotePath);
         UploadPickerState persisted = await new UploadPickerStateStore(disk).LoadAsync();
         Assert.AreSequenceEqual([tree.FileA], persisted.CheckedPaths);
+    });
+
+    [TestMethod]
+    public Task CheckedEntries_FollowCurrentDisplaySortOrder_RegardlessOfRawFilesystemEnumerationOrder() => _session.RunOnUiAsync(async () =>
+    {
+        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "vela-unsorted-fs-" + Guid.NewGuid().ToString("N")));
+        DateTime timestamp = new(2026, 12, 31, 8, 0, 0, DateTimeKind.Utc);
+        // 模拟 Linux ext4 HTree / macOS APFS 底层 readdir 非字典序返回目录项。
+        var fs = new ControlledFileSystem(path => Task.FromResult<IReadOnlyList<LocalFileSystemEntry>>(
+        [
+            new("a002.txt", Path.Combine(path, "a002.txt"), false, 1, timestamp),
+            new(".secret", Path.Combine(path, ".secret"), false, 1, timestamp, IsHiddenOrSystem: true),
+            new("a000.txt", Path.Combine(path, "a000.txt"), false, 1, timestamp),
+            new("sub", Path.Combine(path, "sub"), true, 0, timestamp),
+            new("a001.txt", Path.Combine(path, "a001.txt"), false, 1, timestamp),
+        ]));
+        using var browser = new LocalFilePaneViewModel(new TransferOptions(), fs);
+        browser.ShowHiddenFiles = false;
+        await browser.NavigateToAsync(root);
+        using var picker = new UploadPickerSelection(browser, new(null), new(null, "/app", "server"));
+
+        LocalFileEntry a0 = browser.Entries.Single(entry => entry.Name == "a000.txt");
+        LocalFileEntry a1 = browser.Entries.Single(entry => entry.Name == "a001.txt");
+        LocalFileEntry a2 = browser.Entries.Single(entry => entry.Name == "a002.txt");
+        picker.SetCheckedRange([a2, a0, a1], true);
+
+        Assert.AreSequenceEqual(
+            ["a000.txt", "a001.txt", "a002.txt"],
+            [.. picker.CheckedEntries.Select(entry => entry.Name)],
+            "CheckedEntries 应按当前列表排序顺序返回,不能泄漏底层文件系统的原始枚举顺序。");
+
+        browser.FilterText = "001";
+        Assert.AreSequenceEqual(
+            ["a000.txt", "a001.txt", "a002.txt"],
+            [.. picker.CheckedEntries.Select(entry => entry.Name)],
+            "过滤态下未匹配过滤词的已勾选项仍须按当前排序顺序保留。");
+
+        browser.FilterText = string.Empty;
+        browser.SortCommand.Execute("name").Subscribe();
+        Assert.IsTrue(browser.SortDescending);
+        Assert.AreSequenceEqual(
+            ["a002.txt", "a001.txt", "a000.txt"],
+            [.. picker.CheckedEntries.Select(entry => entry.Name)]);
+
+        UploadSelectionResult? submitted = picker.Submit();
+        Assert.IsNotNull(submitted);
+        Assert.AreSequenceEqual(
+            [a2.FullPath, a1.FullPath, a0.FullPath],
+            submitted.LocalPaths);
+        await picker.FlushAsync();
     });
 
     private sealed class ControlledFileSystem(Func<string, Task<IReadOnlyList<LocalFileSystemEntry>>> enumerate) : ILocalFileSystem

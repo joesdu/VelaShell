@@ -1045,6 +1045,9 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
     /// <summary>当前目录的完整列举(过滤与排序之前),排序与过滤都从它重建可见行。</summary>
     private List<LocalFileEntry> _listing = [];
 
+    /// <summary>按当前隐藏文件开关与排序规则排列后的候选条目(尚未套用名称过滤词)。</summary>
+    private List<LocalFileEntry> _visibleCandidates = [];
+
     private string _filterText = string.Empty;
     private bool _showHiddenFiles = true;
     internal bool IsShowHiddenFilesExplicit { get; private set; }
@@ -1073,9 +1076,8 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         }
     }
 
-    /// <summary>按当前隐藏文件开关过滤后的目录条目(尚未套用名称过滤词)。</summary>
-    internal IEnumerable<LocalFileEntry> VisibleCandidates =>
-        _showHiddenFiles ? _listing : _listing.Where(entry => !entry.IsEffectivelyHidden);
+    /// <summary>按当前隐藏文件开关与排序规则排列后的目录条目(尚未套用名称过滤词)。</summary>
+    internal IReadOnlyList<LocalFileEntry> VisibleCandidates => _visibleCandidates;
 
     /// <summary>给定的完整路径集合中是否包含当前目录里的隐藏或系统条目。</summary>
     internal bool HasHiddenMatch(IEnumerable<string> fullPaths)
@@ -1126,27 +1128,38 @@ public sealed partial class LocalFilePaneViewModel : ReactiveObject, IDisposable
         }
     }
 
+    private IEnumerable<LocalFileEntry> OrderEntries(IEnumerable<LocalFileEntry> entries)
+    {
+        IOrderedEnumerable<LocalFileEntry> directories = entries.OrderByDescending(entry => entry.IsDirectory);
+        return SortColumn switch
+        {
+            "size" => (SortDescending ? directories.ThenByDescending(entry => entry.SizeBytes) : directories.ThenBy(entry => entry.SizeBytes))
+                .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+            "modified" => (SortDescending ? directories.ThenByDescending(entry => entry.LastModified) : directories.ThenBy(entry => entry.LastModified))
+                .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+            _ => SortDescending
+                ? directories.ThenByDescending(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                : directories.ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
+        };
+    }
+
     private void RebuildEntries(IEnumerable<LocalFileEntry> entries)
     {
         _listing = [.. entries.Where(entry => !entry.IsParentEntry)];
-        IEnumerable<LocalFileEntry> candidates = VisibleCandidates;
-        IEnumerable<LocalFileEntry> sorted = _filterText.Length == 0
-            ? candidates
-            : candidates.Where(entry => entry.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase));
-        IOrderedEnumerable<LocalFileEntry> directories = sorted.OrderByDescending(entry => entry.IsDirectory);
-        sorted = SortColumn switch
-        {
-            "size" => SortDescending ? directories.ThenByDescending(entry => entry.SizeBytes) : directories.ThenBy(entry => entry.SizeBytes),
-            "modified" => SortDescending ? directories.ThenByDescending(entry => entry.LastModified) : directories.ThenBy(entry => entry.LastModified),
-            _ => SortDescending ? directories.ThenByDescending(entry => entry.Name, StringComparer.OrdinalIgnoreCase) : directories.ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase),
-        };
+        IEnumerable<LocalFileEntry> candidates = _showHiddenFiles
+            ? _listing
+            : _listing.Where(entry => !entry.IsEffectivelyHidden);
+        _visibleCandidates = [.. OrderEntries(candidates)];
+        IEnumerable<LocalFileEntry> filtered = _filterText.Length == 0
+            ? _visibleCandidates
+            : _visibleCandidates.Where(entry => entry.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase));
         List<LocalFileEntry> rebuilt = string.Equals(
             CurrentPath,
             Path.GetPathRoot(CurrentPath),
             PathComparison
         )
-            ? [.. sorted]
-            : [LocalFileEntry.CreateParent(ParentOf(CurrentPath)), .. sorted];
+            ? [.. filtered]
+            : [LocalFileEntry.CreateParent(ParentOf(CurrentPath)), .. filtered];
         _entries.ReplaceAll(rebuilt);
     }
 
