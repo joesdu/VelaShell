@@ -4962,3 +4962,30 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 - `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo -warnaserror`：PASS，0 警告 / 0 错误。
 - `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~ProgramStartupErrorHandlingTests" --no-restore --nologo`：PASS，8/8。
 - `dotnet list src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj package --include-transitive`：确认 `SonnetDB.Core 5.4.0` 与 `SonnetDB.Protocol 5.4.0`。
+
+## 427. 上传选择框与映射绑定弹窗:补回盘符与常用位置直达、隐藏与系统文件开关、当前目录过滤及空格批量勾选 (2026-12-31)
+
+`2026-11-18` 引入目录映射与独立复选框(`b4cb37c1`, PR #776)时移除了上传选择框顶部的盘符切换下拉框与「上一级」按钮,且 `UploadPickerSelection.InitializeAsync` 恢复目录时未调用 `RefreshRootsAsync`,导致常规打开窗口时切换盘符只能手敲路径或再套一层系统文件夹选择框;同时盘符根目录下 `$RECYCLE.BIN`、`pagefile.sys` 等系统隐藏项混入首屏,框选/多选后也没有快捷键批量勾选。
+
+- **常用位置与跨平台存储卷枚举(`SystemFolders.cs`、`UserPathResolver.cs`、`LocalFileSystem.cs`、`UploadPickerSelection.cs`、`UploadMappingEditor.cs`)**:
+  - `SystemFolders` 与 `UserPathResolver` 补齐三平台桌面/下载/文档解析:Linux 遵循 XDG 用户目录规范(`XDG_DESKTOP_DIR` / `XDG_DOWNLOAD_DIR` / `XDG_DOCUMENTS_DIR` 与 `user-dirs.dirs`,禁用指回 `$HOME` 时自动与 `~` 去重),macOS 显式落到 `~/Desktop`、`~/Downloads`、`~/Documents`(避开 .NET `MyDocuments` 返回 `$HOME`);
+  - `PhysicalLocalRootProvider` 按平台风格列出存储卷:Windows 盘符附带卷标(如 `E:\ (Data)`),macOS 按 Finder 风格列出 `/` 及 `/Volumes` 下的外接卷名(跳过隐藏项与回指 `/` 的主卷符号链接),Linux 按 Nautilus/Dolphin 风格列出 `/`、`/run/media/$USER` 与 `/media/$USER` 下的移动介质卷名及过滤掉伪文件系统/系统树的数据挂载点(如 `/mnt/c`、`/mnt/nas`、`/data`);
+  - 路径输入(`LocalFilePaneViewModel.ResolvePathInput`)新增 POSIX `$VAR` / `${VAR}` 环境变量展开(仅变量存在或为 `HOME` 时替换,保留 `$RECYCLE.BIN` 等字面目录名),上传选择框同步兼容 macOS Finder 键位(`Cmd+L`、`Cmd+Shift+G`、`Cmd+F`、`Cmd+↑/↓/O`、`Cmd+[/]`);
+  - `UploadPickerSelection.InitializeAsync` 在恢复映射或记忆目录前确保刷新 `Roots`;`UploadMappingDialog` 的右侧本地目录面板同步补上位置/存储卷切换下拉框。
+- **上传选择框布局与工具栏(`LocalPathPickerDialog.axaml`、`LocalPathPickerDialog.axaml.cs`、`WindowLayoutStore.cs`)**:
+  - 默认窗高提升至 `1160×720`(最小 `800×420`),左侧 240px 栏拆为三行网格:上方「快捷位置」提供常用目录与盘符一键切换(默认占 45% 高度、可一次展开 8–9 行,仅切换本地目录、不改动远端上传目标,当前最长匹配根以强调底色与圆点标出),中间为带居中胶囊握把的 8px 可拖拽 `GridSplitter`(悬停/拖拽高亮强调色,支持上下调节高度、双击复位默认比例,比例随 `WindowLayout.SplitRatio` 持久化),下方保留「目录映射」及右键管理;
+  - 顶部导航栏补齐位置/盘符下拉框、可收起的当前目录过滤框(`Ctrl+F` 或漏斗按钮)、显示隐藏与系统文件眼睛开关、后退(`Alt+←`)、前进(`Alt+→`)、上一级(`Alt+↑` / `Backspace`),并将「选择目录」精简为 `folder-open` 图标按钮保留。
+- **隐藏与系统文件过滤及勾选对账(`LocalFileEntry.cs`、`LocalFilePaneViewModel.cs`、`UploadPickerSelection.cs`)**:
+  - `PhysicalLocalFileSystem` 标记 `Hidden` / `System` 属性与点文件;双栏本地面板保持默认全显以兼容既有行为,上传选择框初始跟随 `Transfer.ShowHiddenFiles`(默认隐藏)并可在工具栏即时切换;
+  - 手动输入隐藏文件路径或恢复勾选了隐藏条目的映射时自动翻开显示;手动关闭显示隐藏文件时从勾选集对账剔除隐藏条目,避免静默上传看不见的项;
+  - 名称过滤(`FilterText`)激活时保留同目录已勾选的其它条目,表头全选仅叠加或取消当前过滤可见行。
+- **空格键批量勾选(`LocalPathPickerDialog.axaml.cs`、`TypeAheadSearch.cs`、`TypeAheadSelection.cs`)**:
+  - 在 `FileList` 隧道阶段拦截 `Space`(避开 `ListBox` 默认将多选坍缩成单行的按键处理,且不抢键入定位进行中的文件名空格),对所有高亮条目执行单次批量勾选/取消勾选(`SetCheckedRange`)。
+- **五语资源、快捷键总表与文档**:
+  - 五份 `Strings*.resx` 同步新增位置、导航按钮与快捷键文案,`ShortcutCatalog` 登记上传选择窗口的 `Space`、`Ctrl+F`、`Alt+↑`、`Backspace`;
+  - 更新仓库内 `manual.md` / `manual.en.md`(§9.3)及 `velashell-docs` 中英 `host/交互与界面规格.md` / `host/interaction-and-ui-specs.md`、`host/快捷键参考.md` / `host/keyboard-shortcuts.md`。
+
+**验证**:
+- 构建与扫描:`tests/VelaShell.Tests/VelaShell.Tests.csproj` Debug `-warnaserror` 0 警告 0 错误;`-p:Features=runtime-async=off -warnaserror` 0 警告 0 错误(无 CS4007)。
+- 测试:`LocalPathPicker*` / `UploadPicker*` / `UploadMapping*` / `LocalFilePane*` / `ShortcutCatalog*` / `LocalizedKey*` / `Design/*` / `DialogButtonStyle*` / `BreadcrumbUnderscore*` 共 **204 通过 / 0 失败 / 1 跳过**(Windows 符号链接用例)。
+- 视觉快照:经 headless 渲染核对暗色/亮色主题列表视图、图标视图与绑定映射弹窗布局。

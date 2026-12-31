@@ -167,6 +167,80 @@ public sealed class LocalPathPickerKeyboardUiTests
         });
     }
 
+    [TestMethod]
+    public void SpaceKey_BatchTogglesChecksOnHighlightedRows_WithoutBreakingSpaceInTypeAhead()
+    {
+        RunWithPicker((dialog, list, vm, tempRoot) =>
+        {
+            File.WriteAllText(Path.Combine(tempRoot, "my alpha.txt"), "x");
+            File.WriteAllText(Path.Combine(tempRoot, "my beta.txt"), "x");
+            PumpUntil(vm.RefreshAsync());
+            Pump(dialog);
+
+            LocalFileEntry a0 = vm.Entries.Single(entry => entry.Name == "a000.txt");
+            LocalFileEntry a1 = vm.Entries.Single(entry => entry.Name == "a001.txt");
+            LocalFileEntry a2 = vm.Entries.Single(entry => entry.Name == "a002.txt");
+            vm.SelectedEntries.Add(a0);
+            vm.SelectedEntries.Add(a1);
+            vm.SelectedEntries.Add(a2);
+            list.ContainerFromItem(a0)?.Focus();
+            Pump(dialog);
+
+            Press(dialog, Key.Space, PhysicalKey.Space, RawInputModifiers.None);
+            Pump(dialog);
+            Assert.AreSequenceEqual(["a000.txt", "a001.txt", "a002.txt"],
+                [.. dialog.Picker.CheckedEntries.Select(entry => entry.Name)],
+                "按空格应一次性勾上所有高亮条目。");
+            Assert.HasCount(3, vm.SelectedEntries, "按空格切换勾选不应打散原有的多选高亮。");
+
+            Press(dialog, Key.Space, PhysicalKey.Space, RawInputModifiers.None);
+            Pump(dialog);
+            Assert.IsEmpty(dialog.Picker.CheckedEntries, "全部已勾时再按空格应一并取消勾选。");
+
+            // 键入定位中途输入带空格的文件名("my b"),空格必须归键入定位,不能误触发勾选。
+            foreach (char ch in "my b")
+            {
+                if (ch == ' ')
+                {
+                    Press(dialog, Key.Space, PhysicalKey.Space, RawInputModifiers.None);
+                }
+                dialog.KeyTextInput(ch.ToString());
+                Pump(dialog);
+            }
+            Assert.AreSequenceEqual(["my beta.txt"], SelectedNames(vm));
+            Assert.IsEmpty(dialog.Picker.CheckedEntries);
+        });
+    }
+
+    [TestMethod]
+    public void NavigationAndFilterShortcuts_BackspaceAltArrowsAndCtrlF_WorkInUploadPicker()
+    {
+        RunWithPicker((dialog, _, vm, tempRoot) =>
+        {
+            string sub = Path.Combine(tempRoot, "sub");
+            PumpUntil(vm.NavigateToAsync(sub));
+            Pump(dialog);
+            Assert.AreEqual(sub, vm.CurrentPath);
+
+            Press(dialog, Key.Back, PhysicalKey.Backspace, RawInputModifiers.None);
+            PumpWhile(dialog, () => vm.CurrentPath != tempRoot);
+            Assert.AreEqual(tempRoot, vm.CurrentPath);
+
+            Press(dialog, Key.Left, PhysicalKey.ArrowLeft, RawInputModifiers.Alt);
+            PumpWhile(dialog, () => vm.CurrentPath != sub);
+            Assert.AreEqual(sub, vm.CurrentPath);
+
+            Press(dialog, Key.Right, PhysicalKey.ArrowRight, RawInputModifiers.Alt);
+            PumpWhile(dialog, () => vm.CurrentPath != tempRoot);
+            Assert.AreEqual(tempRoot, vm.CurrentPath);
+
+            Press(dialog, Key.F, PhysicalKey.F, RawInputModifiers.Control);
+            Pump(dialog);
+            Assert.IsTrue(vm.IsFilterOpen);
+            Assert.IsTrue(dialog.FilterBox.IsFocused, "Ctrl+F 应展开并聚焦当前目录过滤框。");
+        });
+    }
+
     // ---- 手动输入路径 ----
 
     [TestMethod]

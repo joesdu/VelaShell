@@ -17,6 +17,14 @@ public static class UserPathResolver
     public static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>
+    /// 系统"桌面"目录:Windows 取已知文件夹,Linux 取 <c>XDG_DESKTOP_DIR</c>,macOS 及未配置时回落到 <c>~/Desktop</c>。
+    /// </summary>
+    public static string Desktop =>
+        SystemFolders.Desktop() is { Length: > 0 } system
+            ? Normalize(system)
+            : Normalize(Path.Combine(Home, "Desktop"));
+
+    /// <summary>
     /// 系统"下载"目录:向系统要真实位置(Windows 的已知文件夹 / Linux 的 XDG 用户目录),
     /// 问不到才回落到 <c>~/Downloads</c>。
     /// </summary>
@@ -28,6 +36,15 @@ public static class UserPathResolver
         SystemFolders.Downloads() is { Length: > 0 } system
             ? Normalize(system)
             : Normalize(Path.Combine(Home, "Downloads"));
+
+    /// <summary>
+    /// 系统"文档"目录:Windows 取已知文件夹,Linux 取 <c>XDG_DOCUMENTS_DIR</c>,macOS 及未配置时回落到 <c>~/Documents</c>
+    /// (避开 .NET 在 macOS 与无 XDG 配置的 Linux 上 <c>SpecialFolder.MyDocuments</c> 返回 <c>$HOME</c> 的历史行为)。
+    /// </summary>
+    public static string Documents =>
+        SystemFolders.Documents() is { Length: > 0 } system
+            ? Normalize(system)
+            : Normalize(Path.Combine(Home, "Documents"));
 
     /// <summary>
     /// 把设置里的目录/路径解析成绝对路径:

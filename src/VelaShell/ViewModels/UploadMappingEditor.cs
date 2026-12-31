@@ -21,6 +21,8 @@ internal sealed class UploadDirectoryPane(
     private bool _disposed;
     public bool IsLocal { get; } = isLocal;
     public ObservableCollection<UploadDirectoryItem> Entries { get; } = [];
+    public ObservableCollection<LocalRootEntry> Roots { get; } = [];
+    public LocalRootEntry? SelectedRoot { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public string CurrentPath { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = string.Empty;
     public string InputPath { get; set => this.RaiseAndSetIfChanged(ref field, value); } = string.Empty;
     public bool IsBusy { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
@@ -69,6 +71,7 @@ internal sealed class UploadDirectoryPane(
             }
             HasLoaded = true;
             ErrorMessage = null;
+            SyncSelectedRoot();
             this.RaisePropertyChanged(nameof(SelectedPath));
             return true;
         }
@@ -94,6 +97,43 @@ internal sealed class UploadDirectoryPane(
         }
     }
 
+    internal void SetRoots(IReadOnlyList<LocalRootEntry> roots)
+    {
+        if (_disposed) { return; }
+        Roots.Clear();
+        foreach (LocalRootEntry root in roots)
+        {
+            Roots.Add(root);
+        }
+        SyncSelectedRoot();
+    }
+
+    public Task<bool> SwitchRootAsync(LocalRootEntry? root) =>
+        root is { IsAccessible: true } ? NavigateAsync(root.FullPath) : Task.FromResult(false);
+
+    private void SyncSelectedRoot()
+    {
+        if (!IsLocal || string.IsNullOrEmpty(CurrentPath))
+        {
+            return;
+        }
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string canonicalPath = Path.GetFullPath(CurrentPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        SelectedRoot = Roots
+            .Where(candidate => candidate.IsAccessible)
+            .Where(candidate =>
+            {
+                string canonicalRoot = Path.GetFullPath(candidate.FullPath)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return string.Equals(canonicalRoot, canonicalPath, comparison)
+                    || canonicalPath.StartsWith(canonicalRoot + Path.DirectorySeparatorChar, comparison)
+                    || canonicalPath.StartsWith(canonicalRoot + Path.AltDirectorySeparatorChar, comparison);
+            })
+            .OrderByDescending(candidate => candidate.FullPath.Length)
+            .FirstOrDefault();
+    }
+
     public void Dispose()
     {
         if (_disposed) { return; }
@@ -107,11 +147,14 @@ internal sealed class UploadDirectoryPane(
 
 internal sealed class UploadMappingEditor : IDisposable
 {
+    private readonly ILocalRootProvider _rootProvider;
     public UploadDirectoryPane Remote { get; }
     public UploadDirectoryPane Local { get; }
 
-    public UploadMappingEditor(ISftpService service, Guid sessionId, ILocalFileSystem? localFileSystem = null)
+    public UploadMappingEditor(ISftpService service, Guid sessionId, ILocalFileSystem? localFileSystem = null,
+        ILocalRootProvider? rootProvider = null)
     {
+        _rootProvider = rootProvider ?? new PhysicalLocalRootProvider();
         Remote = new(async (input, current, ct) =>
         {
             string path = input;
@@ -143,7 +186,13 @@ internal sealed class UploadMappingEditor : IDisposable
 
     public bool CanSave => Remote.HasLoaded && Local.HasLoaded && !Remote.IsBusy && !Local.IsBusy;
 
-    public Task InitializeAsync(string remote, string local) => Task.WhenAll(Remote.NavigateAsync(remote), Local.NavigateAsync(local));
+    public async Task InitializeAsync(string remote, string local)
+    {
+        Task<IReadOnlyList<LocalRootEntry>> rootsTask = _rootProvider.EnumerateAsync(CancellationToken.None);
+        await Task.WhenAll(Remote.NavigateAsync(remote), Local.NavigateAsync(local), rootsTask);
+        IReadOnlyList<LocalRootEntry> roots = await rootsTask;
+        Local.SetRoots(roots);
+    }
 
     public async Task<UploadMappingBinding?> ValidateAsync()
     {

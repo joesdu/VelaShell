@@ -27,6 +27,9 @@ public sealed class WindowLayout
 
     /// <summary>上次普通态的左上角纵坐标(物理像素);没记过时为 null。</summary>
     public int? Y { get; set; }
+
+    /// <summary>窗口内可调分栏的比例(0–1,如上传选择框左侧「快捷位置 / 目录映射」的上下比例);未调过时为 null。</summary>
+    public double? SplitRatio { get; set; }
 }
 
 /// <summary>
@@ -157,7 +160,8 @@ public sealed class WindowLayoutStore(IAppDataStore? store)
     /// <param name="key">窗口标识。</param>
     /// <param name="window">要记录的窗口。</param>
     /// <param name="view">窗口里内容的视图形态(见 <see cref="WindowLayout.View" />);没有就不传。</param>
-    public async Task SaveAsync(string key, Window window, string? view = null)
+    /// <param name="splitRatio">窗口内可调分栏比例(0–1);没有就不传。</param>
+    public async Task SaveAsync(string key, Window window, string? view = null, double? splitRatio = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (store is null)
@@ -165,7 +169,7 @@ public sealed class WindowLayoutStore(IAppDataStore? store)
             return;
         }
         // 窗口属性只能在 UI 线程上读:先在这里取完,再去异步读上次的记录。
-        WindowLayout layout = Capture(window, view, previous: null);
+        WindowLayout layout = Capture(window, view, previous: null, splitRatio);
         if (window.WindowState != WindowState.Normal)
         {
             // 最大化/最小化时 Width/Height 已不是用户调过的那个尺寸、Position 是最大化后的左上角
@@ -193,9 +197,14 @@ public sealed class WindowLayoutStore(IAppDataStore? store)
     /// 只在关窗那一刻读,不像主窗口那样平时跟着记(<see cref="MainWindowPlacement" />):工具窗口从最大化态关掉的情形少,
     /// 沿用上一次的记录足够,省掉 X11 / macOS 上状态事件与坐标先后不定的那一摊。
     /// </remarks>
-    internal static WindowLayout Capture(Window window, string? view, WindowLayout? previous)
+    internal static WindowLayout Capture(Window window, string? view, WindowLayout? previous, double? splitRatio = null)
     {
-        WindowLayout layout = new() { Maximized = window.WindowState == WindowState.Maximized, View = view };
+        WindowLayout layout = new()
+        {
+            Maximized = window.WindowState == WindowState.Maximized,
+            View = view,
+            SplitRatio = splitRatio,
+        };
         if (window.WindowState == WindowState.Normal)
         {
             layout.Width = window.Width;

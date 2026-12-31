@@ -10,11 +10,15 @@ public sealed record LocalFileEntry(
     long SizeBytes,
     DateTime LastModified,
     bool IsReparsePoint = false,
-    bool IsParentEntry = false
+    bool IsParentEntry = false,
+    bool IsHidden = false
 )
 {
     /// <summary>显示名称;合成父目录行使用 <c>..</c>。</summary>
     public string DisplayName => IsParentEntry ? ".." : Name;
+
+    /// <summary>是否为隐藏或系统保护条目(含点文件,排除合成父目录行)。</summary>
+    public bool IsEffectivelyHidden => !IsParentEntry && (IsHidden || Name.StartsWith('.'));
 
     /// <summary>本项是否为真实目录(而非合成父目录行)。</summary>
     public bool IsRegularDirectory => IsDirectory && !IsParentEntry;

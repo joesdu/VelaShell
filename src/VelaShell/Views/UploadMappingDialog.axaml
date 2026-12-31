@@ -25,6 +25,21 @@
                   Click="OnChooseLocalDirectory" />
         </Grid>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+          <ComboBox MinHeight="0" Height="28" MaxWidth="170" Padding="6,0"
+                    DataContext="{Binding Roots}"
+                    ItemsSource="{Binding}"
+                    IsVisible="{Binding $parent[StackPanel].((vm:UploadDirectoryPane)DataContext).IsLocal}"
+                    SelectedItem="{Binding $parent[StackPanel].((vm:UploadDirectoryPane)DataContext).SelectedRoot, Mode=OneWay}"
+                    SelectionChanged="OnLocalRootSelectionChanged"
+                    AutomationProperties.Name="{loc:Localize Sftp_UploadLocations}"
+                    VerticalContentAlignment="Center" MaxDropDownHeight="320">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LocalRootEntry">
+                <TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding Tooltip}"
+                           TextTrimming="CharacterEllipsis" FontSize="{DynamicResource VelaFontSize11}" Padding="2,1" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
           <Button Content="{loc:Localize Sftp_UploadMappingParent}" Click="OnParent"
                   Theme="{DynamicResource VelaOutlineButtonTheme}"/>
           <Button Content="{loc:Localize Refresh}" Click="OnRefresh"

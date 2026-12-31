@@ -72,11 +72,25 @@ internal sealed class UploadPickerSelection : IDisposable
     public Guid? ActiveMappingId { get; private set; }
     public bool CanManageMappings => _context?.ProfileId is not null;
     public bool IsRestoring { get; private set; }
+    private IEnumerable<LocalFileEntry> EligibleEntries => _browser.VisibleCandidates;
+    private IEnumerable<LocalFileEntry> DisplayedEntries => _browser.Entries.Where(entry => !entry.IsParentEntry);
+
     public IReadOnlyList<LocalFileEntry> CheckedEntries =>
-        [.. _browser.Entries.Where(entry => !entry.IsParentEntry && _checked.Contains(entry.FullPath))];
-    public bool HasEntries => _browser.Entries.Any(entry => !entry.IsParentEntry);
-    public bool? AllChecked => CheckedEntries.Count == 0 ? false
-        : _browser.Entries.Where(entry => !entry.IsParentEntry).All(IsChecked) ? true : null;
+        [.. EligibleEntries.Where(entry => _checked.Contains(entry.FullPath))];
+    public bool HasEntries => DisplayedEntries.Any();
+    public bool? AllChecked
+    {
+        get
+        {
+            List<LocalFileEntry> displayed = [.. DisplayedEntries];
+            if (displayed.Count == 0)
+            {
+                return false;
+            }
+            int checkedCount = displayed.Count(IsChecked);
+            return checkedCount == 0 ? false : checkedCount == displayed.Count ? true : null;
+        }
+    }
 
     public bool IsChecked(LocalFileEntry entry) => !entry.IsParentEntry && _checked.Contains(entry.FullPath);
 
@@ -95,16 +109,50 @@ internal sealed class UploadPickerSelection : IDisposable
         }
     }
 
+    public void SetCheckedRange(IEnumerable<LocalFileEntry> entries, bool value)
+    {
+        if (_disposed || _stopping || IsRestoring)
+        {
+            return;
+        }
+        HashSet<string> allowed = [with(PathComparer), .. EligibleEntries.Select(entry => entry.FullPath)];
+        bool changed = false;
+        foreach (LocalFileEntry entry in entries)
+        {
+            if (!entry.IsParentEntry && allowed.Contains(entry.FullPath))
+            {
+                changed |= value ? _checked.Add(entry.FullPath) : _checked.Remove(entry.FullPath);
+            }
+        }
+        if (changed)
+        {
+            ErrorMessage = null;
+            Save(userChangedChecks: true);
+            RaiseChanged();
+        }
+    }
+
     public void SetAll(bool value)
     {
         if (_disposed || _stopping || IsRestoring)
         {
             return;
         }
-        _checked.Clear();
-        if (value)
+        if (_browser.FilterText.Length == 0)
         {
-            _checked.UnionWith(_browser.Entries.Where(entry => !entry.IsParentEntry).Select(entry => entry.FullPath));
+            _checked.Clear();
+            if (value)
+            {
+                _checked.UnionWith(DisplayedEntries.Select(entry => entry.FullPath));
+            }
+        }
+        else if (value)
+        {
+            _checked.UnionWith(DisplayedEntries.Select(entry => entry.FullPath));
+        }
+        else
+        {
+            _checked.ExceptWith(DisplayedEntries.Select(entry => entry.FullPath));
         }
         ErrorMessage = null;
         Save(userChangedChecks: true);
@@ -118,6 +166,14 @@ internal sealed class UploadPickerSelection : IDisposable
         RaiseChanged();
         try
         {
+            if (_browser.Roots.Count == 0)
+            {
+                await _browser.RefreshRootsAsync();
+                if (!IsCurrent(version))
+                {
+                    return;
+                }
+            }
             UploadPickerState state = await _store.LoadAsync();
             if (!IsCurrent(version))
             {
@@ -423,8 +479,13 @@ internal sealed class UploadPickerSelection : IDisposable
 
     private void RestoreChecks(IEnumerable<string> paths)
     {
+        string[] snapshot = [.. paths];
+        if (!_browser.ShowHiddenFiles && _browser.HasHiddenMatch(snapshot))
+        {
+            _browser.ShowHiddenFiles = true;
+        }
         _checked.Clear();
-        _checked.UnionWith(paths);
+        _checked.UnionWith(snapshot);
         ReconcileChecks();
     }
 
@@ -442,6 +503,10 @@ internal sealed class UploadPickerSelection : IDisposable
                 && Mappings.FirstOrDefault(item => item.Mapping.Id == id)?.Mapping is { } mapping
                 && PathComparer.Equals(NormalizeDirectory(mapping.LocalPath), NormalizeDirectory(_directory)))
             {
+                if (!_browser.ShowHiddenFiles && _browser.HasHiddenMatch(mapping.CheckedPaths))
+                {
+                    _browser.ShowHiddenFiles = true;
+                }
                 _checked.UnionWith(mapping.CheckedPaths);
             }
             ErrorMessage = null;
@@ -460,7 +525,7 @@ internal sealed class UploadPickerSelection : IDisposable
     }
 
     private void ReconcileChecks() => _checked.IntersectWith(
-        _browser.Entries.Where(entry => !entry.IsParentEntry).Select(entry => entry.FullPath));
+        EligibleEntries.Select(entry => entry.FullPath));
     private static string NormalizeDirectory(string path) => path.Length == 0 ? path
         : RemoteDirectoryBookmark.NormalizeLocalPath(path);
 
