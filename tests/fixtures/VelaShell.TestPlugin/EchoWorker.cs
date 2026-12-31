@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Text.Json;
 using VelaShell.PluginSdk;
 using VelaShell.PluginSdk.Hosting;
@@ -12,11 +14,17 @@ namespace VelaShell.TestPlugin;
 public sealed class EchoWorker : IPluginWorker
 {
     private IPluginContext? _context;
+    private bool _alcUnloading;
 
     /// <inheritdoc />
     public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
     {
         _context = context;
+        _alcUnloading = false;
+        if (AssemblyLoadContext.GetLoadContext(typeof(EchoWorker).Assembly) is { } alc)
+        {
+            alc.Unloading += _ => _alcUnloading = true;
+        }
         return Task.CompletedTask;
     }
 
@@ -39,6 +47,22 @@ public sealed class EchoWorker : IPluginWorker
                 return JsonSerializer.SerializeToElement(false);
             case "business-timeout":
                 throw new TimeoutException("A business operation inside the worker timed out.");
+            case "gc-and-lazy-load":
+                string assemblyPath = payload?.GetProperty("Path").GetString()
+                    ?? throw new ArgumentException("Missing assembly path.");
+                for (int i = 0; i < 3; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+                AssemblyLoadContext loadContext = AssemblyLoadContext.GetLoadContext(typeof(EchoWorker).Assembly)
+                    ?? throw new InvalidOperationException("Worker assembly is not in an AssemblyLoadContext.");
+                Assembly loaded = loadContext.LoadFromAssemblyPath(assemblyPath);
+                return JsonSerializer.SerializeToElement(new
+                {
+                    Unloading = _alcUnloading,
+                    LoadedName = loaded.GetName().Name
+                });
             default:
                 throw new ArgumentException($"Unknown worker operation '{method}'.");
         }
