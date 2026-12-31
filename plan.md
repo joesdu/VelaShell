@@ -4949,3 +4949,16 @@ Issue #854 要 Windows 上的「CMD / PowerShell（管理员）」本地终端�
 
 **验证**:
 - `dotnet test tests/VelaShell.Terminal.Tests/VelaShell.Terminal.Tests.csproj --no-restore --nologo`：738/738 通过。
+
+## 426. SonnetDB 升级至 5.4.0，接入 VelaShell #954 生命周期锁修复 (2026-12-31)
+
+- `src/Directory.Packages.props` 将 `SonnetDB.Core` 从 `5.3.0` 升至正式发布的 `5.4.0`。
+- VelaShell #954 的启动期锁冲突识别和单次崩溃日志修复已经在主线，当前 PR 负责让宿主正式使用 SonnetDB 5.4.0 的统一 `FileShare.None` 生命周期租约，覆盖 Windows、Linux/Unix 本地文件系统及网络文件系统的同一运行时路径。
+- 运行目录所在文件系统如果不能提供可靠的跨进程文件锁语义，继续按阻断处理。真实 NFSv3 现场资格与代码构建分开验收。
+- `ProgramStartupErrorHandlingTests` 保留 `sonnetdb.lock`、`keyspace.lock`、时序 WAL 和 KV WAL 的锁冲突回归，验证启动失败分类与单次错误处理。
+
+**验证**:
+- `dotnet restore VelaShell.slnx`：PASS。
+- `dotnet build src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj --no-restore --nologo -warnaserror`：PASS，0 警告 / 0 错误。
+- `dotnet test tests/VelaShell.Tests/VelaShell.Tests.csproj --filter "FullyQualifiedName~ProgramStartupErrorHandlingTests" --no-restore --nologo`：PASS，8/8。
+- `dotnet list src/VelaShell.Infrastructure/VelaShell.Infrastructure.csproj package --include-transitive`：确认 `SonnetDB.Core 5.4.0` 与 `SonnetDB.Protocol 5.4.0`。
